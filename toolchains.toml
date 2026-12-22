@@ -1,5 +1,9 @@
-baseline = "v1.13.0"
+baseline = "v1.27.14"
 task_sets = ["alef-bindings", "alef-publish", "governance", "lint-format", "rust"]
 
 [task_overrides]
 "alef:build" = "runs the repository's spikard-alef build (alef plus the spikard extensions), not the bare alef CLI"
+
+[overrides.cargo-deny]
+version = "0.20.2"
+reason = "The baseline cargo-deny release does not provide the macos-x64 build required by the lockfile."

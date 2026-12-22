@@ -8,20 +8,21 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "w
 includes = ["mise-tasks/shared.toml", "mise-tasks"]
 
 [tools]
-python = "3.15.2"
-uv = "0.13.6"
-node = "26.13.0"
-pnpm = "12.16.1"
-go = "1.27.3"
+python = "3.15.3"
+uv = "0.14.0"
+node = "26.15.1"
+pnpm = "12.30.1"
+go = "1.27.5"
 java = "temurin-25.0.5+8.0.LTS"
-maven = "3.10.0"
-gradle = "9.8.2"
-ruby = "4.0.9"
-zig = "0.17.0"
-"github:Goldziher/poly" = "0.32.1"
+maven = "3.10.2"
+gradle = "9.9.4"
+ruby = "4.0.10"
+zig = "0.17.1"
+# Poly release attestations are issued by polylint/polylint. ~keep
+"github:polylint/polylint" = "0.38.0"
 cargo-deny = "0.20.2"
-"github:taiki-e/cargo-llvm-cov" = "0.9.1"
-"github:rustwasm/wasm-pack" = "0.15.1"
+"github:taiki-e/cargo-llvm-cov" = "0.9.4"
+"github:rustwasm/wasm-pack" = "0.15.2"
 actionlint = "1.7.12"
 lychee = "0.24.2"
 
@@ -560,9 +561,13 @@ run = "alef snippets list --snippets docs"
 
 [tasks."docs:snippets:validate"]
 description = "Validate documentation snippets at syntax level"
-run = ["alef snippets audit --docs docs/snippets --snippets docs/snippets", """\
+run = [
+  "alef snippets audit --docs docs/snippets --snippets docs/snippets",
+  """\
   alef snippets gaps --docs docs --snippets docs/snippets --include-base-path docs/snippets \
-  --include-base-path docs --include-base-path .""", "alef snippets validate --snippets docs/snippets --level syntax"]
+  --include-base-path docs --include-base-path .""",
+  "alef snippets validate --snippets docs/snippets --level syntax",
+]
 
 [tasks."docs:build"]
 description = "Build documentation site"

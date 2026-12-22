@@ -2,49 +2,49 @@
 # Refresh it with `ai-rulez lock`; `ai-rulez generate --locked` fails when it is stale.
 
 version = 1
-ai_rulez_version = '5.9.8'
+ai_rulez_version = '5.19.0'
 scope = 'all'
-tree = 'sha256:4c86e3cc0edcd8c92f23bd6a062adacfec36476f552a8d8e60afb9d36f8284e4'
+tree = 'sha256:6de074f3e12eabc55846e941b65e3e96a76c6cebce865e30b645146f4c9ec0ad'
 
 [[include]]
 name = 'xberg-bindings'
 source = 'https://github.com/xberg-io/agent-conventions.git'
 path = 'modules/bindings'
 ref = '^1'
-tag = 'v1.6.1'
-tag_object = 'd3955cd364ae71b1b1e321b244ae4bf57b4224fb'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:4c2838e4fcb571059a3851f5cf64db6d5246c9ac87e8aa7143206295e4af37c1'
+tag = 'v1.12.0'
+tag_object = 'b028f228b10278f31069fab4a5cdbbeaf1f90e2a'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:f8f7e9260c13ebcf1c905fc8b9b2048bc16e19af710144fc53491a04a8f9a6ad'
 
 [[include]]
 name = 'xberg-cicd'
 source = 'https://github.com/xberg-io/agent-conventions.git'
 path = 'modules/cicd'
 ref = '^1'
-tag = 'v1.6.1'
-tag_object = 'd3955cd364ae71b1b1e321b244ae4bf57b4224fb'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:09a7bcdd09a81509fdb0d1b510321075ba9d6af518791bd60866e75daf6a2cbb'
+tag = 'v1.12.0'
+tag_object = 'b028f228b10278f31069fab4a5cdbbeaf1f90e2a'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:752bec921ca1d3849e0e2248f8259666061e0e3fad8da7a22da2b8dbad091a91'
 
 [[include]]
 name = 'xberg-core'
 source = 'https://github.com/xberg-io/agent-conventions.git'
 path = 'modules/core'
 ref = '^1'
-tag = 'v1.6.1'
-tag_object = 'd3955cd364ae71b1b1e321b244ae4bf57b4224fb'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:201e9e9490216c76b5268217c844160976e27e5cc69bd53602b0b4f34811cda2'
+tag = 'v1.12.0'
+tag_object = 'b028f228b10278f31069fab4a5cdbbeaf1f90e2a'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:c35eaccc457393dbc2dd178251287fe974e0559655caa09bc831f33c01542c8d'
 
 [[include]]
 name = 'xberg-languages'
 source = 'https://github.com/xberg-io/agent-conventions.git'
 path = 'modules/languages'
 ref = '^1'
-tag = 'v1.6.1'
-tag_object = 'd3955cd364ae71b1b1e321b244ae4bf57b4224fb'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:a1a929c5d6ae0250616ccac332501fe1d899136513ef1f8425d010572a27740a'
+tag = 'v1.12.0'
+tag_object = 'b028f228b10278f31069fab4a5cdbbeaf1f90e2a'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:f457f0f003e4a3af7cf630230fd00337beb45b4a7957f8557caed880e6815bf7'
 
 [[skill]]
 name = 'alef'
@@ -57,13 +57,13 @@ digest = 'sha256:b8e5a29bdbefb3ca9b8f15324d865e48a55d43fe5a1370831232549d2f78fa7
 [[served]]
 name = 'adr-authoring'
 source = 'include:xberg-core/skills/adr-authoring/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:62662bab0dc50dbc1ec0e42b0bdc4faa961d0fe1b6655aee247a771756613875'
 
 [[served]]
 name = 'agent-coordination'
 source = 'include:xberg-core/skills/agent-coordination/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:496bf60b5d58799ea58b717fa0fe70984ad4e2e6298053de2e767fbe5e4d9ad6'
 
 [[served]]
@@ -76,13 +76,13 @@ digest = 'sha256:61c78d745a1b7c74b9752fb8a10bba27e023001c66a4260a57a3f033fbbb627
 [[served]]
 name = 'basemind-tools'
 source = 'include:xberg-core/skills/basemind-tools/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:ff5cf13e1d705a00567e6ea1f4e4ea2774fd8d7e780f53586bb41727a10c4478'
 
 [[served]]
 name = 'binding-architecture'
 source = 'include:xberg-bindings/skills/binding-architecture/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:748f7eb14225767f5ab45c8c3c5878e344a31497316b0d586537fcbe7815dbc0'
 
 [[served]]
@@ -112,8 +112,14 @@ digest = 'sha256:31adedeec2e2f4e7e0cc802f32467ad38d6db4034df698dac1ee9b52b747fd0
 [[served]]
 name = 'consumer-release-gates'
 source = 'include:xberg-bindings/skills/consumer-release-gates/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:d1a591a6f2e46cb431aa80dcd1e976110502132ca23dd2eb02c49b164c49dae7'
+
+[[served]]
+name = 'correctness-review'
+source = 'include:xberg-core/skills/correctness-review/SKILL.md'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:f65064543a03d13e672c1ee7847b75da17791a999eda2ac7dfe0e3ca47a4f2ec'
 
 [[served]]
 name = 'dependency-awareness'
@@ -124,7 +130,7 @@ digest = 'sha256:8f41215233c26441abed2b18f35575ce6b5614f91d9bef4885d550322542d4a
 [[served]]
 name = 'e2e-generation'
 source = 'include:xberg-bindings/skills/e2e-generation/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:830bc502178f1dc565f4d17f025c83f91496215275138a1ac8d2e5576b2cd2d8'
 
 [[served]]
@@ -148,7 +154,7 @@ digest = 'sha256:bde4e2126afb1058ee9863d7e3dc36e439bc893ca2b7fab395aa7131660af09
 [[served]]
 name = 'feature-flag-conventions'
 source = 'include:xberg-languages/skills/feature-flag-conventions/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:72ab88042d36374449285381c76935c2032bbd9b5f552d18f4e1c19f120b093c'
 
 [[served]]
@@ -160,8 +166,8 @@ digest = 'sha256:0decd46e66cda9874aad0f19feb038b2f9d46103ab7f3ac0e6028ad13291268
 [[served]]
 name = 'github-workflow-conventions'
 source = 'include:xberg-cicd/skills/github-workflow-conventions/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:a0ae86e372033aacc75a08d3f9967a2740d09e141f48a0dd5724600c6efc4022'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:e1b07fab8f2d2b4e451704aa3e3dc7f229553ff64efc80060bc128a107837e6d'
 
 [[served]]
 name = 'incremental-approach'
@@ -190,14 +196,14 @@ digest = 'sha256:3aaf6c0b0ae0f90798e9d2ac36f717fd9a0561d62260ee3293ff02de3cd677b
 [[served]]
 name = 'mise-tasks'
 source = 'include:xberg-core/skills/mise-tasks/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:31534b5c6a3277702ec20250ac3791d5a55c3d2e7ed288f81afe7100bd6ae68a'
 
 [[served]]
 name = 'mise-toolchains'
 source = 'include:xberg-core/skills/mise-toolchains/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:dd45aafb89b7f46bb3e95ff9b66cb93e331d55e59c30e76614d58c69263ff4c4'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:d78be30b9b194c4cf8f94351f473e5085cf17f45adaf0560cbd2122f285e56d3'
 
 [[served]]
 name = 'napi-rs-bindings'
@@ -226,8 +232,14 @@ digest = 'sha256:77fa4cb6a7f5f76e7e9f2fe380346cfc6be18f23e3ab367ddd0fed72c0395ab
 [[served]]
 name = 'poly-lint-format'
 source = 'include:xberg-core/skills/poly-lint-format/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:772854a122a129565f974e6c5ae84ef1169f7bc4f3a2068bfdc56b548c161697'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:8aeecc81ec712d2eb0dae015b20501b0e9803459bb041eab46c54c6feb24d525'
+
+[[served]]
+name = 'pull-requests'
+source = 'include:xberg-core/skills/pull-requests/SKILL.md'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:d0d72791ebfa675d5f1529b0a7d434fd48dfc1b7990c4d5ea7d19c57f109f483'
 
 [[served]]
 name = 'pyo3-bindings'
@@ -239,7 +251,7 @@ digest = 'sha256:194c9f3449cdf25de95cbc01577a910627952ee507a68f48a255390ee741fce
 name = 'python-conventions'
 source = 'builtin://languages/python/skills/python-conventions/SKILL.md'
 commit = ''
-digest = 'sha256:238ef2827bdd072cc4f0b820396bb57581f7e1667efdc46a628f0cb44a2532d8'
+digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db9256075'
 
 [[served]]
 name = 'release-workflow'
@@ -274,7 +286,7 @@ digest = 'sha256:6a4f4094c04a16abee19466ca517a8f3ca69296476bfac413784a6c4f9fd0a3
 [[served]]
 name = 'scoop-distribution'
 source = 'include:xberg-cicd/skills/scoop-distribution/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:6e9b84f5dbda314cf743a4e92178642674143d36d8b7ceef2eab6cb057581c07'
 
 [[served]]
@@ -292,8 +304,8 @@ digest = 'sha256:c57056e3a74a261b3a9d47638726c7d1f64c76b255838b6aaa3e635f3ffa861
 [[served]]
 name = 'tdd-workflow'
 source = 'include:xberg-core/skills/tdd-workflow/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:8651ec0982657585e697dd493effee488ec008a92362636b2262db859ab30afc'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:9b79adf527a12b1fe6d901de912efebdebb93af3b44bd21b385833e4006c48e5'
 
 [[served]]
 name = 'test'
@@ -310,7 +322,7 @@ digest = 'sha256:f406604437e2998fc756a0a5b6a08cd832b871c188f76ee5ecbfef33184e965
 [[served]]
 name = 'tracing-conventions'
 source = 'include:xberg-languages/skills/tracing-conventions/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
 digest = 'sha256:6b41c52c1e88c3251b6c85f5196b0cd536a41f63ad5ba0862485d569259457e0'
 
 [[served]]
@@ -322,8 +334,8 @@ digest = 'sha256:e7f24f6d61273cf893cf528d1fa0453e4546449c0fe8b74ef07c060067390d2
 [[served]]
 name = 'verification-harness'
 source = 'include:xberg-core/skills/verification-harness/SKILL.md'
-commit = '8bdd9626dc24329d5bfbbe9e52b0abd654004e26'
-digest = 'sha256:52ffa5fdd63293f4d0325b3f51a187d07eba9b69e2341da62c4603e2798dd948'
+commit = 'a9640cd73b3aa3c65b9b0912fa08b17c61f4de1c'
+digest = 'sha256:517c67f45363ed00d4a5ff0b04b8271cb48e0771d2c11b374dec0fad11f403e7'
 
 [[item]]
 kind = 'agent'
