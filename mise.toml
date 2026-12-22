@@ -46,7 +46,12 @@ run = "mise tasks ls"
 
 [tasks.setup]
 description = "Install all dependencies and setup development environment"
-run = ["mise install", { task = "rust:install" }, "alef setup", { task = "governance:hooks:install" }]
+run = [
+  "mise install",
+  { task = "rust:install" },
+  "python3 scripts/setup_bindings.py",
+  { task = "governance:hooks:install" },
+]
 
 [tasks.build]
 description = "Build Rust core library only (debug)"
