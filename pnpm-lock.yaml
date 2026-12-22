@@ -176,40 +176,18 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
       zod:
-        specifier: ^4.6.5
-        version: 4.6.5
+        specifier: ^4.6.6
+        version: 4.6.6
 
   crates/spikard-node:
     dependencies:
       zod:
-        specifier: ^3.25.0 || ^4.0.0
-        version: 4.6.5
+        specifier: ^4.6.6
+        version: 4.6.6
     devDependencies:
       '@napi-rs/cli':
         specifier: ^3.10.8
         version: 3.10.8(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@26.6.5)
-    optionalDependencies:
-      '@spikard/node-darwin-arm64':
-        specifier: 0.17.1
-        version: 0.17.1
-      '@spikard/node-linux-arm64-gnu':
-        specifier: 0.17.1
-        version: 0.17.1
-      '@spikard/node-linux-arm64-musl':
-        specifier: 0.0.1
-        version: 0.0.1
-      '@spikard/node-linux-x64-gnu':
-        specifier: 0.17.1
-        version: 0.17.1
-      '@spikard/node-linux-x64-musl':
-        specifier: 0.0.1
-        version: 0.0.1
-      '@spikard/node-win32-arm64-msvc':
-        specifier: 0.17.1
-        version: 0.17.1
-      '@spikard/node-win32-x64-msvc':
-        specifier: 0.17.1
-        version: 0.17.1
 
   e2e/node:
     devDependencies:
@@ -1086,50 +1064,6 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@spikard/node-darwin-arm64@0.17.1':
-    resolution: {integrity: sha512-R2hy8yYCevjdePz8FOwClg99oxrZd6OqusS7n/kl8tIZ6PGsMRYr78Hjin04eumD6r8pGbc6wpCfAxVU0uF5CQ==}
-    engines: {node: '>= 22'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@spikard/node-linux-arm64-gnu@0.17.1':
-    resolution: {integrity: sha512-JGz1Sc1LCklw3G75AwPR0CNXogO4AuhP1DvAGJxOIVfqML67cXTMsA5BRSgoAVcIKOn0zaANLVA34q/PZ4ghUw==}
-    engines: {node: '>= 22'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@spikard/node-linux-arm64-musl@0.0.1':
-    resolution: {integrity: sha512-JcYTXUQhEf+MCDgBWr6Pa79HlEbgW6Vg8pN6lDnSNSZmJp4EG+0GeZ/T/ZWqZeicAx4/tfc8cZK2BJ774ggrHg==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@spikard/node-linux-x64-gnu@0.17.1':
-    resolution: {integrity: sha512-L3vqF9HfR5fvqiWZnSzQEQJtH5Wn23KRKAYyTlrEQk7WhCV0m3odVMjQ0GDDLF7gi5rkt0R3up+lTkw8n+zwVA==}
-    engines: {node: '>= 22'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@spikard/node-linux-x64-musl@0.0.1':
-    resolution: {integrity: sha512-ENy1xY+j35D8PyJgIs8ZJWKa8msFFKM8spN2iIn24zMhynteiOUJloiE5tI3d3xIT2oKJJch/nmryyFow0e5dw==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@spikard/node-win32-arm64-msvc@0.17.1':
-    resolution: {integrity: sha512-Th9tCTVIIgSN/A0sfy4Ea7d7iADs4/NRUNAcuo6p20CSYoxr3eC7ZAwjRHKxdnxP62vmVzV+iF2v1LGz/nfk9g==}
-    engines: {node: '>= 22'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@spikard/node-win32-x64-msvc@0.17.1':
-    resolution: {integrity: sha512-mhTMYMns3wx7ENpnoYjJTa71Z5FMBGA+bRsKb2BmGlPPtHDDS8ZXq9NwuREYP8G4vOMJXdMQo5bw8bGgRT2UCg==}
-    engines: {node: '>= 22'}
-    cpu: [x64]
-    os: [win32]
-
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
 
@@ -1501,8 +1435,8 @@ packages:
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
 
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -1640,8 +1574,8 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
-  zod@4.6.5:
-    resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
+  zod@4.6.6:
+    resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
 snapshots:
 
@@ -1851,7 +1785,7 @@ snapshots:
       es-toolkit: 1.52.0
       js-yaml: 5.4.3
       obug: 3.0.0
-      semver: 7.8.5
+      semver: 7.8.6
       typanion: 3.14.0
       typescript: 6.0.3
     optionalDependencies:
@@ -2273,27 +2207,6 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@spikard/node-darwin-arm64@0.17.1':
-    optional: true
-
-  '@spikard/node-linux-arm64-gnu@0.17.1':
-    optional: true
-
-  '@spikard/node-linux-arm64-musl@0.0.1':
-    optional: true
-
-  '@spikard/node-linux-x64-gnu@0.17.1':
-    optional: true
-
-  '@spikard/node-linux-x64-musl@0.0.1':
-    optional: true
-
-  '@spikard/node-win32-arm64-msvc@0.17.1':
-    optional: true
-
-  '@spikard/node-win32-x64-msvc@0.17.1':
-    optional: true
-
   '@tybys/wasm-util@0.10.4':
     dependencies:
       tslib: 2.8.1
@@ -2564,7 +2477,7 @@ snapshots:
 
   safer-buffer@2.1.2: {}
 
-  semver@7.8.5: {}
+  semver@7.8.6: {}
 
   signal-exit@4.1.0: {}
 
@@ -2649,4 +2562,4 @@ snapshots:
 
   why-is-node-running@3.2.1: {}
 
-  zod@4.6.5: {}
+  zod@4.6.6: {}
