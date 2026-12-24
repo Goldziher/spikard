@@ -855,7 +855,7 @@ jobs:
             echo "Tests failed for: ${FAILED[*]}"
 
             # Create GitHub issue
-            TITLE="Published package tests failed for v$VERSION"
+            TITLE="fix(release): published package tests failed for v$VERSION"
             BODY="## Published Package Test Failures
 
           **Version:** $VERSION
@@ -889,7 +889,7 @@ jobs:
             gh issue create \
               --title "$TITLE" \
               --body "$BODY" \
-              --label "bug,release,published-packages"
+              --label "type: fix,priority: p0,area: ci-release"
 
             exit 1
           else
