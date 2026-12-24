@@ -212,7 +212,7 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(b"secret"),
+        &jsonwebtoken::EncodingKey::from_secret(b"secret").expect("non-empty secret"),
     )
     .expect("encode token");
 
@@ -545,7 +545,7 @@ fn test_jwt_error_response_format() {
     assert!(body["detail"].is_string());
 
     let type_str = body["type"].as_str().unwrap();
-    assert!(type_str.contains("spikard.dev/errors"));
+    assert!(type_str.contains("goldziher.github.io/spikard/errors"));
 
     assert_eq!(fixture["expected_response"]["status_code"], body["status"]);
 }
@@ -562,7 +562,7 @@ fn test_api_key_error_response_format() {
     assert!(body["detail"].is_string());
 
     let type_str = body["type"].as_str().unwrap();
-    assert!(type_str.contains("spikard.dev/errors"));
+    assert!(type_str.contains("goldziher.github.io/spikard/errors"));
 }
 
 /// Verify all JWT fixtures use consistent error type URIs
@@ -585,7 +585,7 @@ fn test_jwt_fixtures_consistent_error_types() {
         if fixture["expected_response"]["status_code"] == 401 {
             let error_type = fixture["expected_response"]["body"]["type"].as_str().unwrap();
             assert_eq!(
-                error_type, "https://spikard.dev/errors/unauthorized",
+                error_type, "https://goldziher.github.io/spikard/errors/unauthorized",
                 "Fixture {} has inconsistent error type",
                 fixture_path
             );
@@ -607,7 +607,7 @@ fn test_api_key_fixtures_consistent_error_types() {
         if fixture["expected_response"]["status_code"] == 401 {
             let error_type = fixture["expected_response"]["body"]["type"].as_str().unwrap();
             assert_eq!(
-                error_type, "https://spikard.dev/errors/unauthorized",
+                error_type, "https://goldziher.github.io/spikard/errors/unauthorized",
                 "Fixture {} has inconsistent error type",
                 fixture_path
             );

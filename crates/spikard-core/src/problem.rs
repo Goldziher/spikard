@@ -28,7 +28,7 @@ use std::collections::HashMap;
 /// # Example
 /// ```json
 /// {
-///   "type": "https://spikard.dev/errors/validation-error",
+///   "type": "https://goldziher.github.io/spikard/errors/validation-error",
 ///   "title": "Request Validation Failed",
 ///   "status": 422,
 ///   "detail": "2 validation errors in request body",
@@ -89,19 +89,20 @@ impl Default for ProblemDetails {
 
 impl ProblemDetails {
     /// Standard type URI for validation errors (422)
-    pub const TYPE_VALIDATION_ERROR: &'static str = "https://spikard.dev/errors/validation-error";
+    pub const TYPE_VALIDATION_ERROR: &'static str = "https://goldziher.github.io/spikard/errors/validation-error";
 
     /// Standard type URI for not found errors (404)
-    pub const TYPE_NOT_FOUND: &'static str = "https://spikard.dev/errors/not-found";
+    pub const TYPE_NOT_FOUND: &'static str = "https://goldziher.github.io/spikard/errors/not-found";
 
     /// Standard type URI for method not allowed (405)
-    pub const TYPE_METHOD_NOT_ALLOWED: &'static str = "https://spikard.dev/errors/method-not-allowed";
+    pub const TYPE_METHOD_NOT_ALLOWED: &'static str = "https://goldziher.github.io/spikard/errors/method-not-allowed";
 
     /// Standard type URI for internal server error (500)
-    pub const TYPE_INTERNAL_SERVER_ERROR: &'static str = "https://spikard.dev/errors/internal-server-error";
+    pub const TYPE_INTERNAL_SERVER_ERROR: &'static str =
+        "https://goldziher.github.io/spikard/errors/internal-server-error";
 
     /// Standard type URI for bad request (400)
-    pub const TYPE_BAD_REQUEST: &'static str = "https://spikard.dev/errors/bad-request";
+    pub const TYPE_BAD_REQUEST: &'static str = "https://goldziher.github.io/spikard/errors/bad-request";
 
     /// Create a new `ProblemDetails` with required fields
     #[must_use]
@@ -152,7 +153,7 @@ impl ProblemDetails {
     /// Create a validation error Problem Details from `ValidationError`
     ///
     /// This converts the FastAPI-style validation errors to RFC 9457 format:
-    /// - `type`: <https://spikard.dev/errors/validation-error>
+    /// - `type`: <https://goldziher.github.io/spikard/errors/validation-error>
     /// - `title`: "Request Validation Failed"
     /// - `status`: 422
     /// - `detail`: Summary of error count

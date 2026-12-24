@@ -3,7 +3,7 @@ app = Spikard.App.new()
 
 validation_error = fn errors ->
   %{
-    "type_uri" => "https://spikard.dev/errors/validation-error",
+    "type_uri" => "https://goldziher.github.io/spikard/errors/validation-error",
     "title" => "Request Validation Failed",
     "status" => 422,
     "detail" => "2 validation errors in request body",

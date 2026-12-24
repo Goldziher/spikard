@@ -25,8 +25,8 @@ places. Before editing any README, docs page, or package description, use the ca
 - **Maturity**: experimental and pre-1.0. APIs change between releases. Do **not** claim the project
   or its Rust core is "stable" or "production-ready" — that claim was removed deliberately. The
   honest framing also recruits contributors, which is the current goal (feedback, users, contributors).
-- **Docs site**: `https://spikard.dev`. The subdomain `docs.spikard.dev` **does not resolve** — never
-  link it. Never point a "Docs" link at the GitHub repo.
+- **Docs site**: `https://goldziher.github.io/spikard/` (GitHub Pages). The project no longer owns
+  `spikard.dev`; never link it. Never point a "Docs" link at the GitHub repo.
 - **Licence**: MIT.
 
 ## Package coordinates (get these right — they are install instructions)

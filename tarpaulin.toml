@@ -1,4 +1,3 @@
-
 [coverage]
 minimum = 80
 fail-under = 80.0

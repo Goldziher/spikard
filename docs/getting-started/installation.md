@@ -46,7 +46,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to your `mix.exs` dependencies:
 
     ```elixir
-    {:spikard, "~> 0.17"}
+    {:spikard, "~> 0.18"}
     ```
 
     Requires Elixir ≥ 1.17, OTP ≥ 25. Precompiled NIFs available; source builds require Rust.
@@ -67,7 +67,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     <dependency>
         <groupId>dev.spikard</groupId>
         <artifactId>spikard</artifactId>
-        <version>0.17.0-rc.11</version>
+        <version>0.18.0</version>
     </dependency>
     ```
 
@@ -86,7 +86,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to `build.gradle.kts`:
 
     ```kotlin
-    implementation("dev.spikard:spikard:0.17.0-rc.11")
+    implementation("dev.spikard:spikard:0.18.0")
     ```
 
     Requires Kotlin ≥ 1.8.
@@ -97,7 +97,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
     ```yaml
     dependencies:
-      spikard: ^0.17.0-rc.11
+      spikard: ^0.18.0
     ```
 
     Requires Dart ≥ 3.0.
@@ -107,7 +107,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to `Package.swift`:
 
     ```swift
-    .package(url: "https://github.com/Goldziher/spikard.git", from: "0.17.0-rc.11")
+    .package(url: "https://github.com/Goldziher/spikard.git", from: "0.18.0")
     ```
 
     Requires Swift ≥ 5.9.
@@ -118,7 +118,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
     ```zig
     .spikard = .{
-        .url = "https://github.com/Goldziher/spikard/archive/v0.17.0-rc.11.tar.gz",
+        .url = "https://github.com/Goldziher/spikard/archive/v0.18.0.tar.gz",
         .hash = "...",
     },
     ```

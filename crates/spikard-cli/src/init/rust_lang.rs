@@ -304,7 +304,7 @@ cargo clippy -- -D warnings
 
 ## Documentation
 
-- [Spikard Documentation](https://spikard.dev)
+- [Spikard Documentation](https://goldziher.github.io/spikard)
 - [Rust Book](https://doc.rust-lang.org/book/)
 - [Tokio Documentation](https://tokio.rs/)
 "

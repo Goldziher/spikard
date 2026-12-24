@@ -65,7 +65,7 @@
       "expected_response": {
         "status_code": 415,
         "body": {
-          "type": "https://spikard.dev/errors/unsupported-media-type",
+          "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
           "title": "Unsupported Media Type",
           "status": 415,
           "detail": "Unsupported media type"
@@ -107,7 +107,7 @@
       "expected_response": {
         "status_code": 415,
         "body": {
-          "type": "https://spikard.dev/errors/unsupported-charset",
+          "type": "https://goldziher.github.io/spikard/errors/unsupported-charset",
           "title": "Unsupported Charset",
           "status": 415,
           "detail": "Unsupported charset 'utf-16' for JSON. Only UTF-8 is supported."
@@ -226,7 +226,7 @@
       "expected_response": {
         "status_code": 415,
         "body": {
-          "type": "https://spikard.dev/errors/unsupported-media-type",
+          "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
           "title": "Unsupported Media Type",
           "status": 415,
           "detail": "Unsupported media type"
@@ -401,7 +401,7 @@
       "expected_response": {
         "status_code": 400,
         "body": {
-          "type": "https://spikard.dev/errors/content-length-mismatch",
+          "type": "https://goldziher.github.io/spikard/errors/content-length-mismatch",
           "title": "Content-Length header mismatch",
           "status": 400,
           "detail": "Content-Length header does not match actual body size"

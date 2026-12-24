@@ -1,4 +1,3 @@
-
 # ---------------------------------------------------------------------------
 
 [[lifecycle_hooks]]
@@ -31,18 +30,15 @@ callback_contract = "ErrorHook"
 doc = "Called when a handler returns an error."
 is_async = true
 
-
 [[websocket_routes]]
 handler_wrapper_type = "WebSocketHandlerWrapper"
 socket_type = "WebSocketConnection"
 doc = "Register a WebSocket upgrade handler at the given path."
 
-
 [[sse_routes]]
 producer_wrapper_type = "SseProducerWrapper"
 event_type = "SseEvent"
 doc = "Register an SSE event producer at the given path."
-
 
 [[error_types]]
 name = "NotFoundError"

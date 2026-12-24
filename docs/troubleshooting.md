@@ -21,7 +21,7 @@ This comprehensive guide covers common issues encountered when working with Spik
 
 ```json
 {
-  "type": "https://spikard.dev/errors/validation-error",
+  "type": "https://goldziher.github.io/spikard/errors/validation-error",
   "title": "Request Validation Failed",
   "status": 422,
   "detail": "1 validation error in request",
@@ -93,7 +93,7 @@ const response = await fetch("/users", {
       "extensions": {
         "code": "GRAPHQL_PARSE_ERROR",
         "status": 400,
-        "type": "https://spikard.dev/errors/graphql-parse-error"
+        "type": "https://goldziher.github.io/spikard/errors/graphql-parse-error"
       }
     }
   ]
@@ -191,7 +191,7 @@ const request = UserRequest.create({ id: "123", name: "John" });
 
 ```json
 {
-  "type": "https://spikard.dev/errors/validation-error",
+  "type": "https://goldziher.github.io/spikard/errors/validation-error",
   "status": 422,
   "errors": [
     {
@@ -762,7 +762,7 @@ app.config.cors.allowed_methods = ['GET', 'POST', 'PUT', 'DELETE']
 
 ```json
 {
-  "type": "https://spikard.dev/errors/authentication-error",
+  "type": "https://goldziher.github.io/spikard/errors/authentication-error",
   "title": "Unauthorized",
   "status": 401,
   "detail": "Invalid or expired authentication token"
@@ -825,7 +825,7 @@ const response = await fetch("/api/users", {
 
 ```json
 {
-  "type": "https://spikard.dev/errors/bad-request",
+  "type": "https://goldziher.github.io/spikard/errors/bad-request",
   "title": "Request Entity Too Large",
   "status": 413,
   "detail": "Request body exceeds maximum size of 1MB"
@@ -879,7 +879,7 @@ async def upload_file(file: UploadFile):
 
 ```json
 {
-  "type": "https://spikard.dev/errors/internal-server-error",
+  "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
   "title": "Gateway Timeout",
   "status": 504,
   "detail": "Handler execution exceeded timeout of 30s"
@@ -1473,7 +1473,7 @@ spikard --version
 
 If you encounter an issue not covered in this guide:
 
-1. Check the [Spikard documentation](https://spikard.dev)
+1. Check the [Spikard documentation](https://goldziher.github.io/spikard)
 2. Search [GitHub issues](https://github.com/Goldziher/spikard/issues)
 3. Review [examples directory](https://github.com/Goldziher/spikard/tree/main/examples)
 4. Ask in the [community Discord](https://discord.gg/pXxagNK2zN)

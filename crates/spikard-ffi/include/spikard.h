@@ -280,7 +280,7 @@ typedef struct SPIKARDParsedOperation SPIKARDParsedOperation;
  *
  * ```json
  * {
- *   "type": "https://spikard.dev/errors/validation-error",
+ *   "type": "https://goldziher.github.io/spikard/errors/validation-error",
  *   "title": "Request Validation Failed",
  *   "status": 422,
  *   "detail": "2 validation errors in request body",
@@ -1119,6 +1119,24 @@ int32_t spikard_dynamic_schema_config_has_max_depth(SPIKARDAlefHandle handle);
 char *spikard_dynamic_schema_config_field_errors(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `field_errors` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_dynamic_schema_config_field_errors_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `field_errors` list as an owned `FieldErrorSpec` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_field_error_spec_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_dynamic_schema_config_field_errors_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
+
+/**
  * Create a `FieldErrorSpec` from a JSON string. Returns null on failure.
  * # Safety
  * JSON string must be valid UTF-8 and null-terminated.
@@ -1881,6 +1899,24 @@ void spikard_lifecycle_hooks_config_free(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_on_request(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `on_request` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_request_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_request` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_request_get(SPIKARDAlefHandle handle,
+                                                                uintptr_t index);
+
+/**
  * Get the `pre_validation` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1888,6 +1924,24 @@ char *spikard_lifecycle_hooks_config_on_request(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_lifecycle_hooks_config_pre_validation(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `pre_validation` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_pre_validation_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `pre_validation` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_pre_validation_get(SPIKARDAlefHandle handle,
+                                                                    uintptr_t index);
 
 /**
  * Get the `pre_handler` field from a `LifecycleHooksConfig`.
@@ -1899,6 +1953,24 @@ char *spikard_lifecycle_hooks_config_pre_validation(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_pre_handler(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `pre_handler` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_pre_handler_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `pre_handler` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_pre_handler_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
+
+/**
  * Get the `on_response` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1908,6 +1980,24 @@ char *spikard_lifecycle_hooks_config_pre_handler(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_on_response(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `on_response` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_response_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_response` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_response_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
+
+/**
  * Get the `on_error` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1915,6 +2005,24 @@ char *spikard_lifecycle_hooks_config_on_response(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_lifecycle_hooks_config_on_error(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `on_error` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_error_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_error` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_error_get(SPIKARDAlefHandle handle,
+                                                              uintptr_t index);
 
 /**
  * Create a `OpenApiConfig` from a JSON string. Returns null on failure.
@@ -2028,6 +2136,24 @@ SPIKARDAlefHandle spikard_open_api_config_license(SPIKARDAlefHandle handle);
 char *spikard_open_api_config_servers(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `servers` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_open_api_config_servers_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `servers` list as an owned `ServerInfo` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_server_info_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_open_api_config_servers_get(SPIKARDAlefHandle handle,
+                                                      uintptr_t index);
+
+/**
  * Get the `security_schemes` field from a `OpenApiConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2118,6 +2244,24 @@ char *spikard_parse_result_api_version(SPIKARDAlefHandle handle);
 char *spikard_parse_result_channels(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `channels` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_channels_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `channels` list as an owned `ParsedChannel` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_channel_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_channels_get(SPIKARDAlefHandle handle,
+                                                    uintptr_t index);
+
+/**
  * Get the `operations` field from a `ParseResult`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2127,6 +2271,24 @@ char *spikard_parse_result_channels(SPIKARDAlefHandle handle);
 char *spikard_parse_result_operations(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `operations` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_operations_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `operations` list as an owned `ParsedOperation` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_operation_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_operations_get(SPIKARDAlefHandle handle,
+                                                      uintptr_t index);
+
+/**
  * Get the `messages` field from a `ParseResult`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2134,6 +2296,24 @@ char *spikard_parse_result_operations(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_parse_result_messages(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `messages` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_messages_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `messages` list as an owned `ParsedMessage` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_message_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_messages_get(SPIKARDAlefHandle handle,
+                                                    uintptr_t index);
 
 /**
  * Create a `ParsedChannel` from a JSON string. Returns null on failure.
@@ -3117,6 +3297,24 @@ SPIKARDAlefHandle spikard_server_config_api_key_auth(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_server_config_static_files(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `static_files` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_server_config_static_files_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `static_files` list as an owned `StaticFilesConfig` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_static_files_config_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_server_config_static_files_get(SPIKARDAlefHandle handle,
+                                                         uintptr_t index);
 
 /**
  * Get the `graceful_shutdown` field from a `ServerConfig`.

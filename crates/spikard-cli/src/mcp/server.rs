@@ -503,7 +503,7 @@ impl ServerHandler for SpikardMcp {
             .with_description(
                 "Codegen-first MCP server for project scaffolding, schema validation, and test-app generation.",
             )
-            .with_website_url("https://spikard.dev/");
+            .with_website_url("https://goldziher.github.io/spikard/");
 
         InitializeResult::new(capabilities)
             .with_server_info(server_info)

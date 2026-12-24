@@ -179,7 +179,7 @@ impl GraphQLError {
     ///       "extensions": {
     ///         "code": "ERROR_CODE",
     ///         "status": 400,
-    ///         "type": "https://spikard.dev/errors/..."
+    ///         "type": "https://goldziher.github.io/spikard/errors/..."
     ///       }
     ///     }
     ///   ]
@@ -229,7 +229,7 @@ impl GraphQLError {
     ///
     /// ```json
     /// {
-    ///   "type": "https://spikard.dev/errors/...",
+    ///   "type": "https://goldziher.github.io/spikard/errors/...",
     ///   "title": "Error Title",
     ///   "status": 422,
     ///   "detail": "error message",
@@ -334,22 +334,22 @@ impl GraphQLError {
     /// Returns a URI identifying the error type, following RFC 7231 conventions.
     const fn error_type_uri(&self) -> &'static str {
         match self {
-            Self::ParseError(_) => "https://spikard.dev/errors/graphql-parse-error",
-            Self::JsonError(_) => "https://spikard.dev/errors/json-error",
-            Self::ValidationError(_) => "https://spikard.dev/errors/graphql-validation-error",
-            Self::ExecutionError(_) => "https://spikard.dev/errors/graphql-execution-error",
-            Self::SchemaBuildError(_) => "https://spikard.dev/errors/schema-build-error",
-            Self::RequestHandlingError(_) => "https://spikard.dev/errors/request-handling-error",
-            Self::SerializationError(_) => "https://spikard.dev/errors/serialization-error",
-            Self::AuthenticationError(_) => "https://spikard.dev/errors/authentication-error",
-            Self::AuthorizationError(_) => "https://spikard.dev/errors/authorization-error",
-            Self::NotFound(_) => "https://spikard.dev/errors/not-found",
-            Self::RateLimitExceeded(_) => "https://spikard.dev/errors/rate-limit-exceeded",
-            Self::InvalidInput { .. } => "https://spikard.dev/errors/validation-error",
-            Self::ComplexityLimitExceeded => "https://spikard.dev/errors/complexity-limit-exceeded",
-            Self::DepthLimitExceeded => "https://spikard.dev/errors/depth-limit-exceeded",
-            Self::IntrospectionDisabled => "https://spikard.dev/errors/introspection-disabled",
-            Self::InternalError(_) => "https://spikard.dev/errors/internal-server-error",
+            Self::ParseError(_) => "https://goldziher.github.io/spikard/errors/graphql-parse-error",
+            Self::JsonError(_) => "https://goldziher.github.io/spikard/errors/json-error",
+            Self::ValidationError(_) => "https://goldziher.github.io/spikard/errors/graphql-validation-error",
+            Self::ExecutionError(_) => "https://goldziher.github.io/spikard/errors/graphql-execution-error",
+            Self::SchemaBuildError(_) => "https://goldziher.github.io/spikard/errors/schema-build-error",
+            Self::RequestHandlingError(_) => "https://goldziher.github.io/spikard/errors/request-handling-error",
+            Self::SerializationError(_) => "https://goldziher.github.io/spikard/errors/serialization-error",
+            Self::AuthenticationError(_) => "https://goldziher.github.io/spikard/errors/authentication-error",
+            Self::AuthorizationError(_) => "https://goldziher.github.io/spikard/errors/authorization-error",
+            Self::NotFound(_) => "https://goldziher.github.io/spikard/errors/not-found",
+            Self::RateLimitExceeded(_) => "https://goldziher.github.io/spikard/errors/rate-limit-exceeded",
+            Self::InvalidInput { .. } => "https://goldziher.github.io/spikard/errors/validation-error",
+            Self::ComplexityLimitExceeded => "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded",
+            Self::DepthLimitExceeded => "https://goldziher.github.io/spikard/errors/depth-limit-exceeded",
+            Self::IntrospectionDisabled => "https://goldziher.github.io/spikard/errors/introspection-disabled",
+            Self::InternalError(_) => "https://goldziher.github.io/spikard/errors/internal-server-error",
         }
     }
 }
@@ -436,7 +436,10 @@ mod tests {
     #[test]
     fn test_error_type_uri_parse_error() {
         let error = GraphQLError::ParseError("Invalid".to_string());
-        assert_eq!(error.error_type_uri(), "https://spikard.dev/errors/graphql-parse-error");
+        assert_eq!(
+            error.error_type_uri(),
+            "https://goldziher.github.io/spikard/errors/graphql-parse-error"
+        );
     }
 
     #[test]
@@ -530,7 +533,7 @@ mod tests {
         let error = GraphQLError::ComplexityLimitExceeded;
         assert_eq!(
             error.error_type_uri(),
-            "https://spikard.dev/errors/complexity-limit-exceeded"
+            "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded"
         );
     }
 
@@ -539,7 +542,7 @@ mod tests {
         let error = GraphQLError::DepthLimitExceeded;
         assert_eq!(
             error.error_type_uri(),
-            "https://spikard.dev/errors/depth-limit-exceeded"
+            "https://goldziher.github.io/spikard/errors/depth-limit-exceeded"
         );
     }
 

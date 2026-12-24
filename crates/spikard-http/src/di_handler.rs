@@ -194,7 +194,7 @@ impl Handler for DependencyInjectingHandler {
                                 }],
                                 "status": 500,
                                 "title": "Dependency Resolution Failed",
-                                "type": "https://spikard.dev/errors/dependency-error"
+                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
                             });
                             (StatusCode::INTERNAL_SERVER_ERROR, body)
                         }
@@ -208,7 +208,7 @@ impl Handler for DependencyInjectingHandler {
                                 }],
                                 "status": 500,
                                 "title": "Dependency Resolution Failed",
-                                "type": "https://spikard.dev/errors/dependency-error"
+                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
                             });
                             (StatusCode::INTERNAL_SERVER_ERROR, body)
                         }
@@ -221,7 +221,7 @@ impl Handler for DependencyInjectingHandler {
                                 }],
                                 "status": 503,
                                 "title": "Service Unavailable",
-                                "type": "https://spikard.dev/errors/dependency-error"
+                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
                             });
                             (StatusCode::SERVICE_UNAVAILABLE, body)
                         }
@@ -234,7 +234,7 @@ impl Handler for DependencyInjectingHandler {
                                 }],
                                 "status": 500,
                                 "title": "Dependency Resolution Failed",
-                                "type": "https://spikard.dev/errors/dependency-error"
+                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
                             });
                             (StatusCode::INTERNAL_SERVER_ERROR, body)
                         }
@@ -1528,7 +1528,7 @@ mod tests {
         assert_eq!(json_body.get("status").and_then(|v| v.as_i64()), Some(500));
         assert_eq!(
             json_body.get("type").and_then(|v| v.as_str()),
-            Some("https://spikard.dev/errors/dependency-error")
+            Some("https://goldziher.github.io/spikard/errors/dependency-error")
         );
     }
 

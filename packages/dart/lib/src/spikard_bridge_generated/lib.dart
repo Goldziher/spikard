@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'lib.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `try_convert_method_from_core`, `try_convert_security_scheme_info_from_core`, `try_convert_snapshot_error_from_core`, `try_convert_web_socket_message_from_core`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AlefBridgeErrorWire`, `HandlerResult`, `HookRegistry`, `ParseRequest`, `RequestData`, `Request`, `TestingSseEvent`, `ValidateRequest`, `ValidationResponse`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`, `try_from`, `try_from`
+// These functions are ignored because they are not marked as `pub`: `alef_dart_runtime`, `try_convert_method_from_core`, `try_convert_security_scheme_info_from_core`, `try_convert_snapshot_error_from_core`, `try_convert_web_socket_message_from_core`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AlefAsyncRuntime`, `AlefBridgeErrorWire`, `FLUTTER_RUST_BRIDGE_HANDLER`, `HandlerResult`, `HookRegistry`, `ParseRequest`, `RequestData`, `Request`, `TestingSseEvent`, `ValidateRequest`, `ValidationResponse`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `deref`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `initialize`, `spawn`, `try_from`, `try_from`, `try_from`
 
 /// Create a simple schema configuration with only Query type.
 ///
@@ -115,6 +115,17 @@ Future<StaticFilesConfig> createStaticFilesConfigFromJson({
 Future<ServerConfig> createServerConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateServerConfigFromJson(json: json);
 
+Future<ProblemDetails> createProblemDetailsFromJson({required String json}) =>
+    RustLib.instance.api.crateCreateProblemDetailsFromJson(json: json);
+
+Future<JsonRpcMethodInfo> createJsonRpcMethodInfoFromJson({
+  required String json,
+}) => RustLib.instance.api.crateCreateJsonRpcMethodInfoFromJson(json: json);
+
+Future<ResponseSnapshot> createResponseSnapshotFromJson({
+  required String json,
+}) => RustLib.instance.api.crateCreateResponseSnapshotFromJson(json: json);
+
 Future<RequestIdConfig> createRequestIdConfigFromJson({required String json}) =>
     RustLib.instance.api.crateCreateRequestIdConfigFromJson(json: json);
 
@@ -137,13 +148,6 @@ Future<LifecycleHooksConfig> createLifecycleHooksConfigFromJson({
   required String json,
 }) => RustLib.instance.api.crateCreateLifecycleHooksConfigFromJson(json: json);
 
-Future<JsonRpcMethodInfo> createJsonRpcMethodInfoFromJson({
-  required String json,
-}) => RustLib.instance.api.crateCreateJsonRpcMethodInfoFromJson(json: json);
-
-Future<ProblemDetails> createProblemDetailsFromJson({required String json}) =>
-    RustLib.instance.api.crateCreateProblemDetailsFromJson(json: json);
-
 Future<ParsedChannel> createParsedChannelFromJson({required String json}) =>
     RustLib.instance.api.crateCreateParsedChannelFromJson(json: json);
 
@@ -165,16 +169,8 @@ Future<LicenseInfo> createLicenseInfoFromJson({required String json}) =>
 Future<ServerInfo> createServerInfoFromJson({required String json}) =>
     RustLib.instance.api.crateCreateServerInfoFromJson(json: json);
 
-Future<ResponseSnapshot> createResponseSnapshotFromJson({
-  required String json,
-}) => RustLib.instance.api.crateCreateResponseSnapshotFromJson(json: json);
-
 Future<Method> createMethodFromJson({required String json}) =>
     RustLib.instance.api.crateCreateMethodFromJson(json: json);
-
-Future<SecuritySchemeInfo> createSecuritySchemeInfoFromJson({
-  required String json,
-}) => RustLib.instance.api.crateCreateSecuritySchemeInfoFromJson(json: json);
 
 Future<SnapshotError> createSnapshotErrorFromJson({required String json}) =>
     RustLib.instance.api.crateCreateSnapshotErrorFromJson(json: json);
@@ -182,6 +178,10 @@ Future<SnapshotError> createSnapshotErrorFromJson({required String json}) =>
 Future<WebSocketMessage> createWebSocketMessageFromJson({
   required String json,
 }) => RustLib.instance.api.crateCreateWebSocketMessageFromJson(json: json);
+
+Future<SecuritySchemeInfo> createSecuritySchemeInfoFromJson({
+  required String json,
+}) => RustLib.instance.api.crateCreateSecuritySchemeInfoFromJson(json: json);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<GraphQLRouteConfig>>
 abstract class GraphQlRouteConfig implements RustOpaqueInterface {
@@ -1631,7 +1631,7 @@ class ParsedOperation {
 ///
 /// ```json
 /// {
-///   "type": "https://spikard.dev/errors/validation-error",
+///   "type": "https://goldziher.github.io/spikard/errors/validation-error",
 ///   "title": "Request Validation Failed",
 ///   "status": 422,
 ///   "detail": "2 validation errors in request body",

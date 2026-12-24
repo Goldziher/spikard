@@ -19,7 +19,7 @@ app.Post("/validate", (string requestJson) =>
                 Status = 400,
                 Title = "Validation Failed",
                 Detail = "Email field is required",
-                Type = "https://spikard.dev/errors/validation"
+                Type = "https://goldziher.github.io/spikard/errors/validation"
             };
             return JsonSerializer.Serialize(new Response
             {
@@ -37,7 +37,7 @@ app.Post("/validate", (string requestJson) =>
             Status = 400,
             Title = "Bad Request",
             Detail = ex.Message,
-            Type = "https://spikard.dev/errors/bad_request"
+            Type = "https://goldziher.github.io/spikard/errors/bad_request"
         };
         return error.ToJson();
     }

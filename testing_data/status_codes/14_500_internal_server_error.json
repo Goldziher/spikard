@@ -13,7 +13,7 @@
   "expected_response": {
     "status_code": 500,
     "body": {
-      "type": "https://spikard.dev/errors/internal-server-error",
+      "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
       "title": "Internal Server Error",
       "status": 500,
       "detail": "Internal server error"

@@ -35,7 +35,7 @@ class ValidationFailureTest {
 
         assertEquals(422, response.statusCode())
         val body = MAPPER.readTree(response.body())
-        assertEquals("https://spikard.dev/errors/validation-error", body.get("type").asText())
+        assertEquals("https://goldziher.github.io/spikard/errors/validation-error", body.get("type").asText())
     }
 }
 ```

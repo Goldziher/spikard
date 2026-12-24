@@ -1391,7 +1391,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
         run: |
           git config user.name "spikard-bot"
-          git config user.email "bot@spikard.dev"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git diff --quiet Formula/; then
             echo "No formula changes; skipping commit."
             exit 0
@@ -1501,7 +1501,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
         run: |
           git config user.name "spikard-bot"
-          git config user.email "bot@spikard.dev"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git diff --quiet Formula/; then
             echo "No bottle DSL changes; skipping commit."
             exit 0
@@ -1595,7 +1595,7 @@ jobs:
       - name: Commit and push Package.swift
         run: |
           git config user.name "spikard-bot"
-          git config user.email "bot@spikard.dev"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Package.swift
           # ~keep A re-run of an already-published tag checks out a Package.swift whose placeholders
           # ~keep were already substituted, so `git add` stages nothing and a bare `git commit` exits 1,

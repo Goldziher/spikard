@@ -174,7 +174,7 @@ pub async fn validate_content_type_middleware(
                     }
                     Err(_) => {
                         let problem = ProblemDetails::new(
-                            "https://spikard.dev/errors/content-length-mismatch",
+                            "https://goldziher.github.io/spikard/errors/content-length-mismatch",
                             "Content-Length header mismatch",
                             StatusCode::BAD_REQUEST,
                         )
@@ -242,7 +242,7 @@ pub async fn validate_content_type_middleware(
                     }
                     Err(_) => {
                         let problem = ProblemDetails::new(
-                            "https://spikard.dev/errors/content-length-mismatch",
+                            "https://goldziher.github.io/spikard/errors/content-length-mismatch",
                             "Content-Length header mismatch",
                             StatusCode::BAD_REQUEST,
                         )
@@ -311,7 +311,7 @@ pub async fn validate_content_type_middleware(
                     }
                     Err(_) => {
                         let problem = ProblemDetails::new(
-                            "https://spikard.dev/errors/content-length-mismatch",
+                            "https://goldziher.github.io/spikard/errors/content-length-mismatch",
                             "Content-Length header mismatch",
                             StatusCode::BAD_REQUEST,
                         )
@@ -408,7 +408,7 @@ pub async fn validate_content_type_middleware(
                     }
                     Err(_) => {
                         let problem = ProblemDetails::new(
-                            "https://spikard.dev/errors/content-length-mismatch",
+                            "https://goldziher.github.io/spikard/errors/content-length-mismatch",
                             "Content-Length header mismatch",
                             StatusCode::BAD_REQUEST,
                         )
@@ -450,7 +450,7 @@ pub(crate) struct BodyLimitState {
 /// the configured per-route limit.
 fn payload_too_large_response() -> Response {
     let problem = ProblemDetails::new(
-        "https://spikard.dev/errors/payload-too-large",
+        "https://goldziher.github.io/spikard/errors/payload-too-large",
         "Payload Too Large",
         StatusCode::PAYLOAD_TOO_LARGE,
     )
@@ -564,7 +564,7 @@ mod tests {
         }
 
         fn assert_is_bad_request_problem_details(body: &serde_json::Value, expected_detail: &str) {
-            assert_eq!(body["type"], "https://spikard.dev/errors/bad-request");
+            assert_eq!(body["type"], "https://goldziher.github.io/spikard/errors/bad-request");
             assert_eq!(body["title"], "Bad Request");
             assert_eq!(body["status"], 400);
             assert_eq!(body["detail"], expected_detail);

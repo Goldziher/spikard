@@ -139,7 +139,7 @@ Error handling and validation for dependency injection system.
 
 ```json
 {
-  "type": "https://spikard.dev/errors/dependency-error",
+  "type": "https://goldziher.github.io/spikard/errors/dependency-error",
   "title": "Dependency Resolution Failed",
   "status": 500,
   "detail": "Circular dependency detected",
@@ -169,7 +169,7 @@ Error handling and validation for dependency injection system.
 
 ```json
 {
-  "type": "https://spikard.dev/errors/dependency-error",
+  "type": "https://goldziher.github.io/spikard/errors/dependency-error",
   "errors": [
     {
       "type": "missing_dependency",

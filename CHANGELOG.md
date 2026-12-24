@@ -7,11 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+Moves the code generator to alef 1.0 and regenerates every binding, E2E suite and test app.
+
 ### Changed
 
-- Minimum supported versions raised: Node.js 22, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Android API 24, Dart 3.13, macOS 26, Rust 1.99.
-- Python 3.11 is now the minimum supported version; Python 3.10 reached end of life.
-- Regenerate the bindings with Alef 0.119.0 (from 0.109.0), so the generated manifests declare the raised minimums. Python option enums subclass `StrEnum`, and the Homebrew smoke tests move from shell scripts to bats suites.
+- **Breaking:** minimum supported versions raised: Python 3.11, Node.js 22, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Android API 24, Dart 3.13, macOS 26, Rust 1.99.
+- **Regenerated with alef 1.0.3** (from 0.109.0). Python option enums subclass `StrEnum`, and the Homebrew smoke tests move from shell scripts to bats suites.
+- **Breaking (alef 1.0):**
+  - Java and C# trait-bridge write-back methods return the updated value instead of `void`.
+  - Elixir returns structs with defaults as `%Module.Type{}` and internally tagged enums as string-keyed maps.
+  - Node, WASM and Ruby report an object as busy if a synchronous method is called while an async call holds it.
+  - The C ABI and JNI, and the bindings built on them, run async work and host callbacks on library threads.
+  - A Python async call in a child forked after the parent used the runtime raises `RuntimeError`.
+- **Breaking:** JWT authentication with an empty secret now answers 500 `Invalid JWT configuration`; jsonwebtoken 12 rejects empty HMAC keys.
+- Documentation moved to <https://goldziher.github.io/spikard/>; the project no longer owns `spikard.dev`.
+- **Breaking:** RFC 9457 error `type` URIs moved from `https://spikard.dev/errors/<name>` to `https://goldziher.github.io/spikard/errors/<name>`. Clients that match on `type` must update.
+- Upgraded the Rust dependencies across major versions: `jsonschema` 0.67, `jsonwebtoken` 12, `serde-saphyr` 3, `scythe-core` 0.22, `jiff` 1, `lru` 0.19.
+
+### Removed
+
+- **Breaking:** the Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)).
 
 ## [0.17.2] - 2026-10-09
 

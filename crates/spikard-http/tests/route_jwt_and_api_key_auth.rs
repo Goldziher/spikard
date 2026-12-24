@@ -101,7 +101,12 @@ fn valid_token() -> String {
         scopes: vec![],
         permissions: vec![],
     };
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(b"test-secret")).expect("token encodes")
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(b"test-secret").expect("non-empty secret"),
+    )
+    .expect("token encodes")
 }
 
 #[tokio::test]

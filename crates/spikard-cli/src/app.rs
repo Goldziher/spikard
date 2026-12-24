@@ -137,6 +137,6 @@ pub fn feature_summary() -> FeatureSummary {
                 usage_hint: "iex -S mix".to_string(),
             },
         ],
-        documentation_url: "https://spikard.dev".to_string(),
+        documentation_url: "https://goldziher.github.io/spikard".to_string(),
     }
 }

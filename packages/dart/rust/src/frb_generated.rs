@@ -41,11 +41,11 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -946094526;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2076913007; // alef:dart-schema-salt original=-946094526
 
 // Section: executor
 
-flutter_rust_bridge::frb_generated_default_handler!();
+pub use crate::FLUTTER_RUST_BRIDGE_HANDLER;
 
 // Section: wire_funcs
 
@@ -2569,7 +2569,6 @@ fn wire__crate__create_response_from_json_impl(
         },
     )
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn wire__crate__create_response_snapshot_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2710,7 +2709,6 @@ fn wire__crate__create_server_info_from_json_impl(
         },
     )
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn wire__crate__create_snapshot_error_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2823,7 +2821,6 @@ fn wire__crate__create_upload_file_from_json_impl(
         },
     )
 }
-#[cfg(not(target_arch = "wasm32"))]
 fn wire__crate__create_web_socket_message_from_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4955,18 +4952,15 @@ fn pde_ffi_dispatcher_primary_impl(
         78 => wire__crate__create_rate_limit_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         79 => wire__crate__create_request_id_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         80 => wire__crate__create_response_from_json_impl(port, ptr, rust_vec_len, data_len),
-        #[cfg(not(target_arch = "wasm32"))]
         81 => wire__crate__create_response_snapshot_from_json_impl(port, ptr, rust_vec_len, data_len),
         82 => wire__crate__create_schema_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         83 => wire__crate__create_security_scheme_info_from_json_impl(port, ptr, rust_vec_len, data_len),
         84 => wire__crate__create_server_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         85 => wire__crate__create_server_info_from_json_impl(port, ptr, rust_vec_len, data_len),
-        #[cfg(not(target_arch = "wasm32"))]
         86 => wire__crate__create_snapshot_error_from_json_impl(port, ptr, rust_vec_len, data_len),
         87 => wire__crate__create_sse_event_from_json_impl(port, ptr, rust_vec_len, data_len),
         88 => wire__crate__create_static_files_config_from_json_impl(port, ptr, rust_vec_len, data_len),
         89 => wire__crate__create_upload_file_from_json_impl(port, ptr, rust_vec_len, data_len),
-        #[cfg(not(target_arch = "wasm32"))]
         90 => wire__crate__create_web_socket_message_from_json_impl(port, ptr, rust_vec_len, data_len),
         91 => wire__crate__graph_ql_error_error_type_impl(port, ptr, rust_vec_len, data_len),
         92 => wire__crate__graph_ql_error_is_transient_impl(port, ptr, rust_vec_len, data_len),

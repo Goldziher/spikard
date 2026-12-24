@@ -203,7 +203,7 @@ pub fn validate_json_content_type(headers: &HeaderMap) -> Result<(), Response> {
 
         if !is_json && !is_form && !is_grpc {
             let problem = ProblemDetails::new(
-                "https://spikard.dev/errors/unsupported-media-type",
+                "https://goldziher.github.io/spikard/errors/unsupported-media-type",
                 "Unsupported Media Type",
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
             )
@@ -229,7 +229,7 @@ pub fn validate_content_length(headers: &HeaderMap, actual_size: usize) -> Resul
         };
         if declared_length != actual_size {
             let problem = ProblemDetails::new(
-                "https://spikard.dev/errors/content-length-mismatch",
+                "https://goldziher.github.io/spikard/errors/content-length-mismatch",
                 "Content-Length header mismatch",
                 StatusCode::BAD_REQUEST,
             )
@@ -311,7 +311,7 @@ pub fn validate_content_type_headers_and_classify(
     {
         let charset_str = String::from_utf8_lossy(charset);
         let problem = ProblemDetails::new(
-            "https://spikard.dev/errors/unsupported-charset",
+            "https://goldziher.github.io/spikard/errors/unsupported-charset",
             "Unsupported Charset",
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
         )

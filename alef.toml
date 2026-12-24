@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "0.119.0"
+alef_version = "1.0.3"
 languages = [
   "python",
   "node",
@@ -375,6 +375,8 @@ custom_rust_modules = ["dispatch"]
 exclude_types = [
   "App",
   "AppError",
+  # ~keep alef emits `TestClient` for wasm, where `spikard_http` does not export it.
+  "TestClient",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
   "GrpcConfig",
@@ -451,6 +453,9 @@ package = "dev.spikard"
 [crates.swift]
 module_name = "Spikard"
 package_name = "Spikard"
+# ~keep Swift generation fails on the flattened `HashMap` bag in `ProblemDetails.extensions`
+# (xberg-io/alef#1234). Remove once that is fixed.
+exclude_types = ["ProblemDetails"]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
@@ -972,7 +977,7 @@ name = "Spikard"
 
 [crates.e2e.registry.packages.zig]
 name = "spikard"
-hash = "spikard-0.17.2-PLACEHOLDER1234567890abcdefABCDEF0987654321"
+hash = "spikard-0.18.0-PLACEHOLDER1234567890abcdefABCDEF0987654321"
 
 [crates.e2e.registry.packages.wasm]
 name = "@spikard/node-wasm"
@@ -995,7 +1000,7 @@ template = "python.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/pypi/v/spikard?label=Python&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native Python bindings with async/await support."
 package_manager = ["pip"]
 snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", config_server = "config_server.md", run_app = "run_app.md" }
@@ -1006,7 +1011,7 @@ output_path = "crates/spikard-node/README.md"
 name = "Spikard"
 package_name = "@spikard/node"
 badge_url = "https://img.shields.io/npm/v/@spikard/node?label=TypeScript&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native NAPI-RS bindings for Node.js with TypeScript type definitions."
 package_manager = ["pnpm"]
 snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
@@ -1016,7 +1021,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/gem/v/spikard?label=Ruby&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Ruby bindings via Magnus with idiomatic Ruby API."
 package_manager = ["rubygems", "bundler"]
 snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
@@ -1026,7 +1031,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "goldziher/spikard"
 badge_url = "https://img.shields.io/packagist/v/goldziher/spikard?label=PHP&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs."
 package_manager = ["composer"]
 snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
@@ -1036,7 +1041,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/hexpm/v/spikard?label=Elixir&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Elixir bindings via Rustler NIF with OTP integration."
 package_manager = ["mix"]
 snippets = {}
@@ -1047,7 +1052,7 @@ output_path = "crates/spikard-ffi/README.md"
 name = "Spikard FFI"
 package_name = "spikard-ffi"
 badge_url = "https://img.shields.io/badge/C%2FC%2B%2B-spikard--ffi-007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "C/C++ FFI bindings for the spikard HTTP framework. Stable ABI shared library for native integration, cross-language bridging (Go, Zig, Kotlin JNI), and embedding the Rust HTTP core into any C-compatible host."
 package_manager = ["cargo"]
 snippets = {}
@@ -1057,7 +1062,7 @@ template = "go.md"
 name = "Spikard"
 package_name = "github.com/Goldziher/spikard"
 badge_url = "https://img.shields.io/github/v/tag/Goldziher/spikard?label=Go&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings with CGO static linking and context-aware async support."
 package_manager = ["go get"]
 snippets = {}
@@ -1067,7 +1072,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "dev.spikard:spikard"
 badge_url = "https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Java&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via JNI/Panama with type-safe API."
 package_manager = ["maven", "gradle"]
 snippets = {}
@@ -1077,7 +1082,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/nuget/v/Spikard?label=C%23&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings with full async/await support and .NET 8.0+ compatibility."
 package_manager = ["nuget"]
 snippets = {}
@@ -1087,7 +1092,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "dev.spikard:spikard"
 badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM bindings with idiomatic data classes and coroutine-based async."
 package_manager = ["gradle", "maven"]
 snippets = {}
@@ -1097,7 +1102,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/pub/v/spikard?label=Dart&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Dart bindings via flutter_rust_bridge with isolate-safe Future/Stream APIs."
 package_manager = ["pub"]
 snippets = {}
@@ -1108,7 +1113,7 @@ output_path = "crates/spikard-wasm/README.md"
 name = "Spikard WASM"
 package_name = "@spikard/node-wasm"
 badge_url = "https://img.shields.io/npm/v/@spikard/node-wasm?label=WASM&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. WebAssembly bindings for browsers, Deno, and Cloudflare Workers."
 package_manager = ["pnpm"]
 snippets = {}
@@ -1118,7 +1123,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/badge/Swift-spikard-007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Swift bindings via swift-bridge for macOS and Linux."
 package_manager = ["spm"]
 snippets = {}
@@ -1128,7 +1133,7 @@ template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/badge/Zig-spikard-007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Zig bindings via C FFI with comptime-safe wrapper."
 package_manager = ["zig"]
 snippets = {}
@@ -1139,7 +1144,7 @@ output_path = "crates/spikard/README.md"
 name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/crates/v/spikard?label=Rust&color=007ec6"
-docs_url = "https://spikard.dev"
+docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit built on Axum and Tower-HTTP. Type-safe routing, JSON Schema validation, OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, WebSocket/SSE, lifecycle hooks, and an MCP server. Experimental, pre-1.0."
 package_manager = ["cargo"]
 snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }

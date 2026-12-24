@@ -9,12 +9,12 @@ description = "Alef HTTP extension for the spikard polyglot framework"
 publish = false
 
 [dependencies]
-alef = "0.119.0"
+alef = "1.0.3"
 anyhow = "1"
 heck = "0.5"
 minijinja = "3"
 serde = { version = "1.0", features = ["derive"] }
-toml = "1.1"
+toml = "1.2"
 tracing = "0.1"
 
 [lints]

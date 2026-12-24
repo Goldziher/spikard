@@ -36,7 +36,7 @@
   "expected_response": {
     "status_code": 401,
     "body": {
-      "type": "https://spikard.dev/errors/unauthorized",
+      "type": "https://goldziher.github.io/spikard/errors/unauthorized",
       "title": "Invalid API key",
       "status": 401,
       "detail": "The provided API key is not valid"

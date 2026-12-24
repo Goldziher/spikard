@@ -113,7 +113,12 @@ fn token_with_roles(roles: Vec<String>) -> String {
         scopes: vec![],
         permissions: vec![],
     };
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(b"authz-secret")).expect("token encodes")
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(b"authz-secret").expect("non-empty secret"),
+    )
+    .expect("token encodes")
 }
 
 #[tokio::test]

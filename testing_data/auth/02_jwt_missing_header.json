@@ -26,7 +26,7 @@
   "expected_response": {
     "status_code": 401,
     "body": {
-      "type": "https://spikard.dev/errors/unauthorized",
+      "type": "https://goldziher.github.io/spikard/errors/unauthorized",
       "title": "Missing or invalid Authorization header",
       "status": 401,
       "detail": "Expected 'Authorization: Bearer <token>'"

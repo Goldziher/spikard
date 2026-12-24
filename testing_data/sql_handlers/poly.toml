@@ -1,6 +1,6 @@
 # sqruff defaults to ansi, which cannot lex the `$1` placeholders in these Postgres handler fixtures.
-[lint.sql.sqruff]
+[engines.sqruff.lint]
 dialect = "postgres"
 
-[fmt.sql.sqruff]
+[engines.sqruff.format]
 dialect = "postgres"

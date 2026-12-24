@@ -14,7 +14,7 @@ public class ValidationErrorFormat {
 
             // Validation errors are returned by Rust core as ProblemDetails:
             // {
-            //   "type": "https://spikard.dev/errors/validation",
+            //   "type": "https://goldziher.github.io/spikard/errors/validation",
             //   "title": "Validation Error",
             //   "status": 422,
             //   "detail": "Request body validation failed",

@@ -11,7 +11,7 @@ fn create_handler(ctx: *anyopaque, json_req: [*:0]const u8) callconv(.C) [*:0]u8
         return spikard.c.spikard_alloc_string(ok_body, ok_body.len);
     }
 
-    const error_body = "{\"type_uri\":\"https://spikard.dev/errors/validation-error\",\"title\":\"Request Validation Failed\",\"status\":422,\"detail\":\"name is required\",\"errors\":[{\"field\":\"name\",\"message\":\"Name is required\"}]}";
+    const error_body = "{\"type_uri\":\"https://goldziher.github.io/spikard/errors/validation-error\",\"title\":\"Request Validation Failed\",\"status\":422,\"detail\":\"name is required\",\"errors\":[{\"field\":\"name\",\"message\":\"Name is required\"}]}";
     return spikard.c.spikard_alloc_string(error_body, error_body.len);
 }
 

@@ -22,7 +22,7 @@ app.Post("/jobs/retry", (string requestJson) =>
             Status = 500,
             Title = "Job Error",
             Detail = $"Failed to retry job: {ex.Message}",
-            Type = "https://spikard.dev/errors/internal"
+            Type = "https://goldziher.github.io/spikard/errors/internal"
         };
         return error.ToJson();
     }

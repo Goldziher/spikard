@@ -565,7 +565,10 @@ mod tests {
         );
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("Should parse as JSON");
-        assert_eq!(problem["type"], "https://spikard.dev/errors/validation-error");
+        assert_eq!(
+            problem["type"],
+            "https://goldziher.github.io/spikard/errors/validation-error"
+        );
         assert_eq!(problem["title"], "Request Validation Failed");
         assert_eq!(problem["status"], 422);
         assert!(problem["errors"].is_array(), "Should contain errors array extension");
@@ -1931,7 +1934,10 @@ mod tests {
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
         assert_eq!(problem["status"], 422);
-        assert_eq!(problem["type"], "https://spikard.dev/errors/validation-error");
+        assert_eq!(
+            problem["type"],
+            "https://goldziher.github.io/spikard/errors/validation-error"
+        );
         let errors = problem["errors"].as_array().expect("errors array");
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0]["type"], "uuid_parsing");
@@ -1992,7 +1998,10 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
-        assert_eq!(problem["type"], "https://spikard.dev/errors/bad-request");
+        assert_eq!(
+            problem["type"],
+            "https://goldziher.github.io/spikard/errors/bad-request"
+        );
         assert_eq!(problem["title"], "Bad Request");
         assert_eq!(problem["status"], 400);
         assert_eq!(problem["detail"], "Invalid JSON in request body");
@@ -2043,7 +2052,10 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         let problem: serde_json::Value = serde_json::from_str(&body).expect("body is JSON");
-        assert_eq!(problem["type"], "https://spikard.dev/errors/bad-request");
+        assert_eq!(
+            problem["type"],
+            "https://goldziher.github.io/spikard/errors/bad-request"
+        );
         assert_eq!(problem["title"], "Bad Request");
         assert_eq!(problem["status"], 400);
         assert_eq!(problem["detail"], "Invalid JSON in request body");

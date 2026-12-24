@@ -17,9 +17,8 @@
 /**
  * Per-route API key authentication requirement.
  *
- * Mirrors `spikard_http::ApiKeyConfig` for the same reason `JwtAuthConfig`
- * mirrors `spikard_http::JwtConfig`: `spikard-core` cannot depend on
- * `spikard-http`.
+ * Mirrors `spikard_http::ApiKeyConfig` for the same reason `JwtAuthConfig` mirrors
+ * `spikard_http::JwtConfig`: `spikard-core` cannot depend on `spikard-http`.
  */
 typedef struct SPIKARDApiKeyAuthConfig SPIKARDApiKeyAuthConfig;
 /**
@@ -37,18 +36,17 @@ typedef struct SPIKARDAsyncApiConfig SPIKARDAsyncApiConfig;
 /**
  * Per-route roles/scopes/permissions authorization requirement.
  *
- * `spikard_http::auth::Claims` does not yet carry roles, scopes, or
- * permissions, so nothing can enforce this today. This type only defines the
- * requirement shape; a later phase must extend `Claims` (or an equivalent
- * claims-decoding path) to populate them before enforcement is possible.
+ * `spikard_http::auth::Claims` does not yet carry roles, scopes, or permissions, so nothing can
+ * enforce this today. This type only defines the requirement shape; a later phase must extend
+ * `Claims` (or an equivalent claims-decoding path) to populate them before enforcement is
+ * possible.
  *
- * Deserialization goes through `AuthorizationConfigRepr` rather than a derive
- * so the fixture's singular `{"required_role": "admin"}` shape
- * (`fixtures/problem_details.json`'s `problem_details_403_forbidden`) populates
- * `required_roles` instead of being silently dropped as an unrecognized field
- * â a config that parses to "no constraint" from real authorization data
- * is a vacuous-pass bug, not a compatibility shim. `deny_unknown_fields` on the
- * repr means any other unrecognized key is a loud deserialize error instead.
+ * Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
+ * singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
+ * `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
+ * as an unrecognized field â a config that parses to "no constraint" from real authorization
+ * data is a vacuous-pass bug, not a compatibility shim. `deny_unknown_fields` on the repr means
+ * any other unrecognized key is a loud deserialize error instead.
  */
 typedef struct SPIKARDAuthorizationConfig SPIKARDAuthorizationConfig;
 typedef struct SPIKARDBackgroundJobMetadata SPIKARDBackgroundJobMetadata;
@@ -75,14 +73,12 @@ typedef struct SPIKARDDynamicSchemaConfig SPIKARDDynamicSchemaConfig;
 /**
  * A field-level error to inject at a specific response path.
  *
- * `path` is the dot-separated sequence of field names from the operation root
- * to the field that should fail, e.g. `"user"` for a top-level field or
- * `"order.customer"` for a nested one.
+ * `path` is the dot-separated sequence of field names from the operation root to the field
+ * that should fail, e.g. `"user"` for a top-level field or `"order.customer"` for a nested one.
  */
 typedef struct SPIKARDFieldErrorSpec SPIKARDFieldErrorSpec;
 /**
- * Configuration for fully-featured schemas with Query, Mutation, and
- * Subscription types
+ * Configuration for fully-featured schemas with Query, Mutation, and Subscription types
  */
 typedef struct SPIKARDFullSchemaConfig SPIKARDFullSchemaConfig;
 /**
@@ -132,11 +128,10 @@ typedef uint64_t SPIKARDGraphQLRouteConfig;
  *   returns GOAWAY frames when exceeded. Applications should not rely on
  *   custom enforcement of this limit.
  *
- * - **Stream Response Size Limits**: The `max_stream_response_bytes` field caps
- * the total encoded bytes emitted across a server-streaming or bidi-streaming
- * response. When the cumulative size exceeds the limit, the stream is
- * terminated with `tonic::Status::resource_exhausted`. Defaults to `None`
- * (unbounded).
+ * - **Stream Response Size Limits**: The `max_stream_response_bytes` field caps the
+ *   total encoded bytes emitted across a server-streaming or bidi-streaming response.
+ *   When the cumulative size exceeds the limit, the stream is terminated with
+ *   `tonic::Status::resource_exhausted`. Defaults to `None` (unbounded).
  * \code
  * let mut config = GrpcConfig::default();
  * config.max_message_size = 10 * 1024 * 1024; // 10MB per message
@@ -160,8 +155,8 @@ typedef struct SPIKARDJsonRpcConfig SPIKARDJsonRpcConfig;
 /**
  * JSON-RPC method metadata for routes that support JSON-RPC
  *
- * This struct captures the metadata needed to expose HTTP routes as JSON-RPC
- * methods, enabling discovery and documentation of RPC-compatible endpoints.
+ * This struct captures the metadata needed to expose HTTP routes as JSON-RPC methods,
+ * enabling discovery and documentation of RPC-compatible endpoints.
  * \code
  * use spikard_core::router::JsonRpcMethodInfo;
  * use serde_json::json;
@@ -190,18 +185,16 @@ typedef struct SPIKARDJsonRpcMethodInfo SPIKARDJsonRpcMethodInfo;
 /**
  * Per-route JWT authentication requirement.
  *
- * `spikard-http` defines the canonical `JwtConfig` used by
- * `ServerConfig.jwt_auth`, but `spikard-core` cannot depend on `spikard-http`
- * (the dependency runs the other way), so that type cannot be reused here. This
- * mirrors its fields so a later enforcement phase in `spikard-http` can convert
- * between the two without losing information.
+ * `spikard-http` defines the canonical `JwtConfig` used by `ServerConfig.jwt_auth`, but
+ * `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way), so that
+ * type cannot be reused here. This mirrors its fields so a later enforcement phase in
+ * `spikard-http` can convert between the two without losing information.
  *
- * `secret` and `public_key` are both optional because asymmetric algorithms
- * (RS256, ES256, ...) verify against a public key rather than a shared secret;
- * see `fixtures/auth.json`'s `jwt_config_algorithm_rs256`, which carries
- * `public_key` and no `secret` at all. Exactly one is expected to be populated
- * for a given `algorithm`, but that cross-field invariant is left to a later
- * enforcement phase rather than the type itself.
+ * `secret` and `public_key` are both optional because asymmetric algorithms (RS256, ES256, ...)
+ * verify against a public key rather than a shared secret; see `fixtures/auth.json`'s
+ * `jwt_config_algorithm_rs256`, which carries `public_key` and no `secret` at all. Exactly one is
+ * expected to be populated for a given `algorithm`, but that cross-field invariant is left to a
+ * later enforcement phase rather than the type itself.
  */
 typedef struct SPIKARDJwtAuthConfig SPIKARDJwtAuthConfig;
 /**
@@ -216,38 +209,32 @@ typedef struct SPIKARDLicenseInfo SPIKARDLicenseInfo;
  * The five lifecycle phases a hook can be registered against.
  *
  * Used to resolve a per-route named hook selection (`LifecycleHooksConfig` in
- * `spikard-core::http`) against the hooks actually registered on the server: a
- * name is looked up within one specific phase's registered hooks, not across
- * all five, so a hook registered for `on_response` can never be silently picked
- * up by a route asking for `on_request`.
+ * `spikard-core::http`) against the hooks actually registered on the server: a name is looked
+ * up within one specific phase's registered hooks, not across all five, so a hook registered
+ * for `on_response` can never be silently picked up by a route asking for `on_request`.
  */
 typedef struct SPIKARDLifecycleHookPhase SPIKARDLifecycleHookPhase;
 /**
  * A single lifecycle hook reference within a `LifecycleHooksConfig` phase.
  *
- * Matches the fixture shape exactly (`fixtures/lifecycle_hooks.json`,
- * `fixtures/di.json`): each entry is an object with a required `name` and
- * `handler`, an optional list of dependency keys, and an optional free-form
- * `config` blob (e.g. `{"max_requests": 10, "window_seconds": 60}` for a
- * rate-limiting hook). `deny_unknown_fields` turns future fixture drift into a
- * loud error.
+ * Matches the fixture shape exactly (`fixtures/lifecycle_hooks.json`, `fixtures/di.json`): each
+ * entry is an object with a required `name` and `handler`, an optional list of dependency keys,
+ * and an optional free-form `config` blob (e.g. `{"max_requests": 10, "window_seconds": 60}` for
+ * a rate-limiting hook). `deny_unknown_fields` turns future fixture drift into a loud error.
  */
 typedef struct SPIKARDLifecycleHookRef SPIKARDLifecycleHookRef;
 /**
  * Per-route selection of registered lifecycle hooks.
  *
- * `ServerConfig.lifecycle_hooks` holds `Arc<dyn LifecycleHook>` function
- * pointers and is marked
- * `#`serde(skip)`` / `#`alef(skip)`` because closures cannot be serialized or
- * cross the FFI boundary. A per-route field with that same shape would be
- * invisible to alef, and therefore invisible to every binding â defeating
- * the purpose of exposing it here. This descriptor carries `LifecycleHookRef`
- * entries instead: each one names a registered hook (plus its declared
- * dependencies and optional config), so a later enforcement phase can resolve
- * those names against the server's registered `LifecycleHooks` and run the
- * matches for this route. The five fields mirror the five hook phases
- * documented in the `tower-middleware-and-lifecycle` project convention
- * (onRequest, preValidation, preHandler, onResponse, onError).
+ * `ServerConfig.lifecycle_hooks` holds `Arc<dyn LifecycleHook>` function pointers and is marked
+ * `#`serde(skip)`` / `#`alef(skip)`` because closures cannot be serialized or cross the FFI
+ * boundary. A per-route field with that same shape would be invisible to alef, and therefore
+ * invisible to every binding â defeating the purpose of exposing it here. This descriptor
+ * carries `LifecycleHookRef` entries instead: each one names a registered hook (plus its
+ * declared dependencies and optional config), so a later enforcement phase can resolve those
+ * names against the server's registered `LifecycleHooks` and run the matches for this route. The
+ * five fields mirror the five hook phases documented in the `tower-middleware-and-lifecycle`
+ * project convention (onRequest, preValidation, preHandler, onResponse, onError).
  */
 typedef struct SPIKARDLifecycleHooksConfig SPIKARDLifecycleHooksConfig;
 /**
@@ -282,8 +269,8 @@ typedef struct SPIKARDParsedOperation SPIKARDParsedOperation;
  * RFC 9457 Problem Details for HTTP APIs
  *
  * A machine-readable format for specifying errors in HTTP API responses.
- * Per RFC 9457, all fields are optional. The `type` field defaults to
- * "about:blank" if not specified.
+ * Per RFC 9457, all fields are optional. The `type` field defaults to "about:blank"
+ * if not specified.
  *
  * # Content-Type
  * Responses using this struct should set:
@@ -293,7 +280,7 @@ typedef struct SPIKARDParsedOperation SPIKARDParsedOperation;
  *
  * ```json
  * {
- *   "type": "https://spikard.dev/errors/validation-error",
+ *   "type": "https://goldziher.github.io/spikard/errors/validation-error",
  *   "title": "Request Validation Failed",
  *   "status": 422,
  *   "detail": "2 validation errors in request body",
@@ -319,12 +306,11 @@ typedef uint64_t SPIKARDRequestData;
 /**
  * Per-route request-id generation/propagation override.
  *
- * Modeled as a struct rather than `Option<bool>` on `RouteMetadata` because the
- * wire shape is an object, not a bare boolean: `fixtures/request_id.json`'s
- * `request_id_middleware_can_be_disabled` sends `{"enabled": false}`, which
- * `Option<bool>` cannot deserialize at all ("invalid type: map, expected a
- * boolean") â the very fixture whose purpose is proving the middleware can
- * be disabled was the one that failed to parse.
+ * Modeled as a struct rather than `Option<bool>` on `RouteMetadata` because the wire shape is an
+ * object, not a bare boolean: `fixtures/request_id.json`'s `request_id_middleware_can_be_disabled`
+ * sends `{"enabled": false}`, which `Option<bool>` cannot deserialize at all ("invalid type: map,
+ * expected a boolean") â the very fixture whose purpose is proving the middleware can be
+ * disabled was the one that failed to parse.
  */
 typedef struct SPIKARDRequestIdConfig SPIKARDRequestIdConfig;
 /**
@@ -358,17 +344,14 @@ typedef struct SPIKARDServerInfo SPIKARDServerInfo;
  * An individual SSE event
  *
  * Represents a single Server-Sent Event to be sent to a connected client.
- * Events can have an optional type, ID, and retry timeout for advanced
- * scenarios.
+ * Events can have an optional type, ID, and retry timeout for advanced scenarios.
  *
  * # Fields
  *
- * * `event_type` - Optional event type string (used for client-side event
- * filtering)
+ * * `event_type` - Optional event type string (used for client-side event filtering)
  * * `data` - JSON data payload to send to the client
  * * `id` - Optional event ID (clients can use this to resume after disconnect)
- * * `retry` - Optional retry timeout in milliseconds (tells client when to
- * reconnect)
+ * * `retry` - Optional retry timeout in milliseconds (tells client when to reconnect)
  *
  * # SSE Format
  *
@@ -425,12 +408,12 @@ enum SPIKARDAlefFfiErrorCode
     : int32_t
 #endif // __STDC_VERSION__ >= 202311L
 {
-  SpikardAlefNone = 0,
-  SpikardAlefConversion = 1,
-  SpikardAlefUnknown = 2,
-  SpikardAlefPanic = 3,
-  SpikardAlefInvalidHandle = 4,
-  SpikardAlefCancelled = 5,
+    SpikardAlefNone = 0,
+    SpikardAlefConversion = 1,
+    SpikardAlefUnknown = 2,
+    SpikardAlefPanic = 3,
+    SpikardAlefInvalidHandle = 4,
+    SpikardAlefCancelled = 5,
 };
 #if __STDC_VERSION__ >= 202311L
 typedef enum SPIKARDAlefFfiErrorCode SPIKARDAlefFfiErrorCode;
@@ -449,42 +432,44 @@ typedef uint64_t SPIKARDAlefHandle;
 int32_t spikard_last_error_code(void);
 
 /**
- * Return the last error message. The pointer is borrowed and valid until the
- * next FFI call on this thread. # Safety Caller must ensure all pointer
- * arguments are valid or null. The returned pointer is borrowed from
- * thread-local storage and must NOT be freed.
+ * Return the last error message. The pointer is borrowed and valid until the next FFI call on this
+ * thread. # Safety Caller must ensure all pointer arguments are valid or null. The returned pointer
+ * is borrowed from thread-local storage and must NOT be freed.
  */
 const char *spikard_last_error_context(void);
 
 /**
  * Return the variant name of the last typed error, such as `RateLimited`.
- * The pointer is NULL when the last error did not come from a typed error
- * value, and is borrowed and valid until the next FFI call on this thread. #
- * Safety Caller must ensure all pointer arguments are valid or null. The
- * returned pointer is borrowed from thread-local storage and must NOT be freed.
+ * The pointer is NULL when the last error did not come from a typed error value, and is borrowed
+ * and valid until the next FFI call on this thread.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * The returned pointer is borrowed from thread-local storage and must NOT be freed.
  */
 const char *spikard_last_error_variant(void);
 
 /**
- * Return the last error's `status_code` value (the zero value when there is no
- * typed error). # Safety Caller must ensure all pointer arguments are valid or
- * null. This function does not allocate and returns no owned pointer.
+ * Return the last error's `status_code` value (the zero value when there is no typed error).
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * This function does not allocate and returns no owned pointer.
  */
 uint16_t spikard_last_error_status_code(void);
 
 /**
- * Return the last error's `is_transient` value (the zero value when there is no
- * typed error). # Safety Caller must ensure all pointer arguments are valid or
- * null. This function does not allocate and returns no owned pointer.
+ * Return the last error's `is_transient` value (the zero value when there is no typed error).
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * This function does not allocate and returns no owned pointer.
  */
 bool spikard_last_error_is_transient(void);
 
 /**
- * Return the last error's `error_type` value, or NULL when the last error did
- * not carry one. The pointer is borrowed and valid until the next FFI call on
- * this thread. # Safety Caller must ensure all pointer arguments are valid or
- * null. The returned pointer is borrowed from thread-local storage and must NOT
- * be freed.
+ * Return the last error's `error_type` value, or NULL when the last error did not carry one.
+ * The pointer is borrowed and valid until the next FFI call on this thread.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
+ * The returned pointer is borrowed from thread-local storage and must NOT be freed.
  */
 const char *spikard_last_error_error_type(void);
 
@@ -497,17 +482,18 @@ void spikard_free_string(char *ptr);
 
 /**
  * Free a byte buffer previously returned by this library via out-params.
- * `ptr`, `len`, and `cap` must match the values written by the library
- * function, or the call must pass `ptr = null` (in which case it is a no-op).
+ * `ptr`, `len`, and `cap` must match the values written by the library function,
+ * or the call must pass `ptr = null` (in which case it is a no-op).
  * # Safety
- * Pointer must have been returned by this library (via out_ptr / out_len /
- * out_cap out-params), and ownership must not already have been released.
+ * Pointer must have been returned by this library (via out_ptr / out_len / out_cap
+ * out-params), and ownership must not already have been released.
  */
 void spikard_free_bytes(uint8_t *ptr, uintptr_t len, uintptr_t cap);
 
 /**
- * Return the library version string. The pointer is static and must NOT be
- * freed. # Safety Caller must ensure all pointer arguments are valid or null.
+ * Return the library version string. The pointer is static and must NOT be freed.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
  * Returned pointers must be freed with the appropriate free function.
  */
 const char *spikard_version(void);
@@ -688,8 +674,7 @@ char *spikard_authorization_config_required_scopes(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-char *
-spikard_authorization_config_required_permissions(SPIKARDAlefHandle handle);
+char *spikard_authorization_config_required_permissions(SPIKARDAlefHandle handle);
 
 /**
  * Get the `require_all` field from a `AuthorizationConfig`.
@@ -699,8 +684,8 @@ spikard_authorization_config_required_permissions(SPIKARDAlefHandle handle);
 int32_t spikard_authorization_config_require_all(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_authorization_config_default(void);
 
@@ -713,10 +698,10 @@ SPIKARDAlefHandle spikard_authorization_config_default(void);
 SPIKARDAlefHandle spikard_background_job_metadata_from_json(const char *json);
 
 /**
- * Serialize a `BackgroundJobMetadata` to a JSON string. Returns null on
- * failure. # Safety `handle` must be a valid, non-zero handle returned by a
- * `spikard` function. The returned string must be freed with
- * `spikard_free_string`.
+ * Serialize a `BackgroundJobMetadata` to a JSON string. Returns null on failure.
+ * # Safety
+ * `handle` must be a valid, non-zero handle returned by a `spikard` function.
+ * The returned string must be freed with `spikard_free_string`.
  */
 char *spikard_background_job_metadata_to_json(SPIKARDAlefHandle handle);
 
@@ -746,8 +731,8 @@ char *spikard_background_job_metadata_name(SPIKARDAlefHandle handle);
 char *spikard_background_job_metadata_request_id(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_background_job_metadata_default(void);
 
@@ -786,28 +771,25 @@ int32_t spikard_background_task_config_enabled(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uintptr_t
-spikard_background_task_config_max_queue_size(SPIKARDAlefHandle handle);
+uintptr_t spikard_background_task_config_max_queue_size(SPIKARDAlefHandle handle);
 
 /**
  * Get the `max_concurrent_tasks` field from a `BackgroundTaskConfig`.
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uintptr_t
-spikard_background_task_config_max_concurrent_tasks(SPIKARDAlefHandle handle);
+uintptr_t spikard_background_task_config_max_concurrent_tasks(SPIKARDAlefHandle handle);
 
 /**
  * Get the `drain_timeout_secs` field from a `BackgroundTaskConfig`.
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uint64_t
-spikard_background_task_config_drain_timeout_secs(SPIKARDAlefHandle handle);
+uint64_t spikard_background_task_config_drain_timeout_secs(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_background_task_config_default(void);
 
@@ -863,8 +845,8 @@ uintptr_t spikard_compression_config_min_size(SPIKARDAlefHandle handle);
 uint32_t spikard_compression_config_quality(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_compression_config_default(void);
 
@@ -988,12 +970,12 @@ uint32_t spikard_cors_config_max_age(SPIKARDAlefHandle handle);
  * Report whether the `max_age` field on a `CorsConfig` is `Some`.
  *
  * `spikard_cors_config_max_age` cannot distinguish a `None` field from a
- * legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_cors_config_has_max_age(SPIKARDAlefHandle handle);
 
@@ -1007,12 +989,11 @@ int32_t spikard_cors_config_allow_credentials(SPIKARDAlefHandle handle);
 /**
  * Report whether the `allow_credentials` field on a `CorsConfig` is `Some`.
  *
- * `spikard_cors_config_allow_credentials` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_cors_config_allow_credentials` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
@@ -1020,37 +1001,35 @@ int32_t spikard_cors_config_has_allow_credentials(SPIKARDAlefHandle handle);
 
 /**
  * Get the cached joined methods string for preflight responses
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_cors_config_allowed_methods_joined(SPIKARDAlefHandle this_);
 
 /**
  * Get the cached joined headers string for preflight responses
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_cors_config_allowed_headers_joined(SPIKARDAlefHandle this_);
 
 /**
  * Check if an origin is allowed (O(1) with wildcard, O(n) for exact match)
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-int32_t spikard_cors_config_is_origin_allowed(SPIKARDAlefHandle this_,
-                                              const char *origin);
+int32_t spikard_cors_config_is_origin_allowed(SPIKARDAlefHandle this_, const char *origin);
 
 /**
  * Check if a method is allowed (O(1) with wildcard, O(n) for exact match)
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-int32_t spikard_cors_config_is_method_allowed(SPIKARDAlefHandle this_,
-                                              const char *method);
+int32_t spikard_cors_config_is_method_allowed(SPIKARDAlefHandle this_, const char *method);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_cors_config_default(void);
 
@@ -1082,32 +1061,27 @@ void spikard_dynamic_schema_config_free(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_dynamic_schema_config_introspection_enabled(SPIKARDAlefHandle handle);
+int32_t spikard_dynamic_schema_config_introspection_enabled(SPIKARDAlefHandle handle);
 
 /**
  * Get the `max_complexity` field from a `DynamicSchemaConfig`.
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uintptr_t
-spikard_dynamic_schema_config_max_complexity(SPIKARDAlefHandle handle);
+uintptr_t spikard_dynamic_schema_config_max_complexity(SPIKARDAlefHandle handle);
 
 /**
- * Report whether the `max_complexity` field on a `DynamicSchemaConfig` is
- * `Some`.
+ * Report whether the `max_complexity` field on a `DynamicSchemaConfig` is `Some`.
  *
- * `spikard_dynamic_schema_config_max_complexity` cannot distinguish a `None`
- * field from a legitimate zero-valued `Some` at the C ABI boundary -- there is
- * no null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_dynamic_schema_config_max_complexity` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_dynamic_schema_config_has_max_complexity(SPIKARDAlefHandle handle);
+int32_t spikard_dynamic_schema_config_has_max_complexity(SPIKARDAlefHandle handle);
 
 /**
  * Get the `max_depth` field from a `DynamicSchemaConfig`.
@@ -1119,12 +1093,11 @@ uintptr_t spikard_dynamic_schema_config_max_depth(SPIKARDAlefHandle handle);
 /**
  * Report whether the `max_depth` field on a `DynamicSchemaConfig` is `Some`.
  *
- * `spikard_dynamic_schema_config_max_depth` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_dynamic_schema_config_max_depth` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
@@ -1138,6 +1111,24 @@ int32_t spikard_dynamic_schema_config_has_max_depth(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_dynamic_schema_config_field_errors(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `field_errors` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_dynamic_schema_config_field_errors_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `field_errors` list as an owned `FieldErrorSpec` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_field_error_spec_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_dynamic_schema_config_field_errors_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
 
 /**
  * Create a `FieldErrorSpec` from a JSON string. Returns null on failure.
@@ -1208,8 +1199,7 @@ void spikard_full_schema_config_free(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_full_schema_config_introspection_enabled(SPIKARDAlefHandle handle);
+int32_t spikard_full_schema_config_introspection_enabled(SPIKARDAlefHandle handle);
 
 /**
  * Get the `complexity_limit` field from a `FullSchemaConfig`.
@@ -1219,20 +1209,17 @@ spikard_full_schema_config_introspection_enabled(SPIKARDAlefHandle handle);
 uintptr_t spikard_full_schema_config_complexity_limit(SPIKARDAlefHandle handle);
 
 /**
- * Report whether the `complexity_limit` field on a `FullSchemaConfig` is
- * `Some`.
+ * Report whether the `complexity_limit` field on a `FullSchemaConfig` is `Some`.
  *
- * `spikard_full_schema_config_complexity_limit` cannot distinguish a `None`
- * field from a legitimate zero-valued `Some` at the C ABI boundary -- there is
- * no null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_full_schema_config_complexity_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_full_schema_config_has_complexity_limit(SPIKARDAlefHandle handle);
+int32_t spikard_full_schema_config_has_complexity_limit(SPIKARDAlefHandle handle);
 
 /**
  * Get the `depth_limit` field from a `FullSchemaConfig`.
@@ -1244,20 +1231,19 @@ uintptr_t spikard_full_schema_config_depth_limit(SPIKARDAlefHandle handle);
 /**
  * Report whether the `depth_limit` field on a `FullSchemaConfig` is `Some`.
  *
- * `spikard_full_schema_config_depth_limit` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_full_schema_config_depth_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_full_schema_config_has_depth_limit(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_full_schema_config_default(void);
 
@@ -1273,73 +1259,68 @@ SPIKARDAlefHandle spikard_graph_ql_route_config_new(void);
 /**
  * Set the HTTP path for the GraphQL endpoint
  * \param path The URL path (e.g., "/graphql", "/api/graphql")
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_graph_ql_route_config_path(SPIKARDAlefHandle this_,
-                                                     const char *path);
+SPIKARDAlefHandle spikard_graph_ql_route_config_path(SPIKARDAlefHandle this_, const char *path);
 
 /**
  * Set the HTTP method for the GraphQL endpoint
  * \param method The HTTP method (typically "POST")
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_graph_ql_route_config_method(SPIKARDAlefHandle this_,
-                                                       const char *method);
+SPIKARDAlefHandle spikard_graph_ql_route_config_method(SPIKARDAlefHandle this_, const char *method);
 
 /**
  * Enable or disable the GraphQL Playground UI
  * \param enable Whether to enable playground
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_graph_ql_route_config_enable_playground(SPIKARDAlefHandle this_,
-                                                int32_t enable);
+SPIKARDAlefHandle spikard_graph_ql_route_config_enable_playground(SPIKARDAlefHandle this_,
+                                                                  int32_t enable);
 
 /**
  * Set a custom description for documentation
  * \param description Documentation string
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_graph_ql_route_config_description(SPIKARDAlefHandle this_,
-                                          const char *description);
+SPIKARDAlefHandle spikard_graph_ql_route_config_description(SPIKARDAlefHandle this_,
+                                                            const char *description);
 
 /**
  * Get the configured path
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_graph_ql_route_config_get_path(SPIKARDAlefHandle this_);
 
 /**
  * Get the configured method
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_graph_ql_route_config_get_method(SPIKARDAlefHandle this_);
 
 /**
  * Check if playground is enabled
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-int32_t
-spikard_graph_ql_route_config_is_playground_enabled(SPIKARDAlefHandle this_);
+int32_t spikard_graph_ql_route_config_is_playground_enabled(SPIKARDAlefHandle this_);
 
 /**
  * Get the description if set
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_graph_ql_route_config_get_description(SPIKARDAlefHandle this_);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_graph_ql_route_config_default(void);
 
@@ -1397,13 +1378,13 @@ uint64_t spikard_grpc_config_request_timeout(SPIKARDAlefHandle handle);
 /**
  * Report whether the `request_timeout` field on a `GrpcConfig` is `Some`.
  *
- * `spikard_grpc_config_request_timeout` cannot distinguish a `None` field from
- * a legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * `spikard_grpc_config_request_timeout` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_grpc_config_has_request_timeout(SPIKARDAlefHandle handle);
 
@@ -1440,28 +1421,24 @@ uint64_t spikard_grpc_config_keepalive_timeout(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uintptr_t
-spikard_grpc_config_max_stream_response_bytes(SPIKARDAlefHandle handle);
+uintptr_t spikard_grpc_config_max_stream_response_bytes(SPIKARDAlefHandle handle);
 
 /**
- * Report whether the `max_stream_response_bytes` field on a `GrpcConfig` is
- * `Some`.
+ * Report whether the `max_stream_response_bytes` field on a `GrpcConfig` is `Some`.
  *
- * `spikard_grpc_config_max_stream_response_bytes` cannot distinguish a `None`
- * field from a legitimate zero-valued `Some` at the C ABI boundary -- there is
- * no null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_grpc_config_max_stream_response_bytes` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_grpc_config_has_max_stream_response_bytes(SPIKARDAlefHandle handle);
+int32_t spikard_grpc_config_has_max_stream_response_bytes(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_grpc_config_default(void);
 
@@ -1533,8 +1510,8 @@ int32_t spikard_json_rpc_config_enable_batch(SPIKARDAlefHandle handle);
 uintptr_t spikard_json_rpc_config_max_batch_size(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_json_rpc_config_default(void);
 
@@ -1872,12 +1849,12 @@ uint32_t spikard_lifecycle_hook_ref_order(SPIKARDAlefHandle handle);
  * Report whether the `order` field on a `LifecycleHookRef` is `Some`.
  *
  * `spikard_lifecycle_hook_ref_order` cannot distinguish a `None` field from a
- * legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_lifecycle_hook_ref_has_order(SPIKARDAlefHandle handle);
 
@@ -1914,6 +1891,24 @@ void spikard_lifecycle_hooks_config_free(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_on_request(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `on_request` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_request_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_request` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_request_get(SPIKARDAlefHandle handle,
+                                                                uintptr_t index);
+
+/**
  * Get the `pre_validation` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1921,6 +1916,24 @@ char *spikard_lifecycle_hooks_config_on_request(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_lifecycle_hooks_config_pre_validation(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `pre_validation` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_pre_validation_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `pre_validation` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_pre_validation_get(SPIKARDAlefHandle handle,
+                                                                    uintptr_t index);
 
 /**
  * Get the `pre_handler` field from a `LifecycleHooksConfig`.
@@ -1932,6 +1945,24 @@ char *spikard_lifecycle_hooks_config_pre_validation(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_pre_handler(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `pre_handler` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_pre_handler_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `pre_handler` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_pre_handler_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
+
+/**
  * Get the `on_response` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1941,6 +1972,24 @@ char *spikard_lifecycle_hooks_config_pre_handler(SPIKARDAlefHandle handle);
 char *spikard_lifecycle_hooks_config_on_response(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `on_response` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_response_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_response` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_response_get(SPIKARDAlefHandle handle,
+                                                                 uintptr_t index);
+
+/**
  * Get the `on_error` field from a `LifecycleHooksConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -1948,6 +1997,24 @@ char *spikard_lifecycle_hooks_config_on_response(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_lifecycle_hooks_config_on_error(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `on_error` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_lifecycle_hooks_config_on_error_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `on_error` list as an owned `LifecycleHookRef` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_lifecycle_hook_ref_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_lifecycle_hooks_config_on_error_get(SPIKARDAlefHandle handle,
+                                                              uintptr_t index);
 
 /**
  * Create a `OpenApiConfig` from a JSON string. Returns null on failure.
@@ -2061,6 +2128,23 @@ SPIKARDAlefHandle spikard_open_api_config_license(SPIKARDAlefHandle handle);
 char *spikard_open_api_config_servers(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `servers` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_open_api_config_servers_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `servers` list as an owned `ServerInfo` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_server_info_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_open_api_config_servers_get(SPIKARDAlefHandle handle, uintptr_t index);
+
+/**
  * Get the `security_schemes` field from a `OpenApiConfig`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2070,8 +2154,8 @@ char *spikard_open_api_config_servers(SPIKARDAlefHandle handle);
 char *spikard_open_api_config_security_schemes(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_open_api_config_default(void);
 
@@ -2151,6 +2235,23 @@ char *spikard_parse_result_api_version(SPIKARDAlefHandle handle);
 char *spikard_parse_result_channels(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `channels` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_channels_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `channels` list as an owned `ParsedChannel` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_channel_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_channels_get(SPIKARDAlefHandle handle, uintptr_t index);
+
+/**
  * Get the `operations` field from a `ParseResult`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2160,6 +2261,23 @@ char *spikard_parse_result_channels(SPIKARDAlefHandle handle);
 char *spikard_parse_result_operations(SPIKARDAlefHandle handle);
 
 /**
+ * Number of elements in the `operations` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_operations_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `operations` list as an owned `ParsedOperation` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_operation_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_operations_get(SPIKARDAlefHandle handle, uintptr_t index);
+
+/**
  * Get the `messages` field from a `ParseResult`.
  * A non-null returned pointer is owned by the caller.
  * It must be freed with `spikard_free_string`.
@@ -2167,6 +2285,23 @@ char *spikard_parse_result_operations(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_parse_result_messages(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `messages` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_parse_result_messages_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `messages` list as an owned `ParsedMessage` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_parsed_message_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_parse_result_messages_get(SPIKARDAlefHandle handle, uintptr_t index);
 
 /**
  * Create a `ParsedChannel` from a JSON string. Returns null on failure.
@@ -2386,70 +2521,67 @@ char *spikard_problem_details_instance(SPIKARDAlefHandle handle);
 char *spikard_problem_details_extensions(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_problem_details_default(void);
 
 /**
  * Set the detail field
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_problem_details_with_detail(SPIKARDAlefHandle this_,
-                                                      const char *detail);
+SPIKARDAlefHandle spikard_problem_details_with_detail(SPIKARDAlefHandle this_, const char *detail);
 
 /**
  * Set the instance field
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_problem_details_with_instance(SPIKARDAlefHandle this_,
                                                         const char *instance);
 
 /**
  * Create a not found error
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_problem_details_not_found(const char *detail);
 
 /**
  * Create a method not allowed error
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_problem_details_method_not_allowed(const char *detail);
+SPIKARDAlefHandle spikard_problem_details_method_not_allowed(const char *detail);
 
 /**
  * Create an internal server error
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_problem_details_internal_server_error(const char *detail);
+SPIKARDAlefHandle spikard_problem_details_internal_server_error(const char *detail);
 
 /**
  * Create a bad request error
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_problem_details_bad_request(const char *detail);
 
 /**
  * Serialize to JSON string
  * \note Returns an error if the serialization fails.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_problem_details_to_json(SPIKARDAlefHandle this_);
 
 /**
  * Serialize to pretty JSON string
  * \note Returns an error if the serialization fails.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_problem_details_to_json_pretty(SPIKARDAlefHandle this_);
 
@@ -2481,32 +2613,27 @@ void spikard_query_mutation_config_free(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_query_mutation_config_introspection_enabled(SPIKARDAlefHandle handle);
+int32_t spikard_query_mutation_config_introspection_enabled(SPIKARDAlefHandle handle);
 
 /**
  * Get the `complexity_limit` field from a `QueryMutationConfig`.
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-uintptr_t
-spikard_query_mutation_config_complexity_limit(SPIKARDAlefHandle handle);
+uintptr_t spikard_query_mutation_config_complexity_limit(SPIKARDAlefHandle handle);
 
 /**
- * Report whether the `complexity_limit` field on a `QueryMutationConfig` is
- * `Some`.
+ * Report whether the `complexity_limit` field on a `QueryMutationConfig` is `Some`.
  *
- * `spikard_query_mutation_config_complexity_limit` cannot distinguish a `None`
- * field from a legitimate zero-valued `Some` at the C ABI boundary -- there is
- * no null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_query_mutation_config_complexity_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_query_mutation_config_has_complexity_limit(SPIKARDAlefHandle handle);
+int32_t spikard_query_mutation_config_has_complexity_limit(SPIKARDAlefHandle handle);
 
 /**
  * Get the `depth_limit` field from a `QueryMutationConfig`.
@@ -2518,20 +2645,19 @@ uintptr_t spikard_query_mutation_config_depth_limit(SPIKARDAlefHandle handle);
 /**
  * Report whether the `depth_limit` field on a `QueryMutationConfig` is `Some`.
  *
- * `spikard_query_mutation_config_depth_limit` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_query_mutation_config_depth_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_query_mutation_config_has_depth_limit(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_query_mutation_config_default(void);
 
@@ -2563,8 +2689,7 @@ void spikard_query_only_config_free(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_query_only_config_introspection_enabled(SPIKARDAlefHandle handle);
+int32_t spikard_query_only_config_introspection_enabled(SPIKARDAlefHandle handle);
 
 /**
  * Get the `complexity_limit` field from a `QueryOnlyConfig`.
@@ -2576,17 +2701,15 @@ uintptr_t spikard_query_only_config_complexity_limit(SPIKARDAlefHandle handle);
 /**
  * Report whether the `complexity_limit` field on a `QueryOnlyConfig` is `Some`.
  *
- * `spikard_query_only_config_complexity_limit` cannot distinguish a `None`
- * field from a legitimate zero-valued `Some` at the C ABI boundary -- there is
- * no null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_query_only_config_complexity_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-int32_t
-spikard_query_only_config_has_complexity_limit(SPIKARDAlefHandle handle);
+int32_t spikard_query_only_config_has_complexity_limit(SPIKARDAlefHandle handle);
 
 /**
  * Get the `depth_limit` field from a `QueryOnlyConfig`.
@@ -2598,20 +2721,19 @@ uintptr_t spikard_query_only_config_depth_limit(SPIKARDAlefHandle handle);
 /**
  * Report whether the `depth_limit` field on a `QueryOnlyConfig` is `Some`.
  *
- * `spikard_query_only_config_depth_limit` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_query_only_config_depth_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_query_only_config_has_depth_limit(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_query_only_config_default(void);
 
@@ -2660,8 +2782,8 @@ uint32_t spikard_rate_limit_config_burst(SPIKARDAlefHandle handle);
 int32_t spikard_rate_limit_config_ip_based(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_rate_limit_config_default(void);
 
@@ -2752,26 +2874,23 @@ char *spikard_response_headers(SPIKARDAlefHandle handle);
 
 /**
  * Set a header
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-void spikard_response_set_header(SPIKARDAlefHandle this_, const char *key,
-                                 const char *value);
+void spikard_response_set_header(SPIKARDAlefHandle this_, const char *key, const char *value);
 
 /**
  * Set a cookie in the response
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-void spikard_response_set_cookie(SPIKARDAlefHandle this_, const char *key,
-                                 const char *value, int32_t secure,
-                                 int32_t http_only, int64_t max_age,
-                                 const char *domain, const char *path,
-                                 const char *same_site);
+void spikard_response_set_cookie(SPIKARDAlefHandle this_, const char *key, const char *value,
+                                 int32_t secure, int32_t http_only, int64_t max_age,
+                                 const char *domain, const char *path, const char *same_site);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_response_default(void);
 
@@ -2786,145 +2905,127 @@ SPIKARDAlefHandle spikard_route_builder_new(int32_t method, const char *path);
 
 /**
  * Assign an explicit handler name.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_handler_name(SPIKARDAlefHandle this_,
-                                                     const char *name);
+SPIKARDAlefHandle spikard_route_builder_handler_name(SPIKARDAlefHandle this_, const char *name);
 
 /**
  * Provide a raw JSON schema for the request body.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_request_schema_json(SPIKARDAlefHandle this_,
-                                          const char *schema);
+SPIKARDAlefHandle spikard_route_builder_request_schema_json(SPIKARDAlefHandle this_,
+                                                            const char *schema);
 
 /**
  * Provide a raw JSON schema for the response body.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_response_schema_json(SPIKARDAlefHandle this_,
-                                           const char *schema);
+SPIKARDAlefHandle spikard_route_builder_response_schema_json(SPIKARDAlefHandle this_,
+                                                             const char *schema);
 
 /**
  * Provide a raw JSON schema for request parameters.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_params_schema_json(SPIKARDAlefHandle this_,
-                                         const char *schema);
+SPIKARDAlefHandle spikard_route_builder_params_schema_json(SPIKARDAlefHandle this_,
+                                                           const char *schema);
 
 /**
  * Provide multipart file parameter configuration.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_file_params_json(SPIKARDAlefHandle this_,
-                                       const char *schema);
+SPIKARDAlefHandle spikard_route_builder_file_params_json(SPIKARDAlefHandle this_,
+                                                         const char *schema);
 
 /**
  * Attach a CORS configuration for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_cors(SPIKARDAlefHandle this_,
-                                             SPIKARDAlefHandle cors);
+SPIKARDAlefHandle spikard_route_builder_cors(SPIKARDAlefHandle this_, SPIKARDAlefHandle cors);
 
 /**
  * Attach a compression configuration for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_compression(SPIKARDAlefHandle this_,
-                                  SPIKARDAlefHandle compression);
+SPIKARDAlefHandle spikard_route_builder_compression(SPIKARDAlefHandle this_,
+                                                    SPIKARDAlefHandle compression);
 
 /**
- * Attach a per-route maximum request body size in bytes, overriding the
- * server-global default.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * Attach a per-route maximum request body size in bytes, overriding the server-global default.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_body_limit(SPIKARDAlefHandle this_,
-                                                   uintptr_t max_bytes);
+SPIKARDAlefHandle spikard_route_builder_body_limit(SPIKARDAlefHandle this_, uintptr_t max_bytes);
 
 /**
- * Attach a per-route request timeout in seconds, overriding the server-global
- * default.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * Attach a per-route request timeout in seconds, overriding the server-global default.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_request_timeout(SPIKARDAlefHandle this_,
-                                                        uint64_t seconds);
+SPIKARDAlefHandle spikard_route_builder_request_timeout(SPIKARDAlefHandle this_, uint64_t seconds);
 
 /**
- * Attach a per-route rate limiting configuration, overriding the server-global
- * default.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * Attach a per-route rate limiting configuration, overriding the server-global default.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_rate_limit(SPIKARDAlefHandle this_,
-                                 SPIKARDAlefHandle rate_limit);
+SPIKARDAlefHandle spikard_route_builder_rate_limit(SPIKARDAlefHandle this_,
+                                                   SPIKARDAlefHandle rate_limit);
 
 /**
- * Force per-route request-id generation on or off, overriding the server-global
- * default.
+ * Force per-route request-id generation on or off, overriding the server-global default.
  *
- * Takes a plain `bool` rather than `RequestIdConfig` directly: the
- * wire/metadata type had to become a struct to represent `{"enabled": false}`
- * (see `RequestIdConfig`'s docs), but this builder is the ergonomic call site
- * (`.request_id(true)`), so it keeps accepting a bool and wraps it into
- * `RequestIdConfig` internally in `Self.into_metadata`.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * Takes a plain `bool` rather than `RequestIdConfig` directly: the wire/metadata type had
+ * to become a struct to represent `{"enabled": false}` (see `RequestIdConfig`'s docs), but
+ * this builder is the ergonomic call site (`.request_id(true)`), so it keeps accepting a bool
+ * and wraps it into `RequestIdConfig` internally in `Self.into_metadata`.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_request_id(SPIKARDAlefHandle this_,
-                                                   int32_t enabled);
+SPIKARDAlefHandle spikard_route_builder_request_id(SPIKARDAlefHandle this_, int32_t enabled);
 
 /**
  * Require JWT authentication for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_jwt_auth(SPIKARDAlefHandle this_,
-                                                 SPIKARDAlefHandle config);
+SPIKARDAlefHandle spikard_route_builder_jwt_auth(SPIKARDAlefHandle this_, SPIKARDAlefHandle config);
 
 /**
  * Require API key authentication for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_route_builder_api_key_auth(SPIKARDAlefHandle this_,
                                                      SPIKARDAlefHandle config);
 
 /**
  * Attach a roles/scopes/permissions authorization requirement for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_route_builder_authorization(SPIKARDAlefHandle this_,
                                                       SPIKARDAlefHandle config);
 
 /**
  * Select registered lifecycle hooks to run for this route.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_lifecycle_hooks(SPIKARDAlefHandle this_,
-                                      SPIKARDAlefHandle hooks);
+SPIKARDAlefHandle spikard_route_builder_lifecycle_hooks(SPIKARDAlefHandle this_,
+                                                        SPIKARDAlefHandle hooks);
 
 /**
  * Expose this route as a JSON-RPC method.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_route_builder_jsonrpc_method(SPIKARDAlefHandle this_,
                                                        SPIKARDAlefHandle info);
@@ -2932,28 +3033,26 @@ SPIKARDAlefHandle spikard_route_builder_jsonrpc_method(SPIKARDAlefHandle this_,
 /**
  * Attach a literal `OpenRPC` method spec document for this route, overriding
  * auto-derivation from the `Self.jsonrpc_method` metadata when present.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle spikard_route_builder_openrpc_spec(SPIKARDAlefHandle this_,
-                                                     const char *spec);
+SPIKARDAlefHandle spikard_route_builder_openrpc_spec(SPIKARDAlefHandle this_, const char *spec);
 
 /**
  * Mark the route as synchronous.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_route_builder_sync(SPIKARDAlefHandle this_);
 
 #if defined(SPIKARD_FEATURE_DI)
 /**
  * Declare the dependency keys that must be resolved before this handler runs.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-SPIKARDAlefHandle
-spikard_route_builder_handler_dependencies(SPIKARDAlefHandle this_,
-                                           const char *dependencies);
+SPIKARDAlefHandle spikard_route_builder_handler_dependencies(SPIKARDAlefHandle this_,
+                                                             const char *dependencies);
 #endif
 
 /**
@@ -2996,12 +3095,11 @@ uintptr_t spikard_schema_config_complexity_limit(SPIKARDAlefHandle handle);
 /**
  * Report whether the `complexity_limit` field on a `SchemaConfig` is `Some`.
  *
- * `spikard_schema_config_complexity_limit` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_schema_config_complexity_limit` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
@@ -3018,18 +3116,18 @@ uintptr_t spikard_schema_config_depth_limit(SPIKARDAlefHandle handle);
  * Report whether the `depth_limit` field on a `SchemaConfig` is `Some`.
  *
  * `spikard_schema_config_depth_limit` cannot distinguish a `None` field from a
- * legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_schema_config_has_depth_limit(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_schema_config_default(void);
 
@@ -3096,13 +3194,13 @@ uintptr_t spikard_server_config_max_body_size(SPIKARDAlefHandle handle);
 /**
  * Report whether the `max_body_size` field on a `ServerConfig` is `Some`.
  *
- * `spikard_server_config_max_body_size` cannot distinguish a `None` field from
- * a legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * `spikard_server_config_max_body_size` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_server_config_has_max_body_size(SPIKARDAlefHandle handle);
 
@@ -3116,12 +3214,11 @@ uint64_t spikard_server_config_request_timeout(SPIKARDAlefHandle handle);
 /**
  * Report whether the `request_timeout` field on a `ServerConfig` is `Some`.
  *
- * `spikard_server_config_request_timeout` cannot distinguish a `None` field
- * from a legitimate zero-valued `Some` at the C ABI boundary -- there is no
- * null representation for a numeric return, so both collapse to the same
- * sentinel. Call this function first: `1` means the field getter's return value
- * is meaningful, `0` means the field is absent and the getter's sentinel must
- * be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * `spikard_server_config_request_timeout` cannot distinguish a `None` field from a
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
@@ -3171,6 +3268,23 @@ SPIKARDAlefHandle spikard_server_config_api_key_auth(SPIKARDAlefHandle handle);
  * Pointer must be a valid handle returned by this library.
  */
 char *spikard_server_config_static_files(SPIKARDAlefHandle handle);
+
+/**
+ * Number of elements in the `static_files` list. Returns 0 for `None` or an invalid handle.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+uintptr_t spikard_server_config_static_files_len(SPIKARDAlefHandle handle);
+
+/**
+ * Get one element of the `static_files` list as an owned `StaticFilesConfig` handle.
+ *
+ * Returns 0 when `index` is out of range, the list is `None`, or `handle` is invalid. The
+ * returned handle must be freed with `spikard_static_files_config_free`.
+ * # Safety
+ * `handle` must be a valid handle returned by this library.
+ */
+SPIKARDAlefHandle spikard_server_config_static_files_get(SPIKARDAlefHandle handle, uintptr_t index);
 
 /**
  * Get the `graceful_shutdown` field from a `ServerConfig`.
@@ -3229,8 +3343,7 @@ SPIKARDAlefHandle spikard_server_config_grpc(SPIKARDAlefHandle handle);
  * # Safety
  * Pointer must be a valid handle returned by this library.
  */
-SPIKARDAlefHandle
-spikard_server_config_background_tasks(SPIKARDAlefHandle handle);
+SPIKARDAlefHandle spikard_server_config_background_tasks(SPIKARDAlefHandle handle);
 
 /**
  * Get the `enable_http_trace` field from a `ServerConfig`.
@@ -3240,8 +3353,8 @@ spikard_server_config_background_tasks(SPIKARDAlefHandle handle);
 int32_t spikard_server_config_enable_http_trace(SPIKARDAlefHandle handle);
 
 /**
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_server_config_default(void);
 
@@ -3347,12 +3460,12 @@ uint64_t spikard_sse_event_retry(SPIKARDAlefHandle handle);
  * Report whether the `retry` field on a `SseEvent` is `Some`.
  *
  * `spikard_sse_event_retry` cannot distinguish a `None` field from a
- * legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_sse_event_has_retry(SPIKARDAlefHandle handle);
 
@@ -3360,11 +3473,10 @@ int32_t spikard_sse_event_has_retry(SPIKARDAlefHandle handle);
  * Set the event ID for client-side reconnection support
  *
  * Sets an ID that clients can use to resume from this point if they disconnect.
- * The client sends this ID back in the `Last-Event-ID` header when
- * reconnecting.
+ * The client sends this ID back in the `Last-Event-ID` header when reconnecting.
  * \param id Unique identifier for this event
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  * \code
  * use serde_json::json;
  * use spikard_http::sse::SseEvent;
@@ -3373,18 +3485,16 @@ int32_t spikard_sse_event_has_retry(SPIKARDAlefHandle handle);
  *     .with_id("event-1");
  * \endcode
  */
-SPIKARDAlefHandle spikard_sse_event_with_id(SPIKARDAlefHandle this_,
-                                            const char *id);
+SPIKARDAlefHandle spikard_sse_event_with_id(SPIKARDAlefHandle this_, const char *id);
 
 /**
  * Set the retry timeout for client reconnection
  *
- * Sets the time in milliseconds clients should wait before attempting to
- * reconnect if the connection is lost. The client browser will automatically
- * handle reconnection.
+ * Sets the time in milliseconds clients should wait before attempting to reconnect
+ * if the connection is lost. The client browser will automatically handle reconnection.
  * \param retry_ms Retry timeout in milliseconds
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  * \code
  * use serde_json::json;
  * use spikard_http::sse::SseEvent;
@@ -3393,8 +3503,7 @@ SPIKARDAlefHandle spikard_sse_event_with_id(SPIKARDAlefHandle this_,
  *     .with_retry(5000); // Reconnect after 5 seconds
  * \endcode
  */
-SPIKARDAlefHandle spikard_sse_event_with_retry(SPIKARDAlefHandle this_,
-                                               uint64_t retry_ms);
+SPIKARDAlefHandle spikard_sse_event_with_retry(SPIKARDAlefHandle this_, uint64_t retry_ms);
 
 /**
  * Create a `StaticFilesConfig` from a JSON string. Returns null on failure.
@@ -3521,12 +3630,12 @@ uintptr_t spikard_upload_file_size(SPIKARDAlefHandle handle);
  * Report whether the `size` field on a `UploadFile` is `Some`.
  *
  * `spikard_upload_file_size` cannot distinguish a `None` field from a
- * legitimate zero-valued `Some` at the C ABI boundary -- there is no null
- * representation for a numeric return, so both collapse to the same sentinel.
- * Call this function first: `1` means the field getter's return value is
- * meaningful, `0` means the field is absent and the getter's sentinel must be
- * ignored, `-1` reports an invalid handle (see `spikard_last_error_code`). #
- * Safety Pointer must be a valid handle returned by this library.
+ * legitimate zero-valued `Some` at the C ABI boundary -- there is no null representation for a
+ * numeric return, so both collapse to the same sentinel. Call this function first: `1` means
+ * the field getter's return value is meaningful, `0` means the field is absent and the getter's
+ * sentinel must be ignored, `-1` reports an invalid handle (see `spikard_last_error_code`).
+ * # Safety
+ * Pointer must be a valid handle returned by this library.
  */
 int32_t spikard_upload_file_has_size(SPIKARDAlefHandle handle);
 
@@ -3543,24 +3652,24 @@ char *spikard_upload_file_content_encoding(SPIKARDAlefHandle handle);
  * Get the raw file content as bytes.
  *
  * This provides zero-copy access to the underlying buffer.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
-int32_t spikard_upload_file_as_bytes(SPIKARDAlefHandle this_, uint8_t **out_ptr,
-                                     uintptr_t *out_len, uintptr_t *out_cap);
+int32_t spikard_upload_file_as_bytes(SPIKARDAlefHandle this_, uint8_t **out_ptr, uintptr_t *out_len,
+                                     uintptr_t *out_cap);
 
 /**
  * Read the file content as a UTF-8 string.
  * \note Returns an error if the content is not valid UTF-8.
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_upload_file_read_to_string(SPIKARDAlefHandle this_);
 
 /**
  * Get the content type, defaulting to "application/octet-stream".
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 char *spikard_upload_file_content_type_or_default(SPIKARDAlefHandle this_);
 
@@ -3631,16 +3740,16 @@ int32_t spikard_validation_response_valid(SPIKARDAlefHandle handle);
 char *spikard_validation_response_errors(SPIKARDAlefHandle handle);
 
 /**
- * Convert an integer to a `LifecycleHookPhase` variant. Returns -1 on invalid
- * input. # Safety Caller must ensure all pointer arguments are valid or null.
+ * Convert an integer to a `LifecycleHookPhase` variant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
  * Returned pointers must be freed with the appropriate free function.
  */
 int32_t spikard_lifecycle_hook_phase_from_i32(int32_t value);
 
 /**
- * Convert a `LifecycleHookPhase` serde wire value (C string) to its integer
- * discriminant. Returns -1 on invalid input. # Safety Caller must ensure `ptr`
- * is a valid pointer to a `c_char` or null.
+ * Convert a `LifecycleHookPhase` serde wire value (C string) to its integer discriminant. Returns
+ * -1 on invalid input. # Safety Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t spikard_lifecycle_hook_phase_from_str(const char *name);
 
@@ -3653,23 +3762,22 @@ int32_t spikard_lifecycle_hook_phase_from_str(const char *name);
 int32_t spikard_method_from_i32(int32_t value);
 
 /**
- * Convert a `Method` serde wire value (C string) to its integer discriminant.
- * Returns -1 on invalid input. # Safety Caller must ensure `ptr` is a valid
- * pointer to a `c_char` or null.
+ * Convert a `Method` serde wire value (C string) to its integer discriminant. Returns -1 on invalid
+ * input. # Safety Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t spikard_method_from_str(const char *name);
 
 /**
- * Convert an integer to a `SecuritySchemeInfo` variant. Returns -1 on invalid
- * input. # Safety Caller must ensure all pointer arguments are valid or null.
+ * Convert an integer to a `SecuritySchemeInfo` variant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
  * Returned pointers must be freed with the appropriate free function.
  */
 int32_t spikard_security_scheme_info_from_i32(int32_t value);
 
 /**
- * Convert a `SecuritySchemeInfo` serde wire value (C string) to its integer
- * discriminant. Returns -1 on invalid input. # Safety Caller must ensure `ptr`
- * is a valid pointer to a `c_char` or null.
+ * Convert a `SecuritySchemeInfo` serde wire value (C string) to its integer discriminant. Returns
+ * -1 on invalid input. # Safety Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t spikard_security_scheme_info_from_str(const char *name);
 
@@ -3682,23 +3790,22 @@ int32_t spikard_security_scheme_info_from_str(const char *name);
 int32_t spikard_snapshot_error_from_i32(int32_t value);
 
 /**
- * Convert a `SnapshotError` serde wire value (C string) to its integer
- * discriminant. Returns -1 on invalid input. # Safety Caller must ensure `ptr`
- * is a valid pointer to a `c_char` or null.
+ * Convert a `SnapshotError` serde wire value (C string) to its integer discriminant. Returns -1 on
+ * invalid input. # Safety Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t spikard_snapshot_error_from_str(const char *name);
 
 /**
- * Convert an integer to a `WebSocketMessage` variant. Returns -1 on invalid
- * input. # Safety Caller must ensure all pointer arguments are valid or null.
+ * Convert an integer to a `WebSocketMessage` variant. Returns -1 on invalid input.
+ * # Safety
+ * Caller must ensure all pointer arguments are valid or null.
  * Returned pointers must be freed with the appropriate free function.
  */
 int32_t spikard_web_socket_message_from_i32(int32_t value);
 
 /**
- * Convert a `WebSocketMessage` serde wire value (C string) to its integer
- * discriminant. Returns -1 on invalid input. # Safety Caller must ensure `ptr`
- * is a valid pointer to a `c_char` or null.
+ * Convert a `WebSocketMessage` serde wire value (C string) to its integer discriminant. Returns -1
+ * on invalid input. # Safety Caller must ensure `ptr` is a valid pointer to a `c_char` or null.
  */
 int32_t spikard_web_socket_message_from_str(const char *name);
 
@@ -3720,29 +3827,26 @@ void spikard_method_free(SPIKARDAlefHandle handle);
 /**
  * Allocate a cancel token.
  *
- * Pass the token to a `*_cancellable` export to make that blocking call
- * abortable, then call `spikard_cancel_token_cancel` from any thread to abort
- * it. The call returns with last-error code `Cancelled` and the underlying
- * request is dropped. One token may be shared by several calls. A cancelled
- * token stays cancelled.
+ * Pass the token to a `*_cancellable` export to make that blocking call abortable, then call
+ * `spikard_cancel_token_cancel` from any thread to abort it. The call returns with last-error code
+ * `Cancelled` and the underlying request is dropped. One token may be shared by several calls.
+ * A cancelled token stays cancelled.
  *
- * Returns `0` on failure (see `spikard_last_error_code`). The caller owns the
- * handle and MUST release it with `spikard_cancel_token_free` once no call
- * using it is still running.
+ * Returns `0` on failure (see `spikard_last_error_code`). The caller owns the handle and
+ * MUST release it with `spikard_cancel_token_free` once no call using it is still running.
  *
  * # Safety
  * Caller must ensure all pointer arguments are valid or null.
- * The returned handle is owned by the caller and must be freed with
- * `spikard_cancel_token_free`.
+ * The returned handle is owned by the caller and must be freed with `spikard_cancel_token_free`.
  */
 SPIKARDAlefHandle spikard_cancel_token_new(void);
 
 /**
- * Trip a cancel token. Safe to call from any thread, repeatedly, and while a
- * call using the token is blocked.
+ * Trip a cancel token. Safe to call from any thread, repeatedly, and while a call using the
+ * token is blocked.
  *
- * Returns `0` on success and `-1` for an invalid, stale or wrong-typed handle
- * (see `spikard_last_error_code`).
+ * Returns `0` on success and `-1` for an invalid, stale or wrong-typed handle (see
+ * `spikard_last_error_code`).
  *
  * # Safety
  * Caller must ensure all pointer arguments are valid or null.
@@ -3753,13 +3857,12 @@ int32_t spikard_cancel_token_cancel(SPIKARDAlefHandle token);
 /**
  * Free a cancel token created by `spikard_cancel_token_new`.
  *
- * Passing `0` is a no-op. The token must not be used afterwards, and no call
- * using it may still be running.
+ * Passing `0` is a no-op. The token must not be used afterwards, and no call using it may still
+ * be running.
  *
  * # Safety
  * Caller must ensure all pointer arguments are valid or null.
- * `token` must be `0` or a handle returned by `spikard_cancel_token_new` that
- * has not been freed.
+ * `token` must be `0` or a handle returned by `spikard_cancel_token_new` that has not been freed.
  */
 void spikard_cancel_token_free(SPIKARDAlefHandle token);
 
@@ -3768,19 +3871,18 @@ void spikard_cancel_token_free(SPIKARDAlefHandle token);
  *
  * This is a convenience function for fully-featured schemas.
  * \return A `FullSchemaConfig` with default settings
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_schema_full(void);
 
 /**
  * Create a schema configuration with Query and Mutation types.
  *
- * This is a convenience function for schemas with queries and mutations but no
- * subscriptions.
+ * This is a convenience function for schemas with queries and mutations but no subscriptions.
  * \return A `QueryMutationConfig` with default settings
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_schema_query_mutation(void);
 
@@ -3789,8 +3891,8 @@ SPIKARDAlefHandle spikard_schema_query_mutation(void);
  *
  * This is a convenience function for schemas that only have queries.
  * \return A `QueryOnlyConfig` with default settings
- * \note SAFETY: Caller must ensure all pointer arguments are valid or null.
- * Returned pointers must be freed with the appropriate free function.
+ * \note SAFETY: Caller must ensure all pointer arguments are valid or null. Returned pointers must
+ * be freed with the appropriate free function.
  */
 SPIKARDAlefHandle spikard_schema_query_only(void);
 
@@ -3809,9 +3911,8 @@ bool spikard_graph_ql_error_is_transient(const SPIKARDGraphQLError *err);
 /**
  * Return the machine-readable error category string for the error pointed
  * to by `err` as a heap-allocated, NUL-terminated C string.
- * The caller must free the returned pointer with
- * `spikard_graph_ql_error_error_type_free`. Returns a null pointer if `err` is
- * null.
+ * The caller must free the returned pointer with `spikard_graph_ql_error_error_type_free`.
+ * Returns a null pointer if `err` is null.
  */
 char *spikard_graph_ql_error_error_type(const SPIKARDGraphQLError *err);
 
@@ -3845,19 +3946,16 @@ void spikard_app_free(SPIKARDAlefHandle handle);
  * Register a handler callback for method 'route'.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_register_route(SPIKARDAlefHandle owner,
-                                   char *(*callback)(void *, const char *),
+int32_t spikard_app_register_route(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
                                    void (*response_free)(char *), void *context,
                                    SPIKARDAlefHandle builder);
 
@@ -3865,205 +3963,166 @@ int32_t spikard_app_register_route(SPIKARDAlefHandle owner,
  * Register a GET route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_get(SPIKARDAlefHandle owner,
-                        char *(*callback)(void *, const char *),
-                        void (*response_free)(char *), void *context,
-                        const char *path);
+int32_t spikard_app_get(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                        void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a POST route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_post(SPIKARDAlefHandle owner,
-                         char *(*callback)(void *, const char *),
-                         void (*response_free)(char *), void *context,
-                         const char *path);
+int32_t spikard_app_post(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                         void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a PUT route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_put(SPIKARDAlefHandle owner,
-                        char *(*callback)(void *, const char *),
-                        void (*response_free)(char *), void *context,
-                        const char *path);
+int32_t spikard_app_put(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                        void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a PATCH route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_patch(SPIKARDAlefHandle owner,
-                          char *(*callback)(void *, const char *),
-                          void (*response_free)(char *), void *context,
-                          const char *path);
+int32_t spikard_app_patch(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                          void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a DELETE route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_delete(SPIKARDAlefHandle owner,
-                           char *(*callback)(void *, const char *),
-                           void (*response_free)(char *), void *context,
-                           const char *path);
+int32_t spikard_app_delete(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                           void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a HEAD route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_head(SPIKARDAlefHandle owner,
-                         char *(*callback)(void *, const char *),
-                         void (*response_free)(char *), void *context,
-                         const char *path);
+int32_t spikard_app_head(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                         void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register an OPTIONS route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_options(SPIKARDAlefHandle owner,
-                            char *(*callback)(void *, const char *),
-                            void (*response_free)(char *), void *context,
-                            const char *path);
+int32_t spikard_app_options(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                            void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a CONNECT route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_connect(SPIKARDAlefHandle owner,
-                            char *(*callback)(void *, const char *),
-                            void (*response_free)(char *), void *context,
-                            const char *path);
+int32_t spikard_app_connect(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                            void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Register a TRACE route at the given path.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - `callback` must be a valid function pointer that remains valid for the
- * lifetime of this service instance.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - `callback` must be a valid function pointer that remains valid for the lifetime
+ *   of this service instance.
  * - `response_free` must release pointers returned by `callback` with the same
- *   allocator family and remain valid for the lifetime of this service
- * instance.
+ *   allocator family and remain valid for the lifetime of this service instance.
  * - `context` is an opaque pointer passed to the callback on each invocation.
  *   The caller is responsible for keeping it valid.
  * Returns 0 on success, non-zero error code on failure.
  */
-int32_t spikard_app_trace(SPIKARDAlefHandle owner,
-                          char *(*callback)(void *, const char *),
-                          void (*response_free)(char *), void *context,
-                          const char *path);
+int32_t spikard_app_trace(SPIKARDAlefHandle owner, char *(*callback)(void *, const char *),
+                          void (*response_free)(char *), void *context, const char *path);
 
 /**
  * Configure the service via 'config'.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
  * - The same `owner` pointer is returned on success — the caller does **not**
  *   need to swap the handle they hold. Returns `null` on failure (the original
  *   handle is still valid in that case but should be inspected for usability).
  */
-SPIKARDAlefHandle spikard_app_config(SPIKARDAlefHandle owner,
-                                     SPIKARDAlefHandle config);
+SPIKARDAlefHandle spikard_app_config(SPIKARDAlefHandle owner, SPIKARDAlefHandle config);
 
 /**
  * Run the service entrypoint 'run'.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - The inner owner value is moved out by this call and the opaque shell is
- * left with `inner = None`. The caller may still invoke `()` afterwards to
- * release the shell; subsequent registration/configurator calls on the same
- * pointer will fail with the null-return error code.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - The inner owner value is moved out by this call and the opaque shell is left
+ *   with `inner = None`. The caller may still invoke `()`
+ *   afterwards to release the shell; subsequent registration/configurator calls
+ *   on the same pointer will fail with the null-return error code.
  */
 int32_t spikard_app_ep_run(SPIKARDAlefHandle owner);
 
@@ -4071,12 +4130,11 @@ int32_t spikard_app_ep_run(SPIKARDAlefHandle owner);
  * Run the service entrypoint 'into_router'.
  *
  * # Safety
- * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet
- * freed.
- * - The inner owner value is moved out by this call and the opaque shell is
- * left with `inner = None`. The caller may still invoke `()` afterwards to
- * release the shell; subsequent registration/configurator calls on the same
- * pointer will fail with the null-return error code.
+ * - `owner` must be a valid pointer returned by `spikard_app_new()` and not yet freed.
+ * - The inner owner value is moved out by this call and the opaque shell is left
+ *   with `inner = None`. The caller may still invoke `()`
+ *   afterwards to release the shell; subsequent registration/configurator calls
+ *   on the same pointer will fail with the null-return error code.
  */
 int32_t spikard_app_ep_into_router(SPIKARDAlefHandle owner);
 

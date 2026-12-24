@@ -245,7 +245,7 @@
       "expected_response": {
         "status_code": 400,
         "body": {
-          "type": "https://spikard.dev/errors/bad-request",
+          "type": "https://goldziher.github.io/spikard/errors/bad-request",
           "title": "Bad Request",
           "status": 400,
           "detail": "Invalid JSON in request body"
@@ -324,7 +324,7 @@
       "expected_response": {
         "status_code": 422,
         "body": {
-          "type": "https://spikard.dev/errors/validation-error",
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",

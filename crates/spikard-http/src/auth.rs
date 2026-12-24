@@ -18,13 +18,13 @@ use std::collections::HashSet;
 use crate::{ApiKeyConfig, JwtConfig, ProblemDetails};
 
 /// Standard type URI for authentication errors (401)
-const TYPE_AUTH_ERROR: &str = "https://spikard.dev/errors/unauthorized";
+const TYPE_AUTH_ERROR: &str = "https://goldziher.github.io/spikard/errors/unauthorized";
 
 /// Standard type URI for configuration errors (500)
-const TYPE_CONFIG_ERROR: &str = "https://spikard.dev/errors/configuration-error";
+const TYPE_CONFIG_ERROR: &str = "https://goldziher.github.io/spikard/errors/configuration-error";
 
 /// Standard type URI for authorization errors (403)
-const TYPE_AUTHZ_ERROR: &str = "https://spikard.dev/errors/forbidden";
+const TYPE_AUTHZ_ERROR: &str = "https://goldziher.github.io/spikard/errors/forbidden";
 
 /// Internal header key used to expose validated JWT claims to handlers.
 pub const INTERNAL_JWT_CLAIMS_HEADER: &str = "x-spikard-jwt-claims";
@@ -113,15 +113,18 @@ pub async fn jwt_auth_middleware(
         return Err((StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response());
     }
 
-    let algorithm = parse_algorithm(&config.algorithm).map_err(|_| {
+    let configuration_error = |detail: String| {
         let problem = ProblemDetails::new(
             TYPE_CONFIG_ERROR,
             "Invalid JWT configuration",
             StatusCode::INTERNAL_SERVER_ERROR,
         )
-        .with_detail(format!("Unsupported algorithm: {}", config.algorithm));
+        .with_detail(detail);
         (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(problem)).into_response()
-    })?;
+    };
+
+    let algorithm = parse_algorithm(&config.algorithm)
+        .map_err(|_| configuration_error(format!("Unsupported algorithm: {}", config.algorithm)))?;
 
     let mut validation = Validation::new(algorithm);
     if let Some(ref aud) = config.audience {
@@ -133,7 +136,8 @@ pub async fn jwt_auth_middleware(
     validation.leeway = config.leeway;
     validation.validate_nbf = true;
 
-    let decoding_key = DecodingKey::from_secret(config.secret.as_bytes());
+    let decoding_key = DecodingKey::from_secret(config.secret.as_bytes())
+        .map_err(|e| configuration_error(format!("Invalid JWT secret: {e}")))?;
     let token_data = decode::<Claims>(token, &decoding_key, &validation).map_err(|e| {
         let detail = match e.kind() {
             jsonwebtoken::errors::ErrorKind::ExpiredSignature => "Token has expired".to_string(),

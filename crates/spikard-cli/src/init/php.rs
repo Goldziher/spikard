@@ -310,7 +310,7 @@ composer phpstan
 
 ## Documentation
 
-- [Spikard Documentation](https://spikard.dev)
+- [Spikard Documentation](https://goldziher.github.io/spikard)
 - [PHP PSR Standards](https://www.php-fig.org/)
 "
         )

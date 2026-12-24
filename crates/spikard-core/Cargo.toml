@@ -25,12 +25,12 @@ di = ["dep:tokio", "dep:bytes"]
 [dependencies]
 anyhow = "1.0"
 base64 = "0.23"
-brotli = "9.0"
+brotli = "9.1"
 bytes = { version = "1.12", optional = true }
 flate2.workspace = true
 http.workspace = true
-indexmap = "2.14"
-jiff = "0.2"
+indexmap = "2.15"
+jiff = "1.1"
 jsonschema.workspace = true
 regex = "1"
 serde.workspace = true
@@ -40,7 +40,7 @@ thiserror = { workspace = true }
 tokio = { version = "1", optional = true, default-features = false, features = ["rt", "macros", "sync", "time"] }
 tracing.workspace = true
 url = "2.5"
-uuid = "1.27"
+uuid = "1.30"
 
 [dev-dependencies]
 tokio-test = "0.4"

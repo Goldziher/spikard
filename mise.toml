@@ -19,7 +19,7 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.38.0"
+"github:polylint/polylint" = "0.39.0"
 cargo-deny = "0.20.2"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 "github:rustwasm/wasm-pack" = "0.15.2"

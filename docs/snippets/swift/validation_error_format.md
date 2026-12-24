@@ -10,7 +10,7 @@ try app.post({ request in
           let body = json["body"] as? [String: Any] else {
         let errorJson = """
         {
-            "typeUri": "https://spikard.dev/errors/validation",
+            "typeUri": "https://goldziher.github.io/spikard/errors/validation",
             "title": "Validation Error",
             "status": 400,
             "detail": "Invalid JSON body"
@@ -22,7 +22,7 @@ try app.post({ request in
     if !(body["email"] is String) || body["email"] == nil {
         let errorJson = """
         {
-            "typeUri": "https://spikard.dev/errors/validation",
+            "typeUri": "https://goldziher.github.io/spikard/errors/validation",
             "title": "Validation Error",
             "status": 422,
             "detail": "Email field is required",

@@ -11,7 +11,7 @@ Codegen-first polyglot web toolkit. A Rust core plus 14 language bindings genera
 
 {% include 'partials/badges.html.jinja' %}
 
-[Install](#installation) · [Why spikard](#why-spikard) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://spikard.dev)
+[Install](#installation) · [Why spikard](#why-spikard) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://goldziher.github.io/spikard)
 
 </div>
 
@@ -57,7 +57,7 @@ Each binding ships through its native package manager.
 | WASM    | `@spikard/node-wasm` on npm            | `pnpm add @spikard/node-wasm`                     |
 | Ruby    | `spikard` on RubyGems                  | `gem install spikard`                                |
 | PHP     | `goldziher/spikard` on Packagist       | `composer require goldziher/spikard`                 |
-| Elixir  | `spikard` on Hex                       | Add `{:spikard, "~> 0.17"}` to `mix.exs`             |
+| Elixir  | `spikard` on Hex                       | Add `{:spikard, "~> 0.18"}` to `mix.exs`             |
 | Go      | `github.com/Goldziher/spikard`         | `go get github.com/Goldziher/spikard`                |
 | Java    | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java)      |
 | C#      | `Spikard` on NuGet                     | `dotnet add package Spikard`                         |
@@ -131,7 +131,7 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 
 Thirteen tools are exposed, covering project init, codegen from every supported spec format, the
 SQL→HTTP pipeline, AsyncAPI fixture and test-app generation, schema validation, and a feature summary.
-See the [MCP documentation](https://spikard.dev/mcp/) for the full tool list and worked flows.
+See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins
 
@@ -153,7 +153,7 @@ SELECT id, name, email FROM users WHERE id = $1;
 Query parsing and type inference come from [scythe](https://github.com/Goldziher/scythe); spikard
 reads scythe's analyzed-query IR and overlays the HTTP vocabulary on top. scythe stays
 library-agnostic and owns no HTTP concepts. See the
-[SQL codegen guide](https://spikard.dev/guides/sql-codegen/).
+[SQL codegen guide](https://goldziher.github.io/spikard/guides/sql-codegen/).
 
 ## Architecture
 
