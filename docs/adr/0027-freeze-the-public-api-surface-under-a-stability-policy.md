@@ -80,3 +80,4 @@ The checks in the table run in the required CI workflow. A deliberately breaking
 
 - ADR 0026, ADR 0029, ADR 0033.
 - [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/), [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks).
+- Tracking epic: [#147](https://github.com/Goldziher/spikard/issues/147).

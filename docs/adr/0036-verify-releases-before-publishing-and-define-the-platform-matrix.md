@@ -67,3 +67,4 @@ A release rehearsal against test registries runs on a schedule and before each r
 
 - ADR 0026, ADR 0027, ADR 0034.
 - `.github/workflows/publish.yaml`, `.github/workflows/test-published-packages.yaml`.
+- Tracking epic: [#279](https://github.com/Goldziher/spikard/issues/279).

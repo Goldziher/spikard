@@ -86,3 +86,4 @@ A `secure_defaults` fixture category asserts each row of the table that applies 
 
 - ADR 0028, ADR 0029, ADR 0033.
 - `SECURITY.md` gains a supported-versions table and a response policy with this record: the latest 1.x minor receives fixes, the previous minor receives security fixes for six months, and 0.x is unsupported once 1.0.0 is released.
+- Tracking epics: [#278](https://github.com/Goldziher/spikard/issues/278), [#136](https://github.com/Goldziher/spikard/issues/136).

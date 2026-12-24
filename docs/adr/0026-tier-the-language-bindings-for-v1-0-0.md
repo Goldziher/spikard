@@ -93,3 +93,4 @@ A generated support matrix (tier, feature set, e2e result per fixture category, 
 
 - ADR 0024 (WASM e2e is contract testing), ADR 0029, ADR 0034, ADR 0036.
 - ADR 0011 describes gRPC bindings that do not exist; ADR 0037 replaces its scope.
+- Tracking epics: [#213](https://github.com/Goldziher/spikard/issues/213), [#214](https://github.com/Goldziher/spikard/issues/214), [#215](https://github.com/Goldziher/spikard/issues/215).

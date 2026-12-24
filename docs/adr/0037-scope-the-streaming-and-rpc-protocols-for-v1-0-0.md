@@ -71,3 +71,4 @@ Fixture categories for SSE, WebSocket and JSON-RPC run in the real-binding e2e s
 ## More Information
 
 - ADR 0006 and ADR 0011 (to be superseded), ADR 0010, ADR 0012, ADR 0013, ADR 0028, ADR 0031.
+- Tracking epic: [#148](https://github.com/Goldziher/spikard/issues/148).

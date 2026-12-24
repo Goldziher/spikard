@@ -82,3 +82,4 @@ The regression gate is a required check; it is verified once by a pull request t
 
 - Removed harness: `git show daa8d44c0 --stat`; design notes at `daa8d44c0^:docs/benchmarks/harness-design.md` and `methodology.md`.
 - ADR 0029, ADR 0031, ADR 0034.
+- Tracking epic: [#375](https://github.com/Goldziher/spikard/issues/375).

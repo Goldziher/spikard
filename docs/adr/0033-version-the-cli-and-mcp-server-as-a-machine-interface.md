@@ -66,3 +66,4 @@ Schema snapshot tests cover every command's JSON output and every MCP tool. Each
 ## More Information
 
 - ADR 0027, ADR 0030, ADR 0031 (the runtime agent surface, a different thing), ADR 0032.
+- Tracking epic: [#321](https://github.com/Goldziher/spikard/issues/321).

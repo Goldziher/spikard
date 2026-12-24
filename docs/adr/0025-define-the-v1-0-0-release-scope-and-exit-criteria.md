@@ -116,3 +116,4 @@ The `v1.0.0` GitHub milestone holds the epics that implement this record; the ex
 
 - Audit reports from December 2026 are summarised in the epics under the `v1.0.0` milestone.
 - Superseded planning: the phasing in `docs/roadmap.md` (service toolbox first).
+- Tracking epic: [#132](https://github.com/Goldziher/spikard/issues/132).

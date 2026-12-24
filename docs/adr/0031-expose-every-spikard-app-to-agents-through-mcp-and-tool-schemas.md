@@ -81,3 +81,4 @@ An `mcp` fixture category drives discovery, tool listing and tool calls (success
 
 - ADR 0028, ADR 0029, ADR 0030, ADR 0033 (the development MCP server is a separate surface), ADR 0037.
 - [Model Context Protocol specification](https://modelcontextprotocol.io/specification).
+- Tracking epic: [#322](https://github.com/Goldziher/spikard/issues/322).

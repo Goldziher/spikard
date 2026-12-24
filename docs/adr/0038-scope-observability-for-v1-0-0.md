@@ -68,3 +68,4 @@ A test installs a capturing subscriber, sends requests through each pipeline sta
 
 - ADR 0007 (to be superseded), ADR 0021 (deferred), ADR 0028, ADR 0029.
 - [OpenTelemetry HTTP semantic conventions](https://opentelemetry.io/docs/specs/semconv/http/http-spans/).
+- Tracking epic: [#149](https://github.com/Goldziher/spikard/issues/149).
