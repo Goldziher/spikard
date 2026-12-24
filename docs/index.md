@@ -39,7 +39,7 @@ Spikard is a codegen-first polyglot web toolkit with a Rust core and 14 language
 - **[Concepts](concepts/architecture.md)** – Architecture, runtime model, validation, middleware, streaming internals.
 - **[Reference](reference/feature-parity.md)** – Cross-language feature parity, types, and configuration surface.
 - **[CLI](cli/usage.md)** – Running the HTTP server and invoking generators from `spikard-cli`.
-- **[ADRs](adr/README.md)** – Design history and rationale behind the runtime.
+- **[ADRs](adr-index.md)** – Design history and rationale behind the runtime.
 
 ## Getting Help
 

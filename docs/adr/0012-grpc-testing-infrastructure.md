@@ -1,9 +1,12 @@
-# ADR 0012: gRPC Testing Infrastructure
+---
+status: accepted
+date: 2025-12-31
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2025-12-31
+# gRPC Testing Infrastructure
 
-## Context
+## Context and Problem Statement
 
 Spikard's gRPC/Protobuf implementation spans multiple layers:
 
@@ -21,7 +24,13 @@ Each layer needs comprehensive testing, but traditional unit tests alone cannot 
 
 The testing strategy must ensure **100% test passing** across all languages while maintaining high coverage (80% minimum, 85% for PHP).
 
-## Decision
+## Considered Options
+
+- gRPC Testing Infrastructure
+
+## Decision Outcome
+
+Chosen option: "gRPC Testing Infrastructure", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 ### Testing Architecture
 
@@ -220,6 +229,45 @@ end
 
 **Location**: `e2e/`
 
+### Consequences
+
+**Benefits**:
+
+- **High Confidence**: 672+ tests catch regressions across all layers
+- **Quality Enforcement**: Generated code passes strictest quality tools
+- **Cross-Language Consistency**: Same test patterns ensure uniform behavior
+- **Rapid Feedback**: CI runs all tests on every PR
+- **Documentation**: Tests serve as usage examples
+
+**Trade-offs**:
+
+- **Test Maintenance**: 672+ tests require ongoing updates
+- **CI Time**: Full test suite takes ~15-20 minutes
+- **Fixture Complexity**: JSON fixtures can become verbose for complex schemas
+- **Test Duplication**: Some patterns repeated across languages
+
+**Test Execution Time**:
+
+- Rust: ~2-3 minutes (parallel execution)
+- Python: ~1 minute (pytest parallelization)
+- TypeScript: ~10 seconds (Vitest)
+- Ruby: ~0.5 seconds (RSpec)
+- PHP: ~0.03 seconds (PHPUnit)
+
+**Known Gaps**:
+
+- **E2E Tests**: No full client/server integration tests
+- **Performance Tests**: No load testing or benchmarking
+- **Chaos Engineering**: No fault injection or resilience testing
+
+**Future Improvements**:
+
+1. Add streaming RPC test fixtures
+2. Implement E2E integration tests with real gRPC clients
+3. Add property-based testing (Hypothesis, fast-check)
+4. Performance regression tests
+5. Cross-language compatibility matrix tests
+
 ## Testing Infrastructure
 
 ### Test Fixtures
@@ -351,46 +399,7 @@ end
 - Exclude generated code from coverage metrics
 - Track coverage trends over time
 
-## Consequences
-
-**Benefits**:
-
-- **High Confidence**: 672+ tests catch regressions across all layers
-- **Quality Enforcement**: Generated code passes strictest quality tools
-- **Cross-Language Consistency**: Same test patterns ensure uniform behavior
-- **Rapid Feedback**: CI runs all tests on every PR
-- **Documentation**: Tests serve as usage examples
-
-**Trade-offs**:
-
-- **Test Maintenance**: 672+ tests require ongoing updates
-- **CI Time**: Full test suite takes ~15-20 minutes
-- **Fixture Complexity**: JSON fixtures can become verbose for complex schemas
-- **Test Duplication**: Some patterns repeated across languages
-
-**Test Execution Time**:
-
-- Rust: ~2-3 minutes (parallel execution)
-- Python: ~1 minute (pytest parallelization)
-- TypeScript: ~10 seconds (Vitest)
-- Ruby: ~0.5 seconds (RSpec)
-- PHP: ~0.03 seconds (PHPUnit)
-
-**Known Gaps**:
-
-- **E2E Tests**: No full client/server integration tests
-- **Performance Tests**: No load testing or benchmarking
-- **Chaos Engineering**: No fault injection or resilience testing
-
-**Future Improvements**:
-
-1. Add streaming RPC test fixtures
-2. Implement E2E integration tests with real gRPC clients
-3. Add property-based testing (Hypothesis, fast-check)
-4. Performance regression tests
-5. Cross-language compatibility matrix tests
-
-## References
+## More Information
 
 - Rust tests: `crates/spikard-http/tests/grpc_*.rs`
 - Python tests: `tests/test_grpc_python.py`

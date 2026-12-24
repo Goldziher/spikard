@@ -1,9 +1,12 @@
-# ADR 0023: CloudEvents Handlers
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# CloudEvents Handlers
 
-## Context
+## Context and Problem Statement
 
 Serverless and FaaS platforms — Knative, Google Cloud Run functions (Functions
 Framework), Azure Event Grid and Functions — deliver events as CNCF
@@ -17,7 +20,13 @@ JSON Schema** (`cloudevents/formats/cloudevents.json`, spec v1.0.2), so the
 implementation should validate against that schema and prove conformance with fixtures,
 matching Spikard's existing schema-validation model ([ADR 0003](0003-validation-and-fixtures.md)).
 
-## Decision
+## Considered Options
+
+- CloudEvents Handlers
+
+## Decision Outcome
+
+Chosen option: "CloudEvents Handlers", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **A `spikard-cloudevents` crate** provides the codec and a `type`-keyed dispatcher,
   built on the official [`cloudevents-sdk`](https://github.com/cloudevents/sdk-rust)
@@ -49,7 +58,7 @@ matching Spikard's existing schema-validation model ([ADR 0003](0003-validation-
   from a declared event catalog (or AsyncAPI channels carrying CloudEvents): decode,
   dispatch by `type`, call the host function — nothing heavier.
 
-## Consequences
+### Consequences
 
 - Reuses the consumer model (ADR 0015) and the HTTP handler path; `CloudEvent` is the
   only new binding-facing type.
@@ -64,7 +73,7 @@ matching Spikard's existing schema-validation model ([ADR 0003](0003-validation-
 - The vendored schema is pinned to a spec version; bumping CloudEvents versions is a
   deliberate, reviewed update with regenerated conformance fixtures.
 
-## References
+## More Information
 
 - Related: [ADR 0003](0003-validation-and-fixtures.md), [ADR 0004](0004-code-generation.md), [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0015](0015-application-runtime-and-consumers.md), [ADR 0017](0017-message-brokers-and-feature-flags.md), [ADR 0022](0022-hybrid-service-testing.md)
 - Spec: [CloudEvents v1.0.2](https://github.com/cloudevents/spec/tree/v1.0.2), JSON Schema `cloudevents/formats/cloudevents.json`, [HTTP](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md) and [Kafka](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/kafka-protocol-binding.md) bindings

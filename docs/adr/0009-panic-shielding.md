@@ -1,9 +1,12 @@
-# ADR 0009: Panic Shielding
+---
+status: accepted
+date: 2025-12-03
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2025-12-03
+# Panic Shielding
 
-## Context
+## Context and Problem Statement
 
 Spikard's bindings cross FFI boundaries into Python, Node.js, Ruby, and PHP. Rust panics that cross these boundaries cause undefined behavior, process crashes, or memory corruption in the host language runtime. Panic shielding is critical to maintain stability and convert fatal errors into structured, serializable error payloads that all languages understand.
 
@@ -12,7 +15,13 @@ The challenge is twofold:
 1. **Catch panics before they escape**: All Rust code exposed to FFI must wrap panics using `std::panic::catch_unwind`.
 2. **Convert to structured payloads**: Caught panics must translate to the canonical error format `{ error, code, details }` matching `StructuredError` in `crates/spikard-core/src/errors.rs` and fixtures in `testing_data/validation_errors/schema.json`.
 
-## Decision
+## Considered Options
+
+- Panic Shielding
+
+## Decision Outcome
+
+Chosen option: "Panic Shielding", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 ### Core Principle: `shield_panic()` Wrapper
 
@@ -137,6 +146,22 @@ impl<H: Handler + Send + Sync + 'static> Handler for Arc<H> {
 }
 ```
 
+### Consequences
+
+#### Benefits
+
+- **No undefined behavior**: Panics never cross FFI boundaries.
+- **Consistent error handling**: All languages receive structured error JSON.
+- **Debugging clarity**: Error code `"panic"` identifies panic vs. domain errors.
+- **Test coverage**: Panic scenarios can be validated with `testing_data/panic_handling` fixtures.
+
+#### Obligations
+
+- **All FFI entry points must shield**: Every Python/Node/Ruby/PHP/WASM entry that calls Rust must wrap panics.
+- **New bindings must follow pattern**: Any new FFI binding (e.g., Java via JNI) must implement panic shielding.
+- **Panic fixtures**: New panic handling scenarios should be added to `testing_data/panic_handling` with assertions in `packages/python/tests/test_all_fixtures.py`.
+- **Documentation**: Binding developers must document panic shielding contracts in ADRs and binding-specific guides.
+
 ## Error Payload Structure
 
 All panics translate to this canonical form:
@@ -151,22 +176,6 @@ All panics translate to this canonical form:
 
 This matches the RFC 9457-compatible `ProblemDetails` struct and aligns with `testing_data/validation_errors/schema.json` fixtures, ensuring cross-language consistency.
 
-## Consequences
-
-### Benefits
-
-- **No undefined behavior**: Panics never cross FFI boundaries.
-- **Consistent error handling**: All languages receive structured error JSON.
-- **Debugging clarity**: Error code `"panic"` identifies panic vs. domain errors.
-- **Test coverage**: Panic scenarios can be validated with `testing_data/panic_handling` fixtures.
-
-### Obligations
-
-- **All FFI entry points must shield**: Every Python/Node/Ruby/PHP/WASM entry that calls Rust must wrap panics.
-- **New bindings must follow pattern**: Any new FFI binding (e.g., Java via JNI) must implement panic shielding.
-- **Panic fixtures**: New panic handling scenarios should be added to `testing_data/panic_handling` with assertions in `packages/python/tests/test_all_fixtures.py`.
-- **Documentation**: Binding developers must document panic shielding contracts in ADRs and binding-specific guides.
-
 ## Implementation Checklist
 
 - [x] Core `shield_panic()` function in `crates/spikard-core/src/errors.rs`
@@ -179,7 +188,7 @@ This matches the RFC 9457-compatible `ProblemDetails` struct and aligns with `te
 - [ ] Panic scenarios in `packages/python/tests/test_all_fixtures.py`
 - [ ] Language-specific binding documentation
 
-## References
+## More Information
 
 - **Core implementation**: `crates/spikard-core/src/errors.rs` (`StructuredError`, `shield_panic()`)
 - **Python binding**: `crates/spikard-py/src/handler.rs`

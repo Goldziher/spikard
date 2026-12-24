@@ -1,9 +1,12 @@
-# ADR 0017: Message Brokers and Feature-Flag Strategy
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Message Brokers and Feature-Flag Strategy
 
-## Context
+## Context and Problem Statement
 
 The toolbox needs to build services that consume and publish message-broker events
 across Kafka, AMQP (RabbitMQ), NATS, Redis, and MQTT, exposed to every binding. There
@@ -13,7 +16,13 @@ polyglot build matrix: a backend that links a C library (notably `rdkafka` →
 librdkafka) breaks manylinux wheels, npm prebuilds, musl, and cross-compiled mobile
 targets.
 
-## Decision
+## Considered Options
+
+- Message Brokers and Feature-Flag Strategy
+
+## Decision Outcome
+
+Chosen option: "Message Brokers and Feature-Flag Strategy", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **A unified pub/sub layer** in `spikard-messaging`: a `Publisher` for produce and a
   `MessageHandler` consumer trait (ADR 0015) over per-broker adapters. The consume loop
@@ -32,7 +41,7 @@ targets.
 - **Bindings select short aggregate features** in `alef.toml`; WebAssembly gets none of
   the messaging subsystem, excluded like `grpc` is today.
 
-## Consequences
+### Consequences
 
 - The default prebuilt artifacts stay pure-Rust, so the existing CI matrix is
   unchanged. Kafka users without librdkafka still get a working client (`kafka-pure`)
@@ -43,7 +52,7 @@ targets.
 - The broker matrix is large; containerized integration tests (ADR 0022) cover each
   backend's real ack/redelivery behavior in Rust CI, not in the polyglot matrix.
 
-## References
+## More Information
 
 - Related: [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0015](0015-application-runtime-and-consumers.md), [ADR 0018](0018-task-queue-and-scheduler.md), [ADR 0022](0022-hybrid-service-testing.md)
 - External: [rskafka](https://github.com/influxdata/rskafka), [rdkafka](https://github.com/fede1024/rust-rdkafka), [lapin](https://github.com/amqp-rs/lapin), [async-nats](https://github.com/nats-io/nats.rs), [rumqttc](https://github.com/bytebeamio/rumqtt)

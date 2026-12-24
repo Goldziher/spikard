@@ -1,13 +1,22 @@
-# ADR 0002: HTTP Runtime and Middleware Pipeline
+---
+status: accepted
+date: 2025-11-20
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2025-11-20
+# HTTP Runtime and Middleware Pipeline
 
-## Context
+## Context and Problem Statement
 
 Spikard’s runtime must provide consistent HTTP behavior—routing, validation, middleware, and lifecycle hooks—across all bindings while prioritizing performance and standards compliance.
 
-## Decision
+## Considered Options
+
+- HTTP Runtime and Middleware Pipeline
+
+## Decision Outcome
+
+Chosen option: "HTTP Runtime and Middleware Pipeline", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Runtime stack**: `crates/spikard-http` builds on tokio + hyper + axum + tower. Routing uses axum-style patterns (e.g., `/users/{id}`) with typed parameter extraction for strings, numbers, UUIDs, dates, and booleans.
 - **Middleware order (in Rust)**:
@@ -23,13 +32,13 @@ Spikard’s runtime must provide consistent HTTP behavior—routing, validation,
 - **Problem details**: Errors use RFC 9457-compatible payloads and align with `testing_data/validation_errors`.
 - **Static files**: Served via tower-http with ETag/Last-Modified and optional precompressed assets when configured.
 
-## Consequences
+### Consequences
 
 - All bindings must forward `ServerConfig` and related middleware configs without altering order or defaults.
 - Hook registration in bindings must avoid overhead when no hooks are registered (Rust keeps fast-path checks).
 - Middleware additions must update fixtures, configs, and e2e suites across languages.
 
-## References
+## More Information
 
 - Runtime: `crates/spikard-http`
 - Configs: `crates/spikard-core/src/config.rs`, language wrappers in `packages/*/`

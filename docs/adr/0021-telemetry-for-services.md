@@ -1,9 +1,12 @@
-# ADR 0021: Telemetry for Service Subsystems
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Telemetry for Service Subsystems
 
-## Context
+## Context and Problem Statement
 
 [ADR 0007](0007-observability-and-otel.md) established OpenTelemetry for the HTTP
 runtime: `tracing` spans, optional OTLP export, no-op by default. The service toolbox
@@ -12,7 +15,13 @@ comparable spans and metrics, and a service may run consumers and workers with n
 server at all. We need one telemetry initialization for the whole application, not one
 per subsystem.
 
-## Decision
+## Considered Options
+
+- Telemetry for Service Subsystems
+
+## Decision Outcome
+
+Chosen option: "Telemetry for Service Subsystems", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **A `spikard-telemetry` crate** extends ADR 0007's approach to the toolbox, wiring
   `tracing-opentelemetry` and `opentelemetry-otlp`. The unified `Application` runtime
@@ -29,7 +38,7 @@ per subsystem.
 - **Fail closed**: exporter errors fall back to the local subscriber and never crash
   the application, matching ADR 0007.
 
-## Consequences
+### Consequences
 
 - Adding a subsystem operation requires adding its span attributes, the same parity
   obligation ADR 0007 places on HTTP middleware.
@@ -39,7 +48,7 @@ per subsystem.
 - The live runtime currently ships `tracing`/`tracing-subscriber`; this ADR introduces
   the OTLP exporters ADR 0007 anticipated rather than assuming they already run.
 
-## References
+## More Information
 
 - Extends: [ADR 0007](0007-observability-and-otel.md)
 - Related: [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0015](0015-application-runtime-and-consumers.md)

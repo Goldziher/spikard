@@ -1,9 +1,12 @@
-# ADR 0015: Application Runtime and Consumer Model
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Application Runtime and Consumer Model
 
-## Context
+## Context and Problem Statement
 
 Today the facade `App` (`crates/spikard/src/lib.rs`) always builds an Axum router and
 calls `Server::run_with_config` — running a service requires an HTTP listener. The
@@ -13,7 +16,13 @@ service). We need a runtime that hosts HTTP and non-HTTP work together with a si
 lifecycle, and a consumer model that reuses the existing FFI callback machinery rather
 than inventing a new one.
 
-## Decision
+## Considered Options
+
+- Application Runtime and Consumer Model
+
+## Decision Outcome
+
+Chosen option: "Application Runtime and Consumer Model", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Unified `Application` runtime** in `spikard-app`: hosts an optional HTTP server plus
   any number of broker consumers, task workers, and schedulers. `Application::run()`
@@ -40,7 +49,7 @@ than inventing a new one.
   `.storage(...)`, `.cache(...)`, and `.database(...)` builders alongside the existing
   `.route`/`.websocket`/`.sse`, and stops requiring an HTTP server.
 
-## Consequences
+### Consequences
 
 - Graceful shutdown is shared: on signal, stop pulling new work, drain in-flight up to a
   timeout, then force-stop. In-flight messages that do not complete are nacked or left
@@ -50,7 +59,7 @@ than inventing a new one.
 - Existing HTTP-only apps are unaffected: an `Application` with routes and no consumers
   behaves exactly as today.
 
-## References
+## More Information
 
 - Related: [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0017](0017-message-brokers-and-feature-flags.md), [ADR 0018](0018-task-queue-and-scheduler.md)
 - Code: `crates/spikard-http/src/background.rs` (runtime template), `crates/spikard-http/src/server/mod.rs` (`shutdown_signal`, `run_with_config`), `crates/spikard-http/src/handler_trait.rs`, `crates/spikard/src/lib.rs` (facade)

@@ -1,9 +1,12 @@
-# ADR 0018: Distributed Task Queue and Scheduler
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Distributed Task Queue and Scheduler
 
-## Context
+## Context and Problem Statement
 
 `crates/spikard-http/src/background.rs` provides an in-process, fire-and-forget task
 runtime: a bounded queue, a concurrency cap, and graceful drain. It does not survive a
@@ -12,7 +15,13 @@ work — persisted jobs, retries, and cron scheduling — for services that must
 work, while keeping the lightweight in-process path for tasks that do not need
 durability.
 
-## Decision
+## Considered Options
+
+- Distributed Task Queue and Scheduler
+
+## Decision Outcome
+
+Chosen option: "Distributed Task Queue and Scheduler", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Use [apalis](https://github.com/geofmureithi/apalis)** in a new `spikard-tasks`
   crate for durable background processing: persisted jobs, retries, prioritization,
@@ -27,7 +36,7 @@ durability.
   using rustls. The in-process `BackgroundRuntime` stays as the non-durable fast path;
   `spikard-tasks` is the durable upgrade, selected by configuration.
 
-## Consequences
+### Consequences
 
 - The existing `fixtures/background_tasks.json` enqueue-returns-202 shape maps cleanly
   onto a "request enqueues a durable job" handler, so HTTP-triggered enqueue keeps
@@ -42,7 +51,7 @@ durability.
   containerized Redis and PostgreSQL cover the durable backends in Rust integration
   tests.
 
-## References
+## More Information
 
 - Related: [ADR 0015](0015-application-runtime-and-consumers.md), [ADR 0017](0017-message-brokers-and-feature-flags.md), [ADR 0022](0022-hybrid-service-testing.md)
 - Code: `crates/spikard-http/src/background.rs` (in-process runtime), `fixtures/background_tasks.json`

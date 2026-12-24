@@ -1,0 +1,23 @@
+# adrlint configuration. The log lives in docs/adr so the docs site publishes it.
+# `[lint.markdown.adrlint]` in poly.toml mirrors the rule settings for `poly lint docs/adr`.
+[adr]
+dir = "docs/adr"
+# The log has started at 0001 since 2025-11-20; the base is fixed for the life of the directory.
+start = 1
+
+[lint]
+check_external_links = false
+
+# Accepted decisions are immutable once locked: amend or supersede them with a new record.
+[lock]
+enabled = true
+path = "adrlint.lock"
+statuses = ["accepted", "rejected", "superseded", "deprecated"]
+
+# rumdl runs over docs/adr through poly, with the repository's Markdown rules.
+[markdown]
+enabled = false
+
+[rules]
+# `poly fmt` normalises list markers to `-`, which MADR31 (`*` markers) would reject.
+MADR31 = "off"

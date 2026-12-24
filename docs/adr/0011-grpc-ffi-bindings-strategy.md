@@ -1,9 +1,12 @@
-# ADR 0011: gRPC FFI Bindings Strategy
+---
+status: accepted
+date: 2025-12-31
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2025-12-31
+# gRPC FFI Bindings Strategy
 
-## Context
+## Context and Problem Statement
 
 Spikard's gRPC runtime is implemented in Rust (`spikard-http`) using Tonic and needs to be exposed to four languages (Python, TypeScript/Node.js, Ruby, PHP) through FFI bindings. The challenge is bridging:
 
@@ -15,7 +18,13 @@ Spikard's gRPC runtime is implemented in Rust (`spikard-http`) using Tonic and n
 
 Each language has different FFI mechanisms (PyO3, napi-rs, Magnus, ext-php-rs) with varying capabilities and limitations.
 
-## Decision
+## Considered Options
+
+- gRPC FFI Bindings Strategy
+
+## Decision Outcome
+
+Chosen option: "gRPC FFI Bindings Strategy", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 ### Architecture
 
@@ -245,7 +254,7 @@ end
 - String handling: `ZendStr` wrapper
 - Object lifecycle tied to PHP GC
 
-## Consequences
+### Consequences
 
 **Benefits**:
 
@@ -282,7 +291,7 @@ end
 - **Deadlines/Timeouts**: Not propagated across FFI boundary
 - **Custom Metadata Types**: Only string key-value pairs supported
 
-## References
+## More Information
 
 - gRPC runtime: `crates/spikard-http/src/grpc/`
 - Python bindings: `crates/spikard-py/src/` (gRPC support in progress)

@@ -1,9 +1,12 @@
-# ADR 0010: Protobuf/gRPC Code Generation Architecture
+---
+status: accepted
+date: 2025-12-31
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2025-12-31
+# Protobuf/gRPC Code Generation Architecture
 
-## Context
+## Context and Problem Statement
 
 Spikard needs to generate type-safe, idiomatic code from `.proto` files for gRPC service implementations across six languages (Python, TypeScript, Rust, Ruby, PHP, Elixir). Unlike REST/GraphQL which have JSON-based schemas, protobuf uses a binary protocol with strictly-typed messages requiring:
 
@@ -15,7 +18,13 @@ Spikard needs to generate type-safe, idiomatic code from `.proto` files for gRPC
 
 The generator must produce code that passes strict quality tools (mypy --strict, tsc, steep, phpstan level max, clippy) while integrating with Spikard's existing gRPC runtime.
 
-## Decision
+## Considered Options
+
+- Protobuf/gRPC Code Generation Architecture
+
+## Decision Outcome
+
+Chosen option: "Protobuf/gRPC Code Generation Architecture", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 ### Architecture
 
@@ -185,7 +194,7 @@ impl GrpcHandler for UserServiceHandler {
 }
 ```
 
-## Consequences
+### Consequences
 
 **Benefits**:
 
@@ -214,7 +223,7 @@ impl GrpcHandler for UserServiceHandler {
 - Keep quality validators in sync with protobuf library updates
 - Test fixtures must cover all proto3 features (nested messages, oneof, maps, etc.)
 
-## References
+## More Information
 
 - Spec parser: `crates/spikard-cli/src/codegen/protobuf/spec_parser.rs`
 - Generators: `crates/spikard-cli/src/codegen/protobuf/generators/`

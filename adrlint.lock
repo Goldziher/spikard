@@ -1,0 +1,72 @@
+version = 1
+canonical = 1
+
+[adrs."docs/adr/0001-architecture-and-principles.md"]
+number = 1
+status = "accepted"
+blake3 = "edc29d701829148033eda3634c832666564ef160e165d68231716a06f93bbf0f"
+
+[adrs."docs/adr/0002-runtime-and-middleware.md"]
+number = 2
+status = "accepted"
+blake3 = "71bcbcfd6fc4d5d8ad9c1bde76d5805f3960ade70456db78a7886e26ff82caf4"
+
+[adrs."docs/adr/0003-validation-and-fixtures.md"]
+number = 3
+status = "accepted"
+blake3 = "584e4734af4c7d52d51902f0c02a47850e15eded2941f446d4a6d7d0aa5edebe"
+
+[adrs."docs/adr/0004-code-generation.md"]
+number = 4
+status = "accepted"
+blake3 = "9e0f3e9877c8997d8ba03d42522a3fdf77589f22309c864f1a83e39be4d389b2"
+
+[adrs."docs/adr/0005-lifecycle-hooks.md"]
+number = 5
+status = "accepted"
+blake3 = "2af23419e81b705f027d68bdc14e782d1831eda966f0f41f1e7f7fa1a3700461"
+
+[adrs."docs/adr/0006-streaming-and-async-protocols.md"]
+number = 6
+status = "accepted"
+blake3 = "b2ba59f7609bd63f32dc9ac9e7d4b207471482dc9c32589d061d6dd0ecb432a3"
+
+[adrs."docs/adr/0007-observability-and-otel.md"]
+number = 7
+status = "accepted"
+blake3 = "90a6cec75ff94875d6b97b44133e23770bc8ac37bd8bf8e392c9a601a65be918"
+
+[adrs."docs/adr/0008-dependency-injection.md"]
+number = 8
+status = "accepted"
+blake3 = "9c570b423fd3729f097fb2379cea8392a724ec09eec69e00b3acef1366f1f112"
+
+[adrs."docs/adr/0009-panic-shielding.md"]
+number = 9
+status = "accepted"
+blake3 = "60701fa6abf684a23b64b744021924757f1c00be376c417b0527ac71b0f72a7f"
+
+[adrs."docs/adr/0010-protobuf-grpc-code-generation.md"]
+number = 10
+status = "accepted"
+blake3 = "d3fbf541d24a043a3ec3d5367b8cf13a1dc078df8577ad8da7ff2f4b07cfe1ed"
+
+[adrs."docs/adr/0011-grpc-ffi-bindings-strategy.md"]
+number = 11
+status = "accepted"
+blake3 = "420a0b52dab8126e14cb9afdb74feca8877ba979cdf6e94b609ffe447f4f3b56"
+
+[adrs."docs/adr/0012-grpc-testing-infrastructure.md"]
+number = 12
+status = "accepted"
+blake3 = "46bfcdd9e57d8e8fff27d727f046e2d4ca45ca034e9d57d07007a9f5595e4b1a"
+
+[adrs."docs/adr/0013-graphql-http-integration.md"]
+number = 13
+status = "accepted"
+blake3 = "27354ec2873d810be3acb7f36e36a0e3373a7c550cb8c0b1bafaada9cc30b944"
+
+[adrs."docs/adr/0024-wasm-e2e-is-contract-testing.md"]
+number = 24
+status = "accepted"
+blake3 = "f11ff29a69fb0253d8f993947f2eba7efbcb8f849d3444bca932e73ef13225cd"

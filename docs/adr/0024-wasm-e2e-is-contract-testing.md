@@ -1,9 +1,12 @@
-# ADR 0024: The WASM e2e suite is contract testing, not binding e2e
+---
+status: accepted
+date: 2026-08-13
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2026-08-13
+# The WASM e2e suite is contract testing, not binding e2e
 
-## Context
+## Context and Problem Statement
 
 Every other language in the e2e matrix follows the *server pattern*: the generated harness
 constructs a real `App`, registers routes on a real `RouteBuilder`, serves HTTP, and the test suite
@@ -31,8 +34,13 @@ thirteen binding suites, so a green WASM run read as "the WASM binding works". I
 Confirmed by inspection: none of the 36 test files under `e2e/wasm/tests/` import
 `@spikard/node-wasm`, even though `e2e/wasm/package.json` declares it as a dependency.
 
-## Decision
+## Considered Options
 
+- The WASM e2e suite is contract testing, not binding e2e
+
+## Decision Outcome
+
+Chosen option: "The WASM e2e suite is contract testing, not binding e2e", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 The WASM e2e suite is **mock-server contract testing** and is labelled as such. It verifies that the
 fixture corpus and the mock server agree on the HTTP contract. It does not exercise the WASM binding
 and must not be counted as binding coverage.
@@ -42,7 +50,7 @@ a server API on a target that cannot serve, purely to satisfy a test-matrix shap
 
 The existing generator gate stays as the enforcement point: it is correct, and it fails closed.
 
-## Consequences
+### Consequences
 
 - WASM coverage claims must be scoped to what the suite proves. "End-to-end parity across every
   binding" is accurate for the thirteen server-pattern languages; WASM is a fourteenth suite of a
@@ -60,7 +68,7 @@ The existing generator gate stays as the enforcement point: it is correct, and i
   documentation is corrected to say it is inert under Spikard's configuration, so a reader does not
   conclude a WASM harness is being produced.
 
-## References
+## More Information
 
 - `crates/spikard-e2e-http/src/lang/wasm.rs` — the `use_server_pattern` gate
 - `alef.toml` — `[crates.wasm] exclude_types`, `[crates.test.wasm]`

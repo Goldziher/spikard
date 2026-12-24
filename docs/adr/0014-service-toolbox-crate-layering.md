@@ -1,9 +1,12 @@
-# ADR 0014: Service Toolbox Crate Layering
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Service Toolbox Crate Layering
 
-## Context
+## Context and Problem Statement
 
 Spikard is expanding from an HTTP framework into a broader service toolbox (see the
 [Roadmap](../roadmap.md)): storage, message brokers, a task queue and scheduler,
@@ -16,7 +19,13 @@ WebAssembly build that already works hard to exclude non-portable code.
 Three options were considered: (a) add them as modules inside `crates/spikard-http`;
 (b) one `spikard-services` umbrella crate; (c) one dedicated crate per subsystem.
 
-## Decision
+## Considered Options
+
+- Service Toolbox Crate Layering
+
+## Decision Outcome
+
+Chosen option: "Service Toolbox Crate Layering", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Dedicated crate per subsystem**: `spikard-storage`, `spikard-messaging`,
   `spikard-tasks`, `spikard-cache`, `spikard-db`, `spikard-telemetry`, and
@@ -37,7 +46,7 @@ Three options were considered: (a) add them as modules inside `crates/spikard-ht
   WebAssembly gating into every HTTP build) and the single umbrella crate (one feature
   namespace and one compile unit for six heavyweight dependency trees).
 
-## Consequences
+### Consequences
 
 - Subsystem configuration is shared data in `spikard-core`; runtimes, clients, and
   callback traits stay in the subsystem crates and never cross the binding boundary as
@@ -49,7 +58,7 @@ Three options were considered: (a) add them as modules inside `crates/spikard-ht
   `spikard-app` `AppConfig`, keeping the HTTP config and its WebAssembly exclusions
   stable.
 
-## References
+## More Information
 
 - Roadmap: `docs/roadmap.md`
 - Related: [ADR 0001](0001-architecture-and-principles.md), [ADR 0015](0015-application-runtime-and-consumers.md), [ADR 0022](0022-hybrid-service-testing.md)

@@ -97,7 +97,7 @@ nav = [
   ] },
 
   { "Architecture Decisions" = [
-    { "ADR Overview" = "adr/README.md" },
+    { "ADR Overview" = "adr-index.md" },
     { "ADR 0001 - Architecture and Principles" = "adr/0001-architecture-and-principles.md" },
     { "ADR 0002 - Runtime and Middleware" = "adr/0002-runtime-and-middleware.md" },
     { "ADR 0003 - Validation and Fixtures" = "adr/0003-validation-and-fixtures.md" },
@@ -121,6 +121,7 @@ nav = [
     { "ADR 0021 - Telemetry for Services" = "adr/0021-telemetry-for-services.md" },
     { "ADR 0022 - Hybrid Service Testing" = "adr/0022-hybrid-service-testing.md" },
     { "ADR 0023 - CloudEvents Handlers" = "adr/0023-cloudevents-handlers.md" },
+    { "ADR 0024 - WASM E2E Is Contract Testing" = "adr/0024-wasm-e2e-is-contract-testing.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

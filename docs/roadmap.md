@@ -8,7 +8,7 @@ brokers, background work, caching, observability, databases, and CloudEvents, so
 can build any service (an event consumer, a worker, a storage-backed API, a serverless
 CloudEvents function) on one runtime with one set of idioms per language.
 
-The decisions below are recorded as Architecture Decision Records ([ADR 0014–0023](adr/README.md)).
+The decisions below are recorded as Architecture Decision Records ([ADR 0014–0023](adr-index.md)).
 Each subsystem arrives the way HTTP features do: shared config in the Rust core,
 fixtures, code generation, and end-to-end parity across every binding.
 

@@ -1,9 +1,12 @@
-# ADR 0016: Storage Subsystem (Apache OpenDAL)
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Storage Subsystem (Apache OpenDAL)
 
-## Context
+## Context and Problem Statement
 
 The toolbox needs a storage abstraction that reaches object stores (S3, GCS, Azure
 Blob), filesystems, and in-memory backends behind one API, exposed to every binding.
@@ -11,7 +14,13 @@ Reimplementing per-backend clients is out of scope; we want a single, well-maint
 data-access layer. Storage is a request/response concern — host code calls in and gets
 bytes or metadata back — so it does not need the consumer-loop machinery.
 
-## Decision
+## Considered Options
+
+- Storage Subsystem (Apache OpenDAL)
+
+## Decision Outcome
+
+Chosen option: "Storage Subsystem (Apache OpenDAL)", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Use [Apache OpenDAL](https://opendal.apache.org/)** as the storage engine in a new
   `spikard-storage` crate. OpenDAL provides one async `Operator` API over 30-plus
@@ -26,7 +35,7 @@ bytes or metadata back — so it does not need the consumer-loop machinery.
 - **`StorageConfig`** (backend kind plus backend-specific settings) lives in
   `spikard-core::services` and is auto-exposed to all bindings.
 
-## Consequences
+### Consequences
 
 - Cross-language storage parity is testable with OpenDAL's in-memory service as the
   mock (ADR 0022); real backends are covered by containerized Rust integration tests
@@ -37,7 +46,7 @@ bytes or metadata back — so it does not need the consumer-loop machinery.
 - Presigned-URL support depends on the backend; `presign` returns an error for backends
   that do not support it rather than emulating it.
 
-## References
+## More Information
 
 - Related: [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0022](0022-hybrid-service-testing.md)
 - External: [Apache OpenDAL](https://opendal.apache.org/docs/rust/opendal/)

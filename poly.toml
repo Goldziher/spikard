@@ -76,6 +76,13 @@ exclude = [
 [lint.markdown.rumdl]
 disable = ["MD025", "MD012", "MD013", "MD024", "MD033", "MD036", "MD041", "MD046", "MD051", "MD076"]
 
+# The ADR log is docs/adr; `.adrlint.toml` carries the same settings for `adrlint lock`.
+# MADR31 wants `*` list markers, which `poly fmt` rewrites to `-`.
+[lint.markdown.adrlint]
+enabled = true
+start = 1
+ignore = ["MADR31"]
+
 [fmt.markdown.rumdl]
 disable = ["MD012", "MD013", "MD024", "MD033", "MD036", "MD041", "MD046", "MD051", "MD076", "MD025"]
 

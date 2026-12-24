@@ -1,14 +1,12 @@
-# ADR 0013: GraphQL HTTP Integration
+---
+status: accepted
+date: 2025-12-27
+decision-makers: ["Project maintainers"]
+---
 
-**Status:** Accepted
+# GraphQL HTTP Integration
 
-**Date:** 2025-12-27
-
-**Deciders:** AI Assistant
-
-**Type:** Feature Integration
-
-## Context
+## Context and Problem Statement
 
 Spikard provides a multi-language toolkit for building typed web services. GraphQL is a popular query language and runtime for APIs that complements REST and JSON-RPC. The spikard-graphql crate already provides a high-level GraphQL implementation with async-graphql integration, but it was not formally integrated with the spikard-http HTTP server.
 
@@ -19,7 +17,15 @@ This ADR documents how GraphQL support is integrated into Spikard's HTTP runtime
 - The Handler trait abstraction for language-agnostic routing
 - Consistent error handling across platforms
 
-## Decision
+## Considered Options
+
+- Add GraphQL as an optional feature in spikard-http
+- Create a separate spikard-http-graphql crate
+- Keep everything in spikard-graphql
+
+## Decision Outcome
+
+Chosen option: "Keep everything in spikard-graphql", because the comparison of the options below favours it.
 
 We integrate GraphQL with spikard-http by:
 
@@ -31,9 +37,9 @@ We integrate GraphQL with spikard-http by:
 
 4. **Maintaining middleware compatibility** - All tower-http middleware (compression, rate limiting, request IDs, etc.) applies transparently to GraphQL requests.
 
-## Consequences
+### Consequences
 
-### Positive
+#### Positive
 
 - **No circular dependencies** - spikard-graphql can safely depend on spikard-http without creating dependency cycles
 - **Clean architecture** - Integration code lives in the crate that owns the GraphQL implementation
@@ -43,12 +49,12 @@ We integrate GraphQL with spikard-http by:
 - **Type safety** - GraphQLRouteConfig uses builder pattern for declarative configuration
 - **Language-agnostic** - Integration strategy works for all language bindings (Python, Node, Ruby, PHP, WASM)
 
-### Negative
+#### Negative
 
 - **Slight import discrepancy** - Developers must import from spikard_graphql::routes instead of spikard_http::graphql
   - Mitigation: Clear documentation and examples in each location
 
-### Neutral
+#### Neutral
 
 - **Optional dependency** - While spikard-graphql doesn't depend on spikard-http optionally, routes are unconditionally available to users who depend on both
   - This is acceptable because spikard-graphql requires spikard-http; no added optionality is needed
@@ -176,7 +182,7 @@ The integration is validated through:
 5. **Complexity analysis** - Configurable complexity limits per query
 6. **Language-specific bindings** - GraphQL route helpers for Python/Node/Ruby/PHP (thin adapters around Rust implementation)
 
-## References
+## More Information
 
 - [GraphQL over HTTP spec](https://graphql.org/learn/serving-over-http/)
 - [async-graphql crate](https://docs.rs/async-graphql/)

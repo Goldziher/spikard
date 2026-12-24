@@ -1,9 +1,12 @@
-# ADR 0020: Database Access and Connection Pooling
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Database Access and Connection Pooling
 
-## Context
+## Context and Problem Statement
 
 Services need pooled database access exposed to every binding. A full ORM is out of
 scope and would be hard to keep thin and language-neutral; the binding boundary cannot
@@ -12,7 +15,13 @@ minimal query API that returns language-neutral results. This is the largest sub
 surface (driver matrix, parameter binding, row mapping, transactions), so it lands
 last in the roadmap.
 
-## Decision
+## Considered Options
+
+- Database Access and Connection Pooling
+
+## Decision Outcome
+
+Chosen option: "Database Access and Connection Pooling", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 - **Use [sqlx](https://github.com/launchbadge/sqlx)** in a new `spikard-db` crate for
   pooled access to PostgreSQL, MySQL, and SQLite, with rustls TLS for clean
@@ -25,7 +34,7 @@ last in the roadmap.
   `spikard-core::services`. The `Pool` handle is `alef(skip)`'d.
 - **Per-driver Cargo features** (`postgres`, `mysql`, `sqlite`), off by default.
 
-## Consequences
+### Consequences
 
 - JSON row mapping trades compile-time type safety for a uniform, language-neutral
   boundary; this is the deliberate cost of thin polyglot bindings. Typed helpers can be
@@ -38,7 +47,7 @@ last in the roadmap.
   query methods are added to `exclude.methods` with hand-written per-language wrappers
   until alef maps `Value` returns cleanly.
 
-## References
+## More Information
 
 - Related: [ADR 0014](0014-service-toolbox-crate-layering.md), [ADR 0022](0022-hybrid-service-testing.md)
 - External: [sqlx](https://github.com/launchbadge/sqlx), [deadpool](https://github.com/bikeshedder/deadpool)

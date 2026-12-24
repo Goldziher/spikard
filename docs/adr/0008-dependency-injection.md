@@ -1,9 +1,10 @@
-# ADR 0008: Dependency Injection System
+---
+status: accepted
+date: 2025-11-23
+decision-makers: ["Project maintainers"]
+---
 
-**Status:** Accepted
-**Date:** 2025-11-23
-**Authors:** Spikard Team
-**Deciders:** Core maintainers
+# Dependency Injection System
 
 ## Context and Problem Statement
 
@@ -55,7 +56,7 @@ We need a DI system that is:
 
 **Verdict:** Rejected - Doesn't align with cross-language goals
 
-### Option 2: Custom DI on Axum State (CHOSEN)
+### Option 2: Custom DI on Axum State
 
 **Description:** Build lightweight DI system on Axum's `State<T>` pattern, inspired by Fastify (simplicity) + Litestar (power).
 
@@ -91,7 +92,7 @@ We need a DI system that is:
 
 ## Decision Outcome
 
-**Chosen option:** **Option 2 - Custom DI on Axum State**
+Chosen option: "Option 2: Custom DI on Axum State", because it needs no external dependency and combines the properties listed below.
 
 We will implement a custom dependency injection system built on Axum's `State<T>` pattern, combining:
 
@@ -99,6 +100,21 @@ We will implement a custom dependency injection system built on Axum's `State<T>
 - **Litestar's power** - Type-driven resolution, dependency graphs, batched parallel execution
 - **Rust's type safety** - Compile-time checks, zero-cost abstractions
 - **Axum's patterns** - State, FromRef, extractors
+
+### Consequences
+
+#### Positive
+
+-**Simple API** - Two methods to learn (`provide_value`, `provide_factory`) -**Type-safe** - Rust's type system enforces correctness -**Cross-language consistency** - Same semantics across all bindings -**Zero-cost** - No overhead when not used -**Testable** - Easy to mock dependencies in tests -**Resource management** - First-class cleanup support -**No external dependencies** - Built on Axum State (already in stack) -**Incremental adoption** - Can add DI to existing apps gradually -**Performance** - Batched parallel resolution, caching
+
+#### Negative
+
+-**Custom implementation** - We maintain it (not a third-party crate) -**Initial development time** - ~2 months for full cross-language support -**Learning curve** - Users must learn DI patterns -**Complexity** - Adds conceptual overhead to framework
+
+#### Neutral
+
+- **Not as feature-rich** as enterprise DI frameworks (NestJS, Spring)
+- **Simpler** than those frameworks (intentional trade-off)
 
 ## Architecture Design
 
@@ -524,21 +540,6 @@ Each fixture includes:
 - Ruby binding: 80% minimum
 - PHP binding: 80% minimum
 
-## Consequences
-
-### Positive
-
--**Simple API** - Two methods to learn (`provide_value`, `provide_factory`) -**Type-safe** - Rust's type system enforces correctness -**Cross-language consistency** - Same semantics across all bindings -**Zero-cost** - No overhead when not used -**Testable** - Easy to mock dependencies in tests -**Resource management** - First-class cleanup support -**No external dependencies** - Built on Axum State (already in stack) -**Incremental adoption** - Can add DI to existing apps gradually -**Performance** - Batched parallel resolution, caching
-
-### Negative
-
--**Custom implementation** - We maintain it (not a third-party crate) -**Initial development time** - ~2 months for full cross-language support -**Learning curve** - Users must learn DI patterns -**Complexity** - Adds conceptual overhead to framework
-
-### Neutral
-
-- **Not as feature-rich** as enterprise DI frameworks (NestJS, Spring)
-- **Simpler** than those frameworks (intentional trade-off)
-
 ## Migration Path
 
 ### Adding DI to Existing App
@@ -612,7 +613,7 @@ async fn handler(db: Arc<DatabasePool>) -> String {
 
 **Total:** ~11 weeks for full cross-language DI system
 
-## References
+## More Information
 
 - [Litestar Dependency Injection](https://docs.litestar.dev/latest/usage/dependency-injection.html)
 - [Fastify Decorators](https://fastify.dev/docs/latest/Reference/Decorators/)

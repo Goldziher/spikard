@@ -1,13 +1,22 @@
-# ADR 0004: Code Generation Architecture
+---
+status: accepted
+date: 2024-12-28
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Accepted
-**Date**: 2024-12-28 (Updated)
+# Code Generation Architecture
 
-## Context
+## Context and Problem Statement
 
 Spikard generates type-safe, idiomatic code from supported schema families across Python, TypeScript, Rust, Ruby, PHP, and Elixir. The current CLI surface covers OpenAPI, AsyncAPI, OpenRPC/JSON-RPC, GraphQL, and Protobuf/gRPC across all six bindings. Generated code is designed to integrate with Spikard's runtime, and the repository includes validation utilities for checking generated output with language-native tooling.
 
-## Decision
+## Considered Options
+
+- Code Generation Architecture
+
+## Decision Outcome
+
+Chosen option: "Code Generation Architecture", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 
 ### Architecture
 
@@ -100,7 +109,7 @@ codegen/
 
 **Schema Integration**: `init` creates the starter project first; schema-aware generation then happens through the explicit `spikard generate ...` commands (or via MCP `init_project` + generation tools).
 
-## Consequences
+### Consequences
 
 **Benefits**:
 
@@ -121,7 +130,7 @@ codegen/
 - Keep quality validators in sync with tool versions
 - Test fixtures must cover all protocol × language combinations
 
-## References
+## More Information
 
 - CLI: `crates/spikard-cli/src/cli.rs`
 - Generators: `crates/spikard-cli/src/codegen/`

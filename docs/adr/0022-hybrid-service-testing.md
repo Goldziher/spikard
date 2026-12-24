@@ -1,9 +1,12 @@
-# ADR 0022: Hybrid Cross-Language Testing for Service Subsystems
+---
+status: proposed
+date: 2026-05-24
+decision-makers: ["Project maintainers"]
+---
 
-**Status**: Proposed
-**Date**: 2026-05-24
+# Hybrid Cross-Language Testing for Service Subsystems
 
-## Context
+## Context and Problem Statement
 
 Spikard's test harness is HTTP-centric: fixtures carry `http.handler` /
 `http.request` / `http.expected_response`, and the alef-generated e2e mock-server
@@ -13,8 +16,13 @@ jobs, and query databases. We must keep cross-language behavioral parity (ADR 00
 while also validating real-backend correctness, without dragging containerized brokers
 and databases into the polyglot CI matrix.
 
-## Decision
+## Considered Options
 
+- Hybrid Cross-Language Testing for Service Subsystems
+
+## Decision Outcome
+
+Chosen option: "Hybrid Cross-Language Testing for Service Subsystems", because it is the only option this record documented; it was written before the log adopted MADR and names no alternatives.
 A three-layer hybrid strategy:
 
 - **In-memory mock backend per subsystem**, with no system dependencies, shipped in the
@@ -32,7 +40,7 @@ A three-layer hybrid strategy:
   ack/redelivery, offset commit, TTL eviction, pool exhaustion, and cron firing. These
   run in Rust CI only, not the polyglot matrix.
 
-## Consequences
+### Consequences
 
 - Subsystem _correctness_ (real-broker semantics) is validated once in Rust per ADR
   0001; _binding parity_ is validated across all languages via the memory-backend
@@ -44,7 +52,7 @@ A three-layer hybrid strategy:
   passing fixture means a passing real backend for the covered behavior; divergence is
   caught by the Rust integration layer.
 
-## References
+## More Information
 
 - Related: [ADR 0001](0001-architecture-and-principles.md), [ADR 0003](0003-validation-and-fixtures.md), [ADR 0014](0014-service-toolbox-crate-layering.md)
 - Code: `e2e/rust/src/main.rs` (mock-server), `fixtures/` (fixture schema)
