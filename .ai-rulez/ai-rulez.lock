@@ -2,9 +2,9 @@
 # Refresh it with `ai-rulez lock`; `ai-rulez generate --locked` fails when it is stale.
 
 version = 1
-ai_rulez_version = '5.19.0'
+ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:6de074f3e12eabc55846e941b65e3e96a76c6cebce865e30b645146f4c9ec0ad'
+tree = 'sha256:5d8a62852ef84ff9214cf71c25f7ab0061c6fb5ef541c2e6bf3c9db6181f5c9c'
 
 [[include]]
 name = 'xberg-bindings'
@@ -402,6 +402,12 @@ kind = 'rule'
 id = 'handler-trait-and-ffi-safety'
 path = 'rules/handler-trait-and-ffi-safety.md'
 digest = 'sha256:9cd4450943d74f8825942d71a8e54687611de9638778c03afd6dd589c15971f2'
+
+[[item]]
+kind = 'rule'
+id = 'issue-conventions'
+path = 'rules/issue-conventions.md'
+digest = 'sha256:651a735b4cd5e1a460d2d630338067430e5c105d8c1567ba259eea3766cc0c37'
 
 [[item]]
 kind = 'rule'

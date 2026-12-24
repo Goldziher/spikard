@@ -1,4 +1,3 @@
-
 version = "5.0"
 name = 'spikard'
 description = 'Codegen-first polyglot web toolkit: a Rust core plus 14 language bindings (Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, C FFI, WebAssembly), providing core library, CLI, MCP server, and tower-http runtime. Spec-driven codegen (OpenAPI, AsyncAPI, GraphQL, JSON-RPC, gRPC, SQL-to-HTTP) with fixture-driven testing across all platforms. Experimental, pre-1.0.'
@@ -24,7 +23,6 @@ builtins = [
   'rustler',
   'default-commands',
 ]
-
 
 [[includes]]
 name = 'xberg-core'
@@ -58,7 +56,6 @@ merge_strategy = 'local-override'
 name = 'alef'
 source = 'https://github.com/xberg-io/alef.git'
 ref = '0f9a0e0b0d7e71b0b20eb1babeeadcc59901a461'
-
 
 [mcp]
 self_server_command = ["ai-rulez", "mcp"]
