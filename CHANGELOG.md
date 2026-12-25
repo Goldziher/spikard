@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
+- The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
+- Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
+
 ### Changed
 
 - **Breaking (fixture authors):** every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.

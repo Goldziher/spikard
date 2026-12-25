@@ -20,6 +20,7 @@ nav = [
 
   { "Features" = "features.md" },
   { "Comparison" = "comparison.md" },
+  { "Benchmarks" = [{ "Results" = "benchmarks.md" }, { "Methodology" = "benchmarks-methodology.md" }] },
   { "Roadmap" = "roadmap.md" },
   { "Concepts" = [
     { "Architecture" = "concepts/architecture.md" },

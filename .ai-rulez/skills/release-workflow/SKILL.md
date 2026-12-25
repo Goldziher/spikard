@@ -65,6 +65,16 @@ Use `mise run format` to apply formatting, then re-stage. For the cross-binding
 gate, run `mise run test:all`. Validate the manifests with
 `mise run publish:validate`. Fix any failure — do not release past it.
 
+### Benchmark results
+
+If the release publishes benchmark results, go through the checklist in `testing_data/bench/published/README.md` first.
+In particular, the commit of the run must contain "Pass request bodies as bytes and build host objects directly in
+bindings" and "Validate request bodies without cloning the instance". Then run:
+
+```bash
+mise run bench:page
+```
+
 ## 4. Commit, tag, and publish the GitHub release
 
 ```bash
