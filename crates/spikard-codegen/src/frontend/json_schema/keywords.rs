@@ -96,7 +96,7 @@ impl<'a> SchemaLowering<'a> {
     }
 
     /// Report `at` when the document's dialect is not `dialect`.
-    pub(super) fn expect_dialect(&mut self, at: &At<'a>, dialect: Dialect, what: &str) {
+    pub(in crate::frontend) fn expect_dialect(&mut self, at: &At<'a>, dialect: Dialect, what: &str) {
         if self.dialect != dialect {
             let version = match dialect {
                 Dialect::OpenApi30 => "3.0",

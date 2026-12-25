@@ -5,7 +5,7 @@
 
 use indexmap::IndexMap;
 
-use super::Frontend;
+use super::{Frontend, Resolved};
 use crate::error::Result;
 use crate::frontend::document::At;
 use crate::ir::{ApiKeyLocation, OAuthFlow, SchemeUse, SecurityRequirement, SecurityScheme, SecuritySchemeKind};
@@ -63,7 +63,8 @@ fn requirements(
 }
 
 impl<'a> Frontend<'a> {
-    pub(super) fn security_scheme(&mut self, at: &At<'a>) -> Result<SecurityScheme> {
+    pub(super) fn security_scheme(&mut self, resolved: &Resolved<'a>) -> Result<SecurityScheme> {
+        let at = &resolved.at;
         self.schemas.report_keys_except(
             at,
             &[&[
@@ -101,7 +102,7 @@ impl<'a> Frontend<'a> {
         };
         Ok(SecurityScheme {
             kind,
-            description: at.opt_string("description")?,
+            description: resolved.description()?,
         })
     }
 

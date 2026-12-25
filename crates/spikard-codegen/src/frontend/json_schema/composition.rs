@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use super::{Body, SchemaLowering, require_field};
+use super::{Body, Dialect, SchemaLowering, require_field};
 use crate::error::{CodegenError, Result};
 use crate::frontend::diagnostic::DiagnosticKind;
 use crate::frontend::document::{At, Node};
@@ -60,14 +60,7 @@ impl<'a> SchemaLowering<'a> {
         if structural.is_empty() {
             return Ok(None);
         }
-        for key in ["oneOf", "anyOf", "items"] {
-            if at.has(key) {
-                self.unsupported(
-                    &format!("{}/{key}", at.pointer),
-                    format!("`{key}` next to `allOf` was left out"),
-                );
-            }
-        }
+        self.report_left_out(at, &["oneOf", "anyOf", "items", "discriminator"], "next to `allOf`");
         let has_own_members = at.first_of(MEMBERS).is_some();
         match structural.as_slice() {
             [only] if !has_own_members => self.body(only, name, facets).map(Some),
@@ -137,14 +130,17 @@ impl<'a> SchemaLowering<'a> {
             );
             return Ok(None);
         }
-        if key == "oneOf" && at.has("anyOf") {
-            self.unsupported(&format!("{}/anyOf", at.pointer), "`anyOf` next to `oneOf` was left out");
+        if key == "oneOf" {
+            self.report_left_out(at, &["anyOf"], "next to `oneOf`");
         }
         let mut variants = list.items()?;
         if variants.is_empty() {
             return Err(list.invalid(format!("`{key}` must not be empty")));
         }
         let total = variants.len();
+        for variant in variants.iter().filter(|variant| is_null(variant)) {
+            self.check_null_variant(variant);
+        }
         variants.retain(|variant| !is_null(variant));
         if variants.is_empty() {
             return Ok(Some(Body::Inline(Type::Null)));
@@ -162,6 +158,13 @@ impl<'a> SchemaLowering<'a> {
                 return self.typed(only, declared, name).map(Some);
             }
             return Ok(None);
+        }
+        if inherited.len() > 1 && variants.iter().any(|variant| variant.first_of(STRUCTURAL).is_none()) {
+            self.report_left_out(
+                at,
+                &["type"],
+                &format!("next to `{key}` variants without a type of their own"),
+            );
         }
         let mut lowered = Vec::with_capacity(variants.len());
         for (index, variant) in variants.iter().enumerate() {
@@ -183,6 +186,15 @@ impl<'a> SchemaLowering<'a> {
             variants: lowered,
             discriminator,
         })))
+    }
+
+    /// Report a null variant spelled in a way `OpenAPI` 3.0 does not have.
+    fn check_null_variant(&mut self, at: &At<'a>) {
+        for key in ["type", "const"] {
+            if let Some(member) = at.get(key) {
+                self.expect_dialect(&member, Dialect::OpenApi31, "a variant that is only `null`");
+            }
+        }
     }
 
     /// A variant without a type of its own, such as `{format: ipv4}`, beside a shared `type`.

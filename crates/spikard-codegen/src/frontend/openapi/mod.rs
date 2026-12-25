@@ -4,12 +4,48 @@
 //! model: one walk covers both versions, and every diagnostic and error has the JSON Pointer of the
 //! construct it is about.
 //!
+//! # Supported versions
+//!
+//! Every `3.0.x` and `3.1.x` document is read. Swagger 2.0 and other versions fail with
+//! [`CodegenError::UnsupportedSpecVersion`].
+//!
+//! | Construct | 3.0 | 3.1 |
+//! | --- | --- | --- |
+//! | Null | `nullable: true` | `type: "null"`, `type: [T, "null"]`, and a null variant in `oneOf` or `anyOf` |
+//! | Several types | `oneOf`, `anyOf` | also a `type` array |
+//! | Constants | `enum` with one value | also `const` |
+//! | Schema examples | `example` | `example` and `examples` |
+//! | Exclusive bounds | boolean `exclusiveMinimum` and `exclusiveMaximum` | the numeric form |
+//! | Binary strings | `format: binary`, `format: byte` | also `contentEncoding` and `contentMediaType` for base64 and octet-stream |
+//! | Schema keywords beside `$ref` | ignored by the specification | annotations, bounds and `default` are applied |
+//! | `description` beside another `$ref` | ignored by the specification | replaces the description of the target |
+//! | Boolean schemas | only `additionalProperties` | everywhere; `false` is widened with a diagnostic |
+//!
+//! A schema keyword from the other column is applied, with a
+//! [`VersionMismatch`](super::DiagnosticKind::VersionMismatch) diagnostic. So is a description or an
+//! annotation beside a `$ref` in 3.0.
+//!
+//! Both versions share all HTTP methods, path items behind a local `$ref`, all media types, parameter
+//! styles, multipart encoding, response headers, every security scheme type and servers with
+//! variables. A back end may support less; it reports the difference through
+//! [`Support`](super::Support).
+//!
 //! # What the representation does not carry
 //!
-//! Each of these produces a [`Diagnostic`](super::Diagnostic): references to other documents,
-//! callbacks, links, webhooks, XML mappings, and JSON Schema keywords without a counterpart in
-//! [`ir`](crate::ir), such as `not` and `patternProperties`. Reusable components other than schemas
-//! are resolved where they are used, so an unused one leaves no trace.
+//! Each of these produces a [`Diagnostic`](super::Diagnostic) at its JSON Pointer:
+//!
+//! - references to other documents, for schemas, path items and every reusable object;
+//! - callbacks, links, webhooks and XML mappings;
+//! - JSON Schema keywords without a counterpart in [`ir`](crate::ir), such as `not`, `prefixItems`,
+//!   `patternProperties`, `if` and `$dynamicRef`;
+//! - keys beside the `$ref` of a path item;
+//! - `oneOf`, `anyOf` or `allOf` beside each other or beside `enum` or `const`, and `oneOf` or `anyOf`
+//!   beside `properties` or `items`: only one of them determines the type;
+//! - `format`, `contentEncoding` or `contentMediaType` in a schema without a `type`.
+//!
+//! Three things are left out without a report, because no generated code depends on them: `x-`
+//! extensions, the names and summaries of examples and the descriptions of `OAuth2` scopes, and
+//! reusable components other than schemas that nothing refers to.
 
 mod operations;
 mod security;
@@ -99,7 +135,22 @@ struct Resolved<'a> {
     at: At<'a>,
     /// The key of the component it came from, if it was referenced.
     component: Option<String>,
+    /// The `description` beside the outermost `$ref` that has one.
+    description: Option<String>,
 }
+
+impl Resolved<'_> {
+    /// The description at the reference, or else the object's own.
+    fn description(&self) -> Result<Option<String>> {
+        self.description
+            .clone()
+            .map_or_else(|| self.at.opt_string("description"), |text| Ok(Some(text)))
+    }
+}
+
+/// Keys that may stand beside the `$ref` of a reusable object. A `summary` has no effect: the
+/// representation has none for any object that can be referenced this way.
+const REFERENCE_KEYS: &[&str] = &["$ref", "summary", "description"];
 
 impl<'a> Frontend<'a> {
     fn check_document(&mut self) {
@@ -264,7 +315,7 @@ impl<'a> Frontend<'a> {
         for (name, at) in schemes {
             // An external scheme stays undeclared, which `requirements` reports as an error if used.
             if let Some(resolved) = self.resolve(&at)? {
-                declared.insert(name.to_owned(), self.security_scheme(&resolved.at)?);
+                declared.insert(name.to_owned(), self.security_scheme(&resolved)?);
             }
         }
         Security::new(&root, declared)
@@ -273,12 +324,26 @@ impl<'a> Frontend<'a> {
     /// Follow the `$ref`s of a reusable object. `None` means the chain leaves the document, which is
     /// reported.
     fn resolve(&mut self, at: &At<'a>) -> Result<Option<Resolved<'a>>> {
+        self.follow(at, REFERENCE_KEYS)
+    }
+
+    /// Follow the `$ref`s from `at`, reporting every key beside one that is not in `siblings`.
+    fn follow(&mut self, at: &At<'a>, siblings: &[&str]) -> Result<Option<Resolved<'a>>> {
         let mut current = at.clone();
         let mut component = None;
+        let mut description = None;
         let mut seen = vec![current.pointer.clone()];
         while let Some(reference) = current.opt_string("$ref")? {
             self.schemas
-                .report_keys_except(&current, &[&["$ref"]], "key next to `$ref`");
+                .report_keys_except(&current, &[siblings], "key next to `$ref`");
+            if let Some(own) = current.get("description").filter(|_| siblings.contains(&"description")) {
+                self.schemas
+                    .expect_dialect(&own, Dialect::OpenApi31, "a `description` next to `$ref`");
+                let text = own.string()?;
+                if description.is_none() {
+                    description = Some(text.to_owned());
+                }
+            }
             let Some(fragment) = reference.strip_prefix('#') else {
                 self.schemas.diagnostics.push(
                     super::DiagnosticKind::ExternalReference,
@@ -299,7 +364,11 @@ impl<'a> Frontend<'a> {
             current = target;
         }
         current.expect_object()?;
-        Ok(Some(Resolved { at: current, component }))
+        Ok(Some(Resolved {
+            at: current,
+            component,
+            description,
+        }))
     }
 }
 
