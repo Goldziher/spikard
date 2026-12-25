@@ -10,8 +10,8 @@ use axum::http::header::{
 };
 use axum::http::{Request, StatusCode};
 use spikard_http::{
-    ApiKeyConfig, CompressionConfig, CorsConfig, Handler, HandlerResult, HttpResponse, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, ServerConfig,
+    ApiKeyConfig, CompressionConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, RequestData,
+    Route, RouteMetadata, RouterBuilder, ServerConfig,
 };
 use std::future::Future;
 use std::io::Write;
@@ -56,37 +56,46 @@ fn route(method: Method, path: &str) -> Route {
 }
 
 #[tokio::test]
-async fn a_preflight_needs_no_credentials() {
-    let config = ServerConfig {
+async fn cors_is_outside_the_authentication_of_the_server() {
+    const APP: &str = "https://app.example.com";
+
+    let api_key = ServerConfig {
         api_key_auth: Some(ApiKeyConfig::from_keys(["k1"])),
         ..ServerConfig::default()
     };
-    let cors = CorsConfig {
-        allowed_origins: vec!["https://app.example.com".to_string()],
-        allowed_methods: vec!["GET".to_string()],
-        ..CorsConfig::default()
+    let jwt = ServerConfig {
+        jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
+        ..ServerConfig::default()
     };
-    let items = Route {
-        cors: Some(cors),
-        ..route(Method::Get, "/items")
-    };
-    let router = router(config, vec![items]);
-    let preflight = Request::options("/items")
-        .header(ORIGIN, "https://app.example.com")
-        .header(ACCESS_CONTROL_REQUEST_METHOD, "GET")
-        .body(Body::empty())
-        .expect("request");
-    let without_key = Request::get("/items").body(Body::empty()).expect("request");
+    for (scheme, config) in [("api key", api_key), ("jwt", jwt)] {
+        let cors = CorsConfig {
+            allowed_origins: vec![APP.to_string()],
+            allowed_methods: vec!["GET".to_string()],
+            ..CorsConfig::default()
+        };
+        let items = Route {
+            cors: Some(cors),
+            ..route(Method::Get, "/items")
+        };
+        let router = router(config, vec![items]);
+        let preflight = Request::options("/items")
+            .header(ORIGIN, APP)
+            .header(ACCESS_CONTROL_REQUEST_METHOD, "GET")
+            .body(Body::empty())
+            .expect("request");
+        let without_credentials = Request::get("/items")
+            .header(ORIGIN, APP)
+            .body(Body::empty())
+            .expect("request");
 
-    let answered = router.clone().oneshot(preflight).await.expect("response");
-    let refused = router.oneshot(without_key).await.expect("response");
+        let answered = router.clone().oneshot(preflight).await.expect("response");
+        let refused = router.oneshot(without_credentials).await.expect("response");
 
-    assert_eq!(answered.status(), StatusCode::NO_CONTENT);
-    assert_eq!(
-        answered.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
-        "https://app.example.com"
-    );
-    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(answered.status(), StatusCode::NO_CONTENT, "{scheme}");
+        assert_eq!(answered.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], APP, "{scheme}");
+        assert_eq!(refused.status(), StatusCode::UNAUTHORIZED, "{scheme}");
+        assert_eq!(refused.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], APP, "{scheme}");
+    }
 }
 
 #[tokio::test]

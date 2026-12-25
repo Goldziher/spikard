@@ -229,6 +229,7 @@ fn body_error(rejection: &StringRejection) -> Error {
 mod tests {
     use super::*;
     use crate::auth::ApiKeyVerifier;
+    use crate::auth::jwt::JwtVerifier;
     use crate::jsonrpc::method_registry::{JsonRpcMethodRegistry, MethodMetadata, RegistryError};
     use crate::jsonrpc::protocol::error_codes;
     use crate::lifecycle::{ErrorHook, HookOutcome, error_hook, request_hook};
@@ -237,10 +238,12 @@ mod tests {
     use crate::server::pipeline::testing::{policy, runtime_with};
     use crate::server::policy::RoutePolicy;
     use crate::{
-        ApiKeyConfig, Handler, HandlerResult, HttpResponse, LifecycleHooks, RateLimitConfig, Route, SchemaValidator,
+        ApiKeyConfig, AuthorizationConfig, Handler, HandlerResult, HttpResponse, JwtConfig, LifecycleHooks,
+        RateLimitConfig, Route, SchemaValidator,
     };
     use axum::body::Body;
     use axum::http::Request;
+    use jsonwebtoken::{EncodingKey, Header, encode, get_current_timestamp};
     use serde_json::json;
     use std::future::Future;
     use std::pin::Pin;
@@ -618,6 +621,56 @@ mod tests {
 
         assert_eq!(accepted["result"], json!({"amount": 1}));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_token_and_the_roles_of_the_route_are_checked_for_each_call() {
+        const SECRET: &str = "a-test-secret-that-has-32-bytes!";
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let verifier = JwtVerifier::from_config("jwt_auth", &JwtConfig::from_secret(SECRET)).unwrap();
+        let policy = RoutePolicy {
+            jwt: Some(Arc::new(verifier)),
+            authorization: Some(Arc::new(AuthorizationConfig {
+                required_roles: vec!["admin".to_string()],
+                ..AuthorizationConfig::default()
+            })),
+            ..policy()
+        };
+        let state = state_with(Route::default(), policy, &calls).unwrap();
+        let carrier = |role: &str| {
+            let claims = json!({"sub": "user-1", "exp": get_current_timestamp() + 60, "roles": [role]});
+            let key = EncodingKey::from_secret(SECRET.as_bytes()).unwrap();
+            let token = encode(&Header::default(), &claims, &key).unwrap();
+            let mut carrier = RequestData::default();
+            carrier
+                .headers_mut()
+                .insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+            carrier
+        };
+        let pay = json!({"jsonrpc": "2.0", "method": "pay", "params": {"amount": 1}, "id": 1});
+        let batch = json!([pay.clone(), pay.clone()]);
+
+        for (carrier, code) in [
+            (RequestData::default(), error_codes::UNAUTHORIZED),
+            (carrier("reader"), error_codes::FORBIDDEN),
+        ] {
+            let single = call(&state, carrier.clone(), &pay).await;
+            let items = call(&state, carrier, &batch).await;
+
+            assert_eq!(single["error"]["code"], code);
+            assert_eq!(items.as_array().map(Vec::len), Some(2));
+            assert_eq!(items[0]["error"]["code"], code);
+            assert_eq!(items[1]["error"]["code"], code);
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        let single = call(&state, carrier("admin"), &pay).await;
+        let items = call(&state, carrier("admin"), &batch).await;
+
+        assert_eq!(single["result"], json!({"amount": 1}));
+        assert_eq!(items[1]["result"], json!({"amount": 1}));
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
