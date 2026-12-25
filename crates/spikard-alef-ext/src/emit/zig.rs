@@ -22,6 +22,15 @@ const APP_EXPORT: &str = "\n/// An HTTP server.\npub const App = @import(\"app.z
 const PRIVATE_CAPTURE: &str = "\nfn _capture_error_message() void {";
 const PUBLIC_CAPTURE: &str = "\npub fn _capture_error_message() void {";
 
+/// The builder methods that take JSON text, each with the name of that parameter.
+const JSON_METHODS: &[(&str, &str)] = &[
+    ("request_schema_json", "schema"),
+    ("response_schema_json", "schema"),
+    ("params_schema_json", "schema"),
+    ("file_params_json", "schema"),
+    ("openrpc_spec", "spec"),
+];
+
 /// Emit `app.zig`.
 ///
 /// # Errors
@@ -35,24 +44,39 @@ pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<Generat
     }])
 }
 
-/// Export `App` from the module root.
+/// Export `App` from the module root and repair the methods that take JSON text.
 ///
 /// # Errors
 ///
-/// Returns an error if the module root is missing, or if it does not define the error capture
-/// function exactly once.
+/// Returns an error if the module root is missing, or if it does not hold the error capture function
+/// and the call of each JSON method exactly once.
 pub fn transform(files: &mut [GeneratedFile]) -> Result<()> {
     let root = Path::new(MODULE_ROOT);
     replace_exactly(files, root, PRIVATE_CAPTURE, PUBLIC_CAPTURE, 1)?;
+    for (method, parameter) in JSON_METHODS {
+        terminate_json(files, root, method, parameter)?;
+    }
     for file in files.iter_mut().filter(|file| file.path == root) {
         file.content.push_str(APP_EXPORT);
     }
     Ok(())
 }
 
+/// Pass the JSON text to C as a NUL-terminated copy. alef passes the slice itself, which Zig does not
+/// convert to a C string, so a call of the method does not compile.
+fn terminate_json(files: &mut [GeneratedFile], root: &Path, method: &str, parameter: &str) -> Result<()> {
+    let call = format!("        const _result = c.spikard_route_builder_{method}(handle, {parameter});\n");
+    let terminated = format!(
+        "        const {parameter}_z = try std.heap.c_allocator.dupeSentinel(u8, {parameter}, 0);\n        \
+         defer std.heap.c_allocator.free({parameter}_z);\n        \
+         const _result = c.spikard_route_builder_{method}(handle, {parameter}_z);\n"
+    );
+    replace_exactly(files, root, &call, &terminated, 1)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{APP_FILE, APP_SOURCE, MODULE_ROOT, emit, transform};
+    use super::{APP_FILE, APP_SOURCE, JSON_METHODS, MODULE_ROOT, emit, transform};
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
     use alef::core::ir::ApiSurface;
@@ -69,20 +93,66 @@ mod tests {
         }
     }
 
+    /// The call that alef writes in a method that takes JSON text.
+    fn json_call(method: &str, parameter: &str) -> String {
+        format!("        const _result = c.spikard_route_builder_{method}(handle, {parameter});\n")
+    }
+
+    /// The parts of the module root that the transformation needs.
+    fn module_root_source() -> String {
+        let calls: String = JSON_METHODS
+            .iter()
+            .map(|(method, parameter)| json_call(method, parameter))
+            .collect();
+        format!(
+            "const x = 1;\nfn _capture_error_message() void {{}}\nfn f() void {{\n    \
+             _capture_error_message();\n}}\n{calls}"
+        )
+    }
+
     #[test]
     fn the_module_root_exports_the_app() {
-        let mut files = vec![module_root(
-            "const x = 1;\nfn _capture_error_message() void {}\nfn f() void {\n    _capture_error_message();\n}\n",
-        )];
+        let mut files = vec![module_root(&module_root_source())];
         files.extend(emit(&ApiSurface::default(), &HttpExtensionConfig::default()).unwrap());
         transform(&mut files).unwrap();
 
-        assert_eq!(
-            files[0].content,
-            "const x = 1;\npub fn _capture_error_message() void {}\nfn f() void {\n    _capture_error_message();\n}\n\
-             \n/// An HTTP server.\npub const App = @import(\"app.zig\").App;\n"
+        assert!(files[0].content.starts_with(
+            "const x = 1;\npub fn _capture_error_message() void {}\nfn f() void {\n    _capture_error_message();\n}\n"
+        ));
+        assert!(
+            files[0]
+                .content
+                .ends_with("\n/// An HTTP server.\npub const App = @import(\"app.zig\").App;\n")
         );
         assert_eq!(files[1].path, Path::new(APP_FILE));
+    }
+
+    #[test]
+    fn json_text_is_passed_to_c_as_a_terminated_copy() {
+        let mut files = vec![module_root(&module_root_source())];
+        transform(&mut files).unwrap();
+
+        let content = &files[0].content;
+        for (method, parameter) in JSON_METHODS {
+            assert!(!content.contains(&json_call(method, parameter)), "{content}");
+            let terminated = format!(
+                "        const {parameter}_z = try std.heap.c_allocator.dupeSentinel(u8, {parameter}, 0);\n        \
+                 defer std.heap.c_allocator.free({parameter}_z);\n        \
+                 const _result = c.spikard_route_builder_{method}(handle, {parameter}_z);\n"
+            );
+            assert_eq!(content.matches(&terminated).count(), 1, "{method}: {content}");
+        }
+    }
+
+    #[test]
+    fn a_missing_json_method_is_an_error() {
+        for (method, parameter) in JSON_METHODS {
+            let mut files = vec![module_root(
+                &module_root_source().replace(&json_call(method, parameter), ""),
+            )];
+            let error = transform(&mut files).unwrap_err().to_string();
+            assert!(error.contains(method), "{error}");
+        }
     }
 
     #[test]

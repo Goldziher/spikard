@@ -91,6 +91,25 @@ test "a route builder registers a route and stays with the caller" {
     try app.route(&builder, createItem);
 }
 
+test "a route builder takes every kind of JSON text" {
+    var app = try App.init();
+    defer app.deinit();
+
+    var plain = try spikard.new_route_builder(.post, "/items/{id}");
+    var with_request = try plain.request_schema_json("{\"type\": \"object\"}");
+    var with_response = try with_request.response_schema_json("{\"type\": \"object\"}");
+    var with_params = try with_response.params_schema_json(
+        \\{"type": "object", "properties": {"id": {"type": "string", "source": "path"}}, "required": ["id"]}
+    );
+    defer with_params.free();
+    try app.route(&with_params, createItem);
+
+    var upload = try spikard.new_route_builder(.post, "/uploads");
+    var with_files = try upload.file_params_json("{\"file\": {\"required\": true}}");
+    var with_spec = try with_files.openrpc_spec("{\"method\": \"upload\"}");
+    defer with_spec.free();
+}
+
 test "a schema that does not compile is a rejected route" {
     var app = try App.init();
     defer app.deinit();
@@ -164,7 +183,7 @@ fn send(io: std.Io, port: u16, path: []const u8, payload: ?[]const u8) !Reply {
         .keep_alive = false,
         .response_writer = &body.writer,
     });
-    return .{ .status = @intFromEnum(result.status), .body = try body.toOwnedSlice() };
+    return .{ .status = @backingInt(result.status), .body = try body.toOwnedSlice() };
 }
 
 fn expectReply(io: std.Io, port: u16, path: []const u8, payload: ?[]const u8, status: u10, body: []const u8) !void {
