@@ -294,6 +294,7 @@ jobs:
 
       # ~keep The base commit lets the check reject an entry added to a baseline by hand.
       - name: Check the public API
+        id: api
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -303,6 +304,22 @@ jobs:
           else
             mise run rust:api:check
           fi
+
+      # ~keep The job still fails. These two steps give the files of this commit to whoever reads the failure: unpack the
+      # ~keep artifact into crates/, review the diff and commit it. A new foreign type fails the first step after it wrote
+      # ~keep them.
+      - name: Take the snapshots of this commit
+        if: ${{ failure() && steps.api.outcome == 'failure' }}
+        run: mise run rust:api:snapshot
+
+      - name: Upload the snapshots
+        if: ${{ failure() && steps.api.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-api-snapshots
+          path: crates/*/tests/public-api/
+          if-no-files-found: error
+          retention-days: 14
 
   semver:
     name: Semver check

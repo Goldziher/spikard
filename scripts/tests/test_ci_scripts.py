@@ -321,6 +321,17 @@ class RepositoryWorkflowTests(unittest.TestCase):
         folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
         assert [name for name in sorted(inputs) if name not in filters and not f"{name}/".startswith(folders)] == []
 
+    def test_a_failed_api_check_offers_the_snapshots_and_still_fails(self) -> None:
+        """Taking them needs a build with the pinned toolchain, which not every contributor has."""
+        steps = self.read("ci-rust.yaml")["jobs"]["api"]["steps"]
+        check = next(index for index, step in enumerate(steps) if step.get("id") == "api")
+        assert "mise run rust:api:check" in steps[check]["run"]
+        assert not any("continue-on-error" in step for step in steps)
+        take, upload = steps[check + 1 :]
+        assert take["run"] == "mise run rust:api:snapshot"
+        assert upload["with"]["path"] == "crates/*/tests/public-api/"
+        assert {step["if"] for step in (take, upload)} == {"${{ failure() && steps.api.outcome == 'failure' }}"}
+
     def test_every_e2e_task_has_one_leg(self) -> None:
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
