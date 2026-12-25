@@ -88,3 +88,14 @@ fn test_rust_quality_validator_rejects_a_warning() {
         "{error}"
     );
 }
+
+#[test]
+fn test_rust_quality_validator_reports_a_failed_assertion() {
+    let error = QualityValidator::new(TargetLanguage::Rust)
+        .run_rust_tests("#[test]\nfn adds() {\n    assert_eq!(1 + 1, 3, \"sum of {}\", 2);\n}\n")
+        .expect_err("the assertion fails");
+    assert!(
+        matches!(&error, QualityError::ValidationFailed(message) if message.contains("sum of 2")),
+        "{error}"
+    );
+}

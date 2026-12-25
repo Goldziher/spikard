@@ -1353,11 +1353,8 @@ class Schema
 
             let stderr = String::from_utf8_lossy(&output.stderr);
             let stdout = String::from_utf8_lossy(&output.stdout);
-            let message = if stderr.is_empty() {
-                stdout.to_string()
-            } else {
-                stderr.to_string()
-            };
+            // `cargo test` writes the failed assertions to stdout and its own status to stderr.
+            let message = [stdout.trim(), stderr.trim()].join("\n").trim().to_string();
             let is_transient_internal_error = message.contains("INTERNAL ERROR");
             last_err = Some(QualityError::ValidationFailed(message));
             if !is_transient_internal_error {
