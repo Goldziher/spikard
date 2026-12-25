@@ -8,7 +8,7 @@ pub mod spec_parser;
 
 pub use spec_parser::{
     EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, parse_proto_schema,
-    parse_proto_schema_string, parse_proto_schema_with_includes,
+    parse_proto_schema_in_workspace, parse_proto_schema_string, parse_proto_schema_with_includes,
 };
 
 pub use generators::{ProtobufGenerator, ProtobufTarget};

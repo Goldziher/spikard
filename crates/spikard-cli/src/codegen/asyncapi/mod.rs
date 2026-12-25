@@ -19,19 +19,17 @@ pub use spec_parser::{
     detect_primary_protocol, extract_message_schemas, parse_asyncapi_schema, resolve_message_from_ref,
 };
 
+use super::rendered::RenderedFile;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Generate fixture files from message schemas
-///
-/// Creates JSON fixture files in the output directory for each message type
+/// Render one JSON fixture below `output_dir` for each message type
 ///
 /// # Errors
 ///
-/// Returns an error if the output cannot be rendered or written.
-pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Protocol) -> Result<Vec<PathBuf>> {
+/// Returns an error if a message schema cannot be resolved or serialized.
+pub fn render_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Protocol) -> Result<Vec<RenderedFile>> {
     let schemas = extract_message_schemas(spec)?;
     let (message_channels, alias_map) = collect_message_channels(spec);
     let message_operations = collect_message_operations(spec, &alias_map);
@@ -49,13 +47,9 @@ pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Pro
     };
 
     let target_dir = output_dir.join(subdir);
-    fs::create_dir_all(&target_dir).with_context(|| format!("Failed to create directory: {}", target_dir.display()))?;
-
-    let mut generated_paths = Vec::new();
+    let mut fixtures = Vec::new();
 
     for (message_name, definition) in &schemas {
-        let fixture_path = target_dir.join(format!("{message_name}.json"));
-
         let channel = message_channels.get(message_name).cloned();
         let operations = message_operations
             .get(message_name)
@@ -82,13 +76,14 @@ pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Pro
 
         let fixture_json = serde_json::to_string_pretty(&fixture).context("Failed to serialize fixture to JSON")?;
 
-        fs::write(&fixture_path, fixture_json)
-            .with_context(|| format!("Failed to write fixture: {}", fixture_path.display()))?;
-
-        generated_paths.push(fixture_path);
+        fixtures.push(RenderedFile::json_object(
+            target_dir.join(format!("{message_name}.json")),
+            format!("{} fixture", protocol.as_str()),
+            &fixture_json,
+        ));
     }
 
-    Ok(generated_paths)
+    Ok(fixtures)
 }
 
 /// Extract channel information from `AsyncAPI` spec for code generation
