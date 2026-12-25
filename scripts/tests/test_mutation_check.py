@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import socket
 import sys
 import tempfile
 import tomllib
@@ -428,6 +429,60 @@ class RepositoryTests(unittest.TestCase):
         run = Execution(ROOT, ROOT, ("teleport",), Names(["teleport"]))
         with self.assertRaisesRegex(MutationError, "no generated tests at"):  # noqa: PT027
             SUITES["node"].command(run)
+
+
+# Starts a harness that listens, and then hangs or crashes like a test runner that does not stop it. ~keep
+LEAVES_A_HARNESS = """
+import subprocess, sys, time
+from pathlib import Path
+
+harness = '''
+import pathlib, socket, sys, time
+server = socket.create_server(("127.0.0.1", 0))
+pathlib.Path(sys.argv[1]).write_text(str(server.getsockname()[1]))
+time.sleep(120)
+'''
+port = Path(sys.argv[1])
+subprocess.Popen([sys.executable, "-c", harness, str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+while not port.exists() or not port.read_text():
+    time.sleep(0.01)
+time.sleep(float(sys.argv[2]))
+sys.exit(3)
+"""
+
+
+class ExecuteTests(unittest.TestCase):
+    """Run a command that starts other processes."""
+
+    def setUp(self) -> None:
+        """Choose where the harness writes its port."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.port = Path(directory.name) / "port"
+
+    def execute(self, seconds: int) -> tuple[int, str]:
+        """Run a command that leaves its harness behind after some seconds."""
+        command = [sys.executable, "-c", LEAVES_A_HARNESS, str(self.port), str(seconds)]
+        return mutation_check.execute(command, self.port.parent, {})
+
+    def assert_nothing_listens(self) -> None:
+        """The harness of one variant must not answer the tests of the next."""
+        with self.assertRaises(ConnectionRefusedError):  # noqa: PT027
+            socket.create_connection(("127.0.0.1", int(self.port.read_text())), timeout=5).close()
+
+    def test_a_timeout_stops_the_harness_too(self) -> None:
+        """The runner is not the process that holds the port."""
+        with (
+            mock.patch.object(mutation_check, "SUITE_TIMEOUT_SECONDS", 3),
+            self.assertRaisesRegex(MutationError, "did not finish within 3 seconds"),  # noqa: PT027
+        ):
+            self.execute(120)
+        self.assert_nothing_listens()
+
+    def test_a_runner_that_ends_leaves_no_harness(self) -> None:
+        """A crashed runner does not stop it either."""
+        assert self.execute(0) == (3, "")
+        self.assert_nothing_listens()
 
 
 class ControlTests(unittest.TestCase):

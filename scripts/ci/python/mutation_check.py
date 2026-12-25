@@ -28,9 +28,11 @@ import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -59,6 +61,7 @@ GENERATOR = (
     "--",
 )
 SUITE_TIMEOUT_SECONDS = 1800
+KILL_TIMEOUT_SECONDS = 5
 
 RED = "turned red"
 GREEN = "still green"
@@ -315,12 +318,26 @@ SUITES: dict[str, Suite] = {
 }
 
 
+def kill_group(group: int) -> None:
+    """Kill every process of a group, and wait until they have released their ports."""
+    deadline = time.monotonic() + KILL_TIMEOUT_SECONDS
+    # No process is left when the signal finds none. macOS reports a group of finished ones as a permission error. ~keep
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        while time.monotonic() < deadline:
+            os.killpg(group, signal.SIGKILL)
+            time.sleep(0.05)
+
+
 def execute(command: Sequence[str], directory: Path, environment: dict[str, str]) -> tuple[int, str]:
-    """Run a command, show its output, and return its status and its output without colours."""
+    """Run a command, show its output, and return its status and its output without colours.
+
+    No process that the command started survives it. The suites start their harness on a fixed port, so one that
+    is left over would answer the tests of the next variant.
+    """
     # The suites start their own harness unless SUT_URL names one that runs already. ~keep
     inherited = {name: value for name, value in os.environ.items() if name not in {"SUT_URL", "MOCK_SERVER_URL"}}
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=directory,
             env={**inherited, **environment},
@@ -328,18 +345,22 @@ def execute(command: Sequence[str], directory: Path, environment: dict[str, str]
             stderr=subprocess.STDOUT,
             encoding="utf-8",
             errors="replace",
-            timeout=SUITE_TIMEOUT_SECONDS,
-            check=False,
+            start_new_session=True,
         )
     except FileNotFoundError:
         message = f"`{command[0]}` is not installed"
         raise MutationError(message) from None
-    except subprocess.TimeoutExpired:
-        message = f"`{command[0]}` did not finish within {SUITE_TIMEOUT_SECONDS} seconds"
-        raise MutationError(message) from None
-    sys.stdout.write(result.stdout)
+    with process:
+        try:
+            output, _ = process.communicate(timeout=SUITE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            message = f"`{command[0]}` did not finish within {SUITE_TIMEOUT_SECONDS} seconds"
+            raise MutationError(message) from None
+        finally:
+            kill_group(process.pid)
+    sys.stdout.write(output)
     sys.stdout.flush()
-    return result.returncode, re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    return process.returncode, re.sub(r"\x1b\[[0-9;]*m", "", output)
 
 
 def require(command: Sequence[str], directory: Path, environment: dict[str, str]) -> None:
