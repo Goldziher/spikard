@@ -44,7 +44,7 @@ pub enum ProtobufError {
         detail: String,
     },
 
-    /// An import was not opened
+    /// An import was refused
     #[error("Failed to resolve the imports of the proto schema")]
     Import {
         /// Which import, and why
@@ -93,6 +93,15 @@ impl From<protox::Error> for ProtobufError {
 struct RefusedImport {
     import: String,
     source: WorkspaceError,
+}
+
+/// An import that is not a plain path below an import directory.
+#[derive(Debug, Error)]
+#[error("{position}: the import \"{import}\" has a part that is empty, `.` or `..`")]
+struct InvalidImport {
+    /// File, line and column
+    position: String,
+    import: String,
 }
 
 /// Compile the schema in `path`.
@@ -184,11 +193,9 @@ struct SourceFiles {
     well_known: GoogleFileResolver,
 }
 
-impl FileResolver for SourceFiles {
-    fn open_file(&self, name: &str) -> Result<File, protox::Error> {
-        if name == self.root_name {
-            return File::from_source(name, &self.root_content);
-        }
+impl SourceFiles {
+    /// The first file that the import `name` can mean. An import that leaves the workspace is an error.
+    fn locate(&self, name: &str) -> Result<Option<PathBuf>, protox::Error> {
         for directory in &self.directories {
             let mut candidate = directory.join(name);
             if let Some(workspace) = &self.workspace {
@@ -200,11 +207,68 @@ impl FileResolver for SourceFiles {
                 })?;
             }
             if candidate.is_file() {
-                return File::open(name, &candidate);
+                return Ok(Some(candidate));
             }
         }
-        self.well_known.open_file(name)
+        Ok(None)
     }
+
+    /// Replace the error that the parser has for an import such as `../common.proto`.
+    ///
+    /// The parser refuses it before [`FileResolver::open_file`] can check the workspace, and its message
+    /// is about a group name.
+    fn explain(&self, error: protox::Error, name: &str, source: &str) -> protox::Error {
+        let Some(invalid) = invalid_import(&format!("{error:?}"), name, source) else {
+            return error;
+        };
+        match self.locate(&invalid.import) {
+            Ok(_) => protox::Error::new(invalid),
+            Err(refused) => refused,
+        }
+    }
+}
+
+impl FileResolver for SourceFiles {
+    fn open_file(&self, name: &str) -> Result<File, protox::Error> {
+        if name == self.root_name {
+            return File::from_source(name, &self.root_content)
+                .map_err(|error| self.explain(error, name, &self.root_content));
+        }
+        let Some(path) = self.locate(name)? else {
+            return self.well_known.open_file(name);
+        };
+        File::open(name, &path).map_err(|error| match fs::read_to_string(&path) {
+            Ok(source) => self.explain(error, name, &source),
+            Err(_) => error,
+        })
+    }
+}
+
+/// The import that `message` is about, if its path is what is wrong with it.
+///
+/// `message` starts with `name:line:column:`, the position of the string literal.
+fn invalid_import(message: &str, name: &str, source: &str) -> Option<InvalidImport> {
+    let mut parts = message.strip_prefix(name)?.strip_prefix(':')?.splitn(3, ':');
+    let line: usize = parts.next()?.parse().ok()?;
+    let column: usize = parts.next()?.parse().ok()?;
+    let line_start: usize = source
+        .split_inclusive('\n')
+        .take(line.checked_sub(1)?)
+        .map(str::len)
+        .sum();
+    let (before, literal) = source.split_at_checked(line_start.checked_add(column.checked_sub(1)?)?)?;
+    let keyword = before.split_whitespace().next_back()?;
+    if !matches!(keyword, "import" | "public" | "weak") {
+        return None;
+    }
+    let quote = literal.chars().next().filter(|quote| matches!(quote, '"' | '\''))?;
+    let (import, _) = literal.strip_prefix(quote)?.split_once(quote)?;
+    // ~keep An escape sequence is not decoded here, so its import keeps the error of the parser.
+    let is_invalid = !import.contains('\\') && import.split('/').any(|part| matches!(part, "" | "." | ".."));
+    is_invalid.then(|| InvalidImport {
+        position: format!("{name}:{line}:{column}"),
+        import: import.to_owned(),
+    })
 }
 
 fn compile(files: SourceFiles) -> Result<ProtobufSchema, ProtobufError> {

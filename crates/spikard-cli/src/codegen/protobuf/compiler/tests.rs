@@ -330,11 +330,65 @@ fn a_type_that_is_not_declared_is_an_error() {
 fn an_import_with_parent_directories_is_an_error() {
     let error = parse_proto_schema_string("syntax = \"proto3\";\nimport \"../secret.proto\";\n")
         .expect_err("imports are relative to an import directory");
-    assert!(matches!(error, ProtobufError::Invalid { .. }), "{error:?}");
-    assert!(error.to_string().contains("schema.proto:2:"), "{error}");
+    assert!(matches!(error, ProtobufError::Import { .. }), "{error:?}");
+    let message = format!("{:#}", anyhow::Error::from(error));
+    assert!(
+        message.contains("schema.proto:2:8: the import \"../secret.proto\""),
+        "{message}"
+    );
 }
 
-/// The language has no `..` in imports, so only a link can lead out of the workspace.
+#[test]
+fn an_import_with_parent_directories_is_refused_if_it_leaves_the_workspace() {
+    let directory = project(&[
+        ("secret.proto", "syntax = \"proto3\";\n"),
+        ("work/common.proto", "syntax = \"proto3\";\n"),
+        (
+            "work/api/outside.proto",
+            "syntax = \"proto3\";\nimport public '../../secret.proto';\n",
+        ),
+        (
+            "work/api/indirect.proto",
+            "syntax = \"proto3\";\nimport \"outside.proto\";\n",
+        ),
+        (
+            "work/api/inside.proto",
+            "syntax = \"proto3\";\nimport\n  \"../common.proto\";\n",
+        ),
+        (
+            "work/api/comment.proto",
+            "syntax = \"proto3\";\n// import \"../../secret.proto\";\nmessage {}\n",
+        ),
+    ]);
+    let workspace = Workspace::at(&directory.path().join("work")).expect("the root exists");
+    let refusal = |file: &str| {
+        let path = workspace.root().join("api").join(file);
+        let error = parse_proto_schema_in_workspace(&path, &[], Some(&workspace)).expect_err(file);
+        let error = anyhow::Error::from(error);
+        let is_outside = error
+            .chain()
+            .filter_map(|cause| cause.downcast_ref::<WorkspaceError>())
+            .any(|refusal| matches!(refusal, WorkspaceError::OutsideRoot { .. }));
+        (is_outside, format!("{error:#}"))
+    };
+
+    for file in ["outside.proto", "indirect.proto"] {
+        let (is_outside, message) = refusal(file);
+        assert!(is_outside, "{file}: {message}");
+        assert!(message.contains("\"../../secret.proto\""), "{file}: {message}");
+    }
+    let (is_outside, message) = refusal("inside.proto");
+    assert!(!is_outside, "{message}");
+    assert!(
+        message.contains("inside.proto:3:3: the import \"../common.proto\""),
+        "{message}"
+    );
+    let (is_outside, message) = refusal("comment.proto");
+    assert!(!is_outside, "{message}");
+    assert!(message.contains("comment.proto:3:"), "{message}");
+}
+
+/// The language has no `..` in imports, so a valid import can leave the workspace only by a link.
 #[cfg(unix)]
 #[test]
 fn an_import_cannot_leave_the_workspace() {
