@@ -261,6 +261,18 @@ mod tests {
     }
 
     #[test]
+    fn a_header_value_is_compared_as_a_whole() {
+        let code = file("tests/FixtureTestCase.php");
+        let (_, check) = code.split_once("function checkHeader(").unwrap();
+        let (check, _) = check.split_once("function checkBody(").unwrap();
+        let (_, fallback) = check.split_once("default => ").unwrap();
+        assert!(fallback.starts_with("self::assertSame("), "{fallback}");
+        for partial in ["assertStringContains", "assertStringStartsWith", "str_contains($actual"] {
+            assert!(!check.contains(partial), "checkHeader() uses `{partial}`");
+        }
+    }
+
+    #[test]
     fn every_fixture_with_a_request_has_one_test() {
         let requests: serde_json::Value = serde_json::from_str(&file("tests/requests.json")).unwrap();
         let requests = requests.as_object().unwrap();
@@ -301,8 +313,6 @@ mod tests {
         let local = file("app_harness.php");
         assert!(local.contains("__DIR__ . '/../../packages/php/vendor/autoload.php'"));
         assert!(!local.contains("/src/"), "the harness reaches into the package");
-        let registry = content(files_in(DependencyMode::Registry), "app_harness.php");
-        assert!(registry.contains("__DIR__ . '/../../packages/php/src/App.php'"));
 
         let (_, table) = ALEF_CONFIG.split_once("\n[crates.test.php]\n").unwrap();
         let command = table.lines().find(|line| line.starts_with("e2e = ")).unwrap();
@@ -310,6 +320,14 @@ mod tests {
             .find("composer install --working-dir=../../packages/php")
             .unwrap();
         assert!(install < command.find("run php --").unwrap());
+    }
+
+    /// No published Composer package brings `Spikard\App`, so a test app pairs the published extension
+    /// with the class of the current tree.
+    #[test]
+    fn the_test_app_takes_the_app_class_from_the_repository() {
+        let registry = content(files_in(DependencyMode::Registry), "app_harness.php");
+        assert!(registry.contains("__DIR__ . '/../../packages/php/src/App.php'"));
     }
 
     #[test]
