@@ -195,31 +195,20 @@ mod tests {
 
     #[test]
     fn every_document_states_the_same_baseline() {
-        let java = format!("Java {JDK_BASELINE}");
-        let jvm = format!("JVM {JDK_BASELINE}");
         for (name, text, statements) in [
+            // The READMEs and the docs render their versions from this file. ~keep
             (
-                "templates/readme/partials/installation.md.jinja",
-                include_str!("../../../../templates/readme/partials/installation.md.jinja"),
-                vec![format!("**{java}+** required"), format!("{jvm}+** required")],
-            ),
-            (
-                "templates/readme/language_package.md",
-                include_str!("../../../../templates/readme/language_package.md"),
-                vec![format!("{java}+ applications")],
+                "templates/readme/partials/facts.md.jinja",
+                include_str!("../../../../templates/readme/partials/facts.md.jinja"),
+                vec![
+                    format!("\"java\": \"{JDK_BASELINE}\""),
+                    format!("\"kotlin_jvm\": \"{JDK_BASELINE}\""),
+                ],
             ),
             (
                 "alef.toml",
                 include_str!("../../../../alef.toml"),
-                vec![format!("Java bindings for {java} and later")],
-            ),
-            (
-                "docs/getting-started/installation.md",
-                include_str!("../../../../docs/getting-started/installation.md"),
-                vec![
-                    format!("Requires Java ≥ {JDK_BASELINE}"),
-                    format!("Java ≥ {JDK_BASELINE} and Kotlin"),
-                ],
+                vec![format!("Java bindings for Java {JDK_BASELINE} and later")],
             ),
         ] {
             for statement in statements {
