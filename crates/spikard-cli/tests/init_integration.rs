@@ -27,7 +27,7 @@ fn test_init_python_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -54,7 +54,7 @@ fn test_init_python_pyproject_toml_content() -> anyhow::Result<()> {
         project_name: "test_proj".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -83,7 +83,7 @@ fn test_init_python_with_underscores_in_name() -> anyhow::Result<()> {
         project_name: "api_service".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -107,7 +107,7 @@ fn test_init_python_app_module_content() -> anyhow::Result<()> {
         project_name: "health_api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -132,7 +132,7 @@ fn test_init_python_next_steps() -> anyhow::Result<()> {
         project_name: "next_step_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -152,7 +152,7 @@ fn test_init_typescript_creates_all_files() -> anyhow::Result<()> {
         project_name: "my-api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -179,7 +179,7 @@ fn test_init_typescript_package_json_content() -> anyhow::Result<()> {
         project_name: "test-service".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -206,7 +206,7 @@ fn test_init_typescript_tsconfig_content() -> anyhow::Result<()> {
         project_name: "ts-app".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -230,7 +230,7 @@ fn test_init_typescript_app_module_content() -> anyhow::Result<()> {
         project_name: "ts-server".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -254,7 +254,7 @@ fn test_init_typescript_next_steps() -> anyhow::Result<()> {
         project_name: "ts-steps".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -275,7 +275,7 @@ fn test_init_typescript_with_valid_kebab_case() -> anyhow::Result<()> {
         project_name: "my-api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -297,7 +297,7 @@ fn test_init_rust_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_app".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -323,7 +323,7 @@ fn test_init_rust_cargo_toml_content() -> anyhow::Result<()> {
         project_name: "rust_service".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -350,7 +350,7 @@ fn test_init_rust_main_rs_content() -> anyhow::Result<()> {
         project_name: "rust_app".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -373,7 +373,7 @@ fn test_init_rust_lib_rs_content() -> anyhow::Result<()> {
         project_name: "rust_lib".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -395,7 +395,7 @@ fn test_init_rust_next_steps() -> anyhow::Result<()> {
         project_name: "rust_steps".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -417,7 +417,7 @@ fn test_init_ruby_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Ruby,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -446,7 +446,7 @@ fn test_init_ruby_next_steps() -> anyhow::Result<()> {
         project_name: "ruby_steps".to_string(),
         language: TargetLanguage::Ruby,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -473,7 +473,7 @@ fn test_init_php_creates_all_files() -> anyhow::Result<()> {
         project_name: "my_api".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -501,7 +501,7 @@ fn test_init_php_composer_json_content() -> anyhow::Result<()> {
         project_name: "php_service".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -529,7 +529,7 @@ fn test_init_php_app_class_content() -> anyhow::Result<()> {
         project_name: "php_app".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -553,7 +553,7 @@ fn test_init_php_next_steps() -> anyhow::Result<()> {
         project_name: "php_steps".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -575,7 +575,7 @@ fn test_init_elixir_creates_real_project_structure() -> anyhow::Result<()> {
         project_name: "hello_elixir".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -602,7 +602,7 @@ fn test_init_elixir_creates_app_and_router_modules() -> anyhow::Result<()> {
         project_name: "weather_service".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -628,7 +628,7 @@ fn test_init_elixir_next_steps() -> anyhow::Result<()> {
         project_name: "elixir_steps".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -656,7 +656,7 @@ fn test_init_php_with_uppercase_and_underscore() -> anyhow::Result<()> {
         project_name: "MyPhpApp".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -676,7 +676,7 @@ fn test_init_invalid_python_project_name_with_hyphen() {
         project_name: "my-api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -693,7 +693,7 @@ fn test_init_invalid_python_project_name_starting_with_digit() {
         project_name: "2api".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -710,7 +710,7 @@ fn test_init_invalid_typescript_project_name_with_underscore() {
         project_name: "my_api".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -727,7 +727,7 @@ fn test_init_invalid_rust_project_name_starting_with_digit() {
         project_name: "4rust".to_string(),
         language: TargetLanguage::Rust,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -744,7 +744,7 @@ fn test_init_invalid_php_project_name_starting_with_digit() {
         project_name: "5app".to_string(),
         language: TargetLanguage::Php,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -761,7 +761,7 @@ fn test_init_empty_project_name() {
         project_name: String::new(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let result = InitEngine::execute(request);
@@ -769,44 +769,27 @@ fn test_init_empty_project_name() {
 }
 
 #[test]
-fn test_init_directory_already_exists() -> anyhow::Result<()> {
+fn test_init_in_an_existing_directory() -> anyhow::Result<()> {
     let temp_dir = TempDir::new()?;
     let project_dir = temp_dir.path().join("existing");
-
     std::fs::create_dir_all(&project_dir)?;
-
     let request = InitRequest {
         project_name: "existing".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
-    let result = InitEngine::execute(request);
-    assert!(result.is_err());
+    let response = InitEngine::execute(request.clone())?;
+    assert!(response.files_created.iter().all(|file| file.is_file()));
 
-    let err_msg = format!("{:?}", result);
-    assert!(err_msg.contains("already exists") || err_msg.contains("DirectoryAlreadyExists"));
+    let manifest = project_dir.join("pyproject.toml");
+    std::fs::write(&manifest, "mine")?;
+    let error = InitEngine::execute(request).expect_err("the files exist");
+    assert!(error.to_string().contains("already exists"), "{error}");
+    assert_eq!(std::fs::read_to_string(&manifest)?, "mine");
 
     Ok(())
-}
-
-#[test]
-fn test_init_with_nonexistent_schema_path() {
-    let temp_dir = TempDir::new().unwrap();
-    let project_dir = temp_dir.path().join("schema_test");
-    let nonexistent_schema = temp_dir.path().join("nonexistent.json");
-
-    let request = InitRequest {
-        project_name: "schema_test".to_string(),
-        language: TargetLanguage::Python,
-        project_dir: project_dir.clone(),
-        schema_path: Some(nonexistent_schema),
-    };
-
-    let result = InitEngine::execute(request);
-    assert!(result.is_err());
-    assert!(!project_dir.exists());
 }
 
 #[test]
@@ -818,7 +801,7 @@ fn test_init_creates_nested_directory_structure() -> anyhow::Result<()> {
         project_name: "project".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -839,7 +822,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "py_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: py_dir,
-        schema_path: None,
+        schema: None,
     };
     let py_response = InitEngine::execute(py_request)?;
     assert!(py_response.files_created.len() >= 6);
@@ -849,7 +832,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "ts-test".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: ts_dir,
-        schema_path: None,
+        schema: None,
     };
     let ts_response = InitEngine::execute(ts_request)?;
     assert!(ts_response.files_created.len() >= 8);
@@ -859,7 +842,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "rs_test".to_string(),
         language: TargetLanguage::Rust,
         project_dir: rs_dir,
-        schema_path: None,
+        schema: None,
     };
     let rs_response = InitEngine::execute(rs_request)?;
     assert!(rs_response.files_created.len() >= 6);
@@ -869,7 +852,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "php_test".to_string(),
         language: TargetLanguage::Php,
         project_dir: php_dir,
-        schema_path: None,
+        schema: None,
     };
     let php_response = InitEngine::execute(php_request)?;
     assert!(php_response.files_created.len() >= 8);
@@ -879,7 +862,7 @@ fn test_init_all_languages_minimal_file_count() -> anyhow::Result<()> {
         project_name: "elixir_test".to_string(),
         language: TargetLanguage::Elixir,
         project_dir: ex_dir,
-        schema_path: None,
+        schema: None,
     };
     let ex_response = InitEngine::execute(ex_request)?;
     assert!(ex_response.files_created.len() >= 7);
@@ -896,7 +879,7 @@ fn test_init_response_paths_are_absolute() -> anyhow::Result<()> {
         project_name: "absolute_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -917,7 +900,7 @@ fn test_init_python_single_letter_project_name() -> anyhow::Result<()> {
         project_name: "a".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     let response = InitEngine::execute(request)?;
@@ -937,7 +920,7 @@ fn test_init_multiple_consecutive_operations() -> anyhow::Result<()> {
         project_name: "project1".to_string(),
         language: TargetLanguage::Python,
         project_dir: proj1_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
     let response1 = InitEngine::execute(request1)?;
 
@@ -946,7 +929,7 @@ fn test_init_multiple_consecutive_operations() -> anyhow::Result<()> {
         project_name: "project2".to_string(),
         language: TargetLanguage::TypeScript,
         project_dir: proj2_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
     let response2 = InitEngine::execute(request2)?;
 
@@ -969,7 +952,7 @@ fn test_init_gitignore_content() -> anyhow::Result<()> {
         project_name: "gitignore_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;
@@ -992,7 +975,7 @@ fn test_init_readme_content() -> anyhow::Result<()> {
         project_name: "readme_test".to_string(),
         language: TargetLanguage::Python,
         project_dir: project_dir.clone(),
-        schema_path: None,
+        schema: None,
     };
 
     InitEngine::execute(request)?;

@@ -277,7 +277,7 @@ pnpm format
 
 ## Documentation
 
-- [Spikard Documentation](https://github.com/Goldziher/spikard)
+- [Spikard Documentation](https://goldziher.github.io/spikard/)
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/)
 - [Node.js API](https://nodejs.org/api/)
 "

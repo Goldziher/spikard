@@ -56,6 +56,7 @@ pub mod init;
 pub mod mcp;
 pub mod operations;
 mod output;
+mod transaction;
 pub mod workspace;
 
 /// Environment variable that holds the bearer token of the HTTP transport of the MCP server.

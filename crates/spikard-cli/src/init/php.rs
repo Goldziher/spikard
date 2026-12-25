@@ -74,7 +74,7 @@ impl PhpScaffolder {
         let package_name = project_name.replace('_', "-").to_lowercase();
         format!(
             r#"{{
-  "name": "your-vendor/{package_name}",
+  "name": "app/{package_name}",
   "description": "Spikard PHP application",
   "type": "project",
   "require": {{
@@ -95,12 +95,6 @@ impl PhpScaffolder {
       "App\\Tests\\": "tests/"
     }}
   }},
-  "authors": [
-    {{
-      "name": "Your Name",
-      "email": "you@example.com"
-    }}
-  ],
   "license": "MIT",
   "scripts": {{
     "serve": "php bin/server.php",
@@ -327,7 +321,7 @@ mod tests {
         let scaffolder = PhpScaffolder;
         let content = scaffolder.generate_composer_json("test-app");
 
-        assert!(content.contains("\"your-vendor/test-app\""));
+        assert!(content.contains("\"app/test-app\""));
         assert!(content.contains("\"php\": \"^8.2\""));
         assert!(content.contains(&format!("\"{}\": \"^{PACKAGE_VERSION}\"", coordinates::PHP.package)));
         assert!(content.contains("\"psr-4\""));
