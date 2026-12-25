@@ -305,7 +305,10 @@ async fn get_asyncapi_json_without_registered_spec_returns_404_problem_details()
 #[tokio::test]
 async fn get_asyncapi_json_using_with_asyncapi_spec_builder_method() {
     let spec = minimal_valid_spec();
-    let config = ServerConfig::builder().with_asyncapi_spec(spec.clone()).build();
+    let config = ServerConfig::builder()
+        .with_asyncapi_spec(spec.clone())
+        .build()
+        .expect("config should build");
     let router = build_router_with_handlers_and_config(vec![], config, vec![]).expect("router built");
     let server = axum_test::TestServer::new(router);
 
