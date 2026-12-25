@@ -1,15 +1,17 @@
 //! The benchmark apps, as the generator that writes them lists them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::results::App;
+use crate::stream::metrics::Protocol;
 use crate::{Error, process};
 
-const FRAMEWORK: &str = "spikard";
+/// The name of Spikard in result files.
+pub const FRAMEWORK: &str = "spikard";
 
 /// The languages whose apps are compared: the baseline and the Tier 1 bindings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -60,6 +62,9 @@ pub struct AppSpec {
     pub tool_versions: BTreeMap<String, Vec<String>>,
     /// Imports spikard in a new process and prints how many milliseconds that took. `None` for Rust.
     pub cold_import: Option<Vec<String>>,
+    /// What the app serves besides the HTTP workloads. A stream workload without its protocol is not run.
+    #[serde(default)]
+    pub protocols: BTreeSet<Protocol>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,18 +73,31 @@ struct AppList {
     apps: Vec<AppSpec>,
 }
 
-/// One app for each language, all with the same number of workers.
+/// At most one app for each language, all with the same number of workers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppSet {
     apps: BTreeMap<Language, AppSpec>,
 }
 
 impl AppSet {
-    /// Read the list of apps and make their directories absolute.
+    /// Read a list with an app for each language.
     ///
     /// # Errors
     /// If the file cannot be read, a language is missing or listed twice, or the apps are not comparable.
     pub fn read(path: &Path) -> Result<Self, Error> {
+        Self::load(path, &Language::ALL)
+    }
+
+    /// Read a list that may lack an app for some languages.
+    ///
+    /// # Errors
+    /// As for [`AppSet::read`], but for the missing languages.
+    pub fn read_available(path: &Path) -> Result<Self, Error> {
+        Self::load(path, &[])
+    }
+
+    /// Make the directories of the apps absolute, and check the list.
+    fn load(path: &Path, required: &[Language]) -> Result<Self, Error> {
         let file = |source| Error::File {
             path: path.to_path_buf(),
             source,
@@ -96,12 +114,18 @@ impl AppSet {
             if app.command.is_empty() {
                 problems.push(format!("the {} app has no command", app.language));
             }
+            if app.protocols.contains(&Protocol::Mcp) {
+                problems.push(format!(
+                    "the {} app lists MCP, which the harness cannot drive",
+                    app.language
+                ));
+            }
             if let Some(duplicate) = apps.insert(app.language, app) {
                 problems.push(format!("{} has more than one app", duplicate.language));
             }
         }
-        for language in Language::ALL {
-            if !apps.contains_key(&language) {
+        for language in required {
+            if !apps.contains_key(language) {
                 problems.push(format!("{language} has no app"));
             }
         }
@@ -256,6 +280,31 @@ mod tests {
     fn should_reject_apps_with_different_numbers_of_workers() {
         let apps = Language::ALL.map(|language| app(language, if language == Language::Ruby { 2 } else { 1 }));
         assert_eq!(problems(&apps), ["the apps have different numbers of workers"]);
+    }
+
+    #[test]
+    fn should_read_an_incomplete_list_when_asked_to() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("apps.json");
+        let mut rust = app(Language::Rust, 1);
+        rust["protocols"] = json!(["sse", "websocket"]);
+        fs::write(&path, json!({ "apps": [rust] }).to_string()).expect("a writable directory");
+
+        let apps = AppSet::read_available(&path).expect("a list of one app");
+        assert_eq!(apps.iter().count(), 1);
+        let rust = apps.get(Language::Rust).expect("the app of Rust");
+        assert_eq!(rust.protocols, BTreeSet::from([Protocol::Sse, Protocol::WebSocket]));
+        assert!(AppSet::read(&path).is_err());
+    }
+
+    #[test]
+    fn should_reject_a_protocol_the_harness_cannot_drive() {
+        let mut apps = Language::ALL.map(|language| app(language, 1));
+        apps[0]["protocols"] = json!(["mcp"]);
+        assert_eq!(
+            problems(&apps),
+            ["the rust app lists MCP, which the harness cannot drive"]
+        );
     }
 
     #[test]

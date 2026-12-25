@@ -1,0 +1,40 @@
+{
+  "apps": [
+    {
+      "language": "rust",
+      "directory": "rust",
+      "command": ["target/release/{{ rust_app }}"],
+      "workers": {{ workers }},
+      "package": "target/release/{{ rust_app }}",
+      "tool_versions": { "rustc": ["rustc", "--version"] },
+      "cold_import": null
+    },
+    {
+      "language": "python",
+      "directory": "python",
+      "command": [".venv/bin/python", "app.py"],
+      "workers": {{ workers }},
+      "package": ".venv/lib/python{{ python_version }}/site-packages/spikard",
+      "tool_versions": { "python": [".venv/bin/python", "--version"] },
+      "cold_import": [".venv/bin/python", "cold_import.py"]
+    },
+    {
+      "language": "typescript",
+      "directory": "typescript",
+      "command": ["node", "app.js"],
+      "workers": {{ workers }},
+      "package": "../../../crates/spikard-node",
+      "tool_versions": { "node": ["node", "--version"] },
+      "cold_import": ["node", "cold_import.js"]
+    },
+    {
+      "language": "ruby",
+      "directory": "ruby",
+      "command": ["ruby", "-rbundler/setup", "app.rb"],
+      "workers": {{ workers }},
+      "package": "../../../packages/ruby/lib",
+      "tool_versions": { "ruby": ["ruby", "--version"] },
+      "cold_import": ["ruby", "-rbundler/setup", "cold_import.rb"]
+    }
+  ]
+}

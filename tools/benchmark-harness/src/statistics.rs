@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 use crate::host::HostInfo;
 use crate::results::Sample;
+use crate::stream::metrics::{StreamMetrics, StreamSummary};
 
 /// The fewest valid runs a result is computed from.
 pub const MIN_RUNS: usize = 5;
@@ -58,6 +59,8 @@ pub struct Summary {
     pub latency_us: Percentiles<Spread>,
     pub cpu_seconds_per_1000_requests: Spread,
     pub peak_memory_bytes: Spread,
+    /// `None` for the HTTP workloads.
+    pub stream: Option<StreamSummary>,
 }
 
 /// The largest relative differences between two sets of runs of the same app on one host.
@@ -108,6 +111,7 @@ impl Summary {
         if valid.len() < MIN_RUNS {
             return None;
         }
+        let streams: Vec<&StreamMetrics> = valid.iter().filter_map(|sample| sample.stream.as_ref()).collect();
         let spread = |value: &dyn Fn(&Sample) -> f64| Spread::of(valid.iter().map(|sample| value(sample)).collect());
         Some(Self {
             runs: valid.len(),
@@ -120,13 +124,14 @@ impl Summary {
             },
             cpu_seconds_per_1000_requests: spread(&|sample| sample.cpu_seconds_per_1000_requests),
             peak_memory_bytes: spread(&|sample| to_f64(sample.peak_memory_bytes)),
+            stream: StreamSummary::of(&streams),
         })
     }
 }
 
 impl Spread {
     /// `values` must not be empty.
-    fn of(mut values: Vec<f64>) -> Self {
+    pub(crate) fn of(mut values: Vec<f64>) -> Self {
         values.sort_by(f64::total_cmp);
         let upper = values.len() / 2;
         let median = if values.len().is_multiple_of(2) {
@@ -264,6 +269,7 @@ mod tests {
             },
             cpu_seconds_per_1000_requests: spread(1.0),
             peak_memory_bytes: spread(1.0),
+            stream: None,
         }
     }
 

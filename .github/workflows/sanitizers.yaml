@@ -1,0 +1,47 @@
+name: Sanitizers
+
+# ~keep Too slow for every pull request, so ADR 0034 runs these on a schedule.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 2 * * 4"
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+
+permissions:
+  contents: read
+
+jobs:
+  sanitize:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [miri, c-abi, jni]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space
+        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          show-initial: "false"
+          show-final: "true"
+
+      # ~keep Not setup-rust: it denies warnings through RUSTFLAGS, and a new nightly lint is not a memory error.
+      - name: Install nightly Rust
+        run: rustup toolchain install nightly --profile minimal --component miri,rust-src
+
+      # ~keep The GCC, libasan and JDK of the runner image are enough; the script fails when one is missing.
+      - name: Run the check
+        env:
+          CHECK: ${{ matrix.check }}
+        run: python3 scripts/ci/python/sanitize_ffi.py "$CHECK"

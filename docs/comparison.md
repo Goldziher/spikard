@@ -54,10 +54,9 @@ framework lacks the feature.
 
 ## Performance
 
-This page has no performance numbers. Spikard has no published benchmark results.
-[#375](https://github.com/Goldziher/spikard/issues/375) tracks the benchmark suite, and
-[#424](https://github.com/Goldziher/spikard/issues/424) tracks the comparison with other frameworks. When results
-exist, this section will link to them.
+This page has no performance numbers. [Benchmarks](benchmarks.md) is the page for the results of Spikard, which compare its
+bindings with its Rust core, and the [methodology](benchmarks-methodology.md) says how they are measured. There is no measured
+comparison with other frameworks yet; [#424](https://github.com/Goldziher/spikard/issues/424) tracks it.
 
 ## Corrections
 

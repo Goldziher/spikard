@@ -555,7 +555,9 @@ dependencies = [
  "axum",
  "bytes",
  "clap",
+ "criterion",
  "flate2",
+ "futures-util",
  "http",
  "http-body-util",
  "hyper",
@@ -567,12 +569,61 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "spikard-core",
  "spikard-http",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "binding-conversion"
+version = "0.18.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "criterion",
+ "serde_json",
+ "spikard",
+ "thiserror 2.0.24",
+ "tokio",
+]
+
+[[package]]
+name = "binding-conversion-node"
+version = "0.18.0"
+dependencies = [
+ "axum",
+ "binding-conversion",
+ "napi",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "spikard",
+ "spikard-core",
+ "spikard-graphql",
+ "spikard-http",
+ "tokio",
+]
+
+[[package]]
+name = "binding-conversion-python"
+version = "0.18.0"
+dependencies = [
+ "axum",
+ "binding-conversion",
+ "pyo3",
+ "pyo3-async-runtimes",
+ "serde",
+ "serde_json",
+ "spikard",
+ "spikard-core",
+ "spikard-graphql",
+ "spikard-http",
+ "tokio",
 ]
 
 [[package]]
@@ -4355,6 +4406,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
@@ -4437,6 +4489,7 @@ dependencies = [
  "jsonwebtoken",
  "lazy_static",
  "lru",
+ "matchit",
  "mime",
  "multer",
  "prost",
