@@ -29,7 +29,7 @@ def lcov(skip: str | None = None) -> str:
         f"SF:{ROOT / directory}/src/{file}.rs\nDA:1,1\nLF:10\nLH:8\nend_of_record\n"
         for name, directory in CORE_CRATES.items()
         if name != skip
-        for file in ("lib", "other")
+        for file in ("lib", "grpc/mod")
     )
 
 
@@ -42,6 +42,7 @@ def run_main(report: str | None, status: int = 0) -> tuple[int, str, str, str]:
         def cargo(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
             assert command[:2] == ["cargo", "llvm-cov"]
             assert [command[i + 1] for i, word in enumerate(command) if word == "--package"] == list(CORE_CRATES)
+            assert command[command.index("--features") + 1] == ",".join(rust_coverage.FEATURES)
             if report is not None:
                 output.write_text(report, encoding="utf-8")
             return subprocess.CompletedProcess(command, status)
@@ -79,6 +80,26 @@ class RustCoverageTests(unittest.TestCase):
         status, _, errors, _ = run_main(lcov(skip="spikard-http"))
         assert status == 1
         assert "no line of spikard-http was covered" in errors
+
+    def test_fails_when_a_feature_is_not_covered(self) -> None:
+        """A build without the feature still covers its crate."""
+        report = lcov()
+        for change in (
+            ("src/grpc/mod.rs", "src/other.rs"),
+            ("src/grpc/mod.rs\nDA:1,1\nLF:10\nLH:8", "src/grpc/mod.rs\nLH:0"),
+        ):
+            with self.subTest(change=change):
+                status, _, errors, _ = run_main(report.replace(*change))
+                assert status == 1
+                assert "no line of the feature spikard/unstable-grpc was covered" in errors
+
+    def test_each_feature_is_in_its_manifest_and_gates_its_directory(self) -> None:
+        """A renamed feature or directory cannot leave the list behind."""
+        for feature, directory in rust_coverage.FEATURES.items():
+            crate, name = feature.split("/")
+            manifest = tomllib.loads((ROOT / CORE_CRATES[crate] / "Cargo.toml").read_text(encoding="utf-8"))
+            assert name in manifest["features"]
+            assert (ROOT / directory).is_dir()
 
     def test_fails_on_an_empty_and_on_a_missing_report(self) -> None:
         """The report of an earlier run is deleted first."""
@@ -120,6 +141,7 @@ class RustCoverageTests(unittest.TestCase):
         assert re.findall(r"--exclude (\S+)", others) == list(CORE_CRATES)
         assert doctests.startswith("cargo test --locked --doc --package")
         assert re.findall(r"--package (\S+)", doctests) == list(CORE_CRATES)
+        assert re.findall(r"--features (\S+)", doctests) == [",".join(rust_coverage.FEATURES)]
 
 
 if __name__ == "__main__":

@@ -374,7 +374,7 @@ run = [
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
   """\
   cargo test --locked --doc --package spikard --package spikard-cli --package spikard-codegen \
-    --package spikard-core --package spikard-graphql --package spikard-http""",
+    --package spikard-core --package spikard-graphql --package spikard-http --features spikard/unstable-grpc""",
 ]
 
 [tasks."rust:check:msrv"]
@@ -384,6 +384,10 @@ description = "Check the published crates build on the declared rust-version (1.
 run = """\
   cargo +1.99 check --locked --all-features -p spikard -p spikard-cli -p spikard-codegen \
   -p spikard-core -p spikard-graphql -p spikard-http"""
+
+[tasks."rust:test:grpc"]
+description = "Run the tests of the preview feature unstable-grpc, which rust:test does not build"
+run = "cargo test --locked --package spikard --package spikard-http --features spikard/unstable-grpc"
 
 [tasks."rust:test:quick"]
 description = "Run fast Rust tests (unit tests only)"
