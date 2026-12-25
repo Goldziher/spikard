@@ -396,7 +396,7 @@ impl ElixirGenerator {
                     format!("%{{{fields}}}")
                 }
             }
-            SchemaKind::AllOf { .. } | SchemaKind::AnyOf { .. } | SchemaKind::OneOf { .. } => "map()".to_string(),
+            SchemaKind::AllOf { .. } => "map()".to_string(),
             _ => "term()".to_string(),
         };
 
@@ -1217,6 +1217,13 @@ fn prepare_schema(schema: &mut Value, references: &mut Vec<String>) {
     let Some(keywords) = schema.as_object_mut() else {
         return;
     };
+    // JSON Schema has no `nullable`. The value null is a type of its own there.
+    if keywords.remove("nullable") == Some(Value::Bool(true))
+        && let Some(Value::String(name)) = keywords.get("type")
+    {
+        let types = json!([name, "null"]);
+        keywords.insert("type".to_string(), types);
+    }
     for (keyword, value) in keywords {
         match (keyword.as_str(), value) {
             ("$ref", Value::String(reference)) => references.push(reference.clone()),
@@ -1407,6 +1414,39 @@ mod tests {
             validator.validate(&nested(json!({ "name": "c", "rank": 0 }))).is_err(),
             "the bound of `Rank` is exclusive"
         );
+    }
+
+    #[test]
+    fn a_body_schema_accepts_null_where_the_document_does() {
+        let schema = body_schema(
+            json!({ "$ref": "#/components/schemas/Note" }),
+            &json!({
+                "Note": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string", "nullable": true },
+                        "tag": { "type": "string", "nullable": true, "enum": ["a", null] },
+                        "title": { "type": "string" },
+                        "nullable": { "type": "boolean" }
+                    }
+                }
+            }),
+        )
+        .expect("every reference is resolved");
+        let validator = SchemaValidator::new(schema).expect("the runtime accepts the schema");
+        for valid in [
+            json!({ "text": null, "tag": null }),
+            json!({ "text": "t", "tag": "a", "nullable": true }),
+        ] {
+            validator.validate(&valid).expect("the value is valid");
+        }
+        for invalid in [
+            json!({ "title": null }),
+            json!({ "text": 1 }),
+            json!({ "nullable": null }),
+        ] {
+            assert!(validator.validate(&invalid).is_err(), "{invalid}");
+        }
     }
 
     #[test]
