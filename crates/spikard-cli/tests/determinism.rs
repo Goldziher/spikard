@@ -128,10 +128,7 @@ fn runs() -> Vec<Vec<String>> {
         }
         for (command, output) in [
             (openapi, format!("openapi/{language}")),
-            (
-                "generate jsonrpc user-api.openrpc.json",
-                format!("openrpc/{language}/handlers.{extension}"),
-            ),
+            ("generate jsonrpc user-api.openrpc.json", format!("openrpc/{language}")),
             (
                 "generate graphql schema.graphql",
                 format!("graphql/{language}/schema.{extension}"),

@@ -35,7 +35,7 @@ const COMMANDS: [&[&str]; 7] = [
         "--lang",
         "rust",
         "--output",
-        "out/rpc.rs",
+        "out/rpc",
     ],
     &[
         "generate",
