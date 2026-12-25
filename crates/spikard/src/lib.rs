@@ -14,6 +14,8 @@
 //!
 //! The feature does not add or remove an item of this crate.
 
+#[doc(hidden)]
+pub mod host;
 pub mod upload;
 pub mod validation;
 
