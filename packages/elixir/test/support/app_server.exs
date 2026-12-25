@@ -27,8 +27,7 @@ parameters_schema = %{
 
 echo_body = fn request -> json.(%{body: request.body, raw_body: request.raw_body}) end
 
-App.new(config: %ServerConfig{port: String.to_integer(port)})
-|> App.get("/items/{id}", fn request ->
+show_request = fn request ->
   json.(%{
     id: Request.path_param(request, "id"),
     tag: Request.query_param(request, "tag"),
@@ -37,14 +36,22 @@ App.new(config: %ServerConfig{port: String.to_integer(port)})
     method: request.method,
     path: request.path
   })
-end)
-|> App.post("/orders", echo_body, body: order_schema)
-|> App.delete("/orders", echo_body, body: order_schema)
-|> App.get("/checked/{id}", fn _request -> json.("accepted") end, params: parameters_schema)
-|> App.route(:put, "/limited", echo_body, middleware: [body_limit: 16])
-|> App.get("/response", fn _request ->
-  %Response{status_code: 201, content: ~s({"created": true}), headers: %{"x-kind" => "response"}}
-end)
-|> App.get("/raise", fn _request -> raise "refused" end)
-|> App.get("/throw", fn _request -> throw(:refused) end)
-|> App.run()
+end
+
+app =
+  App.new(config: %ServerConfig{port: String.to_integer(port)})
+  |> App.get("/items/{id}", show_request)
+  |> App.post("/orders", echo_body, body: order_schema)
+  |> App.delete("/orders", echo_body, body: order_schema)
+  |> App.get("/checked/{id}", fn _request -> json.("accepted") end, params: parameters_schema)
+  |> App.route(:put, "/limited", echo_body, middleware: [body_limit: 16])
+  |> App.get("/response", fn _request ->
+    %Response{status_code: 201, content: ~s({"created": true}), headers: %{"x-kind" => "response"}}
+  end)
+  |> App.get("/invalid", fn _request -> %{"content" => "no status"} end)
+  |> App.get("/raise", fn _request -> raise "refused" end)
+  |> App.get("/throw", fn _request -> throw(:refused) end)
+  |> App.get("/exit", fn _request -> exit(:refused) end)
+
+# The output shows the reason of a failed start.
+:ok = App.run(app)

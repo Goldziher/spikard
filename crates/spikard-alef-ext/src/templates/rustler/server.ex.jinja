@@ -1,0 +1,149 @@
+defmodule Spikard.Server do
+  # The process that owns a running HTTP server.
+  #
+  # The native server sends it every request. Each one runs in its own task under a `Task.Supervisor`, so
+  # requests to one route run at the same time and a handler that fails takes down only its own request.
+  # This process runs no code of the application.
+  @moduledoc false
+
+  use GenServer
+
+  alias Spikard.{Native, Request}
+
+  @typedoc "The routes with the positions of their handlers, the handlers, and the configuration as JSON."
+  @type definition :: {[{reference(), non_neg_integer()}], tuple(), String.t() | nil}
+
+  @doc false
+  @spec start_link(definition(), GenServer.options()) :: GenServer.on_start()
+  def start_link(definition, options), do: GenServer.start_link(__MODULE__, {definition, false}, options)
+
+  # Runs a server that also stops on SIGINT and SIGTERM, and waits for its end.
+  #
+  # A process between the caller and the server traps exits, so a failed start is a result and not an exit
+  # signal to the caller. It stops the server when the caller dies.
+  @doc false
+  @spec run(definition()) :: :ok | {:error, term()}
+  def run(definition) do
+    caller = self()
+    {runner, monitor} = spawn_monitor(fn -> exit({:finished, run_for(caller, definition)}) end)
+
+    receive do
+      {:DOWN, ^monitor, :process, ^runner, {:finished, outcome}} -> outcome
+      {:DOWN, ^monitor, :process, ^runner, reason} -> {:error, reason}
+    end
+  end
+
+  defp run_for(caller, definition) do
+    Process.flag(:trap_exit, true)
+    monitor = Process.monitor(caller)
+
+    with {:ok, server} <- GenServer.start_link(__MODULE__, {definition, true}) do
+      receive do
+        {:EXIT, ^server, {:shutdown, {:stopped, outcome}}} -> outcome
+        {:EXIT, ^server, reason} -> {:error, reason}
+        {:DOWN, ^monitor, :process, ^caller, _reason} -> GenServer.stop(server)
+      end
+    end
+  end
+
+  # `calls` maps the monitor of a task to its request, and `monitors` the number of a request to the
+  # monitor of its task. Both are empty while no request is open.
+  @impl true
+  def init({definition, handle_signals}) do
+    {routes, handlers, config} = definition
+    # `terminate/2` runs on a shutdown by the supervisor only in a process that traps exits.
+    Process.flag(:trap_exit, true)
+
+    with {:ok, tasks} <- Task.Supervisor.start_link(),
+         {:ok, listener} <- start_listener({:start, self(), routes, config, handle_signals}) do
+      {:ok, %{handlers: handlers, tasks: tasks, listener: listener, calls: %{}, monitors: %{}}}
+    else
+      {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  @impl true
+  def handle_info({:spikard_call, call, reply, handler, request_json}, state) do
+    handler = elem(state.handlers, handler)
+
+    # A cancelled task is killed at once, because `terminate_child/2` makes this process wait for it.
+    task = Task.Supervisor.async_nolink(state.tasks, fn -> answer(handler, request_json, reply) end, shutdown: :brutal_kill)
+
+    calls = Map.put(state.calls, task.ref, %{call: call, pid: task.pid, reply: reply})
+    {:noreply, %{state | calls: calls, monitors: Map.put(state.monitors, call, task.ref)}}
+  end
+
+  def handle_info({:spikard_cancel, call}, %{monitors: monitors} = state) when is_map_key(monitors, call) do
+    monitor = Map.fetch!(monitors, call)
+    Process.demonitor(monitor, [:flush])
+    {call, state} = close_call(state, monitor)
+    Task.Supervisor.terminate_child(state.tasks, call.pid)
+    {:noreply, state}
+  end
+
+  # The result of a task, which has answered its request.
+  def handle_info({monitor, :ok}, %{calls: calls} = state) when is_map_key(calls, monitor) do
+    Process.demonitor(monitor, [:flush])
+    {_call, state} = close_call(state, monitor)
+    {:noreply, state}
+  end
+
+  # A task that raised, threw, exited or was killed. The task has logged the reason.
+  def handle_info({:DOWN, monitor, :process, _pid, _reason}, %{calls: calls} = state) when is_map_key(calls, monitor) do
+    {call, state} = close_call(state, monitor)
+    Native.complete_trait_call(call.reply, nil)
+    {:noreply, state}
+  end
+
+  def handle_info({:spikard_stopped, nil}, state), do: {:stop, {:shutdown, {:stopped, :ok}}, state}
+  def handle_info({:spikard_stopped, reason}, state), do: {:stop, {:shutdown, {:stopped, {:error, reason}}}, state}
+
+  def handle_info({:EXIT, tasks, reason}, %{tasks: tasks} = state), do: {:stop, {:task_supervisor, reason}, state}
+
+  # For example the end of a request that was cancelled in the same moment.
+  def handle_info(_message, state), do: {:noreply, state}
+
+  # Closes the listener, then waits for the open requests. The supervisor bounds the wait with `shutdown`.
+  @impl true
+  def terminate(_reason, state) do
+    Native.app_run({:stop, state.listener})
+    drain(state)
+  end
+
+  defp drain(%{calls: calls}) when map_size(calls) == 0, do: :ok
+
+  defp drain(state) do
+    receive do
+      {:spikard_stopped, _reason} ->
+        drain(state)
+
+      message ->
+        case handle_info(message, state) do
+          {:noreply, state} -> drain(state)
+          {:stop, _reason, _state} -> :ok
+        end
+    end
+  end
+
+  # An invalid configuration raises. Here that is the reason of the failed start.
+  defp start_listener(command) do
+    Native.app_run(command)
+  rescue
+    error in ErlangError -> {:error, error}
+  end
+
+  defp close_call(state, monitor) do
+    {call, calls} = Map.pop!(state.calls, monitor)
+    {call, %{state | calls: calls, monitors: Map.delete(state.monitors, call.call)}}
+  end
+
+  # Runs in the task of the request.
+  defp answer(handler, request_json, reply) do
+    response = request_json |> Jason.decode!() |> Request.from_native() |> handler.() |> Jason.encode!()
+
+    case Native.complete_trait_call(reply, response) do
+      {:ok, _delivered} -> :ok
+      {:error, reason} -> raise ArgumentError, "the handler returned an invalid response: #{reason}"
+    end
+  end
+end

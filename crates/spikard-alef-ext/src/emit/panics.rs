@@ -5,7 +5,6 @@
 //! binding crate, so that the failure becomes the error of that host. `scripts/check_binding_panics.py`
 //! checks the committed files.
 
-use super::service_api::SERVICE_FILE;
 use alef::core::backend::GeneratedFile;
 use anyhow::{Context as _, Result, ensure};
 use std::ops::Range;
@@ -257,22 +256,6 @@ fn alef_encode_failure<'a>(env: ::rustler::Env<'a>, error: &::rustler::Error) ->
 }
 "#;
 
-const ELIXIR_SERVICE_EDITS: &[Edit] = &[
-    // The map holds only reply channels, which a panic elsewhere cannot leave half written.
-    always(
-        "trait_reply_map().lock().unwrap()",
-        "trait_reply_map()\n        .lock()\n        .unwrap_or_else(std::sync::PoisonError::into_inner)",
-    ),
-    sometimes("Atom::from_str(env, \"trait_call\").unwrap()", "atoms::trait_call()"),
-    always(
-        "let result = crate::alef_nif_runtime().block_on(crate::alef_nif_runtime().spawn_blocking(move || { \
-         crate::alef_nif_runtime().block_on(",
-        "let runtime = crate::alef_nif_runtime().map_err(|error| NifError::Term(Box::new(error.to_string())))?;
-    let result = runtime.block_on(runtime.spawn_blocking(move || {
-        runtime.block_on(",
-    ),
-];
-
 /// Remove the panics from the Node binding.
 ///
 /// alef renders `service.rs` with the `host_app_inner_accessor` of `alef.toml`, which returns the error.
@@ -319,7 +302,7 @@ pub fn remove_from_ruby(files: &mut [GeneratedFile]) -> Result<()> {
     Ok(())
 }
 
-/// Remove the panics from the Elixir NIF library and from its service glue.
+/// Remove the panics from the Elixir NIF library. `rustler::transform` adds the service glue.
 ///
 /// # Errors
 ///
@@ -329,8 +312,7 @@ pub fn remove_from_elixir(files: &mut [GeneratedFile]) -> Result<()> {
     apply(library, ELIXIR_EDITS)?;
     library.content = checked_resource_registrations(&library.content);
     library.content.push_str(ELIXIR_ITEMS);
-    let service = Path::new(ELIXIR_LIB).with_file_name(SERVICE_FILE);
-    apply(source(files, &service)?, ELIXIR_SERVICE_EDITS)
+    Ok(())
 }
 
 /// Make `on_load` return `false` when a resource type is refused, so that the BEAM reports the failed load.
@@ -413,7 +395,7 @@ mod tests {
         ELIXIR_LIB, NODE_LIB, PHP_LIB, RUBY_LIB, find, remove_from_elixir, remove_from_node, remove_from_php,
         remove_from_ruby,
     };
-    use crate::emit::service_api::{SERVICE_FILE, crate_config, render_named};
+    use crate::emit::service_api::{crate_config, render_named};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
@@ -636,19 +618,11 @@ fn on_load(env: rustler::Env, _info: rustler::Term) -> bool {
 "#;
 
     #[test]
-    fn elixir_returns_errors_from_the_library_and_the_service_glue() {
-        let mut service = rendered_service(Language::Elixir);
-        service.path.set_file_name(SERVICE_FILE);
-        // From the bridge that alef renders for a registration, which this surface does not have.
-        service
-            .content
-            .push_str("            trait_reply_map().lock().unwrap().insert(reply_id, tx);\n            (Atom::from_str(env, \"trait_call\").unwrap(), reply_id).encode(env)\n");
-        let mut files = [file(ELIXIR_LIB, ELIXIR_SOURCE), service];
+    fn elixir_returns_errors_from_the_library() {
+        let mut files = [file(ELIXIR_LIB, ELIXIR_SOURCE)];
         remove_from_elixir(&mut files).unwrap();
 
-        for file in &files {
-            assert_no_panic(file);
-        }
+        assert_no_panic(&files[0]);
         let library = &files[0].content;
         assert!(
             library
@@ -656,7 +630,10 @@ fn on_load(env: rustler::Env, _info: rustler::Term) -> bool {
         );
         assert!(library.contains("            .build()?;\n    Ok(RUNTIME.get_or_init(|| runtime))\n}\n"));
         assert_eq!(library.matches("alef_encode_failure(env, &error)").count(), 3);
-        assert_eq!(files[1].content.matches("crate::alef_nif_runtime()").count(), 1);
+        assert_no_panic(&file(
+            "service.rs",
+            include_str!("../templates/rustler/service.rs.jinja"),
+        ));
     }
 
     #[test]
