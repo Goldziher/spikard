@@ -5,10 +5,17 @@
 
 pub(crate) mod client_address;
 mod docs_ui;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "not wired into the WebSocket and SSE handlers yet")
+)]
+pub(crate) mod connection_limit;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
+#[cfg_attr(not(test), expect(dead_code, reason = "not wired into the WebSocket handler yet"))]
+pub(crate) mod origin;
 pub(crate) mod request_extraction;
 mod request_id;
 pub(crate) mod security_headers;
