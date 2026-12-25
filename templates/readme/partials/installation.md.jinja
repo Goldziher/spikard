@@ -164,6 +164,8 @@ gem '{{ package_name }}'
 - **.NET 8.0+** required
 {% elif language == "elixir" %}
 - **Elixir 1.17+** and **Erlang/OTP 25+** required
+- A precompiled NIF is downloaded for the targets listed in `Spikard.Native`; on any other platform, set
+  `SPIKARD_BUILD=1` to compile the NIF, which needs a Rust toolchain
 {% elif language == "wasm" %}
 - Modern browser with WebAssembly support, or Node.js 22+, or Deno 1.0+
 {% elif language == "kotlin" %}
