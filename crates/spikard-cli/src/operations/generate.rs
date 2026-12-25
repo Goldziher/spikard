@@ -854,6 +854,19 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_language_has_no_asyncapi_handlers() {
+        for (language, name) in [("php", "PHP"), ("elixir", "Elixir")] {
+            let request = serde_json::from_value(json!({
+                "schema": "chat-service.asyncapi.yaml", "language": language, "output": "events"
+            }))
+            .expect("request");
+            let error = generate_asyncapi_handlers(&schemas(), &request).expect_err("no generator");
+            assert_eq!(error.code(), ErrorCode::UsageError);
+            assert!(error.to_string().ends_with(name), "{error}");
+        }
+    }
+
+    #[test]
     fn rbs_target_needs_ruby() {
         let request: GenerateGraphqlRequest =
             serde_json::from_value(json!({ "schema": "schema.graphql", "language": "python", "target": "rbs" }))

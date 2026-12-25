@@ -16,7 +16,7 @@ pub enum OperationError {
     UnsupportedDto { dto: DtoStyle, language: Language },
 
     /// Handlers for channels were requested for a language that has no generator for them
-    #[error("AsyncAPI handlers exist for rust, python, typescript and ruby, not for {language}")]
+    #[error("AsyncAPI handlers exist for Rust, Python, TypeScript and Ruby, not for {language}")]
     UnsupportedAsyncapiLanguage { language: Language },
 
     /// RBS signatures were requested for a language other than Ruby
