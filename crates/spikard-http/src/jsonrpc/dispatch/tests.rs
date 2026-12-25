@@ -692,3 +692,35 @@ async fn a_failure_of_the_server_is_reported_to_the_carrier() {
         assert_eq!(format!("{report:?}").contains("true"), reported, "{report:?}");
     }
 }
+#[tokio::test]
+async fn a_panic_in_an_error_hook_does_not_end_the_batch() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&runs);
+    let panics = error_hook("panics", move |_code, response| {
+        let counted = Arc::clone(&counted);
+        async move {
+            assert!(counted.fetch_add(1, Ordering::SeqCst) > 0, "secret-marker");
+            Ok(response)
+        }
+    });
+    let setup = Setup {
+        policy: RoutePolicy {
+            hooks: Arc::new(LifecycleHooks::builder().on_error(panics).build()),
+            ..policy()
+        },
+        ..Setup::default()
+    };
+    let batch = json!([call("pay", json!({"do": "fail"}), 1), call("pay", json!([2]), 2)]);
+
+    let answers = answer(&setup.build(), &RequestData::default(), &batch).await;
+
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert_error(
+        &answers[0],
+        error_codes::INTERNAL_ERROR,
+        ProblemCode::InternalServerError,
+    );
+    assert!(!answers.to_string().contains("secret-marker"));
+    assert_eq!(answers[1], json!({"jsonrpc": "2.0", "result": [2], "id": 2}));
+}
+

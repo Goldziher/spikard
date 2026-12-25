@@ -11,6 +11,7 @@ use crate::error::{BuildError, Error};
 use crate::lifecycle::run_error_hooks;
 use crate::server::layers::FailureReport;
 use crate::server::layers::hooks::is_failure;
+use crate::server::layers::shield::shield_task;
 use crate::server::pipeline::{RouteRuntime, admit, execute};
 use crate::server::policy::RoutePolicy;
 use crate::server::route_table::{Endpoint, RouteTable};
@@ -95,7 +96,7 @@ impl JsonRpcDispatcher {
         })
     }
 
-    /// The `OpenRPC` document of the methods.
+    /// The `OpenRPC` document of the methods, with the schemas that a call is checked against.
     ///
     /// # Errors
     ///
@@ -224,7 +225,8 @@ impl JsonRpcDispatcher {
             && is_failure(&error)
             && !is_outside_hooks(&error)
         {
-            run_error_hooks(hooks, &error, response, &seen).await;
+            // ~keep A panic of a hook must not end the other calls of the batch.
+            shield_task(run_error_hooks(hooks, &error, response, &seen)).await;
         }
         Err(CallFailure::new(status, problem))
     }
