@@ -119,6 +119,58 @@ class SupportMatrixTests(DocsTree):
         assert docs_support_matrix.published_version("php", 1, tagged) == "release"
         assert "without a pre-release marker" in docs_support_matrix.published_version("php", 2, tagged)
 
+    def mutate(self, **statuses: str) -> None:
+        """Leave a report of the mutation check for the suite of one binding."""
+        entries = [{"language": "python", "category": name, "status": status} for name, status in statuses.items()]
+        report = {"commit": COMMIT, "date": "2026-12-24", "rows": entries}
+        self.write(docs_support_matrix.MUTATION, json.dumps(report))
+
+    def test_mutation_check_is_shown(self) -> None:
+        """The page lists the verdicts for the real suites, and calls no category a pass whose tests prove nothing."""
+        self.ran("python", case("tests.test_cors"))
+        self.collect()
+        values = docs_support_matrix.variables(self.root)
+        assert values["support.mutation"] == "This build has no results of the mutation check."
+        assert self.row("tests.1", "cors")[2] == "pass (1 of 2)"
+
+        self.mutate(cors="turned red", http_methods="still green")
+        assert self.row("tests.1", "cors")[2] == "pass (1 of 2)"
+        assert self.row("tests.1", "http_methods")[2] == "passes without the feature"
+        assert self.row("mutation", "`cors`") == ["turned red |"]
+        assert self.row("mutation", "`hooks`") == ["no result |"]
+        text = docs_support_matrix.variables(self.root)["support.mutation"]
+        assert "[012345678]" in text
+        assert "of 2026-12-24" in text
+        assert self.run_docs("check")[0] == 0
+
+    def test_a_category_that_proves_nothing_does_not_carry_a_tier(self) -> None:
+        """The tier check passes with a category that turned red, and fails with one that stayed green."""
+        self.pass_the_tiers()
+        self.mutate(cors="turned red", http_methods="not applicable")
+        status, output = self.matrix("check")
+        assert status == 0, output
+        self.mutate(cors="still green", http_methods="not applicable")
+        status, output = self.matrix("check")
+        assert status == 1, output
+        assert "Python (Tier 1): CORS: cors has no green result (passes without the feature)" in output
+
+    def test_a_wrong_mutation_report_fails(self) -> None:
+        """An empty report, another file and an unknown verdict are not read as a report without problems."""
+        cases = (
+            ('{"commit": "a", "date": "b", "rows": []}', "lists no category"),
+            ("[]", "is not a report of mutation_check.py"),
+            (
+                '{"commit": "a", "date": "b", "rows": [{"language": "go", "category": "cors", "status": "ok"}]}',
+                "unknown status ok",
+            ),
+        )
+        for content, message in cases:
+            with self.subTest(message=message):
+                self.write(docs_support_matrix.MUTATION, content)
+                status, output = self.matrix("check")
+                assert status == 1, output
+                assert message in output, output
+
     def test_page_without_results_says_so(self) -> None:
         """A build without test results shows no green cell."""
         values = docs_support_matrix.variables(self.root)

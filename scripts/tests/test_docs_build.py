@@ -155,6 +155,7 @@ app = ["crates/spikard-ffi/include/spikard.h"]
     "fixtures/schema.json": "{}",
     SUPPORT_PAGE: "# Support matrix\n\n{{ support.source }}\n\n{{ support.bindings }}\n\n{{ support.exports.1 }}\n\n"
     "{{ support.exports.2 }}\n\n{{ support.tests.1 }}\n\n{{ support.tests.2 }}\n\n{{ support.gaps }}\n\n"
+    "{{ support.mutation }}\n\n"
     "{{ support.skips }}\n",
 }
 # The complete programs, one for each Tier 1 language, and the navigation that llms.txt is written from. ~keep
