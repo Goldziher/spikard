@@ -417,12 +417,12 @@ ImportError: cannot import name 'UserServiceStub' from 'gen.user_pb2_grpc'
 ```
 
 **Root Cause:**
-The gRPC Python code wasn't generated or is out of sync with the `.proto` files. `protoc` writes these modules for the
+The generated Python code is missing or out of sync with the `.proto` files. `protoc` writes these modules for the
 `grpcio` package, not for Spikard.
 
 **Solution:**
 
-1. Regenerate gRPC Python code:
+1. Generate the Python code again:
 
 ```bash
 python -m grpc_tools.protoc \

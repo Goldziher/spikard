@@ -9,9 +9,10 @@
   has no performance number.
 - crates/*/README.md: every crate outside the stable set has a README that calls it preview or internal. A README
   that alef generates is checked at its source: its template includes the tier notice, and the notice names its language.
-- docs/ and templates/readme/: every statement that gRPC or GraphQL calls are served says that this is a preview in the
-  Rust crates only, or that something cannot do it. No statement gives the handlers to a language binding. A page about
-  one of the two protocols opens with a "Rust-only preview" notice. docs_build.py compares README.md with its template.
+- README.md, docs/ and templates/readme/: every statement that gRPC or GraphQL calls are served says that this is a
+  preview in the Rust crates only, or that something cannot do it. A statement that names one of the two and a language
+  binding needs such a label or denial, whatever it says, unless it is about generated code. A page about one of the two
+  protocols opens with a "Rust-only preview" notice.
 - README.md, docs/index.md, docs/comparison.md and docs/guides/deployment.md never call the project ready for
   production.
 
@@ -72,8 +73,11 @@ PERFORMANCE_RE = re.compile(
 READY_RE = re.compile(r"\b(?:production[- ]ready|ready for production|battle[- ]tested)\b", re.IGNORECASE)
 
 PREVIEW_ROOTS = ("docs", README_TEMPLATES)
+PREVIEW_PAGES = (README,)
 # Decision records and release notes describe other versions, alef generates the reference, and snippets hold code. ~keep
 NOT_PREVIEW_PAGES = ("docs/adr", "docs/changelog.md", "docs/migration/", "docs/reference/", "docs/snippets/")
+# This guide says what the generators write, so it needs no label. It still cannot give handlers to a binding. ~keep
+CODEGEN_PAGE = "docs/guides/code-generation.md"
 PREVIEW_PAGE_RE = re.compile(r"(?:grpc|graphql)[^/]*\.md$")
 PREVIEW_NOTICE_RE = re.compile(r'^!!! warning "Rust-only preview"$', re.MULTILINE)
 PROTOCOL_RE = re.compile(r"\b(?:gRPC|GraphQL)\b")
@@ -81,12 +85,17 @@ PROTOCOL_RE = re.compile(r"\b(?:gRPC|GraphQL)\b")
 CODEGEN_RE = re.compile(r"\bGraphQL SDL\b|\b(?:handler|resolver|service)s?\s+stubs\b")
 GENERATE_RE = re.compile(r"\bgenerat(?:es?|ors?)\b", re.IGNORECASE)
 SERVE_RE = re.compile(r"\bserv(?:es?|ed|ing|ers?)\b", re.IGNORECASE)
+# Words that offer the protocol to the reader. A sentence that also names a binding needs none of them. ~keep
 SERVING_RE = re.compile(
-    r"\b(?:handlers?|serv(?:es?|ed|ing|ers?)|quer(?:y|ies)|mutations?|subscriptions?|execution|executors?|endpoints?|streaming)\b",
+    r"\b(?:handlers?|resolvers?|serv(?:es?|ed|ing|ers?|ices?)|quer(?:y|ies)|mutations?|subscriptions?|execution|executors?"
+    r"|endpoints?|streaming|support(?:s|ed)?|available)\b",
     re.IGNORECASE,
 )
+# A label or a denial. A bare "cannot" or "planned" can belong to something else in the sentence. ~keep
 LIMIT_RE = re.compile(
-    r"\b(?:Rust-only|Rust crates only|only in Rust|no (?:language )?(?:binding|package)|cannot|planned)\b|\| Planned \|",
+    r"\b(?:Rust-only|Rust crates only|only in Rust|no (?:language )?(?:binding|package)"
+    r"|(?:has|have) no (?:gRPC|GraphQL)"
+    r"|(?:cannot|does not|do not) (?:yet )?(?:serve|run|register|handle|answer|expose))\b|\| Planned \|",
     re.IGNORECASE,
 )
 BINDING_RE = re.compile(
@@ -252,22 +261,27 @@ def statements(text: str) -> list[str]:
     return [" ".join(sentence.split()) for unit in UNIT_RE.split(prose) for sentence in SENTENCE_RE.split(unit)]
 
 
-def preview_problem(sentence: str, notice: bool) -> str | None:
-    """Say what is wrong with one sentence that names gRPC or GraphQL."""
+def preview_problem(sentence: str, labelled: bool) -> str | None:
+    """Say what is wrong with one sentence that names gRPC or GraphQL. A labelled page has its label elsewhere."""
     rest = CODEGEN_RE.sub("", sentence)
     if GENERATE_RE.search(rest) and not SERVE_RE.search(rest):
         return None
-    if not PROTOCOL_RE.search(rest) or not SERVING_RE.search(rest) or LIMIT_RE.search(rest):
+    if not PROTOCOL_RE.search(rest) or LIMIT_RE.search(rest):
         return None
     if BINDING_RE.search(rest):
         return "gives a language binding gRPC or GraphQL handlers"
-    return None if notice else "does not say that gRPC and GraphQL are previews in the Rust crates only"
+    return (
+        None
+        if labelled or not SERVING_RE.search(rest)
+        else "does not say that gRPC and GraphQL are previews in the Rust crates only"
+    )
 
 
 def check_previews(root: Path) -> tuple[int, int, list[str]]:
     """Check what the pages and README templates say about gRPC and GraphQL."""
     pages, mentions, problems = 0, 0, []
-    for path in (path for directory in PREVIEW_ROOTS for path in sorted((root / directory).rglob("*.md"))):
+    paths = [path for directory in PREVIEW_ROOTS for path in sorted((root / directory).rglob("*.md"))]
+    for path in [*(root / page for page in PREVIEW_PAGES), *paths]:
         page = path.relative_to(root).as_posix()
         if page.startswith(NOT_PREVIEW_PAGES):
             continue
@@ -278,7 +292,8 @@ def check_previews(root: Path) -> tuple[int, int, list[str]]:
         notice = PREVIEW_NOTICE_RE.search(text) is not None
         if PREVIEW_PAGE_RE.search(page) and not notice:
             problems.append(f'{page}: no "Rust-only preview" notice')
-        found = ((preview_problem(sentence, notice), sentence) for sentence in named)
+        labelled = notice or page == CODEGEN_PAGE
+        found = ((preview_problem(sentence, labelled), sentence) for sentence in named)
         problems += [f"{page}: {problem}: {sentence}" for problem, sentence in found if problem]
     return pages, mentions, problems
 
