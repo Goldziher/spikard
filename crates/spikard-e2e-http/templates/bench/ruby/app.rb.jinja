@@ -7,10 +7,13 @@ require "{{ app.import }}"
 TEXT = { "content-type" => "text/plain; charset=utf-8" }.freeze
 JSON_TYPE = { "content-type" => "application/json" }.freeze
 
+# The JSON Schema documents of the workloads need a route builder, which is private in the gem.
+ROUTE_BUILDER = Spikard.const_get(:RouteBuilder)
+
 app = {{ app.class }}.new
 {% for route in routes %}
 
-builder = Spikard::RouteBuilder.new("{{ route.method }}", {{ route.path }})
+builder = ROUTE_BUILDER.new("{{ route.method }}", {{ route.path }})
 {% for setter, document in [
   ["params_schema_json", route.params_schema],
   ["request_schema_json", route.request_schema],
@@ -24,7 +27,7 @@ JSON
 {% if route.request_id %}
 builder = builder.request_id(true)
 {% endif %}
-app.register_route(builder, lambda do |request|
+app.send(:register_route, builder, lambda do |request|
 {% if route.wait_ms %}
   sleep({{ route.wait_ms }} / 1000.0)
 {% endif %}

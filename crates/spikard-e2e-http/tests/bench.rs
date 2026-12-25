@@ -142,7 +142,7 @@ fn every_app_registers_every_route_once() {
             "rust" => code.matches("app.route(").count(),
             "python" => code.matches("\n@app.").count(),
             "typescript" => code.matches("async (request) =>").count() + code.matches("(_error, request) =>").count(),
-            _ => code.matches("app.register_route(").count(),
+            _ => code.matches("app.send(:register_route, ").count(),
         };
         assert_eq!(registrations, routes.len(), "{language}");
     }
