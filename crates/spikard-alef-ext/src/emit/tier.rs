@@ -1,7 +1,7 @@
 //! Tier statements in the package manifests of the Tier 3 bindings (ADR 0026).
 //!
 //! alef has one `[crates.scaffold] description` for every registry. This module replaces it in the
-//! manifests of the experimental packages. SwiftPM and Zig manifests have no description field, so
+//! manifests of the experimental packages. `SwiftPM` and Zig manifests have no description field, so
 //! they get a comment.
 
 use super::rewrite::replace_exactly;
@@ -75,10 +75,10 @@ pub fn state_in_android_build(files: &mut [GeneratedFile]) -> Result<()> {
             file.path.file_name().is_some_and(|name| name == ANDROID_BUILD_FILE) && file.content.contains("pom {")
         })
         .map(|file| file.path.clone());
-    match build_file {
-        Some(path) => replace_exactly(files, &path, SHARED_DESCRIPTION, ANDROID_DESCRIPTION, 1),
-        None => Ok(()),
+    if let Some(path) = build_file {
+        replace_exactly(files, &path, SHARED_DESCRIPTION, ANDROID_DESCRIPTION, 1)?;
     }
+    Ok(())
 }
 
 fn replace_if_present(files: &mut [GeneratedFile], path: &str, old: &str, new: &str) -> Result<()> {

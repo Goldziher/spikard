@@ -15,7 +15,8 @@ const DEFAULT_CONTENT_TYPE: &str = "application/json";
 pub fn sent<'a>(language: &str, group: &'a FixtureGroup) -> impl Iterator<Item = (&'a Fixture, &'a HttpFixture)> {
     group.fixtures.iter().filter_map(move |fixture| {
         let skipped = fixture.skip.as_ref().is_some_and(|skip| skip.should_skip(language));
-        Some((fixture, fixture.http.as_ref()?)).filter(|_| !skipped)
+        let http = fixture.http.as_ref()?;
+        (!skipped).then_some((fixture, http))
     })
 }
 

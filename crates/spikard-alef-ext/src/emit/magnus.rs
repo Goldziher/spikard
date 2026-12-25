@@ -329,7 +329,7 @@ const LAST_DEPENDENCY: &str = "  spec.add_dependency \"sorbet-runtime\"";
 
 /// Rewrite the scaffolded gemspec.
 ///
-/// `sig` ships only RBS files. RubyGems has no optional runtime dependency, so `dry-struct`, which
+/// `sig` ships only RBS files. `RubyGems` has no optional runtime dependency, so `dry-struct`, which
 /// `Spikard::App` supports but never loads, is a development dependency. Does nothing when `files`
 /// holds no gemspec.
 ///
