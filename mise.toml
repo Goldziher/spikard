@@ -260,8 +260,11 @@ run = "alef test --e2e --lang csharp"
 
 [tasks."kotlin:e2e"]
 description = "Run Kotlin e2e tests via alef"
-alias = "kotlin-android:e2e"
 run = "alef test --e2e --lang kotlin"
+
+[tasks."kotlin-android:e2e"]
+description = "Run Kotlin-Android e2e tests via alef"
+run = "alef test --e2e --lang kotlin_android"
 
 [tasks."dart:e2e"]
 description = "Run Dart e2e tests via alef"
@@ -335,6 +338,43 @@ run = "cargo build --locked --release --package spikard-ffi"
 [tasks."rust:ffi:sanitize"]
 description = "Run the C ABI or JNI library under Miri or ASan and LSan on Linux: -- miri, -- c-abi or -- jni"
 run = "python3 scripts/ci/python/sanitize_ffi.py"
+
+[tasks."rust:ffi:check"]
+description = "Check the C header, its committed copies and the Java and C# declarations against the C ABI crate"
+run = [
+  "python3 scripts/check_ffi.py header",
+  "python3 scripts/check_ffi.py drift",
+  "python3 scripts/check_ffi.py callers",
+]
+
+[tasks."rust:ffi:lint"]
+description = "Lint the C ABI crate, its tests and unsafe code included"
+run = "cargo clippy --locked --package spikard-ffi --all-targets -- -D warnings"
+
+[tasks."rust:ffi:test"]
+description = "Run the unit tests of the C ABI crate and the C smoke test"
+run = ["cargo test --locked --package spikard-ffi", { task = "rust:ffi:build" }, "python3 scripts/check_ffi.py smoke"]
+
+[tasks."rust:ffi:abi:go"]
+description = "Check that the Go binding rejects a library with another ABI version"
+dir = "packages/go"
+run = "python3 ../../scripts/check_ffi.py abi -- go test -count=1 ."
+
+[tasks."rust:ffi:abi:zig"]
+description = "Check that the Zig binding rejects a library with another ABI version"
+dir = "packages/zig"
+run = "python3 ../../scripts/check_ffi.py abi -- zig build test -Dffi_path={library_dir}"
+
+[tasks."rust:ffi:abi:java"]
+description = "Check that the Java binding rejects a library with another ABI version"
+run = [
+  "mvn -B -q -f packages/java/pom.xml -DskipTests compile",
+  "python3 scripts/check_ffi.py abi -- java -cp packages/java/target/classes crates/spikard-ffi/tests/abi/LoadNative.java",
+]
+
+[tasks."rust:ffi:abi:csharp"]
+description = "Check that the C# binding rejects a library with another ABI version"
+run = "python3 scripts/check_ffi.py abi -- dotnet run crates/spikard-ffi/tests/abi/LoadNative.cs"
 
 [tasks."rust:test"]
 description = "Run all Rust tests"
@@ -633,19 +673,22 @@ dir = "packages/java"
 run = "mvn -B -DskipTests package"
 
 [tasks."kotlin-android:format"]
-description = "Format Kotlin/Android binding with ktlint via gradle"
-dir = "packages/kotlin"
-run = "gradle ktlintFormat --no-daemon"
+description = "Format the Kotlin packages"
+run = "poly fmt --fix packages/kotlin packages/kotlin-android"
 
 [tasks."kotlin-android:lint"]
-description = "Lint Kotlin/Android binding with ktlint via gradle"
-dir = "packages/kotlin"
-run = "gradle ktlintCheck --no-daemon"
+description = "Lint the Kotlin packages"
+run = "poly lint packages/kotlin packages/kotlin-android"
 
-[tasks."kotlin-android:test"]
-description = "Run Kotlin/Android binding tests"
+[tasks."kotlin:test"]
+description = "Run the tests of the Kotlin module, which start its server"
 dir = "packages/kotlin"
 run = ["cargo build --locked --release -p spikard-ffi", "gradle test --no-daemon"]
+
+[tasks."kotlin-android:test"]
+description = "Run the Kotlin-Android codec tests on the host JVM (needs the Android SDK)"
+dir = "packages/kotlin-android"
+run = "gradle test --no-daemon"
 
 [tasks."dart:format"]
 description = "Format Dart binding with dart format"
@@ -695,7 +738,7 @@ run = "zig build test"
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest, README.md and the build files alef skips match the Cargo.toml workspace version"
+description = "Check that every language manifest, README.md and the build files `alef validate versions` does not read match the Cargo.toml workspace version"
 run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
@@ -942,6 +985,8 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
+  "uv run --no-project python scripts/tests/test_check_ffi.py",
+  "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
   "uv run --no-project python scripts/tests/test_go_release_checks.py",
   "python3 scripts/ci/go/check_module_path.py",
   "python3 scripts/ci/go/check_native_assets.py",
