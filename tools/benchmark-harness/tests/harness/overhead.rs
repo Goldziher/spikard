@@ -21,6 +21,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpStream;
 
+use crate::example;
+
 const MEASURED_RUNS: usize = 5;
 const PEAK_MEMORY_BYTES: u64 = 1_048_576;
 
@@ -88,15 +90,6 @@ impl Group for FakeGroup {
     }
 }
 
-/// Cargo builds the examples of a package before it runs its tests.
-fn reference_app() -> PathBuf {
-    let test = std::env::current_exe().expect("the path of the test");
-    let profile = test.ancestors().nth(2).expect("the directory of the build profile");
-    let app = profile.join("examples/reference_app");
-    assert!(app.exists(), "{} is not built", app.display());
-    app
-}
-
 fn app(language: Language, command: &[&str]) -> Value {
     let binding = language != Language::Rust;
     json!({
@@ -104,7 +97,7 @@ fn app(language: Language, command: &[&str]) -> Value {
         "directory": ".",
         "command": command,
         "workers": 1,
-        "package": reference_app(),
+        "package": example::path("reference_app"),
         "tool_versions": { "tool": ["echo", "1.2.3"] },
         "cold_import": binding.then_some(["echo", "80.5"])
     })
@@ -112,7 +105,7 @@ fn app(language: Language, command: &[&str]) -> Value {
 
 /// The four apps. The one of `wrong` answers one workload wrongly.
 pub fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
-    let program = reference_app();
+    let program = example::path("reference_app");
     let program = program.to_str().expect("a path in UTF-8");
     let apps = Language::ALL.map(|language| {
         if wrong == Some(language) {
@@ -315,7 +308,7 @@ async fn should_report_the_log_of_an_app_that_does_not_start() {
 
 #[tokio::test]
 async fn should_stop_an_app_with_all_its_processes() {
-    let program = reference_app();
+    let program = example::path("reference_app");
     let command = ["sh", "-c", "\"$0\" & wait", program.to_str().expect("a path in UTF-8")];
     let directory = tempfile::tempdir().expect("a temporary directory");
     let groups = FakeGroups::new();
