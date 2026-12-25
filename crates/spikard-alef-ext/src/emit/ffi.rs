@@ -83,12 +83,9 @@ const UNKNOWN_ERROR_ARM: &str = " => ALEF_FFI_UNKNOWN_ERROR,";
 /// The error code of each variant of the errors that cross the C ABI, by error type.
 ///
 /// The codes are part of the C ABI: add one for a new variant, and never change or reuse one. alef keeps
-/// the codes below 100 for its own failures, such as an invalid handle or a panic.
+/// the codes below 100 for its own failures, such as an invalid handle or a panic. 103 was `AppError::GraphQL`.
 const ERROR_CODES: &[(&str, &[(&str, u32)])] = &[
-    (
-        "AppError",
-        &[("Route", 100), ("Server", 101), ("Decode", 102), ("GraphQL", 103)],
-    ),
+    ("AppError", &[("Route", 100), ("Server", 101), ("Decode", 102)]),
     (
         "GraphQLError",
         &[
@@ -696,7 +693,7 @@ mod tests {
     fn each_variant_gets_its_code_and_a_code_of_the_core_stays() {
         let mut api = surface();
         api.errors = vec![
-            error("AppError", &["Route", "Server", "Decode", "GraphQL"]),
+            error("AppError", &["Route", "Server", "Decode"]),
             error("OtherError", &["Unlisted"]),
         ];
         api.errors[0].variants[1].error_code = Some(900);
@@ -708,7 +705,7 @@ mod tests {
                 .map(|variant| variant.error_code)
                 .collect()
         };
-        assert_eq!(codes(0), [Some(100), Some(900), Some(102), Some(103)]);
+        assert_eq!(codes(0), [Some(100), Some(900), Some(102)]);
         assert_eq!(codes(1), [None]);
     }
 
