@@ -140,10 +140,6 @@ impl Extension for HttpExtension {
                 emit::magnus::rewrite_gemspec(files)?;
                 emit::magnus::wire_steep_libraries(files);
             }
-            // The alef service-api Go file carries no generated header and has no
-            // extension hook, so golangci lints its alef-owned identifiers; we exclude
-            // the revive linter on that file in the scaffolded golangci config.
-            Language::Go => emit::go::wire_golangci_service_exclusion(files),
             Language::Ffi => emit::ffi::use_workspace_lints(files)?,
             Language::Java => emit::java::drop_preview_features(files)?,
             Language::Kotlin => emit::kotlin::drop_sample(files),
@@ -164,15 +160,8 @@ impl Extension for HttpExtension {
     /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
     /// [`emit::kotlin::share_value_method_mapper`].
     ///
-    /// For Go, inject the standard alef generated header into the binding files that
-    /// otherwise lack it (`service.go` from alef core, plus this extension's
-    /// `app.go`).
-    ///
-    /// golangci-lint's `generated: lax` exclusion skips files carrying the header,
-    /// matching how `binding.go`/`native_setup.go` are already excluded. This clears
-    /// the `goconst`/`govet`/`revive` findings on those files — including
-    /// `revive` var-naming on alef-core-owned code this repository does not control —
-    /// without editing alef or duplicating its templates.
+    /// For Go, add the standard alef header to this extension's `app.go`, so that golangci-lint skips
+    /// it as a generated file; see [`emit::go::add_generated_headers`].
     ///
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`]. Makes `lastError` return the

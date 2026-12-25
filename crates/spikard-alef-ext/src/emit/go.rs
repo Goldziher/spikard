@@ -10,18 +10,13 @@ use minijinja::{Environment, context};
 use std::ops::Range;
 use std::path::PathBuf;
 
-/// Go binding files that carry lint-sensitive generated code but are emitted
-/// without the standard alef generated header: `service.go` (emitted by alef
-/// core's Go backend) plus this extension's own files.
+/// Go files of this extension that get the standard alef header here, before alef stamps the files
+/// it writes.
 ///
-/// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`)
-/// skips files carrying the alef header — the same mechanism that already excludes
-/// `binding.go` and `native_setup.go`. Without the header both files are
-/// linted and trip `goconst` (`"status"`/`"title"`/`"object"`), `govet`
-/// (`reflect.Ptr`), and `revive` var-naming on alef-core-owned code we do not
-/// control. Injecting the header keeps the whole `package spikard` consistent and
-/// avoids per-finding churn in templates outside this repository.
-const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go", "native_assets.go", "native_assets_test.go"];
+/// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`) skips a file with
+/// that header. Without it `app.go` trips `goconst` (`"status"`/`"title"`/`"object"`) and `govet`
+/// (`reflect.Ptr`).
+const HEADERLESS_GO_FILES: &[&str] = &["app.go", "native_assets.go", "native_assets_test.go"];
 
 pub(super) fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
@@ -81,11 +76,9 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 /// Targets the files in [`HEADERLESS_GO_FILES`] so golangci-lint's
 /// `generated: lax` exclusion treats them as generated and skips them.
 ///
-/// Runs from [`crate::HttpExtension::transform_emitted_files`], which sees both
-/// the alef-core Go backend files (`service.go`) and this extension's own
-/// files. Idempotent: files already carrying the
-/// alef marker are left untouched, so the per-file `alef:hash:` line injected later
-/// by the pipeline stays stable.
+/// Runs from [`crate::HttpExtension::transform_emitted_files`]. Idempotent: files already carrying
+/// the alef marker are left untouched, so the per-file `alef:hash:` line injected later by the
+/// pipeline stays stable.
 pub fn add_generated_headers(files: &mut [GeneratedFile]) {
     for file in files.iter_mut() {
         let Some(name) = file.path.file_name().and_then(|n| n.to_str()) else {
@@ -139,42 +132,6 @@ fn orphaned_handle_decoder(source: &str) -> Option<Range<usize>> {
     })
 }
 
-/// Anchor in the alef go scaffold's `.golangci.yml`: the sole `rules:` list under
-/// the linters `exclusions:` block. The service.go exclusion is inserted right
-/// after it. (The `formatters.exclusions` block has no `rules:` key, so this
-/// substring is unique.)
-const GOLANGCI_RULES_ANCHOR: &str = "\n    rules:\n";
-
-/// golangci-lint exclusion added for `service.go`. Matches the entry style of the
-/// scaffold's existing rules (6-space list item, 10-space linter name, 8-space keys).
-const GOLANGCI_SERVICE_EXCLUSION: &str = "      - linters:\n          - revive\n        path: (^|/)service\\.go$\n";
-
-/// Rewrite the alef-scaffolded `packages/go/.golangci.yml` so `revive` is excluded
-/// on `service.go`.
-///
-/// `service.go` is a fully alef-generated binding, but alef core emits it from the
-/// service-api pass *without* the standard generated header and with no extension
-/// hook over that pass (unlike `binding.go`/`app.go`, which carry the header and are
-/// skipped by `exclusions.generated: lax`). Its alef-generated `Config` method uses
-/// C-idiomatic `c_config`/`new_owner` names that `revive`'s `var-naming` rule flags —
-/// names owned by alef-core templates this repository does not control. This
-/// exclusion emulates exactly the generated-file skip the header would have provided,
-/// scoped to the one linter that fires on `service.go`. Idempotent.
-pub fn wire_golangci_service_exclusion(files: &mut [GeneratedFile]) {
-    for file in files.iter_mut() {
-        if file.path.file_name().and_then(|n| n.to_str()) != Some(".golangci.yml") {
-            continue;
-        }
-        if file.content.contains("(^|/)service\\.go$") {
-            return;
-        }
-        if let Some(pos) = file.content.find(GOLANGCI_RULES_ANCHOR) {
-            let insert_at = pos + GOLANGCI_RULES_ANCHOR.len();
-            file.content.insert_str(insert_at, GOLANGCI_SERVICE_EXCLUSION);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{GeneratedFile, drop_orphaned_handle_decoders};
@@ -226,6 +183,6 @@ mod tests {
     fn leaves_other_files_untouched() {
         let content = decoder("ResponseSnapshot", "response_snapshot");
 
-        assert_eq!(transformed("packages/go/service.go", content.clone()), content);
+        assert_eq!(transformed("packages/go/server.go", content.clone()), content);
     }
 }
