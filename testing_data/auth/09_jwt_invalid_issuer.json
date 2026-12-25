@@ -21,11 +21,10 @@
     },
     "middleware": {
       "jwt_auth": {
-        "enabled": true,
         "algorithm": "HS256",
-        "secret": "test-secret-key-do-not-use-in-production",
+        "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
         "issuer": "https://auth.example.com",
-        "leeway": 0
+        "leeway_secs": 0
       }
     }
   },

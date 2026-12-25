@@ -235,13 +235,9 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
         axum::http::HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
     );
 
-    let config = spikard_http::JwtConfig {
-        secret: "secret".to_string(),
-        algorithm: "HS256".to_string(),
-        audience: Some(vec!["spikard-clients".to_string()]),
-        issuer: Some("https://wrong-issuer.example.com".to_string()),
-        leeway: 0,
-    };
+    let config = spikard_http::JwtConfig::from_secret("secret")
+        .with_audience(["spikard-clients"])
+        .with_issuer("https://wrong-issuer.example.com");
 
     let config_state = config.clone();
 
@@ -276,10 +272,7 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
 /// Behavioral test: api_key_auth_middleware accepts query param fallback
 #[tokio::test]
 async fn test_api_key_auth_middleware_query_fallback() {
-    let config = spikard_http::ApiKeyConfig {
-        header_name: "X-API-Key".to_string(),
-        keys: vec!["top-secret".to_string()],
-    };
+    let config = spikard_http::ApiKeyConfig::from_keys(["top-secret"]);
 
     let config_state = config.clone();
 

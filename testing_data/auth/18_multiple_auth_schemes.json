@@ -26,14 +26,12 @@
     },
     "middleware": {
       "jwt_auth": {
-        "enabled": true,
         "algorithm": "HS256",
-        "secret": "test-secret-key-do-not-use-in-production",
+        "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
         "audience": ["https://api.example.com"],
         "issuer": "https://auth.example.com"
       },
       "api_key_auth": {
-        "enabled": true,
         "keys": ["sk_test_123456", "sk_test_789012"],
         "header_name": "X-API-Key"
       }

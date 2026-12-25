@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    AuthorizationConfig, Claims, Handler, HandlerResult, HttpResponse, JwtAuthConfig, RequestData, Route, ServerConfig,
+    AuthorizationConfig, Claims, Handler, HandlerResult, HttpResponse, JwtConfig, RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -29,16 +29,8 @@ fn now_plus(seconds: u64) -> usize {
     usize::try_from((now + Duration::from_secs(seconds)).as_secs()).expect("timestamp fits usize")
 }
 
-fn jwt_config() -> JwtAuthConfig {
-    JwtAuthConfig {
-        enabled: true,
-        secret: Some("authz-secret".to_string()),
-        public_key: None,
-        algorithm: "HS256".to_string(),
-        audience: None,
-        issuer: None,
-        leeway: 0,
-    }
+fn jwt_config() -> JwtConfig {
+    JwtConfig::from_secret("authz-secret")
 }
 
 fn admin_only_route() -> Route {

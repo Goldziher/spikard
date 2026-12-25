@@ -71,14 +71,26 @@
               "type": "object",
               "description": "JWT authentication middleware config",
               "properties": {
-                "enabled": {
-                  "type": "boolean"
-                },
                 "algorithm": {
                   "type": "string"
                 },
-                "secret": {
-                  "type": "string"
+                "key": {
+                  "type": "object",
+                  "description": "Key source: `type` is `secret`, `public_key_pem` or `jwks`",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    },
+                    "pem": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
                 },
                 "audience": {
                   "type": "array",
@@ -89,7 +101,7 @@
                 "issuer": {
                   "type": "string"
                 },
-                "leeway": {
+                "leeway_secs": {
                   "type": "integer"
                 }
               }
@@ -98,9 +110,6 @@
               "type": "object",
               "description": "API key authentication middleware config",
               "properties": {
-                "enabled": {
-                  "type": "boolean"
-                },
                 "keys": {
                   "type": "array",
                   "items": {

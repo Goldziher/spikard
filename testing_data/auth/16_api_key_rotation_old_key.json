@@ -21,7 +21,6 @@
     },
     "middleware": {
       "api_key_auth": {
-        "enabled": true,
         "keys": ["sk_test_old_123456", "sk_test_new_789012"],
         "header_name": "X-API-Key"
       }

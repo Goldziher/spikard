@@ -49,13 +49,7 @@ fn now_plus(seconds: u64) -> usize {
 #[tokio::test]
 async fn jwt_auth_layer_rejects_missing_authorization() {
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: "secret".to_string(),
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret("secret")),
         ..Default::default()
     };
 
@@ -86,13 +80,7 @@ async fn jwt_auth_layer_rejects_missing_authorization() {
 #[tokio::test]
 async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: String::new(),
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret("")),
         ..Default::default()
     };
 
@@ -126,13 +114,7 @@ async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
 async fn jwt_auth_layer_accepts_valid_bearer_token() {
     let secret = "secret";
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: secret.to_string(),
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret(secret)),
         ..Default::default()
     };
 
@@ -173,13 +155,7 @@ async fn jwt_auth_layer_accepts_valid_bearer_token() {
 async fn handler_sees_the_verified_claims() {
     let secret = "secret";
     let config = ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: secret.to_string(),
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret(secret)),
         ..Default::default()
     };
 
@@ -244,10 +220,7 @@ async fn handler_sees_no_claims_without_a_token() {
 #[tokio::test]
 async fn api_key_auth_layer_rejects_missing_key() {
     let config = ServerConfig {
-        api_key_auth: Some(ApiKeyConfig {
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        }),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["k1"])),
         ..Default::default()
     };
 
@@ -278,10 +251,7 @@ async fn api_key_auth_layer_rejects_missing_key() {
 #[tokio::test]
 async fn api_key_auth_layer_accepts_valid_key_from_header() {
     let config = ServerConfig {
-        api_key_auth: Some(ApiKeyConfig {
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        }),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["k1"])),
         ..Default::default()
     };
 
@@ -313,10 +283,7 @@ async fn api_key_auth_layer_accepts_valid_key_from_header() {
 #[tokio::test]
 async fn api_key_auth_layer_accepts_valid_key_from_query_param() {
     let config = ServerConfig {
-        api_key_auth: Some(ApiKeyConfig {
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        }),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["k1"])),
         ..Default::default()
     };
 

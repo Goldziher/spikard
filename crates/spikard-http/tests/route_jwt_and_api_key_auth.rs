@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyAuthConfig, Claims, Handler, HandlerResult, HttpResponse, JwtAuthConfig, RequestData, Route, ServerConfig,
+    ApiKeyConfig, Claims, Handler, HandlerResult, HttpResponse, JwtConfig, RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -35,15 +35,7 @@ fn jwt_route() -> Route {
         method: "GET".parse().unwrap(),
         path: "/jwt-protected".to_string(),
         handler_name: "ok".to_string(),
-        jwt_auth: Some(JwtAuthConfig {
-            enabled: true,
-            secret: Some("test-secret".to_string()),
-            public_key: None,
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret("test-secret")),
         ..Default::default()
     }
 }
@@ -53,11 +45,7 @@ fn api_key_route() -> Route {
         method: "GET".parse().unwrap(),
         path: "/api-key-protected".to_string(),
         handler_name: "ok".to_string(),
-        api_key_auth: Some(ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["valid-key".to_string()],
-            header_name: "X-API-Key".to_string(),
-        }),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["valid-key"])),
         ..Default::default()
     }
 }

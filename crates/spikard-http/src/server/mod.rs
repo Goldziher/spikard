@@ -12,7 +12,7 @@ pub(crate) mod request_extraction;
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};
 use crate::response::into_axum;
-use crate::{CorsConfig, ServerConfig};
+use crate::{ApiKeyConfig, CorsConfig, JwtConfig, JwtKeySource, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
@@ -521,63 +521,32 @@ async fn shutdown_signal() {
     }
 }
 
-/// Build a per-route JWT middleware config from `Route.jwt_auth`, or `None` when the route's JWT
-/// requirement is explicitly disabled (`enabled: false`).
+/// Reject authentication settings that could not accept any request.
 ///
-/// `spikard_core::http::JwtAuthConfig::secret` is optional because asymmetric algorithms verify
-/// against a `public_key` instead, but `spikard_http::JwtConfig` — the type
-/// `auth::jwt_auth_middleware` actually consumes — only supports a symmetric secret today. A
-/// route configured for an asymmetric algorithm has no working enforcement path yet, so this is
-/// a hard build error rather than a route that silently never checks its token: failing to start
-/// is safer than failing open. ~keep
-fn jwt_config_from_route(route_path: &str, cfg: &crate::JwtAuthConfig) -> Result<Option<crate::JwtConfig>, String> {
-    if !cfg.enabled {
-        return Ok(None);
+/// `scope` names the owner in the message, for example `route '/users'`. The same check covers the
+/// server's settings and a route's, so a value is valid in both places or in neither.
+fn check_auth_config(scope: &str, jwt: Option<&JwtConfig>, api_key: Option<&ApiKeyConfig>) -> Result<(), String> {
+    if let Some(jwt) = jwt {
+        let algorithm = jwt.algorithm.as_str();
+        if !jwt.algorithm.is_symmetric() {
+            return Err(format!(
+                "{scope}: `jwt_auth` algorithm {algorithm} needs a public key, which the server does not support; \
+                 use HS256, HS384 or HS512"
+            ));
+        }
+        if !matches!(jwt.key, Some(JwtKeySource::Secret { .. })) {
+            return Err(format!(
+                "{scope}: `jwt_auth` algorithm {algorithm} needs a key of type `secret`"
+            ));
+        }
     }
-
-    let Some(secret) = cfg.secret.clone() else {
+    if api_key.is_some_and(|api_key| api_key.keys.is_empty()) {
         return Err(format!(
-            "route '{route_path}': JWT auth with algorithm '{}' has no `secret`; per-route JWT \
-             enforcement only supports symmetric (secret-based) algorithms today, not `public_key`",
-            cfg.algorithm
-        ));
-    };
-
-    Ok(Some(crate::JwtConfig {
-        secret,
-        algorithm: cfg.algorithm.clone(),
-        audience: cfg.audience.clone(),
-        issuer: cfg.issuer.clone(),
-        leeway: cfg.leeway,
-    }))
-}
-
-/// Build a per-route API key middleware config from `Route.api_key_auth`, or `None` when the
-/// route's API key requirement is explicitly disabled.
-///
-/// An empty `keys` list on an *enabled* config is a hard misconfiguration error, never an open
-/// gate — see `ApiKeyAuthConfig::keys`'s doc comment in `spikard-core`. Enforcing it as an error
-/// here (rather than deploying a route that rejects every request with 401) is what that
-/// documented invariant requires of "a later enforcement phase". ~keep
-fn api_key_config_from_route(
-    route_path: &str,
-    cfg: &crate::ApiKeyAuthConfig,
-) -> Result<Option<crate::ApiKeyConfig>, String> {
-    if !cfg.enabled {
-        return Ok(None);
-    }
-
-    if cfg.keys.is_empty() {
-        return Err(format!(
-            "route '{route_path}': API key auth is enabled with an empty `keys` list, which would \
-             accept no key at all; configure at least one valid key or disable the requirement"
+            "{scope}: `api_key_auth` has an empty `keys` list, which would accept no key at all; \
+             add a key or remove the setting"
         ));
     }
-
-    Ok(Some(crate::ApiKeyConfig {
-        keys: cfg.keys.clone(),
-        header_name: cfg.header_name.clone(),
-    }))
+    Ok(())
 }
 
 /// Resolve a route's named lifecycle hook selection against the server's registered
@@ -993,15 +962,20 @@ fn build_router_with_handlers_inner(
                 method_router
             };
 
+            if !is_preflight_bypass {
+                check_auth_config(
+                    &format!("route '{path}'"),
+                    route.jwt_auth.as_ref(),
+                    route.api_key_auth.as_ref(),
+                )?;
+            }
+
             // ~keep Per-route JWT auth only protects routes that opt in; it adds a requirement
             // ~keep on top of whatever the global `jwt_auth` layer (if any) already enforces
             // ~keep outside this per-route stack, but a route without `jwt_auth` configured is
             // ~keep NOT protected by this layer even if other routes in the same router are —
             // ~keep that per-route independence is the entire point of this wiring pass.
-            let method_router: MethodRouter = if !is_preflight_bypass
-                && let Some(ref jwt_cfg) = route.jwt_auth
-                && let Some(jwt_config) = jwt_config_from_route(&path, jwt_cfg)?
-            {
+            let method_router: MethodRouter = if !is_preflight_bypass && let Some(jwt_config) = route.jwt_auth.clone() {
                 method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
                     crate::auth::jwt_auth_middleware(jwt_config.clone(), headers, req, next)
                 }))
@@ -1009,16 +983,14 @@ fn build_router_with_handlers_inner(
                 method_router
             };
 
-            let method_router: MethodRouter = if !is_preflight_bypass
-                && let Some(ref api_key_cfg) = route.api_key_auth
-                && let Some(api_key_config) = api_key_config_from_route(&path, api_key_cfg)?
-            {
-                method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
-                    crate::auth::api_key_auth_middleware(api_key_config.clone(), headers, req, next)
-                }))
-            } else {
-                method_router
-            };
+            let method_router: MethodRouter =
+                if !is_preflight_bypass && let Some(api_key_config) = route.api_key_auth.clone() {
+                    method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
+                        crate::auth::api_key_auth_middleware(api_key_config.clone(), headers, req, next)
+                    }))
+                } else {
+                    method_router
+                };
 
             // ~keep `RequestIdConfig::enabled == Some(true)` lets a route opt into request-id
             // ~keep generation/propagation even when the server-global default is off — that
@@ -1128,6 +1100,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
 ) -> Result<AxumRouter, String> {
+    check_auth_config("server", config.jwt_auth.as_ref(), config.api_key_auth.as_ref())?;
+
     let hooks = config.lifecycle_hooks.clone();
 
     let jsonrpc_registry = if let Some(ref jsonrpc_config) = config.jsonrpc {
@@ -1661,20 +1635,8 @@ mod tests {
             ip_based: false,
         });
         route.request_id = Some(crate::RequestIdConfig { enabled: true });
-        route.jwt_auth = Some(crate::JwtAuthConfig {
-            enabled: true,
-            secret: Some("s3cr3t".to_string()),
-            public_key: None,
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        });
-        route.api_key_auth = Some(crate::ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        });
+        route.jwt_auth = Some(JwtConfig::from_secret("s3cr3t").with_issuer("issuer"));
+        route.api_key_auth = Some(ApiKeyConfig::from_keys(["k1"]).with_header_name("X-Key"));
         route.authorization = Some(crate::AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..Default::default()
@@ -1698,12 +1660,22 @@ mod tests {
             assert!(!rate_limit.ip_based);
         };
 
+        // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
+        let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
+            let jwt = jwt.as_ref().expect("jwt_auth survives the round trip");
+            assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+            assert_eq!(jwt.issuer.as_deref(), Some("issuer"));
+            let api_key = api_key.as_ref().expect("api_key_auth survives the round trip");
+            let keys: Vec<&str> = api_key.keys.iter().map(crate::SecretString::expose_secret).collect();
+            assert_eq!(keys, ["k1"]);
+            assert_eq!(api_key.header_name.as_deref(), Some("X-Key"));
+        };
+
         let metadata = route_to_metadata(&route);
 
         assert_rate_limit_matches(&metadata.rate_limit);
         assert_eq!(metadata.request_id, route.request_id);
-        assert_eq!(metadata.jwt_auth, route.jwt_auth);
-        assert_eq!(metadata.api_key_auth, route.api_key_auth);
+        assert_auth_matches(&metadata.jwt_auth, &metadata.api_key_auth);
         assert_eq!(metadata.authorization, route.authorization);
         assert_eq!(metadata.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(metadata.openrpc_spec, route.openrpc_spec);
@@ -1713,8 +1685,7 @@ mod tests {
 
         assert_rate_limit_matches(&rebuilt.rate_limit);
         assert_eq!(rebuilt.request_id, route.request_id);
-        assert_eq!(rebuilt.jwt_auth, route.jwt_auth);
-        assert_eq!(rebuilt.api_key_auth, route.api_key_auth);
+        assert_auth_matches(&rebuilt.jwt_auth, &rebuilt.api_key_auth);
         assert_eq!(rebuilt.authorization, route.authorization);
         assert_eq!(rebuilt.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(rebuilt.openrpc_spec, route.openrpc_spec);

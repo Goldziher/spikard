@@ -933,9 +933,8 @@
             "schema_type": "query_only"
           },
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret"
+            "key": { "type": "secret", "secret": "test-secret" }
           }
         }
       },

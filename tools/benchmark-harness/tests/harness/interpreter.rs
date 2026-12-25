@@ -53,14 +53,21 @@ fn part_of(data: &RequestData, name: &str) -> Option<Value> {
     path.try_fold(root, |value, field| value.get(field).cloned())
 }
 
-/// Every field of a route except `id` and `handler` belongs to spikard's `RouteMetadata`.
+/// Every field of a route except `id` and `handler` belongs to spikard's `RouteMetadata`, and
+/// `jwt_auth` holds the secret in the short form that the workload schema defines.
 fn metadata(route: &workload::Route) -> RouteMetadata {
     let mut fields: BTreeMap<String, Value> = route.metadata.clone();
     fields.insert("method".to_string(), json!(route.method));
     fields.insert("path".to_string(), json!(route.path));
     fields.insert("handler_name".to_string(), json!(route.id));
     if let Some(jwt_auth) = &route.jwt_auth {
-        fields.insert("jwt_auth".to_string(), json!(jwt_auth));
+        fields.insert(
+            "jwt_auth".to_string(),
+            json!({
+                "algorithm": jwt_auth.algorithm,
+                "key": { "type": "secret", "secret": jwt_auth.secret },
+            }),
+        );
     }
     serde_json::from_value(json!(fields)).expect("the route has the fields of RouteMetadata")
 }

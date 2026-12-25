@@ -271,25 +271,19 @@ fn middleware_payload(middleware: &HttpMiddleware) -> Map<String, Value> {
             with_defaults(
                 jwt,
                 &[
-                    ("enabled", json!(true)),
                     ("algorithm", json!("HS256")),
-                    ("leeway", json!(0)),
+                    ("audience", json!([])),
+                    ("leeway_secs", json!(0)),
                 ],
             )
         }),
     );
     config(
         "api_key_auth",
-        middleware.api_key_auth.as_ref().map(|keys| {
-            with_defaults(
-                keys,
-                &[
-                    ("enabled", json!(true)),
-                    ("keys", json!([])),
-                    ("header_name", json!("X-API-Key")),
-                ],
-            )
-        }),
+        middleware
+            .api_key_auth
+            .as_ref()
+            .map(|keys| with_defaults(keys, &[("keys", json!([])), ("header_name", json!("X-API-Key"))])),
     );
     config(
         "rate_limit",

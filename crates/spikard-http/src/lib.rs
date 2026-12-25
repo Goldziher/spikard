@@ -70,9 +70,7 @@ pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
 pub use server::Server;
 pub use spikard_core::errors::StructuredError;
-pub use spikard_core::http::{
-    ApiKeyAuthConfig, AuthorizationConfig, JwtAuthConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig,
-};
+pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
@@ -80,8 +78,9 @@ pub use spikard_core::{
     InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 pub use spikard_core::{
-    CompressionConfig, CorsConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError,
-    RateLimitConfig, Route, RouteMetadata, SchemaRegistry, SchemaValidator, ValidationError, ValidationErrorDetail,
+    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, ParameterValidator,
+    ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, Route, RouteMetadata, SchemaRegistry,
+    SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};
@@ -92,41 +91,6 @@ pub use websocket::{WebSocketHandler, WebSocketState, websocket_handler};
 
 /// Reexport from spikard_core for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
-
-/// JWT authentication configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct JwtConfig {
-    /// Secret key for JWT verification
-    pub secret: String,
-    /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-    #[serde(default = "default_jwt_algorithm")]
-    pub algorithm: String,
-    /// Required audience claim
-    pub audience: Option<Vec<String>>,
-    /// Required issuer claim
-    pub issuer: Option<String>,
-    /// Leeway for expiration checks (seconds)
-    #[serde(default)]
-    pub leeway: u64,
-}
-
-fn default_jwt_algorithm() -> String {
-    "HS256".to_string()
-}
-
-/// API Key authentication configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ApiKeyConfig {
-    /// Valid API keys
-    pub keys: Vec<String>,
-    /// Header name to check (e.g., "X-API-Key")
-    #[serde(default = "default_api_key_header")]
-    pub header_name: String,
-}
-
-fn default_api_key_header() -> String {
-    "X-API-Key".to_string()
-}
 
 /// Static file serving configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -214,7 +214,6 @@
         "api_key_auth": {
           "type": ["object", "null"],
           "properties": {
-            "enabled": {},
             "keys": {},
             "header_name": {}
           },
@@ -290,13 +289,11 @@
         "jwt_auth": {
           "type": ["object", "null"],
           "properties": {
-            "enabled": {},
             "algorithm": {},
-            "secret": {},
-            "public_key": {},
+            "key": {},
             "audience": {},
             "issuer": {},
-            "leeway": {}
+            "leeway_secs": {}
           },
           "additionalProperties": false
         },

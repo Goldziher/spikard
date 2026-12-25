@@ -34,11 +34,11 @@ pub use spikard_graphql::{
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::server::Server;
 pub use spikard_http::{
-    ApiKeyAuthConfig, ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata,
-    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig,
-    JwtAuthConfig, JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
+    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
+    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
+    JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
     LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata,
-    ServerConfig, SseEvent, StaticFilesConfig,
+    SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
@@ -430,8 +430,8 @@ pub struct RouteBuilder {
     request_timeout_secs: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
-    jwt_auth: Option<JwtAuthConfig>,
-    api_key_auth: Option<ApiKeyAuthConfig>,
+    jwt_auth: Option<JwtConfig>,
+    api_key_auth: Option<ApiKeyConfig>,
     authorization: Option<AuthorizationConfig>,
     lifecycle_hooks: Option<LifecycleHooksConfig>,
     jsonrpc_method: Option<JsonRpcMethodInfo>,
@@ -576,14 +576,14 @@ impl RouteBuilder {
 
     /// Require JWT authentication for this route.
     #[must_use]
-    pub fn jwt_auth(mut self, config: JwtAuthConfig) -> Self {
+    pub fn jwt_auth(mut self, config: JwtConfig) -> Self {
         self.jwt_auth = Some(config);
         self
     }
 
     /// Require API key authentication for this route.
     #[must_use]
-    pub fn api_key_auth(mut self, config: ApiKeyAuthConfig) -> Self {
+    pub fn api_key_auth(mut self, config: ApiKeyConfig) -> Self {
         self.api_key_auth = Some(config);
         self
     }
@@ -1024,27 +1024,17 @@ mod tests {
 
     #[test]
     fn route_builder_jwt_and_api_key_auth_setters_populate_typed_metadata() {
-        let jwt_auth = JwtAuthConfig {
-            enabled: true,
-            secret: Some("s3cr3t".to_string()),
-            public_key: None,
-            algorithm: "HS512".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        };
-        let api_key_auth = ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        };
         let meta = get("items")
-            .jwt_auth(jwt_auth.clone())
-            .api_key_auth(api_key_auth.clone())
+            .jwt_auth(JwtConfig::from_secret("s3cr3t").with_algorithm(JwtAlgorithm::Hs512))
+            .api_key_auth(ApiKeyConfig::from_keys(["k1"]))
             .into_metadata();
 
-        assert_eq!(meta.jwt_auth, Some(jwt_auth));
-        assert_eq!(meta.api_key_auth, Some(api_key_auth));
+        let jwt_auth = meta.jwt_auth.expect("jwt_auth is set");
+        assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
+        assert!(matches!(jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        let api_key_auth = meta.api_key_auth.expect("api_key_auth is set");
+        let keys: Vec<&str> = api_key_auth.keys.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(keys, ["k1"]);
     }
 
     #[test]

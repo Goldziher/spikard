@@ -1,3 +1,4 @@
+use crate::security::{ApiKeyConfig, JwtConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -204,10 +205,10 @@ pub struct RouteMetadata {
     pub request_id: Option<RequestIdConfig>,
     /// Optional per-route JWT authentication requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub jwt_auth: Option<JwtAuthConfig>,
+    pub jwt_auth: Option<JwtConfig>,
     /// Optional per-route API key authentication requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub api_key_auth: Option<ApiKeyAuthConfig>,
+    pub api_key_auth: Option<ApiKeyConfig>,
     /// Optional per-route roles/scopes/permissions authorization requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub authorization: Option<AuthorizationConfig>,
@@ -348,82 +349,10 @@ impl From<bool> for RequestIdConfig {
     }
 }
 
-/// Per-route JWT authentication requirement.
-///
-/// `spikard-http` defines the canonical `JwtConfig` used by `ServerConfig.jwt_auth`, but
-/// `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way), so that
-/// type cannot be reused here. This mirrors its fields so a later enforcement phase in
-/// `spikard-http` can convert between the two without losing information. ~keep
-///
-/// `secret` and `public_key` are both optional because asymmetric algorithms (RS256, ES256, ...)
-/// verify against a public key rather than a shared secret; see `fixtures/auth.json`'s
-/// `jwt_config_algorithm_rs256`, which carries `public_key` and no `secret` at all. Exactly one is
-/// expected to be populated for a given `algorithm`, but that cross-field invariant is left to a
-/// later enforcement phase rather than the type itself. ~keep
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JwtAuthConfig {
-    /// Whether this per-route JWT auth requirement is active. Present on 21/21 `jwt_auth` fixture
-    /// payloads in the corpus; defaults to `true` because presence of a `jwt_auth` block has always
-    /// meant "enabled" up to now. Without this field a fixture setting `"enabled": false` would
-    /// silently keep auth on while the fixture's parse still succeeds — a vacuous pass. ~keep
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Symmetric secret key for JWT verification (HS256, HS384, HS512)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    /// Asymmetric public key for JWT verification (RS256, ES256, etc.)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub public_key: Option<String>,
-    /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-    #[serde(default = "default_jwt_algorithm")]
-    pub algorithm: String,
-    /// Required audience claim
-    pub audience: Option<Vec<String>>,
-    /// Required issuer claim
-    pub issuer: Option<String>,
-    /// Leeway for expiration checks (seconds)
-    #[serde(default)]
-    pub leeway: u64,
-}
-
-fn default_jwt_algorithm() -> String {
-    "HS256".to_string()
-}
-
-/// Per-route API key authentication requirement.
-///
-/// Mirrors `spikard_http::ApiKeyConfig` for the same reason `JwtAuthConfig` mirrors
-/// `spikard_http::JwtConfig`: `spikard-core` cannot depend on `spikard-http`. ~keep
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ApiKeyAuthConfig {
-    /// Whether this per-route API key auth requirement is active. Present on 10/10 `api_key_auth`
-    /// fixture payloads in the corpus; defaults to `true` for the same reason as
-    /// [`JwtAuthConfig::enabled`]. ~keep
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Valid API keys. Defaults to empty (rather than being a required field) so that
-    /// `fixtures/server_config.json`'s `server_jwt_and_api_key_auth_combined` payload
-    /// (`{"enabled": true, "header": "X-API-Key"}`, no `keys` at all) deserializes instead of
-    /// hard-failing with "missing field `keys`". An empty list is NOT "allow everyone": a later
-    /// enforcement phase MUST treat an empty `keys` list as a hard misconfiguration error, never
-    /// as an open gate. ~keep
-    #[serde(default)]
-    pub keys: Vec<String>,
-    /// Header name to check (e.g., "X-API-Key")
-    #[serde(default = "default_api_key_header")]
-    pub header_name: String,
-}
-
-fn default_api_key_header() -> String {
-    "X-API-Key".to_string()
-}
-
 /// Per-route roles/scopes/permissions authorization requirement.
 ///
-/// `spikard_http::auth::Claims` does not yet carry roles, scopes, or permissions, so nothing can
-/// enforce this today. This type only defines the requirement shape; a later phase must extend
-/// `Claims` (or an equivalent claims-decoding path) to populate them before enforcement is
-/// possible. ~keep
+/// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
+/// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
 /// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
@@ -526,8 +455,8 @@ pub struct LifecycleHookRef {
 /// boundary. A per-route field with that same shape would be invisible to alef, and therefore
 /// invisible to every binding — defeating the purpose of exposing it here. This descriptor
 /// carries [`LifecycleHookRef`] entries instead: each one names a registered hook (plus its
-/// declared dependencies and optional config), so a later enforcement phase can resolve those
-/// names against the server's registered `LifecycleHooks` and run the matches for this route. The
+/// declared dependencies and optional config). The server resolves those names against its
+/// registered `LifecycleHooks` and runs the matches for this route. The
 /// five fields mirror the five hook phases documented in the `tower-middleware-and-lifecycle`
 /// project convention (onRequest, preValidation, preHandler, onResponse, onError). ~keep
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -859,100 +788,6 @@ mod tests {
         let metadata: RouteMetadata = serde_json::from_value(json_value).unwrap();
         let request_id = metadata.request_id.expect("request_id present");
         assert!(!request_id.enabled);
-    }
-
-    #[test]
-    fn test_jwt_auth_config_deserializes_with_default_algorithm() {
-        let json = serde_json::json!({ "secret": "s3cr3t" });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.secret.as_deref(), Some("s3cr3t"));
-        assert!(config.public_key.is_none());
-        assert_eq!(config.algorithm, "HS256");
-        assert_eq!(config.leeway, 0);
-        assert!(config.audience.is_none());
-        assert!(config.issuer.is_none());
-        assert!(config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/auth.json` id `jwt_config_algorithm_rs256`. RS256 verifies
-    /// against a public key and carries no `secret` at all; a `secret`-required type would fail
-    /// to deserialize this fixture. Also proves `enabled` is captured rather than silently
-    /// discarded.
-    #[test]
-    fn should_deserialize_rs256_public_key_when_given_real_jwt_fixture_payload() {
-        let json = serde_json::json!({
-            "algorithm": "RS256",
-            "enabled": true,
-            "public_key": "-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBALRiMLAA\n-----END PUBLIC KEY-----"
-        });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.algorithm, "RS256");
-        assert!(config.secret.is_none());
-        assert_eq!(
-            config.public_key.as_deref(),
-            Some("-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBALRiMLAA\n-----END PUBLIC KEY-----")
-        );
-        assert!(config.enabled);
-    }
-
-    /// Synthetic payload (no corpus fixture currently sets `"enabled": false` on `jwt_auth`), used
-    /// to prove `false` is representable and preserved rather than silently coerced to `true`.
-    #[test]
-    fn should_preserve_false_enabled_value_when_jwt_auth_disabled() {
-        let json = serde_json::json!({ "algorithm": "HS256", "enabled": false, "secret": "s3cr3t" });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(!config.enabled);
-    }
-
-    #[test]
-    fn test_api_key_auth_config_deserializes_with_default_header_name() {
-        let json = serde_json::json!({ "keys": ["abc123"] });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.keys, vec!["abc123".to_string()]);
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/auth.json` id `api_key_authentication_valid_key`. Proves
-    /// `enabled` is captured rather than silently discarded.
-    #[test]
-    fn should_deserialize_api_key_auth_config_capturing_enabled_field_from_real_fixture_payload() {
-        let json = serde_json::json!({
-            "enabled": true,
-            "header_name": "X-API-Key",
-            "keys": ["sk_test_123456", "sk_test_789012"]
-        });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(
-            config.keys,
-            vec!["sk_test_123456".to_string(), "sk_test_789012".to_string()]
-        );
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
-    }
-
-    /// Synthetic payload (no corpus fixture currently sets `"enabled": false` on `api_key_auth`),
-    /// used to prove `false` is representable and preserved rather than silently coerced to `true`.
-    #[test]
-    fn should_preserve_false_enabled_value_when_api_key_auth_disabled() {
-        let json = serde_json::json!({ "enabled": false, "header_name": "X-API-Key", "keys": ["k1"] });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(!config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/server_config.json` id `server_jwt_and_api_key_auth_combined`.
-    /// This is the only `api_key_auth` payload in the corpus that omits `keys` entirely and spells
-    /// the header field `header` instead of `header_name`. `keys` must default to empty rather than
-    /// hard-failing with "missing field `keys`" — see the field doc comment for why an empty list
-    /// is not itself a security hole (enforcement, not parsing, must reject it). The unrecognized
-    /// `header` key is simply ignored since `ApiKeyAuthConfig` has no `deny_unknown_fields`.
-    #[test]
-    fn should_default_keys_to_empty_when_given_real_fixture_payload_missing_keys() {
-        let json = serde_json::json!({ "enabled": true, "header": "X-API-Key" });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(config.keys.is_empty());
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
     }
 
     #[test]

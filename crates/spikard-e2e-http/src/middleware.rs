@@ -34,7 +34,7 @@ const fn spec(name: &'static str, settings: &'static [&'static str]) -> Middlewa
 
 /// Every middleware a fixture can configure.
 pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
-    spec("api_key_auth", &["enabled", "keys", "header_name"]),
+    spec("api_key_auth", &["keys", "header_name"]),
     spec(
         "authorization",
         &[
@@ -81,18 +81,7 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
             "endpoint",
         ],
     ),
-    spec(
-        "jwt_auth",
-        &[
-            "enabled",
-            "algorithm",
-            "secret",
-            "public_key",
-            "audience",
-            "issuer",
-            "leeway",
-        ],
-    ),
+    spec("jwt_auth", &["algorithm", "key", "audience", "issuer", "leeway_secs"]),
     spec(
         "lifecycle_hooks",
         &["on_request", "pre_validation", "pre_handler", "on_response", "on_error"],

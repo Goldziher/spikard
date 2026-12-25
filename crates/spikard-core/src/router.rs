@@ -1,8 +1,9 @@
 //! Route management and handler registration
 
-use crate::http::{ApiKeyAuthConfig, AuthorizationConfig, JwtAuthConfig, LifecycleHooksConfig, RequestIdConfig};
+use crate::http::{AuthorizationConfig, LifecycleHooksConfig, RequestIdConfig};
 use crate::parameters::ParameterValidator;
 use crate::schema_registry::SchemaRegistry;
+use crate::security::{ApiKeyConfig, JwtConfig};
 use crate::validation::SchemaValidator;
 use crate::{CorsConfig, Method, RateLimitConfig, RouteMetadata};
 use serde::{Deserialize, Serialize};
@@ -105,9 +106,9 @@ pub struct Route {
     /// Optional per-route request-id generation override, overriding the server-global default
     pub request_id: Option<RequestIdConfig>,
     /// Optional per-route JWT authentication requirement, parsed from `RouteMetadata.jwt_auth`
-    pub jwt_auth: Option<JwtAuthConfig>,
+    pub jwt_auth: Option<JwtConfig>,
     /// Optional per-route API key authentication requirement, parsed from `RouteMetadata.api_key_auth`
-    pub api_key_auth: Option<ApiKeyAuthConfig>,
+    pub api_key_auth: Option<ApiKeyConfig>,
     /// Optional per-route roles/scopes/permissions authorization requirement
     pub authorization: Option<AuthorizationConfig>,
     /// Optional per-route lifecycle hook selection, by registered hook name
@@ -305,6 +306,7 @@ impl Default for Router {
 mod tests {
     use super::*;
     use crate::http::LifecycleHookRef;
+    use crate::{JwtAlgorithm, JwtKeySource, SecretString};
     use serde_json::json;
 
     #[test]
@@ -660,35 +662,24 @@ mod tests {
             handler_name: "get_secure".to_string(),
             ..Default::default()
         };
-        metadata.jwt_auth = Some(JwtAuthConfig {
-            enabled: true,
-            secret: Some("top-secret".to_string()),
-            public_key: None,
-            algorithm: "HS512".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        });
-        metadata.api_key_auth = Some(ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string(), "k2".to_string()],
-            header_name: "X-API-Key".to_string(),
-        });
+        metadata.jwt_auth = Some(JwtConfig::from_secret("top-secret").with_algorithm(JwtAlgorithm::Hs512));
+        metadata.api_key_auth = Some(ApiKeyConfig::from_keys(["k1", "k2"]).with_header_name("X-Key"));
 
         let route = Route::from_metadata(metadata, &registry).unwrap();
 
         let jwt_auth = route.jwt_auth.as_ref().unwrap();
-        assert_eq!(jwt_auth.secret.as_deref(), Some("top-secret"));
-        assert_eq!(jwt_auth.algorithm, "HS512");
+        assert!(matches!(&jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "top-secret"));
+        assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
 
         let api_key_auth = route.api_key_auth.as_ref().unwrap();
-        assert_eq!(api_key_auth.keys, vec!["k1".to_string(), "k2".to_string()]);
-        assert_eq!(api_key_auth.header_name, "X-API-Key");
+        let keys: Vec<&str> = api_key_auth.keys.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(keys, ["k1", "k2"]);
+        assert_eq!(api_key_auth.header_name.as_deref(), Some("X-Key"));
     }
 
     /// `RouteMetadata`'s per-route middleware fields are typed structs now, so a malformed
     /// payload fails at `RouteMetadata` deserialization rather than at `Route::from_metadata`
-    /// (see `spikard-core/src/http.rs`'s `JwtAuthConfig` tests for the field-level cases). This
+    /// (see the tests in `security.rs` for the field-level cases). This
     /// proves that failure is still reachable end to end from raw JSON.
     #[test]
     fn should_error_when_deserializing_route_metadata_with_malformed_jwt_auth_audience() {
@@ -697,7 +688,7 @@ mod tests {
             handler_name: "get_broken".to_string(),
             ..Default::default()
         });
-        json_value["jwt_auth"] = json!({ "secret": "s3cr3t", "audience": "not-an-array" });
+        json_value["jwt_auth"] = json!({ "audience": "not-an-array" });
 
         let result: Result<RouteMetadata, _> = serde_json::from_value(json_value);
         assert!(result.is_err());

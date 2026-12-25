@@ -16,7 +16,7 @@ use std::collections::HashSet;
 
 use spikard_core::ProblemCode;
 
-use crate::{ApiKeyConfig, Error, JwtConfig};
+use crate::{ApiKeyConfig, Error, JwtAlgorithm, JwtConfig, JwtKeySource, SecretString};
 
 pub use spikard_core::Claims;
 
@@ -96,20 +96,23 @@ pub async fn jwt_auth_middleware(
         ));
     }
 
-    let algorithm = parse_algorithm(&config.algorithm)
-        .map_err(|_| configuration_error(&format!("unsupported algorithm: {}", config.algorithm)))?;
-
-    let mut validation = Validation::new(algorithm);
-    if let Some(ref aud) = config.audience {
-        validation.set_audience(aud);
+    let mut validation = Validation::new(signature_algorithm(config.algorithm));
+    if !config.audience.is_empty() {
+        validation.set_audience(&config.audience);
     }
     if let Some(ref iss) = config.issuer {
         validation.set_issuer(std::slice::from_ref(iss));
     }
-    validation.leeway = config.leeway;
+    validation.leeway = config.leeway_secs;
     validation.validate_nbf = true;
 
-    let decoding_key = DecodingKey::from_secret(config.secret.as_bytes())
+    let Some(JwtKeySource::Secret { secret }) = &config.key else {
+        return Err(configuration_error(&format!(
+            "algorithm {} has no usable key",
+            config.algorithm.as_str()
+        )));
+    };
+    let decoding_key = DecodingKey::from_secret(secret.as_bytes())
         .map_err(|e| configuration_error(&format!("invalid JWT secret: {e}")))?;
     let token_data = decode::<Claims>(token, &decoding_key, &validation)
         .map_err(|e| unauthorized(BEARER_CHALLENGE, format!("the token is invalid: {e}")))?;
@@ -120,21 +123,20 @@ pub async fn jwt_auth_middleware(
     Ok(next.run(request).await)
 }
 
-/// Parse JWT algorithm string to jsonwebtoken Algorithm enum
-fn parse_algorithm(alg: &str) -> Result<Algorithm, String> {
-    match alg {
-        "HS256" => Ok(Algorithm::HS256),
-        "HS384" => Ok(Algorithm::HS384),
-        "HS512" => Ok(Algorithm::HS512),
-        "RS256" => Ok(Algorithm::RS256),
-        "RS384" => Ok(Algorithm::RS384),
-        "RS512" => Ok(Algorithm::RS512),
-        "ES256" => Ok(Algorithm::ES256),
-        "ES384" => Ok(Algorithm::ES384),
-        "PS256" => Ok(Algorithm::PS256),
-        "PS384" => Ok(Algorithm::PS384),
-        "PS512" => Ok(Algorithm::PS512),
-        _ => Err(format!("Unsupported algorithm: {alg}")),
+const fn signature_algorithm(algorithm: JwtAlgorithm) -> Algorithm {
+    match algorithm {
+        JwtAlgorithm::Hs256 => Algorithm::HS256,
+        JwtAlgorithm::Hs384 => Algorithm::HS384,
+        JwtAlgorithm::Hs512 => Algorithm::HS512,
+        JwtAlgorithm::Rs256 => Algorithm::RS256,
+        JwtAlgorithm::Rs384 => Algorithm::RS384,
+        JwtAlgorithm::Rs512 => Algorithm::RS512,
+        JwtAlgorithm::Ps256 => Algorithm::PS256,
+        JwtAlgorithm::Ps384 => Algorithm::PS384,
+        JwtAlgorithm::Ps512 => Algorithm::PS512,
+        JwtAlgorithm::Es256 => Algorithm::ES256,
+        JwtAlgorithm::Es384 => Algorithm::ES384,
+        JwtAlgorithm::EdDsa => Algorithm::EdDSA,
     }
 }
 
@@ -157,11 +159,12 @@ pub async fn api_key_auth_middleware(
     request: Request<Body>,
     next: Next,
 ) -> Result<Response, Response> {
-    let valid_keys: HashSet<String> = config.keys.into_iter().collect();
+    let valid_keys: HashSet<&str> = config.keys.iter().map(SecretString::expose_secret).collect();
+    let header_name = config.effective_header_name();
 
     let uri = request.uri().clone();
 
-    let api_key_from_header = headers.get(&config.header_name).and_then(|v| v.to_str().ok());
+    let api_key_from_header = headers.get(header_name).and_then(|v| v.to_str().ok());
 
     let api_key = api_key_from_header.map_or_else(|| extract_api_key_from_query(&uri), Some);
 
@@ -263,19 +266,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_parse_algorithm() {
-        assert!(matches!(parse_algorithm("HS256"), Ok(Algorithm::HS256)));
-        assert!(matches!(parse_algorithm("HS384"), Ok(Algorithm::HS384)));
-        assert!(matches!(parse_algorithm("HS512"), Ok(Algorithm::HS512)));
-        assert!(matches!(parse_algorithm("RS256"), Ok(Algorithm::RS256)));
-        assert!(matches!(parse_algorithm("RS384"), Ok(Algorithm::RS384)));
-        assert!(matches!(parse_algorithm("RS512"), Ok(Algorithm::RS512)));
-        assert!(matches!(parse_algorithm("ES256"), Ok(Algorithm::ES256)));
-        assert!(matches!(parse_algorithm("ES384"), Ok(Algorithm::ES384)));
-        assert!(matches!(parse_algorithm("PS256"), Ok(Algorithm::PS256)));
-        assert!(matches!(parse_algorithm("PS384"), Ok(Algorithm::PS384)));
-        assert!(matches!(parse_algorithm("PS512"), Ok(Algorithm::PS512)));
-        assert!(parse_algorithm("INVALID").is_err());
+    fn signature_algorithm_keeps_the_name() {
+        for algorithm in [
+            JwtAlgorithm::Hs256,
+            JwtAlgorithm::Hs384,
+            JwtAlgorithm::Hs512,
+            JwtAlgorithm::Rs256,
+            JwtAlgorithm::Rs384,
+            JwtAlgorithm::Rs512,
+            JwtAlgorithm::Ps256,
+            JwtAlgorithm::Ps384,
+            JwtAlgorithm::Ps512,
+            JwtAlgorithm::Es256,
+            JwtAlgorithm::Es384,
+            JwtAlgorithm::EdDsa,
+        ] {
+            assert_eq!(format!("{:?}", signature_algorithm(algorithm)), algorithm.as_str());
+        }
     }
 
     #[test]
