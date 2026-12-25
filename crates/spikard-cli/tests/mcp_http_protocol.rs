@@ -38,9 +38,13 @@ struct HttpServer {
 
 impl HttpServer {
     fn start(work: &Path, token: Option<&str>) -> Self {
+        Self::start_on("127.0.0.1", work, token)
+    }
+
+    fn start_on(host: &str, work: &Path, token: Option<&str>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_spikard"));
         command
-            .args(["mcp", "--transport", "http", "--port", "0", "--root"])
+            .args(["mcp", "--transport", "http", "--host", host, "--port", "0", "--root"])
             .arg(work)
             .env("RUST_LOG", "trace")
             .env_remove(TOKEN_VARIABLE)
@@ -343,6 +347,26 @@ fn a_foreign_origin_is_rejected() {
         let response = server.send(&Request::initialize().token(TOKEN).header("Origin", origin));
         assert_eq!(response.status, status, "{origin}: {}", response.body);
     }
+    server.stop();
+}
+
+/// Only Linux answers on every address in 127.0.0.0/8 without further set-up.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_on_another_loopback_address_accepts_its_own_name() {
+    let (_directory, work) = project();
+    let server = HttpServer::start_on("127.0.0.2", &work, Some(TOKEN));
+    assert!(server.address.starts_with("127.0.0.2:"), "{}", server.address);
+    let own = format!("http://{}", server.address);
+
+    let accepted = server.send(&Request::initialize().token(TOKEN).header("Origin", &own));
+    assert_eq!(accepted.status, 200, "{}", accepted.body);
+    let foreign = server.send(
+        &Request::initialize()
+            .token(TOKEN)
+            .header("Origin", "https://evil.example"),
+    );
+    assert_eq!(foreign.status, 403, "{}", foreign.body);
     server.stop();
 }
 
