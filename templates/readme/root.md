@@ -70,7 +70,7 @@ Each binding ships through its native package manager.
 | Node.js | `{{ package.node }}` on npm | `pnpm add {{ package.node }}` |
 | WASM | `{{ package.wasm }}` on npm | `pnpm add {{ package.wasm }}` |
 | Ruby | `{{ package.ruby }}` on RubyGems | `gem install {{ package.ruby }}` |
-| PHP | `{{ package.php }}` on Packagist | `composer require {{ package.php }}` |
+| PHP | `{{ package.php }}` on Packagist | `pie install {{ package.php }}` |
 | Elixir | `{{ package.elixir }}` on Hex | Add `{:{{ package.elixir }}, "~> {{ version_minor }}"}` to `mix.exs` |
 | Go | `{{ package.go }}` | `go get {{ package.go }}` |
 | Java | `{{ package.java }}` on Maven Central | Maven/Gradle — see [Java README](packages/java) |

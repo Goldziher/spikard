@@ -130,7 +130,7 @@ Each binding ships through its native package manager.
 | Node.js | `@spikard/node` on npm | `pnpm add @spikard/node` |
 | WASM | `@spikard/node-wasm` on npm | `pnpm add @spikard/node-wasm` |
 | Ruby | `spikard` on RubyGems | `gem install spikard` |
-| PHP | `goldziher/spikard` on Packagist | `composer require goldziher/spikard` |
+| PHP | `goldziher/spikard` on Packagist | `pie install goldziher/spikard` |
 | Elixir | `spikard` on Hex | Add `{:spikard, "~> 0.18"}` to `mix.exs` |
 | Go | `github.com/Goldziher/spikard/packages/go` | `go get github.com/Goldziher/spikard/packages/go` |
 | Java | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java) |

@@ -48,6 +48,9 @@ TARGETS = {
     "wasm": Target("WebAssembly", "Experimental"),
 }
 
+# ~keep The Android package has its own README, but it is a second package of the Kotlin binding.
+WITHOUT_ENTRY = {"kotlin_android"}
+
 # ~keep alef calls the TypeScript binding "node" outside the README configuration.
 REGISTRY_KEYS = {"typescript": "node"}
 
@@ -57,7 +60,7 @@ PACKAGE_MANAGERS = {
     "pip": ("PyPI", "pip install {package}"),
     "pnpm": ("npm", "pnpm add {package}"),
     "rubygems": ("RubyGems", "gem install {package}"),
-    "composer": ("Packagist", "composer require {package}"),
+    "composer": ("Packagist", "pie install {package}"),
     "mix": ("Hex", 'add {:{package}, "~> {version}"} to deps in mix.exs, then run mix deps.get'),
     "go get": ("Go modules", "go get {package}"),
     "maven": ("Maven Central", 'add implementation("{package}:{version}") to the Gradle dependencies'),
@@ -111,7 +114,7 @@ def rust_string(value: str) -> str:
 
 def render(alef_crate: dict) -> str:
     """Return the source of the generated table."""
-    languages = set(alef_crate["readme"]["languages"])
+    languages = set(alef_crate["readme"]["languages"]) - WITHOUT_ENTRY
     if languages != set(TARGETS):
         difference = ", ".join(sorted(languages ^ set(TARGETS)))
         raise SystemExit(f"TARGETS in {Path(__file__).name} and alef.toml disagree on: {difference}")

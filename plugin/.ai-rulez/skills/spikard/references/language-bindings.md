@@ -7,7 +7,7 @@ The bindings wrap one Rust core. Spikard is pre-1.0. The project plans to guaran
 | Python | `pip install spikard` |
 | TypeScript | `pnpm add @spikard/node` |
 | Ruby | `gem install spikard` |
-| PHP | `composer require goldziher/spikard` |
+| PHP | `pie install goldziher/spikard` |
 | Elixir | Add `spikard` from Hex to `mix.exs`, then run `mix deps.get` |
 | Rust | `cargo add spikard` |
 

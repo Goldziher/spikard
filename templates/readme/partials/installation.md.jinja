@@ -44,9 +44,14 @@ gem install {{ package_name }}
 ```
 
 {% elif pm == "composer" %}
+[PIE](https://github.com/php/pie) installs the extension:
+
 ```bash
-composer require {{ package_name }}
+pie install {{ package_name }}
 ```
+
+The [installation guide](https://goldziher.github.io/spikard/getting-started/installation/) shows how to add the
+`Spikard\App` class, a PHP library in the same repository.
 
 {% elif pm == "mix" %}
 Add to `mix.exs`:
