@@ -170,7 +170,7 @@ mod tests {
         format!(
             "// {type_name}FromHandle builds a {type_name} through the FFI field accessors, so byte\n\
              // fields are copied as raw bytes instead of decoded from decimal JSON arrays.\n\
-             func {snake}FromHandle(handle C.SPIKARDAlefHandle) (*{type_name}, error) {{\n\
+             func {snake}FromHandle(handle C.SpikardHandle) (*{type_name}, error) {{\n\
              \tif handle == 0 {{\n\
              \t\treturn nil, fmt.Errorf(\"null handle for {type_name}\")\n\
              \t}}\n\
