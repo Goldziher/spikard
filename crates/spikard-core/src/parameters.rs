@@ -861,6 +861,135 @@ mod tests {
         assert_eq!(validator.part_members(ParameterSource::Cookie).count(), 0);
     }
 
+    /// The validator that a route with `path` and `parameter_schema` has
+    fn route_validator(path: &str, parameter_schema: Option<Value>) -> ParameterValidator {
+        let metadata = crate::RouteMetadata {
+            path: path.to_string(),
+            parameter_schema,
+            ..Default::default()
+        };
+        crate::Route::from_metadata(metadata, &crate::SchemaRegistry::new())
+            .unwrap()
+            .parameter_validator
+            .expect("the route has parameters")
+    }
+
+    /// Validate `/users/42` with a query and headers
+    fn validate_user(
+        validator: &ParameterValidator,
+        query: &[(&str, &str)],
+        headers: &[(&str, &str)],
+    ) -> Result<Value, Vec<(String, Vec<String>)>> {
+        let mut raw_query: HashMap<String, Vec<String>> = HashMap::new();
+        for (name, value) in query {
+            raw_query
+                .entry((*name).to_string())
+                .or_default()
+                .push((*value).to_string());
+        }
+        let headers = headers
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+            .collect();
+        validator
+            .validate_and_extract(
+                &json!(query.iter().copied().collect::<HashMap<_, _>>()),
+                &raw_query,
+                &HashMap::from([("id".to_string(), "42".to_string())]),
+                &headers,
+                &HashMap::new(),
+            )
+            .map_err(|error| {
+                error
+                    .errors
+                    .into_iter()
+                    .map(|detail| (detail.error_type, detail.loc))
+                    .collect()
+            })
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn an_untyped_placeholder_is_a_required_string_without_full_schema_validation() {
+        let validator = route_validator("/users/{id}", None);
+
+        assert_eq!(
+            validator.part_schema(ParameterSource::Path),
+            Some(&json!({
+                "type": "object",
+                "properties": { "id": { "type": "string" } },
+                "required": ["id"]
+            }))
+        );
+        assert!(validator.inner.schema_validator.is_none());
+        assert_eq!(validate_user(&validator, &[], &[]), Ok(json!({ "id": "42" })));
+
+        let bounded = json!({
+            "type": "object",
+            "properties": { "id": { "type": "string", "minLength": 1, "source": "path" } }
+        });
+        let validator = route_validator("/users/{id}", Some(bounded));
+        assert!(validator.inner.schema_validator.is_some());
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn an_untyped_placeholder_keeps_the_root_keywords_of_the_explicit_schema() {
+        let validator = route_validator(
+            "/users/{id}",
+            Some(json!({
+                "type": "object",
+                "$defs": { "Slug": { "type": "string", "pattern": "^[a-z]+$" } },
+                "properties": {
+                    "tag": { "$ref": "#/$defs/Slug", "source": "query" },
+                    "limit": { "type": "integer", "source": "query" }
+                },
+                "allOf": [{ "properties": { "limit": { "maximum": 10 } } }],
+                "additionalProperties": false
+            })),
+        );
+        let rejected = |error_type: &str, name: &str| {
+            Err(vec![(
+                error_type.to_string(),
+                vec!["query".to_string(), name.to_string()],
+            )])
+        };
+
+        assert_eq!(validator.schema()["additionalProperties"], json!(false));
+        assert_eq!(
+            validate_user(&validator, &[("tag", "new"), ("limit", "10")], &[]),
+            Ok(json!({ "id": "42", "tag": "new", "limit": 10 }))
+        );
+        assert_eq!(
+            validate_user(&validator, &[("tag", "NEW")], &[]),
+            rejected("string_pattern_mismatch", "tag")
+        );
+        assert_eq!(
+            validate_user(&validator, &[("limit", "11")], &[]),
+            rejected("less_than_equal", "limit")
+        );
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn undeclared_query_and_header_values_are_ignored() {
+        let closed = json!({
+            "type": "object",
+            "properties": { "limit": { "type": "integer", "minimum": 1, "source": "query" } },
+            "additionalProperties": false
+        });
+        for (schema, expected) in [
+            (None, json!({ "id": "42" })),
+            (Some(closed), json!({ "id": "42", "limit": 5 })),
+        ] {
+            let validator = route_validator("/users/{id}", schema);
+            assert_eq!(
+                validate_user(&validator, &[("limit", "5"), ("debug", "1")], &[("x-debug", "1")]),
+                Ok(expected)
+            );
+        }
+    }
+
     #[test]
     fn test_array_query_parameter() {
         let schema = json!({
