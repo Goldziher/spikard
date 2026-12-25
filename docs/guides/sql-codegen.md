@@ -38,7 +38,7 @@ Pass `--no-openapi` to leave out the OpenAPI document. `--lang` accepts `python`
 Then generate handler stubs from the OpenAPI document:
 
 ```bash
-spikard generate openapi ./generated/openapi.json --lang python --output ./generated/api.py
+spikard generate openapi ./generated/openapi.json --lang python --output ./generated/api
 ```
 
 `spikard generate sql --help` lists the other options: `--dialect` (default `postgresql`), `--api-title`, `--api-version`, `--decimal-mode`, `--strict`, and `--dry-run`, `--check`, `--diff` and `--force`, which work as in [the other generators](code-generation.md#existing-files).

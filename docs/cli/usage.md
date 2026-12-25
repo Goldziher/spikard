@@ -77,8 +77,8 @@ and, except for JSON-RPC, the tests, which later runs replace, and a file for yo
 and no handlers. Pass `openapi.json` to `spikard generate openapi` for handler skeletons. See
 [SQL-to-HTTP Codegen](../guides/sql-codegen.md).
 
-Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
-stderr.
+Generation runs no language toolchain. Without `--output`, `generate openapi` prints the code to stdout and its
+warnings to stderr. The guide lists [what the other commands do](../guides/code-generation.md#other-protocols).
 
 ### Existing files
 

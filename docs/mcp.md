@@ -129,7 +129,7 @@ The server exposes twelve tools.
 
 | Tool | Read-only | What it does |
 |---|---|---|
-| `generate_sql` | no | Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe). |
+| `generate_sql` | no | Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL queries, as JSON files. It writes no handlers; pass the OpenAPI document to generate_openapi for handler skeletons. |
 
 #### Testing and integration
 
@@ -154,7 +154,7 @@ A tool that writes files plans every file first and returns the plan with one ac
 
 `dry_run` returns the plan and writes nothing. The `generate_*` tools also take `check`, which
 fails with the code `stale_output` if a run would change a file, and `diff`, which returns the changes as a patch.
-Neither writes a file. `output` of `generate_openapi` and `generate_asyncapi_handlers` is a directory. `force` replaces files that are not Spikard's. A generator
+Neither writes a file. `output` of `generate_openapi`, `generate_asyncapi_handlers` and `generate_jsonrpc` is a directory. `force` replaces files that are not Spikard's. A generator
 without an output path returns the code in `inline_code`, and `warnings` lists what needs a look although
 the run succeeded.
 
@@ -194,8 +194,8 @@ The tools compose into the codegen-first workflow the toolkit is built around. A
 1. **`init_project`** — scaffold a project in the target language and get back the created files.
 2. **`generate_openapi`** — turn an existing OpenAPI document into typed handlers and validators for
    that language.
-3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec, and a
-   typed sidecar. Query parsing and type inference come from
+3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec and a
+   sidecar as JSON, without handlers (preview). Query parsing and type inference come from
    [scythe](https://github.com/Goldziher/scythe); Spikard overlays the HTTP vocabulary. See the
    [SQL codegen guide](guides/sql-codegen.md).
 4. **`validate_asyncapi`** — check an event schema before generating against it, since it is read-only
