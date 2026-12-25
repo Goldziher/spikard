@@ -38,6 +38,24 @@ void main() {
     expect(App.create(port: 70000), throwsA(isA<ConfigurationException>()));
   });
 
+  test('an app registers a route for every method', () async {
+    final app = await App.create();
+    Response handler(Request _) => const Response();
+    for (final register in [
+      app.get,
+      app.post,
+      app.put,
+      app.patch,
+      app.delete,
+      app.head,
+      app.options,
+      app.connect,
+      app.trace,
+    ]) {
+      register('/items/{id}', handler);
+    }
+  });
+
   test('a rejected route throws a RouteRegistrationException', () async {
     final app = await App.create();
     final builder = await RouteBuilder.newInstance(

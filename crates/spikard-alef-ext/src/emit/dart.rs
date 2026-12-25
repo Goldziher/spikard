@@ -34,6 +34,10 @@ const MODULE: &str = "\n#[path = \"service_api_configured.rs\"]\nmod service_api
 const ALEF_SYNC: &str = "    #[frb]\n    pub fn sync(";
 const SYNC: &str = "    #[frb(ignore)]\n    pub fn sync(";
 
+/// `GraphQLRouteConfig::default` equals `new`, and the bridge names it `default_` for the same reason.
+const ALEF_DEFAULT: &str = "    #[frb]\n    pub fn default(";
+const DEFAULT: &str = "    #[frb(ignore)]\n    pub fn default(";
+
 /// The file alef writes, which no crate compiles after [`transform`].
 const ALEF_SERVICE_FILE: &str = "service_api.rs";
 const SERVICE_FILE: &str = "service_api_configured.rs";
@@ -79,6 +83,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
 fn rewire(files: &mut [GeneratedFile]) -> Result<()> {
     replace_exactly(files, Path::new(BARREL), ALEF_EXPORT, EXPORT, 1)?;
     replace_exactly(files, Path::new(LIBRARY), ALEF_SYNC, SYNC, 1)?;
+    replace_exactly(files, Path::new(LIBRARY), ALEF_DEFAULT, DEFAULT, 1)?;
     replace_exactly(files, Path::new(LIBRARY), ALEF_MODULE, MODULE, 1)
 }
 
@@ -142,7 +147,9 @@ mod tests {
             file(BARREL, "export 'src/spikard.dart';\n"),
             file(
                 LIBRARY,
-                "    #[frb]\n    pub fn sync(self, ) -> RouteBuilder {\n\nmod service_api;\npub use service_api::*;\n",
+                "    #[frb]\n    pub fn sync(self, ) -> RouteBuilder {\n    \
+                 #[frb]\n    pub fn default() -> GraphQLRouteConfig {\n\
+                 \nmod service_api;\npub use service_api::*;\n",
             ),
         ];
         rewire(&mut files).unwrap();
@@ -153,11 +160,13 @@ mod tests {
         );
         assert_eq!(
             files[1].content,
-            "    #[frb(ignore)]\n    pub fn sync(self, ) -> RouteBuilder {\n\
+            "    #[frb(ignore)]\n    pub fn sync(self, ) -> RouteBuilder {\n    \
+             #[frb(ignore)]\n    pub fn default() -> GraphQLRouteConfig {\n\
              \n#[path = \"service_api_configured.rs\"]\nmod service_api;\npub use service_api::*;\n"
         );
     }
 
+    /// `packages/dart/test/public_api_test.dart` checks every other exported file.
     #[test]
     fn no_method_of_the_app_ends_in_an_underscore() {
         let methods: Vec<_> = APP_SOURCE

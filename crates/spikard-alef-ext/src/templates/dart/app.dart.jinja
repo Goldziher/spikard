@@ -249,6 +249,12 @@ final class App {
     () => _app.options(path: path, cb: _bridge(handler)),
   );
 
+  /// Registers [handler] for `CONNECT` requests to [path].
+  void connect(String path, Handler handler) => _register(
+    'CONNECT $path',
+    () => _app.connect(path: path, cb: _bridge(handler)),
+  );
+
   /// Registers [handler] for `TRACE` requests to [path].
   void trace(String path, Handler handler) => _register(
     'TRACE $path',
