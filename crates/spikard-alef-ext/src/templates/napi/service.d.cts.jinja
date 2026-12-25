@@ -26,10 +26,17 @@ export interface RawRequest {
   body: JsonValue;
   /** Bytes of the request body. */
   raw_body: number[] | null;
+  /** Headers by lower-case name. The values of a repeated header are joined. */
   headers: Record<string, string>;
+  /** Every value of each header. */
+  headers_multi: Record<string, string[]>;
   cookies: Record<string, string>;
   method: string;
   path: string;
+  /** Claims of the verified JWT; `null` without JWT authentication. */
+  claims: Record<string, JsonValue> | null;
+  /** Request ID; `null` when request IDs are off. */
+  request_id: string | null;
 }
 
 /** Response in the wire form the Rust core reads. */
