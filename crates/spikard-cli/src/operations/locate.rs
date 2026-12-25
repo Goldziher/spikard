@@ -248,12 +248,10 @@ fn in_sql(workspace: &Workspace, source: &SpecSource, queries: &Path) -> SpecLoc
 
 /// Place of the first error in the DDL. Adding one file at a time tells which one has it.
 fn in_ddl(tables: &[(PathBuf, String)], ddl: &[&str], dialect: &SqlDialect) -> Option<SpecLocation> {
-    tables.iter().enumerate().find_map(|(index, (file, _))| {
+    tables.iter().enumerate().find_map(|(index, (file, text))| {
         let error = Catalog::from_ddl_with_dialect(&ddl[..=index], dialect).err()?;
-        Some(SpecLocation::at_line(
-            file,
-            sql_position(&error.to_string()).unwrap_or(START),
-        ))
+        let position = sql_position(&error.to_string(), text).unwrap_or(START);
+        Some(SpecLocation::at_line(file, position))
     })
 }
 
@@ -286,12 +284,19 @@ fn annotation_line(error: &AnnotationParseError) -> Option<u64> {
     }
 }
 
-/// Position in a message of the SQL parser, such as `... at Line: 2, Column: 5`.
-fn sql_position(message: &str) -> Option<(u64, u64)> {
-    let (_, position) = message.split_once("at Line: ")?;
+/// Position in a message of the SQL parser, such as `found: ( at Line: 2, Column: 14`.
+///
+/// The catalog drops some statements before it parses the rest, which moves the lines after them. The position
+/// counts only if the token that the message quotes is there in `text`.
+fn sql_position(message: &str, text: &str) -> Option<(u64, u64)> {
+    let (_, found) = message.split_once("found: ")?;
+    let (token, position) = found.split_once(" at Line: ")?;
     let (line, column) = position.split_once(", Column: ")?;
     let column: String = column.chars().take_while(char::is_ascii_digit).collect();
-    line_and_column(line, &column).filter(|(line, _)| *line > 0)
+    let (line, column) = line_and_column(line, &column)?;
+    let before = |position: u64| usize::try_from(position.checked_sub(1)?).ok();
+    let rest: String = text.lines().nth(before(line)?)?.chars().skip(before(column)?).collect();
+    (!token.is_empty() && rest.starts_with(token)).then_some((line, column))
 }
 
 /// The `.sql` files that a path stands for: itself, or those of a directory that do not leave the project.
@@ -364,9 +369,12 @@ mod tests {
 
     #[test]
     fn a_position_is_read_from_the_message_of_the_sql_parser() {
-        let message = "syntax: Expected: end, found: x at Line: 12, Column: 5";
-        assert_eq!(sql_position(message), Some((12, 5)));
-        assert_eq!(sql_position("no position"), None);
+        let message = "Expected: identifier, found: ( at Line: 2, Column: 14";
+        let text = "CREATE TABLE a (id INT);\nCREATE TABLE (;\n";
+        assert_eq!(sql_position(message, text), Some((2, 14)));
+        assert_eq!(sql_position("no position", text), None);
+        let moved = "CREATE SCHEMA a;\nCREATE TABLE b (id INT);\nCREATE TABLE (;\n";
+        assert_eq!(sql_position(message, moved), None);
     }
 
     #[test]
