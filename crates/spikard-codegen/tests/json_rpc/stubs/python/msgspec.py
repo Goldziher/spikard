@@ -1,0 +1,39 @@
+"""What a generated JSON-RPC project uses of `msgspec`. It checks nothing."""
+
+from types import SimpleNamespace
+from typing import Any
+
+
+class ValidationError(Exception):
+    """Never raised."""
+
+
+class Struct:
+    """The base of the models."""
+
+    def __init_subclass__(cls, **_config: Any) -> None:
+        """Accept every option."""
+
+
+class _Unset:
+    pass
+
+
+UNSET = _Unset()
+UnsetType = _Unset
+
+
+def Meta(**_limits: Any) -> None:  # noqa: N802
+    return None
+
+
+def field(**_options: Any) -> Any:
+    return None
+
+
+def convert(value: dict[str, Any], *, type: Any) -> Any:  # noqa: A002, ARG001
+    return SimpleNamespace(**value)
+
+
+def to_builtins(value: Any) -> Any:
+    return value

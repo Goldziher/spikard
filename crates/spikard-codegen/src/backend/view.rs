@@ -3,6 +3,8 @@
 //! Every name is an [`Escaped`] identifier that is unique in its namespace. Every other string is spec
 //! text, which the template has to escape.
 
+pub(super) mod json_rpc;
+
 use std::collections::{BTreeSet, HashMap};
 
 use serde::Serialize;
@@ -203,16 +205,7 @@ impl View {
     /// The view for `files`, or for the single file with everything when there are none.
     pub(super) fn new(api: &Api, profile: &Profile, files: &[File], diagnostics: &mut Diagnostics) -> Self {
         let order = Order::new(&api.types);
-        let mut type_names = Scope::new(profile.language);
-        for name in profile.reserved_types {
-            type_names.reserve(name);
-        }
-        // Names follow the document, so that reordering the declarations does not change them.
-        let names = api
-            .types
-            .keys()
-            .map(|name| (name.as_str(), type_names.claim(name, IdentifierKind::Type)))
-            .collect();
+        let (mut type_names, names) = type_names(api, profile);
         let definitions = order.types();
         let mut builder = Builder {
             api,
@@ -266,6 +259,21 @@ impl View {
             Part::Sketch => self.type_uses.union(&self.operation_uses).copied().collect(),
         };
     }
+}
+
+/// The names of the types of `api`, and the scope they are in.
+fn type_names<'a>(api: &'a Api, profile: &Profile) -> (Scope, HashMap<&'a str, Escaped>) {
+    let mut scope = Scope::new(profile.language);
+    for name in profile.reserved_types {
+        scope.reserve(name);
+    }
+    // Names follow the document, so that reordering the declarations does not change them.
+    let names = api
+        .types
+        .keys()
+        .map(|name| (name.as_str(), scope.claim(name, IdentifierKind::Type)))
+        .collect();
+    (scope, names)
 }
 
 /// Where an [`Expression`] is written.
