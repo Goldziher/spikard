@@ -310,6 +310,7 @@ mod tests {
 
         assert_eq!(config, with_paths("/livez", "/ready"));
     }
+
     #[test]
     fn a_check_has_a_time_limit_unless_it_is_0() {
         let limit = |check_timeout_ms| {
