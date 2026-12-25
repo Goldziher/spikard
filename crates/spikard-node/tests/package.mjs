@@ -1,8 +1,8 @@
 /**
  * Installs the packed `@spikard/node` tarball into a consumer project in a temporary directory.
  *
- * The native module is replaced by a stub that records the registered routes, so these tests need no
- * compiled binding. `e2e/ergonomic/node` covers the same `App` against the real server.
+ * The native module is replaced by a stub that records the registered routes, so the tests that use
+ * this need no compiled binding. `server.test.mjs` covers the same `App` on the real server.
  */
 
 import { execFileSync } from "node:child_process";

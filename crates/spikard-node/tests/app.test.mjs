@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { after, before, beforeEach, mock, test } from "node:test";
+import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
 import { installConsumer, removeConsumer } from "./package.mjs";
 
 let project;
@@ -9,14 +9,14 @@ let App;
 let z;
 let app;
 
-before(() => {
+beforeAll(() => {
   project = installConsumer();
   const require = createRequire(path.join(project, "package.json"));
   ({ App } = require("@spikard/node"));
   ({ z } = require("zod"));
 });
 
-after(() => {
+afterAll(() => {
   removeConsumer(project);
 });
 
@@ -45,7 +45,7 @@ const assertValidationProblem = (response, loc) => {
 };
 
 test("a body that a refinement rejects gets a 422 and does not reach the handler", async () => {
-  const handler = mock.fn(async () => ({ content: "accepted" }));
+  const handler = vi.fn(async () => ({ content: "accepted" }));
   const Range = z.object({ low: z.number(), high: z.number() }).refine((range) => range.low <= range.high, {
     message: "low must not exceed high",
     path: ["low"],
@@ -55,20 +55,20 @@ test("a body that a refinement rejects gets a 422 and does not reach the handler
   const rejected = await call({ body: { low: 2, high: 1 } });
   assertValidationProblem(rejected, ["body", "low"]);
   assert.equal(rejected.content.errors[0].msg, "low must not exceed high");
-  assert.equal(handler.mock.callCount(), 0);
+  assert.equal(handler.mock.calls.length, 0);
 
   const accepted = await call({ body: { low: 1, high: 2 } });
   assert.equal(accepted.status_code, 200);
-  assert.equal(handler.mock.callCount(), 1);
+  assert.equal(handler.mock.calls.length, 1);
 });
 
 test("an asynchronous refinement is awaited", async () => {
-  const handler = mock.fn(() => ({}));
+  const handler = vi.fn(() => ({}));
   const Name = z.object({ name: z.string().refine(async (name) => name !== "taken") });
   app.post("/names", { body: Name }, handler);
 
   assertValidationProblem(await call({ body: { name: "taken" } }), ["body", "name"]);
-  assert.equal(handler.mock.callCount(), 0);
+  assert.equal(handler.mock.calls.length, 0);
   assert.equal((await call({ body: { name: "free" } })).status_code, 200);
 });
 
@@ -83,7 +83,7 @@ test("the core gets the input schema, and the handler the parsed value", () => {
 });
 
 test("query and path schemas are sent to the core with their source and parsed", () => {
-  const handler = mock.fn((request) => ({ content: { query: request.query, params: request.params } }));
+  const handler = vi.fn((request) => ({ content: { query: request.query, params: request.params } }));
   const query = z.object({
     page: z
       .number()
@@ -109,7 +109,24 @@ test("query and path schemas are sent to the core with their source and parsed",
 
   const rejected = call({ ...request, validated_params: { id: 7, page: 13 } });
   assertValidationProblem(rejected, ["query", "page"]);
-  assert.equal(handler.mock.callCount(), 1);
+  assert.equal(handler.mock.calls.length, 1);
+});
+
+test("a handler reads headers, cookies and unvalidated values by name", () => {
+  app.get("/users/{id}", ({ params, query, headers, cookies }) => ({ content: { params, query, headers, cookies } }));
+
+  const request = {
+    path_params: { id: "7" },
+    query_params: { page: "2" },
+    headers: { "x-request-source": "cli" },
+    cookies: { session: "abc" },
+  };
+  assert.deepEqual(call(request).content, {
+    params: { id: "7" },
+    query: { page: "2" },
+    headers: { "x-request-source": "cli" },
+    cookies: { session: "abc" },
+  });
 });
 
 test("one name in both the query and the path schema is refused", () => {
@@ -152,8 +169,8 @@ test("every HTTP method registers, with or without options", () => {
   assert.throws(() => app.get("/missing"), /the handler must be a function/);
 });
 
-test("a handler that throws or rejects gets a 500 without the exception text", async (context) => {
-  const log = context.mock.method(console, "error", () => {});
+test("a handler that throws or rejects gets a 500 without the exception text", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const failures = [
     () => {
       throw new Error("database password");
@@ -169,7 +186,8 @@ test("a handler that throws or rejects gets a 500 without the exception text", a
     assert.equal(response.headers["content-type"], "application/problem+json");
     assert.doesNotMatch(JSON.stringify(response), /password/);
   }
-  assert.equal(log.mock.callCount(), failures.length);
+  assert.equal(log.mock.calls.length, failures.length);
+  log.mockRestore();
 });
 
 test("the server configuration reaches the core with the names it reads", () => {
