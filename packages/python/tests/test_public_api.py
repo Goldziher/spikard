@@ -19,7 +19,7 @@ WITH_SIGNATURE = ("App", "Body", "Cookie", "Header", "Path", "Query", "register_
 
 
 def describe_public_api() -> list[str]:
-    """One line per export, with the signature of every hand-written callable."""
+    """One line per export, with the signature of every hand-written callable and the type of every property."""
     lines = []
     for name in sorted(spikard.__all__):
         export = getattr(spikard, name)
@@ -35,6 +35,8 @@ def describe_public_api() -> list[str]:
                 for member, function in members
                 if member == "__init__" or not member.startswith("_")
             )
+            properties = inspect.getmembers(export, lambda member: isinstance(member, property))
+            lines.extend(f"{name}.{member}: {value.fget.__annotations__['return']!r}" for member, value in properties)
     return lines
 
 

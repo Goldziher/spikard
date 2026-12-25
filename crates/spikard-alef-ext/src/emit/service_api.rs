@@ -85,7 +85,7 @@ pub(super) fn render_named(
 }
 
 /// Add `service` under [`SERVICE_FILE`] and redirect the module declaration in the `lib.rs` beside it.
-fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result<()> {
+pub(super) fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result<()> {
     let lib: PathBuf = service.path.with_file_name("lib.rs");
     replace_exactly(files, &lib, ALEF_MODULE, MODULE, 1)?;
     service.path.set_file_name(SERVICE_FILE);

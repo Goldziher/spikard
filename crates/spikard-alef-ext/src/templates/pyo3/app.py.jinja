@@ -12,6 +12,9 @@ point for the Python binding. It collects the routes, hands them to the Rust cor
   of ``spikard::RequestData``) and ``json.dumps`` the return value into the wire
   ``{"content", "status_code", "headers"}`` response envelope.
 
+The adapter of an ``async def`` handler is itself a coroutine function. It runs on the event loop
+of the application, :attr:`App.loop`. The adapter of a ``def`` handler runs on a worker thread.
+
 All business logic (routing, validation, middleware) lives in the Rust core. This
 layer only performs type introspection at registration time and type hydration /
 serialization at request time.
@@ -19,12 +22,11 @@ serialization at request time.
 
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import inspect
 import json
+import os
 import re
-import threading
 import types
 from typing import TYPE_CHECKING, Any, TypedDict, Union, get_args, get_origin, get_type_hints
 
@@ -35,6 +37,7 @@ from spikard._internal import (
     field_definition_to_json_schema,
     to_builtins,
 )
+from spikard._internal.runtime import HandlerRuntime
 from spikard._spikard import Method as _Method
 from spikard._spikard import RouteBuilder as _RouteBuilder
 from spikard.introspection import _is_structured_type
@@ -43,7 +46,8 @@ from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
 from spikard.schema import extract_json_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import asyncio
+    from collections.abc import Awaitable, Callable
 
     from spikard._spikard import ApiKeyAuthConfig, JwtAuthConfig
     from spikard.options import (
@@ -110,35 +114,9 @@ _PATH_PARAM_RE = re.compile(r"\{(\w+)(?::[^{}]+)?\}")
 # Sentinel distinguishing "no value supplied" from a legitimate ``None``.
 _MISSING = object()
 
-# Shared background event loop for driving coroutine handlers. The Rust bridge invokes
-# every registered callable synchronously (on a blocking worker thread), so async handlers
-# are run to completion on this single, process-wide loop rather than one loop per request.
-_LOOP: asyncio.AbstractEventLoop | None = None
-_LOOP_LOCK = threading.Lock()
-
-
-def _shared_loop() -> asyncio.AbstractEventLoop:
-    """Return the process-wide handler event loop, starting it on first use."""
-    global _LOOP
-    loop = _LOOP
-    if loop is not None:
-        return loop
-    with _LOOP_LOCK:
-        if _LOOP is None:
-            new_loop = asyncio.new_event_loop()
-            thread = threading.Thread(target=new_loop.run_forever, name="spikard-handler-loop", daemon=True)
-            thread.start()
-            _LOOP = new_loop
-        return _LOOP
-
-
-def _run_coroutine(coro: Any) -> Any:
-    """Drive ``coro`` to completion on the shared loop and return its result.
-
-    ``concurrent.futures.Future.result()`` blocks on a threading primitive that releases the
-    GIL, so the loop thread is free to acquire the GIL and run the coroutine — no deadlock.
-    """
-    return asyncio.run_coroutine_threadsafe(coro, _shared_loop()).result()
+# Added to the CPU count for the default number of worker threads, and the most it can be. ~keep
+_EXTRA_SYNC_WORKERS = 4
+_MAX_DEFAULT_SYNC_WORKERS = 32
 
 
 class _Binding:
@@ -418,23 +396,28 @@ def _build_kwargs(request_dict: dict[str, Any], spec: _RouteSpec) -> dict[str, A
     return kwargs
 
 
-def _make_adapter(spec: _RouteSpec, *, is_async: bool) -> Callable[[dict[str, Any]], Any]:
-    """Create the synchronous Python callable registered with the Rust bridge for one route.
+def _make_adapter(
+    spec: _RouteSpec, *, is_async: bool
+) -> Callable[[dict[str, Any]], dict[str, Any] | Awaitable[dict[str, Any]]]:
+    """Create the callable registered with the Rust bridge for one route.
 
-    The Rust bridge invokes the returned callable as ``adapter(request_dict)`` on a blocking
-    worker thread and ``json.dumps`` its return into the wire response envelope. The adapter is
-    always synchronous from the bridge's perspective: coroutine handlers are driven to completion
-    on the shared background loop (see :func:`_run_coroutine`) rather than handed back to the
-    bridge as un-awaited coroutines.
+    It is a coroutine function exactly when the handler is one: the bridge runs a coroutine function
+    on the event loop of the application, and anything else on a worker thread.
     """
     handler = spec.handler
 
-    def adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
-        kwargs = _build_kwargs(request_dict, spec)
-        result = _run_coroutine(handler(**kwargs)) if is_async else handler(**kwargs)
-        return _to_envelope(result)
+    async def async_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
+        return _to_envelope(await handler(**_build_kwargs(request_dict, spec)))
 
-    return adapter
+    def sync_adapter(request_dict: dict[str, Any]) -> dict[str, Any]:
+        return _to_envelope(handler(**_build_kwargs(request_dict, spec)))
+
+    return async_adapter if is_async else sync_adapter
+
+
+def _default_sync_workers() -> int:
+    """The number of worker threads for ``def`` handlers when the application does not set it."""
+    return min(_MAX_DEFAULT_SYNC_WORKERS, (os.cpu_count() or 1) + _EXTRA_SYNC_WORKERS)
 
 
 def _native_config(value: Any) -> Any:
@@ -527,11 +510,47 @@ class App:
             app.run()
     """
 
-    def __init__(self, config: ServerConfig | None = None) -> None:
-        """Create a new application, optionally with a server configuration."""
+    def __init__(self, config: ServerConfig | None = None, *, sync_workers: int | None = None) -> None:
+        """Create a new application, optionally with a server configuration.
+
+        ``sync_workers`` is the most ``def`` handlers that run at the same time, each on a thread of its
+        own. More requests wait. The default is the number of CPUs plus 4, and at most 32.
+
+        Raises:
+            ValueError: If ``sync_workers`` is less than 1.
+        """
+        if sync_workers is not None and sync_workers < 1:
+            raise ValueError(f"sync_workers must be at least 1, got {sync_workers}")
         # Each entry is the ``(name, arguments, callable)`` tuple the native entrypoints read. ~keep
         self._registrations: list[tuple[str, tuple[_RouteBuilder], Callable[..., Any]]] = []
         self._config = config
+        self._sync_workers = _default_sync_workers() if sync_workers is None else sync_workers
+        self._startup: list[Callable[[], object]] = []
+        self._runtime: HandlerRuntime | None = None
+
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop:
+        """The event loop of the application.
+
+        The startup callbacks and every ``async def`` handler run on it. It lives in a thread of its own,
+        from the start of :meth:`run` to its end.
+
+        Raises:
+            RuntimeError: If the application is not running.
+        """
+        if self._runtime is None:
+            raise RuntimeError("the application has no event loop: it is not running")
+        return self._runtime.loop
+
+    def on_startup(self, callback: Callable[[], object]) -> Callable[[], object]:
+        """Register a callback that runs before the server listens, and return it unchanged.
+
+        Callbacks run one after the other on :attr:`loop`, so an asyncio object created in one belongs to
+        the loop of the handlers. A callback can be a ``def`` or an ``async def`` function. Usable as a
+        decorator.
+        """
+        self._startup.append(callback)
+        return callback
 
     def config(self, config: ServerConfig) -> App:
         """Set the server configuration and return ``self`` for chaining."""
@@ -582,10 +601,8 @@ class App:
         if middleware:
             builder = self._apply_middleware(builder, middleware)
 
-        # The registered adapter is always synchronous from the Rust bridge's perspective
-        # (coroutine handlers are driven on the shared loop inside the adapter), so mark the
-        # route sync regardless of whether the user's handler is a coroutine function.
-        builder = builder.sync()
+        if not is_async:
+            builder = builder.sync()
 
         self._registrations.append(("route", (builder,), _make_adapter(spec, is_async=is_async)))
         return handler
@@ -694,14 +711,25 @@ class App:
     def run(self) -> None:
         """Run the HTTP server using the configured routes and server configuration.
 
+        Starts :attr:`loop`, runs the startup callbacks on it, then serves until the process gets SIGINT or
+        SIGTERM. An exception from a startup callback is raised here, and the server does not start.
+
         Raises:
             ValueError: If a configuration value has the wrong type or is out of range. The message names the field.
             RuntimeError: If the server cannot be built, or cannot listen on the configured host and port. The host
                 must be an IP address.
         """
-        # The generated type stub does not know the second parameter. ~keep
+        config_json = _config_json(self._config)
+        # The generated type stub knows only the first parameter. ~keep
         app_run: Callable[..., None] = _native.app_run
-        app_run(self._registrations, _config_json(self._config))
+        runtime = HandlerRuntime(self._sync_workers, self._startup)
+        self._runtime = runtime
+        try:
+            runtime.start()
+            app_run(self._registrations, config_json, runtime)
+        finally:
+            runtime.stop()
+            self._runtime = None
 
     def into_router(self) -> Any:
         """Build the underlying Axum router (for embedding/testing).

@@ -1,7 +1,7 @@
 ApiKeyAuthConfig
 ApiKeyConfig
 App
-App.__init__(self, config: 'ServerConfig | None' = None) -> 'None'
+App.__init__(self, config: 'ServerConfig | None' = None, *, sync_workers: 'int | None' = None) -> 'None'
 App.add_route(self, method: 'str', path: 'str', handler: 'Callable[..., Any]', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[..., Any]'
 App.config(self, config: 'ServerConfig') -> 'App'
 App.connect(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
@@ -9,6 +9,7 @@ App.delete(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) ->
 App.get(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.head(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.into_router(self) -> 'Any'
+App.on_startup(self, callback: 'Callable[[], object]') -> 'Callable[[], object]'
 App.options(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.patch(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.post(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
@@ -16,6 +17,7 @@ App.put(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'C
 App.route(self, method: 'str', path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
 App.run(self) -> 'None'
 App.trace(self, path: 'str', *, middleware: 'RouteMiddleware | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'
+App.loop: 'asyncio.AbstractEventLoop'
 AppError
 AsyncApiConfig
 AuthenticationError

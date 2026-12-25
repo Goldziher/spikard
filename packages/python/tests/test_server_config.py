@@ -46,7 +46,7 @@ app.run()
 def sent_configs(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
     """Record the configuration argument of each native run instead of starting a server."""
     sent: list[str | None] = []
-    monkeypatch.setattr(_spikard, "app_run", lambda _registrations, config_json=None: sent.append(config_json))
+    monkeypatch.setattr(_spikard, "app_run", lambda _registrations, config_json, _runtime: sent.append(config_json))
     return sent
 
 
