@@ -135,5 +135,14 @@ async def leave() -> None:
     sys.exit(3)
 
 
+async def end_loop() -> None:
+    sys.exit(7)
+
+
+@app.get("/end-loop")
+async def start_end_loop() -> None:
+    background.add(asyncio.create_task(end_loop()))
+
+
 if __name__ == "__main__":
     app.run()

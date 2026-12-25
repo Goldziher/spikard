@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import inspect
 import json
+import logging
+import signal
 import threading
 from concurrent.futures import Future
 from typing import TYPE_CHECKING, Any, Protocol
@@ -16,6 +18,8 @@ if TYPE_CHECKING:
     AsyncAdapter = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 __all__ = ["HandlerRuntime"]
+
+_logger = logging.getLogger(__name__)
 
 
 class _Reply(Protocol):
@@ -42,6 +46,8 @@ class HandlerRuntime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._serving: asyncio.Task[Any] | None = None
         self._ready: Future[None] = Future()
+        self._stopping = False
+        self._failure: BaseException | None = None
         # The loop keeps only weak references to its tasks. ~keep
         self._tasks: dict[int, asyncio.Task[None]] = {}
 
@@ -67,12 +73,18 @@ class HandlerRuntime:
 
     def stop(self) -> None:
         """Cancel every task on the loop, close it and wait for its thread."""
+        self._stopping = True
         if self._serving is None:
             return
         # The loop is already closed when a startup callback failed. ~keep
         with contextlib.suppress(RuntimeError):
             self.loop.call_soon_threadsafe(self._serving.cancel)
         self._thread.join()
+
+    def raise_failure(self) -> None:
+        """Raise the exception that ended the loop, if it ended before :meth:`stop`."""
+        if self._failure is not None:
+            raise self._failure
 
     def run_batch(self, calls: list[tuple[int, AsyncAdapter, str, _Reply]], cancelled: list[int]) -> None:
         """Start a task for each call, then cancel the calls whose request is over. Runs on the loop."""
@@ -95,6 +107,11 @@ class HandlerRuntime:
         except BaseException as error:
             if not self._ready.done():
                 self._ready.set_exception(error)
+            elif not self._stopping:
+                # Without the loop every async request would fail, so the server must not outlive it. ~keep
+                self._failure = error
+                _logger.critical("the event loop of the application ended, stopping the server", exc_info=error)
+                signal.raise_signal(signal.SIGTERM)
             elif not isinstance(error, asyncio.CancelledError):
                 raise
 
