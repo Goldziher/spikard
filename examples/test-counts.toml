@@ -19,6 +19,7 @@ testing = 2
 validation = 3
 
 [typescript]
+auth = 5
 error-handling = 3
 hello-world = 2
 testing = 2

@@ -36,11 +36,14 @@ async function accepts(port: number): Promise<boolean> {
   }
 }
 
-/** Start `app.ts` of the example in `directory` and return its base URL. The process stops when the test ends. */
-export async function start(directory: string): Promise<string> {
+/**
+ * Start `app.ts` of the example in `directory`, with `variables` added to its environment, and return its base URL.
+ * The process stops when the test ends.
+ */
+export async function start(directory: string, variables: Record<string, string> = {}): Promise<string> {
   const port = await freePort();
   const app = spawn(process.execPath, [join(directory, "app.ts")], {
-    env: { ...process.env, SPIKARD_SERVER_PORT: String(port) },
+    env: { ...process.env, ...variables, SPIKARD_SERVER_PORT: String(port) },
     stdio: ["ignore", "inherit", "inherit"],
   });
   const exited = once(app, "exit");
