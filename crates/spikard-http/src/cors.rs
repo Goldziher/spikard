@@ -3,11 +3,30 @@
 //! Handles CORS preflight requests and adds CORS headers to responses
 
 use crate::CorsConfig;
+use crate::error::Error;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use axum::middleware::Next;
-use axum::response::IntoResponse;
+use spikard_core::ProblemCode;
+
+fn origin_not_allowed(origin: &str) -> Box<Response<Body>> {
+    let rejection = Error::Rejected {
+        code: ProblemCode::OriginNotAllowed,
+        detail: Some(format!("CORS request from origin '{origin}' not allowed")),
+        retry_after: None,
+    };
+    Box::new(rejection.into_axum())
+}
+
+fn preflight_rejected(detail: &str) -> Box<Response<Body>> {
+    Box::new(
+        Error::Forbidden {
+            detail: detail.to_string(),
+        }
+        .into_axum(),
+    )
+}
 
 /// Check if an origin is allowed by the CORS configuration
 ///
@@ -111,15 +130,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if origin.is_empty() || !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(Box::new(
-            (
-                StatusCode::FORBIDDEN,
-                axum::Json(serde_json::json!({
-                    "detail": format!("CORS request from origin '{}' not allowed", origin)
-                })),
-            )
-                .into_response(),
-        ));
+        return Err(origin_not_allowed(origin));
     }
 
     let requested_method = headers
@@ -128,7 +139,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         .unwrap_or("");
 
     if !requested_method.is_empty() && !is_method_allowed(requested_method, &cors_config.allowed_methods) {
-        return Err(Box::new((StatusCode::FORBIDDEN).into_response()));
+        return Err(preflight_rejected("The requested method is not allowed"));
     }
 
     let requested_headers_str = headers
@@ -138,7 +149,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
     if let Some(req_headers) = requested_headers_str
         && !are_headers_allowed(req_headers.split(',').map(|h| h.trim()), &cors_config.allowed_headers)
     {
-        return Err(Box::new((StatusCode::FORBIDDEN).into_response()));
+        return Err(preflight_rejected("A requested header is not allowed"));
     }
 
     let mut response = Response::builder().status(StatusCode::NO_CONTENT);
@@ -147,13 +158,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
         Some(headers) => headers,
         None => {
             return Err(Box::new(
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    axum::Json(serde_json::json!({
-                        "detail": "Failed to construct response headers"
-                    })),
-                )
-                    .into_response(),
+                Error::internal("Failed to construct response headers").into_axum(),
             ));
         }
     };
@@ -187,15 +192,7 @@ pub fn handle_preflight(headers: &HeaderMap, cors_config: &CorsConfig) -> Result
 
     match response.body(Body::empty()) {
         Ok(resp) => Ok(resp),
-        Err(_) => Err(Box::new(
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                axum::Json(serde_json::json!({
-                    "detail": "Failed to construct response body"
-                })),
-            )
-                .into_response(),
-        )),
+        Err(error) => Err(Box::new(Error::internal(error).into_axum())),
     }
 }
 
@@ -276,15 +273,7 @@ pub fn validate_cors_request(headers: &HeaderMap, cors_config: &CorsConfig) -> R
     let origin = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("");
 
     if !origin.is_empty() && !is_origin_allowed(origin, &cors_config.allowed_origins) {
-        return Err(Box::new(
-            (
-                StatusCode::FORBIDDEN,
-                axum::Json(serde_json::json!({
-                    "detail": format!("CORS request from origin '{}' not allowed", origin)
-                })),
-            )
-                .into_response(),
-        ));
+        return Err(origin_not_allowed(origin));
     }
     Ok(())
 }
@@ -1154,6 +1143,10 @@ mod tests {
 
         let response = *result.unwrap_err();
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "status must be 403");
+        assert_eq!(
+            response.headers()["content-type"],
+            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+        );
     }
 
     /// Fixture cors_safelisted_headers_without_preflight: simple POST request with
