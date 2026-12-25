@@ -1,0 +1,715 @@
+name: Release Rehearsal
+
+# ~keep Builds a release with publish.yaml, serves the packages from local registries, installs each from there and runs
+# ~keep its published-package tests. The table REHEARSALS in scripts/ci/release/rehearsal.py says how each one is done.
+#
+# ~keep Nothing public is written. No job here has a secret, an identity token or the `release` environment, and
+# ~keep publish.yaml publishes only after a tag push. check_release_flow.py checks both.
+
+on:
+  schedule:
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-rehearsal
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build the release with publish.yaml
+    runs-on: ubuntu-latest
+    # ~keep This job only waits. GitHub ends a job after 360 minutes; the script gives up before that.
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      run_id: ${{ steps.build.outputs.run_id }}
+      version: ${{ steps.build.outputs.version }}
+      versions: ${{ steps.build.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Say how each registry is rehearsed
+        run: python3 scripts/ci/release/rehearsal.py plan
+      - name: Start publish.yaml and wait for it
+        id: build
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 scripts/ci/release/rehearsal.py build "$REHEARSAL"
+
+  artifacts:
+    name: Count and verify the artifacts
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      attestations: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: release-*
+          path: dist/artifacts
+      - name: Compare the number of files of each registry with platforms.toml
+        run: python3 scripts/ci/release/rehearsal.py count --version "$VERSION" --artifacts dist/artifacts
+      - name: Verify the attestation of every file
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci/release/rehearsal.py attestations
+          --version "$VERSION" --commit "$GITHUB_SHA" dist/artifacts
+
+  install-python:
+    name: Install and test the Python wheel
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: uv python=3.14
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-python-*"
+      - name: Make the staged directory the only source of the package
+        run: |
+          python3 scripts/ci/release/pin_test_app.py python "$VERSION"
+          cat >> test_apps/python/pyproject.toml <<EOF
+
+          [[tool.uv.index]]
+          name = "staged"
+          url = "$PWD/dist/staged"
+          format = "flat"
+          explicit = true
+
+          [tool.uv.sources]
+          spikard = { index = "staged" }
+          EOF
+      - name: Install
+        working-directory: test_apps/python
+        run: uv sync
+      - name: Run the tests
+        working-directory: test_apps/python
+        run: uv run pytest -v
+
+  install-npm:
+    name: Install and test the npm packages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      WASM_VERSION: ${{ fromJSON(needs.build.outputs.versions).wasm }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: node=24 pnpm
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-npm*"
+          crates: "true"
+      - name: Start a registry that never asks npm for our packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/verdaccio"
+          cat > "$RUNNER_TEMP/verdaccio/config.yaml" <<'EOF'
+          storage: ./storage
+          uplinks:
+            npmjs:
+              url: https://registry.npmjs.org/
+          packages:
+            "@spikard/*":
+              access: $all
+              publish: $all
+            "**":
+              access: $all
+              proxy: npmjs
+          max_body_size: 500mb
+          EOF
+          npx --yes verdaccio@6.11.5 --config "$RUNNER_TEMP/verdaccio/config.yaml" --listen 127.0.0.1:4873 &
+          curl --silent --show-error --fail --retry 60 --retry-delay 2 --retry-connrefused --output /dev/null \
+            http://127.0.0.1:4873/-/ping
+          {
+            echo "registry=http://127.0.0.1:4873/"
+            # ~keep npm refuses to publish without a token. Verdaccio accepts any value, because publishing is open.
+            echo "//127.0.0.1:4873/:_authToken=not-a-secret"
+          } >> "$HOME/.npmrc"
+      - name: Publish every package to it
+        run: |
+          find dist/staged -name '*.tgz' > "$RUNNER_TEMP/archives"
+          echo "found $(wc -l < "$RUNNER_TEMP/archives") packages"
+          [[ -s "$RUNNER_TEMP/archives" ]]
+          while IFS= read -r archive; do
+            npm publish "./$archive" --registry http://127.0.0.1:4873/ --tag rehearsal --access public --provenance=false
+          done < "$RUNNER_TEMP/archives"
+      - name: Name the staged versions in the test apps
+        run: |
+          jq --arg version "$VERSION" '.devDependencies["@spikard/node"] = $version' \
+            test_apps/node/package.json > "$RUNNER_TEMP/node.json"
+          mv "$RUNNER_TEMP/node.json" test_apps/node/package.json
+          jq --arg version "$WASM_VERSION" '.devDependencies["@spikard/node-wasm"] = $version' \
+            test_apps/wasm/package.json > "$RUNNER_TEMP/wasm.json"
+          mv "$RUNNER_TEMP/wasm.json" test_apps/wasm/package.json
+      - name: Test the Node package
+        working-directory: test_apps/node
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm test
+      - name: Test the WebAssembly package
+        working-directory: test_apps/wasm
+        run: |
+          pnpm install --no-frozen-lockfile
+          cargo build --release --manifest-path ../rust/Cargo.toml --bin mock-server
+          pnpm test
+
+  install-ruby:
+    name: Install and test the Ruby gem
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: ruby=4.0
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-ruby-*"
+      - name: Install the gem file
+        run: |
+          python3 scripts/ci/release/pin_test_app.py ruby "$VERSION"
+          gem install dist/staged/spikard-*-x86_64-linux.gem --no-document
+      - name: Install the other gems
+        working-directory: test_apps/ruby
+        run: |
+          bundle install --prefer-local
+          bundle info spikard
+      - name: Run the tests
+        working-directory: test_apps/ruby
+        run: bundle exec rspec
+
+  install-php:
+    name: Install and test the PHP extension
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).php }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep PHP stays on its setup action (org toolchain policy).
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.4"
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-php-linux-x86_64-php8.4"
+          crates: "true"
+      - name: Unpack and load the extension
+        run: |
+          mkdir -p dist/php
+          tar -xzf dist/staged/*.tgz -C dist/php
+          extension="$(find "$PWD/dist/php" -name '*.so')"
+          php -d "extension=$extension" -r 'exit(extension_loaded("spikard_php") ? 0 : 1);'
+          echo "PIE_INSTALLED_EXTENSION_PATH=$extension" >> "$GITHUB_ENV"
+      - name: Run the tests
+        run: mise run test-apps:php
+
+  install-rust:
+    name: Install and test the crates
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-crates"
+          crates: "true"
+      - name: Run the tests
+        run: |
+          cargo update --manifest-path test_apps/rust/Cargo.toml
+          # ~keep Cargo only warns when a patch is not used.
+          cargo tree --manifest-path test_apps/rust/Cargo.toml --package spikard --depth 0 | grep --fixed-strings "$RUNNER_TEMP/crates"
+          cargo test --manifest-path test_apps/rust/Cargo.toml
+      - name: Install the CLI
+        run: |
+          # ~keep Not --locked: the lock file in the archive names the crates on crates.io.
+          cargo install --path "$RUNNER_TEMP/crates/spikard-cli-$VERSION" --root "$RUNNER_TEMP/cli"
+          "$RUNNER_TEMP/cli/bin/spikard" --version | grep --fixed-strings "$VERSION"
+
+  install-elixir:
+    name: Install and test the Hex package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).elixir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep BEAM stays on its setup action until evaluated for mise. The action installs Hex and Rebar too.
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-elixir-linux-x86_64-*"
+          path: dist/nif
+          crates: "true"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-hex"
+      - name: Depend on the unpacked package
+        run: |
+          mkdir -p dist/hex/spikard
+          tar -xf "dist/staged/spikard-$VERSION.tar" -C dist/hex
+          tar -xzf dist/hex/contents.tar.gz -C dist/hex/spikard
+          sed -i "s#{:spikard, \"[^\"]*\"}#{:spikard, path: \"$PWD/dist/hex/spikard\"}#" test_apps/elixir/mix.exs
+          grep --fixed-strings "$PWD/dist/hex/spikard" test_apps/elixir/mix.exs
+          # ~keep RustlerPrecompiled reads this directory before it downloads, and compares the checksums of the package.
+          echo "RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH=$PWD/dist/nif" >> "$GITHUB_ENV"
+      - name: Install the dependencies
+        working-directory: test_apps/elixir
+        run: mix deps.get
+      - name: Run the tests
+        working-directory: test_apps/elixir
+        run: mix test
+
+  install-go:
+    name: Install and test the Go module with cmd/setup
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).go }}
+      SPIKARD_GO_NATIVE_BASE_URL: http://127.0.0.1:8099
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: go
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "github-release"
+          crates: "true"
+      - name: Serve the release assets
+        run: |
+          python3 -m http.server 8099 --bind 127.0.0.1 --directory dist/staged > /dev/null 2>&1 &
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --output /dev/null \
+            http://127.0.0.1:8099/SHA256SUMS
+      - name: Download the native library with cmd/setup
+        working-directory: test_apps/go
+        run: |
+          go mod edit -replace "github.com/Goldziher/spikard/packages/go=$GITHUB_WORKSPACE/packages/go"
+          go mod tidy
+          go run github.com/Goldziher/spikard/packages/go/cmd/setup -print-env > "$RUNNER_TEMP/go-env.sh"
+          cat "$RUNNER_TEMP/go-env.sh"
+          [[ -s "$RUNNER_TEMP/go-env.sh" ]]
+      - name: Run the tests
+        run: |
+          # shellcheck source=/dev/null
+          source "$RUNNER_TEMP/go-env.sh"
+          mise run test-apps:go
+
+  install-java:
+    name: Install and test the Java package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).java }}
+      WORKSPACE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write java
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: java
+      - uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-java-natives-*"
+          crates: "true"
+      - uses: xberg-io/actions/stage-java-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          artifacts-dir: dist/staged
+          resources-dir: packages/java/src/main/resources/natives
+          required-classifiers: linux-x86_64 linux-aarch64 macos-arm64 windows-x86_64
+          lib-name: spikard_ffi
+      - name: Install into the local Maven repository
+        run: |
+          mvn -B -DskipTests -f packages/java/pom.xml install
+          python3 scripts/ci/release/rehearsal.py count-maven \
+            --version "$WORKSPACE_VERSION" --repository "$HOME/.m2/repository" maven-java
+      - name: Run the tests
+        run: |
+          python3 scripts/ci/release/pin_test_app.py java "$VERSION"
+          mise run test-apps:java
+
+  install-kotlin:
+    name: Install and test the Kotlin package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).kotlin }}
+      WORKSPACE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin
+      - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          java-version: "25"
+          gradle-version: "9.1.0"
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-crates"
+          crates: "true"
+      - name: Publish to the local Maven repository
+        run: |
+          # ~keep The project signs every publication, and the rehearsal has no key.
+          cat > "$RUNNER_TEMP/unsigned.gradle" <<'EOF'
+          allprojects {
+              tasks.withType(org.gradle.plugins.signing.Sign).configureEach { enabled = false }
+          }
+          EOF
+          gradle publishToMavenLocal --no-daemon --init-script "$RUNNER_TEMP/unsigned.gradle" -p packages/kotlin
+          python3 scripts/ci/release/rehearsal.py count-maven \
+            --version "$WORKSPACE_VERSION" --repository "$HOME/.m2/repository" maven-kotlin
+      - name: Read the local Maven repository first
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/staged.gradle" <<'EOF'
+          allprojects {
+              repositories { mavenLocal() }
+          }
+          EOF
+      - name: Run the tests
+        run: |
+          python3 scripts/ci/release/pin_test_app.py kotlin "$VERSION"
+          cargo build --release --manifest-path e2e/rust/Cargo.toml --bin mock-server
+          mise run test-apps:kotlin
+
+  install-android:
+    name: Install and test the Android package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).kotlin_android }}
+      WORKSPACE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin_android
+      - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          java-version: "25"
+          gradle-version: "9.1.0"
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      # ~keep The Android SDK stays on its setup action (org toolchain policy).
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-android-natives"
+          path: packages/kotlin-android/src/main/kotlin/dev/spikard/android/src/main/jniLibs
+          crates: "true"
+      - name: Publish to the local Maven repository
+        run: |
+          # ~keep The project signs every publication, and the rehearsal has no key.
+          cat > "$RUNNER_TEMP/unsigned.gradle" <<'EOF'
+          allprojects {
+              tasks.withType(org.gradle.plugins.signing.Sign).configureEach { enabled = false }
+          }
+          EOF
+          gradle publishToMavenLocal --no-daemon --init-script "$RUNNER_TEMP/unsigned.gradle" \
+            -p packages/kotlin-android/src/main/kotlin/dev/spikard/android
+          python3 scripts/ci/release/rehearsal.py count-maven \
+            --version "$WORKSPACE_VERSION" --repository "$HOME/.m2/repository" maven-android
+      - name: Read the local Maven repository first
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/staged.gradle" <<'EOF'
+          beforeSettings { settings ->
+              settings.dependencyResolutionManagement.repositories { mavenLocal() }
+          }
+          EOF
+      - name: Run the tests
+        run: |
+          python3 scripts/ci/release/pin_test_app.py kotlin_android "$VERSION"
+          cargo build --release --manifest-path e2e/rust/Cargo.toml --bin mock-server
+          mise run test-apps:kotlin_android
+
+  install-csharp:
+    name: Install and test the NuGet packages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).csharp }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep dotnet is a mise lock gap; setup-dotnet stays.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-nuget"
+          crates: "true"
+      - name: Make the staged directory the only source of the packages
+        run: |
+          cat > test_apps/csharp/nuget.config <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="staged" value="$PWD/dist/staged" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="staged"><package pattern="Spikard*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          python3 scripts/ci/release/pin_test_app.py csharp "$VERSION"
+      - name: Run the tests
+        run: mise run test-apps:csharp
+
+  install-dart:
+    name: Install and test the Dart package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).dart }}
+      PACKAGE: /tmp/staged-dart
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep Dart stays on its setup action (org toolchain policy).
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      # ~keep Outside the checkout: pub applies the .gitignore of a repository around the package.
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-dart"
+          path: /tmp/staged-dart
+          crates: "true"
+      - name: Check what pub.dev would accept
+        working-directory: /tmp/staged-dart
+        run: dart pub publish --dry-run
+      - name: Depend on the staged package
+        run: |
+          grep --line-regexp --fixed-strings "version: $VERSION" "$PACKAGE/pubspec.yaml"
+          printf 'dependency_overrides:\n  spikard:\n    path: %s\n' "$PACKAGE" > test_apps/dart/pubspec_overrides.yaml
+      - name: Run the tests
+        run: mise run test-apps:dart
+
+  install-zig:
+    name: Install and test the Zig package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "github-release"
+          crates: "true"
+      - name: Serve the release assets
+        run: |
+          python3 -m http.server 8099 --bind 127.0.0.1 --directory dist/staged > /dev/null 2>&1 &
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --output /dev/null \
+            http://127.0.0.1:8099/SHA256SUMS
+      - name: Fetch the package by URL and build a project that depends on it
+        run: python3 scripts/ci/release/zig_package.py consume "http://127.0.0.1:8099/spikard-zig-v$VERSION.tar.gz"
+      - name: Run the tests
+        run: |
+          url="http://127.0.0.1:8099/spikard-zig-v$VERSION.tar.gz"
+          sed -i "s#\.url = \"[^\"]*\"#.url = \"$url\"#" test_apps/zig/build.zig.zon
+          grep --fixed-strings "$url" test_apps/zig/build.zig.zon
+          cargo build --release --manifest-path test_apps/rust/Cargo.toml --bin mock-server
+          mise run test-apps:zig
+
+  install-swift:
+    name: Install and test the Swift package
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.build.outputs.versions).swift }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python=3.14
+      - uses: ./.github/actions/staged-packages
+        with:
+          run-id: ${{ needs.build.outputs.run_id }}
+          pattern: "release-swift"
+          crates: "true"
+      - name: Use the staged bundle and this checkout
+        run: |
+          unzip -q dist/staged/Spikard-rs.artifactbundle.zip -d .
+          [[ -d Spikard-rs.artifactbundle ]]
+          python3 scripts/ci/release/rehearsal.py swift
+      - name: Resolve the package
+        working-directory: test_apps/swift_e2e
+        run: swift package resolve
+      - name: Run the tests
+        run: |
+          cargo build --release --manifest-path e2e/rust/Cargo.toml --bin mock-server
+          mise run test-apps:swift
+
+  report:
+    name: Report the result
+    needs:
+      - build
+      - artifacts
+      - install-python
+      - install-npm
+      - install-ruby
+      - install-php
+      - install-rust
+      - install-elixir
+      - install-go
+      - install-java
+      - install-kotlin
+      - install-android
+      - install-csharp
+      - install-dart
+      - install-zig
+      - install-swift
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that every job succeeded
+        id: check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/release/rehearsal.py report
+      # ~keep One open issue at a time: the next failure adds a comment to it.
+      - name: Open an issue
+        if: ${{ failure() }}
+        env:
+          FAILED: ${{ steps.check.outputs.failed }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "fix(release): the release rehearsal fails"
+        run: |
+          body="These jobs did not succeed: $FAILED
+
+          $RUN_URL"
+          number="$(gh issue list --state open --limit 500 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE) | .number] | first // empty')"
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label "type: fix,priority: p0,area: ci-release" --body "$body"
+          fi

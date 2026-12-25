@@ -1,0 +1,352 @@
+# The supported platforms, the packages built for them and the registries that serve them (ADR 0036). ~keep
+#
+# `mise run ci:workflows:check` compares this file with the build matrices, the package metadata and
+# docs/reference/platform-support.md. After an edit, run ~keep
+# `uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py --write-docs`. ~keep
+
+# ---- Targets -----------------------------------------------------------------------------------
+# support: "required" is built by every Tier 1 binding; "best-effort" only by a binding that lists it in `extra`.
+# primary: a Tier 2 or Tier 3 binding builds it.
+# names: what each ecosystem calls the target. ~keep
+
+[targets.x86_64-unknown-linux-gnu]
+label = "Linux x86_64 (glibc)"
+support = "required"
+primary = true
+
+[targets.x86_64-unknown-linux-gnu.names]
+dart = "linux-x64"
+gem = "x86_64-linux"
+native = "linux-x86_64"
+node = "linux-x64-gnu"
+nuget = "linux-x64"
+php = "x86_64-linux-glibc"
+wheel = "manylinux*_x86_64"
+
+[targets.aarch64-unknown-linux-gnu]
+label = "Linux aarch64 (glibc)"
+support = "required"
+primary = true
+
+[targets.aarch64-unknown-linux-gnu.names]
+dart = "linux-arm64"
+gem = "aarch64-linux"
+native = "linux-aarch64"
+node = "linux-arm64-gnu"
+nuget = "linux-arm64"
+php = "arm64-linux-glibc"
+wheel = "manylinux*_aarch64"
+
+[targets.x86_64-unknown-linux-musl]
+label = "Linux x86_64 (musl)"
+support = "required"
+primary = false
+
+[targets.x86_64-unknown-linux-musl.names]
+gem = "x86_64-linux-musl"
+node = "linux-x64-musl"
+nuget = "linux-musl-x64"
+wheel = "musllinux*_x86_64"
+
+[targets.aarch64-unknown-linux-musl]
+label = "Linux aarch64 (musl)"
+support = "required"
+primary = false
+
+[targets.aarch64-unknown-linux-musl.names]
+gem = "aarch64-linux-musl"
+node = "linux-arm64-musl"
+nuget = "linux-musl-arm64"
+wheel = "musllinux*_aarch64"
+
+[targets.aarch64-apple-darwin]
+label = "macOS arm64"
+support = "required"
+primary = true
+
+[targets.aarch64-apple-darwin.names]
+dart = "macos-arm64"
+gem = "arm64-darwin"
+native = "macos-arm64"
+node = "darwin-arm64"
+nuget = "osx-arm64"
+php = "arm64-darwin-bsdlibc"
+wheel = "macosx_*_arm64"
+
+[targets.x86_64-pc-windows-msvc]
+label = "Windows x86_64"
+support = "required"
+primary = true
+
+[targets.x86_64-pc-windows-msvc.names]
+dart = "windows-x64"
+gem = "x64-mingw-ucrt"
+native = "windows-x86_64"
+node = "win32-x64-msvc"
+nuget = "win-x64"
+wheel = "win_amd64"
+
+[targets.x86_64-apple-darwin]
+label = "macOS x86_64"
+support = "best-effort"
+primary = false
+
+[targets.x86_64-apple-darwin.names]
+nuget = "osx-x64"
+
+[targets.aarch64-pc-windows-msvc]
+label = "Windows arm64"
+support = "best-effort"
+primary = false
+
+[targets.aarch64-pc-windows-msvc.names]
+node = "win32-arm64-msvc"
+nuget = "win-arm64"
+
+# ---- Bindings ----------------------------------------------------------------------------------
+# tier: ADR 0026.
+# build_job: the job in publish.yaml whose matrix has one leg per target. test_job: the job that loads the
+#   artifact on each required target before anything is published; every Tier 1 binding needs one.
+# matrix_names: matrix keys whose value is one of the target's names.
+# runtimes: the language versions supported. artifact_runtimes: the versions that get their own artifact, listed
+#   on the matrix axis `runtime_key`.
+# published_test: the job in test-published-packages.yaml that installs the package, with the matrix axis that lists
+#   every version in `runtimes`, or the tool whose version in mise.toml is the one tested.
+# glibc: the glibc version the Linux glibc packages are linked against, which is the oldest one they load on.
+# extra: best-effort targets the binding also builds. unsupported: primary targets it cannot build, with the
+#   reason; a Tier 1 binding may not use it.
+# assets: files on the GitHub release, one per target and artifact runtime. ~keep
+
+[bindings.python]
+label = "Python"
+tier = 1
+build_job = "build-python"
+test_job = "test-python-wheels"
+runtimes = ["3.11", "3.12", "3.13", "3.14"]
+published_test = { job = "test-python", axis = "python-version" }
+glibc = "2.17"
+
+[bindings.node]
+label = "TypeScript / Node"
+tier = 1
+build_job = "build-node"
+test_job = "test-node-bindings"
+runtimes = ["22", "24"]
+published_test = { job = "test-node", axis = "node-version" }
+glibc = "2.17"
+extra = ["aarch64-pc-windows-msvc"]
+
+[bindings.ruby]
+label = "Ruby"
+tier = 1
+build_job = "build-ruby"
+test_job = "test-ruby-gems"
+matrix_names = { gem_platform = "gem" }
+runtimes = ["3.3", "3.4", "4.0"]
+published_test = { job = "test-ruby", axis = "ruby-version" }
+glibc = "2.36"
+note = "The platform gems hold a Ruby 4.0 extension. Ruby 3.3 and 3.4 install the source gem, which needs Rust."
+
+[bindings.php]
+label = "PHP"
+tier = 2
+build_job = "build-php"
+runtimes = ["8.3", "8.4", "8.5"]
+published_test = { job = "test-php", axis = "php-version" }
+glibc = "2.39"
+artifact_runtimes = ["8.3", "8.4", "8.5"]
+runtime_key = "php"
+assets = [
+  "php_spikard_php-v{version}_php{runtime}-{php}-nts.tgz",
+  "php_spikard_php-v{version}_php{runtime}-{php}-nts.tgz.sha256",
+]
+
+[bindings.php.unsupported]
+x86_64-pc-windows-msvc = "ext-php-rs needs the unstable `abi_vectorcall` Rust feature on Windows"
+
+[bindings.elixir]
+label = "Elixir"
+tier = 2
+build_job = "build-elixir"
+runtimes = ["1.17", "1.18"]
+published_test = { job = "test-elixir", axis = "elixir-version" }
+glibc = "2.39"
+artifact_runtimes = ["2.16", "2.17"]
+runtime_key = "nif"
+# ~keep The names RustlerPrecompiled requests: `prefix` is empty on Windows, `lib` elsewhere, and macOS uses `.so`.
+assets = ["{prefix}spikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.gz"]
+
+[bindings.go]
+label = "Go"
+tier = 2
+build_job = "build-go-ffi"
+matrix_names = { platform = "native" }
+runtimes = ["1.27"]
+published_test = { job = "test-go", tool = "go" }
+glibc = "2.28"
+assets = ["spikard-go-ffi-{version}-{native}.tar.gz"]
+
+[bindings.java]
+label = "Java"
+tier = 2
+build_job = "build-java-natives"
+matrix_names = { classifier = "native" }
+runtimes = ["25"]
+published_test = { job = "test-java", tool = "java" }
+glibc = "2.28"
+
+[bindings.csharp]
+label = "C#"
+tier = 2
+build_job = "build-csharp-natives"
+matrix_names = { rid = "nuget" }
+runtimes = ["10.0"]
+published_test = { job = "test-csharp", axis = "dotnet-version" }
+glibc = "2.28"
+extra = ["x86_64-apple-darwin", "aarch64-pc-windows-msvc"]
+
+[bindings.c-ffi]
+label = "C"
+tier = 2
+build_job = "build-c-ffi"
+matrix_names = { platform = "native" }
+runtimes = []
+glibc = "2.28"
+assets = ["spikard-c-ffi-{version}-{native}.tar.gz"]
+
+[bindings.dart]
+label = "Dart"
+tier = 3
+build_job = "dart-server-natives"
+matrix_names = { rid = "dart" }
+runtimes = ["3.13"]
+published_test = { job = "test-dart", axis = "sdk" }
+glibc = "2.39"
+
+# ~keep Not a language binding: the CLI is built for the same targets as a Tier 2 binding.
+[bindings.cli]
+label = "CLI"
+tier = 2
+build_job = "build-cli"
+runtimes = []
+glibc = "2.28"
+assets = ["spikard-cli-{version}-{triple}.{archive}"]
+
+# ---- Registries --------------------------------------------------------------------------------
+# One entry for each place a release is published to. test_job: the job in test-published-packages.yaml that
+# installs from it.
+# stage: when publish.yaml publishes it.
+#   "registry": first, and verified before anything else is published.
+#   "release-assets": second. Its package downloads files from the GitHub release, so it is published right before it.
+#   "release": last. It is the GitHub release itself, or is built from it. ~keep
+
+[registries.pypi]
+kind = "pypi"
+stage = "registry"
+packages = ["spikard"]
+binding = "python"
+test_job = "test-python"
+
+[registries.npm]
+kind = "npm"
+stage = "registry"
+packages = ["@spikard/node"]
+binding = "node"
+test_job = "test-node"
+
+[registries.npm-wasm]
+kind = "npm"
+stage = "registry"
+packages = ["@spikard/node-wasm"]
+test_job = "test-wasm"
+
+[registries.rubygems]
+kind = "rubygems"
+stage = "registry"
+packages = ["spikard"]
+binding = "ruby"
+test_job = "test-ruby"
+
+[registries.packagist]
+kind = "packagist"
+stage = "release-assets"
+packages = ["goldziher/spikard"]
+test_job = "test-php"
+
+[registries.crates]
+kind = "crates"
+stage = "registry"
+packages = [
+  "spikard",
+  "spikard-cli",
+  "spikard-codegen",
+  "spikard-core",
+  "spikard-ffi",
+  "spikard-graphql",
+  "spikard-http",
+]
+test_job = "test-rust"
+
+[registries.hex]
+kind = "hex"
+stage = "release-assets"
+packages = ["spikard"]
+test_job = "test-elixir"
+
+[registries.go]
+kind = "go"
+stage = "release-assets"
+packages = ["github.com/Goldziher/spikard/packages/go"]
+test_job = "test-go"
+
+[registries.maven-java]
+kind = "maven"
+stage = "registry"
+packages = ["dev.spikard:spikard"]
+test_job = "test-java"
+
+[registries.maven-kotlin]
+kind = "maven"
+stage = "registry"
+packages = ["dev.spikard:spikard-kotlin"]
+test_job = "test-kotlin"
+
+[registries.maven-android]
+kind = "maven"
+stage = "registry"
+packages = ["dev.spikard:spikard-android"]
+test_job = "test-kotlin-android"
+
+[registries.nuget]
+kind = "nuget"
+stage = "registry"
+packages = ["Spikard"]
+binding = "csharp"
+test_job = "test-csharp"
+
+[registries.pub]
+kind = "pub"
+stage = "registry"
+packages = ["spikard"]
+test_job = "test-dart"
+
+# ~keep Zig is fetched from the release tarball. The `assets` of every binding above are on the same release.
+[registries.github-release]
+kind = "github-release"
+stage = "release"
+packages = ["Goldziher/spikard"]
+assets = ["spikard-zig-v{version}.tar.gz", "Spikard-rs.artifactbundle.zip", "SHA256SUMS"]
+test_job = "test-zig"
+
+# ~keep SwiftPM resolves the package from the release/swift/<version> branch.
+[registries.swift]
+kind = "swift-branch"
+stage = "release"
+packages = ["Goldziher/spikard"]
+test_job = "test-swift"
+
+# ~keep The tap holds the formula; homebrew-bottles in publish.yaml already installs from it, so it has no test job.
+[registries.homebrew]
+kind = "homebrew"
+stage = "release"
+packages = ["Goldziher/homebrew-tap"]

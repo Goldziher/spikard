@@ -6,6 +6,9 @@
 3. Every workflow with a `ci-ok` job runs on every pull request (no `paths` or `branches-ignore` filter on the
    trigger), and that job runs `always()` and needs every other job.
 4. Each workflow in REQUIRED_AGGREGATES exists and has a `ci-ok` job.
+5. No `run:` script contains an `inputs` expression: GitHub pastes the value into the script, where the shell runs
+   it. Pass it through `env:`.
+6. No job of a workflow with a `ci-ok` job may run for more than 60 minutes, whatever leg of its matrix runs.
 
 usage: check_workflows.py [repository-root]
 
@@ -23,11 +26,13 @@ import yaml
 AGGREGATE_JOB = "ci-ok"
 # The ruleset on main requires the aggregate of each of these; a missing one leaves every pull request pending. ~keep
 REQUIRED_AGGREGATES = tuple(
-    f".github/workflows/{name}" for name in ("ci-bindings.yaml", "ci-e2e.yaml", "ci-rust.yaml", "ci-validate.yaml")
+    f".github/workflows/{name}" for name in ("ci-bindings.yaml", "ci-rust.yaml", "ci-validate.yaml")
 )
 SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 DIGEST_PIN = re.compile(r"docker://[^@\s]+@sha256:[0-9a-f]{64}")
 VERSION_COMMENT = re.compile(r"\s#\s*v?\d+(\.\d+)*\b")
+INPUT_EXPRESSION = re.compile(r"\$\{\{[^}]*\b(?:inputs|github\.event\.client_payload)\b[^}]*\}\}")
+MAX_CI_MINUTES = 60
 PATH_FILTERS = ("paths", "paths-ignore", "branches-ignore")
 
 
@@ -39,18 +44,18 @@ def workflow_files(root: Path) -> list[Path]:
     return sorted(found)
 
 
-def uses_nodes(node: yaml.Node | None) -> list[yaml.ScalarNode]:
-    """Every scalar under a `uses` key, whatever YAML style it is written in."""
+def scalars_under(node: yaml.Node | None, wanted: str) -> list[yaml.ScalarNode]:
+    """Every scalar under a key with the given name, whatever YAML style it is written in."""
     if isinstance(node, yaml.SequenceNode):
-        return [found for item in node.value for found in uses_nodes(item)]
+        return [found for item in node.value for found in scalars_under(item, wanted)]
     if not isinstance(node, yaml.MappingNode):
         return []
     found = []
     for key, value in node.value:
-        if key.value == "uses" and isinstance(value, yaml.ScalarNode):
+        if key.value == wanted and isinstance(value, yaml.ScalarNode):
             found.append(value)
         else:
-            found += uses_nodes(value)
+            found += scalars_under(value, wanted)
     return found
 
 
@@ -70,13 +75,24 @@ def pin_error(reference: str, line: str) -> str | None:
 def check_pins(path: str, text: str) -> tuple[int, list[str]]:
     """The number of `uses:` lines in a file, and one error for each that is not pinned."""
     lines = text.splitlines()
-    nodes = uses_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+    nodes = scalars_under(yaml.compose(text, Loader=yaml.SafeLoader), "uses")
     errors = []
     for node in nodes:
         number = node.start_mark.line
         problem = pin_error(node.value, lines[number])
         if problem:
             errors.append(f"{path}:{number + 1}: {problem}")
+    return len(nodes), errors
+
+
+def check_run_scripts(path: str, text: str) -> tuple[int, list[str]]:
+    """The number of `run:` scripts in a file, and one error for each that contains an input."""
+    nodes = scalars_under(yaml.compose(text, Loader=yaml.SafeLoader), "run")
+    errors = [
+        f"{path}:{node.start_mark.line + 1}: {found[0]} is pasted into a run script; pass it through env"
+        for node in nodes
+        if (found := INPUT_EXPRESSION.search(node.value))
+    ]
     return len(nodes), errors
 
 
@@ -88,6 +104,19 @@ def check_timeouts(path: str, jobs: dict) -> list[str]:
         for name, job in jobs.items()
         if "uses" not in job and "timeout-minutes" not in job
     ]
+
+
+def check_limits(path: str, jobs: dict) -> list[str]:
+    """One error for each limit above the maximum, read from the job, its expression and the legs of its matrix."""
+    errors = []
+    for name, job in jobs.items():
+        matrix = job.get("strategy", {}).get("matrix", {})
+        legs = matrix.get("include", []) if isinstance(matrix, dict) else []
+        limits = [job.get("timeout-minutes", ""), *(leg.get("timeout-minutes", "") for leg in legs)]
+        highest = max((int(number) for limit in limits for number in re.findall(r"\d+", str(limit))), default=0)
+        if highest > MAX_CI_MINUTES:
+            errors.append(f"{path}: job {name} may run for {highest} minutes; the maximum is {MAX_CI_MINUTES}")
+    return errors
 
 
 def as_list(value: object) -> list:
@@ -131,7 +160,7 @@ def main(argv: list[str]) -> int:
     """Check every workflow file and print what was examined."""
     root = Path(argv[1]) if len(argv) > 1 else Path.cwd()
     files = workflow_files(root)
-    uses = jobs_seen = 0
+    uses = scripts = jobs_seen = 0
     paths: set[str] = set()
     aggregates: set[str] = set()
     errors = []
@@ -141,16 +170,20 @@ def main(argv: list[str]) -> int:
         count, problems = check_pins(path, text)
         uses += count
         errors += problems
+        count, problems = check_run_scripts(path, text)
+        scripts += count
+        errors += problems
         workflow = yaml.safe_load(text)
         jobs = workflow.get("jobs", {})
         jobs_seen += len(jobs)
         errors += check_timeouts(path, jobs)
         if AGGREGATE_JOB in jobs:
             aggregates.add(path)
-            errors += check_aggregate(path, workflow)
+            errors += check_aggregate(path, workflow) + check_limits(path, jobs)
     errors += check_required(aggregates, paths)
     print(
-        f"examined {uses} uses: lines, {jobs_seen} jobs and {len(aggregates)} {AGGREGATE_JOB} jobs in {len(files)} files, "
+        f"examined {uses} uses: lines, {scripts} run: scripts, {jobs_seen} jobs and {len(aggregates)} {AGGREGATE_JOB} jobs "
+        f"in {len(files)} files, "
         f"found {len(errors)} errors"
     )
     if not uses:

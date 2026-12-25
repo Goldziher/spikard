@@ -1,0 +1,292 @@
+# Releasing
+
+`platforms.toml` at the repository root lists the platforms, the packages built for them and the registries they are
+published to. The build matrices, the registry check and the [platform support](../reference/platform-support.md) page
+all follow it. [ADR 0036](../adr/0036-verify-releases-before-publishing-and-define-the-platform-matrix.md) has the
+reasons.
+
+## Change a platform
+
+1. Edit `platforms.toml`.
+2. Change the matrix in `.github/workflows/publish.yaml`, and the package metadata the check names.
+3. Render the support page and run the check:
+
+   ```bash
+   uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py --write-docs
+   mise run ci:workflows:check
+   ```
+
+A Tier 1 binding builds every target with `support = "required"`. The check rejects an exception for it. A Tier 2 or
+Tier 3 binding can list a target under `unsupported`, with the reason.
+
+The check also compares each version in `runtimes` with the versions that **Test Published Packages** installs on, and
+`glibc` with the runner, container or option that the Linux build uses.
+
+## How a release runs
+
+`publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
+succeeded.
+
+1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the four `ci-ok` checks
+   of that commit must be green. The job waits up to an hour for checks that still run. The version needs a section in
+   `CHANGELOG.md`, and the installation instructions must name it.
+2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
+   installed on its own platform and called.
+3. **Gate.** The saved files must be exactly the files that `platforms.toml` expects. A missing, empty, duplicate or
+   unexpected file stops the release. The gate then signs a build provenance attestation for the files it lists. Two
+   things are outside it: **Prepare Swift Bundle** attests the Swift bundle, and the Dart package as a whole has no
+   attestation. Of its files, only the native libraries and `pubspec.yaml` are attested.
+4. **Publish.** crates.io, PyPI, npm, RubyGems, Maven Central, NuGet and pub.dev get the saved files. Two registries
+   build again from the tagged commit: `cargo publish` packages the crates itself, and Maven Central needs signatures.
+5. **Verify.** Every registry must serve the version with every platform artifact, and the package must install and run.
+6. **Publish what depends on the GitHub release.** Hex, Packagist and the Go module tag come last because their packages
+   download files from the GitHub release. Between this stage and the next, those files are not available yet.
+7. **GitHub release.** It is created as a draft with the changelog section of the version as its text, gets every file and
+   `SHA256SUMS`, and becomes public.
+8. **After the release.** The Swift branch and the Homebrew formula are written, and the remaining packages are installed
+   and tested.
+
+Pushing the tag already shows the PHP version on Packagist when its GitHub webhook is on. The webhook does not wait for
+the gate.
+
+## Rehearse a release
+
+Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
+`fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
+
+## Release a version
+
+1. On a release branch, run `mise run version:set VERSION`. It updates every manifest, lockfile and installation
+   instruction, and stops at the first step that fails. Then run `mise run docs:check`. The lockfile of `test_apps/rust`
+   stays behind: it needs the new version from crates.io.
+2. Move the entries of `[Unreleased]` in `CHANGELOG.md` below a new heading `## [VERSION] - YYYY-MM-DD`. A section with a
+   breaking change needs a `### Migration` text or a link to a page in `docs/migration/`. Use absolute links, because
+   GitHub shows the text on the release page. This prints the release text, or the reason why it is refused:
+
+   ```bash
+   python3 scripts/ci/release/changelog.py
+   ```
+
+3. Run **Prepare Swift Bundle** on that branch. SwiftPM reads the checksum of the bundle from the `Package.swift` at the
+   tag, so the bundle exists before the tag does. The run summary prints the command that pins the checksum:
+
+   ```bash
+   python3 scripts/ci/release/swift_bundle.py pin --version VERSION --checksum CHECKSUM
+   ```
+
+4. Commit `Package.swift`. Run the workflow again if a Rust source or `Cargo.lock` changes afterwards, also when a merge
+   brings the change: the release refuses a bundle built from other sources. It compares the contents, so a squash merge
+   is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
+   placeholder back, so check the file before you merge.
+5. Rehearse on the branch, then merge it.
+6. Check that the four `ci-ok` checks of the merged commit are green. The CI workflows cancel a run on `main` when the next
+   push arrives, and the release refuses a cancelled check. Re-run the cancelled workflows of that commit while no newer
+   run is in progress on `main`, because the two runs would cancel each other:
+
+   ```bash
+   gh run list --commit COMMIT
+   gh run rerun RUN_ID
+   ```
+
+7. Tag the merged commit and push the tag:
+
+   ```bash
+   git tag vVERSION COMMIT
+   git push origin vVERSION
+   ```
+
+8. Approve the `release` environment when GitHub asks. It asks for each publish stage, for the GitHub release, for the
+   Swift branch and each Homebrew step after it, and in the separate **Publish pub.dev** run.
+
+## Release candidates
+
+Release at least one candidate before a minor or major version, with a version such as `1.0.0-rc.1`. A candidate goes
+through the same stages and reaches every registry. npm gives it the dist-tag `next`, and the GitHub release is marked as a
+prerelease.
+
+Before you tag it:
+
+- [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
+- [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
+- [ ] `Package.swift` has the checksum of a bundle built from this branch.
+- [ ] A trusted publisher exists at crates.io, PyPI, RubyGems and pub.dev for every package in
+  [Set up trusted publishing](#set-up-trusted-publishing). These four have no stored token to fall back on.
+- [ ] The stored tokens in [Tokens that stay](#tokens-that-stay) are valid, and an owner of each one can be reached.
+- [ ] For the first release after a pipeline change: a maintainer who did not write this page has followed it in the
+  rehearsal, and the page has their corrections.
+
+After it is released:
+
+- [ ] Every job of the run is green, including the published-package tests.
+- [ ] `verify_registries.py` finds nothing missing, and `gh attestation verify` accepts one file of the release.
+- [ ] `npm view @spikard/node dist-tags` shows the candidate as `next` and not as `latest`.
+
+Release the final version from the same commits. It gets a new version number and a new build; a candidate is never
+renamed.
+
+### Stages at the registries
+
+The gate replaces a staging registry: files are tested before any registry gets them. Two registries can also hold a
+version back. The pipeline does not use this for a final version:
+
+- **npm.** A version published with another dist-tag than `latest` is not installed by default. To make `next` the default,
+  or to go back to an older version:
+
+  ```bash
+  npm dist-tag add @spikard/node@VERSION latest
+  npm dist-tag add @spikard/node-wasm@VERSION latest
+  ```
+
+- **Maven Central.** The Central Portal can hold a validated deployment until a maintainer publishes or drops it. This
+  project publishes at once: `autoPublish` is on in `packages/java/pom.xml`, and the Gradle builds use the task that
+  releases. A deployment that failed validation is in the portal under **Deployments** and can be dropped there.
+
+## When a release fails
+
+- **Before the publish stage**, nothing is published. For a flaky failure, choose **Re-run failed jobs**. Otherwise fix the
+  cause and release the next version.
+- **In or after the publish stage**, choose **Re-run failed jobs** in the same run. The jobs use the same saved files and
+  skip what a registry already serves. GitHub allows this for 30 days, and the artifacts are kept as long.
+- **When a registry holds a broken version**, that version is burned. Fix the cause and release the next patch version, also
+  when only one registry is affected. Then withdraw the broken version as described below.
+- When **Publish pub.dev** failed, re-run that run first, then the failed jobs of the release. It publishes only from the
+  run of the release tag, and only when the gate of that run passed.
+
+There is no input that publishes a version again. The inputs `republish`, which moved the tag, and
+`force_republish` are gone: a new build under an old number has other contents than the first one. **Re-run failed jobs** is the only retry.
+
+Never move or delete a published tag; release a new version instead. Go, SwiftPM and Packagist read the tag, and the Go checksum database keeps the first
+content it saw. The old pipeline moved `v*` to add the Swift checksum; pinning the checksum before the tag replaces that.
+`scripts/ci/release/github.py` creates each other ref once and fails when the ref exists at another commit.
+
+## Withdraw a version
+
+Release the fixed version first, then withdraw the broken one, so that users have something to upgrade to. Withdraw it at
+every registry that has it, and say so in its GitHub release and in `CHANGELOG.md`. No registry lets you upload other
+contents for a version, except Hex within its short time limit.
+
+| Registry | Withdraw | Delete a version |
+| --- | --- | --- |
+| crates.io | `cargo yank --version VERSION CRATE` for each crate; `--undo` reverts it. Lockfiles keep working | No |
+| PyPI | Yank, on the website only: project, **Releases**, **Options**, **Yank**. Exact pins keep working | On the website. A file name cannot be used again |
+| npm | `npm deprecate PACKAGE@VERSION "MESSAGE"` for each package; an empty message reverts it. Move `latest` as shown above | `npm unpublish PACKAGE@VERSION` within 72 hours, if no other package depends on it. Avoid it |
+| RubyGems | `gem yank spikard -v VERSION`, and again with `--platform PLATFORM` for each platform gem. This removes the file | Same command. The version cannot be used again |
+| Maven Central | Not possible | No |
+| NuGet | Unlist: `dotnet nuget delete PACKAGE VERSION --source https://api.nuget.org/v3/index.json --api-key KEY`. Deprecate, on the website: **Manage package**. Exact versions still restore | No. The command above only unlists |
+| pub.dev | Retract, on the website only: package, **Admin**, within 7 days. It can be restored within 7 days | No |
+| Hex | `mix hex.retire spikard VERSION invalid --message "MESSAGE"`; `--unretire` reverts it | `mix hex.publish --revert VERSION` within one hour of the release |
+| Packagist | Not possible for one version. It lists the Git tags, which stay | No. It would need the tag deleted |
+| Go | Add `retract vVERSION // REASON` to `packages/go/go.mod` and release that in the next version | No. The module proxy keeps it |
+| SwiftPM | Not possible. The tag and the `release/swift/VERSION` branch stay | No |
+| Zig, C FFI and CLI archives | `gh release edit vVERSION --prerelease --notes-file FILE`, with a warning above the old text | Do not delete files: Zig, Elixir, PHP and Homebrew users download them by checksum |
+| Homebrew | Releasing the next version replaces the formula in `Goldziher/homebrew-tap` | Not needed |
+
+`PACKAGE` at npm is `@spikard/node`, each of its platform packages, and `@spikard/node-wasm`. At NuGet it is `Spikard` and
+each `Spikard.runtime.*` package. The three Maven packages are `dev.spikard:spikard`, `dev.spikard:spikard-kotlin` and
+`dev.spikard:spikard-android`.
+
+You need your own account at the registry. The [owner table](#tokens-that-stay) and the trusted publisher settings are
+for the pipeline and do not help here.
+
+A leaked secret in a package stays leaked: mirrors copy it within minutes. Revoke the secret first.
+
+## Check a published version
+
+**Test Published Packages** can be run by hand for any version. To check the registries from your machine:
+
+```bash
+python3 scripts/ci/release/verify_registries.py --version VERSION --wait-minutes 0
+python3 scripts/ci/release/verify_registries.py --version VERSION --wait-minutes 0 pypi npm
+```
+
+Each `MISSING` line names a package or file that the registry does not serve.
+
+To check where a file was built, use its attestation. It works for a release file, a wheel and an npm package:
+
+```bash
+gh release download vVERSION --repo Goldziher/spikard --pattern 'spikard-c-ffi-*'
+gh attestation verify spikard-c-ffi-VERSION-linux-x86_64.tar.gz --repo Goldziher/spikard
+
+pip download spikard==VERSION --no-deps
+gh attestation verify spikard-VERSION-*.whl --repo Goldziher/spikard
+
+npm pack @spikard/node@VERSION
+gh attestation verify spikard-node-VERSION.tgz --repo Goldziher/spikard
+```
+
+The Swift bundle and the Homebrew bottles have an attestation too. The Dart package has none. The crates and the Maven packages on their registries
+are built again when they are published, so the attestation of the saved copy does not cover them.
+
+## Set up the repository
+
+These steps need a maintainer, and this page does not claim that they are done.
+
+**Before the first tag**, register the trusted publishers at crates.io, PyPI, RubyGems and pub.dev. The workflow has no
+token for them, so the release fails there while the other registries already serve the version. npm and NuGet still
+accept the stored token, and the registries under [Tokens that stay](#tokens-that-stay) need theirs.
+
+Until the environment and the tag ruleset exist, nobody is asked for approval and nothing stops a moved tag.
+
+### Protect the tags
+
+```bash
+gh api repos/Goldziher/spikard/rulesets --method POST --input - <<'JSON'
+{
+  "name": "Published tags are immutable",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": { "include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": [] }
+  },
+  "rules": [{ "type": "update" }, { "type": "deletion" }]
+}
+JSON
+```
+
+Creating a tag stays allowed, which the release needs for `packages/go/v*`.
+
+### Protect the publish jobs
+
+1. Under **Settings, Environments**, open or create `release`. GitHub creates it without protection when a job first uses
+   it.
+2. Add the maintainers as required reviewers, and allow only the tag pattern `v*` to deploy.
+3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
+
+### Set up trusted publishing
+
+Each registry gets the owner `Goldziher`, the repository `spikard` and the environment `release`. The workflow is
+`publish.yaml`, except for pub.dev.
+
+| Registry | Where | Packages |
+| --- | --- | --- |
+| crates.io | Crate, Settings, Trusted Publishing | `spikard`, `spikard-cli`, `spikard-codegen`, `spikard-core`, `spikard-ffi`, `spikard-graphql`, `spikard-http` |
+| PyPI | Project, Publishing | `spikard` |
+| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm` and each package in `optionalDependencies` of `crates/spikard-node/package.json` |
+| RubyGems | Gem, Trusted publishers | `spikard` |
+| NuGet | Account `nhirschfeld`, Trusted Publishing | One policy for the package owner; it covers `Spikard` and `Spikard.runtime.*` |
+| pub.dev | Package, Admin, Automated publishing | `spikard`, with the workflow `publish-pubdev.yaml` and publishing from `workflow_dispatch` enabled |
+
+crates.io and npm accept a trusted publisher only for a package that exists. Publish the first version of a new one, such
+as the npm packages for musl, with a token.
+
+npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
+`NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
+
+### Tokens that stay
+
+These registries have no trusted publishing that this pipeline can use. A maintainer fills in the owner and the date.
+
+| Secret | Used for | Owner | Rotate by |
+| --- | --- | --- | --- |
+| `HEX_API_KEY` | Hex package and docs | not recorded | not recorded |
+| `CENTRAL_USERNAME`, `CENTRAL_PASSWORD` | Maven Central | not recorded | not recorded |
+| `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
+| `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
+| `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+
+## Change the workflow
+
+`mise run ci:workflows:check` runs `scripts/ci/release/check_release_flow.py`. It lets each build job fail in turn and
+checks that no publish job would run. It also checks the permissions and environment of each job, and that no workflow
+moves a ref. A new build job must be listed in `needs` of the `gate` job.

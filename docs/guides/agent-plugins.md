@@ -3,7 +3,7 @@
 Spikard bundles one public skill with six reference files for Claude Code, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins 1.0 and Copilot. The plugin calls the local MCP-enabled Spikard CLI; framework bindings alone do not install it. Pi installs the public skill and does not expose MCP.
 
 ```bash
-cargo install spikard-cli --version 0.17.2 --locked
+cargo install {{ package.cli }} --version {{ version }} --locked
 spikard mcp --help
 ```
 

@@ -20,13 +20,14 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via CG
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
+{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 
 - **Go module over Rust core** — Route definitions, request extraction, validation, and middleware through Go structs and errors
 - **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, JSON-RPC 2.0 — shared Rust implementation across all bindings
 - **Static-link workflow** — Build against `spikard-ffi` and ship a self-contained binary, no runtime library needed
-- **Cross-binding parity** — Behavior matches Python, Node.js, Ruby, PHP, Elixir, Java, .NET, Kotlin, Dart, Swift, Zig, WASM, Rust, and C FFI packages
+- **Shared fixtures** — The [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 
 ## Installation
 
@@ -38,34 +39,7 @@ go get {{ package_name }}@latest
 
 ## Quick example
 
-```go
-package main
-
-import (
-	"log"
-
-	spikard "{{ package_name }}"
-)
-
-func main() {
-	app, err := spikard.NewTypedApp()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	err = app.Get("/hello", nil, func(any) (any, error) {
-		return map[string]string{"message": "Hello, World!"}, nil
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	// Run blocks and listens on 127.0.0.1:8000.
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
-}
-```
+{{ snippets.quickstart | include_snippet(language) }}
 
 Build:
 

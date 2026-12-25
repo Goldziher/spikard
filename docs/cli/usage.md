@@ -6,7 +6,7 @@ helpers, validation, and an MCP server.
 ## Install
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 ```
 
 ## Top-Level Commands

@@ -1,3 +1,8 @@
+# Architecture Diagram
+
+A request passes through the Rust core, which routes, checks and validates it, and then reaches the handler through the
+bridge of the language binding.
+
 ```mermaid
 graph TD
   subgraph Client

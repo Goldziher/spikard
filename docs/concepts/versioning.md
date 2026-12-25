@@ -1,76 +1,135 @@
 # Versioning and stability
 
-Spikard follows semantic versioning 2.0 with additional guarantees on the C ABI and per-language wire formats.
+This page states what a Spikard version number promises. The policy comes from
+[ADR 0027](../adr/0027-freeze-the-public-api-surface-under-a-stability-policy.md) (surfaces) and
+[ADR 0026](../adr/0026-tier-the-language-bindings-for-v1-0-0.md) (binding tiers).
 
-## Semantic versioning
+!!! warning "Not in force yet"
 
-Version numbers follow `MAJOR.MINOR.PATCH`:
+    The policy takes effect at 1.0.0. No surface below is stable today: a surface becomes stable only when its
+    check runs in the required CI workflow, and none of those checks exists yet.
+    [#147](https://github.com/Goldziher/spikard/issues/147) tracks them.
 
-- **MAJOR** — incompatible API or ABI changes, breaking runtime behavior
-- **MINOR** — backward-compatible feature additions, deprecation warnings
-- **PATCH** — bug fixes, internal optimization, no API changes
+## Before 1.0.0
 
-## Stability guarantees
+A 0.x version carries no compatibility promise. Expect breaking changes between 0.x releases, pin an exact
+version, and read the [changelog](../changelog.md) before upgrading.
 
-### Rust core
+## From 1.0.0
 
-Rust API follows Cargo semver conventions. All public items are documented and tested. Adding a public item is a minor bump; removing or changing a signature is a major bump.
+Version numbers follow [Semantic Versioning 2.0](https://semver.org/):
 
-### Language bindings
+- **MAJOR**: a breaking change to a covered surface.
+- **MINOR**: additions that do not break a covered surface, and deprecations.
+- **PATCH**: fixes that do not change a covered surface.
 
-Each binding exports a stable public API documented in the per-language reference. Removing a method or changing a signature is a major bump. Adding a method or optional parameter is a minor bump.
+### Covered surfaces
 
-When the Rust core adds a feature, the binding may expose it in a minor version if the new functionality is additive (e.g., a new exception type, a new optional config field). If the Rust core change is breaking, all bindings bump to the same major version.
+Each surface has one rule and one check. The last column says whether that check exists.
+
+| Surface | Rule | Check | State of the check |
+| --- | --- | --- | --- |
+| Rust crates `spikard`, `spikard-core`, `spikard-http` | Semver. Config structs and public enums are `#[non_exhaustive]`; errors are enums, never `String`. | `cargo semver-checks` against the last release | Planned: [#171](https://github.com/Goldziher/spikard/issues/171) |
+| Third-party types in those crates | Only `http`, `bytes`, `serde_json` and `tower` service traits appear in stable signatures. Others are wrapped, or exposed behind an `unstable-*` feature. | Public-API snapshot test that fails on a foreign path | Planned: [#170](https://github.com/Goldziher/spikard/issues/170), [#171](https://github.com/Goldziher/spikard/issues/171) |
+| Tier 1 binding APIs | Semver on exported names and signatures. | Export snapshot per binding, compared in CI | Planned: [#147](https://github.com/Goldziher/spikard/issues/147), [#231](https://github.com/Goldziher/spikard/issues/231) |
+| C ABI (`spikard-ffi`) | Layouts and signatures change only in a major version. New functions arrive in minor versions. | Header drift check, and an ABI-version test in a C smoke test | Planned: [#214](https://github.com/Goldziher/spikard/issues/214), [#226](https://github.com/Goldziher/spikard/issues/226), [#251](https://github.com/Goldziher/spikard/issues/251) |
+| CLI and MCP server | Flags, exit codes, `--format json` output, and MCP tool input and output schemas follow semver. | Schema snapshot tests | Planned: [#344](https://github.com/Goldziher/spikard/issues/344), [#350](https://github.com/Goldziher/spikard/issues/350) |
+| Generated projects | The layout of guaranteed output and the `spikard.toml` schema follow semver. | Code generation snapshot tests | Planned: [#339](https://github.com/Goldziher/spikard/issues/339) |
+
+A deliberate breaking change must fail each check once before this page calls the surface stable.
+
+### Exemptions
+
+- Items under a `__private` module exist for the generated bindings and are exempt from semver
+  ([#179](https://github.com/Goldziher/spikard/issues/179) introduces the module).
+- Items behind an `unstable-*` Cargo feature may change in any release.
+- `spikard-codegen`, `spikard-graphql`, the binding crates, `spikard-alef`, `spikard-alef-ext` and
+  `spikard-e2e-http` are preview or internal. The preview crates stay below 1.0.
+
+### Cargo features
+
+Cargo features will be additive: a feature may add items, but may not change a type, a field or an arity. The `di`
+feature breaks this rule today; [#172](https://github.com/Goldziher/spikard/issues/172) tracks the fix.
+
+### Minimum supported Rust version
+
+The minimum is Rust {{ minimum.rust }}, declared as `rust-version` in the workspace manifest. A CI job builds the published crates
+on that toolchain. From 1.0.0 the minimum rises only in a minor release, and never to a toolchain less than six
+months old. [#173](https://github.com/Goldziher/spikard/issues/173) tracks the rest of this policy.
 
 ### C ABI
 
-The C FFI layer (spikard-ffi) follows a stricter layout-freeze policy:
+The guarantee covers the functions that the Tier 2 core feature set needs. For those functions it overrides the
+Tier 2 row below, although the C FFI package itself is Tier 2:
 
-- **MAJOR.MINOR boundaries freeze struct layouts.** If you build against spikard-ffi 1.2, the C struct sizes, field offsets, and function signatures remain unchanged for the lifetime of 1.2.x releases.
-- **PATCH releases** add new functions, never remove or change struct layouts.
-- A struct layout change requires a MINOR version bump at minimum (e.g., 1.2 → 1.3).
-- Function pointer signatures never change; new callbacks are added as new function pointers, not mutations of existing ones.
+- A change to a struct size, a field offset, a function signature or a callback signature needs a MAJOR version.
+- Removing a function needs a MAJOR version.
+- A new function needs a MINOR version. A PATCH version adds, changes and removes none.
 
-This means C consumers, JNI wrappers, and other direct-FFI users can safely pin to `~> 1.2` in their dependency declarations without rebuilding.
+The library will export `spikard_abi_version()` so that a wrapper can reject a library it was not built for
+([#251](https://github.com/Goldziher/spikard/issues/251)).
 
-### Pre-1.0 caveat
+## Binding tiers
 
-Versions < 1.0 (including v0.16) are development versions. **MINOR bumps may include breaking changes.** Pin dependencies exactly during pre-1.0: `spikard == 0.16.0` in Rust, `pip install spikard==0.16.0` in Python, `@spikard/node@0.16.0` in npm. When 1.0 is released, semantic versioning becomes strict.
+A binding's tier sets its promise from 1.0.0.
 
-## Deprecation timeline
+| Tier | Bindings | Promise | Published version |
+| --- | --- | --- | --- |
+| 1: stable | {{ tier.1 }} | Semver from 1.0.0 | The workspace version |
+| 2: preview | {{ tier.2 }} | May break in any release, with a changelog entry; the C ABI rules above still apply | A pre-release of the workspace version, except from a release tag |
+| 3: experimental | {{ tier.3 }} | None | A pre-release of the workspace version, except from a release tag |
 
-When an API is scheduled for removal:
+Some registries read the version from the release tag, so a package there has the workspace version whatever its tier. The
+[support matrix](../reference/support-matrix.md#bindings) names them.
 
-1. **Minor N** — API marked deprecated in docs and code comments. Runtime warnings or linter hints where the language supports them (Python `DeprecationWarning`, Rust lint, TypeScript `@deprecated`). The API still works.
-2. **Minor N+1** — Deprecation remains. Migration guide published. No code changes required.
-3. **Major N+1** — API removed.
+A binding moves up a tier through a pull request that shows every criterion of the higher tier met in CI.
 
-Example: If `app.old_config()` is deprecated in v0.16, it will continue to work through v0.17. It will be removed in v1.0 (or v0.18 if a major bump comes first).
+## Deprecation
 
-Exceptions require a note in the migration guide when:
+An item is deprecated for at least one minor release, with a migration note, before the next major release removes
+it.
 
-- The replacement has significantly different syntax or semantics.
-- Removal affects a majority of applications (e.g., core routing syntax).
+Example: an item deprecated in 1.3 still works in every later 1.x release and can be removed in 2.0.
 
-## Release cadence
+## Version lockstep
 
-Spikard releases new MINOR versions every 4-6 weeks with new features and binding improvements. PATCH versions ship as needed for critical bugs. There is no fixed end-of-life date for older MAJOR versions during pre-1.0; the team will announce any deprecation plan when moving toward 1.0.
+Every binding package is built from one workspace version, the one in the root `Cargo.toml`. Patch releases follow
+the same rule: no binding has a version number of its own.
 
-## Version tracking
+Today the packages publish that version unchanged. One manifest can break the rule: no tool updates
+`packages/kotlin/build.gradle.kts` ([#267](https://github.com/Goldziher/spikard/issues/267) replaces the Kotlin
+artifact). From 1.0.0, Tier 1 packages publish it as is. Tier 2 and Tier 3 packages publish it with a
+pre-release marker: 1.2.3 becomes `1.2.3-rc.100`.
 
-- **Rust core:** crate version in `crates/spikard/Cargo.toml`
-- **Python:** package version in `packages/python/pyproject.toml`
-- **Node/TS:** package version in `packages/typescript/package.json`
-- **Ruby:** gem version in `packages/ruby/spikard.gemspec`
-- **PHP:** package version in `packages/php/composer.json`
-- **Elixir:** package version in `packages/elixir/mix.exs`
-- **Go:** module version in `packages/go/go.mod` and git tag `go/vX.Y.Z`
-- **Java:** artifact version in `packages/java/pom.xml`
-- **C#:** package version in `packages/csharp/Directory.Build.props`
-- **Kotlin / Android:** artifact version in `packages/kotlin/build.gradle.kts`
-- **Dart:** package version in `packages/dart/pubspec.yaml`
-- **Swift:** package version in `packages/swift/Package.swift`
-- **Zig:** package version in `packages/zig/build.zig.zon`
-- **C FFI:** library version in `crates/spikard-ffi/Cargo.toml`
+These manifests carry the workspace version. `mise run docs:check` reports each one that differs, but it does not fail on
+a difference, and CI does not run it yet.
 
-All per-language versions are synced to the Rust core version at release. Patch releases for critical fixes may increment the per-language version independently (e.g., Python 0.16.1 published before Node 0.16.1), but the next MINOR or MAJOR bump realigns them.
+| Package | Manifest |
+| --- | --- |
+| Rust crates | `crates/spikard/Cargo.toml` (inherits the workspace version) |
+| Python | `packages/python/pyproject.toml` |
+| TypeScript/Node | `crates/spikard-node/package.json` |
+| Ruby | `packages/ruby/spikard.gemspec` |
+| Elixir | `packages/elixir/mix.exs` |
+| Java | `packages/java/pom.xml` |
+| C# | `packages/csharp/Spikard/Spikard.csproj` |
+| Dart | `packages/dart/pubspec.yaml` |
+| Zig | `packages/zig/build.zig.zon` |
+| WebAssembly | `crates/spikard-wasm/package.json` |
+| C FFI | `crates/spikard-ffi/Cargo.toml` (inherits the workspace version) |
+
+`packages/php/composer.json`, `packages/go/go.mod` and `packages/swift/Package.swift` hold no version, because
+those registries read it from a git tag. [#307](https://github.com/Goldziher/spikard/issues/307) tracks the Go module
+path and its tag scheme.
+
+## Supported versions
+
+Before 1.0.0, only the latest 0.x minor receives fixes, as a new patch release. From 1.0.0:
+
+- The latest 1.x minor receives fixes.
+- The previous minor receives security fixes for six months.
+- 0.x is unsupported.
+
+There is no fixed release cadence. The
+[security policy](https://github.com/Goldziher/spikard/blob/main/SECURITY.md) says how to report a vulnerability and
+what happens after a report.

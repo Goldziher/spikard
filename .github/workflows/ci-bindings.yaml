@@ -16,6 +16,10 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   RUST_BACKTRACE: short
+  # ~keep Fat LTO is for the published artifacts, which publish.yaml builds and tests. Here it only costs time: with it,
+  # ~keep the Rust tests took 37 minutes to compile, and the alef generator 11.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
   BUILD_PROFILE: ci
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
   MATURIN_PEP517_ARGS: "--locked"
@@ -49,18 +53,22 @@ jobs:
             bindings:
               - "alef.toml"
               - "spikard-http.toml"
+              - "fixtures/**"
               - "crates/**"
               - "packages/**"
+              - "e2e/**"
               - "Cargo.toml"
               - "Cargo.lock"
               - "mise.toml"
               - "mise.lock"
+              - "mise-tasks/**"
               - "pyproject.toml"
               - "uv.lock"
               - "package.json"
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/package_tests.py"
               - ".github/workflows/ci-bindings.yaml"
             audit:
               - "**/pyproject.toml"
@@ -73,65 +81,76 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bindings.yaml"
 
+  # ~keep One job per language, because the package tests and the generated E2E suites need the same toolchain and the
+  # ~keep same native library. The E2E suites run as committed: `alef verify` in ci-validate.yaml renders them again and
+  # ~keep fails when they are stale, so no leg builds the generator.
+  # ~keep A leg with `package-tests` runs them through package_tests.py, which prints how many ran and fails when none
+  # ~keep did. A Tier 3 leg has a `build` command instead; the Dart and Zig commands also run the seed test alef
+  # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
   bindings:
     name: ${{ matrix.language }}
     needs: changes
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
-    # ~keep The Linux legs take at most 7 minutes without a cache. The limit does not bound the wait for a macOS runner.
-    timeout-minutes: ${{ matrix.language == 'swift' && 60 || 30 }}
+    # ~keep The limit does not bound the wait for a macOS runner.
+    timeout-minutes: ${{ matrix.timeout-minutes || 45 }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          - language: rust
+            os: ubuntu-latest
           - language: python
             os: ubuntu-latest
-            command: uv run pytest packages/python/tests/
+            package-tests: true
           - language: node
             os: ubuntu-latest
-            command: pnpm --filter @spikard/node test
+            package-tests: true
           - language: ruby
             os: ubuntu-latest
             mise-tools: ruby
-            command: cd packages/ruby && bundle exec rspec
+            package-tests: true
           - language: php
-            os: ubuntu-latest
+            # ~keep ubuntu-26.04 ships LLVM 21, whose SSE headers fail ext-php-rs bindgen (clang-sys 1.9).
+            os: ubuntu-24.04
             mise-tools: java
-            # `composer run lint` -> `poly lint`, which always runs its whole-project phase
-            # (golangci-lint, rubocop, credo, dart-analyze, checkstyle, pyrefly) regardless of
-            # the path scanned, unless told not to — this job only sets up PHP, so those hooks
-            # fail with "not found" (exit 201). `--workspace never` skips that phase; php's own
-            # coverage (mago, typos, uncomment) is entirely per-file, so nothing is lost. ~keep
-            command: cd packages/php && composer install --no-interaction --no-progress && composer run lint -- --workspace never
+            package-tests: true
+            # ~keep `composer run lint` is `poly lint`, whose whole-project phase runs golangci-lint, rubocop, credo and
+            # ~keep other tools that this leg does not install. PHP's own checks are all per file, so `--workspace never`
+            # ~keep loses none of them.
+            check: cd packages/php && composer run lint -- --workspace never
           - language: elixir
             os: ubuntu-latest
-            command: cd packages/elixir && mix deps.get && mix compile --warnings-as-errors
+            timeout-minutes: 60
+            package-tests: true
+            check: cd packages/elixir && mix compile --warnings-as-errors
           - language: go
             os: ubuntu-latest
             mise-tools: go
-            command: cd packages/go && go test ./...
+            package-tests: true
           - language: java
             os: ubuntu-latest
             mise-tools: java
-            command: cd packages/java && mvn -B verify
+            package-tests: true
           - language: csharp
             os: ubuntu-latest
-            command: dotnet build packages/csharp/Spikard --configuration Release
+            package-tests: true
           - language: kotlin
             os: ubuntu-latest
-            command: cd packages/kotlin && gradle test --no-daemon
+            package-tests: true
           - language: dart
             os: ubuntu-latest
-            command: cd packages/dart && dart pub get && dart test
+            build: cd packages/dart && dart pub get && dart test
           - language: swift
             os: macos-26
-            command: ""
+            timeout-minutes: 60
+            build: cd packages/swift && swift build
           - language: zig
             os: ubuntu-latest
-            command: cd packages/zig && zig build test -Dffi_path=../../target/release
+            build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
-            command: wasm-pack build crates/spikard-wasm --release --target bundler
+            build: wasm-pack build crates/spikard-wasm --release --target bundler
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -146,7 +165,7 @@ jobs:
         uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep `mise-tools` names the languages each leg installs through mise; a leg without one
-      # ~keep sets mise up for the composite setup actions below and installs nothing itself.
+      # ~keep sets mise up for the composite setup actions and `mise run` and installs nothing itself.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -160,8 +179,14 @@ jobs:
           python-version: "3.14"
 
       - name: Setup Node workspace
-        if: matrix.language == 'node'
+        if: matrix.language == 'node' || matrix.language == 'wasm'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Build Node native module
+        # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
+        # ~keep package's `build` script passes --no-js and does not write it.
+        if: matrix.language == 'node'
+        run: pnpm --filter @spikard/node exec napi build --platform --release
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
@@ -186,12 +211,29 @@ jobs:
         with:
           php-version: "8.4"
 
+      - name: Build PHP native extension
+        # ~keep The crate is outside the root workspace, and without `extension-module` it builds an empty library.
+        # ~keep The package tests and run_tests.php of the E2E suite load it from crates/spikard-php/target/release.
+        if: matrix.language == 'php'
+        run: cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module
+
+      # ~keep The E2E suite needs this too: its bootstrap loads packages/php/vendor/autoload.php.
+      - name: Install PHP package dependencies
+        if: matrix.language == 'php'
+        working-directory: packages/php
+        run: composer install --no-interaction --no-progress
+
       - name: Setup Elixir
         if: matrix.language == 'elixir'
         uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
+
+      - name: Install Elixir package dependencies
+        if: matrix.language == 'elixir'
+        working-directory: packages/elixir
+        run: mix deps.get
 
       - name: Setup Maven
         if: matrix.language == 'java'
@@ -209,7 +251,7 @@ jobs:
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           java-version: "25"
-          gradle-version: "9.1.0"
+          gradle-version: "9.5.1"
 
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
@@ -229,8 +271,20 @@ jobs:
         uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       - name: Build shared FFI
-        if: contains(fromJSON('["go","java","csharp","kotlin","dart","swift","zig"]'), matrix.language)
-        run: cargo build --release -p spikard-ffi
+        if: contains(fromJSON('["go","java","csharp","kotlin","swift","zig"]'), matrix.language)
+        run: cargo build --locked --release -p spikard-ffi
+
+      - name: Bundle the native library in the Go package
+        if: matrix.language == 'go'
+        run: |
+          mkdir -p packages/go/.lib/linux-x86_64
+          cp target/release/libspikard_ffi.so packages/go/.lib/linux-x86_64/libspikard_ffi.so
+
+      - name: Bundle the native library in the Java package
+        if: matrix.language == 'java'
+        run: |
+          mkdir -p packages/java/src/main/resources/natives/linux-x86_64
+          cp target/release/libspikard_ffi.so packages/java/src/main/resources/natives/linux-x86_64/libspikard_ffi.so
 
       - name: Build Swift package
         if: matrix.language == 'swift'
@@ -239,10 +293,6 @@ jobs:
           package-dir: packages/swift
           crate-name: spikard-swift
 
-      - name: Check Swift package
-        if: matrix.language == 'swift'
-        run: cd packages/swift && swift build
-
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
         if: matrix.language == 'php'
@@ -250,9 +300,30 @@ jobs:
         with:
           tools: github:polylint/polylint
 
-      - name: Run binding check
-        if: matrix.language != 'swift'
-        run: ${{ matrix.command }}
+      # ~keep SPIKARD_BUILD compiles the Elixir NIF instead of downloading the one of a published release.
+      - name: Check package
+        if: matrix.check
+        env:
+          MIX_ENV: test
+          SPIKARD_BUILD: "1"
+        run: ${{ matrix.check }}
+
+      - name: Build package
+        id: build-package
+        if: matrix.build
+        run: ${{ matrix.build }}
+
+      - name: Run package tests
+        id: package-tests
+        if: matrix.package-tests
+        env:
+          SPIKARD_BUILD: "1"
+        run: python3 scripts/ci/python/package_tests.py ${{ matrix.language }}
+
+      # ~keep A failed package build or package test does not hide the result of this step.
+      - name: Run generated E2E suites
+        if: ${{ success() || steps.build-package.outcome == 'failure' || steps.package-tests.outcome == 'failure' }}
+        run: mise run ${{ matrix.language }}:e2e
 
   audit:
     name: Dependency audit

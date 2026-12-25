@@ -65,6 +65,18 @@ Moves the code generator to alef 1.0 and regenerates every binding, E2E suite an
 
 - **Breaking:** the Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)).
 
+### Migration
+
+- Upgrade the language runtime to the minimum version under Changed before you upgrade Spikard.
+- Java and C#: use the value that a write-back method returns.
+- Elixir: match structs with defaults as `%Module.Type{}`, and read internally tagged enums with string keys.
+- Node, WASM and Ruby: do not call a synchronous method while an async call on the same object runs.
+- C ABI, JNI and the bindings built on them: make host callbacks safe to run on another thread.
+- Python: start worker processes before the first async call, or with the `spawn` method.
+- JWT: set a secret that is not empty.
+- Error `type` URIs: replace the prefix `https://spikard.dev/errors/` with `https://goldziher.github.io/spikard/errors/`.
+- Swift: decode the problem details JSON with your own type.
+
 ## [0.17.2] - 2026-10-09
 
 Upgrades the code generator from alef 0.85.15 to 0.107.11 and regenerates every binding, E2E suite

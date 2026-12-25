@@ -1099,6 +1099,16 @@ description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncA
 package_manager = ["gradle", "maven"]
 snippets = {}
 
+[crates.readme.languages.kotlin_android]
+template = "kotlin_android.md"
+output_path = "packages/kotlin-android/README.md"
+name = "Spikard for Android"
+package_name = "dev.spikard:spikard-android"
+docs_url = "https://goldziher.github.io/spikard"
+description = "Kotlin bindings for Android to the types, validation and configuration of the Spikard Rust core. This package has no HTTP server. Experimental, pre-1.0."
+package_manager = ["gradle"]
+snippets = {}
+
 [crates.readme.languages.dart]
 template = "language_package.md"
 name = "Spikard"

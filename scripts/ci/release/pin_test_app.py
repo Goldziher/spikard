@@ -1,0 +1,77 @@
+"""Make a published-package test app install one exact version.
+
+usage: pin_test_app.py APP VERSION [repository-root]
+
+The apps in test_apps/ are generated and name another version. The script fails unless it finds the expected number of
+pins in the app, so a change of the generated file cannot leave the test on an old package.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[3]
+VERSION = re.compile(r"\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?")
+
+
+class Pin(NamedTuple):
+    """Where an app names the version: the text before it, the version or range, and how often both occur."""
+
+    file: str
+    lead: str
+    old: str = r'[^"]+'
+    count: int = 1
+    prefix: str = ""
+
+
+PINS = {
+    "csharp": Pin("Spikard.E2eTests.csproj", r'<PackageReference Include="Spikard" Version="'),
+    "dart": Pin("pubspec.yaml", r"^  spikard: ", r"\S+"),
+    "elixir": Pin("mix.exs", r'\{:spikard, "'),
+    "java": Pin(
+        "pom.xml",
+        r"<groupId>dev\.spikard</groupId>\s*<artifactId>spikard</artifactId>\s*<version>",
+        r"[^<]+",
+    ),
+    "kotlin": Pin("build.gradle.kts", r"dev\.spikard:spikard-kotlin:"),
+    "kotlin_android": Pin("build.gradle.kts", r"dev\.spikard:spikard-android:", count=2),
+    "python": Pin("pyproject.toml", r'"spikard=='),
+    "ruby": Pin("Gemfile", r'^gem "spikard", "'),
+    "rust": Pin("Cargo.toml", r'^spikard = \{ version = "', prefix="="),
+    "swift_e2e": Pin("Package.swift", r'branch: "release/swift/'),
+    "zig": Pin("build.zig.zon", r"(?:releases/download/|spikard-zig-)v", r"[^/\"]+?(?=/|\.tar\.gz)", count=2),
+}
+
+
+def pin(text: str, app: str, version: str) -> str:
+    """The file with the version in place of every pin."""
+    entry = PINS[app]
+    pattern = re.compile(rf"(?P<lead>{entry.lead}){entry.old}", re.MULTILINE)
+    text, found = pattern.subn(lambda match: f"{match['lead']}{entry.prefix}{version}", text)
+    if found != entry.count:
+        raise ValueError(f"test_apps/{app}/{entry.file} must name the version {entry.count} times, found {found}")
+    return text
+
+
+def main(argv: list[str]) -> int:
+    """Rewrite the file of one app."""
+    if len(argv) not in (2, 3) or argv[0] not in PINS or not VERSION.fullmatch(argv[1]):
+        print(f"::error::expected an app ({', '.join(PINS)}) and a version, got {argv}", file=sys.stderr)
+        return 1
+    app, version = argv[:2]
+    path = (Path(argv[2]) if len(argv) > 2 else ROOT) / "test_apps" / app / PINS[app].file
+    try:
+        text = pin(path.read_text(encoding="utf-8"), app, version)
+    except (OSError, ValueError) as error:
+        print(f"::error::{error}", file=sys.stderr)
+        return 1
+    path.write_text(text, encoding="utf-8")
+    print(f"{path} names {version} in {PINS[app].count} places")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

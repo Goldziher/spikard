@@ -1,7 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-24
 decision-makers: ["Project maintainers"]
+supersedes: ["0002", "0005"]
 ---
 
 # Define the request pipeline order
