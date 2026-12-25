@@ -11,6 +11,7 @@
 
 mod deps;
 mod failure;
+mod hooks;
 mod queue;
 mod reply;
 mod request;
@@ -18,6 +19,10 @@ mod response;
 
 pub use deps::{CreateFn, DisposeFn, HostDependency, Scope, resolved};
 pub use failure::HostFailure;
+pub use hooks::{
+    ErrorHookFn, HostError, HostResponseEdit, HostResponseView, RequestHookFn, ResponseHookFn, error_hook,
+    request_hook, response_hook,
+};
 pub use queue::{QueueItem, Waiter, WorkQueue};
 pub use reply::{HostCall, Reply};
 pub use request::HostRequest;

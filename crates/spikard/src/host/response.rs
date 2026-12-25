@@ -92,10 +92,7 @@ impl HostResponse {
         let status = final_status(self.status).ok_or(InvalidResponse::Status(self.status))?;
         let mut headers = checked_headers(self.headers)?;
 
-        let has_no_content = matches!(
-            status,
-            StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
-        );
+        let has_no_content = has_no_content(status);
         if has_no_content && !self.body.is_empty() {
             return Err(InvalidResponse::BodyNotAllowed(status.as_u16()).into());
         }
@@ -121,6 +118,11 @@ impl HostResponse {
         // ~keep After the headers: `with_body` adds a content type only when there is none.
         Ok(response.with_body(body))
     }
+}
+
+/// Whether a response with this status never has a body.
+pub(super) const fn has_no_content(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 204 | 205 | 304)
 }
 
 fn final_status(status: i64) -> Option<StatusCode> {
