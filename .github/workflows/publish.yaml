@@ -241,7 +241,7 @@ jobs:
       # ~keep requested, not on a registry check.
 
   build-python:
-    name: Build Python wheels
+    name: Build Python wheel (${{ matrix.target }})
     needs: prepare
     if: ${{ needs.prepare.outputs.release_python == 'true' }}
     runs-on: ${{ matrix.os }}
@@ -249,7 +249,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-26, windows-latest]
+        # ~keep platforms.toml lists the targets of every build matrix; check_platforms.py compares them.
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, skip: "*-musllinux* *-manylinux_i686" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, skip: "*-musllinux*" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, skip: "*-manylinux* *-musllinux_i686" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, skip: "*-manylinux*" }
+          - { os: macos-26, target: aarch64-apple-darwin, skip: "" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, skip: "*-win32" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -257,12 +264,54 @@ jobs:
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
-          cache-key-prefix: publish-python-${{ matrix.os }}
+          cache-key-prefix: publish-python-${{ matrix.target }}
       - uses: xberg-io/actions/build-python-wheels@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           python-version: "3.14"
           package-dir: packages/python
-          artifact-name: python-wheels-${{ matrix.os }}
+          cibw-skip: ${{ matrix.skip }}
+          artifact-name: python-wheels-${{ matrix.target }}
+
+  test-python-wheels:
+    name: Test Python wheel (${{ matrix.target }})
+    # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
+    # ~keep It runs on Python 3.11, the oldest version the abi3 wheel supports.
+    needs: [prepare, build-python]
+    if: ${{ !cancelled() && needs.build-python.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "python:3.11-slim-bookworm" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "python:3.11-slim-bookworm" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: "python:3.11-alpine" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: "python:3.11-alpine" }
+          - { os: macos-26, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-wheels-${{ matrix.target }}
+          path: dist/smoke
+      - name: Install and call the package in a container
+        if: ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm --volume "$PWD:/src" --workdir /src "$IMAGE" sh scripts/ci/release/smoke_test.sh python dist/smoke
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: ${{ !matrix.image }}
+        with:
+          tools: python=3.11
+          config-ref: ${{ github.sha }}
+      - name: Install and call the package
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: sh scripts/ci/release/smoke_test.sh python dist/smoke
 
   build-python-sdist:
     name: Build Python sdist
@@ -370,8 +419,19 @@ jobs:
               rust_target: aarch64-pc-windows-msvc,
               use_napi_cross: false,
             }
-          # ~keep musl and armv7 targets deferred — napi-cross artifact path mismatch
-          # ~keep ("No dist dir found") blocks cross-compiled bindings in build-node-napi@v1.
+          # ~keep cargo-zigbuild links the musl targets; --use-napi-cross fails there with "No dist dir found".
+          - {
+              os: ubuntu-latest,
+              target: x86_64-unknown-linux-musl,
+              rust_target: x86_64-unknown-linux-musl,
+              use_napi_cross: false,
+            }
+          - {
+              os: ubuntu-latest,
+              target: aarch64-unknown-linux-musl,
+              rust_target: aarch64-unknown-linux-musl,
+              use_napi_cross: false,
+            }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -384,6 +444,13 @@ jobs:
           toolchain: "1.99.1"
           target: ${{ matrix.rust_target || matrix.target }}
           cache-key-prefix: publish-node-${{ matrix.target }}
+          configure-musl-cc: ${{ !endsWith(matrix.target, '-musl') }}
+      - name: Setup Zig for the musl targets
+        if: endsWith(matrix.target, '-musl')
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - name: Install cargo-zigbuild for the musl targets
+        if: endsWith(matrix.target, '-musl')
+        run: command -v cargo-zigbuild || cargo install --locked cargo-zigbuild
       # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -396,12 +463,58 @@ jobs:
           crate-dir: crates/spikard-node
           target: ${{ matrix.target }}
           use-napi-cross: ${{ matrix.use_napi_cross }}
+          cross-compile: ${{ endsWith(matrix.target, '-musl') }}
           pack-target-tarball: node-bindings-${{ matrix.target }}.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-bindings-${{ matrix.target }}
           path: node-bindings-${{ matrix.target }}.tar.gz
           retention-days: 14
+
+  test-node-bindings:
+    name: Test Node binding (${{ matrix.target }})
+    # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
+    needs: [prepare, build-node, build-node-typescript-defs]
+    if: ${{ !cancelled() && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # ~keep trixie, not bookworm: the x86_64 glibc binary is linked on the runner and needs its glibc 2.39.
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "node:22-trixie-slim" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "node:22-trixie-slim" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: "node:22-alpine" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: "node:22-alpine" }
+          - { os: macos-26, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-bindings-${{ matrix.target }}
+          path: dist/smoke
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-typescript-defs
+          path: dist/smoke
+      - name: Install and call the package in a container
+        if: ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm --volume "$PWD:/src" --workdir /src "$IMAGE" sh scripts/ci/release/smoke_test.sh node dist/smoke
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: ${{ !matrix.image }}
+        with:
+          tools: node=22
+          config-ref: ${{ github.sha }}
+      - name: Install and call the package
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: sh scripts/ci/release/smoke_test.sh node dist/smoke
 
   build-wasm:
     name: Build WASM package
@@ -438,29 +551,47 @@ jobs:
           path: ${{ steps.build-wasm.outputs.tarball }}
 
   build-ruby:
-    name: Build Ruby gem (${{ matrix.label }})
-    # ~keep build-ruby-gem@v1 rewrites workspace path-deps to registry version-deps
-    # ~keep (--require-registry) before compiling, so the core crates must be on
-    # ~keep crates.io first: order after publish-crates. The status guard lets the build
-    # ~keep still run when publish-crates is skipped (crates already published), blocking
+    name: Build Ruby gem (${{ matrix.gem_platform }})
+    # ~keep rewrite-native-deps rewrites workspace path-deps to registry version-deps (--require-registry) before the
+    # ~keep extension is compiled, so the core crates must be on crates.io first: order after publish-crates. The
+    # ~keep status guard lets the build still run when publish-crates is skipped (crates already published), blocking
     # ~keep only on its actual failure.
     needs: [prepare, publish-crates]
     if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_ruby == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    env:
-      RB_SYS_CARGO_PROFILE: release
     strategy:
       fail-fast: false
       matrix:
+        # ~keep A Linux gem is compiled in the container named by `image`, which sets the C library it needs: musl, or
+        # ~keep glibc 2.36 instead of the newer one of the runner.
         include:
-          - { os: ubuntu-latest, label: linux-x86_64 }
-          - { os: ubuntu-24.04-arm, label: linux-aarch64 }
-          - { os: macos-26, label: macos-arm64 }
-          # ~keep Opt-in legs for the remaining CROSS_PLATFORMS entries (x86_64-darwin,
-          # ~keep x64-mingw-ucrt); without them those consumers fall back to the source gem.
-          # ~keep - { os: macos-26-intel, label: macos-x86_64 }
-          # ~keep - { os: windows-latest, label: windows-x86_64 }
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            gem_platform: x86_64-linux
+            image: "ruby:4.0.10-bookworm"
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            gem_platform: aarch64-linux
+            image: "ruby:4.0.10-bookworm"
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            gem_platform: x86_64-linux-musl
+            image: "ruby:4.0.10-alpine"
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            gem_platform: aarch64-linux-musl
+            image: "ruby:4.0.10-alpine"
+          - os: macos-26
+            target: aarch64-apple-darwin
+            gem_platform: arm64-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            gem_platform: x64-mingw-ucrt
+    env:
+      GEM_PLATFORM: ${{ matrix.gem_platform }}
+      IMAGE: ${{ matrix.image }}
+      RUST_TOOLCHAIN: "1.99.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -468,51 +599,102 @@ jobs:
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
+      # ~keep Skip the registry rewrite on dry-runs (unpublished version cannot resolve); build via workspace path-deps
+      # ~keep instead.
+      - uses: xberg-io/actions/rewrite-native-deps@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
+        with:
+          lang: ruby
+      - name: Create the output directories
+        # ~keep Before a container does: a directory it creates belongs to root.
+        shell: bash
+        run: mkdir -p dist/gems dist/source-gem
+      # ~keep One leg builds the source gem, before the compile step leaves build files in ext/. `gem install` compiles
+      # ~keep it on a Ruby version or platform without a gem of its own.
+      - name: Build the source gem
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          docker run --rm --volume "$PWD:/src" --workdir /src/packages/ruby "$IMAGE" gem build spikard.gemspec
+          cp packages/ruby/spikard-*.gem dist/source-gem/
+      - name: Build the platform gem in a container
+        if: ${{ matrix.image }}
+        run: >-
+          docker run --rm --volume "$PWD:/src" --workdir /src --env RUST_TOOLCHAIN "$IMAGE"
+          sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
       # ~keep config-ref: a republish of a tag cut before the mise migration has no mise.toml.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: ${{ !matrix.image }}
         with:
           tools: ruby
           config-ref: ${{ github.sha }}
-      - name: Install Ruby binding dependencies
-        working-directory: packages/ruby
-        run: bundle install
+      - name: Build the platform gem
+        if: runner.os == 'macOS'
+        run: sh scripts/ci/release/build_ruby_extension.sh "$GEM_PLATFORM" dist/gems
+      # ~keep Windows needs the MSYS2 and GNU Rust toolchains this action installs. It leaves the extension in lib/.
       - uses: xberg-io/actions/build-ruby-gem@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: runner.os == 'Windows'
         with:
           package-dir: packages/ruby
-          # ~keep Skip the registry rewrite on dry-runs (unpublished version cannot
-          # ~keep resolve); build via workspace path-deps instead.
-          rewrite-native-deps: ${{ needs.prepare.outputs.dry_run != 'true' }}
-      - name: Package platform gem
-        # ~keep `rake compile` builds the native extension for this runner's platform;
-        # ~keep rake-compiler then tags the `rake build` gem with the current platform
-        # ~keep (e.g. -x86_64-linux), alongside the fallback source gem. Without the
-        # ~keep compile, `rake build` emits a source-only gem that forces every consumer
-        # ~keep to compile from source on `gem install`.
-        working-directory: packages/ruby
+          rewrite-native-deps: "false"
+      - name: Package the platform gem
+        if: runner.os == 'Windows'
         shell: bash
-        run: |
-          bundle exec rake compile
-          bundle exec rake build
-      - name: Drop source gem on non-canonical builders
-        if: ${{ matrix.label != 'linux-x86_64' }}
-        # ~keep Only the canonical linux-x86_64 builder ships the fallback source gem;
-        # ~keep other runners emit byte-different source gems that collide under the
-        # ~keep publish merge. Keep only platform-tagged gems (Rakefile CROSS_PLATFORMS).
-        shell: bash
-        run: |
-          shopt -s nullglob
-          for f in packages/ruby/pkg/*.gem; do
-            base="$(basename "$f")"
-            case "$base" in
-              *-x86_64-linux.gem|*-aarch64-linux.gem|*-arm64-darwin.gem|*-x86_64-darwin.gem|*-x64-mingw-ucrt.gem) ;;
-              *) echo "Removing non-canonical source gem $base"; rm -f "$f" ;;
-            esac
-          done
+        run: >-
+          ruby scripts/ci/release/build_platform_gem.rb "$GEM_PLATFORM"
+          packages/ruby/spikard.gemspec packages/ruby/lib/spikard_rb.so dist/gems
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        with:
+          name: rubygems-source
+          path: dist/source-gem/*.gem
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rubygems-${{ matrix.label }}
-          path: packages/ruby/pkg/*.gem
+          name: rubygems-${{ matrix.target }}
+          path: dist/gems/*.gem
+          if-no-files-found: error
           retention-days: 14
+
+  test-ruby-gems:
+    name: Test Ruby gem (${{ matrix.target }})
+    # ~keep Publishing waits for this job, so a package that does not load on a Tier 1 target is never published.
+    needs: [prepare, build-ruby]
+    if: ${{ !cancelled() && needs.build-ruby.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "ruby:4.0.10-slim-bookworm" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "ruby:4.0.10-slim-bookworm" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: "ruby:4.0.10-alpine" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: "ruby:4.0.10-alpine" }
+          - { os: macos-26, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rubygems-${{ matrix.target }}
+          path: dist/smoke
+      - name: Install and call the package in a container
+        if: ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm --volume "$PWD:/src" --workdir /src "$IMAGE" sh scripts/ci/release/smoke_test.sh ruby dist/smoke
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        if: ${{ !matrix.image }}
+        with:
+          tools: ruby
+          config-ref: ${{ github.sha }}
+      - name: Install and call the package
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: sh scripts/ci/release/smoke_test.sh ruby dist/smoke
 
   build-php:
     name: Build PHP extension (php${{ matrix.php }} ${{ matrix.platform.label }})
@@ -531,7 +713,6 @@ jobs:
           - { os: ubuntu-latest, label: linux-x86_64, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, label: linux-arm64, target: aarch64-unknown-linux-gnu }
           - { os: macos-26, label: macos-arm64, target: aarch64-apple-darwin }
-          - { os: windows-latest, label: windows-x86_64, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -541,11 +722,7 @@ jobs:
           php-version: ${{ matrix.php }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          # ~keep ext-php-rs requires the nightly-only `abi_vectorcall` feature on
-          # ~keep Windows (`#![cfg_attr(windows, feature(abi_vectorcall))]` in the
-          # ~keep generated spikard-php lib.rs); stable rejects it. Use nightly for the
-          # ~keep Windows target only, stable 1.99.1 elsewhere.
-          toolchain: ${{ contains(matrix.platform.target, 'windows') && 'nightly' || '1.99.1' }}
+          toolchain: "1.99.1"
           target: ${{ matrix.platform.target }}
       - uses: xberg-io/actions/build-php-extension@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -561,7 +738,6 @@ jobs:
           php-version: ${{ matrix.php }}
           php-ts: nts
           target: ${{ matrix.platform.target }}
-          windows-compiler: ${{ contains(matrix.platform.target, 'windows') && 'vs17' || '' }}
           version: ${{ needs.prepare.outputs.version }}
           output-dir: dist/php-package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -570,8 +746,6 @@ jobs:
           path: |
             dist/php-package/php_*.tgz
             dist/php-package/php_*.tgz.sha256
-            dist/php-package/php_*.zip
-            dist/php-package/php_*.zip.sha256
           retention-days: 14
 
   build-cli:
@@ -806,8 +980,8 @@ jobs:
 
   publish-pypi:
     name: Publish PyPI
-    needs: [prepare, check-registries, build-python, build-python-sdist]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_python == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.pypi_exists != 'true') }}
+    needs: [prepare, check-registries, build-python-sdist, test-python-wheels]
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_python == 'true' && needs.build-python-sdist.result == 'success' && needs.test-python-wheels.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.pypi_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -816,15 +990,21 @@ jobs:
           path: dist/python
           pattern: python-*
           merge-multiple: true
+      - name: Spell the version the way PyPI does
+        id: version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: echo "expected=$(sed -E 's/-alpha\./a/; s/-beta\./b/; s/-rc\./rc/' <<<"$VERSION")" >> "$GITHUB_OUTPUT"
       - uses: xberg-io/actions/publish-pypi@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           packages-dir: dist/python
+          expected-version: ${{ steps.version.outputs.expected }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-node:
     name: Publish Node
-    needs: [prepare, check-registries, build-node, build-node-typescript-defs]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_node == 'true' && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_node_exists != 'true') }}
+    needs: [prepare, check-registries, build-node, build-node-typescript-defs, test-node-bindings]
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_node == 'true' && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' && needs.test-node-bindings.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_node_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -879,25 +1059,16 @@ jobs:
           done
           cd ../../..
 
-          # ~keep Stamp main package optionalDependencies with the real platform
-          # ~keep sub-package versions we just built. alef pre-renders this map,
-          # ~keep but rewriting it here keeps the publish self-consistent even if
-          # ~keep the matrix is trimmed (e.g. musl excluded above).
-          tmp_pkg_json="$(mktemp)"
-          optional_deps_json='{}'
-          for platform_pkg_json in crates/spikard-node/npm/*/package.json; do
-            name="$(jq -r '.name // empty' "$platform_pkg_json")"
-            version="$(jq -r '.version // empty' "$platform_pkg_json")"
-            if [[ -z "$name" || -z "$version" ]]; then
-              echo "Invalid platform package.json: $platform_pkg_json" >&2
-              exit 1
-            fi
-            optional_deps_json="$(jq -c --arg n "$name" --arg v "$version" \
-              '. + {($n): $v}' <<<"$optional_deps_json")"
-          done
-          jq --argjson deps "$optional_deps_json" '.optionalDependencies = $deps' \
-            crates/spikard-node/package.json > "$tmp_pkg_json"
-          mv "$tmp_pkg_json" crates/spikard-node/package.json
+          # ~keep Stamp every optional dependency with the release version. The names stay as committed: a platform
+          # ~keep without a binary must fail the next step, not disappear from the list.
+          jq '.version as $version | .optionalDependencies |= map_values($version)' \
+            crates/spikard-node/package.json > "$RUNNER_TEMP/package.json"
+          mv "$RUNNER_TEMP/package.json" crates/spikard-node/package.json
+      - name: Check that every platform package holds a binary
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          manifest-path: crates/spikard-node/package.json
+          mode: binaries
       - name: Publish platform sub-packages
         uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
@@ -905,25 +1076,17 @@ jobs:
         with:
           packages-dir: crates/spikard-node/npm
           npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
       # ~keep Wait for the platform sub-packages to index before publishing the main
       # ~keep package, whose optionalDependencies reference them — otherwise there is a
       # ~keep window where `pnpm add @spikard/node` fails on unresolved deps.
-      - name: Wait for npm indexing (node-linux-x64-gnu)
+      - name: Wait until npm serves every platform package
         if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          registry: npm
-          package: "@spikard/node-linux-x64-gnu"
-          version: ${{ needs.prepare.outputs.version }}
-          max-attempts: "60"
-      - name: Wait for npm indexing (node-linux-arm64-gnu)
-        if: ${{ needs.prepare.outputs.dry_run != 'true' }}
-        uses: xberg-io/actions/wait-for-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          registry: npm
-          package: "@spikard/node-linux-arm64-gnu"
-          version: ${{ needs.prepare.outputs.version }}
+          manifest-path: crates/spikard-node/package.json
+          mode: registry
           max-attempts: "60"
       - name: Publish main @spikard/node package
         uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -932,12 +1095,13 @@ jobs:
         with:
           package-dir: crates/spikard-node
           npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-wasm:
     name: Publish WASM
     needs: [prepare, check-registries, build-wasm]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_wasm == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_wasm_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_wasm == 'true' && needs.build-wasm.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_wasm_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -966,12 +1130,13 @@ jobs:
         with:
           packages-dir: dist/wasm
           npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-rubygems:
     name: Publish RubyGems
-    needs: [prepare, check-registries, build-ruby]
-    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_ruby == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.ruby_exists != 'true') }}
+    needs: [prepare, check-registries, test-ruby-gems]
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_ruby == 'true' && needs.test-ruby-gems.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.ruby_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -994,15 +1159,21 @@ jobs:
       - name: Update RubyGems for OIDC trusted publishing
         run: gem update --system
       - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - name: Spell the version the way RubyGems does
+        id: version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: echo "expected=$(sed -E 's/-(alpha|beta|rc)\./.pre.\1./' <<<"$VERSION")" >> "$GITHUB_OUTPUT"
       - uses: xberg-io/actions/publish-rubygems@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           gems-dir: dist
+          expected-version: ${{ steps.version.outputs.expected }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-packagist:
     name: Publish Packagist
     needs: [prepare, check-registries, upload-php-pie-release]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_php == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.php_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release_php == 'true' && (needs.prepare.outputs.dry_run == 'true' || needs.upload-php-pie-release.result == 'success') && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.php_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1070,12 +1241,13 @@ jobs:
           HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
         with:
           package-dir: packages/elixir
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-maven:
     name: Publish Maven
     needs: [prepare, check-registries, build-java-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_java == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_java_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release_java == 'true' && needs.build-java-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_java_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1121,12 +1293,13 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           pom-file: packages/java/pom.xml
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-kotlin:
     name: Publish Kotlin
     needs: [prepare, check-registries, build-jvm-dotnet-dart-swift-zig]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_kotlin_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin == 'true' && needs.build-jvm-dotnet-dart-swift-zig.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_kotlin_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1145,12 +1318,13 @@ jobs:
           # ~keep action's default `publishAndReleaseToMavenCentral` task uploads with
           # ~keep publishingType=AUTOMATIC and auto-releases the Central Portal
           # ~keep deployment (no manual staging-close step).
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-android:
     name: Publish Android AAR
     needs: [prepare, check-registries, build-android-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin_android == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_android_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin_android == 'true' && needs.build-android-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_android_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1193,12 +1367,13 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-nuget:
     name: Publish NuGet
     needs: [prepare, check-registries, build-csharp-natives]
-    if: ${{ !cancelled() && needs.prepare.outputs.release_csharp == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.nuget_exists != 'true') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release_csharp == 'true' && needs.build-csharp-natives.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.nuget_exists != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1227,17 +1402,14 @@ jobs:
           # ~keep build-csharp-natives@v1 artifacts already carry runtimes/<rid>/native/ layout.
           cp -R dist/csharp-natives/runtimes/. "$dest/"
           find "$dest" -type f
-      - name: Render runtime.json from template
-        shell: bash
-        run: |
-          set -euo pipefail
-          # ~keep Meta csproj's RequireRuntimeJson target hard-errors without this file.
-          # ~keep runtime.json is the RID-fallback graph pointing at the per-RID packages.
-          version='${{ needs.prepare.outputs.version }}'
-          sed "s/{{VERSION}}/${version}/g" \
-            packages/csharp/Spikard/runtime.json.template \
-            > packages/csharp/Spikard/runtime.json
-          cat packages/csharp/Spikard/runtime.json
+      - name: Render runtime.json from the built runtimes
+        # ~keep Meta csproj's RequireRuntimeJson target hard-errors without this file. runtime.json is the graph that
+        # ~keep points each RID at its own package.
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >-
+          python3 scripts/ci/release/render_runtime_json.py --version "$VERSION"
+          --runtimes packages/csharp/Spikard/runtimes --output packages/csharp/Spikard/runtime.json
       - name: Pack NuGet (meta + per-RID runtime packages)
         shell: bash
         run: |
@@ -1248,7 +1420,7 @@ jobs:
           dotnet pack packages/csharp/Spikard --configuration Release \
             -p:Version="$version" --output "$out"
           # Native half: one Spikard.runtime.<rid> package per staged RID. The RID set
-          # matches runtime.json (both derive from alef's PUBLISHED_RUNTIME_IDENTIFIERS).
+          # matches runtime.json, which is rendered from the same directories.
           for rid_dir in packages/csharp/Spikard/runtimes/*/; do
             rid="$(basename "$rid_dir")"
             dotnet pack packages/csharp/Spikard.Runtime --configuration Release \
@@ -1261,6 +1433,7 @@ jobs:
         with:
           packages-dir: dist/nuget
           nuget-user: nhirschfeld
+          expected-version: ${{ needs.prepare.outputs.version }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
 
   publish-zig:
@@ -1664,7 +1837,8 @@ jobs:
   upload-php-pie-release:
     name: Upload PHP PIE archives to GitHub Release
     needs: [prepare, build-php]
-    if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-php.result == 'success' }}
+    # ~keep !cancelled(): without it this job is skipped whenever publish-crates, which build-php needs, is skipped.
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-php.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1683,8 +1857,6 @@ jobs:
           assets: |
             php_*.tgz
             php_*.tgz.sha256
-            php_*.zip
-            php_*.zip.sha256
 
   build-go-ffi:
     name: Build Go FFI library (${{ matrix.platform }})
@@ -1871,10 +2043,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # RID set must match alef's PUBLISHED_RUNTIME_IDENTIFIERS: runtime.json advertises
-        # a Spikard.runtime.<rid> package for every enabled RID, so each must be built here
-        # or consumers on that RID 404. osx-x64 and win-arm64 are cross-compiled (matching
-        # how build-node-napi cross-builds aarch64-pc-windows-msvc on windows-latest).
+        # ~keep runtime.json names a Spikard.runtime.<rid> package for each of these. osx-x64 and win-arm64 are
+        # ~keep cross-compiled.
         include:
           - { os: ubuntu-latest, rid: linux-x64, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, rid: linux-arm64, target: aarch64-unknown-linux-gnu }
@@ -2064,10 +2234,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          gh workflow run publish-pubdev.yaml \
-            --ref ${{ github.ref_name }} \
-            -f run_id=${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: gh workflow run publish-pubdev.yaml --ref "$REF" -f run_id="$RUN_ID" -f version="$VERSION"
 
   tag-go-module:
     name: Tag Go module for pkg.go.dev resolution
@@ -2108,8 +2278,31 @@ jobs:
     # ~keep Owns only the release-edit (draft→published + prerelease flag) and summary. The Go
     # ~keep module tag moved to the dedicated `tag-go-module` job so an optional-channel failure
     # ~keep (Homebrew) can no longer strand `go get`. Homebrew is intentionally NOT in `needs`.
+    # ~keep The build and test jobs are listed because a failed build skips its publish job, and a skipped job is not a
+    # ~keep failure: without them a release with a missing package would be finalized.
     needs:
       - prepare
+      - build-python
+      - build-python-sdist
+      - test-python-wheels
+      - build-node
+      - test-node-bindings
+      - build-wasm
+      - build-ruby
+      - test-ruby-gems
+      - build-php
+      - build-cli
+      - build-elixir
+      - build-jvm-dotnet-dart-swift-zig
+      - build-go-ffi
+      - build-c-ffi
+      - build-java-natives
+      - build-android-natives
+      - build-csharp-natives
+      - swift-artifactbundle
+      - trigger-pubdev
+      - assemble-dart-bundle
+      - dart-server-natives
       - upload-release-assets
       - verify-binstall
       - publish-crates
@@ -2137,3 +2330,16 @@ jobs:
           is-prerelease: ${{ needs.prepare.outputs.is_prerelease }}
           dry-run: ${{ needs.prepare.outputs.dry_run }}
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  verify-published:
+    name: Verify published packages
+    # ~keep Runs after a failed release too: it lists what each registry serves.
+    needs: [prepare, finalize]
+    if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/test-published-packages.yaml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      create_issue: true
