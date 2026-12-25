@@ -115,7 +115,7 @@ fn graphql_names_that_are_reserved_words_are_valid_identifiers() {
             TargetLanguage::Rust,
             &["pub self_: Option<String>", "pub r#type: Option<String>"],
         ),
-        (TargetLanguage::Ruby, &["def class_(end_:)"]),
+        (TargetLanguage::Ruby, &["def class_(end_: nil)"]),
         (TargetLanguage::Php, &["public function class_("]),
         (TargetLanguage::Elixir, &["def class(args"]),
     ];

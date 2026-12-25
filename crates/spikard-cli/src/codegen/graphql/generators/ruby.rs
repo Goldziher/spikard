@@ -8,14 +8,20 @@
 //! - `GraphQL::Schema::Object/InputObject` classes for types
 //! - `GraphQL::Schema::Enum` for enumerations
 //! - Resolver methods with keyword arguments
-//! - RBS type signatures in comments for optional type checking
+//! - RBS type signatures for optional type checking
+//!
+//! The types refer to each other by name (`'Types::User'`), which graphql-ruby looks up when it builds
+//! the schema, so types that refer to each other load in any order. Two references need the constant:
+//! `implements` and `possible_types`. Interfaces therefore come first in the file, and unions last.
 
 use super::GraphQLGenerator;
 use super::base::{literal_content, type_identifier};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
-use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLSchema, TypeKind};
-use anyhow::Result;
+use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLSchema, GraphQLType, TypeKind};
+use anyhow::{Result, anyhow, bail};
+use graphql_parser::query::{Definition, OperationDefinition, Selection, Value, parse_query};
 use spikard_codegen::escape::{IdentifierKind, Language, ruby};
+use std::collections::BTreeSet;
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct RubyGenerator;
@@ -29,10 +35,9 @@ impl RubyGenerator {
     /// RBS syntax:
     /// - Classes: `class User < GraphQL::Schema::Object`
     /// - Fields: `def name: () -> String`
-    /// - Nullable types: `String | nil`
-    /// - Lists: `Array[String]` or `Array[String | nil]`
+    /// - Nullable types: `String?`
+    /// - Lists: `Array[String]` or `Array[String?]`
     /// - Modules: `module Types` for type grouping
-    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_rbs_signatures(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut rbs = String::new();
 
@@ -42,264 +47,142 @@ impl RubyGenerator {
 
         rbs.push_str("module Types\n");
 
-        let mapper = TypeMapper::new(TargetLanguage::Ruby, Some(schema));
-
         for (type_name, type_def) in &schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
+            if has_library_type(type_name) {
                 continue;
             }
 
+            let identifier = type_identifier(Language::Ruby, &type_def.name);
             match type_def.kind {
                 TypeKind::Object => {
-                    rbs.push_str(&format!(
-                        "  class {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Schema::Object\n\n");
-
+                    rbs.push_str(&format!("  class {identifier} < GraphQL::Schema::Object\n"));
                     for field in &type_def.fields {
-                        if field.name.is_empty() {
-                            continue;
-                        }
-
-                        let field_type = mapper.map_type_with_list_nullability(
-                            &field.type_name,
-                            field.is_nullable,
-                            field.is_list,
-                            field.list_item_nullable,
-                        );
-
-                        rbs.push_str(&format!("    def {}: () -> {}\n", field.name, field_type));
+                        rbs.push_str(&self.rbs_method("    ", &field.name, field, schema));
                     }
-
-                    rbs.push_str("  end\n\n");
                 }
                 TypeKind::InputObject => {
-                    rbs.push_str(&format!(
-                        "  class {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Schema::InputObject\n\n");
-
+                    rbs.push_str(&format!("  class {identifier} < GraphQL::Schema::InputObject\n"));
                     for field in &type_def.input_fields {
-                        if field.name.is_empty() {
-                            continue;
-                        }
-
-                        let field_type = mapper.map_type_with_list_nullability(
+                        let field_type = self.rbs_type(
                             &field.type_name,
                             field.is_nullable,
                             field.is_list,
                             field.list_item_nullable,
+                            schema,
                         );
-
-                        rbs.push_str(&format!("    def {}: () -> {}\n", field.name, field_type));
+                        rbs.push_str(&format!(
+                            "    def {}: () -> {field_type}\n",
+                            method_identifier(&field.name)
+                        ));
                     }
-
-                    rbs.push_str("  end\n\n");
                 }
-                TypeKind::Enum => {
-                    rbs.push_str(&format!(
-                        "  class {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Schema::Enum\n\n");
-
-                    for value in &type_def.enum_values {
-                        rbs.push_str(&format!("    VALUE_{}: ::\n", value.name.to_uppercase()));
-                    }
-
-                    rbs.push_str("  end\n\n");
-                }
-                TypeKind::Scalar => {
-                    rbs.push_str(&format!(
-                        "  class {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Types::Relay::Node\n");
-                    rbs.push_str("  end\n\n");
-                }
+                TypeKind::Enum => rbs.push_str(&format!("  class {identifier} < GraphQL::Schema::Enum\n")),
+                TypeKind::Scalar => rbs.push_str(&format!("  class {identifier} < GraphQL::Schema::Scalar\n")),
                 TypeKind::Union => {
-                    rbs.push_str(&format!(
-                        "  class {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Schema::Union\n\n");
-
-                    if !type_def.possible_types.is_empty() {
-                        rbs.push_str("    def self.resolve_type(obj: untyped, ctx: untyped): String\n");
-                    }
-
-                    rbs.push_str("  end\n\n");
+                    rbs.push_str(&format!("  class {identifier} < GraphQL::Schema::Union\n"));
+                    rbs.push_str("    def self.resolve_type: (untyped object, untyped context) -> untyped\n");
                 }
                 TypeKind::Interface => {
-                    rbs.push_str(&format!(
-                        "  module {}\n",
-                        type_identifier(Language::Ruby, &type_def.name)
-                    ));
-                    rbs.push_str("    < GraphQL::Schema::Interface\n\n");
-
+                    rbs.push_str(&format!("  module {identifier}\n"));
+                    rbs.push_str("    include GraphQL::Schema::Interface\n\n");
                     for field in &type_def.fields {
-                        if field.name.is_empty() {
-                            continue;
-                        }
-
-                        let field_type = mapper.map_type_with_list_nullability(
-                            &field.type_name,
-                            field.is_nullable,
-                            field.is_list,
-                            field.list_item_nullable,
-                        );
-
-                        rbs.push_str(&format!("    def {}: () -> {}\n", field.name, field_type));
+                        rbs.push_str(&self.rbs_method("    ", &field.name, field, schema));
                     }
-
-                    rbs.push_str("  end\n\n");
                 }
-                _ => {}
+                TypeKind::List | TypeKind::NonNull => continue,
             }
-        }
-
-        rbs.push_str("  # Query resolver\n");
-        rbs.push_str("  class QueryType\n");
-        rbs.push_str("    < GraphQL::Schema::Object\n\n");
-
-        for field in &schema.queries {
-            let field_type = mapper.map_type_with_list_nullability(
-                &field.type_name,
-                field.is_nullable,
-                field.is_list,
-                field.list_item_nullable,
-            );
-
-            let method_name = method_identifier(&field.name);
-            if field.arguments.is_empty() {
-                rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
-            } else {
-                let mut arg_types = Vec::new();
-                for arg in &field.arguments {
-                    let arg_type = mapper.map_type_with_list_nullability(
-                        &arg.type_name,
-                        arg.is_nullable,
-                        arg.is_list,
-                        arg.list_item_nullable,
-                    );
-                    arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
-                }
-
-                rbs.push_str(&format!(
-                    "    def {}: ({}) -> {}\n",
-                    method_name,
-                    arg_types.join(", "),
-                    field_type
-                ));
-            }
-        }
-
-        rbs.push_str("  end\n\n");
-
-        if !schema.mutations.is_empty() {
-            rbs.push_str("  # Mutation resolver\n");
-            rbs.push_str("  class MutationType\n");
-            rbs.push_str("    < GraphQL::Schema::Object\n\n");
-
-            for field in &schema.mutations {
-                let field_type = mapper.map_type_with_list_nullability(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                );
-
-                let method_name = method_identifier(&field.name);
-                if field.arguments.is_empty() {
-                    rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
-                } else {
-                    let mut arg_types = Vec::new();
-                    for arg in &field.arguments {
-                        let arg_type = mapper.map_type_with_list_nullability(
-                            &arg.type_name,
-                            arg.is_nullable,
-                            arg.is_list,
-                            arg.list_item_nullable,
-                        );
-                        arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
-                    }
-
-                    rbs.push_str(&format!(
-                        "    def {}: ({}) -> {}\n",
-                        method_name,
-                        arg_types.join(", "),
-                        field_type
-                    ));
-                }
-            }
-
             rbs.push_str("  end\n\n");
         }
 
-        if !schema.subscriptions.is_empty() {
-            rbs.push_str("  # Subscription resolver\n");
-            rbs.push_str("  class SubscriptionType\n");
-            rbs.push_str("    < GraphQL::Schema::Object\n\n");
+        self.trim_trailing_blank_lines(&mut rbs);
+        rbs.push_str("end\n\n");
 
-            for field in &schema.subscriptions {
-                let field_type = mapper.map_type_with_list_nullability(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                );
-
-                let method_name = method_identifier(&field.name);
-                if field.arguments.is_empty() {
-                    rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
-                } else {
-                    let mut arg_types = Vec::new();
-                    for arg in &field.arguments {
-                        let arg_type = mapper.map_type_with_list_nullability(
-                            &arg.type_name,
-                            arg.is_nullable,
-                            arg.is_list,
-                            arg.list_item_nullable,
-                        );
-                        arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
-                    }
-
-                    rbs.push_str(&format!(
-                        "    def {}: ({}) -> {}\n",
-                        method_name,
-                        arg_types.join(", "),
-                        field_type
-                    ));
-                }
-            }
-
-            rbs.push_str("  end\n\n");
-        }
-
-        rbs.push_str("  # Schema definition\n");
-        rbs.push_str("  class AppSchema\n");
-        rbs.push_str("    < GraphQL::Schema\n\n");
-        rbs.push_str("    def self.query: Class\n");
+        let mut roots = vec![("Query", &schema.queries)];
         if !schema.mutations.is_empty() {
-            rbs.push_str("    def self.mutation: Class\n");
+            roots.push(("Mutation", &schema.mutations));
         }
         if !schema.subscriptions.is_empty() {
-            rbs.push_str("    def self.subscription: Class\n");
+            roots.push(("Subscription", &schema.subscriptions));
         }
-        rbs.push_str("  end\n");
+        for (name, fields) in &roots {
+            rbs.push_str(&format!("# {name} resolver\n"));
+            rbs.push_str(&format!("class {name}Type < GraphQL::Schema::Object\n"));
+            for field in *fields {
+                rbs.push_str(&self.rbs_method("  ", &method_identifier(&field.name), field, schema));
+            }
+            rbs.push_str("end\n\n");
+        }
 
+        rbs.push_str("# Schema definition\n");
+        rbs.push_str("class AppSchema < GraphQL::Schema\n");
+        for (name, _) in &roots {
+            rbs.push_str(&format!("  def self.{}: () -> Class\n", name.to_lowercase()));
+        }
         rbs.push_str("end\n");
 
         Ok(rbs)
     }
 
+    /// An RBS type. A union is only allowed as the return type of a method in parentheses, so a
+    /// nullable type is written with `?`.
+    fn rbs_type(
+        &self,
+        type_name: &str,
+        is_nullable: bool,
+        is_list: bool,
+        list_item_nullable: bool,
+        schema: &GraphQLSchema,
+    ) -> String {
+        let mapper = TypeMapper::new(TargetLanguage::Ruby, Some(schema));
+        let name = bare_type_name(type_name);
+        let is_custom_scalar = schema.types.get(name).map_or_else(
+            || matches!(name, "DateTime" | "Date" | "Time" | "JSON" | "Upload"),
+            |type_def| type_def.kind == TypeKind::Scalar,
+        );
+        let mut rbs = match name {
+            "Boolean" => "bool".to_string(),
+            "String" | "Int" | "Float" | "ID" => mapper.map_scalar(name),
+            // The scalar decides which Ruby object it is.
+            _ if is_custom_scalar => "untyped".to_string(),
+            _ => format!("Types::{}", mapper.map_scalar(name)),
+        };
+        if is_list {
+            let item_option = if list_item_nullable { "?" } else { "" };
+            rbs = format!("Array[{rbs}{item_option}]");
+        }
+        if is_nullable {
+            rbs.push('?');
+        }
+        rbs
+    }
+
+    fn rbs_method(&self, indent: &str, name: &str, field: &GraphQLField, schema: &GraphQLSchema) -> String {
+        let parameters = keyword_order(&field.arguments)
+            .map(|argument| {
+                let argument_type = self.rbs_type(
+                    &argument.type_name,
+                    argument.is_nullable,
+                    argument.is_list,
+                    argument.list_item_nullable,
+                    schema,
+                );
+                let optional = if argument.is_nullable { "?" } else { "" };
+                format!("{optional}{}: {argument_type}", method_identifier(&argument.name))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let return_type = self.rbs_type(
+            &field.type_name,
+            field.is_nullable,
+            field.is_list,
+            field.list_item_nullable,
+            schema,
+        );
+        format!("{indent}def {name}: ({parameters}) -> {return_type}\n")
+    }
+
     const fn file_header(&self) -> &'static str {
-        "# frozen_string_literal: true\n\n# DO NOT EDIT - Auto-generated by Spikard CLI\n#\n# This file was automatically generated from your GraphQL schema.\n# Any manual changes will be overwritten on the next generation.\n\n"
+        "# frozen_string_literal: true\n\n# DO NOT EDIT - Auto-generated by Spikard CLI\n#\n# This file was automatically generated from your GraphQL schema.\n# Any manual changes will be overwritten on the next generation.\n\nrequire 'graphql'\n\n"
     }
 
     fn comment_line(&self, indent: &str, text: &str) -> String {
@@ -310,16 +193,27 @@ impl RubyGenerator {
         format!("    graphql_name {}\n", ruby::string_literal(name))
     }
 
-    /// The first line of a type, with its name in the schema when that is not the Ruby name.
+    /// The first line of a type.
     fn declaration(&self, keyword: &str, name: &str, parent: &str) -> String {
-        let identifier = type_identifier(Language::Ruby, name);
-        let mut code = format!("  {keyword} {identifier}{parent}\n");
-        if identifier != name && keyword == "class" {
-            code.push_str(&self.graphql_name(name));
-        }
-        code
+        format!("  {keyword} {}{parent}\n", type_identifier(Language::Ruby, name))
     }
 
+    /// The name of a type in the schema, when graphql-ruby would derive another one: it uses the name
+    /// of the constant without a trailing `Type`.
+    fn schema_name(&self, name: &str) -> String {
+        if type_identifier(Language::Ruby, name) != name || name.ends_with("Type") {
+            self.graphql_name(name)
+        } else {
+            String::new()
+        }
+    }
+
+    fn type_comment(&self, type_def: &GraphQLType, label: &str) -> String {
+        let fallback = || format!("{label} {}.", type_def.name);
+        self.comment_line("  ", &type_def.description.clone().unwrap_or_else(fallback))
+    }
+
+    /// A type of the schema is a string, which graphql-ruby resolves after every file has loaded.
     fn ruby_graphql_type(&self, type_name: &str) -> String {
         match type_name {
             "String" => "String".to_string(),
@@ -329,17 +223,16 @@ impl RubyGenerator {
             "ID" => "ID".to_string(),
             "DateTime" => "GraphQL::Types::ISO8601DateTime".to_string(),
             "Date" => "GraphQL::Types::ISO8601Date".to_string(),
-            "Time" => "GraphQL::Types::ISO8601Time".to_string(),
             "JSON" => "GraphQL::Types::JSON".to_string(),
-            other => format!("Types::{}", type_identifier(Language::Ruby, other)),
+            other => format!("'Types::{}'", type_identifier(Language::Ruby, other)),
         }
     }
 
     fn ruby_graphql_type_expr(&self, type_name: &str, is_list: bool, list_item_nullable: bool) -> String {
-        let base_type = self.ruby_graphql_type(type_name.trim_matches(|c| c == '!' || c == '[' || c == ']'));
+        let base_type = self.ruby_graphql_type(bare_type_name(type_name));
         if is_list {
             if list_item_nullable {
-                format!("[{base_type}, null: true]")
+                format!("[{base_type}, {{ null: true }}]")
             } else {
                 format!("[{base_type}]")
             }
@@ -348,26 +241,118 @@ impl RubyGenerator {
         }
     }
 
-    fn resolver_signature(&self, field: &GraphQLField) -> String {
-        if field.arguments.is_empty() {
-            format!("  def {}\n", method_identifier(&field.name))
-        } else {
-            let args = field
-                .arguments
-                .iter()
-                .map(|arg| format!("{}:", method_identifier(&arg.name)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("  def {}({args})\n", method_identifier(&field.name))
+    /// A `field` with its arguments. `resolver_method` names the method that resolves it, when that is
+    /// not the name of the field.
+    fn field_declaration(&self, indent: &str, field: &GraphQLField, resolver_method: Option<&str>) -> Result<String> {
+        let mut options = vec![format!("null: {}", field.is_nullable)];
+        if let Some(reason) = &field.deprecation_reason {
+            options.push(format!("deprecation_reason: {}", ruby::string_literal(reason)));
         }
+        if field.name.contains('_') {
+            options.push("camelize: false".to_string());
+        }
+        if bare_type_name(&field.type_name).ends_with("Connection") {
+            // The schema declares the arguments of the connection itself.
+            options.push("connection: false".to_string());
+        }
+        if let Some(method) = resolver_method.filter(|method| *method != field.name) {
+            options.push(format!("resolver_method: :{method}"));
+        }
+
+        let field_type = self.ruby_graphql_type_expr(&field.type_name, field.is_list, field.list_item_nullable);
+        let mut code = format!("{indent}field :{}, {field_type}, {}", field.name, options.join(", "));
+        if field.arguments.is_empty() {
+            code.push('\n');
+            return Ok(code);
+        }
+
+        code.push_str(" do\n");
+        for argument in &field.arguments {
+            let argument_type =
+                self.ruby_graphql_type_expr(&argument.type_name, argument.is_list, argument.list_item_nullable);
+            code.push_str(&self.argument_declaration(
+                &format!("{indent}  "),
+                &argument.name,
+                &argument_type,
+                argument.is_nullable,
+                argument.default_value.as_deref(),
+            )?);
+        }
+        code.push_str(&format!("{indent}end\n"));
+        Ok(code)
     }
 
-    fn resolver_stub(&self, owner: &str, field: &GraphQLField) -> String {
-        format!(
-            "    raise NotImplementedError, 'Implement {}#{}'\n",
-            owner,
-            method_identifier(&field.name)
-        )
+    /// An `argument` of a field or an input object.
+    fn argument_declaration(
+        &self,
+        indent: &str,
+        name: &str,
+        argument_type: &str,
+        is_nullable: bool,
+        default_value: Option<&str>,
+    ) -> Result<String> {
+        let mut options = vec![format!("required: {}", !is_nullable && default_value.is_none())];
+        if let Some(literal) = default_value {
+            options.push(format!("default_value: {}", default_literal(name, literal)?));
+            if !is_nullable {
+                // graphql-ruby refuses a default for a required argument, so `Int! = 10` is declared as
+                // an optional argument that is never null.
+                options.push("replace_null_with_default: true".to_string());
+            }
+        }
+        if name.contains('_') {
+            options.push("camelize: false".to_string());
+        }
+        let keyword = method_identifier(name);
+        if keyword != name {
+            options.push(format!("as: :{keyword}"));
+        }
+        Ok(format!(
+            "{indent}argument :{name}, {argument_type}, {}\n",
+            options.join(", ")
+        ))
+    }
+
+    /// The class of a root type: every field with the method that resolves it.
+    fn root_class(&self, name: &str, fields: &[GraphQLField]) -> Result<String> {
+        let mut code = format!("# Resolves GraphQL {} fields.\n", name.to_lowercase());
+        code.push_str(&format!("class {name}Type < GraphQL::Schema::Object\n"));
+        if fields.is_empty() {
+            code.push_str(&format!("  # No {} fields defined\n", name.to_lowercase()));
+        }
+        for (index, field) in fields.iter().enumerate() {
+            if index > 0 {
+                code.push('\n');
+            }
+            if let Some(desc) = &field.description {
+                code.push_str(&self.comment_line("  ", desc));
+            }
+            let method = method_identifier(&field.name);
+            code.push_str(&self.field_declaration("  ", field, Some(&method))?);
+            code.push_str(&self.resolver_signature(field));
+            code.push_str(&format!(
+                "    raise NotImplementedError, 'Implement {name}Type#{method}'\n"
+            ));
+            code.push_str("  end\n");
+        }
+        code.push_str("end\n");
+        Ok(code)
+    }
+
+    /// The client may leave out a nullable argument, and graphql-ruby then does not pass it.
+    fn resolver_signature(&self, field: &GraphQLField) -> String {
+        let method = method_identifier(&field.name);
+        if field.arguments.is_empty() {
+            return format!("  def {method}\n");
+        }
+        let parameters = keyword_order(&field.arguments)
+            .map(|argument| {
+                let default = if argument.is_nullable { " nil" } else { "" };
+                format!("{}:{default}", method_identifier(&argument.name))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("  def {method}({parameters})\n")
     }
 
     fn trim_trailing_blank_lines(&self, code: &mut String) {
@@ -403,202 +388,109 @@ impl GraphQLGenerator for RubyGenerator {
         code.push_str(self.file_header());
         code.push_str("module Types\n");
 
-        for (type_name, type_def) in &schema.types {
-            if matches!(
-                type_name.as_str(),
-                "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "Time" | "JSON" | "Upload"
-            ) {
-                continue;
-            }
+        let mut types: Vec<&GraphQLType> = schema
+            .types
+            .iter()
+            .filter(|(name, _)| !has_library_type(name))
+            .map(|(_, type_def)| type_def)
+            .collect();
+        types.sort_by_key(|type_def| match type_def.kind {
+            TypeKind::Interface => 0,
+            TypeKind::Union => 2,
+            _ => 1,
+        });
 
+        for type_def in types {
+            let name = &type_def.name;
             match type_def.kind {
                 TypeKind::Object => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("GraphQL object type {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Object"));
+                    code.push_str(&self.type_comment(type_def, "GraphQL object type"));
+                    code.push_str(&self.declaration("class", name, " < GraphQL::Schema::Object"));
+                    code.push_str(&self.schema_name(name));
 
-                    for field in &type_def.fields {
-                        if field.name.is_empty() {
-                            continue;
+                    for interface in schema.types.values() {
+                        if interface.kind == TypeKind::Interface && interface.possible_types.contains(name) {
+                            code.push_str(&format!(
+                                "    implements Types::{}\n",
+                                type_identifier(Language::Ruby, &interface.name)
+                            ));
                         }
-
+                    }
+                    for field in &type_def.fields {
                         if let Some(field_desc) = &field.description {
                             code.push_str(&self.comment_line("    ", field_desc));
                         }
-
-                        if field.arguments.is_empty() {
-                            let field_type =
-                                self.ruby_graphql_type_expr(&field.type_name, field.is_list, field.list_item_nullable);
-                            let null_option = if field.is_nullable { "null: true" } else { "null: false" };
-                            code.push_str(&format!("    field :{}, {}, {}\n", field.name, field_type, null_option));
-
-                            if let Some(reason) = &field.deprecation_reason {
-                                code.push_str(&format!("    deprecation_reason {}\n", ruby::string_literal(reason)));
-                            }
-                        } else {
-                            code.push_str(&format!("    field :{} do\n", field.name));
-
-                            for arg in &field.arguments {
-                                if arg.name.is_empty() {
-                                    continue;
-                                }
-
-                                let arg_type =
-                                    self.ruby_graphql_type_expr(&arg.type_name, arg.is_list, arg.list_item_nullable);
-                                let required = if arg.is_nullable {
-                                    "required: false"
-                                } else {
-                                    "required: true"
-                                };
-                                code.push_str(&format!("      argument :{}, {}, {}\n", arg.name, arg_type, required));
-                            }
-
-                            code.push_str("    end\n");
-                        }
+                        code.push_str(&self.field_declaration("    ", field, None)?);
                     }
-
-                    code.push_str("  end\n\n");
                 }
                 TypeKind::InputObject => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("GraphQL input object {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::InputObject"));
+                    code.push_str(&self.type_comment(type_def, "GraphQL input object"));
+                    code.push_str(&self.declaration("class", name, " < GraphQL::Schema::InputObject"));
+                    code.push_str(&self.schema_name(name));
 
                     for field in &type_def.input_fields {
-                        if field.name.is_empty() {
-                            continue;
-                        }
-
                         if let Some(field_desc) = &field.description {
                             code.push_str(&self.comment_line("    ", field_desc));
                         }
-
                         let field_type =
                             self.ruby_graphql_type_expr(&field.type_name, field.is_list, field.list_item_nullable);
-                        let required = if field.is_nullable {
-                            "required: false"
-                        } else {
-                            "required: true"
-                        };
-                        code.push_str(&format!("    argument :{}, {}, {}\n", field.name, field_type, required));
+                        code.push_str(&self.argument_declaration(
+                            "    ",
+                            &field.name,
+                            &field_type,
+                            field.is_nullable,
+                            field.default_value.as_deref(),
+                        )?);
                     }
-
-                    code.push_str("  end\n\n");
                 }
                 TypeKind::Enum => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("GraphQL enum {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Enum"));
+                    code.push_str(&self.type_comment(type_def, "GraphQL enum"));
+                    code.push_str(&self.declaration("class", name, " < GraphQL::Schema::Enum"));
+                    code.push_str(&self.schema_name(name));
 
                     for value in &type_def.enum_values {
                         if let Some(desc) = &value.description {
                             code.push_str(&self.comment_line("    ", desc));
                         }
-
-                        code.push_str(&format!("    value {}\n", ruby::string_literal(&value.name)));
-
-                        if value.is_deprecated
-                            && let Some(reason) = &value.deprecation_reason
-                        {
-                            code.push_str(&format!("    deprecation_reason {}\n", ruby::string_literal(reason)));
+                        code.push_str(&format!("    value {}", ruby::string_literal(&value.name)));
+                        if value.is_deprecated {
+                            let reason = value.deprecation_reason.as_deref().unwrap_or("Deprecated");
+                            code.push_str(&format!(", deprecation_reason: {}", ruby::string_literal(reason)));
                         }
+                        code.push('\n');
                     }
-
-                    code.push_str("  end\n\n");
                 }
                 TypeKind::Scalar => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("Custom GraphQL scalar {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Scalar"));
-                    if type_identifier(Language::Ruby, &type_def.name) == type_def.name {
-                        code.push_str(&self.graphql_name(&type_def.name));
-                    }
-                    code.push_str("  end\n\n");
+                    code.push_str(&self.type_comment(type_def, "Custom GraphQL scalar"));
+                    code.push_str(&self.declaration("class", name, " < GraphQL::Schema::Scalar"));
+                    code.push_str(&self.graphql_name(name));
                 }
                 TypeKind::Union => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("GraphQL union {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Union"));
+                    code.push_str(&self.type_comment(type_def, "GraphQL union"));
+                    code.push_str(&self.declaration("class", name, " < GraphQL::Schema::Union"));
+                    code.push_str(&self.schema_name(name));
 
-                    for possible_type in &type_def.possible_types {
-                        code.push_str(&format!(
-                            "    possible_type Types::{}\n",
-                            type_identifier(Language::Ruby, possible_type)
-                        ));
+                    if !type_def.possible_types.is_empty() {
+                        let members = type_constants(type_def.possible_types.iter().map(String::as_str));
+                        code.push_str(&format!("    possible_types {members}\n"));
                     }
-
-                    code.push_str("  end\n\n");
                 }
                 TypeKind::Interface => {
-                    code.push_str(
-                        &self.comment_line(
-                            "  ",
-                            &type_def
-                                .description
-                                .clone()
-                                .unwrap_or_else(|| format!("GraphQL interface {}.", type_def.name)),
-                        ),
-                    );
-                    code.push_str(&self.declaration("module", &type_def.name, ""));
+                    code.push_str(&self.type_comment(type_def, "GraphQL interface"));
+                    code.push_str(&self.declaration("module", name, ""));
                     code.push_str("    include GraphQL::Schema::Interface\n");
-                    if type_identifier(Language::Ruby, &type_def.name) != type_def.name {
-                        code.push_str(&self.graphql_name(&type_def.name));
-                    }
+                    code.push_str(&self.schema_name(name));
 
                     for field in &type_def.fields {
-                        if field.name.is_empty() {
-                            continue;
-                        }
-
                         if let Some(field_desc) = &field.description {
                             code.push_str(&self.comment_line("    ", field_desc));
                         }
-
-                        let field_type =
-                            self.ruby_graphql_type_expr(&field.type_name, field.is_list, field.list_item_nullable);
-                        let null_option = if field.is_nullable { "null: true" } else { "null: false" };
-                        code.push_str(&format!("    field :{}, {}, {}\n", field.name, field_type, null_option));
+                        code.push_str(&self.field_declaration("    ", field, None)?);
                     }
-
-                    code.push_str("  end\n\n");
                 }
-                _ => {}
+                TypeKind::List | TypeKind::NonNull => continue,
             }
+            code.push_str("  end\n\n");
         }
 
         self.trim_trailing_blank_lines(&mut code);
@@ -608,68 +500,14 @@ impl GraphQLGenerator for RubyGenerator {
     }
 
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
-        let mut code = String::new();
-
-        code.push_str(self.file_header());
-
-        code.push_str("# Resolves GraphQL query fields.\n");
-        code.push_str("class QueryType < GraphQL::Schema::Object\n");
-        if schema.queries.is_empty() {
-            code.push_str("  # No queries defined\n");
-        } else {
-            for (index, field) in schema.queries.iter().enumerate() {
-                if index > 0 {
-                    code.push('\n');
-                }
-                if let Some(desc) = &field.description {
-                    code.push_str(&self.comment_line("  ", desc));
-                }
-
-                code.push_str(&self.resolver_signature(field));
-                code.push_str(&self.resolver_stub("QueryType", field));
-                code.push_str("  end\n");
-            }
-        }
-        code.push_str("end\n\n");
-
+        let mut classes = vec![self.root_class("Query", &schema.queries)?];
         if !schema.mutations.is_empty() {
-            code.push_str("# Resolves GraphQL mutation fields.\n");
-            code.push_str("class MutationType < GraphQL::Schema::Object\n");
-            for (index, field) in schema.mutations.iter().enumerate() {
-                if index > 0 {
-                    code.push('\n');
-                }
-                if let Some(desc) = &field.description {
-                    code.push_str(&self.comment_line("  ", desc));
-                }
-
-                code.push_str(&self.resolver_signature(field));
-                code.push_str(&self.resolver_stub("MutationType", field));
-                code.push_str("  end\n");
-            }
-            code.push_str("end\n\n");
+            classes.push(self.root_class("Mutation", &schema.mutations)?);
         }
-
         if !schema.subscriptions.is_empty() {
-            code.push_str("# Resolves GraphQL subscription fields.\n");
-            code.push_str("class SubscriptionType < GraphQL::Schema::Object\n");
-            for (index, field) in schema.subscriptions.iter().enumerate() {
-                if index > 0 {
-                    code.push('\n');
-                }
-                if let Some(desc) = &field.description {
-                    code.push_str(&self.comment_line("  ", desc));
-                }
-
-                code.push_str(&self.resolver_signature(field));
-                code.push_str(&self.resolver_stub("SubscriptionType", field));
-                code.push_str("  end\n");
-            }
-            code.push_str("end\n\n");
+            classes.push(self.root_class("Subscription", &schema.subscriptions)?);
         }
-
-        self.trim_trailing_blank_lines(&mut code);
-        Ok(code)
+        Ok(format!("{}{}", self.file_header(), classes.join("\n")))
     }
 
     fn generate_schema_definition(&self, schema: &GraphQLSchema) -> Result<String> {
@@ -688,6 +526,20 @@ impl GraphQLGenerator for RubyGenerator {
         }
         if !schema.subscriptions.is_empty() {
             code.push_str("  subscription SubscriptionType\n");
+        }
+        // graphql-ruby finds a type by following fields, and an object can be reachable only through an
+        // interface that it implements.
+        let implementors: BTreeSet<&str> = schema
+            .types
+            .values()
+            .filter(|type_def| type_def.kind == TypeKind::Interface)
+            .flat_map(|type_def| type_def.possible_types.iter().map(String::as_str))
+            .collect();
+        if !implementors.is_empty() {
+            code.push_str(&format!(
+                "  orphan_types {}\n",
+                type_constants(implementors.into_iter())
+            ));
         }
         code.push_str("end\n\n");
 
@@ -718,6 +570,91 @@ fn method_identifier(name: &str) -> String {
     ruby::identifier(name, IdentifierKind::Function).to_string()
 }
 
+fn bare_type_name(type_name: &str) -> &str {
+    type_name.trim_matches(|c| c == '!' || c == '[' || c == ']')
+}
+
+/// Whether graphql-ruby has a class for the type, so that the generated code declares none.
+fn has_library_type(name: &str) -> bool {
+    matches!(
+        name,
+        "String" | "Int" | "Float" | "Boolean" | "ID" | "DateTime" | "Date" | "JSON"
+    )
+}
+
+fn type_constants<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    names
+        .map(|name| format!("Types::{}", type_identifier(Language::Ruby, name)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The arguments of a field with the required keywords before the optional ones.
+fn keyword_order(arguments: &[GraphQLArgument]) -> impl Iterator<Item = &GraphQLArgument> {
+    let required = arguments.iter().filter(|argument| !argument.is_nullable);
+    required.chain(arguments.iter().filter(|argument| argument.is_nullable))
+}
+
+/// The default value of an argument in Ruby. `literal` is a value in GraphQL syntax.
+fn default_literal(name: &str, literal: &str) -> Result<String> {
+    let source = format!("{{ field(argument: {literal}) }}");
+    let Ok(document) = parse_query::<String>(&source) else {
+        // The parser holds an integer in 64 bits, but the default of a `Float` can have more digits.
+        return match literal.parse::<f64>() {
+            Ok(number) if number.is_finite() => Ok(format!("{number:?}")),
+            _ => Err(anyhow!(
+                "Invalid default value of the GraphQL argument '{name}': {literal}"
+            )),
+        };
+    };
+    if let [Definition::Operation(OperationDefinition::SelectionSet(selection))] = document.definitions.as_slice()
+        && let [Selection::Field(field)] = selection.items.as_slice()
+        && let [(_, value)] = field.arguments.as_slice()
+    {
+        return ruby_literal(name, value);
+    }
+    bail!("Invalid default value of the GraphQL argument '{name}': {literal}")
+}
+
+fn ruby_literal(name: &str, value: &Value<'_, String>) -> Result<String> {
+    Ok(match value {
+        Value::Int(number) => number
+            .as_i64()
+            .map(|number| number.to_string())
+            .ok_or_else(|| anyhow!("The default value of the GraphQL argument '{name}' is out of range"))?,
+        Value::Float(number) => format!("{number:?}"),
+        Value::String(text) => ruby::string_literal(text).to_string(),
+        Value::Boolean(value) => value.to_string(),
+        Value::Null => "nil".to_string(),
+        // The Ruby value of an enum value is its name.
+        Value::Enum(value) => ruby::string_literal(value).to_string(),
+        Value::List(items) => {
+            let items = items
+                .iter()
+                .map(|item| ruby_literal(name, item))
+                .collect::<Result<Vec<_>>>()?;
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(fields) if fields.is_empty() => "{}".to_string(),
+        Value::Object(fields) => {
+            let fields = fields
+                .iter()
+                .map(|(key, value)| {
+                    Ok(format!(
+                        "{} => {}",
+                        ruby::string_literal(key),
+                        ruby_literal(name, value)?
+                    ))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            format!("{{ {} }}", fields.join(", "))
+        }
+        Value::Variable(variable) => {
+            bail!("The default value of the GraphQL argument '{name}' refers to the variable '{variable}'")
+        }
+    })
+}
+
 /// A line of the `SDL` heredoc. A line that would end the heredoc has its first letter escaped.
 fn heredoc_line(line: &str) -> String {
     let line = line.trim_end();
@@ -731,7 +668,7 @@ fn heredoc_line(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::graphql::spec_parser::GraphQLArgument;
+    use crate::codegen::graphql::spec_parser::parse_graphql_sdl_string;
     use std::collections::BTreeMap;
 
     #[test]
@@ -911,7 +848,7 @@ mod tests {
         assert!(result.contains("< GraphQL::Schema::Object"));
         assert!(result.contains("class AppSchema"));
         assert!(result.contains("< GraphQL::Schema"));
-        assert!(result.contains("def self.query: Class"));
+        assert!(result.contains("def self.query: () -> Class"));
     }
 
     #[test]
@@ -936,7 +873,7 @@ mod tests {
         };
 
         let result = generator.generate_rbs_signatures(&schema).unwrap();
-        assert!(result.contains("def hello: () -> String | nil"));
+        assert!(result.contains("def hello: () -> String?"));
     }
 
     #[test]
@@ -969,7 +906,7 @@ mod tests {
         };
 
         let result = generator.generate_rbs_signatures(&schema).unwrap();
-        assert!(result.contains("def user: (id: String) -> User | nil"));
+        assert!(result.contains("def user: (id: String) -> Types::User?"));
     }
 
     #[test]
@@ -1003,8 +940,8 @@ mod tests {
 
         let result = generator.generate_rbs_signatures(&schema).unwrap();
         assert!(result.contains("class MutationType"));
-        assert!(result.contains("def create_user: (name: String) -> User | nil"));
-        assert!(result.contains("def self.mutation: Class"));
+        assert!(result.contains("def create_user: (name: String) -> Types::User?"));
+        assert!(result.contains("def self.mutation: () -> Class"));
     }
 
     #[test]
@@ -1030,8 +967,8 @@ mod tests {
 
         let result = generator.generate_rbs_signatures(&schema).unwrap();
         assert!(result.contains("class SubscriptionType"));
-        assert!(result.contains("def user_updated: () -> User"));
-        assert!(result.contains("def self.subscription: Class"));
+        assert!(result.contains("def user_updated: () -> Types::User"));
+        assert!(result.contains("def self.subscription: () -> Class"));
     }
 
     #[test]
@@ -1056,7 +993,7 @@ mod tests {
         };
 
         let result = generator.generate_rbs_signatures(&schema).unwrap();
-        assert!(result.contains("def users: () -> Array[User | nil]"));
+        assert!(result.contains("def users: () -> Array[Types::User?]"));
     }
 
     #[test]
@@ -1082,6 +1019,199 @@ mod tests {
 
         let result = generator.generate_type_signatures(&schema).unwrap();
         assert!(result.contains("# RBS type signatures"));
-        assert!(result.contains("def hello: () -> String | nil"));
+        assert!(result.contains("def hello: () -> String?"));
+    }
+
+    fn assert_lines(code: &str, expected: &[&str]) {
+        for line in expected {
+            assert!(
+                code.lines().any(|actual| actual.trim() == *line),
+                "no line {line:?} in:\n{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn types_refer_to_each_other_by_name() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            type Post { author: User!, related: [Post] }
+            type User { posts: [Post!]! }
+            type Query { user: User }
+            ",
+        )
+        .unwrap();
+
+        let types = RubyGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                "field :author, 'Types::User', null: false",
+                "field :related, ['Types::Post', { null: true }], null: true",
+                "field :posts, ['Types::Post'], null: false",
+            ],
+        );
+    }
+
+    #[test]
+    fn constants_are_declared_before_their_use() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            union Anything = Zebra | Apple
+            type Apple implements Node { id: ID! }
+            type Zebra { name: String }
+            interface Node { id: ID! }
+            type Query { node: Node, any: Anything }
+            ",
+        )
+        .unwrap();
+
+        let types = RubyGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &["implements Types::Node", "possible_types Types::Zebra, Types::Apple"],
+        );
+        let position = |text: &str| types.find(text).unwrap();
+        assert!(position("module Node") < position("class Apple"));
+        assert!(position("class Zebra") < position("class Anything"));
+
+        let definition = RubyGenerator.generate_schema_definition(&schema).unwrap();
+        assert_lines(&definition, &["orphan_types Types::Apple"]);
+    }
+
+    #[test]
+    fn options_are_arguments_of_the_field_or_value() {
+        let schema = parse_graphql_sdl_string(
+            r#"
+            enum Role { ADMIN, ROOT @deprecated(reason: "Use ADMIN") }
+            type User {
+                nick: String @deprecated(reason: "Use name")
+                posts(first: Int!): [String!]!
+                full_name: String
+            }
+            type Query { user: User }
+            "#,
+        )
+        .unwrap();
+
+        let types = RubyGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                r#"value "ROOT", deprecation_reason: "Use ADMIN""#,
+                r#"field :nick, String, null: true, deprecation_reason: "Use name""#,
+                "field :posts, [String], null: false do",
+                "argument :first, Integer, required: true",
+                "field :full_name, String, null: true, camelize: false",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_type_keeps_its_name_in_the_schema() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            type ContentType { id: ID! }
+            scalar Time
+            scalar Upload
+            type Query { content: ContentType, at: Time, file: Upload }
+            ",
+        )
+        .unwrap();
+
+        let types = RubyGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                r#"graphql_name "ContentType""#,
+                "class Time < GraphQL::Schema::Scalar",
+                "class Upload < GraphQL::Schema::Scalar",
+            ],
+        );
+    }
+
+    #[test]
+    fn root_types_declare_their_fields() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            type User { id: ID! }
+            type Query { findUsers(nameLike: String, first: Int! = 10, role: Role = ADMIN, ids: [ID!]!): [User!]! }
+            type Mutation { createUser(name: String!): User }
+            type Subscription { userCreated: User! }
+            enum Role { ADMIN }
+            ",
+        )
+        .unwrap();
+
+        let resolvers = RubyGenerator.generate_resolvers(&schema).unwrap();
+        assert_lines(
+            &resolvers,
+            &[
+                "field :findUsers, ['Types::User'], null: false, resolver_method: :find_users do",
+                "argument :nameLike, String, required: false, as: :name_like",
+                "argument :first, Integer, required: false, default_value: 10, replace_null_with_default: true",
+                r#"argument :role, 'Types::Role', required: false, default_value: "ADMIN""#,
+                "argument :ids, [ID], required: true",
+                "def find_users(first:, ids:, name_like: nil, role: nil)",
+                "field :createUser, 'Types::User', null: true, resolver_method: :create_user do",
+                "field :userCreated, 'Types::User', null: false, resolver_method: :user_created",
+            ],
+        );
+    }
+
+    #[test]
+    fn default_values_are_ruby_literals() {
+        for (literal, expected) in [
+            ("-1", "-1"),
+            ("1.5", "1.5"),
+            ("100000000000000000000", "1e20"),
+            ("true", "true"),
+            ("null", "nil"),
+            ("ADMIN", r#""ADMIN""#),
+            (r##""#{x}""##, r##""\#{x}""##),
+            ("[1, 2]", "[1, 2]"),
+            ("{}", "{}"),
+            (
+                r#"{ role: ADMIN, tags: ["a"] }"#,
+                r#"{ "role" => "ADMIN", "tags" => ["a"] }"#,
+            ),
+        ] {
+            assert_eq!(default_literal("argument", literal).unwrap(), expected, "{literal}");
+        }
+        for literal in ["", "$variable", "1) other(argument: 2", "exit()"] {
+            assert!(default_literal("argument", literal).is_err(), "{literal}");
+        }
+    }
+
+    #[test]
+    fn rbs_signatures_use_method_types() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            interface Node { id: ID! }
+            type User implements Node { id: ID!, active: Boolean }
+            type Post { at: DateTime }
+            scalar DateTime
+            union Result = User | Post
+            enum Role { ADMIN }
+            input Filter { onlyActive: Boolean }
+            type Query { search(role: Role, filter: Filter!): [Result] }
+            ",
+        )
+        .unwrap();
+
+        let rbs = RubyGenerator.generate_rbs_signatures(&schema).unwrap();
+        assert_lines(
+            &rbs,
+            &[
+                "module Node",
+                "include GraphQL::Schema::Interface",
+                "def active: () -> bool?",
+                "def only_active: () -> bool?",
+                "def at: () -> untyped?",
+                "class Role < GraphQL::Schema::Enum",
+                "def self.resolve_type: (untyped object, untyped context) -> untyped",
+                "def search: (filter: Types::Filter, ?role: Types::Role?) -> Array[Types::Result?]?",
+            ],
+        );
     }
 }
