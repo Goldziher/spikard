@@ -42,8 +42,8 @@ pub struct Exchange {
 
 /// Panic when `parsed` has a `~` and the `planted-bug` feature is on.
 ///
-/// Every target passes what its parser produced, so `run.py --planted-bug` shows that the target
-/// reaches the parser and that a panic there is reported.
+/// Every target passes what its main parser produced, so `run.py --planted-bug` shows that the target
+/// reaches that parser and that a panic there is reported.
 pub fn planted_bug(parsed: &[u8]) {
     if cfg!(feature = "planted-bug") && parsed.contains(&b'~') {
         panic!("planted bug: the parser returned a tilde");

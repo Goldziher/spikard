@@ -16,6 +16,8 @@
 
 The HTTP targets send requests through a router built by `Server::with_handlers`, because the parsers are private to `spikard-http`.
 
+The [fuzz workflow](../.github/workflows/fuzz.yaml) runs every target for five minutes each week and uploads crashes and logs as the `fuzz-artifacts` artifact. Start it by hand to change the time budget or to run the planted-bug check.
+
 ## Run
 
 Install the tools once:
@@ -42,7 +44,14 @@ Fix the bug in the same pull request with a regression test, or file an issue.
 
 ## Check the targets
 
-`python3 fuzz/run.py --planted-bug` builds each target with a deliberate panic behind its parser and fails unless every target finds it. Run it after changing a target.
+`python3 fuzz/run.py --planted-bug` builds each target with one deliberate panic and fails unless every target finds it. Run it after changing a target.
+
+The panic sits behind the target's main parser. A run stops at the first panic, so it does not show that a target reaches the other code it calls:
+
+- `asyncapi` has the panic behind the server's parser, not the loader of the CLI.
+- `ffi_strings` has it behind the entry points that parse JSON, not the builders, setters, checks and enum names.
+- `query` has it behind the query string parser, not parameter coercion.
+- `urlencoded` has it behind the body middleware, not the validating handler.
 
 `python3 fuzz/run.py --check` builds nothing. It fails when a target has no seeds or when `ffi_strings` misses an entry point, for example after the C ABI is regenerated.
 

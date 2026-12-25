@@ -8,8 +8,9 @@ Without a target it runs every target in fuzz/Cargo.toml.
 
 --check        Only check the inputs of a run: every target has seeds, no seed trips the planted bug, and the
                ffi_strings target calls every C ABI entry point that takes a string. Builds nothing.
---planted-bug  Build with a deliberate panic behind each parser and require every target to find it, which
-               shows that a target reaches its parser and that a crash there is reported.
+--planted-bug  Build with one deliberate panic in each target and require every target to find it, which shows
+               that the target reaches that parser and that a crash there is reported. It says nothing about the
+               other code a target calls; README.md names what each plant covers.
 
 Needs cargo-fuzz and a nightly toolchain; FUZZ_TOOLCHAIN names another one. Crashing inputs are written to
 fuzz/artifacts/<target>/ and the output of each run to fuzz/artifacts/<target>.log.
