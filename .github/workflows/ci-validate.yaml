@@ -198,7 +198,7 @@ jobs:
       - name: Lint (poly)
         run: mise run lint
 
-  # ~keep Both checks take seconds, so they share a runner and run on every pull request.
+  # ~keep These checks take seconds, so they share a runner and run on every pull request.
   policy:
     name: Workflow policy and ADR log
     runs-on: ubuntu-latest
