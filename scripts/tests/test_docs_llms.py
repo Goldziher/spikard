@@ -107,6 +107,7 @@ class LlmsTests(DocsTree):
         (self.root / "docs/guides/auth.md").unlink()
         (self.root / "docs/snippets/typescript/hello-world/app.md").unlink()
         self.write("examples/typescript/hello-world/app.ts", "const app = new App();\n")
+        self.replace("alef.toml", 'snippets = { quickstart = "hello-world/app.md" }\n', "")
         self.assert_reported("Tier 1 language typescript has no example region for hello-world/app.md")
 
     def test_typed_version_in_the_configuration_fails(self) -> None:
@@ -135,7 +136,7 @@ class LlmsTests(DocsTree):
         """The configuration and the generated README are both checked."""
         status, output = self.run_docs("check")
         assert status == 0, output
-        assert "readmes  1 compared" in output
+        assert "readmes  2 compared" in output
         self.replace(README, "app.run()", "app.run(1)")
         self.assert_reported(f"{README}: does not contain docs/snippets/python/hello-world/app.md")
         self.replace("alef.toml", ', quickstart = "hello-world/app.md"', "")

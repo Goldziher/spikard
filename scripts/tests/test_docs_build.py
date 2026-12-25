@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ci/python/docs_build.py"
+SNIPPET_CHECK = ROOT / "scripts/ci/python/docs_snippet_check.py"
 APP = "examples/python/hello/app.py"
 SNIPPET = "docs/snippets/python/hello/hello_route.md"
 GUIDE = "docs/guides/routing.md"
@@ -29,7 +30,8 @@ MANIFESTS = {
     "packages/csharp/Spikard/Spikard.csproj": "<TargetFramework>net10.0</TargetFramework>\n",
     "packages/kotlin/build.gradle.kts": 'kotlin("jvm") version "2.4.10"\njvmTarget.set(JvmTarget.JVM_21)\n',
     "packages/dart/pubspec.yaml": 'environment:\n  sdk: ">=3.13.0 <4.0.0"\n',
-    "Package.swift": "// swift-tools-version: 6.2\n.macOS(.v26),\n",
+    "Package.swift": "// swift-tools-version: 6.2\n.macOS(.v26),\n.iOS(.v16),\n",
+    "scripts/ci/release/tier_versions.py": 'TAG_VERSIONED = ("ffi", "php")\n',
     "packages/zig/build.zig.zon": '.minimum_zig_version = "0.17.0",\n',
 }
 REGISTRIES = {
@@ -85,6 +87,9 @@ runtime = "none"
 natives = "c-ffi"
 registry = "crates"
 codegen = "none"
+
+[languages.elixir]
+otp = "25"
 
 """ + "\n".join(
     f"[registries.{name}]\nkind = {json.dumps(KINDS.get(name, name))}\npackages = {json.dumps(packages)}\n"
@@ -208,8 +213,11 @@ class DocsTree(unittest.TestCase):
             self.write(name, text)
         self.write(
             "alef.toml",
-            '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\npackage_name = "spikard"\n'
-            'snippets = { hello_route = "hello/hello_route.md", quickstart = "hello-world/app.md" }\n',
+            '[[crates]]\n[crates.readme.languages.python]\ntier = 1\ntemplate = "python.md"\npackage_name = "spikard"\n'
+            'snippets = { hello_route = "hello/hello_route.md", quickstart = "hello-world/app.md" }\n'
+            '[crates.readme.languages.typescript]\ntier = 1\npackage_name = "@spikard/node"\n'
+            'snippets = { quickstart = "hello-world/app.md" }\n'
+            '[crates.readme.languages.ffi]\ntier = 2\npackage_name = "spikard-ffi"\n',
         )
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write(
@@ -233,7 +241,9 @@ class DocsTree(unittest.TestCase):
             'Requires Python {{ minimum.python }}.\n\n```toml\nspikard = "{{ version }}"\n```\n\n{{ tier.1 }}\n',
         )
         assert self.run_docs("render")[0] == 0
-        self.write("packages/python/README.md", f"# Python\n\n{self.read('docs/snippets/python/hello-world/app.md')}")
+        for language in ("python", "typescript"):
+            program = self.read(f"docs/snippets/{language}/hello-world/app.md")
+            self.write(f"packages/{language}/README.md", f"# Package\n\n{program}")
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the tree."""
@@ -317,6 +327,8 @@ class DocsBuildTests(DocsTree):
         assert self.run_docs("check")[0] == 0
         self.replace(GUIDE, "mix.exs", "app.exs")
         self.assert_reported("elixir block is not a region")
+        self.replace(GUIDE, '```elixir title="app.exs"', '```python title="mix.exs"')
+        self.assert_reported("python block is not a region")
 
     def test_unreferenced_region_fails(self) -> None:
         """A region that no page includes is reported before and after it is extracted."""
@@ -409,6 +421,22 @@ class DocsBuildTests(DocsTree):
         assert not self.read(UNSOURCED)
         assert self.run_docs("check")[0] == 1
 
+    def test_list_of_old_blocks_has_a_limit(self) -> None:
+        """A new block does not pass by adding its entry to a list that is full."""
+        sys.path.insert(0, str(SCRIPT.parent))
+        import docs_build  # noqa: PLC0415
+
+        limit = docs_build.UNSOURCED_LIMIT
+        self.append(GUIDE, "\n```python\nold()\n```\n" * limit)
+        self.write(UNSOURCED, f"{GUIDE} {self.digest('python', 'old()\n')}\n" * limit)
+        status, output = self.run_docs("check")
+        assert status == 0, output
+        self.append(GUIDE, "\n```python\nnew()\n```\n")
+        self.append(UNSOURCED, f"{GUIDE} {self.digest('python', 'new()\n')}\n")
+        self.assert_reported(f"holds {limit + 1} entries, more than the {limit}")
+        committed = (ROOT / UNSOURCED).read_text(encoding="utf-8").splitlines()
+        assert len(committed) <= limit
+
     @staticmethod
     def digest(language: str, code: str) -> str:
         """The entry of one block."""
@@ -419,7 +447,18 @@ class DocsBuildTests(DocsTree):
 
     def test_typed_version_fails(self) -> None:
         """The workspace version, an old one and a constraint on either are reported."""
-        for text in ("0.18.0", "v0.18.0", "0.17.2", "~> 0.18", "spikard@0.18", "archive/v0.18.0.tar.gz"):
+        cases = (
+            *("0.18.0", "v0.18.0", "0.17.2", "~> 0.18", "spikard@0.18", "archive/v0.18.0.tar.gz", "v0.18"),
+            *(
+                "0.18.0-rc.1",
+                "0.18.0-aarch64",
+                "spikard-ffi-0.18.0-x86_64-unknown-linux-gnu.tar.gz",
+                "spikard-ffi-0.18",
+            ),
+            *('spikard = "0.18"', 'spikard = { version = "0.18" }', 'spikard-core = "0.18"', '"@spikard/node": "0.18"'),
+            *("spikard==0.18", ">=0.18", "spikard >= 0.18", "spikard~=0.18", "npm:~0.18"),
+        )
+        for text in cases:
             with self.subTest(text=text):
                 before = self.read(GUIDE)
                 self.append(GUIDE, f"\nInstall {text} now.\n")
@@ -428,7 +467,11 @@ class DocsBuildTests(DocsTree):
 
     def test_other_numbers_pass(self) -> None:
         """Addresses, other software and the 1.0.0 milestone are not versions of the workspace."""
-        self.append(GUIDE, "\n127.0.0.1, OpenAPI 3.1.0, Zig 0.18, 10.18.0, 0.18.01 and before 1.0.0.\n")
+        self.append(
+            GUIDE,
+            '\n127.0.0.1, OpenAPI 3.1.0, Zig 0.18, 10.18.0, 0.18.01, 0.18.0.1, dev0.18, axum = "0.18", '
+            'minimum_zig_version = "0.18" and before 1.0.0.\n',
+        )
         status, output = self.run_docs("check")
         assert status == 0, output
 
@@ -436,6 +479,23 @@ class DocsBuildTests(DocsTree):
         """A variable without a value never reaches the site."""
         self.append(GUIDE, "\n{{ package.cobol }}\n")
         self.assert_reported(f"{GUIDE}: unknown variable {{{{ package.cobol }}}}")
+
+    def test_region_with_braces_is_published_as_it_is(self) -> None:
+        """Braces in a region are code: they are no variable, and a variable name in them is not replaced."""
+        code = 'print(f"{{ {n} }}", "{{ version }}", "{{ x }}")'
+        self.replace(APP, "app.run()", code)
+        assert self.run_docs("render")[0] == 0
+        status, output = self.run_docs("check")
+        assert status == 0, output
+        assert code in self.read("README.md")
+        self.write("tools/zensical", STUB.format(python=sys.executable))
+        (self.root / "tools/zensical").chmod(0o755)
+        status, output = self.run_docs("build", path=str(self.root / "tools"))
+        assert status == 0, output
+        assert code in self.read(f"target/docs-site/{SNIPPET}")
+        self.write(GUIDE, self.read(GUIDE).replace("ls", "ls {{ version }}"))
+        assert self.run_docs("build", path=str(self.root / "tools"))[0] == 0
+        assert "ls 0.18.0" in self.read(f"target/docs-site/{GUIDE}")
 
     def test_files_that_disagree_fail(self) -> None:
         """The release tables, the manifests, the tier notice and alef.toml state the same values."""
@@ -447,7 +507,9 @@ class DocsBuildTests(DocsTree):
                 "[bindings.python]\ntier = 2",
                 "python is tier 1, but platforms.toml says 2",
             ),
-            ("alef.toml", 'package_name = "spikard"', 'package_name = "other"', "README names other, not spikard"),
+            ("alef.toml", 'package_name = "spikard"\n', 'package_name = "other"\n', "README names other, not spikard"),
+            ("alef.toml", "tier = 2", "tier = 3", "ffi is tier 2, but alef.toml says 3"),
+            ("alef.toml", "tier = 2\n", "", "alef.toml: the ffi README has no `tier`"),
             ("README.md", "<badge>", "<other>", "README.md: out of date"),
             (FACTS, "3.11", "3.10", f"{FACTS}: out of date"),
         )
@@ -460,6 +522,16 @@ class DocsBuildTests(DocsTree):
 
     def test_missing_source_fails(self) -> None:
         """Without the release tables or a manifest value there are no facts."""
+        for name, old, message in (
+            ("platforms.toml", 'otp = "25"\n', "`languages.elixir` states no minimum `otp`"),
+            ("scripts/ci/release/tier_versions.py", '"ffi", "php"', "TAG_VERSIONED must name languages"),
+        ):
+            before = self.read(name)
+            self.replace(name, old, "")
+            status, output = self.run_docs("check")
+            assert status == 1, output
+            assert message in output, output
+            self.write(name, before)
         self.replace("packages/go/go.mod", "go 1.27", "")
         status, output = self.run_docs("check")
         assert status == 1, output
@@ -497,6 +569,29 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("build")
         assert status == 1, output
         assert not (self.root / "site").exists()
+
+
+class SnippetCheckTests(DocsTree):
+    """The check of the symbols that the code blocks use."""
+
+    def test_symbol_check_reads_only_hand_written_code(self) -> None:
+        """An unknown symbol fails in a typed block, and not in the region of a program that a test runs."""
+        root = self.root / "symbols"
+        root.mkdir()
+        for name in ("packages", "crates"):
+            (root / name).symlink_to(ROOT / name)
+        self.write("symbols/alef.toml", "")
+        self.write("symbols/examples/python/a/app.py", "# region: app\nfrom spikard import NoSuchName\n# endregion\n")
+        self.write("symbols/docs/snippets/python/a/app.md", "```python\nfrom spikard import NoSuchName\n```\n")
+        page = '--8<-- "snippets/python/a/app.md"\n\n```python\nfrom spikard import {name}\n```\n'
+        for name, expected in (("App", 0), ("NoSuchName", 1)):
+            with self.subTest(name=name):
+                self.write("symbols/docs/index.md", page.format(name=name))
+                command = [sys.executable, str(SNIPPET_CHECK), "--root", str(root)]
+                result = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+                assert result.returncode == expected, result.stdout + result.stderr
+                assert "tested   1 snippets" in result.stdout
+                assert ("docs/index.md" in result.stdout) == bool(expected)
 
 
 if __name__ == "__main__":

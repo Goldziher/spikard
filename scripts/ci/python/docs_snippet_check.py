@@ -5,7 +5,8 @@ Scans every Python, TypeScript, Ruby, PHP and Rust block under docs/ and compare
 its calls on the application object with what each package ships (see `doc_symbols.py`). It also
 fails on an include of a snippet that does not exist and on a snippet no page includes.
 
-Blocks under docs/snippets must stand alone, so they are also checked for names they never define.
+Blocks under docs/snippets must stand alone, so they are also checked for names they never define. A snippet that is a
+region of a program in examples/ is only counted: the tests of the example run its code, and docs_build.py compares the two.
 
 Usage:
     python3 scripts/ci/python/docs_snippet_check.py [--root PATH]
@@ -22,6 +23,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from doc_symbols import LANGUAGES, Exports, code_blocks
+from docs_regions import read_regions
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 INCLUDE_RE = re.compile(r'^\s*--8<--\s+"(snippets/[^"]+)"', re.MULTILINE)
@@ -110,7 +112,11 @@ def main() -> int:
     pages = [
         path for path in sorted((root / "docs").rglob("*.md")) if not str(path.relative_to(root)).startswith(SKIPPED)
     ]
-    problems = check_includes(root, pages) + check_code(root, pages, load_exports(root))
+    problems = check_includes(root, pages)
+    tested = {root / region.snippet for region in read_regions(root)[0]}
+    typed = [page for page in pages if page not in tested]
+    print(f"tested   {len(pages) - len(typed)} snippets are regions of a tested program")
+    problems += check_code(root, typed, load_exports(root))
     for problem in problems:
         print(problem)
     print(f"{len(problems)} problems in {len(pages)} pages")

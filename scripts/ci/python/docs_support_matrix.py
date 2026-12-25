@@ -15,7 +15,8 @@ docs_support_matrix.toml says what to look for. The other sources are:
 - docs/reference/api-<language>.md, which alef writes from its API model after the exclusions in alef.toml, and the
   files that declare each `App`;
 - fixtures/*.json and fixtures/skips.toml;
-- crates/spikard-e2e-http/binding-gaps.json, which lists the contract suites and what no binding can do yet;
+- crates/spikard-e2e-http/binding-gaps.json, which lists the contract suites and what a binding or its test harness cannot
+  do yet;
 - platforms.toml, the release data file.
 
 Exit status: 0 when nothing is reported, 1 when something is, 2 when there was nothing to check.
@@ -47,6 +48,10 @@ GAPS = "crates/spikard-e2e-http/binding-gaps.json"
 CORE = ("crates/spikard/src", "crates/spikard-core/src", "crates/spikard-http/src")
 REPOSITORY = "https://github.com/Goldziher/spikard"
 TIER_1 = 1
+# Where the minimum version of a binding is not named after its language. ~keep
+MINIMUM_NAMES = docs_facts.README_LANGUAGES | {"kotlin": "kotlin_jvm"}
+# What a binding needs besides its language: the label, and the name of the minimum version. ~keep
+ALSO_NEEDS = {"elixir": (("Erlang/OTP", "otp"),), "swift": (("macOS", "macos"), ("iOS", "ios"))}
 CHECKED_TIERS = (1, 2)
 EXIT_NOTHING_CHECKED = 2
 
@@ -297,12 +302,27 @@ def install_channel(root: Path, entry: dict, registries: dict, key: str) -> str:
     return f"{CHANNELS[registry['kind']]}: `{package}`"
 
 
+def runtime_cell(key: str, runtime: str, facts: dict[str, str]) -> str:
+    """The oldest versions a binding runs on."""
+    own = facts.get(f"minimum.{MINIMUM_NAMES.get(key, key)}")
+    also = [f"{label} {facts[f'minimum.{name}']}" for label, name in ALSO_NEEDS.get(key, ())]
+    return ", ".join([f"{runtime} {own}" if own else runtime, *also])
+
+
+def published_version(key: str, tier: int, tag_versioned: frozenset[str]) -> str:
+    """What a release from 1.0.0 publishes: the rule of published_versions in scripts/ci/release/tier_versions.py."""
+    if tier == TIER_1:
+        return "release"
+    return "release tag, without a pre-release marker" if key in tag_versioned else "pre-release"
+
+
 def bindings_table(root: Path, matrix: Matrix) -> str:
     """Tier, runtime, platforms and install channel of every binding, from the release data file."""
     data = tomllib.loads(docs_facts.read(root, docs_facts.PLATFORMS))
     if "languages" not in data:
         raise FactError(f"{docs_facts.PLATFORMS}: has no `languages`, which the support matrix lists")
     facts = docs_facts.load(root)
+    tag_versioned = docs_facts.tag_versioned(root)
     rows = []
     for binding in matrix.bindings:
         entry = data["languages"].get(binding.key)
@@ -311,16 +331,15 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
         built = data["bindings"].get(entry.get("natives", ""))
         if not built and "platforms" not in entry:
             raise FactError(f"{docs_facts.PLATFORMS}: `languages.{binding.key}` names neither natives nor platforms")
-        minimum = facts.get(f"minimum.{docs_facts.README_LANGUAGES.get(binding.key, binding.key)}")
         rows.append(
             [
                 binding.label,
                 str(binding.tier),
-                f"{entry['runtime']} {minimum}" if minimum else entry["runtime"],
+                runtime_cell(binding.key, entry["runtime"], facts),
                 ", ".join(entry["platforms"] if "platforms" in entry else target_labels(data["targets"], built)),
                 install_channel(root, entry, data["registries"], binding.key),
                 entry["codegen"],
-                "release" if binding.tier == TIER_1 else "pre-release",
+                published_version(binding.key, binding.tier, tag_versioned),
             ]
         )
     header = ["Binding", "Tier", "Oldest runtime", "Prebuilt for", "Install from", "Code generation"]
@@ -378,12 +397,12 @@ def suite_names(matrix: Matrix, languages: list[str]) -> str:
 
 
 def gaps_table(matrix: Matrix) -> str:
-    """What the public API of a binding cannot do yet."""
+    """What fails in a real suite, because the binding or the generated test harness cannot do it."""
     rows = []
     for gap in matrix.gaps:
         categories = ", ".join(f"`{category}`" for category in gap["categories"])
         rows.append([f"`{gap['capability']}`", categories, suite_names(matrix, gap["bindings"]), gap["reason"]])
-    return table(["Missing capability", "Fixture categories", "Bindings", "Reason"], rows)
+    return table(["Needed by the fixtures", "Fixture categories", "Bindings", "Reason"], rows)
 
 
 def skips_table(matrix: Matrix) -> str:

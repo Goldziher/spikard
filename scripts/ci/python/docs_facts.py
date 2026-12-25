@@ -6,11 +6,14 @@ No page types one of these values. It names a variable instead, and the docs bui
     {{ version_minor }}     its first two numbers
     {{ package.<name> }}    the package coordinate, from the registries in platforms.toml
     {{ runtimes.<name> }}   the language versions supported, from the bindings in platforms.toml
-    {{ minimum.<name> }}    the oldest language version, from the manifest that enforces it
+    {{ minimum.<name> }}    the oldest version of a language or its host, from the manifest that enforces it
     {{ tier.<number> }}     the bindings of a tier, from templates/readme/partials/tier.md.jinja
 
-platforms.toml is the file the release workflow builds and publishes from. `problems` reports each value that a second
-file states differently.
+platforms.toml is the file the release workflow builds and publishes from. No manifest of the Elixir package states an
+Erlang/OTP version, so `languages.elixir.otp` in platforms.toml does. `problems` reports each value that a second file
+states differently.
+
+The code of an example region is published as it is: braces in it are code, not a variable.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ README_TEMPLATE = f"{TEMPLATES}/root.md"
 TIERS = f"{TEMPLATES}/partials/tier.md.jinja"
 FACTS_PARTIAL = f"{TEMPLATES}/partials/facts.md.jinja"
 SNIPPETS = "docs/snippets"
+TIER_VERSIONS = "scripts/ci/release/tier_versions.py"
 
 VARIABLE_RE = re.compile(r"(?<!\$)\{\{\s*([\w.]+)\s*\}\}")
 UNRESOLVED_RE = re.compile(r"(?<!\$)\{\{.*?\}\}|\{%.*?%\}")
@@ -69,10 +73,13 @@ MINIMUMS = {
     "dart": ("packages/dart/pubspec.yaml", r'^\s+sdk: ">=\s*([\d.]+)'),
     "swift": ("Package.swift", r"^// swift-tools-version:\s*([\d.]+)"),
     "macos": ("Package.swift", r"\.macOS\(\.v(\d+)"),
+    "ios": ("Package.swift", r"\.iOS\(\.v(\d+)"),
     "zig": ("packages/zig/build.zig.zon", r'\.minimum_zig_version = "([\d.]+)"'),
     "wasm": ("crates/spikard-wasm/package.json", r'"node": ">=\s*([\d.]+)"'),
     "rust": (CARGO, r'^rust-version = "([\d.]+)"'),
 }
+# Set when the Kotlin package takes its JVM target from the Java package instead of naming one. ~keep
+KOTLIN_BASELINE = "JvmTarget.fromTarget(jdkBaseline)"
 # What the pages call the languages of the tier partial. ~keep
 LABELS = {
     "python": "Python",
@@ -94,6 +101,7 @@ LABELS = {
 # Where alef.toml and platforms.toml name a language differently from the variables. ~keep
 README_LANGUAGES = {"typescript": "node", "ffi": "c"}
 TIER_BINDINGS = {"typescript": "node", "ffi": "c-ffi"}
+TAG_VERSIONED_RE = re.compile(r"^TAG_VERSIONED = \(([^)]*)\)", re.MULTILINE)
 TIER_RE = re.compile(
     r"\{% (?:el)?if language (?:in \[(?P<many>[^\]]*)\]|== \"(?P<one>\w+)\") %\}\s*>\s*> \*\*Binding tier (?P<tier>\d)"
 )
@@ -127,6 +135,27 @@ def language_tiers(root: Path) -> dict[str, int]:
     return tiers
 
 
+def tag_versioned(root: Path) -> frozenset[str]:
+    """The languages whose registry reads the version from the release tag, so it carries no pre-release marker."""
+    found = TAG_VERSIONED_RE.search(read(root, TIER_VERSIONS))
+    names = frozenset(re.findall(r'"(\w+)"', found[1])) if found else frozenset()
+    if not names or names - LABELS.keys():
+        raise FactError(f"{TIER_VERSIONS}: TAG_VERSIONED must name languages of {TIERS}")
+    return names
+
+
+def minimum(root: Path, name: str) -> str:
+    """The oldest version that the manifest of one language or host names."""
+    manifest, pattern = MINIMUMS[name]
+    text = read(root, manifest)
+    if name == "kotlin_jvm" and KOTLIN_BASELINE in text:
+        return minimum(root, "java")
+    found = re.search(pattern, text, re.MULTILINE)
+    if not found:
+        raise FactError(f"{manifest} states no minimum version for {name}")
+    return shorten(found[1])
+
+
 def load(root: Path) -> dict[str, str]:
     """Return the value of every variable."""
     version = tomllib.loads(read(root, CARGO))["workspace"]["package"]["version"]
@@ -143,11 +172,11 @@ def load(root: Path) -> dict[str, str]:
     for name, binding in platforms["bindings"].items():
         if binding["runtimes"]:
             facts[f"runtimes.{name}"] = ", ".join(binding["runtimes"])
-    for name, (manifest, pattern) in MINIMUMS.items():
-        found = re.search(pattern, read(root, manifest), re.MULTILINE)
-        if not found:
-            raise FactError(f"{manifest} states no minimum version for {name}")
-        facts[f"minimum.{name}"] = shorten(found[1])
+    facts |= {f"minimum.{name}": minimum(root, name) for name in MINIMUMS}
+    otp = platforms.get("languages", {}).get("elixir", {}).get("otp")
+    if not otp:
+        raise FactError(f"{PLATFORMS}: `languages.elixir` states no minimum `otp`")
+    facts["minimum.otp"] = otp
     tiers = language_tiers(root)
     for tier in sorted(set(tiers.values())):
         facts[f"tier.{tier}"] = ", ".join(LABELS[name] for name, value in tiers.items() if value == tier)
@@ -166,19 +195,29 @@ def problems(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
             if binding["runtimes"][0] != minimum:
                 manifest = MINIMUMS[name][0]
                 found.append(f"{PLATFORMS}: {name} starts at {binding['runtimes'][0]}, but {manifest} says {minimum}")
+    crates = tomllib.loads(read(root, ALEF)).get("crates", [])
+    readmes = {
+        language: entry for crate in crates for language, entry in crate.get("readme", {}).get("languages", {}).items()
+    }
     for language, tier in language_tiers(root).items():
+        # tier_versions.py takes the published version from this field. ~keep
+        compared += 1
+        declared = readmes.get(language, {}).get("tier")
+        if declared is None:
+            found.append(f"{ALEF}: the {language} README has no `tier`, which sets the published version")
+        elif declared != tier:
+            found.append(f"{TIERS}: {language} is tier {tier}, but {ALEF} says {declared}")
         binding = bindings.get(TIER_BINDINGS.get(language, language), platforms["languages"].get(language))
         if binding is not None:
             compared += 1
             if binding["tier"] != tier:
                 found.append(f"{TIERS}: {language} is tier {tier}, but {PLATFORMS} says {binding['tier']}")
-    for crate in tomllib.loads(read(root, ALEF)).get("crates", []):
-        for language, entry in crate.get("readme", {}).get("languages", {}).items():
-            package = facts.get(f"package.{README_LANGUAGES.get(language, language)}")
-            if package is not None:
-                compared += 1
-                if entry["package_name"] != package:
-                    found.append(f"{ALEF}: the {language} README names {entry['package_name']}, not {package}")
+    for language, entry in readmes.items():
+        package = facts.get(f"package.{README_LANGUAGES.get(language, language)}")
+        if package is not None:
+            compared += 1
+            if entry["package_name"] != package:
+                found.append(f"{ALEF}: the {language} README names {entry['package_name']}, not {package}")
     return compared, found
 
 
@@ -198,13 +237,31 @@ def facts_partial(facts: dict[str, str]) -> str:
     )
 
 
-def render_readme(root: Path, facts: dict[str, str]) -> tuple[str, list[str]]:
-    """Render the root README. Returns the text and every expression left in it."""
+def render_readme(root: Path, facts: dict[str, str], verbatim: frozenset[str]) -> tuple[str, list[str]]:
+    """Render the root README. Returns the text and every expression left in it.
 
-    def snippet(match: re.Match[str]) -> str:
-        path = root / SNIPPETS / match[2] / match[1]
-        return path.read_text(encoding="utf-8").rstrip("\n") if path.is_file() else match[0]
-
+    `verbatim` names the snippets that come from a region.
+    """
     text = read(root, README_TEMPLATE)
     text = INCLUDE_RE.sub(lambda match: read(root, f"{TEMPLATES}/{match[1]}").rstrip("\n"), text)
-    return render(SNIPPET_RE.sub(snippet, text), facts)
+    parts: list[str] = []
+    left: list[str] = []
+    position = 0
+
+    def add(part: str) -> None:
+        rendered, unresolved = render(part, facts)
+        parts.append(rendered)
+        left.extend(unresolved)
+
+    for match in SNIPPET_RE.finditer(text):
+        add(text[position : match.start()])
+        position = match.end()
+        name = f"{SNIPPETS}/{match[2]}/{match[1]}"
+        path = root / name
+        content = path.read_text(encoding="utf-8").rstrip("\n") if path.is_file() else match[0]
+        if name in verbatim:
+            parts.append(content)
+        else:
+            add(content)
+    add(text[position:])
+    return "".join(parts), left

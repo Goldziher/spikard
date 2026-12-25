@@ -138,19 +138,24 @@ def describe(text: str) -> str:
     return f"{title[1]}." if title else ""
 
 
-def expand(root: Path, text: str, depth: int = 0) -> str:
-    """Replace each include with the file it names, at its indentation."""
+def expand(root: Path, text: str, facts: dict[str, str], verbatim: frozenset[str], depth: int = 0) -> str:
+    """Replace the variables of a page, and each include with the file it names, at its indentation.
+
+    `verbatim` names the snippets that come from a region. Braces in them are code, not a variable.
+    """
 
     def content(match: re.Match[str]) -> str:
         # The base paths of the site configuration, in its order. ~keep
         for base in (docs_regions.SNIPPETS, "docs", "."):
             path = root / base / match["name"]
             if path.is_file() and depth < MAX_INCLUDE_DEPTH:
-                included = expand(root, path.read_text(encoding="utf-8").rstrip("\n"), depth + 1)
+                included = path.read_text(encoding="utf-8").rstrip("\n")
+                if path.relative_to(root).as_posix() not in verbatim:
+                    included = expand(root, included, facts, verbatim, depth + 1)
                 return "\n".join(f"{match['indent']}{line}".rstrip() for line in included.split("\n"))
         raise docs_facts.FactError(f"{FULL}: cannot include {match['name']}")
 
-    return INCLUDE_RE.sub(content, text)
+    return INCLUDE_RE.sub(content, docs_facts.render(text, facts)[0])
 
 
 def omit_untested_code(text: str, regions: list[docs_regions.Region], allowed: Callable[..., bool]) -> str:
@@ -182,7 +187,8 @@ def full_page(
         return f"]({address(site_url, target)}{match['anchor'] or ''}"
 
     text = FRONT_MATTER_RE.sub("", docs_facts.read(root, f"docs/{page.path}"))
-    text = omit_untested_code(docs_facts.render(expand(root, text), facts)[0], regions, allowed)
+    verbatim = frozenset(region.snippet for region in regions)
+    text = omit_untested_code(expand(root, text, facts, verbatim), regions, allowed)
     text = outside_code(text, lambda part: RELATIVE_LINK_RE.sub(link, HTML_COMMENT_RE.sub("", part)))
     return f"Source: {address(site_url, page.path)}\n\n{text.strip()}\n"
 

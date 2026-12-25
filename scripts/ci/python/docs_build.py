@@ -6,9 +6,10 @@ Usage:
 
 `check` fails on:
 - a fenced code block that is not a region of a program in examples/, unless its language is shell, configuration or
-  output (ALLOWED), its title names a manifest (MANIFESTS), or docs_unsourced_blocks.txt lists it;
-- an entry of docs_unsourced_blocks.txt whose block is gone. The list holds the blocks written by hand before the
-  examples existed. It only shrinks;
+  output (ALLOWED), its title names a manifest of its language (MANIFESTS), or docs_unsourced_blocks.txt
+  lists it;
+- an entry of docs_unsourced_blocks.txt whose block is gone, and more entries than UNSOURCED_LIMIT. The list holds the
+  blocks written by hand before the examples existed. The limit only goes down;
 - a region that no page or README includes, an include that no snippet resolves, and a snippet that differs from its
   region;
 - a version of Spikard typed into a page or a README template, and a variable that docs_facts.py does not define;
@@ -45,6 +46,8 @@ from docs_snippet_check import check_includes
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
+# Lower this number when the list gets shorter; `render` says to which one. Never raise it. ~keep
+UNSOURCED_LIMIT = 113
 STAGE = "target/docs-site"
 SITE = "site"
 CONFIG = docs_llms.CONFIG
@@ -72,11 +75,25 @@ ALLOWED = frozenset(
     {"bash", "caddyfile", "console", "diff", "dockerfile", "gradle", "http", "ini", "json", "mermaid", "nginx"}
     | {"powershell", "sh", "shell", "text", "toml", "xml", "yaml"}
 )
-MANIFESTS = frozenset({"Gemfile", "Package.swift", "build.gradle.kts", "build.zig.zon", "mix.exs"})
+# The fence language of each manifest that a dependency line can name in its title. ~keep
+MANIFESTS = {
+    "Gemfile": "ruby",
+    "Package.swift": "swift",
+    "build.gradle.kts": "kotlin",
+    "build.zig.zon": "zig",
+    "mix.exs": "elixir",
+}
 
 # Pages promise what starts at this release, so only a version constraint on it counts as typed. ~keep
 MILESTONE = "1.0.0"
-CONSTRAINT = r"(?:~>\s*|\^|@|:|/v|<version>|from: \"|--version[ =])"
+# What makes the first two numbers of a version a version of Spikard: `Zig 0.18` has none of these before it. ~keep
+CONSTRAINT = (
+    r"(?:~>\s*|[\^@:~]|[=~<>]=\s*|(?<!\w)v|<version>|from: \"|(?<![\w-])version\s*[:=]\s*[\"']|--version[ =]"
+    r"|spikard[\w/-]*[\"']?\s*[:=]\s*[\"']|spikard[\w/-]*-)"
+)
+PRERELEASE = r"(?:-(?:alpha|beta|rc)(?:\.?\d+)*)?"
+# A longer number is another version: 0.18.01 and 0.18.0.1 are not 0.18.0. ~keep
+VERSION_END = r"(?!\d|\.\d)"
 
 INCLUDE_RE = re.compile(r'^[ \t]*--8<--[ \t]+"([^"]+)"', re.MULTILINE)
 RELEASED_RE = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
@@ -129,7 +146,7 @@ def unsourced_blocks(
 
 def needs_no_region(block: docs_regions.CodeBlock) -> bool:
     """Whether a page may hold the block without an example: shell, configuration, output or a manifest line."""
-    return block.language in ALLOWED or block.title in MANIFESTS
+    return block.language in ALLOWED or MANIFESTS.get(block.title) == block.language
 
 
 def check_blocks(root: Path, regions: list[docs_regions.Region]) -> tuple[int, list[str]]:
@@ -137,6 +154,11 @@ def check_blocks(root: Path, regions: list[docs_regions.Region]) -> tuple[int, l
     kinds, unsourced = unsourced_blocks(root, regions)
     listed = read_unsourced(root)
     problems = []
+    if (total := sum(map(len, listed.values()))) > UNSOURCED_LIMIT:
+        problems.append(
+            f"{UNSOURCED}: holds {total} entries, more than the {UNSOURCED_LIMIT} that UNSOURCED_LIMIT allows; "
+            "take the new block from an example"
+        )
     for name in sorted(unsourced.keys() | listed.keys()):
         entries = Counter(listed.get(name, []))
         for block in unsourced.get(name, []):
@@ -171,12 +193,18 @@ def version_pattern(root: Path, facts: dict[str, str]) -> re.Pattern[str]:
     versions = sorted({facts["version"], *released}, key=len, reverse=True)
     bare = "|".join(re.escape(version) for version in versions if version != MILESTONE)
     pinned = "|".join(re.escape(version) for version in (*versions, facts["version_minor"]))
-    end = r"(?![-.]?\w*\d)"
+    end = PRERELEASE + VERSION_END
     return re.compile(rf"{CONSTRAINT}(?:{pinned}){end}|(?<![\d.])(?:{bare or '(?!)'}){end}")
 
 
-def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
+def verbatim_snippets(regions: list[docs_regions.Region]) -> frozenset[str]:
+    """The snippets that hold the code of a region. Braces in them are code, so no variable is replaced there."""
+    return frozenset(region.snippet for region in regions)
+
+
+def check_facts(root: Path, facts: dict[str, str], regions: list[docs_regions.Region]) -> tuple[int, list[str]]:
     """Report typed versions, unknown variables, and values that two files state differently."""
+    verbatim = verbatim_snippets(regions)
     compared, problems = docs_facts.problems(root, facts)
     typed = version_pattern(root, facts)
     used: Counter[str] = Counter()
@@ -187,7 +215,7 @@ def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
             for match in typed.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
                 problems.append(f"{name}:{line}: typed version {match[0].strip()}; use {{{{ version }}}}")
-        if name.startswith("docs/"):
+        if name.startswith("docs/") and name not in verbatim:
             used.update(docs_facts.VARIABLE_RE.findall(text))
             problems += [f"{name}: unknown variable {left}" for left in docs_facts.render(text, facts)[1]]
     support = (root / SUPPORT_PAGE).read_text(encoding="utf-8") if (root / SUPPORT_PAGE).is_file() else ""
@@ -198,7 +226,7 @@ def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
         for name in facts
         if name.startswith("support.") and name not in docs_facts.VARIABLE_RE.findall(support)
     ]
-    readme, left = docs_facts.render_readme(root, facts)
+    readme, left = docs_facts.render_readme(root, facts, verbatim)
     problems += [f"{docs_facts.README_TEMPLATE}: unknown variable {expression}" for expression in left]
     for name, expected in ((docs_facts.README, readme), (docs_facts.FACTS_PARTIAL, docs_facts.facts_partial(facts))):
         path = root / name
@@ -259,7 +287,7 @@ def check(root: Path) -> int:
     blocks, found = check_blocks(root, regions)
     problems += found
     facts = load_facts(root)
-    uses, found = check_facts(root, facts)
+    uses, found = check_facts(root, facts, regions)
     problems += found
     problems += check_llms(root, facts, regions)
     problems += check_quickstarts(root, regions)
@@ -297,7 +325,7 @@ def render(root: Path) -> int:
     outputs[docs_facts.FACTS_PARTIAL] = docs_facts.facts_partial(facts)
     changed = [name for name, text in outputs.items() if write(root / name, text.encode())]
     # The README contains snippets, so it comes after them. ~keep
-    if write(root / docs_facts.README, docs_facts.render_readme(root, facts)[0].encode()):
+    if write(root / docs_facts.README, docs_facts.render_readme(root, facts, verbatim_snippets(regions))[0].encode()):
         changed.append(docs_facts.README)
     _, unsourced = unsourced_blocks(root, regions)
     kept = []
@@ -309,6 +337,8 @@ def render(root: Path) -> int:
     for name in changed:
         print(f"wrote {name}")
     print(f"rendered {len(regions)} regions, changed {len(changed)} files")
+    if len(kept) < UNSOURCED_LIMIT:
+        print(f"{UNSOURCED} has {len(kept)} entries: lower UNSOURCED_LIMIT in docs_build.py from {UNSOURCED_LIMIT}")
     return 0
 
 
@@ -316,7 +346,9 @@ def stage(root: Path) -> Path:
     """Copy the site sources, with every variable replaced, and return the directory of the copy."""
     facts = load_facts(root)
     target = root / STAGE
-    rendered = {page for page in sources(root) if page.is_relative_to(root / "docs")}
+    regions = docs_regions.read_regions(root)[0]
+    verbatim = {root / name for name in verbatim_snippets(regions)}
+    rendered = {page for page in sources(root) if page.is_relative_to(root / "docs")} - verbatim
     files = [root / CONFIG, *(path for path in (root / "docs").rglob("*") if path.is_file())]
     for page in rendered:
         # Snippet includes resolve against the repository root too, for example the changelog. ~keep
@@ -332,7 +364,7 @@ def stage(root: Path) -> Path:
         write(target / path.relative_to(root), content)
     expected = {target / path.relative_to(root) for path in files}
     # `check` reports the problems of these files. A preview shows what there is. ~keep
-    texts, _ = docs_llms.generate(root, facts, docs_regions.read_regions(root)[0], needs_no_region)
+    texts, _ = docs_llms.generate(root, facts, regions, needs_no_region)
     for name, text in texts.items():
         write(target / "docs" / name, text.encode())
         expected.add(target / "docs" / name)

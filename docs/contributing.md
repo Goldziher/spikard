@@ -35,8 +35,8 @@ The docs build fails on code and values that somebody typed into a page.
 
 - **Code blocks** are regions of the programs in `examples/`. The region `app` in `examples/python/hello-world/`
   becomes `docs/snippets/python/hello-world/app.md`, which a page or a README template includes. Shell, configuration and output
-  blocks need no region, and neither does a dependency line whose fence has the title of a manifest, such as
-  `title="mix.exs"`.
+  blocks need no region, and neither does a dependency line whose fence has the title of a manifest in its language, such as
+  an `elixir` fence with `title="mix.exs"`. Braces in a region are code, so no variable is replaced there.
 - **Values** are variables in double braces: `version`, `version_minor`, and `package`, `minimum`, `runtimes` or `tier`
   followed by a dot and a name. They come from `Cargo.toml`, `platforms.toml` and the package manifests.
   `scripts/ci/python/docs_facts.py` lists them.
@@ -61,7 +61,8 @@ A comment line opens a region and another closes it, in the comment syntax of th
 
 After you change an example, a manifest or a template, run `mise run docs:render` and commit the files it writes.
 `mise run docs:sources:check` runs the checks without building the site. The hand-written blocks that still wait for an
-example are listed in `scripts/ci/python/docs_unsourced_blocks.txt`; the list only gets shorter.
+example are listed in `scripts/ci/python/docs_unsourced_blocks.txt`. The build fails when the list holds more entries than
+`UNSOURCED_LIMIT` in `docs_build.py`. Lower the limit when you remove an entry, and do not raise it.
 
 ## Guidelines
 

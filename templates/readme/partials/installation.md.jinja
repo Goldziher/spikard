@@ -164,7 +164,7 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 {% elif language == "csharp" %}
 - **.NET {{ facts.minimum.csharp }}+** required
 {% elif language == "elixir" %}
-- **Elixir {{ facts.minimum.elixir }}+** required
+- **Elixir {{ facts.minimum.elixir }}+** and **Erlang/OTP {{ facts.minimum.otp }}+** required
 {% elif language == "wasm" %}
 - Modern browser with WebAssembly support, or Node.js {{ facts.minimum.node }}+, or Deno 1.0+
 {% elif language == "kotlin" %}
@@ -174,7 +174,7 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 {% elif language == "gleam" %}
 - **Gleam 1.0+** and **Erlang/OTP 25+** required
 {% elif language == "swift" %}
-- **Swift {{ facts.minimum.swift }}+** required
+- **Swift {{ facts.minimum.swift }}+** and **macOS {{ facts.minimum.macos }}+** or **iOS {{ facts.minimum.ios }}+** required
 {% elif language == "zig" %}
 - **Zig {{ facts.minimum.zig }}+** required; needs `spikard-ffi` static library at link time
 {% elif language == "ffi" %}

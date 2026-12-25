@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ci/python/docs_support_matrix.py"
 sys.path.insert(0, str(SCRIPT.parent))
 
+import docs_facts  # noqa: E402
 import docs_support_matrix  # noqa: E402
 import docs_support_results  # noqa: E402
 
@@ -94,11 +95,29 @@ class SupportMatrixTests(DocsTree):
             "Linux",
             "crates.io: `spikard-ffi`",
             "none",
-            "pre-release |",
+            "release tag, without a pre-release marker |",
         ]
         assert r"No API \| yet." in docs_support_matrix.variables(self.root)["support.gaps"]
         assert "[012345678]" in docs_support_matrix.variables(self.root)["support.source"]
         assert self.run_docs("check")[0] == 0
+
+    def test_versions_a_binding_needs(self) -> None:
+        """The row names the host versions too, and a JVM target follows the Java package when the build does."""
+        facts = docs_facts.load(self.root)
+        assert docs_support_matrix.runtime_cell("elixir", "Elixir", facts) == "Elixir 1.17, Erlang/OTP 25"
+        assert docs_support_matrix.runtime_cell("swift", "Swift", facts) == "Swift 6.2, macOS 26, iOS 16"
+        assert docs_support_matrix.runtime_cell("kotlin", "JVM", facts) == "JVM 21"
+        assert docs_support_matrix.runtime_cell("ffi", "none", facts) == "none"
+        self.replace("packages/kotlin/build.gradle.kts", "JvmTarget.JVM_21", "JvmTarget.fromTarget(jdkBaseline)")
+        assert docs_support_matrix.runtime_cell("kotlin", "JVM", docs_facts.load(self.root)) == "JVM 25"
+
+    def test_published_version_follows_the_release_rule(self) -> None:
+        """Tier 1 publishes the release, and a lower tier a pre-release unless its registry reads the release tag."""
+        tagged = docs_facts.tag_versioned(self.root)
+        versions = [docs_support_matrix.published_version(key, tier, tagged) for key, tier in (("go", 2), ("dart", 3))]
+        assert versions == ["pre-release", "pre-release"]
+        assert docs_support_matrix.published_version("php", 1, tagged) == "release"
+        assert "without a pre-release marker" in docs_support_matrix.published_version("php", 2, tagged)
 
     def test_page_without_results_says_so(self) -> None:
         """A build without test results shows no green cell."""
