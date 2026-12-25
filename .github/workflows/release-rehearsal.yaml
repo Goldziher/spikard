@@ -206,7 +206,7 @@ jobs:
       - uses: ./.github/actions/staged-packages
         with:
           run-id: ${{ needs.build.outputs.run_id }}
-          pattern: "release-ruby-*"
+          pattern: "release-gems-*"
       - name: Install the gem file
         run: |
           python3 scripts/ci/release/pin_test_app.py ruby "$VERSION"
