@@ -24,7 +24,7 @@ you set `port` to `0`. Its `stop` method tells the server to stop, `wait` waits 
 
 A server that is told to stop ends in this order:
 
-1. It accepts connections for `stop_accept_window_ms` more, by default not at all, then closes the listener.
+1. It accepts connections for `stop_accept_window_ms` more, then closes the listener. The default is 1 second with `health`, and not at all without it.
 2. It closes idle connections and lets each request in progress finish. An event stream or a WebSocket counts as a request
    in progress, for as long as it is open and until the last call of its handler has returned.
 3. It runs the queued background tasks to their end. They also have a limit of their own, `drain_timeout_secs` in

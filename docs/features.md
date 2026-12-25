@@ -21,6 +21,9 @@ These features are in the Rust crates. A binding has them only where
 - Lifecycle hooks that run on every route: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
 - Background tasks that run after the response: [background test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_background_tasks.rs)
 - Liveness and readiness endpoints for an orchestrator, off by default. `ServerConfig::health` turns them on at `/livez` and `/readyz`, or at paths of your choice, and a client needs no credentials for them. Readiness answers 503 after the server was told to stop, and when a check that you registered with `App::readiness_check` fails: [health test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/health.rs)
+- A `tracing` span for every request, with spans for its steps below it: [request span test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_span.rs), [span tree test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/span_tree.rs), [guide](guides/configuration.md#request-spans)
+- W3C trace context from the headers `traceparent` and `tracestate`: [trace context test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/trace_context.rs), [guide](guides/configuration.md#trace-context)
+- Metrics through the `metrics` facade, once the application installs a recorder: [metrics test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_metrics.rs), [guide](guides/configuration.md#metrics)
 - OpenAPI document with Swagger UI and ReDoc pages: [document test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
 - In-process test client: [test client test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/test_client_from_app.rs), [guide](guides/testing.md)
 

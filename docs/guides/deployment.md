@@ -32,7 +32,8 @@ either into a container. The `spikard` CLI has no command that serves an applica
 - Read [Bind address](#bind-address), [TLS](#tls) and [Security checklist](#security-checklist) before you expose a
   service.
 - Turn on request IDs with `enable_request_id`. In Rust, install a `tracing` subscriber to see the span of each request.
-- Run health checks against a small endpoint.
+- Set `health` in `ServerConfig` and point the probes of your orchestrator at `/livez` and `/readyz`. See
+  [Server settings](configuration.md#server-settings).
 - Spikard is experimental and pre-1.0, and it is not yet recommended for production. See the
   [roadmap](../roadmap.md).
 
