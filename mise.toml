@@ -466,16 +466,16 @@ run = [
 
 [tasks."rust:e2e:format"]
 description = "Format generated Rust E2E sources"
-run = "cargo fmt --manifest-path e2e/rust/Cargo.toml || true"
+run = "cargo fmt --manifest-path e2e/rust/Cargo.toml"
 
 [tasks."rust:e2e:lint"]
 description = "Lint Rust E2E crate with clippy"
-run = "cargo clippy -p e2e-rust -- -D warnings || true"
+run = "cargo clippy --manifest-path e2e/rust/Cargo.toml --all-targets -- -D warnings"
 
 [tasks."rust:e2e:test"]
 description = "Run Rust E2E tests"
 env = { RUST_TEST_THREADS = "1", PYTHONPATH = "packages/python" }
-run = "cargo test --manifest-path e2e/rust/Cargo.toml --release || true"
+run = "cargo test --manifest-path e2e/rust/Cargo.toml --release"
 
 # ---- Benchmarks --------------------------------------------------------------------------------
 
