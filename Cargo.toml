@@ -16,6 +16,7 @@ members = [
     "crates/spikard-py",
     "crates/spikard-wasm",
     "packages/swift/rust",
+    "tools/benchmark-harness",
 ]
 exclude = [
     "crates/spikard-php",

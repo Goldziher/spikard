@@ -1,0 +1,225 @@
+//! What a benchmark run writes. `schema/result.schema.json` describes it for other readers.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::host::HostInfo;
+use crate::statistics::{NoiseFloor, Percentiles, Summary, to_f64};
+use crate::workload::Category;
+use crate::{Error, schema};
+
+/// The version of the result schema. Raise it with every change to `schema/result.schema.json`.
+pub const SCHEMA_VERSION: u32 = 1;
+
+const DOCUMENT: &str = "the result file";
+const SCHEMA: &str = include_str!("../schema/result.schema.json");
+
+/// The results of one app, or of several, from one run on one host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultFile {
+    schema_version: u32,
+    pub run: Run,
+    pub host: HostInfo,
+    /// `None` until it was measured on this host. Nothing may be compared without it.
+    pub noise_floor: Option<NoiseFloor>,
+    pub results: Vec<WorkloadResult>,
+}
+
+/// Where and when the numbers were produced.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub id: String,
+    /// Seconds since the Unix epoch.
+    pub started_at: u64,
+    pub spikard_sha: String,
+    /// The commit of the comparison suite, if the harness ran from that repository.
+    pub suite_sha: Option<String>,
+    /// The workflow run that produced the file.
+    pub url: Option<String>,
+}
+
+/// One workload run against one app under one load.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkloadResult {
+    pub workload: String,
+    pub category: Category,
+    pub app: App,
+    pub load: Load,
+    /// Every run, the invalid ones included.
+    pub samples: Vec<Sample>,
+    /// `None` if too few runs were valid.
+    pub summary: Option<Summary>,
+}
+
+/// The app under test.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct App {
+    pub framework: String,
+    pub language: String,
+    pub workers: u32,
+    /// Versions by tool, for example the compiler or interpreter and the framework.
+    pub tool_versions: BTreeMap<String, String>,
+    /// Digests by image name; empty if the app did not run in a container.
+    pub image_digests: BTreeMap<String, String>,
+    /// From starting the process to its first response.
+    pub startup_ms: f64,
+    /// `None` for a language that does not import modules when it starts.
+    pub cold_import_ms: Option<f64>,
+    pub package_bytes: u64,
+    /// `None` if the app did not run in a container.
+    pub container_bytes: Option<u64>,
+}
+
+/// How requests are sent.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum Load {
+    /// Each connection sends its next request when it has the response to the last one.
+    ClosedLoop { concurrency: u32 },
+    /// Requests are sent at a fixed rate, whether or not earlier ones were answered.
+    FixedRate { concurrency: u32, rate: f64 },
+}
+
+/// What a load generator observed in one run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Measurement {
+    pub duration: Duration,
+    /// All requests that were sent, whatever became of them.
+    pub request_count: u64,
+    /// Everything other than the expected response, counted by a short description such as `status 500`.
+    pub unexpected: BTreeMap<String, u64>,
+    pub latency_us: Percentiles<f64>,
+    pub cpu_time: Duration,
+    pub peak_memory_bytes: u64,
+}
+
+/// One run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sample {
+    /// False if any response was not the expected one, or if there was none.
+    pub valid: bool,
+    pub duration_seconds: f64,
+    pub request_count: u64,
+    pub error_count: u64,
+    /// The errors by description.
+    pub unexpected: BTreeMap<String, u64>,
+    pub requests_per_second: f64,
+    pub latency_us: Percentiles<f64>,
+    pub cpu_seconds_per_1000_requests: f64,
+    pub peak_memory_bytes: u64,
+}
+
+impl Sample {
+    /// Judge a run. A single unexpected response makes it invalid.
+    #[must_use]
+    pub fn new(measurement: Measurement) -> Self {
+        let error_count = measurement.unexpected.values().sum();
+        let duration_seconds = measurement.duration.as_secs_f64();
+        let requests = to_f64(measurement.request_count);
+        let per = |amount: f64, unit: f64| if unit > 0.0 { amount / unit } else { 0.0 };
+        Self {
+            valid: error_count == 0 && measurement.request_count > 0,
+            duration_seconds,
+            request_count: measurement.request_count,
+            error_count,
+            unexpected: measurement.unexpected,
+            requests_per_second: per(requests, duration_seconds),
+            latency_us: measurement.latency_us,
+            cpu_seconds_per_1000_requests: per(measurement.cpu_time.as_secs_f64() * 1_000.0, requests),
+            peak_memory_bytes: measurement.peak_memory_bytes,
+        }
+    }
+}
+
+impl WorkloadResult {
+    /// Summarize the valid samples of a workload.
+    #[must_use]
+    pub fn new(workload: String, category: Category, app: App, load: Load, samples: Vec<Sample>) -> Self {
+        let summary = Summary::of(&samples);
+        Self {
+            workload,
+            category,
+            app,
+            load,
+            samples,
+            summary,
+        }
+    }
+}
+
+impl ResultFile {
+    /// A result file in the current version of the schema.
+    #[must_use]
+    pub const fn new(run: Run, host: HostInfo, noise_floor: Option<NoiseFloor>, results: Vec<WorkloadResult>) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            run,
+            host,
+            noise_floor,
+            results,
+        }
+    }
+
+    /// Read a result file.
+    ///
+    /// # Errors
+    /// [`Error::UnknownSchemaVersion`] if this harness does not know the version, or if the file is
+    /// invalid.
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let document: Value = serde_json::from_str(text)?;
+        let version = document.get("schema_version").unwrap_or(&Value::Null);
+        if version.as_u64() != Some(u64::from(SCHEMA_VERSION)) {
+            return Err(Error::UnknownSchemaVersion {
+                found: version.to_string(),
+            });
+        }
+        schema::validate(DOCUMENT, SCHEMA, &document)?;
+        let file: Self = serde_json::from_value(document)?;
+        file.check_noise_floor()?;
+        Ok(file)
+    }
+
+    /// Write the file. Nothing is written if it does not satisfy the schema.
+    ///
+    /// # Errors
+    /// If the file is invalid or cannot be written.
+    pub fn write(&self, path: &Path) -> Result<(), Error> {
+        self.check_noise_floor()?;
+        let document = serde_json::to_value(self)?;
+        schema::validate(DOCUMENT, SCHEMA, &document)?;
+        let text = format!("{}\n", serde_json::to_string_pretty(&document)?);
+        std::fs::write(path, text).map_err(|source| Error::File {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+
+    /// The results by category. A table shows the results of one category only.
+    #[must_use]
+    pub fn tables(&self) -> BTreeMap<Category, Vec<&WorkloadResult>> {
+        let mut tables: BTreeMap<Category, Vec<&WorkloadResult>> = BTreeMap::new();
+        for result in &self.results {
+            tables.entry(result.category).or_default().push(result);
+        }
+        tables
+    }
+
+    fn check_noise_floor(&self) -> Result<(), Error> {
+        match &self.noise_floor {
+            Some(noise_floor) if noise_floor.host != self.host => Err(Error::InvalidDocument {
+                document: DOCUMENT.to_string(),
+                problems: vec!["the noise floor was measured on another host".to_string()],
+            }),
+            _ => Ok(()),
+        }
+    }
+}
