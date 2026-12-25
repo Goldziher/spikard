@@ -410,8 +410,9 @@ func (s *App) Config(config *ServerConfig) error {
 // Start binds the configured address and serves requests in the background. It returns once the
 // server accepts connections. A bind failure, such as a port that is taken, is returned.
 //
-// Start uses up the App, also when it fails. ctx is checked before the bind only: cancelling it
-// later does not stop the server. Call Shutdown for that, or use Run.
+// If ctx is already done, Start returns its error and leaves the App unchanged. Any other call uses
+// up the App, also when it fails. Cancelling ctx after the bind has begun does not stop the server:
+// call Shutdown for that, or use Run.
 func (s *App) Start(ctx context.Context) (*Server, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("start server: %w", err)
@@ -435,7 +436,10 @@ func (s *App) Start(ctx context.Context) (*Server, error) {
 
 // Run serves requests until ctx is cancelled or the server fails. A cancellation shuts the server
 // down: Run waits for the requests in flight, up to ServerConfig.ShutdownTimeout, and returns nil if
-// they all finish. Any failure is returned, including a bind failure. Run uses up the App.
+// they all finish. Any failure is returned, including a bind failure.
+//
+// If ctx is already done, Run returns its error and leaves the App unchanged. Otherwise it uses up
+// the App once the server starts, also when the start fails.
 func (s *App) Run(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("run server: %w", err)
