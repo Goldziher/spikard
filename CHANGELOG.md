@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
 - Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
+- **Breaking (Java):** the jar needs JDK 25 and no longer needs `--enable-preview`. Its class files were marked as preview classes before, so one JDK release could load them, and only with the flag.
+- **Breaking (Java):** `App` serves once, and `close()` throws while `run()` serves. `App.config` takes a `ServerConfig`, `App.start()` returns a `Server` with `address()` and `stop(Duration)`, and `ServerConfig.Builder.withPort` accepts an `int`.
+- **Breaking (Kotlin):** `dev.spikard:spikard-kotlin` is an extension of `dev.spikard:spikard`, which it now depends on, and needs JDK 25. It adds a route DSL (`App.routes`), `suspend` handlers and request helpers in the package `dev.spikard`. The wrapper classes of `dev.spikard.kt`, the repeated Java classes and the JNA dependency are gone.
+- **Breaking (Kotlin-Android):** `dev.spikard:spikard-android` no longer has `App`, `RouteBuilder` and `GraphQLRouteConfig`, which had no public constructor. It provides codecs, validation and configuration, not a server.
+- **Breaking (C ABI):** the functions that register a handler take a sixth argument, `context_free`. The library calls it once for each registration, after the last call of the handler or when the registration fails. Pass null if the context needs no cleanup.
+- **Breaking (C ABI):** `spikard_last_error_code` answers a separate code for each variant of the core errors, from 100. Before, it answered one code for all of them.
+- The C ABI has a version: `spikard_abi_version()` and `SPIKARD_ABI_VERSION`. The Go, Java and C# bindings check it when they load the library. In Zig, call `checkAbiVersion()`.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 
 ### Fixed
@@ -38,11 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
+- A Java handler that throws or returns null is logged through `System.Logger` and answered with a 500 problem document. Before, the exception was lost.
+- `alef sync-versions` updates the version of the Kotlin package, which stayed at 0.17.0-rc.11.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
 - The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
 
 ### Removed
 
+- **Breaking (C ABI):** `spikard_app_ep_into_router`, which dropped the router it built, and the `_free` functions of types that no function creates.
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
 - **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.

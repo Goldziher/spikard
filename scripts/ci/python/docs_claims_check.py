@@ -49,7 +49,7 @@ PATH_RE = re.compile(r"[^\s/]*(?:/[^\s/]*)+|[\w.-]+\.(?:csproj|exs|gemspec|json|
 NOT_PATHS = frozenset({"spikard.toml"})
 CRATE_RE = re.compile(r"\bspikard-[a-z0-9-]*[a-z0-9]\b")
 EVIDENCE = re.compile(
-    r"^(crates/[^/]+/(tests|examples|include)/|e2e/|examples/|docs/(reference|guides|cli|getting-started)/|docs/mcp\.md$)"
+    r"^(crates/[^/]+/(tests|examples|include)/|packages/[^/]+/src/test/|e2e/|examples/|docs/(reference|guides|cli|getting-started)/|docs/mcp\.md$)"
 )
 
 # The crates that ADR 0027 covers; every other crate says in its README that it is preview or internal. ~keep
