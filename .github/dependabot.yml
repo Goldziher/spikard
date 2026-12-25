@@ -27,7 +27,7 @@ updates:
     directories:
       - "/**/*"
     exclude-paths:
-      - "/e2e/wasm"
+      - "e2e/wasm/**"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0
