@@ -149,12 +149,18 @@ impl JwtVerifier {
 }
 
 fn bearer_token(headers: &HeaderMap) -> Result<&str, JwtRejection> {
-    headers
+    let (scheme, token) = headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .ok_or(JwtRejection::MissingHeader)?
-        .strip_prefix("Bearer ")
-        .ok_or(JwtRejection::NotBearer)
+        .split_once(' ')
+        .ok_or(JwtRejection::NotBearer)?;
+    // RFC 9110, section 11.1: the name of a scheme is case-insensitive. ~keep
+    if scheme.eq_ignore_ascii_case("bearer") {
+        Ok(token)
+    } else {
+        Err(JwtRejection::NotBearer)
+    }
 }
 
 #[cfg(test)]
@@ -244,6 +250,21 @@ mod tests {
             verifier.verify(&token).await.expect_err("rejected"),
             JwtRejection::WrongAlgorithm
         );
+    }
+
+    #[test]
+    fn the_name_of_the_scheme_is_case_insensitive() {
+        let token = |value: &'static str| {
+            let headers = HeaderMap::from_iter([(AUTHORIZATION, value.parse().expect("a valid header"))]);
+            bearer_token(&headers).map(str::to_owned)
+        };
+
+        for value in ["Bearer a.b.c", "bearer a.b.c", "BEARER a.b.c"] {
+            assert_eq!(token(value), Ok("a.b.c".to_string()), "{value}");
+        }
+        for value in ["Basic a.b.c", "Bearer", "Bearera.b.c"] {
+            assert_eq!(token(value), Err(JwtRejection::NotBearer), "{value}");
+        }
     }
 
     /// A fixture has a fixed expiry time, so it cannot show that the leeway accepts a token.
