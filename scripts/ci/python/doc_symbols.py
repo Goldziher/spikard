@@ -318,14 +318,16 @@ def _parameters(signature: str) -> Arity:
 def typescript_exports(root: Path) -> Exports:
     """Read the runtime exports, the declared types and the `App` class of `@spikard/node`."""
     package = root / "crates/spikard-node"
-    values = set(re.findall(r"^export const (\w+)", (package / "index.mjs").read_text(encoding="utf-8"), re.MULTILINE))
+    values = set(re.findall(r"^export const (\w+)", (package / "entry.mjs").read_text(encoding="utf-8"), re.MULTILINE))
     app = (package / "app.d.ts").read_text(encoding="utf-8")
     declared = re.findall(
         r"^export (?:declare )?(interface|type|class|enum|function) (\w+)",
         (package / "index.d.ts").read_text(encoding="utf-8") + app,
         re.MULTILINE,
     )
-    types = {name for _, name in declared}
+    entry = (package / "entry.d.ts").read_text(encoding="utf-8")
+    lists = re.findall(r"^export type \{([^}]*)\}", entry, re.MULTILINE)
+    types = {name.strip() for names in lists for name in names.split(",") if name.strip()}
     exports = Exports(
         modules={"@spikard/node": values | types, "@spikard/node/service": {"App", "Method", "RouteBuilder"}}
     )

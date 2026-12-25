@@ -236,8 +236,8 @@ description = "Run Node e2e tests via alef"
 run = "alef test --e2e --lang node"
 
 [tasks."ruby:e2e"]
-description = "Run Ruby e2e tests via alef"
-run = "alef test --e2e --lang ruby"
+description = "Run Ruby e2e tests via alef with one handler thread and with eight"
+run = ["SPIKARD_E2E_WORKERS=1 alef test --e2e --lang ruby", "SPIKARD_E2E_WORKERS=8 alef test --e2e --lang ruby"]
 
 [tasks."php:e2e"]
 description = "Run PHP e2e tests via alef"
@@ -1016,6 +1016,8 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
   "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
+  "uv run --no-project python scripts/tests/test_handler_api_page.py",
+  "uv run --no-project python scripts/tests/test_doc_symbols.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
   "uv run --no-project python scripts/tests/test_check_ffi.py",
   "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
