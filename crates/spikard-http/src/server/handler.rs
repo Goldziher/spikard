@@ -107,9 +107,8 @@ fn extract_boundary_from_body(raw_bytes: &bytes::Bytes) -> Option<String> {
 ///
 /// Field mapping:
 /// - Text fields (no `filename` in Content-Disposition): `Value::String(text)`
-/// - File fields: `Value::Object { filename, size, content, content_type }`
-///   where `content` is the raw bytes decoded as UTF-8 if valid, otherwise
-///   base64-encoded.
+/// - File fields: the object built by
+///   [`file_part_to_json`](crate::middleware::multipart::file_part_to_json)
 ///
 /// # Errors
 /// Returns a `(StatusCode::BAD_REQUEST, message)` tuple when the multipart
@@ -148,22 +147,7 @@ async fn parse_multipart_body(
                 })?;
 
                 let value = if let Some(fname) = filename {
-                    let size = data.len();
-                    let content = match std::str::from_utf8(&data) {
-                        Ok(text) => text.to_string(),
-                        Err(_) => {
-                            use base64::Engine as _;
-                            base64::engine::general_purpose::STANDARD.encode(&data)
-                        }
-                    };
-                    Value::Object({
-                        let mut file_obj = Map::new();
-                        file_obj.insert("filename".to_string(), Value::String(fname));
-                        file_obj.insert("size".to_string(), Value::Number(size.into()));
-                        file_obj.insert("content".to_string(), Value::String(content));
-                        file_obj.insert("content_type".to_string(), Value::String(part_content_type));
-                        file_obj
-                    })
+                    crate::middleware::multipart::file_part_to_json(&fname, &part_content_type, &data)
                 } else {
                     let text = String::from_utf8_lossy(&data).into_owned();
                     Value::String(text)

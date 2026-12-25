@@ -8,6 +8,9 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
+/// `content_encoding` value that marks content as base64 text.
+const BASE64_ENCODING: &str = "base64";
+
 /// Represents an uploaded file from multipart/form-data requests.
 ///
 /// This struct provides efficient access to file content with automatic
@@ -31,6 +34,7 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 /// // let filename = &body.file.filename;
 /// ```
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "UploadFileWire")]
 pub struct UploadFile {
     /// Original filename from the client
     pub filename: String,
@@ -42,11 +46,12 @@ pub struct UploadFile {
     /// Size of the file in bytes
     pub size: Option<usize>,
 
-    /// File content (may be base64 encoded)
-    #[serde(skip)]
+    /// Raw file content, already decoded when it was received as base64
+    // ~keep Do not use `serde(skip)`: alef then omits the C accessor that the Java binding requires at load time.
+    #[serde(skip_serializing)]
     pub content: Bytes,
 
-    /// Content encoding type
+    /// Encoding the content was received in (e.g. "base64")
     #[serde(rename = "content_encoding")]
     pub content_encoding: Option<String>,
 
@@ -55,6 +60,54 @@ pub struct UploadFile {
     #[doc(hidden)]
     #[cfg_attr(alef, alef(skip))]
     pub cursor: Cursor<Bytes>,
+}
+
+/// JSON shape an [`UploadFile`] is deserialized from.
+#[derive(Deserialize)]
+struct UploadFileWire {
+    filename: String,
+    content_type: Option<String>,
+    size: Option<usize>,
+    content: Option<WireContent>,
+    content_encoding: Option<String>,
+}
+
+/// File content on the wire: text from the multipart parsers, a byte array from the bindings.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WireContent {
+    Text(String),
+    Raw(Vec<u8>),
+}
+
+impl From<UploadFileWire> for UploadFile {
+    fn from(wire: UploadFileWire) -> Self {
+        let is_base64 = wire.content_encoding.as_deref() == Some(BASE64_ENCODING);
+        // ~keep Only text is decoded: a binding sends back the bytes of an already decoded file, with the
+        // ~keep original `content_encoding` still set. Text without the flag is never guessed to be base64.
+        let content = wire.content.map(|content| match content {
+            WireContent::Text(text) if is_base64 => decode_base64_or_raw(text.into()),
+            WireContent::Text(text) => text.into(),
+            WireContent::Raw(bytes) => bytes.into(),
+        });
+        let size = wire.size.or_else(|| content.as_ref().map(Bytes::len));
+        let content = content.unwrap_or_default();
+
+        Self {
+            filename: wire.filename,
+            content_type: wire.content_type,
+            size,
+            cursor: Cursor::new(content.clone()),
+            content,
+            content_encoding: wire.content_encoding,
+        }
+    }
+}
+
+/// Decode base64 `content`, returning it unchanged when it is not valid base64.
+fn decode_base64_or_raw(content: Bytes) -> Bytes {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    STANDARD.decode(&content).map_or(content, Bytes::from)
 }
 
 impl UploadFile {
@@ -76,11 +129,10 @@ impl UploadFile {
     ) -> Self {
         let content: Bytes = content.into();
 
-        let decoded_content = if content_encoding.as_deref() == Some("base64")
+        let decoded_content = if content_encoding.as_deref() == Some(BASE64_ENCODING)
             || (content_encoding.is_none() && Self::is_base64(&content))
         {
-            use base64::{Engine as _, engine::general_purpose::STANDARD};
-            STANDARD.decode(&content).map_or_else(|_| content.clone(), Bytes::from)
+            decode_base64_or_raw(content)
         } else {
             content
         };
@@ -169,6 +221,89 @@ mod tests {
 
         let file = UploadFile::new("test.txt".to_string(), Bytes::from("Hello, World!"), None, None, None);
         assert_eq!(file.read_to_string().unwrap(), "Hello, World!");
+    }
+
+    #[test]
+    fn deserializes_content_from_the_multipart_json_shape() {
+        let mut file: UploadFile = serde_json::from_value(serde_json::json!({
+            "filename": "test.txt",
+            "size": 13,
+            "content": "Hello, World!",
+            "content_type": "text/plain"
+        }))
+        .unwrap();
+
+        assert_eq!(file.as_bytes(), &Bytes::from("Hello, World!"));
+        assert_eq!(file.seek(SeekFrom::Start(7)).unwrap(), 7);
+        let mut rest = String::new();
+        Read::read_to_string(&mut file, &mut rest).unwrap();
+        assert_eq!(rest, "World!");
+    }
+
+    #[test]
+    fn deserializes_content_from_a_byte_array() {
+        let file: UploadFile = serde_json::from_str(r#"{"filename":"a.bin","content":[0,255,16]}"#).unwrap();
+        assert_eq!(file.as_bytes().as_ref(), &[0, 255, 16]);
+    }
+
+    #[test]
+    fn deserializes_base64_content_like_new_does() {
+        let json = serde_json::json!({
+            "filename": "logo.png",
+            "size": 4,
+            "content": "iVBORw==",
+            "content_type": "image/png",
+            "content_encoding": "base64"
+        });
+        let mut file: UploadFile = serde_json::from_value(json).unwrap();
+        let built = UploadFile::new(
+            "logo.png".to_string(),
+            "iVBORw==",
+            Some("image/png".to_string()),
+            None,
+            Some("base64".to_string()),
+        );
+
+        assert_eq!(file.as_bytes().as_ref(), b"\x89PNG");
+        assert_eq!(file.as_bytes(), built.as_bytes());
+        assert_eq!(file.size, built.size);
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"\x89PNG");
+    }
+
+    #[test]
+    fn deserialization_does_not_decode_unflagged_text_or_byte_arrays() {
+        let file: UploadFile = serde_json::from_str(r#"{"filename":"a.txt","content":"SGVsbG8="}"#).unwrap();
+        assert_eq!(file.as_bytes().as_ref(), b"SGVsbG8=");
+        assert_eq!(file.size, Some(8));
+
+        let json = r#"{"filename":"a.txt","content":[100,97,116,97],"content_encoding":"base64"}"#;
+        let file: UploadFile = serde_json::from_str(json).unwrap();
+        assert_eq!(file.as_bytes().as_ref(), b"data");
+    }
+
+    #[test]
+    fn deserialization_keeps_invalid_base64_and_accepts_null_content() {
+        let json = r#"{"filename":"a.txt","content":"!!!","content_encoding":"base64"}"#;
+        let file: UploadFile = serde_json::from_str(json).unwrap();
+        assert_eq!(file.as_bytes().as_ref(), b"!!!");
+
+        let file: UploadFile = serde_json::from_str(r#"{"filename":"a.txt","content":null}"#).unwrap();
+        assert!(file.as_bytes().is_empty());
+        assert_eq!(file.size, None);
+    }
+
+    #[test]
+    fn deserializes_without_content_and_does_not_serialize_it() {
+        let file: UploadFile = serde_json::from_str(r#"{"filename":"a.bin"}"#).unwrap();
+        assert!(file.as_bytes().is_empty());
+
+        let file = UploadFile::new("a.txt".to_string(), Bytes::from("Hello!"), None, None, None);
+        assert_eq!(
+            serde_json::to_value(&file).unwrap(),
+            serde_json::json!({ "filename": "a.txt", "content_type": null, "size": 6, "content_encoding": null })
+        );
     }
 
     #[test]
