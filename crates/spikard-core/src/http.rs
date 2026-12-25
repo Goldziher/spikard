@@ -276,7 +276,10 @@ pub struct CompressionConfig {
     /// Minimum response size to compress (bytes)
     #[serde(default = "default_compression_min_size")]
     pub min_size: usize,
-    /// Compression quality (0-11 for brotli, 0-9 for gzip)
+    /// Compression quality (0-11 for brotli, 0-9 for gzip).
+    ///
+    /// The server does not read this value yet; it compresses at the default level of each
+    /// encoding.
     #[serde(default = "default_compression_quality")]
     pub quality: u32,
 }
