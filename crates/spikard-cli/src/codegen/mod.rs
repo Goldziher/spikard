@@ -35,9 +35,9 @@ pub use openrpc::generate_project_from_openrpc;
 pub use php::PhpGenerator;
 pub use php_dto::PhpDtoGenerator;
 pub use protobuf::{
-    EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufGenerator, ProtobufSchema,
-    ProtobufTarget, generate_elixir_protobuf, generate_php_protobuf, generate_python_protobuf, generate_ruby_protobuf,
-    generate_typescript_protobuf, parse_proto_schema, parse_proto_schema_string,
+    EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufError, ProtobufGenerator,
+    ProtobufSchema, ProtobufTarget, generate_elixir_protobuf, generate_php_protobuf, generate_python_protobuf,
+    generate_ruby_protobuf, generate_typescript_protobuf, parse_proto_schema, parse_proto_schema_string,
 };
 pub use rendered::{FileOwner, RenderedFile};
 pub use schema_index::SchemaRegistry;

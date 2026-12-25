@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package fixtures.nested;
+
+// An order with types that only it uses
+message Order {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_PAID = 1;
+  }
+
+  message Line {
+    message Discount {
+      double percent = 1;
+    }
+
+    string sku = 1;
+    uint32 quantity = 2;
+    Discount discount = 3;
+  }
+
+  string id = 1;
+  State state = 2;
+  repeated Line lines = 3;
+}
+
+message Refund {
+  Order.Line line = 1;
+  Order.Line.Discount discount = 2;
+  Order.State previous_state = 3;
+}

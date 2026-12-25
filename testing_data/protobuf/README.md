@@ -2,6 +2,10 @@
 
 This directory contains the first batch of test fixtures for the comprehensive protobuf/gRPC testing infrastructure (Phase 2 of the plan).
 
+The `.proto` files in `schemas/` are the input of `crates/spikard-cli/tests/protobuf_snapshots.rs`, which compares
+the code that `spikard generate protobuf` writes for them with snapshots. They cover `oneof`, `map`, nested messages,
+the well-known types and the four streaming modes.
+
 ## Fixture Overview
 
 ### Batch 1: Core Functionality (10 fixtures)

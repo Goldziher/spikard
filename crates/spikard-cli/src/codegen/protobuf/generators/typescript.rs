@@ -5,7 +5,7 @@
 
 use super::ProtobufGenerator;
 use super::base::map_proto_type_to_language;
-use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use crate::codegen::protobuf::schema::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, typescript};
 
@@ -132,7 +132,7 @@ impl TypeScriptProtobufGenerator {
             code.push_str("}\n");
         } else {
             for field in &message.fields {
-                if let Some(desc) = &field.description {
+                if let Some(desc) = &field.documentation() {
                     code.push_str(&format!("  {}\n", typescript::docstring(desc, 2)));
                 }
 
@@ -157,7 +157,7 @@ impl TypeScriptProtobufGenerator {
 
     /// Generate an enum type definition
     #[allow(dead_code)]
-    fn generate_enum_type(&self, enum_def: &crate::codegen::protobuf::spec_parser::EnumDef) -> String {
+    fn generate_enum_type(&self, enum_def: &crate::codegen::protobuf::schema::EnumDef) -> String {
         let mut code = String::new();
 
         if let Some(desc) = &enum_def.description {
@@ -251,7 +251,7 @@ fn type_identifier(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, ProtoType};
+    use crate::codegen::protobuf::schema::{EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, ProtoType};
 
     #[test]
     fn test_generate_simple_message() {
@@ -263,7 +263,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -271,12 +271,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -299,11 +297,9 @@ mod tests {
                 number: 3,
                 field_type: ProtoType::String,
                 label: FieldLabel::Optional,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -322,11 +318,9 @@ mod tests {
                 number: 4,
                 field_type: ProtoType::String,
                 label: FieldLabel::Repeated,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -381,11 +375,9 @@ mod tests {
                 number: 1,
                 field_type: ProtoType::Int32,
                 label: FieldLabel::None,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -404,11 +396,9 @@ mod tests {
                 number: 1,
                 field_type: ProtoType::Int64,
                 label: FieldLabel::None,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -427,11 +417,9 @@ mod tests {
                 number: 1,
                 field_type: ProtoType::Bool,
                 label: FieldLabel::None,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -450,11 +438,9 @@ mod tests {
                 number: 1,
                 field_type: ProtoType::Bytes,
                 label: FieldLabel::None,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -466,10 +452,11 @@ mod tests {
 
     #[test]
     fn test_generate_service_with_async_method() {
-        use crate::codegen::protobuf::spec_parser::{MethodDef, ServiceDef};
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
 
         let service = ServiceDef {
             name: "User".to_string(),
+            full_name: "example.User".to_string(),
             methods: vec![MethodDef {
                 name: "get_user".to_string(),
                 input_type: "GetUserRequest".to_string(),
@@ -493,10 +480,11 @@ mod tests {
 
     #[test]
     fn test_generate_service_with_streaming_method() {
-        use crate::codegen::protobuf::spec_parser::{MethodDef, ServiceDef};
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
 
         let service = ServiceDef {
             name: "Stream".to_string(),
+            full_name: "example.Stream".to_string(),
             methods: vec![MethodDef {
                 name: "get_items".to_string(),
                 input_type: "Query".to_string(),
@@ -527,11 +515,9 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 }],
-                nested_messages: std::collections::BTreeMap::new(),
-                nested_enums: std::collections::BTreeMap::new(),
                 description: None,
             },
         );
@@ -559,13 +545,14 @@ mod tests {
 
     #[test]
     fn test_generate_complete_services_file() {
-        use crate::codegen::protobuf::spec_parser::{MethodDef, ServiceDef};
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
 
         let mut services = std::collections::BTreeMap::new();
         services.insert(
             "UserService".to_string(),
             ServiceDef {
                 name: "User".to_string(),
+                full_name: "example.User".to_string(),
                 methods: vec![MethodDef {
                     name: "get_user".to_string(),
                     input_type: "GetUserRequest".to_string(),
@@ -609,7 +596,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -617,12 +604,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 

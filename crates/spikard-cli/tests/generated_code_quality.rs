@@ -243,6 +243,24 @@ fn protobuf_typescript_passes_quality_gates() {
 }
 
 #[test]
+fn protobuf_constructs_pass_the_typescript_quality_gates() {
+    let language = TargetLanguage::TypeScript;
+    for schema in ["map", "nested_messages", "oneof", "streaming", "well_known_types"] {
+        assert_generated_code_passes(
+            language,
+            SchemaKind::Protobuf,
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testing_data/protobuf/schemas/{schema}.proto")),
+            |output| CodegenTargetKind::Protobuf {
+                language,
+                output,
+                target: "all".to_string(),
+                include_paths: Vec::new(),
+            },
+        );
+    }
+}
+
+#[test]
 fn graphql_python_passes_quality_gates() {
     let language = TargetLanguage::Python;
     let dir = tempdir().expect("temp dir");

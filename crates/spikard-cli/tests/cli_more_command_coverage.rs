@@ -376,7 +376,7 @@ import "common/types.proto";
 package example;
 
 message UsesShared {
-  SharedType shared = 1;
+  common.SharedType shared = 1;
 }
 "#,
     )?;

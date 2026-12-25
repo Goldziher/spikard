@@ -5,7 +5,7 @@
 
 use super::ProtobufGenerator;
 use super::base::map_proto_type_to_language;
-use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use crate::codegen::protobuf::schema::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, ruby};
 
@@ -153,7 +153,7 @@ impl RubyProtobufGenerator {
             code.push_str(&format!("{indent}end\n"));
         } else {
             for field in &message.fields {
-                if let Some(desc) = &field.description {
+                if let Some(desc) = &field.documentation() {
                     code.push_str(&format!(
                         "{indent}\n{indent}  {}\n",
                         ruby::comment(desc, indent.len() + 2)
@@ -178,11 +178,7 @@ impl RubyProtobufGenerator {
 
     /// Generate an enum class definition
     #[allow(dead_code)]
-    fn generate_enum_class(
-        &self,
-        enum_def: &crate::codegen::protobuf::spec_parser::EnumDef,
-        module_depth: usize,
-    ) -> String {
+    fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::schema::EnumDef, module_depth: usize) -> String {
         let indent = "  ".repeat(module_depth);
         let mut code = String::new();
 
@@ -272,7 +268,7 @@ fn type_identifier(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{FieldDef, FieldLabel, MessageDef, ProtoType};
+    use crate::codegen::protobuf::schema::{FieldDef, FieldLabel, MessageDef, ProtoType};
 
     #[test]
     fn test_generate_simple_message() {
@@ -284,7 +280,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -292,12 +288,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -320,11 +314,9 @@ mod tests {
                 number: 3,
                 field_type: ProtoType::String,
                 label: FieldLabel::Optional,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -343,11 +335,9 @@ mod tests {
                 number: 4,
                 field_type: ProtoType::String,
                 label: FieldLabel::Repeated,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -378,11 +368,9 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 }],
-                nested_messages: std::collections::BTreeMap::new(),
-                nested_enums: std::collections::BTreeMap::new(),
                 description: None,
             },
         );
@@ -400,10 +388,11 @@ mod tests {
 
     #[test]
     fn test_generate_service_class() {
-        use crate::codegen::protobuf::spec_parser::{MethodDef, ServiceDef};
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
 
         let service = ServiceDef {
             name: "UserService".to_string(),
+            full_name: "example.UserService".to_string(),
             methods: vec![MethodDef {
                 name: "get_user".to_string(),
                 input_type: "GetUserRequest".to_string(),
@@ -427,7 +416,7 @@ mod tests {
 
     #[test]
     fn test_generate_enum_class() {
-        use crate::codegen::protobuf::spec_parser::{EnumDef, EnumValue};
+        use crate::codegen::protobuf::schema::{EnumDef, EnumValue};
 
         let enum_def = EnumDef {
             name: "Status".to_string(),
@@ -458,10 +447,11 @@ mod tests {
 
     #[test]
     fn test_generate_service_with_streaming() {
-        use crate::codegen::protobuf::spec_parser::{MethodDef, ServiceDef};
+        use crate::codegen::protobuf::schema::{MethodDef, ServiceDef};
 
         let service = ServiceDef {
             name: "UserService".to_string(),
+            full_name: "example.UserService".to_string(),
             methods: vec![MethodDef {
                 name: "stream_users".to_string(),
                 input_type: "StreamRequest".to_string(),

@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package fixtures.oneof;
+
+// How to reach a person
+message Contact {
+  string name = 1;
+
+  oneof channel {
+    // Work address
+    string email = 2;
+    Address address = 3;
+    int64 phone = 4;
+    Priority fallback = 5;
+  }
+
+  // An optional field is not a member of a oneof
+  optional string note = 6;
+}
+
+message Address {
+  string street = 1;
+  string city = 2;
+}
+
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_HIGH = 1;
+}
