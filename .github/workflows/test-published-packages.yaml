@@ -570,6 +570,28 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/published_suite.py swift_e2e "$VERSION"
 
+  resolve-scaffolds:
+    name: Resolve the dependencies of the scaffolds
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.crates == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # ~keep The tag, because the CLI scaffolds the package version it was released with.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+
+      - name: Build the CLI
+        run: cargo build --locked -p spikard-cli
+
+      - name: Ask the registries for the scaffolded dependencies
+        run: python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard
+
   report:
     name: Report test results
     needs:
@@ -592,6 +614,7 @@ jobs:
         test-kotlin-android,
         test-dart,
         test-swift,
+        resolve-scaffolds,
       ]
     if: always()
     runs-on: ubuntu-latest
