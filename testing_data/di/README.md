@@ -544,12 +544,6 @@ When implementing DI, fixtures should drive development:
 - [ ] **12-15**: Cross-language injection patterns
 - [ ] **16-18**: Advanced features (overrides, mixed caching, hooks)
 
-### TDD Workflow
-
-1. **Red**: Run tests → all fixtures fail (not implemented)
-2. **Green**: Implement DI system → fixtures pass one by one
-3. **Refactor**: Optimize, add observability, polish
-
 ## Fixture Naming Convention
 
 Pattern: `{ordinal}_{descriptive_name}.json`
@@ -569,11 +563,8 @@ All fixtures are designed to work across:
 - **Ruby** - Keyword arguments, blocks, async
 - **Elixir** - Rustler NIF integration, BEAM process model
 
-The test generator will create language-specific implementations that satisfy the same fixtures.
-
 ## Related Documentation
 
-- **Implementation Plan**: `/IMPLEMENTATION_PLAN.md` - Full DI roadmap
 - **ADR-0008**: `/docs/adr/0008-dependency-injection.md` - Design decisions
 - **Master Schema**: `/testing_data/00-FIXTURE-SCHEMA.json` - Fixture schema
 
@@ -581,18 +572,15 @@ The test generator will create language-specific implementations that satisfy th
 
 When adding new DI features:
 
-1. Create fixture(s) first (TDD approach)
-2. Update this README with fixture documentation
-3. Run `mise run test` to verify fixtures fail (red)
-4. Implement feature
-5. Run `mise run test` to verify fixtures pass (green)
-6. Document in ADR-0008 and IMPLEMENTATION_PLAN.md
+1. Add the case to `fixtures/di.json`, the file the generated suites are built from
+2. Mirror it in this directory and describe it in this README
+3. Run `mise run e2e:generate` to regenerate `e2e/<lang>/`
+4. Run `mise run fixtures:parity` to check that the two trees agree
 
 ## Questions & Support
 
 For questions about DI fixtures:
 
-- See `IMPLEMENTATION_PLAN.md` for architecture details
 - See `docs/adr/0008-dependency-injection.md` for design rationale
 - Check existing fixtures for patterns
 - Open GitHub issue with `fixture:di` label
