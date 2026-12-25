@@ -480,6 +480,27 @@ run = "python3 scripts/bench/run_micro.py"
 description = "Compile the criterion micro benchmarks without running them (cargo bench --no-run)"
 run = "python3 scripts/bench/run_micro.py --no-run"
 
+# ~keep The packages match those of rust:test, because Cargo features and so allocations depend on them.
+[tasks."bench:allocations"]
+description = "Compare the allocations of six requests with crates/spikard-http/tests/allocation_budget.json (x86_64 Linux only; rust:test includes it)"
+run = "cargo test --locked --workspace --release {{vars.alef_excludes}} --test allocation_budget"
+
+[tasks."bench:allocations:update"]
+description = "Measure the allocation budget at HEAD and write the budget file (x86_64 Linux only)"
+run = """
+budget=crates/spikard-http/tests/allocation_budget.json
+if ! git diff --quiet HEAD -- . ":!$budget"; then
+  echo "bench:allocations:update: commit your changes first, the budget names the commit it was measured at" >&2
+  exit 1
+fi
+commit="$(git rev-parse HEAD)"
+ALLOCATION_BUDGET_COMMIT="$commit" mise run bench:allocations || exit 1
+if ! grep -qF "$commit" "$budget"; then
+  echo "bench:allocations:update: the test was skipped, so nothing was measured" >&2
+  exit 1
+fi
+"""
+
 [tasks."bench:test"]
 description = "Test the benchmark harness, the workload file and the result schema (rust:test includes them)"
 run = "cargo test --locked --release --package benchmark-harness"
