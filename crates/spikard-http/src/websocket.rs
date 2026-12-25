@@ -4,6 +4,7 @@
 
 use crate::error::{ConfigError, Error};
 use crate::server::connection_limit::{ConnectionLimit, ConnectionPermit};
+use crate::server::layers::shield::shield_task;
 use crate::server::origin::OriginPolicy;
 use axum::{
     extract::{
@@ -89,7 +90,7 @@ pub trait WebSocketHandler: Send + Sync {
 const DEFAULT_MAX_FRAME_SIZE: u32 = 64 * 1024;
 const DEFAULT_MAX_MESSAGE_SIZE: u32 = 1024 * 1024;
 
-/// How long a connection stays open after the server refused a message for its size.
+/// How long a connection stays open after the server closed it because of a message or a panic.
 ///
 /// The rest of the message may still be on its way. If the socket is closed before it is read, the operating
 /// system resets the connection and the client can lose the close frame. ~keep
@@ -383,6 +384,8 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 /// valid handshake, 403 if the `Origin` header is not allowed, or 503 if the route already has the maximum number of
 /// connections
 ///
+/// A panic of the handler is logged and closes this connection only, with code 1011.
+///
 /// # Example
 ///
 /// ```ignore
@@ -522,7 +525,30 @@ async fn close_too_big(socket: &mut WebSocket) {
     }
 }
 
+/// Tell the client with code 1011 that the handler panicked, and wait for its answer.
+async fn close_after_panic(socket: &mut WebSocket) {
+    let closing = async {
+        let close = Message::Close(Some(CloseFrame {
+            code: close_code::ERROR,
+            reason: "internal error".into(),
+        }));
+        socket.send(close).await?;
+        while let Some(message) = socket.recv().await {
+            message?;
+        }
+        Ok::<_, axum::Error>(())
+    };
+    match tokio::time::timeout(CLOSE_LINGER, closing).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => debug!(error = loggable_socket_error(&e), "Failed to close after a panic"),
+        Err(_) => debug!("The client did not answer the close frame in time"),
+    }
+}
+
 /// Handle an individual WebSocket connection. The permit counts the connection until this returns.
+///
+/// A panic of the handler closes the connection. The handler still learns that the client is gone, except when the
+/// panic came before `on_connect` returned.
 async fn handle_socket<H: WebSocketHandler>(
     mut socket: WebSocket,
     state: WebSocketState<H>,
@@ -530,16 +556,36 @@ async fn handle_socket<H: WebSocketHandler>(
 ) {
     debug!("WebSocket client connected");
 
-    let handler = match (state.handler_factory)() {
-        Ok(handler) => handler,
-        Err(err) => {
+    let connected = shield_task(async {
+        let handler = (state.handler_factory)()?;
+        handler.on_connect().await;
+        Ok::<_, String>(handler)
+    });
+    let handler = match connected.await {
+        Some(Ok(handler)) => handler,
+        Some(Err(err)) => {
             error!(error = %err, "Failed to create WebSocket handler");
+            return;
+        }
+        None => {
+            close_after_panic(&mut socket).await;
             return;
         }
     };
 
-    handler.on_connect().await;
+    if shield_task(exchange_messages(&mut socket, handler.as_ref(), &state))
+        .await
+        .is_none()
+    {
+        close_after_panic(&mut socket).await;
+    }
 
+    shield_task(handler.on_disconnect()).await;
+    debug!("WebSocket client disconnected");
+}
+
+/// Pass the messages of a client to the handler, until one side closes the connection.
+async fn exchange_messages<H: WebSocketHandler>(socket: &mut WebSocket, handler: &H, state: &WebSocketState<H>) {
     while let Some(msg) = socket.recv().await {
         match msg {
             Ok(Message::Text(text)) => {
@@ -551,7 +597,7 @@ async fn handle_socket<H: WebSocketHandler>(
                             && let Err(invalid) = check_message(validator, &json_msg)
                         {
                             error!("Message validation failed");
-                            send_problem(&mut socket, &invalid).await;
+                            send_problem(socket, &invalid).await;
                             continue;
                         }
 
@@ -565,7 +611,7 @@ async fn handle_socket<H: WebSocketHandler>(
 
                             let response_text = serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
 
-                            if let Err(e) = send_text(&mut socket, response_text).await {
+                            if let Err(e) = send_text(socket, response_text).await {
                                 error!(error = loggable_socket_error(&e), "Failed to send response");
                                 break;
                             }
@@ -580,7 +626,7 @@ async fn handle_socket<H: WebSocketHandler>(
                         let malformed = Error::MalformedBody {
                             detail: "Invalid JSON in WebSocket message".to_string(),
                         };
-                        send_problem(&mut socket, &malformed).await;
+                        send_problem(socket, &malformed).await;
                     }
                 }
             }
@@ -620,7 +666,7 @@ async fn handle_socket<H: WebSocketHandler>(
                 let error = loggable_socket_error(&e);
                 if error.starts_with(SIZE_ERROR) {
                     warn!(error, "WebSocket message over the size limit");
-                    close_too_big(&mut socket).await;
+                    close_too_big(socket).await;
                 } else {
                     error!(error, "WebSocket error");
                 }
@@ -628,9 +674,6 @@ async fn handle_socket<H: WebSocketHandler>(
             }
         }
     }
-
-    handler.on_disconnect().await;
-    debug!("WebSocket client disconnected");
 }
 
 #[cfg(test)]

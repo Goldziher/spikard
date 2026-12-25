@@ -3,6 +3,7 @@
 //! Provides SSE streaming with event generation and lifecycle management.
 
 use crate::server::connection_limit::ConnectionLimit;
+use crate::server::layers::shield::shield_task;
 use axum::{
     extract::State,
     response::{
@@ -219,6 +220,8 @@ impl<P: SseEventProducer + 'static> SseState<P> {
 /// A streaming response with the `text/event-stream` content type, or 503 if the route already has the maximum
 /// number of connections
 ///
+/// A panic of the producer after the response has started is logged and ends this stream only.
+///
 /// # Example
 ///
 /// ```ignore
@@ -248,29 +251,25 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
     let stream = stream::unfold(
         (producer, event_schema, permit),
         |(producer, event_schema, permit)| async move {
-            match producer.next_event().await {
-                Some(sse_event) => {
-                    debug!(event_type = ?sse_event.event_type(), "Sending SSE event");
+            let Some(Some(sse_event)) = shield_task(producer.next_event()).await else {
+                debug!("SSE stream ended");
+                shield_task(producer.on_disconnect()).await;
+                return None;
+            };
+            debug!(event_type = ?sse_event.event_type(), "Sending SSE event");
 
-                    if let Some(validator) = &event_schema
-                        && !validator.is_valid(sse_event.data())
-                    {
-                        error!("SSE event validation failed");
-                        return Some((
-                            Ok::<_, Infallible>(Event::default().data("validation_error")),
-                            (producer, event_schema, permit),
-                        ));
-                    }
-
-                    let event = sse_event_into_axum(&sse_event);
-                    Some((Ok::<_, Infallible>(event), (producer, event_schema, permit)))
-                }
-                None => {
-                    debug!("SSE stream ended");
-                    producer.on_disconnect().await;
-                    None
-                }
+            if let Some(validator) = &event_schema
+                && !validator.is_valid(sse_event.data())
+            {
+                error!("SSE event validation failed");
+                return Some((
+                    Ok::<_, Infallible>(Event::default().data("validation_error")),
+                    (producer, event_schema, permit),
+                ));
             }
+
+            let event = sse_event_into_axum(&sse_event);
+            Some((Ok::<_, Infallible>(event), (producer, event_schema, permit)))
         },
     );
 
