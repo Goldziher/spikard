@@ -29,7 +29,8 @@ cargo binstall spikard-cli
 | stdio | default | `spikard mcp` |
 | streamable HTTP | default, through the `mcp-http` feature | `spikard mcp --transport http --host 127.0.0.1 --port 3001` |
 
-`--transport` defaults to `stdio`, `--host` to `127.0.0.1` and `--port` to `3001`. A build with
+`--transport` defaults to `stdio`, `--host` to `127.0.0.1` and `--port` to `3001`. The
+published binaries use the default features, so they include both transports after 0.17. A build with
 `--no-default-features --features mcp` serves stdio only.
 
 ### Project root
