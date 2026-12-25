@@ -387,6 +387,16 @@ mod tests {
                     "registerRoute",
                 ],
             ),
+            (
+                "napi/app.cjs",
+                include_str!("templates/napi/app.cjs.jinja"),
+                &["jwtAuth", "authorization", "unknown route options", "configToWire"],
+            ),
+            (
+                "napi/app.d.ts",
+                include_str!("templates/napi/app.d.ts.jinja"),
+                &["jwtAuth", "apiKeyAuth", "authorization", "openrpcSpec"],
+            ),
         ];
 
         for (name, source, required) in TEMPLATES {
