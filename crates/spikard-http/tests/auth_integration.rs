@@ -8,22 +8,27 @@
 //! - API key authentication (valid, invalid, missing)
 //! - API key query parameter fallback
 //!
-//! Each test loads fixtures from testing_data/auth/ and verifies the middleware
-//! properly authenticates valid credentials and rejects invalid ones with
-//! appropriate error messages.
+//! The fixtures of testing_data/auth/ run against a server with the authentication that they
+//! describe. A rejection does not tell the client which check failed.
 
 mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::middleware::{self, Next};
+use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Router, extract::State};
-use serde_json::json;
+use serde_json::{Value, json};
 use spikard_http::auth::{Claims, api_key_auth_middleware, jwt_auth_middleware};
-use spikard_http::{Handler, HandlerResult, RequestData};
+use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::{
+    ApiKeyConfig, Handler, HandlerResult, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
+    ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status, load_fixture, parse_json_body};
@@ -61,136 +66,101 @@ async fn test_jwt_valid_token_allows_access() {
     assert_eq!(body["user_id"], "user123");
 }
 
-/// Test 2: Missing Authorization header returns 401
-///
-/// Fixture: 02_jwt_missing_header.json
-/// Expected: 401 with "Missing or invalid Authorization header" error
-#[tokio::test]
-async fn test_jwt_missing_header_returns_401() {
-    let fixture = load_fixture("testing_data/auth/02_jwt_missing_header.json").expect("Failed to load fixture");
-
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
-    let expected_error = fixture["expected_response"]["body"]["title"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path(req_path)
-        .build();
-
-    assert!(expected_error.contains("Missing or invalid Authorization header"));
+/// A server with the route and the authentication of a fixture.
+fn server_for(fixture: &Value) -> axum_test::TestServer {
+    let middleware = &fixture["handler"]["middleware"];
+    let config = ServerConfig {
+        jwt_auth: middleware.get("jwt_auth").map(|jwt| JwtConfig {
+            secret: jwt["secret"].as_str().expect("a secret").to_string(),
+            algorithm: jwt["algorithm"].as_str().expect("an algorithm").to_string(),
+            audience: jwt
+                .get("audience")
+                .map(|audience| serde_json::from_value(audience.clone()).expect("a list of audiences")),
+            issuer: jwt["issuer"].as_str().map(str::to_string),
+            leeway: 0,
+        }),
+        api_key_auth: middleware.get("api_key_auth").map(|api_key| ApiKeyConfig {
+            keys: serde_json::from_value(api_key["keys"].clone()).expect("a list of keys"),
+            header_name: api_key["header_name"].as_str().expect("a header name").to_string(),
+        }),
+        ..ServerConfig::default()
+    };
+    let route = Route {
+        method: Method::Get,
+        path: fixture["handler"]["route"].as_str().expect("a route").to_string(),
+        handler_name: "protected".to_string(),
+        ..Route::default()
+    };
+    let handler: Arc<dyn Handler> = Arc::new(MockHandler { status: StatusCode::OK });
+    let router = build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("router");
+    common::problems::server(router)
 }
 
-/// Test 3: Expired token returns 401
-///
-/// Fixture: 03_jwt_expired_token.json
-/// Expected: 401 with "Token has expired" detail
-#[tokio::test]
-async fn test_jwt_expired_token_returns_401() {
-    let fixture = load_fixture("testing_data/auth/03_jwt_expired_token.json").expect("Failed to load fixture");
-
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path(req_path)
-        .header("Authorization", auth_header)
-        .build();
-
-    assert!(expected_detail.contains("Token has expired"));
+async fn send(fixture: &Value) -> axum_test::TestResponse {
+    let server = server_for(fixture);
+    let mut request = server.get(fixture["request"]["path"].as_str().expect("a path"));
+    if let Some(headers) = fixture["request"]["headers"].as_object() {
+        for (name, value) in headers {
+            request = request.add_header(name.as_str(), value.as_str().expect("a header value"));
+        }
+    }
+    request.await
 }
 
-/// Test 4: Invalid signature returns 401
-///
-/// Fixture: 04_jwt_invalid_signature.json
-/// Expected: 401 with "Token signature is invalid" detail
+/// Every rejection has the same body, so a caller cannot learn which check its credentials failed.
 #[tokio::test]
-async fn test_jwt_invalid_signature_returns_401() {
-    let fixture = load_fixture("testing_data/auth/04_jwt_invalid_signature.json").expect("Failed to load fixture");
+async fn rejected_credentials_answer_with_the_problem_of_the_fixture() {
+    let unauthorized = serde_json::to_value(
+        ProblemDetails::from_code(ProblemCode::Unauthorized).with_detail("The credentials are missing or invalid"),
+    )
+    .expect("a problem serializes");
 
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
+    for (name, scheme) in [
+        ("02_jwt_missing_header", "Bearer"),
+        ("03_jwt_expired_token", "Bearer"),
+        ("04_jwt_invalid_signature", "Bearer"),
+        ("05_jwt_invalid_audience", "Bearer"),
+        ("07_api_key_invalid", ""),
+        ("08_api_key_missing", ""),
+        ("09_jwt_invalid_issuer", "Bearer"),
+        ("10_jwt_not_before_future", "Bearer"),
+        ("13_jwt_malformed_token", "Bearer"),
+        ("17_bearer_token_without_prefix", "Bearer"),
+    ] {
+        let fixture = load_fixture(&format!("testing_data/auth/{name}.json")).expect("Failed to load fixture");
 
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/protected/user")
-        .header("Authorization", auth_header)
-        .build();
+        let response = send(&fixture).await;
 
-    assert!(expected_detail.contains("invalid"));
+        assert_eq!(response.status_code(), StatusCode::UNAUTHORIZED, "{name}");
+        let challenge = response.header("www-authenticate");
+        let challenge = challenge.to_str().expect("a text header");
+        assert!(!challenge.is_empty(), "{name} has no challenge");
+        assert!(challenge.starts_with(scheme), "{name}: {challenge}");
+
+        let body: Value = response.json();
+        assert_eq!(body, unauthorized, "{name}");
+        assert_eq!(body, fixture["expected_response"]["body"], "{name}");
+    }
 }
 
-/// Test 5: Invalid audience returns 401
-///
-/// Fixture: 05_jwt_invalid_audience.json
-/// Expected: 401 with "Token audience is invalid" detail
 #[tokio::test]
-async fn test_jwt_invalid_audience_returns_401() {
-    let fixture = load_fixture("testing_data/auth/05_jwt_invalid_audience.json").expect("Failed to load fixture");
+async fn accepted_credentials_reach_the_handler() {
+    for name in [
+        "01_jwt_valid_token",
+        "06_api_key_valid",
+        "12_jwt_multiple_audiences",
+        "14_api_key_query_parameter",
+        "15_api_key_custom_header_name",
+        "16_api_key_rotation_old_key",
+        "18_multiple_auth_schemes",
+    ] {
+        let fixture = load_fixture(&format!("testing_data/auth/{name}.json")).expect("Failed to load fixture");
 
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-    let expected_status = fixture["expected_response"]["status_code"].as_u64().unwrap();
+        let response = send(&fixture).await;
 
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/protected/user")
-        .header("Authorization", auth_header)
-        .build();
-
-    assert_eq!(expected_status, 401);
-    assert!(expected_detail.contains("audience"));
-}
-
-/// Test 6: Invalid issuer returns 401
-///
-/// Fixture: 09_jwt_invalid_issuer.json
-/// Expected: 401 with issuer mismatch error
-#[tokio::test]
-async fn test_jwt_invalid_issuer_returns_401() {
-    let fixture = load_fixture("testing_data/auth/09_jwt_invalid_issuer.json").expect("Failed to load fixture");
-
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/api/protected")
-        .header("Authorization", auth_header)
-        .build();
-
-    assert!(expected_detail.contains("issuer") || expected_detail.contains("Invalid"));
-}
-
-/// Test 7: Not-before (nbf) claim in future returns 401
-///
-/// Fixture: 10_jwt_not_before_future.json
-/// Expected: 401 with "JWT not valid yet" error
-#[tokio::test]
-async fn test_jwt_not_before_future_returns_401() {
-    let fixture = load_fixture("testing_data/auth/10_jwt_not_before_future.json").expect("Failed to load fixture");
-
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/api/protected")
-        .header("Authorization", auth_header)
-        .build();
-
-    assert!(expected_detail.contains("not valid yet") || expected_detail.contains("future"));
+        assert_eq!(response.status_code(), StatusCode::OK, "{name}");
+        assert_eq!(response.json::<Value>(), json!({"authenticated": true}), "{name}");
+    }
 }
 
 /// Behavioral test: jwt_auth_middleware rejects mismatched issuer
@@ -236,7 +206,7 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
         State(cfg): State<spikard_http::JwtConfig>,
         req: Request<Body>,
         next: Next,
-    ) -> Result<axum::response::Response, axum::response::Response> {
+    ) -> impl IntoResponse {
         let headers = req.headers().clone();
         jwt_auth_middleware(cfg, headers, req, next).await
     }
@@ -248,7 +218,7 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
         )
         .layer(middleware::from_fn_with_state(config_state, auth_layer));
 
-    let server = axum_test::TestServer::new(app);
+    let server = common::problems::server(app);
     let response = server
         .get("/protected")
         .add_header("Authorization", &format!("Bearer {token}"))
@@ -256,10 +226,8 @@ async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
 
     assert_eq!(response.status_code(), StatusCode::UNAUTHORIZED);
     let body: serde_json::Value = response.json();
-    assert!(
-        body["detail"].as_str().unwrap_or_default().contains("issuer"),
-        "detail should mention issuer mismatch"
-    );
+    assert_eq!(body["code"], "unauthorized");
+    assert_eq!(body["detail"], "The credentials are missing or invalid");
 }
 
 /// Behavioral test: api_key_auth_middleware accepts query param fallback
@@ -276,7 +244,7 @@ async fn test_api_key_auth_middleware_query_fallback() {
         State(cfg): State<spikard_http::ApiKeyConfig>,
         req: Request<Body>,
         next: Next,
-    ) -> Result<axum::response::Response, axum::response::Response> {
+    ) -> impl IntoResponse {
         let headers = req.headers().clone();
         api_key_auth_middleware(cfg, headers, req, next).await
     }
@@ -292,60 +260,13 @@ async fn test_api_key_auth_middleware_query_fallback() {
         )
         .layer(middleware::from_fn_with_state(config_state, api_key_layer));
 
-    let server = axum_test::TestServer::new(app);
+    let server = common::problems::server(app);
     let response = server.get("/data?api_key=top-secret").await;
 
     assert_eq!(response.status_code(), StatusCode::NO_CONTENT);
 }
 
-/// Test 8: Malformed token (wrong parts) returns 401
-///
-/// Fixture: 13_jwt_malformed_token.json
-/// Expected: 401 with "Malformed JWT token" detail
-#[tokio::test]
-async fn test_jwt_malformed_token_returns_401() {
-    let fixture = load_fixture("testing_data/auth/13_jwt_malformed_token.json").expect("Failed to load fixture");
-
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-    let expected_title = fixture["expected_response"]["body"]["title"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/api/protected")
-        .header("Authorization", auth_header)
-        .build();
-
-    assert!(expected_title.contains("Malformed"));
-    assert!(expected_detail.contains("3 parts") || expected_detail.contains("expected"));
-}
-
-/// Test 9: Bearer token without "Bearer " prefix returns 401
-///
-/// Fixture: 17_bearer_token_without_prefix.json
-/// Expected: 401 with "Invalid Authorization header format" error
-#[tokio::test]
-async fn test_bearer_token_without_prefix_returns_401() {
-    let fixture =
-        load_fixture("testing_data/auth/17_bearer_token_without_prefix.json").expect("Failed to load fixture");
-
-    let auth_header = fixture["request"]["headers"]["Authorization"]
-        .as_str()
-        .expect("Authorization header not in fixture");
-    let expected_title = fixture["expected_response"]["body"]["title"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path("/api/protected")
-        .header("Authorization", auth_header)
-        .build();
-
-    assert!(expected_title.contains("Invalid Authorization header format"));
-}
-
-/// Test 10: Valid API key allows access
+/// Test 2: Valid API key allows access
 ///
 /// Fixture: 06_api_key_valid.json
 /// Expected: 200 OK with handler response
@@ -377,49 +298,7 @@ async fn test_api_key_valid_allows_access() {
     assert_eq!(body["message"], "Access granted");
 }
 
-/// Test 11: Invalid API key returns 401
-///
-/// Fixture: 07_api_key_invalid.json
-/// Expected: 401 with "The provided API key is not valid" detail
-#[tokio::test]
-async fn test_api_key_invalid_returns_401() {
-    let fixture = load_fixture("testing_data/auth/07_api_key_invalid.json").expect("Failed to load fixture");
-
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
-    let api_key = fixture["request"]["headers"]["X-API-Key"]
-        .as_str()
-        .expect("X-API-Key header not in fixture");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path(req_path)
-        .header("X-API-Key", api_key)
-        .build();
-
-    assert!(expected_detail.contains("not valid"));
-}
-
-/// Test 12: Missing API key header returns 401
-///
-/// Fixture: 08_api_key_missing.json
-/// Expected: 401 with "Missing API key" error
-#[tokio::test]
-async fn test_api_key_missing_returns_401() {
-    let fixture = load_fixture("testing_data/auth/08_api_key_missing.json").expect("Failed to load fixture");
-
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
-    let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
-
-    let (_request, _request_data) = RequestBuilder::new()
-        .method(axum::http::Method::GET)
-        .path(req_path)
-        .build();
-
-    assert!(expected_detail.contains("Missing") || expected_detail.contains("api_key"));
-}
-
-/// Test 13: API key in query parameter allows access
+/// Test 3: API key in query parameter allows access
 ///
 /// Fixture: 14_api_key_query_parameter.json
 /// Expected: 200 OK with handler response (query parameter fallback)
@@ -451,14 +330,11 @@ async fn test_api_key_query_parameter_allows_access() {
     }
 }
 
-/// Mock handler for testing
-/// Used internally to test request/response flow without actual authentication
-#[allow(dead_code)]
+/// Answers every request that authentication lets through.
 struct MockHandler {
     status: StatusCode,
 }
 
-#[allow(dead_code)]
 impl Handler for MockHandler {
     fn call(
         &self,
@@ -612,37 +488,5 @@ fn test_api_key_fixtures_consistent_error_types() {
                 fixture_path
             );
         }
-    }
-}
-
-/// Verify all 401 responses have unique, meaningful error details
-#[test]
-fn test_jwt_error_details_are_specific() {
-    let fixtures = vec![
-        ("testing_data/auth/02_jwt_missing_header.json", "Authorization"),
-        ("testing_data/auth/03_jwt_expired_token.json", "expired"),
-        ("testing_data/auth/04_jwt_invalid_signature.json", "signature"),
-        ("testing_data/auth/05_jwt_invalid_audience.json", "audience"),
-        ("testing_data/auth/09_jwt_invalid_issuer.json", "issuer"),
-        ("testing_data/auth/10_jwt_not_before_future.json", "valid"),
-        ("testing_data/auth/13_jwt_malformed_token.json", "Malformed"),
-        ("testing_data/auth/17_bearer_token_without_prefix.json", "Bearer"),
-    ];
-
-    for (fixture_path, expected_keyword) in fixtures {
-        let fixture = load_fixture(fixture_path).unwrap_or_else(|_| panic!("Failed to load fixture: {}", fixture_path));
-
-        let detail = fixture["expected_response"]["body"]["detail"]
-            .as_str()
-            .unwrap()
-            .to_lowercase();
-
-        assert!(
-            detail.contains(&expected_keyword.to_lowercase()),
-            "Fixture {} detail doesn't contain expected keyword '{}': {}",
-            fixture_path,
-            expected_keyword,
-            detail
-        );
     }
 }
