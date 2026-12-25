@@ -2,14 +2,61 @@
 
 All notable changes to the Spikard project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Releases from 0.18.0 on have the sections Breaking, Added, Changed, Fixed and Internal, in this order. Read Breaking
+before you upgrade: each entry links its section of a
+[migration guide](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/). Internal holds what changes nothing for
+users, such as build, test and generator work. Older releases keep the form they were published in.
+
+Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking
+
+- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-configuration-in-bindings))
+- Dependency injection is always compiled in the Rust crates, and the Cargo feature `di` of `spikard`, `spikard-core` and `spikard-http` is gone. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dependency-injection-feature))
+- Removed the Cargo features `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`), which gated no code. GraphQL subscriptions are not supported. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#empty-features))
+- `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#fallible-configuration-builder))
+- Removed `spikard_http::Server::init_logging` and the `SPIKARD_WS_TRACE` environment variable. The library no longer installs a `tracing` subscriber; the application does. WebSocket frames are `trace` events with a kind and a size. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#logging-setup))
+- Removed `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#unused-types))
+- Removed the modules `app` and `codegen::quality` and `CodegenEngine::execute_validated` of `spikard-cli`, and the fixture-to-OpenAPI module of `spikard-codegen`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
+- The CLI runs in one project root and refuses paths outside it. `init`, `generate` and `testing` stop instead of replacing a file that Spikard did not generate, unless `--force` is given. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#project-root-and-existing-files))
+- `spikard generate` no longer runs language toolchains on its output; `spikard doctor` does. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#checks-after-generation))
+- The CLI exits with a different code for each kind of failure, and writes diagnostics to stderr. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#exit-codes))
+- Each option value has one spelling: the SQL dialect aliases and the DTO and decimal mode names with an underscore are gone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#option-spellings))
+- The MCP server needs a project root, from `--root`, a `spikard.toml` or the roots of the client. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
+- The HTTP transport of the MCP server requires a bearer token, refuses requests of foreign websites, and listens on loopback addresses unless `--allow-non-loopback` is given. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-over-http))
+- The MCP tools reject unknown arguments, return errors as structured results, and have new result shapes. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-tool-schemas))
+
+### Added
+
+- `spikard doctor` finds the language tools of a project and runs its type checks, linters and builds. It is an MCP tool too.
+- `--format json` prints the document that the matching MCP tool returns, and `--dry-run` prints the planned writes.
+- The default features of `spikard-cli` include the HTTP transport of the MCP server.
+- PHP: `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
+- `Server::run_with_route_count` reports the number of routes in the startup event.
+
 ### Changed
 
-- **Breaking (fixture authors):** every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
+- The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields.
+- The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
+- The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
+
+### Fixed
+
+- JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
+- `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
+- WebSocket message content and close reasons no longer reach the logs.
+- PHP: `App::run()` starts the server; the native function it calls was missing. The raw request body is no longer passed to PHP, where a body of a few MiB exceeded `memory_limit`.
+- `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
+- Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
+- `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
+- The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+
+### Internal
+
+- Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
   - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
   - A fixture that needs a feature outside its `handler` block names it in `features`.
   - `request_timeout.sleep_ms` is gone; use the `sleep` behaviour.
@@ -17,70 +64,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
   - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
-- **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`.
-- **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
-- The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
-- The docs site has a generated support matrix in place of the hand-written feature parity page. For each binding it shows the tier, oldest runtime, platforms, install channel, exported features and test results. The old address redirects.
-- The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
-- Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
-- The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
-
-### Fixed
-
-- The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
-- The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the minimum versions the packages enforce (Java 25, .NET 10).
-- JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
-- `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
-- WebSocket message content and close reasons no longer reach the logs.
-- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
-- PHP: `App::run()` starts the server; the native function it calls was missing. The new `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
-- `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
-- Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
-- `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
-- The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
-
-### Removed
-
-- **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
-- **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
-- **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
-- The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
-- The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
+- The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
 
 ## [0.18.0] - 2026-12-24
 
 Moves the code generator to alef 1.0 and regenerates every binding, E2E suite and test app.
 
+### Breaking
+
+- Minimum supported versions raised: Python 3.11, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Dart 3.13, macOS 26, Zig 0.17, Rust 1.99. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#minimum-versions))
+- RFC 9457 error `type` URIs moved from `https://spikard.dev/errors/<name>` to `https://goldziher.github.io/spikard/errors/<name>`. Clients that match on `type` must update. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#problem-detail-types))
+- JWT authentication with an empty secret now answers 500 `Invalid JWT configuration`; jsonwebtoken 12 rejects empty HMAC keys. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#empty-jwt-secrets))
+- Java and C# trait-bridge write-back methods return the updated value instead of `void`. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#write-back-methods))
+- Elixir returns structs with defaults as `%Module.Type{}` and internally tagged enums as string-keyed maps. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#elixir-structs-and-enums))
+- Node, WASM and Ruby report an object as busy if a synchronous method is called while an async call holds it. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#concurrent-calls-on-one-object))
+- The C ABI and JNI, and the bindings built on them, run async work and host callbacks on library threads. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#callback-threads))
+- A Python async call in a child forked after the parent used the runtime raises `RuntimeError`. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#python-after-a-fork))
+- The Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)). ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#swift-problem-details))
+
 ### Changed
 
-- **Breaking:** minimum supported versions raised: Python 3.11, Node.js 22, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Android API 24, Dart 3.13, macOS 26, Rust 1.99.
-- **Regenerated with alef 1.0.3** (from 0.109.0). Python option enums subclass `StrEnum`, and the Homebrew smoke tests move from shell scripts to bats suites.
-- **Breaking (alef 1.0):**
-  - Java and C# trait-bridge write-back methods return the updated value instead of `void`.
-  - Elixir returns structs with defaults as `%Module.Type{}` and internally tagged enums as string-keyed maps.
-  - Node, WASM and Ruby report an object as busy if a synchronous method is called while an async call holds it.
-  - The C ABI and JNI, and the bindings built on them, run async work and host callbacks on library threads.
-  - A Python async call in a child forked after the parent used the runtime raises `RuntimeError`.
-- **Breaking:** JWT authentication with an empty secret now answers 500 `Invalid JWT configuration`; jsonwebtoken 12 rejects empty HMAC keys.
+- Python option enums subclass `StrEnum`.
 - Documentation moved to <https://goldziher.github.io/spikard/>; the project no longer owns `spikard.dev`.
-- **Breaking:** RFC 9457 error `type` URIs moved from `https://spikard.dev/errors/<name>` to `https://goldziher.github.io/spikard/errors/<name>`. Clients that match on `type` must update.
 - Upgraded the Rust dependencies across major versions: `jsonschema` 0.67, `jsonwebtoken` 12, `serde-saphyr` 3, `scythe-core` 0.22, `jiff` 1, `lru` 0.19.
 
-### Removed
+### Internal
 
-- **Breaking:** the Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)).
-
-### Migration
-
-- Upgrade the language runtime to the minimum version under Changed before you upgrade Spikard.
-- Java and C#: use the value that a write-back method returns.
-- Elixir: match structs with defaults as `%Module.Type{}`, and read internally tagged enums with string keys.
-- Node, WASM and Ruby: do not call a synchronous method while an async call on the same object runs.
-- C ABI, JNI and the bindings built on them: make host callbacks safe to run on another thread.
-- Python: start worker processes before the first async call, or with the `spawn` method.
-- JWT: set a secret that is not empty.
-- Error `type` URIs: replace the prefix `https://spikard.dev/errors/` with `https://goldziher.github.io/spikard/errors/`.
-- Swift: decode the problem details JSON with your own type.
+- Regenerated with alef 1.0.3 (from 0.109.0).
+- The Homebrew smoke tests moved from shell scripts to bats suites.
 
 ## [0.17.2] - 2026-10-09
 
