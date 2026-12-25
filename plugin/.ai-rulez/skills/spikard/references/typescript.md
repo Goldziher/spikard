@@ -172,7 +172,7 @@ app.post("/sum", { body: Numbers }, add);
 await app.run();
 ```
 
-There is no test client in the package: to test a route, start the program on a free port.
+The package exports a `TestClient`, but it cannot be created for an application and has no method for HTTP routes. To test a route, start the program on a free port.
 
 <!-- example: typescript/testing/test -->
 
