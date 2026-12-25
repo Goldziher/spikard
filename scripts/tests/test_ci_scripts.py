@@ -366,9 +366,53 @@ class RepositoryWorkflowTests(unittest.TestCase):
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
         languages = sorted(name.removesuffix(":e2e") for name in tasks if name.endswith(":e2e"))
-        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        legs = [leg for name in ("bindings", "ffi-bindings") for leg in jobs[name]["strategy"]["matrix"]["include"]]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_one_job_builds_the_c_library_for_every_linux_leg(self) -> None:
+        """Neither a step nor `alef test` may build it again, and a leg without a build must download it."""
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        builds = "cargo build --locked --release -p spikard-ffi"
+        assert builds in [step.get("run") for step in jobs["ffi"]["steps"]]
+        (upload,) = [step["with"] for step in jobs["ffi"]["steps"] if "upload-artifact@" in step.get("uses", "")]
+        shared = jobs["ffi-bindings"]
+        assert "ffi" in shared["needs"]
+        assert set(shared["env"]) == {"SPIKARD_FFI_PREBUILT"}
+        (download,) = [step for step in shared["steps"] if "download-artifact@" in step.get("uses", "")]
+        assert download["if"] == "env.SPIKARD_FFI_PREBUILT"
+        assert download["with"]["name"] == upload["name"]
+        assert {str(Path(path).parent) for path in upload["path"].split()} == {download["with"]["path"]}
+        (own,) = [step["if"] for step in shared["steps"] if step.get("run") == builds]
+        assert own == "matrix.language == 'swift'"
+        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        uses_it = {name for name, test in tests.items() if "-p spikard-ffi" in str(test.get("before"))}
+        legs = {leg["language"] for leg in shared["strategy"]["matrix"]["include"]}
+        assert legs == uses_it - {"swift", "kotlin_android"}
+        guard = '{ test -n "${SPIKARD_FFI_PREBUILT:-}" || cargo build --release -p spikard-ffi; } && '
+        assert [name for name in sorted(legs) if not tests[name]["before"].startswith(guard)] == []
+
+    def test_a_prebuilt_library_skips_only_its_own_build(self) -> None:
+        """The other commands of the hook still run, and a failed build still stops it."""
+        tests = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        shell = shutil.which("sh")
+        assert shell is not None
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text('#!/bin/sh\necho "$*"\ncase "$*" in *"$FAIL"*) exit 1 ;; esac\n', encoding="utf-8")
+            cargo.chmod(0o755)
+            ffi, mock_server = "build --release -p spikard-ffi", "build --manifest-path e2e/rust/Cargo.toml"
+            for prebuilt, fail, expected in (("", "none", [ffi, mock_server]), ("1", "none", [mock_server])):
+                variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": prebuilt, "FAIL": fail}
+                command = [shell, "-c", tests["csharp"]["before"]]
+                result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
+                calls = result.stdout.splitlines()
+                assert (result.returncode, len(calls)) == (0, len(expected))
+                assert all(call.startswith(start) for call, start in zip(calls, expected, strict=True))
+            variables = {"PATH": directory, "SPIKARD_FFI_PREBUILT": "", "FAIL": "spikard-ffi"}
+            result = subprocess.run(command, env=variables, check=False, capture_output=True, text=True)
+            assert (result.returncode, result.stdout.split("\n")) == (1, [ffi, ""])
 
     def test_a_job_runs_every_test_script(self) -> None:
         """A test file that no job names passes for ever."""
