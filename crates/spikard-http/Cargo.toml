@@ -106,9 +106,15 @@ uuid = "1.30"
 
 [dev-dependencies]
 chrono = "0.4"
+criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
 tempfile = "3.27"
 tracing-subscriber.workspace = true
+
+[[bench]]
+name = "http_hot_paths"
+path = "benches/http_hot_paths/main.rs"
+harness = false
 
 [lints]
 workspace = true
