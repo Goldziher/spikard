@@ -14,6 +14,7 @@ use spikard::{
     ServerConfig, get, handler_result_from_response, post,
 };
 use spikard_core::HostException;
+use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use tower::util::ServiceExt;
@@ -54,7 +55,7 @@ async fn assert_problem(response: Response<Body>, code: ProblemCode, detail: &st
     assert_eq!(response.status(), code.status());
     assert_eq!(
         response.headers().get(header::CONTENT_TYPE).expect("content type"),
-        "application/problem+json"
+        CONTENT_TYPE_PROBLEM_JSON
     );
     let body = text(response).await;
     let problem: Value = serde_json::from_str(&body).expect("a problem document");
