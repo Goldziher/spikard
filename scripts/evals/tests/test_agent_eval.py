@@ -27,6 +27,7 @@ KEY = "sk-ant-this-must-stay-secret"
 DOCS = "# Spikard\n\nCall app.run() to start.\n"
 WORKFLOW = ROOT / ".github/workflows/agent-eval.yaml"
 TOPICS = ("auth", "error-handling", "hello-world", "testing", "validation")
+EXCLUDED = ("openapi",)
 WORKS, BROKEN = "print('ok')\n", "print('broken')\n"
 
 # Stands for examples/run_tests.py, with the names that the evaluation uses. ~keep
@@ -143,7 +144,7 @@ class EvalCase(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.work = self.root / "work"
         self.write("examples/run_tests.py", RUNNER)
-        self.write("examples/counts.json", json.dumps(dict.fromkeys(TOPICS, 1)))
+        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED), 1)))
         self.write("examples/python/support.txt", "")
         self.write("check.py", CHECK)
         self.write("llms-full.txt", DOCS)
@@ -442,10 +443,17 @@ class GradeTests(EvalCase):
 
     def test_an_example_without_a_task_is_an_error(self):
         """An example without a task is an error."""
-        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, "sse"), 1)))
+        self.write("examples/counts.json", json.dumps(dict.fromkeys((*TOPICS, *EXCLUDED, "sse"), 1)))
         status, output = self.evaluate()
         assert status == agent_eval.EXIT_NO_RESULT
-        assert "do not have the same topics: sse" in output
+        assert "do not have the same topics: sse\n" in output
+
+    def test_an_excluded_topic_without_an_example_is_an_error(self):
+        """An excluded topic without an example is an error."""
+        self.write("examples/counts.json", json.dumps(dict.fromkeys(TOPICS, 1)))
+        status, output = self.evaluate()
+        assert status == agent_eval.EXIT_NO_RESULT
+        assert "excludes topics that are no python example: openapi" in output
 
     def test_a_program_that_does_not_stop_fails(self):
         """A program that does not stop fails."""
@@ -458,12 +466,14 @@ class GradeTests(EvalCase):
 class RepositoryTests(unittest.TestCase):
     """The tasks fit the real examples, and the workflow keeps the key away from the programs."""
 
-    def test_every_tier_1_example_has_a_task(self):
-        """Every Tier 1 example has a task."""
+    def test_every_tier_1_example_has_a_task_or_is_excluded(self):
+        """Every Tier 1 example has a task or is excluded."""
         for language in eval_tasks.LANGUAGES:
             with self.subTest(language=language):
                 tasks = eval_tasks.load_tasks(ROOT, language)
                 assert [task.topic for task in tasks] == list(TOPICS)
+                examples = eval_tasks.example_runner(ROOT).expected_counts(ROOT / eval_tasks.EXAMPLES, language)
+                assert examples.keys() - TOPICS == set(EXCLUDED)
                 assert language in eval_grade.COMMANDS
                 assert language in eval_tasks.example_runner(ROOT).LANGUAGES
                 for task in tasks:
