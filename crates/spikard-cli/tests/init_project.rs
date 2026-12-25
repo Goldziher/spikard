@@ -248,7 +248,10 @@ fn the_routes_of_a_schema_are_in_the_scaffold() {
         let output = run_cli(&project, &["generate"]);
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let after = read_tree(&project);
-        assert!(before.keys().eq(after.keys()), "{language}: another run changes the files");
+        assert!(
+            before.keys().eq(after.keys()),
+            "{language}: another run changes the files"
+        );
         for (path, content) in &before {
             assert_eq!(
                 String::from_utf8_lossy(content),
