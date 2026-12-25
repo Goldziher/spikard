@@ -16,7 +16,7 @@ use tempfile::{TempDir, tempdir};
 const UPDATE_SCHEMAS: &str = "SPIKARD_UPDATE_SCHEMAS";
 
 /// The target in `spikard.toml` that is equivalent to the case of each tool in `support/cases.rs`.
-const TARGETS: [(&str, &str); 7] = [
+const TARGETS: [(&str, &str); 6] = [
     (
         "generate_openapi",
         "[[generate.openapi]]\nschema = \"openapi.yaml\"\nlang = \"python\"\ndto = \"dataclass\"\nout = \"code\"\n",
@@ -38,7 +38,6 @@ const TARGETS: [(&str, &str); 7] = [
         "[generate]\nlang = \"rust\"\nout = \"code\"\n\
          [[generate.protobuf]]\nschema = \"echo.proto\"\ntarget = \"all\"\ninclude = [\"proto\"]\n",
     ),
-    ("generate_php_dto", "[[generate.php-dto]]\n"),
     (
         "generate_sql",
         "[[generate.sql]]\nqueries = \"queries.sql\"\nschema = [\"tables.sql\"]\nlang = \"python\"\n\
@@ -117,7 +116,7 @@ fn one_run_generates_every_target() {
     let text = "[generate]\nlang = \"python\"\nout = \"code\"\n\
                 [[generate.openapi]]\nschema = \"openapi.yaml\"\n\
                 [[generate.graphql]]\nschema = \"schema.graphql\"\n\
-                [[generate.php-dto]]\nout = \"dto\"\n";
+                [[generate.jsonrpc]]\nschema = \"openrpc.json\"\nlang = \"ruby\"\nout = \"lib\"\n";
     let (_directory, work) = project(text);
     let below = work.join("proto");
 
@@ -126,7 +125,11 @@ fn one_run_generates_every_target() {
     assert_eq!(read_tree(&work), before);
 
     assert_success(&run_cli(&below, &["generate"]));
-    for file in ["code/openapi_handlers.py", "code/graphql_schema.py", "dto/Request.php"] {
+    for file in [
+        "code/openapi_handlers.py",
+        "code/graphql_schema.py",
+        "lib/jsonrpc_handlers.rb",
+    ] {
         assert!(work.join(file).is_file(), "{file}");
     }
 }
@@ -187,9 +190,10 @@ fn a_conflict_in_one_target_stops_all_of_them() {
         "{error}"
     );
 
-    write_project_file(&work, &format!("{openapi}[[generate.php-dto]]\nout = \"dto\"\n"));
-    std::fs::create_dir(work.join("dto")).expect("create directory");
-    std::fs::write(work.join("dto/Request.php"), "<?php // mine\n").expect("write user file");
+    let jsonrpc = "[[generate.jsonrpc]]\nschema = \"openrpc.json\"\nlang = \"ruby\"\nout = \"lib\"\n";
+    write_project_file(&work, &format!("{openapi}{jsonrpc}"));
+    std::fs::create_dir(work.join("lib")).expect("create directory");
+    std::fs::write(work.join("lib/jsonrpc_handlers.rb"), "# mine\n").expect("write user file");
     assert_eq!(failure(&work, 5)["code"], "write_conflict");
 }
 

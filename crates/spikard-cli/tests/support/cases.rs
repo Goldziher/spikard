@@ -180,13 +180,6 @@ pub fn generation_cases() -> Vec<Case> {
             creates: &["code/protobuf_services.rs"],
         },
         Case {
-            tool: "generate_php_dto",
-            command: "generate php-dto",
-            options: &[],
-            arguments: json!({}),
-            creates: &["generated/Request.php", "generated/Response.php"],
-        },
-        Case {
             tool: "generate_sql",
             command: "generate sql",
             options: &[
@@ -217,27 +210,6 @@ pub fn generation_cases() -> Vec<Case> {
             }),
             creates: &["generated"],
         },
-        Case {
-            tool: "generate_asyncapi_fixtures",
-            command: "testing asyncapi fixtures",
-            options: &["asyncapi.yaml"],
-            arguments: json!({ "schema": "asyncapi.yaml" }),
-            creates: &["testing_data/websockets/ping.json"],
-        },
-        Case {
-            tool: "generate_asyncapi_test_app",
-            command: "testing asyncapi test-app",
-            options: &["asyncapi.yaml", "--lang", "python", "--out", "code"],
-            arguments: json!({ "schema": "asyncapi.yaml", "language": "python", "out": "code" }),
-            creates: &["code/asyncapi_test_app.py"],
-        },
-        Case {
-            tool: "generate_asyncapi_bundle",
-            command: "testing asyncapi all",
-            options: &["asyncapi.yaml", "--out", "bundle"],
-            arguments: json!({ "schema": "asyncapi.yaml", "out": "bundle" }),
-            creates: &["bundle"],
-        },
     ]
 }
 
@@ -256,6 +228,13 @@ pub fn report_cases() -> Vec<Case> {
             command: "doctor",
             options: &["--lang", "typescript"],
             arguments: json!({ "languages": ["typescript"] }),
+            creates: &[],
+        },
+        Case {
+            tool: "explain_error",
+            command: "explain",
+            options: &["write_conflict"],
+            arguments: json!({ "code": "write_conflict" }),
             creates: &[],
         },
         Case {

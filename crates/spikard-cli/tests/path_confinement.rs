@@ -41,16 +41,9 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
         ("generate_protobuf", "schema", Positional),
         ("generate_protobuf", "out", Option("--out")),
         ("generate_protobuf", "include", Option("--include")),
-        ("generate_php_dto", "out", Option("--out")),
         ("generate_sql", "queries", Positional),
         ("generate_sql", "schema", Option("--schema")),
         ("generate_sql", "out", Option("--out")),
-        ("generate_asyncapi_fixtures", "schema", Positional),
-        ("generate_asyncapi_fixtures", "out", Option("--out")),
-        ("generate_asyncapi_test_app", "schema", Positional),
-        ("generate_asyncapi_test_app", "out", Option("--out")),
-        ("generate_asyncapi_bundle", "schema", Positional),
-        ("generate_asyncapi_bundle", "out", Option("--out")),
         ("validate", "spec", Second),
         ("validate", "schema", Option("--schema")),
         ("validate", "include", Option("--include")),
@@ -225,7 +218,10 @@ fn the_server_uses_the_root_that_the_client_names() {
         "generate_openapi",
         &json!({ "schema": "openapi.yaml", "language": "python", "out": "code" }),
     );
-    let error = server.call_tool_error("generate_php_dto", &json!({ "out": elsewhere.path() }));
+    let error = server.call_tool_error(
+        "generate_openapi",
+        &json!({ "schema": "openapi.yaml", "language": "python", "out": elsewhere.path() }),
+    );
 
     assert_eq!(error["code"], "path_outside_root");
     assert!(work.join("code/openapi_handlers.py").is_file());

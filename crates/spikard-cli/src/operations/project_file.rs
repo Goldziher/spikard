@@ -6,8 +6,8 @@
 use super::error::OperationError;
 use super::generate::{
     GenerateAsyncapiHandlersRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GenerateOptions, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, check_graphql_target,
-    default_api_title, default_api_version, dto_config,
+    GenerateOptions, GenerateProtobufRequest, GenerateSqlRequest, check_graphql_target, default_api_title,
+    default_api_version, dto_config,
 };
 use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect};
 use crate::workspace::{PROJECT_FILE, ProjectPath, Workspace};
@@ -60,9 +60,6 @@ struct GenerateConfig {
     /// Schemas for `spikard generate protobuf`
     #[serde(default)]
     protobuf: Vec<ProtobufSchemaTarget>,
-    /// Directories for `spikard generate php-dto`
-    #[serde(default)]
-    php_dto: Vec<PhpDtoTarget>,
     /// Queries for `spikard generate sql`
     #[serde(default)]
     sql: Vec<SqlTarget>,
@@ -151,19 +148,6 @@ struct ProtobufSchemaTarget {
     include: Vec<ProjectPath>,
 }
 
-/// The PHP DTO classes. The language is always PHP.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-struct PhpDtoTarget {
-    /// Directory to write to (default: `generate.out`)
-    out: Option<ProjectPath>,
-}
-
 /// Annotated SQL queries.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -206,7 +190,6 @@ pub(super) enum Target {
     Jsonrpc(GenerateJsonrpcRequest),
     Graphql(GenerateGraphqlRequest),
     Protobuf(GenerateProtobufRequest),
-    PhpDto(GeneratePhpDtoRequest),
     Sql(GenerateSqlRequest),
 }
 
@@ -308,11 +291,6 @@ impl ProjectFile {
                 options: self.options("protobuf", target.lang, target.out.as_ref(), &target.schema.span())?,
             }));
         }
-        for target in &config.php_dto {
-            targets.push(Target::PhpDto(GeneratePhpDtoRequest {
-                options: self.options_for(Language::Php, target.out.as_ref()),
-            }));
-        }
         for target in &config.sql {
             targets.push(Target::Sql(self.sql_request(workspace, target)?));
         }
@@ -393,15 +371,11 @@ impl ProjectFile {
             let reason = "no language; set it here or as `generate.lang` for every target";
             self.invalid_key(&format!("{table}.lang"), span, reason)
         })?;
-        Ok(self.options_for(language, out))
-    }
-
-    fn options_for(&self, language: Language, out: Option<&ProjectPath>) -> GenerateOptions {
-        GenerateOptions {
+        Ok(GenerateOptions {
             language: Some(language),
             out: out.or_else(|| self.out()).cloned(),
             ..GenerateOptions::default()
-        }
+        })
     }
 
     fn check_input(&self, workspace: &Workspace, key: &str, path: &Spanned<ProjectPath>) -> Result<(), OperationError> {
@@ -491,15 +465,6 @@ mod tests {
                 (Some(Language::Ruby), Some("lib".into())),
             ]
         );
-    }
-
-    #[test]
-    fn the_php_classes_ignore_the_default_language() {
-        let targets = targets("[generate]\nlang = \"python\"\n[[generate.php-dto]]\nout = \"dto\"\n").expect("targets");
-        assert!(matches!(
-            targets.as_slice(),
-            [Target::PhpDto(request)] if request.options.language == Some(Language::Php)
-        ));
     }
 
     #[test]

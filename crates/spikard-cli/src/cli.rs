@@ -11,12 +11,11 @@ use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 #[cfg(feature = "mcp")]
 use crate::operations::Transport;
 use crate::operations::{
-    self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
-    FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
-    GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest,
-    GenerationResult, InitProjectRequest, InitResult, Language, LanguageSupport, OperationError, SpecLocation,
-    ValidateAsyncapiRequest, ValidateRequest, ValidationResult,
+    self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorExplanation, ErrorReport,
+    ExitStatus, ExplainErrorRequest, FeatureSummary, FeaturesRequest, FileReport, GenerateAsyncapiHandlersRequest,
+    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GenerateProjectRequest,
+    GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest, InitResult, Language,
+    LanguageSupport, OperationError, SpecLocation, ValidateAsyncapiRequest, ValidateRequest, ValidationResult,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -64,7 +63,7 @@ struct Cli {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
-enum OutputFormat {
+pub(crate) enum OutputFormat {
     #[default]
     Text,
     Json,
@@ -79,11 +78,6 @@ enum Commands {
     Mcp(McpArgs),
     /// Generate code from schemas; without a subcommand, everything that spikard.toml lists
     Generate(GenerateArgs),
-    /// Test-fixture generation helpers (used by the internal e2e suite)
-    Testing {
-        #[command(subcommand)]
-        target: TestingCommand,
-    },
     /// Check whether code can be generated from a schema, and write nothing
     Validate(ValidateRequest),
     /// Deprecated spelling of `validate asyncapi`
@@ -94,6 +88,8 @@ enum Commands {
     /// This is the only command that runs language toolchains. Tools come from the project
     /// (`node_modules/.bin`, `vendor/bin`, `.venv`) first and from `PATH` second.
     Doctor(DoctorRequest),
+    /// Explain an error code: what it means and how to fix it
+    Explain(ExplainErrorRequest),
     /// Show the languages, packages and generators that Spikard supports
     Features(FeaturesRequest),
 }
@@ -150,29 +146,8 @@ enum GenerateCommand {
     Graphql(GenerateGraphqlRequest),
     /// Generate protobuf messages and gRPC services
     Protobuf(GenerateProtobufRequest),
-    /// Generate PHP DTO classes (Request/Response) for Spikard integration
-    PhpDto(GeneratePhpDtoRequest),
     /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries (via scythe)
     Sql(GenerateSqlRequest),
-}
-
-#[derive(Subcommand, Debug)]
-enum TestingCommand {
-    /// AsyncAPI-specific fixture + harness generators
-    Asyncapi {
-        #[command(subcommand)]
-        target: AsyncapiTestingTarget,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum AsyncapiTestingTarget {
-    /// Generate test fixtures from message schemas
-    Fixtures(GenerateAsyncapiFixturesRequest),
-    /// Generate test application for a specific language
-    TestApp(GenerateAsyncapiTestAppRequest),
-    /// Generate everything (fixtures + test apps for all languages)
-    All(GenerateAsyncapiBundleRequest),
 }
 
 /// Why a command failed.
@@ -311,9 +286,14 @@ impl CliError {
 
 /// Run the command line given by the process arguments, report a failure and return the exit code.
 pub fn main() -> ExitCode {
+    run_process(run_from)
+}
+
+/// Run the process arguments with `run`, and turn its result into output and an exit code.
+pub(crate) fn run_process(run: impl FnOnce(Vec<OsString>) -> Result<(), CliError>) -> ExitCode {
     install_diagnostics();
     let args: Vec<OsString> = std::env::args_os().collect();
-    match run_from(&args) {
+    match run(args.clone()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(CliError::Arguments(error)) if !error.use_stderr() => match emit(error.to_string().trim_end()) {
             Ok(()) => ExitCode::SUCCESS,
@@ -409,9 +389,6 @@ fn run(cli: Cli) -> Result<(), CliError> {
             };
             print_generation(format, &result)
         }
-        Commands::Testing {
-            target: TestingCommand::Asyncapi { target },
-        } => print_generation(format, &generate_test_assets(&workspace(root)?, &target)?),
         Commands::Validate(request) => run_validate(format, &workspace(root)?, &request),
         Commands::ValidateAsyncapi(request) => {
             tracing::warn!(
@@ -421,6 +398,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
             print_result(format, &summary, asyncapi_validation_text)
         }
         Commands::Doctor(request) => run_doctor(format, &workspace(root)?, &request),
+        Commands::Explain(request) => print_result(format, &operations::explain_error(&request), explanation_text),
         Commands::Features(request) => print_result(format, &operations::features(&request), features_text),
     }
 }
@@ -433,7 +411,7 @@ fn misplaced_options() -> CliError {
 
 /// Project root of a command that a person runs: `--root`, the project around the working directory, or
 /// the working directory itself.
-fn workspace(root: Option<&Path>) -> Result<Workspace, WorkspaceError> {
+pub(crate) fn workspace(root: Option<&Path>) -> Result<Workspace, WorkspaceError> {
     if let Some(root) = root {
         return Workspace::at(root);
     }
@@ -473,33 +451,9 @@ fn generate(workspace: &Workspace, command: &GenerateCommand) -> Result<Generati
             tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating Protobuf code");
             operations::generate_protobuf(workspace, request)
         }
-        GenerateCommand::PhpDto(request) => {
-            tracing::info!("generating PHP DTO classes");
-            operations::generate_php_dto(workspace, request)
-        }
         GenerateCommand::Sql(request) => {
             tracing::info!(queries = %request.queries, "generating handlers from SQL");
             operations::generate_sql(workspace, request)
-        }
-    }
-}
-
-fn generate_test_assets(
-    workspace: &Workspace,
-    target: &AsyncapiTestingTarget,
-) -> Result<GenerationResult, OperationError> {
-    match target {
-        AsyncapiTestingTarget::Fixtures(request) => {
-            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures");
-            operations::generate_asyncapi_fixtures(workspace, request)
-        }
-        AsyncapiTestingTarget::TestApp(request) => {
-            tracing::info!(schema = %request.schema, language = request.options.language.map(Language::id), "generating AsyncAPI test app");
-            operations::generate_asyncapi_test_app(workspace, request)
-        }
-        AsyncapiTestingTarget::All(request) => {
-            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures and test apps");
-            operations::generate_asyncapi_bundle(workspace, request)
         }
     }
 }
@@ -622,7 +576,7 @@ fn print_result<T: Serialize>(format: OutputFormat, result: &T, text_of: TextOf<
 }
 
 /// Print the result of a generation. Code on stdout may go into a file, so its warnings go to stderr.
-fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(), CliError> {
+pub(crate) fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(), CliError> {
     if format == OutputFormat::Text
         && let Some(warnings) = inline_warnings(result)
     {
@@ -674,6 +628,17 @@ fn files_text(out: &mut String, dry_run: bool, files: &[FileReport], warnings: &
     }
     for warning in warnings {
         writeln!(out, "warning: {warning}")?;
+    }
+    Ok(())
+}
+
+fn explanation_text(out: &mut String, explanation: &ErrorExplanation) -> fmt::Result {
+    let code = explanation.code.as_str();
+    writeln!(out, "{code} (exit code {})\n", explanation.exit_code)?;
+    writeln!(out, "{}\n\n{}\n", explanation.meaning, explanation.explanation)?;
+    writeln!(out, "How to fix it:")?;
+    for fix in &explanation.fixes {
+        writeln!(out, "  - {fix}")?;
     }
     Ok(())
 }
@@ -839,7 +804,7 @@ mod tests {
             .filter(|command| command.get_name() != "help")
             .cloned()
             .collect();
-        assert_eq!(commands.len(), 7);
+        assert_eq!(commands.len(), 6);
         commands
     }
 

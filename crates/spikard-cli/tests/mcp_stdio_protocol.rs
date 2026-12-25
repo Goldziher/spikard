@@ -9,6 +9,7 @@ mod schemas;
 use mcp_stdio::StdioServer;
 use schemas::copy_schema;
 use serde_json::{Value, json};
+use spikard_cli::operations::{ErrorCode, ExitStatus};
 use std::collections::BTreeMap;
 use std::path::Path;
 use tempfile::tempdir;
@@ -69,7 +70,6 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
             "generate_protobuf",
             json!({ "schema": schema("user-service.proto"), "language": "python", "out": output("code") }),
         ),
-        ("generate_php_dto", json!({ "out": output("php") })),
         (
             "generate_sql",
             json!({
@@ -79,20 +79,9 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
                 "out": output("sql")
             }),
         ),
-        (
-            "generate_asyncapi_fixtures",
-            json!({ "schema": asyncapi, "out": output("fixtures") }),
-        ),
-        (
-            "generate_asyncapi_test_app",
-            json!({ "schema": asyncapi, "language": "python", "out": output("code") }),
-        ),
-        (
-            "generate_asyncapi_bundle",
-            json!({ "schema": asyncapi, "out": output("bundle") }),
-        ),
         ("validate", json!({ "kind": "asyncapi", "spec": asyncapi })),
         ("doctor", json!({ "directory": workdir })),
+        ("explain_error", json!({ "code": "invalid_input" })),
         ("get_features", json!({})),
     ])
 }
@@ -117,5 +106,41 @@ fn every_tool_writes_only_json_rpc_to_stdout() {
         "this test has a call for a tool that the server does not list"
     );
 
+    server.finish();
+}
+
+/// Every code that the server or the CLI can return has an explanation over the wire.
+#[test]
+fn explain_error_has_an_entry_for_every_error_code() {
+    let workdir = tempdir().expect("temp dir");
+    let mut server = StdioServer::start(workdir.path());
+
+    let tools = server.describe_tools();
+    let tool = tools
+        .iter()
+        .find(|tool| tool["name"] == "explain_error")
+        .expect("the tool is listed");
+    assert_eq!(tool["annotations"]["readOnlyHint"], json!(true));
+    let accepted = tool["inputSchema"].to_string();
+
+    for code in ErrorCode::ALL {
+        assert!(accepted.contains(&format!("\"{}\"", code.as_str())), "{accepted}");
+        let document = server.call_tool("explain_error", &json!({ "code": code }));
+        assert_eq!(document["code"], json!(code));
+        assert_eq!(document["exit_code"], json!(ExitStatus::from(code).code()));
+        for field in ["meaning", "explanation"] {
+            assert!(
+                document[field].as_str().is_some_and(|text| !text.is_empty()),
+                "{document}"
+            );
+        }
+        assert!(
+            document["fixes"].as_array().is_some_and(|fixes| !fixes.is_empty()),
+            "{document}"
+        );
+    }
+
+    let error = server.call_tool_error("explain_error", &json!({ "code": "nope" }));
+    assert_eq!(error["code"], "usage_error");
     server.finish();
 }
