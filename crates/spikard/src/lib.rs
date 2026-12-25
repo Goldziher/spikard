@@ -434,6 +434,10 @@ impl App {
     }
 
     /// Attach an existing Axum router to this application, returning ownership.
+    ///
+    /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
+    /// another response there, for example the index of a single-page application, attach a wildcard route such
+    /// as `/{*path}`.
     #[must_use]
     pub fn merge_axum_router(mut self, router: AxumRouter) -> Self {
         self.attached_routers.push(router);
@@ -441,6 +445,10 @@ impl App {
     }
 
     /// Attach an Axum router using a mutable reference for incremental configuration.
+    ///
+    /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
+    /// another response there, for example the index of a single-page application, attach a wildcard route such
+    /// as `/{*path}`.
     pub fn attach_axum_router(&mut self, router: AxumRouter) -> &mut Self {
         self.attached_routers.push(router);
         self
@@ -459,10 +467,8 @@ impl App {
             attached_routers,
             ..
         } = self;
-        let mut router = Server::with_handlers_and_metadata(config, routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
+        let router = Server::with_handlers_and_metadata(config, routes, metadata).map_err(AppError::Server)?;
+        let router = merge_attached_routers(router, attached_routers);
         Ok(router)
     }
 
@@ -483,11 +489,8 @@ impl App {
             attached_routers,
             ..
         } = self;
-        let mut router =
-            Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
+        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
+        let router = merge_attached_routers(router, attached_routers);
         Ok((router, config))
     }
 
@@ -509,15 +512,19 @@ impl App {
             ..
         } = self;
         let route_count = routes.len() + attached_routers.len();
-        let mut router =
-            Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
+        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
+        let router = merge_attached_routers(router, attached_routers);
         Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
+}
+
+fn merge_attached_routers(router: AxumRouter, attached_routers: Vec<AxumRouter>) -> AxumRouter {
+    // ~keep The server router has a fallback, and axum panics when it merges two routers that both have one.
+    attached_routers
+        .into_iter()
+        .fold(router, |router, extra| router.merge(extra.reset_fallback()))
 }
 
 impl Default for App {
