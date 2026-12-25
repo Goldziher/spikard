@@ -2773,6 +2773,9 @@ fn php_types_that_refer_to_each_other_have_one_instance() -> Result<()> {
 fn php_fields_have_their_arguments_resolvers_and_documentation() -> Result<()> {
     let schema = r#"
         directive @auth(role: String = "admin") on FIELD_DEFINITION
+        directive @key on OBJECT | INTERFACE | ENUM | FIELD_DEFINITION
+        directive @specifiedBy(url: String!) on SCALAR
+        directive @deprecated(reason: String = "No longer supported") on FIELD_DEFINITION
         enum Order { ASC DESC }
         type Item { id: ID! }
         type Query {
@@ -2796,7 +2799,10 @@ fn php_fields_have_their_arguments_resolvers_and_documentation() -> Result<()> {
         "array_map(fn ($directive) => [$directive->config['name'], $directive->config['locations'] ?? null], \
          $schema->config['directives'])",
     )?;
-    assert_eq!(directives, r#"[["skip",null],["auth",["FIELD_DEFINITION"]]]"#);
+    assert_eq!(
+        directives,
+        r#"[["skip",null],["auth",["FIELD_DEFINITION"]],["key",["OBJECT","INTERFACE","ENUM","FIELD_DEFINITION"]],["specifiedBy",["SCALAR"]]]"#
+    );
     Ok(())
 }
 
@@ -2814,6 +2820,31 @@ fn php_objects_name_their_interfaces_and_the_schema_lists_every_type() -> Result
     )?;
     assert_eq!(result, "[true,true]");
     Ok(())
+}
+
+#[test]
+fn php_root_types_and_interfaces_name_their_interfaces() -> Result<()> {
+    let schema = r"
+        interface Node { id: ID! }
+        interface Resource implements Node { id: ID! url: String }
+        type Image implements Resource & Node { id: ID! url: String }
+        type Query implements Node { id: ID! image: Image }
+    ";
+    let names =
+        "fn ($name) => array_map(fn ($type) => $type->config['name'], $types[$name]->config['interfaces'] ?? [])";
+    let result = evaluate_php_schema(
+        schema,
+        &format!("array_map({names}, ['Query', 'Resource', 'Image', 'Node'])"),
+    )?;
+    assert_eq!(result, r#"[["Node"],["Node"],["Node","Resource"],[]]"#);
+    Ok(())
+}
+
+#[test]
+fn php_refuses_an_interface_that_the_schema_does_not_declare() {
+    let schema = "interface Resource implements Node { id: ID! } type Query { resource: Resource }";
+    let error = format!("{:#}", generate_php_graphql(schema, "types").expect_err("no `Node`"));
+    assert!(error.contains("`Node`"), "{error}");
 }
 
 /// `Enum` was `EnumType`, the name of the imported base class, and `user` and `User` are one name in PHP.

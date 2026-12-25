@@ -44,6 +44,9 @@ pub struct GraphQLType {
     pub description: Option<String>,
     /// Possible types for Union or Interface implementations
     pub possible_types: Vec<String>,
+    /// Interfaces that an Object or Interface type implements
+    #[serde(default)]
+    pub interfaces: Vec<String>,
     /// Enum values (for Enum types)
     pub enum_values: Vec<GraphQLEnumValue>,
     /// Input fields (for `InputObject` types)
@@ -199,6 +202,7 @@ struct IntrospectionTypeDef {
     enum_values: Option<Vec<IntrospectionEnumValueDef>>,
     #[serde(rename = "possibleTypes")]
     possible_types: Option<Vec<IntrospectionNamedTypeRef>>,
+    interfaces: Option<Vec<IntrospectionNamedTypeRef>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -322,6 +326,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                         fields: fields.clone(),
                         description: obj.description.clone(),
                         possible_types: Vec::new(),
+                        interfaces: obj.implements_interfaces.clone(),
                         enum_values: Vec::new(),
                         input_fields: Vec::new(),
                     };
@@ -358,6 +363,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             fields,
                             description: interface.description.clone(),
                             possible_types: Vec::new(),
+                            interfaces: interface.implements_interfaces.clone(),
                             enum_values: Vec::new(),
                             input_fields: Vec::new(),
                         },
@@ -379,6 +385,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             fields: Vec::new(),
                             description: union.description.clone(),
                             possible_types,
+                            interfaces: Vec::new(),
                             enum_values: Vec::new(),
                             input_fields: Vec::new(),
                         },
@@ -410,6 +417,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             fields: Vec::new(),
                             description: enum_type.description.clone(),
                             possible_types: Vec::new(),
+                            interfaces: Vec::new(),
                             enum_values,
                             input_fields: Vec::new(),
                         },
@@ -444,6 +452,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             fields: Vec::new(),
                             description: input_obj.description.clone(),
                             possible_types: Vec::new(),
+                            interfaces: Vec::new(),
                             enum_values: Vec::new(),
                             input_fields,
                         },
@@ -464,6 +473,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
                             fields: Vec::new(),
                             description: scalar.description.clone(),
                             possible_types: Vec::new(),
+                            interfaces: Vec::new(),
                             enum_values: Vec::new(),
                             input_fields: Vec::new(),
                         },
@@ -617,6 +627,12 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
                 .into_iter()
                 .map(|possible| possible.name)
                 .collect(),
+            interfaces: type_def
+                .interfaces
+                .unwrap_or_default()
+                .into_iter()
+                .map(|interface| interface.name)
+                .collect(),
             enum_values: type_def
                 .enum_values
                 .unwrap_or_default()
@@ -683,7 +699,11 @@ fn ensure_valid_names(schema: &GraphQLSchema) -> Result<()> {
 
     let names = types
         .clone()
-        .flat_map(|definition| std::iter::once(&definition.name).chain(&definition.possible_types))
+        .flat_map(|definition| {
+            std::iter::once(&definition.name)
+                .chain(&definition.possible_types)
+                .chain(&definition.interfaces)
+        })
         .chain(types.flat_map(|definition| definition.enum_values.iter().map(|value| &value.name)))
         .chain(fields.flat_map(|field| [&field.name, &field.type_name]))
         .chain(arguments.flat_map(|argument| [&argument.name, &argument.type_name]))
