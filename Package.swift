@@ -6,6 +6,7 @@
 //
 // For in-tree development, see `packages/swift/Package.swift` and
 // `packages/swift/README.md` for the source-based workflow.
+// Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
 import PackageDescription
 
 let package = Package(

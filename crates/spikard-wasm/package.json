@@ -2,7 +2,7 @@
   "name": "@spikard/node-wasm",
   "version": "0.18.0",
   "private": false,
-  "description": "Codegen-first polyglot web toolkit with a Rust core and bindings for 14 languages",
+  "description": "Spikard for WebAssembly (experimental), with types, validation and configuration but no server",
   "license": "MIT",
   "repository": {
     "type": "git",

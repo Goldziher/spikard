@@ -1,4 +1,5 @@
 // swift-tools-version: 6.2
+// Spikard for Swift is experimental (Tier 3, ADR 0026): any release may break it.
 import PackageDescription
 import Foundation
 
