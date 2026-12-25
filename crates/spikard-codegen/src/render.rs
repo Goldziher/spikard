@@ -15,36 +15,26 @@
 //! Text the template itself contains is code and is written as it is. Joining strings with `~` or
 //! `join`, and the output of a macro or a `set` block, stays safe only if all parts are.
 //!
+//! The environment starts empty instead of with the built-ins of minijinja, several of which cut or
+//! reorder an escaped string and keep it marked as safe (`split`, `lines`, `reverse`, `last`). Only the
+//! built-in filters that `add_builtins` lists exist. They select and order values and never change a
+//! string. Before adding one, check in the source of minijinja what it does to a safe string.
+//!
 //! [`Escaped`]: crate::escape::Escaped
 
 use minijinja::value::ValueKind;
-use minijinja::{AutoEscape, Environment, Error, ErrorKind, Output, State, UndefinedBehavior, Value};
+use minijinja::{
+    AutoEscape, Environment, Error, ErrorKind, Output, State, UndefinedBehavior, Value, filters, functions,
+    tests as checks,
+};
 
 use crate::escape::{IdentifierKind, Language};
-
-/// Built-in filters that mark a string as safe without the escaping of the target language, or keep it
-/// marked while they change what the escaping produced.
-const REMOVED_FILTERS: [&str; 11] = [
-    "capitalize",
-    "e",
-    "escape",
-    "format",
-    "lower",
-    "replace",
-    "safe",
-    "title",
-    "tojson",
-    "trim",
-    "upper",
-];
 
 /// An environment without templates, with the helpers of `language` as filters.
 #[must_use]
 pub fn environment(language: Language) -> Environment<'static> {
-    let mut environment = Environment::new();
-    for filter in REMOVED_FILTERS {
-        environment.remove_filter(filter);
-    }
+    let mut environment = Environment::empty();
+    add_builtins(&mut environment);
     environment.set_undefined_behavior(UndefinedBehavior::Strict);
     // Any mode but `None` makes the engine keep track of safe and unsafe strings.
     environment.set_auto_escape_callback(move |_| AutoEscape::Custom(language.as_str().into()));
@@ -68,6 +58,39 @@ pub fn environment(language: Language) -> Environment<'static> {
         language.docstring(text, indent.unwrap_or_default())
     });
     environment
+}
+
+/// Add the built-ins templates may use. Tests only return booleans, so none of them can write a string.
+fn add_builtins(environment: &mut Environment<'static>) {
+    environment.add_filter("default", filters::default);
+    environment.add_filter("dictsort", filters::dictsort);
+    environment.add_filter("items", filters::items);
+    environment.add_filter("join", filters::join);
+    environment.add_filter("length", filters::length);
+    environment.add_filter("map", filters::map);
+    environment.add_filter("reject", filters::reject);
+    environment.add_filter("rejectattr", filters::rejectattr);
+    environment.add_filter("select", filters::select);
+    environment.add_filter("selectattr", filters::selectattr);
+    environment.add_filter("sort", filters::sort);
+    environment.add_filter("unique", filters::unique);
+
+    environment.add_test("defined", checks::is_defined);
+    environment.add_test("undefined", checks::is_undefined);
+    environment.add_test("none", checks::is_none);
+    environment.add_test("true", checks::is_true);
+    environment.add_test("false", checks::is_false);
+    environment.add_test("number", checks::is_number);
+    environment.add_test("string", checks::is_string);
+    environment.add_test("sequence", checks::is_sequence);
+    environment.add_test("mapping", checks::is_mapping);
+    environment.add_test("eq", checks::is_eq);
+    environment.add_test("ne", checks::is_ne);
+    environment.add_test("in", checks::is_in);
+
+    environment.add_function("range", functions::range);
+    environment.add_function("dict", functions::dict);
+    environment.add_function("namespace", functions::namespace);
 }
 
 /// Print what is source code already and refuse everything else.
@@ -163,11 +186,73 @@ mod tests {
         }
     }
 
+    /// Built-ins of minijinja that mark a string as safe, or keep it marked while they change it.
     #[test]
     fn filters_that_undo_the_escaping_do_not_exist() {
-        for filter in super::REMOVED_FILTERS {
+        for filter in [
+            "capitalize",
+            "e",
+            "escape",
+            "first",
+            "format",
+            "indent",
+            "last",
+            "lines",
+            "lower",
+            "replace",
+            "reverse",
+            "safe",
+            "split",
+            "string",
+            "title",
+            "tojson",
+            "trim",
+            "upper",
+        ] {
             let error = render(&format!("{{{{ text | {filter} }}}}")).expect_err(filter);
             assert_eq!(error.kind(), ErrorKind::UnknownFilter, "{filter}");
+        }
+    }
+
+    #[test]
+    fn an_escaped_string_cannot_be_taken_apart() {
+        for (template, kind) in [
+            ("{{ text | comment | split(\"# \") | last }}", ErrorKind::UnknownFilter),
+            (
+                "{{ (text | string_literal) | split('\"') | last }}",
+                ErrorKind::UnknownFilter,
+            ),
+            ("{{ [ident] | map(\"reverse\") | join }}", ErrorKind::UnknownFilter),
+            (
+                "{% filter reverse %}{{ text | comment }}{% endfilter %}",
+                ErrorKind::UnknownFilter,
+            ),
+            ("{{ (text | comment)[2:] }}", ErrorKind::BadEscape),
+        ] {
+            let error = render(template).expect_err(template);
+            assert_eq!(error.kind(), kind, "{template}: {error}");
+        }
+    }
+
+    #[test]
+    fn values_can_be_selected_and_ordered() {
+        for (template, expected) in [
+            ("{{ names | length }}", "2"),
+            (
+                "{{ names | sort | map(\"identifier\", \"type\") | join }}",
+                "ClassUserId",
+            ),
+            (
+                "{% for name in names | select(\"ne\", \"class\") %}{{ name | string_literal }}{% endfor %}",
+                "\"user-id\"",
+            ),
+            ("{% for index in range(2) %}{{ index }}{% endfor %}", "01"),
+            (
+                "{% if flag is defined and flag is not none %}{{ count }}{% endif %}",
+                "3",
+            ),
+        ] {
+            assert_eq!(render(template).expect(template), expected, "{template}");
         }
     }
 
