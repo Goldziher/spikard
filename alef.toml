@@ -72,6 +72,10 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  #
+  # The two zig `build.zig` files were listed here too. They hold no hand-written content, and the
+  # frozen test app kept calling `Build.pathFromRoot`, which Zig 0.17 removed, and never ran
+  # asyncapi_test.zig. Only build.zig.zon stays: its URL and hash are set per release. ~keep
   "e2e/csharp/Spikard.E2eTests.csproj",
   "e2e/dart/pubspec.yaml",
   "e2e/elixir/test/test_helper.exs",
@@ -81,7 +85,6 @@ user_owned = [
   "e2e/kotlin_android/build.gradle.kts",
   "e2e/node/package.json",
   "e2e/wasm/package.json",
-  "e2e/zig/build.zig",
   "test_apps/csharp/Spikard.E2eTests.csproj",
   "test_apps/dart/pubspec.yaml",
   "test_apps/elixir/mix.exs",
@@ -94,7 +97,6 @@ user_owned = [
   "test_apps/node/package.json",
   "test_apps/ruby/Gemfile",
   "test_apps/wasm/package.json",
-  "test_apps/zig/build.zig",
   "test_apps/zig/build.zig.zon",
 ]
 
