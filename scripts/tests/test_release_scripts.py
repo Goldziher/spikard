@@ -260,9 +260,12 @@ class PinTestAppTests(unittest.TestCase):
                 assert "found 0" in errors
 
     def test_the_workflow_pins_every_app(self) -> None:
-        """No other substitution is left in the workflow."""
+        """published_suite.py pins the app it is given, and no other substitution is left in the workflow.
+
+        `go get` pins the Go module, so that app needs no pin.
+        """
         text = (ROOT / check_platforms.VERIFY).read_text(encoding="utf-8")
-        assert sorted(re.findall(r"pin_test_app\.py (\w+) ", text)) == sorted(pin_test_app.PINS)
+        assert sorted(re.findall(r"published_suite\.py (\w+) ", text)) == sorted([*pin_test_app.PINS, "go"])
         assert not re.search(r"\b(sed|perl) -", text)
 
     def test_an_unknown_app_or_version_is_refused(self) -> None:

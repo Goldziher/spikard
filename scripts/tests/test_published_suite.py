@@ -144,6 +144,22 @@ class RunTests(unittest.TestCase):
         assert "3 tests collected" in out
         assert "the suite failed with exit code 3" in err
 
+    def test_a_suite_that_cannot_run_here_only_loads_the_package(self) -> None:
+        """The version is still checked, and the output says that no test ran."""
+        app = dataclasses.replace(APPS["python"], build=(["uv", "load"],), not_on=(sys.platform,))
+        with mock.patch.dict(APPS, {"python": app}):
+            code, out, err, log = run_python()
+            assert (code, err) == (0, "")
+            assert "so no test ran" in out
+            assert log[-1] == "uv load"
+            assert len(log) == 3
+            assert run_python(installed="0.17.0")[0] == 1
+
+    def test_only_the_elixir_suite_is_left_out_on_windows(self) -> None:
+        """Another app must not skip its suite without a decision."""
+        assert {name: app.not_on for name, app in APPS.items() if app.not_on} == {"elixir": ("win32",)}
+        assert APPS["elixir"].build
+
     def test_unknown_arguments_fail(self) -> None:
         """An app that does not exist and a version that is not one."""
         for arguments in (["perl", VERSION], ["python", "latest"], ["python"], []):

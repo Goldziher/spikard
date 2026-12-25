@@ -289,7 +289,9 @@ jobs:
           elixir-version: ${{ matrix.elixir-version }}
           otp-version: ${{ matrix.otp-version }}
 
+      # ~keep The Windows leg loads the library of the package and runs no suite: see `not_on` in published_suite.py.
       - name: Install the package and run its suite
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/published_suite.py elixir "$VERSION"

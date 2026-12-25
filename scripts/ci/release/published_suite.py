@@ -155,7 +155,8 @@ class App:
     `build` run in order around the check of the version. `spelled` turns the version into the form the registry uses.
     `tagged` is set when the app names the release tag, which has the workspace version, and not the package version.
     `sources` are the paths of this checkout that the suite uses in place of a part of the package, because the registry
-    does not deliver that part to the app. They must be the ones of the release tag.
+    does not deliver that part to the app. They must be the ones of the release tag. `not_on` names the values of
+    sys.platform on which the generated suite cannot run: there the script installs the package and runs `build` only.
     """
 
     language: str | None
@@ -171,6 +172,7 @@ class App:
     spelled: Callable[[str], str] = str
     build: tuple[list[str], ...] = ()
     sources: tuple[str, ...] = ()
+    not_on: tuple[str, ...] = ()
 
 
 def vitest(name: str) -> Callable[[Path], list[str]]:
@@ -274,6 +276,11 @@ APPS: dict[str, App] = {
         from_file(r'^\{<<"version">>,\s*<<"([^"]+)">>\}\.', "deps/spikard/hex_metadata.config"),
         lambda _: ["mix", "test"],
         package_tests.read_exunit,
+        # ~keep Compiling the package downloads the library of this platform. mix is a batch file on Windows, which
+        # ~keep does not pass parentheses on reliably.
+        build=(["mix", "run", "-e", "Spikard.Native.schema_query_only"],),
+        # ~keep The suite starts its server through the `elixir` launcher, a batch file on Windows.
+        not_on=("win32",),
     ),
     "go": App(
         "go",
@@ -428,6 +435,9 @@ def run(name: str, workspace: str, root: Path = ROOT) -> int:
         build_mock_server(root, variables)
     for command in app.build:
         step(command, directory, variables)
+    if sys.platform in app.not_on:
+        print(f"{name}: loaded {app.package} {installed}. The suite cannot run on {sys.platform}, so no test ran.")
+        return 0
     reports = f"test_apps/{name}/{app.reports}" if app.reports else None
     suite = Suite(f"test_apps/{name}", app.command, app.read, reports)
     status, counts = package_tests.run_suite(suite, root, variables)
