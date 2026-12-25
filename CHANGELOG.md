@@ -14,10 +14,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 
 ### Breaking
 
-- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-configuration-in-bindings))
+- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-configuration-in-bindings))
 - PHP: the application class is `Spikard\App`, which Composer loads from the library in `packages/php`. The global class `App`, the directory `packages/php/spikard` and the extension class `Spikard\Php\App` are gone. The methods `registerGraphqlRoute` and `registerGraphqlSdlRoute` of that class have no replacement; their routes were never served. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#php-application-class))
 - Node: the types of `@spikard/node` describe the `App` that runs, and `@spikard/node/service` has its own types. `RouteBuilder` is declared with its constructor, `new RouteBuilder(method, path)`. An unknown route option throws. The core now checks a body against the input side of its zod schema, so fields with a default are optional and unknown keys are dropped instead of rejected. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#node-application-types))
-- Elixir: handlers receive a `Spikard.Request` instead of a `Spikard.Conn`. Its `raw_body` is a binary; it was a list of integers. `Spikard.App.new/1` ignored its options and is now `new/0`. Every public function of `Spikard.App` and `Spikard.Request` has a typespec. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#elixir-handlers))
+- Elixir: handlers receive a `Spikard.Request` instead of a `Spikard.Conn`. Its `raw_body` is a binary; it was a list of integers. `Spikard.App.new/1` ignored its options; it now takes only `config`. Every public function of `Spikard.App` and `Spikard.Request` has a typespec. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#elixir-handlers))
 - Elixir: removed `Spikard.App.get_decorator/2` and the other `*_decorator` functions. Use `Spikard.App.get/3` and the other verb functions. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#elixir-handlers))
 - Ruby: `Spikard::App#add_route` and the verb methods raise the original exception class. An unknown middleware key or an unsupported HTTP method is an `ArgumentError`; it was a `RuntimeError`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#ruby-registration-errors))
 - Java: the jar needs JDK 25 and no longer needs `--enable-preview`. Its class files were marked as preview classes before, so one JDK release could load them, and only with the flag. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#java-25))
@@ -67,6 +67,13 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard.h` no longer defines `SPIKARD_FEATURE_DEFAULT` and `SPIKARD_FEATURE_DI`. Remove guards on them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#feature-macros))
 - C ABI: removed `spikard_app_ep_into_router`, which dropped the router it built, and the `_free` functions of types that no function creates. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#removed-functions))
 
+- Python, Ruby, PHP and Elixir: every route is registered with the method, the path, the handler and then the options, in the form of each language. The low-level ways to register a `RouteBuilder` are gone in Python, Ruby and Elixir. In PHP, `route` takes a method and a path, the handler comes second, and the body class is the named argument `body`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#route-registration-in-bindings))
+- Node: `App.registerRoute` is now `App.route`. `@spikard/node` exports one `App` and no low-level name: `Method` and `RouteBuilder` are exports of `@spikard/node/service` only. `appRun`, `appIntoRouter`, `HandlerResult`, `HookRegistry`, `IntoHandler`, `RequestData`, `GraphQLErrorInfo` and the runtime value `Request` are not exported. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#route-registration-in-bindings))
+- Python, Node, Ruby, PHP and Elixir: a body declared on a GET, HEAD, OPTIONS, TRACE or CONNECT route is an error at registration. In Python, a structured parameter of a DELETE route is now the request body; it was read from the query. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#route-registration-in-bindings))
+- Ruby: handlers run at the same time on several threads, so state that they share must be thread-safe. `workers: 1` keeps one handler at a time. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-threads))
+- Python: at most as many `def` handlers as CPUs plus 4, and never more than 32, run at the same time; more requests wait. Raise the limit with `App(sync_workers=...)`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-threads))
+- Java: `dev.spikard.SpikardRs` is package-private. Call the same functions on `dev.spikard.Spikard`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#java-native-class))
+
 ### Added
 
 - `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
@@ -94,6 +101,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
 - The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
 - Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
+- Python: `App.on_startup` registers callbacks that run on the event loop of the application before the server listens, `App.loop` is that loop, and `App(sync_workers=...)` sets how many `def` handlers run at the same time.
+- Ruby: handlers run in a pool of Ruby threads, so a slow handler no longer blocks other requests. `Spikard::App.new(workers: 32)` sets the size; the default is 16.
+- PHP: the constructor of `App` takes the `ServerConfig`: `new App($config)`.
+- Elixir: `Spikard.App.start_link/1` and `Spikard.App.child_spec/1` run the server under a supervisor: `{Spikard.App, app: app}`.
 
 ### Changed
 
@@ -116,6 +127,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16. It was limited to macOS 26 before.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
+- A handler that fails answers the same 500 problem document in every binding. The log shows the exception: `logging` in Python, `error_log` in PHP, `warn` in Ruby.
+- Ruby: `App#run` returns normally after SIGINT or SIGTERM once the open requests have their responses. An exception raised in its thread, for example by `Timeout.timeout`, stops the server at once.
 
 ### Fixed
 
@@ -162,6 +175,11 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Swift: `App.config(host:port:)` takes effect.
 - Swift: the release library targets macOS 13, as `Package.swift` says; it needed macOS 14 before.
 - Dart: `App.run()` starts the server. It panicked on a blocking lock before.
+- The server reads and validates the body of a DELETE request. Before, handlers received no body, and a route with a body schema always answered 422.
+- Python: `async def` handlers run as tasks on one event loop that the application owns. Before, each waiting request held a thread. A request that times out, or whose client disconnects, now cancels the task of its handler.
+- Node: an error thrown through `@spikard/node` has the properties that `index.d.ts` declares.
+- Elixir: every request runs its handler in a process of its own. Requests to one route run at the same time, and a handler that throws, exits or is killed gives a 500 problem response instead of a request that hangs. A request that times out or whose client goes away ends the process of its handler.
+- Elixir: a running server no longer occupies a dirty scheduler.
 
 ### Internal
 
