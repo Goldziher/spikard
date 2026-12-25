@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Update if you set any of these: earlier versions ignored them without an error. An unknown route option now throws a `TypeError`, and a 500 response no longer contains the exception text.
 - The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
 - The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the minimum versions the packages enforce (Java 25, .NET 10).
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
