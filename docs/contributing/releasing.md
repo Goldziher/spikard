@@ -267,4 +267,5 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 
 `mise run ci:workflows:check` runs `scripts/ci/release/check_release_flow.py`. It lets each build job fail in turn and
 checks that no publish job would run. It also checks the permissions and environment of each job, and that no workflow
-moves a ref. A new build job must be listed in `needs` of the `gate` job.
+moves a ref, and that some job uploads every artifact that another one downloads. A new build job must be listed in `needs`
+of the `gate` job.

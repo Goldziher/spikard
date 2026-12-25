@@ -220,6 +220,30 @@ class ReleaseFlowTests(unittest.TestCase):
                 self.assert_rejects(old, new, message, check_release_flow.REHEARSAL)
 
     def test_an_empty_directory_fails(self) -> None:
+    def test_a_download_that_no_job_uploads_fails(self) -> None:
+        """download-artifact accepts a pattern without a match, so the job would run on nothing."""
+        for old, new, file in (
+            ("pattern: release-gems-*", "pattern: release-ruby-*", check_release_flow.PUBLISH),
+            ('"release-gems-*"', '"release-ruby-*"', check_release_flow.REHEARSAL),
+            ('"release-php-linux-x86_64-php8.4"', '"release-php8.4-linux"', check_release_flow.REHEARSAL),
+            ("name: release-dart", "name: release-pub", "publish-pubdev.yaml"),
+        ):
+            with self.subTest(new=new, file=file):
+                self.assert_rejects(old, new, ", which no job uploads", file)
+
+    def test_patterns_overlap_when_one_name_fits_both(self) -> None:
+        """An expression in the name of an upload stands for any text."""
+        for first, second, expected in (
+            ("release-hex", "release-hex", True),
+            ("release-hex", "release-hex-docs", False),
+            ("release-elixir-linux-*", "release-elixir-*-nif-*", True),
+            ("release-npm*", "release-npm", True),
+            ("release-ruby-*", "release-gems-*", False),
+        ):
+            with self.subTest(first=first, second=second):
+                assert check_release_flow.overlap(first, second) is expected
+                assert check_release_flow.overlap(second, first) is expected
+
         """A moved workflow is not a pass."""
         with tempfile.TemporaryDirectory() as directory:
             command = [sys.executable, str(SCRIPTS / "check_release_flow.py"), directory]
