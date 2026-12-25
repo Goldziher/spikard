@@ -361,6 +361,16 @@ class AppTests(unittest.TestCase):
                 expected = IN_PROCESS if name == "rust" else REAL if harness and asks else CONTRACT
                 assert app.kind == expected
 
+    def test_the_go_library_is_installed_where_the_module_is_imported(self) -> None:
+        """Go links with the flags in the packages of a program, so cmd/setup must write them into the right one."""
+        root = ROOT / "test_apps/go"
+        users = {path.parent for path in root.rglob("*.go") if f'"{published_suite.GO_MODULE}"' in path.read_text()}
+        setup, build = APPS["go"].build
+        assert setup[2] == f"{published_suite.GO_MODULE}/cmd/setup"
+        assert {root / setup[-1]} == users
+        assert "print-env" not in " ".join(setup)
+        assert build[1] == "build"
+
     def test_a_contract_suite_gets_a_mock_server(self) -> None:
         """Without it every request of the suite fails."""
         assert [name for name, app in APPS.items() if app.kind == CONTRACT and not app.mock_server] == []

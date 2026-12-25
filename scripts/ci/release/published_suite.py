@@ -112,20 +112,6 @@ def from_swift_checkout(app: Path) -> str:
     return one_match(r'/releases/download/v([^/"]+)/[^/"]+\.artifactbundle\.zip"', manifest, "the resolved package")
 
 
-def go_variables(app: Path) -> dict[str, str]:
-    """Download the native library as a user does and return the linker flags for it."""
-    printed = capture(["go", "run", f"{GO_MODULE}/cmd/setup", "-print-env"], app)
-    exports = re.findall(r'^export (\w+)=(".*")$', printed, flags=re.MULTILINE)
-    if not exports:
-        raise PublishedError(f"cmd/setup printed no variable:\n{printed}")
-    return {name: json.loads(value) for name, value in exports}
-
-
-def no_variables(_app: Path) -> dict[str, str]:
-    """Most packages need no environment variable."""
-    return {}
-
-
 def matches(pattern: str, output: str) -> list[tuple[int, ...]]:
     """The numbers in every test summary of a runner."""
     found = [
@@ -166,10 +152,10 @@ class App:
     """How to install a package into a test app, read back its version and run the suite.
 
     `language` is the key of tier_versions.py; None is a package that always has the workspace version. `install` and
-    `build` run in order around `variables`. `spelled` turns the version into the form the registry uses. `tagged` is
-    set when the app names the release tag, which has the workspace version, and not the package version. `sources` are
-    the paths of this checkout that the suite uses in place of a part of the package, because the registry does not
-    deliver that part to the app. They must be the ones of the release tag.
+    `build` run in order around the check of the version. `spelled` turns the version into the form the registry uses.
+    `tagged` is set when the app names the release tag, which has the workspace version, and not the package version.
+    `sources` are the paths of this checkout that the suite uses in place of a part of the package, because the registry
+    does not deliver that part to the app. They must be the ones of the release tag.
     """
 
     language: str | None
@@ -183,7 +169,6 @@ class App:
     mock_server: bool = False
     tagged: bool = False
     spelled: Callable[[str], str] = str
-    variables: Callable[[Path], dict[str, str]] = no_variables
     build: tuple[list[str], ...] = ()
     sources: tuple[str, ...] = ()
 
@@ -302,8 +287,11 @@ APPS: dict[str, App] = {
         ),
         lambda _: ["go", "test", "./...", "-count=1", "-v"],
         package_tests.read_go,
-        variables=go_variables,
-        build=(["go", "build", "-o", "cmd/harness/harness", "./cmd/harness/"],),
+        # ~keep Only the harness imports the module, so cmd/setup writes the linker flags into its package.
+        build=(
+            ["go", "run", f"{GO_MODULE}/cmd/setup", "-dir", "cmd/harness"],
+            ["go", "build", "-o", "cmd/harness/harness", "./cmd/harness/"],
+        ),
     ),
     "java": App(
         "java",
@@ -438,7 +426,6 @@ def run(name: str, workspace: str, root: Path = ROOT) -> int:
         raise PublishedError(f"expected {app.package} {expected}, but {installed} is installed")
     if app.mock_server:
         build_mock_server(root, variables)
-    variables |= app.variables(directory)
     for command in app.build:
         step(command, directory, variables)
     reports = f"test_apps/{name}/{app.reports}" if app.reports else None
