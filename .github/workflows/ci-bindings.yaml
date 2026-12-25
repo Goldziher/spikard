@@ -42,6 +42,8 @@ jobs:
     # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
     outputs:
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      ffi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      ffi-bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       support-matrix: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
@@ -126,8 +128,10 @@ jobs:
   # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
   # ~keep The names below are the `contract_suites` of binding-gaps.json: their generated suite talks to the mock server
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
+  # ~keep The legs of `ffi-bindings` below use the C library that `ffi` builds. The others are a job of their own, so that
+  # ~keep they do not wait for it. Both jobs have the same steps.
   bindings:
-    name: >-
+    name: &binding-name >-
       ${{ matrix.language }}${{ contains(fromJSON('["php","csharp","kotlin","dart","zig","wasm"]'), matrix.language)
       && ' (contract suite)' || '' }}
     needs: changes
@@ -165,20 +169,6 @@ jobs:
             timeout-minutes: 60
             package-tests: true
             check: cd packages/elixir && mix compile --warnings-as-errors
-          - language: go
-            os: ubuntu-latest
-            mise-tools: go
-            package-tests: true
-          - language: java
-            os: ubuntu-latest
-            mise-tools: java
-            package-tests: true
-          - language: csharp
-            os: ubuntu-latest
-            package-tests: true
-          - language: kotlin
-            os: ubuntu-latest
-            package-tests: true
           - language: dart
             os: ubuntu-latest
             build: cd packages/dart && dart pub get && dart test
@@ -186,13 +176,10 @@ jobs:
             os: macos-26
             timeout-minutes: 60
             build: cd packages/swift && swift build
-          - language: zig
-            os: ubuntu-latest
-            build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
             build: wasm-pack build crates/spikard-wasm --release --target bundler
-    steps:
+    steps: &binding-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
@@ -314,9 +301,17 @@ jobs:
         if: matrix.language == 'wasm'
         uses: xberg-io/actions/setup-wasm-pack@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
+      # ~keep Swift is the only leg on macOS, so no other job could share this build.
       - name: Build shared FFI
-        if: contains(fromJSON('["go","java","csharp","kotlin","swift","zig"]'), matrix.language)
+        if: matrix.language == 'swift'
         run: cargo build --locked --release -p spikard-ffi
+
+      - name: Download the shared FFI
+        if: env.SPIKARD_FFI_PREBUILT
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spikard-ffi-linux
+          path: target/release
 
       - name: Bundle the native library in the Go package
         if: matrix.language == 'go'
@@ -391,11 +386,78 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # ~keep One release build of the C library for the five Linux legs that link or load it. The header is committed.
+  ffi:
+    name: Shared FFI
+    needs: changes
+    if: needs.changes.outputs.ffi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bindings-ffi-ubuntu-latest
+          use-sccache: "true"
+
+      - name: Build shared FFI
+        run: cargo build --locked --release -p spikard-ffi
+
+      - name: Upload the shared FFI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spikard-ffi-linux
+          path: |
+            target/release/libspikard_ffi.so
+            target/release/libspikard_ffi.a
+          if-no-files-found: error
+          retention-days: 1
+
+  # ~keep Each leg runs the tests it ran when it built the library itself: package_tests.py fails when none ran, and
+  # ~keep suite_counts.py when the number of E2E tests is not the one of fixtures/skips.toml.
+  ffi-bindings:
+    name: *binding-name
+    needs: [changes, ffi]
+    if: needs.changes.outputs.ffi-bindings == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      # ~keep Tells the `before` commands in alef.toml that the library is there. Without it `mise run <language>:e2e`
+      # ~keep would build it again.
+      SPIKARD_FFI_PREBUILT: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            os: ubuntu-latest
+            mise-tools: go
+            package-tests: true
+            # ~keep No leg here has a check. actionlint rejects `matrix.check` in the shared steps when no leg names it.
+            check: ""
+          - language: java
+            os: ubuntu-latest
+            mise-tools: java
+            package-tests: true
+          - language: csharp
+            os: ubuntu-latest
+            package-tests: true
+          - language: kotlin
+            os: ubuntu-latest
+            package-tests: true
+          - language: zig
+            os: ubuntu-latest
+            build: cd packages/zig && zig build test -Dffi_path=../../target/release
+    steps: *binding-steps
+
   # ~keep Fails when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs
   # ~keep (ADR 0026, ADR 0034). docs.yaml shows the uploaded results on the support matrix page.
   support-matrix:
     name: Support matrix
-    needs: [changes, bindings]
+    needs: [changes, bindings, ffi-bindings]
     if: ${{ !cancelled() && needs.changes.outputs.support-matrix == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -516,7 +578,7 @@ jobs:
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, bindings, support-matrix, examples, audit]
+    needs: [changes, bindings, ffi, ffi-bindings, support-matrix, examples, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

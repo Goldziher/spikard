@@ -200,7 +200,9 @@ class BindingLegTests(unittest.TestCase):
         """Read the job."""
         workflow = yaml.safe_load((ROOT / WORKFLOW).read_text(encoding="utf-8"))
         self.job = workflow["jobs"]["bindings"]
-        self.legs = {leg["language"]: leg for leg in self.job["strategy"]["matrix"]["include"]}
+        jobs = (self.job, workflow["jobs"]["ffi-bindings"])
+        assert jobs[0]["steps"] == jobs[1]["steps"]
+        self.legs = {leg["language"]: leg for job in jobs for leg in job["strategy"]["matrix"]["include"]}
 
     def test_every_tier_1_and_tier_2_leg_runs_its_package_tests(self) -> None:
         """Kotlin ships as an extension of the Java artifact, so platforms.toml has no entry for it."""

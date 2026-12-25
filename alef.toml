@@ -829,36 +829,37 @@ precondition = "command -v mix >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run elixir -- mix test && MIX_ENV=test RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix run ../ergonomic/elixir/check.exs"
 
+# The `ffi-bindings` job of ci-bindings.yaml sets SPIKARD_FFI_PREBUILT: another job built the library for it. ~keep
 [crates.test.go]
 precondition = "command -v go >/dev/null 2>&1"
 # The go suite's TestMain forks `cmd/harness/harness`, so that binary has to exist before any
 # test runs -- without it every go run dies in TestMain with "fork/exec ...: no such file or
 # directory" before a single assertion executes. It is built in this hook, not in a CI workflow, so
 # that `alef test --e2e --lang go` runs the suite locally and in CI alike. ~keep
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
 e2e = "cd e2e/go && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run go -- go test ./... -count=1 -v"
 
 [crates.test.java]
 precondition = "command -v mvn >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && mvn -f packages/java/pom.xml package -DskipTests -q"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && mvn -f packages/java/pom.xml package -DskipTests -q"
 command = ":"
 e2e = "cd e2e/java && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run java --reports target/surefire-reports -- mvn test -q"
 
 [crates.test.csharp]
 precondition = "command -v dotnet >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 command = ":"
 e2e = "echo 'contract-csharp: runs against the mock server, not the spikard binding' && python3 crates/spikard-e2e-http/scripts/suite_counts.py run csharp -- dotnet test e2e/csharp -p:NuGetAudit=false --logger trx --results-directory @REPORTS@"
 
 [crates.test.kotlin]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 command = "cd packages/kotlin && gradle test --no-daemon"
 e2e = "echo 'contract-kotlin: runs against the mock server, not the spikard binding' && rm -f /tmp/alef_contract_kotlin_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_contract_kotlin_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_kotlin_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin && SUT_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin --reports build/test-results -- gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
 [crates.test.kotlin_android]
 precondition = "command -v gradle >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 command = "cd packages/kotlin-android && gradle test --no-daemon"
 e2e = "echo 'contract-kotlin-android: runs against the mock server, not the spikard binding' && rm -f /tmp/alef_contract_kotlin_android_ms.log; (tail -f /dev/null | e2e/rust/target/release/mock-server fixtures) >/tmp/alef_contract_kotlin_android_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_kotlin_android_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_android_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; cd e2e/kotlin_android && SUT_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run kotlin_android --reports build/test-results -- gradle test --no-daemon; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_kotlin_android_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
@@ -879,7 +880,7 @@ e2e = "cd e2e/swift_e2e && CLANG_MODULE_CACHE_PATH=.build/clang-module-cache pyt
 
 [crates.test.zig]
 precondition = "command -v zig >/dev/null 2>&1"
-before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
+before = "{ test -n \"${SPIKARD_FFI_PREBUILT:-}\" || cargo build --release -p spikard-ffi; } && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release"
 command = ":"
 e2e = "echo 'contract-zig: runs against the mock server, not the spikard binding' && cd e2e/zig && rm -f /tmp/alef_contract_zig_ms.log; (tail -f /dev/null | ../rust/target/release/mock-server ../../fixtures) >/tmp/alef_contract_zig_ms.log 2>&1 </dev/null & MS=$!; for i in $(seq 1 200); do U=$(sed -n 's/^MOCK_SERVER_URL=//p' /tmp/alef_contract_zig_ms.log | head -1); [ -n \"$U\" ] && break; sleep 0.1; done; echo \"MOCK_SERVER_URL=$U\"; if [ -z \"$U\" ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_zig_ms.log; kill $MS 2>/dev/null || true; exit 1; fi; MOCK_SERVER_URL=\"$U\" python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run zig -- zig build test --summary all; RC=$?; if [ $RC -ne 0 ]; then echo '--- mock-server log ---'; cat /tmp/alef_contract_zig_ms.log; fi; kill $MS 2>/dev/null || true; wait $MS 2>/dev/null || true; exit $RC"
 
