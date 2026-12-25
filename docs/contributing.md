@@ -8,6 +8,7 @@ Spikard is experimental and pre-1.0, so contributions land quickly and genuinely
 
 - **[Good first issues](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** — scoped to be finishable in an evening, mostly self-contained documentation snippets for a single binding.
 - **[Help wanted](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)** — larger pieces of work, including the post-1.0 subsystems on the [roadmap](roadmap.md). Each is backed by an ADR.
+- **[Promote a binding](contributing/promote-a-binding.md)** — what a binding needs for the next tier, the CI job that proves each point, and open work for each Tier 3 binding.
 - **Found something wrong?** Opening an issue is a contribution. Rough edges, confusing errors, and docs that do not match reality are all worth reporting.
 
 Before opening a PR, run `mise run check` (formatting, linting, and docs consistency).
@@ -39,6 +40,9 @@ The docs build fails on code and values that somebody typed into a page.
 - **Values** are variables in double braces: `version`, `version_minor`, and `package`, `minimum`, `runtimes` or `tier`
   followed by a dot and a name. They come from `Cargo.toml`, `platforms.toml` and the package manifests.
   `scripts/ci/python/docs_facts.py` lists them.
+- **The [support matrix](reference/support-matrix.md)** has no typed cells. `scripts/ci/python/docs_support_matrix.py` writes its
+  tables from the reference pages, the fixtures, the e2e results of CI and `platforms.toml`. A new fixture category needs
+  an entry in `scripts/ci/python/docs_support_matrix.toml`.
 - **`README.md`** comes from `templates/readme/root.md`.
 
 A comment line opens a region and another closes it, in the comment syntax of the file:
