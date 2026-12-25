@@ -1,7 +1,8 @@
 //! What the server tells about its requests: spans and metrics.
 //!
 //! The server emits `tracing` spans and events, and metrics through the `metrics` facade. It installs no subscriber and
-//! no recorder; without them, a request costs a check that nobody listens. [`names`] has every name.
+//! no recorder; without them, a request costs a check that nobody listens. An application installs its recorder before it
+//! builds the router. [`names`] has every name.
 
 pub(crate) mod metrics;
 pub mod names;
@@ -50,18 +51,18 @@ impl Default for Telemetry {
 }
 
 /// The method as a field or a label. A client can send any token, so an unknown one is [`names::OTHER_METHOD`].
-pub(crate) fn method_name(method: &Method) -> &str {
+pub(crate) const fn method_name(method: &Method) -> &'static str {
     match *method {
-        Method::GET
-        | Method::HEAD
-        | Method::POST
-        | Method::PUT
-        | Method::DELETE
-        | Method::CONNECT
-        | Method::OPTIONS
-        | Method::TRACE
-        | Method::PATCH
-        | Method::QUERY => method.as_str(),
+        Method::GET => "GET",
+        Method::HEAD => "HEAD",
+        Method::POST => "POST",
+        Method::PUT => "PUT",
+        Method::DELETE => "DELETE",
+        Method::CONNECT => "CONNECT",
+        Method::OPTIONS => "OPTIONS",
+        Method::TRACE => "TRACE",
+        Method::PATCH => "PATCH",
+        Method::QUERY => "QUERY",
         _ => names::OTHER_METHOD,
     }
 }
