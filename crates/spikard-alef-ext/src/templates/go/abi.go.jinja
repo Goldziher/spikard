@@ -1,0 +1,28 @@
+package spikard
+
+/*
+#include "spikard.h"
+*/
+import "C"
+
+import "fmt"
+
+// checkABIVersion returns an error for a native library whose C ABI differs from the vendored header.
+func checkABIVersion(library uint32) error {
+	const binding = uint32(C.SPIKARD_ABI_VERSION)
+	if library == binding {
+		return nil
+	}
+	return fmt.Errorf(
+		"spikard: the native library has ABI version %d, but this binding needs ABI version %d; install the library and the binding of one release",
+		library, binding,
+	)
+}
+
+// ~keep The linker resolves the library before main, so an init function is the only place where the
+// check runs before any other call. A call into a library with another ABI is undefined behaviour.
+func init() {
+	if err := checkABIVersion(uint32(C.spikard_abi_version())); err != nil {
+		panic(err)
+	}
+}

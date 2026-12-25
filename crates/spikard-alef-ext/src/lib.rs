@@ -185,6 +185,9 @@ impl Extension for HttpExtension {
     /// For the C ABI, compile this extension's service glue and drop unused declarations; see
     /// [`emit::ffi::transform`].
     ///
+    /// For the C ABI and the bindings that load it, add the ABI version and the check of it; see
+    /// [`emit::abi`].
+    ///
     /// The JNI route makes no change.
     ///
     /// # Errors
@@ -199,6 +202,7 @@ impl Extension for HttpExtension {
         files: &mut Vec<GeneratedFile>,
         _env: &TemplateEnv,
     ) -> Result<()> {
+        emit::abi::transform(language, files)?;
         match language {
             Language::Ffi => emit::ffi::transform(api, files)?,
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,

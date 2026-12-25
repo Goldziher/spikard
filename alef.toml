@@ -1080,7 +1080,7 @@ name = "Spikard FFI"
 package_name = "spikard-ffi"
 badge_url = "https://img.shields.io/badge/C%2FC%2B%2B-spikard--ffi-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "C/C++ FFI bindings for the spikard HTTP framework. Shared library for native integration, cross-language bridging (Go, Zig, Kotlin JNI), and embedding the Rust HTTP core into any C-compatible host."
+description = "C ABI of the Spikard Rust core, as a shared and a static library. It is a preview (Tier 2) with a versioned ABI: compare SPIKARD_ABI_VERSION in the header with spikard_abi_version() before any other call. The Go, Java, C# and Zig bindings use it."
 package_manager = ["cargo"]
 snippets = {}
 
