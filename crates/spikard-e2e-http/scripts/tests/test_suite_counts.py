@@ -397,7 +397,7 @@ def test_a_default_address_fails_a_real_suite(
 ) -> None:
     path = root / "e2e/go/auth_test.go"
     path.write_text(path.read_text() + '\n// os.Getenv("SUT_URL") "http://localhost:8000"\n')
-    monkeypatch.setattr(suite_counts, "KNOWN_URL_FALLBACKS", frozenset())
+    monkeypatch.setattr(suite_counts, "KNOWN_URL_FALLBACKS", {})
     assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 1
     assert "falls back to a default address" in capfd.readouterr().err
 
@@ -409,7 +409,7 @@ def test_only_suites_that_still_have_a_default_address_are_excused() -> None:
     real = set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER
 
     found = {language for language in real if suite_counts.url_fallbacks(language, REPO_ROOT / "e2e")}
-    assert found == suite_counts.KNOWN_URL_FALLBACKS
+    assert found == suite_counts.KNOWN_URL_FALLBACKS.keys()
 
 
 def test_repository_skip_list_is_consistent() -> None:

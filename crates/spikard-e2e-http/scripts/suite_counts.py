@@ -268,9 +268,17 @@ def unlisted_markers(language: str, e2e: Path, allowed: set[str]) -> list[str]:
 URL_FALLBACK = re.compile(
     r"SUT_URL\W.{0,60}?(?:https?://(?:localhost|127\.0\.0\.1):\d+|\|\| mock_server_url\(\))", re.DOTALL
 )
-# alef renders the tests of these suites, and its templates have the default. Remove a language as soon as it is
-# rendered without one, and add none. ~keep
-KNOWN_URL_FALLBACKS = frozenset({"python", "node", "ruby", "elixir", "go", "java", "swift"})
+# The check does not apply to these suites yet: alef renders their tests, and the file named here, below `src/e2e`
+# in alef 1.0.3, writes the default. Remove a language as soon as its tests are rendered without one, by alef or by
+# spikard-e2e-http, and add none. ~keep
+KNOWN_URL_FALLBACKS = {
+    "python": "templates/python/http_test.jinja",
+    "node": "templates/typescript/http_test.jinja",
+    "elixir": "codegen/elixir/http.rs",
+    "go": "codegen/go/test_function.rs",
+    "java": "templates/java/http_test_open.jinja",
+    "swift": "codegen/swift/http.rs",
+}
 
 
 def url_fallbacks(language: str, e2e: Path) -> list[str]:
@@ -436,7 +444,7 @@ def run_suite(language: str, command: list[str], reports: Path | None, root: Pat
     name = suite_name(language, contracts)
     expected = skips.expected(language)
     problems = [*skips.problems, *unlisted_markers(language, root / "e2e", skips.inline_names(language))]
-    if language not in contracts | NO_SERVER | KNOWN_URL_FALLBACKS:
+    if language not in contracts | NO_SERVER | KNOWN_URL_FALLBACKS.keys():
         problems += url_fallbacks(language, root / "e2e")
 
     with tempfile.TemporaryDirectory(prefix=f"spikard-e2e-{language}-") as scratch:
