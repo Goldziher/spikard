@@ -160,7 +160,8 @@ build_job = "build-elixir"
 runtimes = ["1.17", "1.18"]
 artifact_runtimes = ["2.16", "2.17"]
 runtime_key = "nif"
-assets = ["libspikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.gz"]
+# ~keep The names RustlerPrecompiled requests: `prefix` is empty on Windows, `lib` elsewhere, and macOS uses `.so`.
+assets = ["{prefix}spikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.gz"]
 
 [bindings.go]
 label = "Go"

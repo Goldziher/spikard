@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -448,24 +449,83 @@ class ReleaseManifestTests(unittest.TestCase):
 
 
 class ElixirChecksumTests(unittest.TestCase):
-    """The Hex package verifies the archives of this run."""
+    """The Hex package finds and verifies the archives of this run."""
+
+    windows = "x86_64-pc-windows-msvc.dll"
+
+    def setUp(self) -> None:
+        """Create the archives with the names the build action gives them: `lib` on every platform."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.output = self.root / "checksums.exs"
+        self.names = platforms.expand_assets(MATRIX.bindings["elixir"], VERSION)
+        for name in self.names:
+            self.archive(f"lib{name.removeprefix('lib')}")
+
+    def archive(self, name: str, library: str = "") -> None:
+        """Write an archive that holds one library, by default the one it is named after."""
+        library = library or name.removesuffix(".tar.gz")
+        with tarfile.open(self.root / name, "w:gz") as archive:
+            info = tarfile.TarInfo(library)
+            info.size = len(library)
+            archive.addfile(info, io.BytesIO(library.encode()))
+
+    def run_script(self, command: str) -> tuple[int, str]:
+        """Run one command on the directory. Returns the exit code and the errors."""
+        arguments = [command, f"--version={VERSION}", f"--artifacts={self.root}"]
+        arguments += [f"--output={self.output}"] if command == "write" else []
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors:
+            return elixir_checksums.main(arguments), errors.getvalue()
+
+    def test_the_names_are_those_rustler_precompiled_requests(self) -> None:
+        """No `lib` on Windows, and `.so` on macOS."""
+        assert f"spikard_nif-v{VERSION}-nif-2.17-{self.windows}.tar.gz" in self.names
+        assert f"libspikard_nif-v{VERSION}-nif-2.17-aarch64-apple-darwin.so.tar.gz" in self.names
+        assert not [name for name in self.names if name.startswith("lib") == ("windows" in name)]
+
+    def test_the_windows_archives_lose_the_prefix(self) -> None:
+        """Outside and inside, with the same library; a second run changes nothing, and other archives stay."""
+        before = {path.name for path in self.root.iterdir()}
+        assert self.run_script("repack") == (0, "")
+        assert {path.name for path in self.root.iterdir()} == set(self.names)
+        assert len(before - set(self.names)) == len(MATRIX.bindings["elixir"].settings["artifact_runtimes"])
+        name = f"spikard_nif-v{VERSION}-nif-2.16-{self.windows}"
+        with tarfile.open(self.root / f"{name}.tar.gz") as archive:
+            assert archive.getnames() == [name]
+            content = archive.extractfile(name)
+            assert content
+            assert content.read() == f"lib{name}".encode()
+        assert self.run_script("repack") == (0, "")
+
+    def test_nothing_to_repack_fails(self) -> None:
+        """A directory without archives is an error."""
+        for path in self.root.iterdir():
+            path.unlink()
+        assert self.run_script("repack")[0] == 1
 
     def test_lists_every_archive_and_fails_when_one_is_missing(self) -> None:
-        """The keys are the names on the GitHub release."""
-        names = platforms.expand_assets(MATRIX.bindings["elixir"], VERSION)
-        with tempfile.TemporaryDirectory() as directory:
-            root, output = Path(directory), Path(directory) / "checksums.exs"
-            for name in names:
-                (root / name).write_text(name, encoding="utf-8")
-            arguments = [f"--version={VERSION}", f"--artifacts={root}", f"--output={output}"]
-            assert elixir_checksums.main(arguments) == 0
-            text = output.read_text(encoding="utf-8")
-            (root / names[0]).unlink()
-            assert elixir_checksums.main(arguments) == 1
+        """The keys are the names on the GitHub release; a prefixed Windows archive counts as missing."""
+        code, errors = self.run_script("write")
+        assert code == 1
+        assert f"{self.windows}.tar.gz" in errors
+        assert self.run_script("repack")[0] == 0
+        assert self.run_script("write") == (0, "")
+        text = self.output.read_text(encoding="utf-8")
         assert text.startswith("%{\n")
         assert text.endswith("}\n")
-        assert text.count("=>") == len(names)
-        assert f'  "{names[0]}" => "sha256:{hashlib.sha256(names[0].encode()).hexdigest()}",\n' in text
+        assert text.count("=>") == len(self.names)
+        checksum = hashlib.sha256((self.root / self.names[0]).read_bytes()).hexdigest()
+        assert f'  "{self.names[0]}" => "sha256:{checksum}",\n' in text
+
+    def test_an_archive_with_another_library_fails(self) -> None:
+        """Renaming the archive alone leaves a library that RustlerPrecompiled does not find."""
+        assert self.run_script("repack")[0] == 0
+        name = f"spikard_nif-v{VERSION}-nif-2.16-{self.windows}.tar.gz"
+        self.archive(name, f"lib{name.removesuffix('.tar.gz')}")
+        code, errors = self.run_script("write")
+        assert code == 1
+        assert f"{name} must hold only" in errors
 
 
 class SwiftBundleTests(unittest.TestCase):

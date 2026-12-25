@@ -146,6 +146,7 @@ def expand_assets(binding: Binding, version: str) -> list[str]:
                 **target.names,
                 "archive": "zip" if windows else "tar.gz",
                 "library": "dll" if windows else "so",
+                "prefix": "" if windows else "lib",
                 "triple": target.triple,
                 "version": version,
             }
