@@ -119,6 +119,23 @@ csharp = "record"
 [workspace.sync]
 extra_paths = []
 
+# alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
+# pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
+[[workspace.sync.text_replacements]]
+path = "docs/reference/api-*.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"$1"'
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/types.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"$1"'
+
+[[workspace.sync.text_replacements]]
+path = "docs/reference/configuration.md"
+search = '"<?(https?://[^>\s"]+)>?"'
+replace = '"$1"'
+
 [workspace.opaque_types]
 RequestData = "spikard_core::request_data::RequestData"
 HandlerResult = "spikard_http::handler_trait::HandlerResult"
