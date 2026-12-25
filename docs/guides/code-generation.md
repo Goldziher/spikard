@@ -696,9 +696,11 @@ spikard generate <protocol> <schema> [OPTIONS]
 
 Options:
   --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
-  --output <path>            File to write; asyncapi and protobuf require it
+  --output <path>            File to write. Without it, openapi prints the code, jsonrpc writes
+                             handlers.<ext> and graphql writes generated.<ext> in the project root;
+                             asyncapi and protobuf require it
   --dry-run                  Print the plan and write nothing
-  --force                    Replace files that exist
+  --force                    Replace files that Spikard did not generate, and existing handler skeletons
   --help                     Show help message
 ```
 
@@ -719,7 +721,7 @@ Additional Options:
 spikard generate graphql <schema> [OPTIONS]
 
 Additional Options:
-  --target <types|resolvers|schema|all>   What to generate (default: all)
+  --target <types|resolvers|schema|rbs|all>   What to generate (default: all); rbs is for Ruby only
 ```
 
 #### Protobuf

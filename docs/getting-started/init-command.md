@@ -5,7 +5,9 @@ metadata, an entrypoint and starter tests.
 
 !!! warning "Most starter projects do not run"
     The Python, TypeScript, PHP and Elixir starters use names that the packages
-    do not export. Start from the [quick start](quickstart.md) instead.
+    do not export. The Ruby starter runs, but its `/echo` route always answers
+    with an error, because the handler receives no request object. Start from the
+    [quick start](quickstart.md) instead.
 
 ## Quick Start
 
