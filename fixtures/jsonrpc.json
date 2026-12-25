@@ -858,5 +858,176 @@
       }
     },
     "tags": ["jsonrpc", "notification"]
+  },
+  {
+    "id": "jsonrpc_subtract_named",
+    "description": "Tests that a JSON-RPC result is computed from named params",
+    "category": "jsonrpc",
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_subtract_named"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            },
+            "id": {
+              "type": ["integer", "string"]
+            }
+          },
+          "required": ["jsonrpc", "method", "params", "id"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "subtract",
+          "params": {
+            "minuend": 42,
+            "subtrahend": 23
+          },
+          "id": 1
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": 19,
+          "id": 1
+        }
+      }
+    },
+    "tags": ["jsonrpc", "params", "named"]
+  },
+  {
+    "id": "jsonrpc_subtract_positional",
+    "description": "Tests that a JSON-RPC result is computed from positional params in order",
+    "category": "jsonrpc",
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_subtract_positional"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "params": {
+              "type": "array"
+            },
+            "id": {
+              "type": ["integer", "string"]
+            }
+          },
+          "required": ["jsonrpc", "method", "params", "id"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "subtract",
+          "params": [23, 42],
+          "id": 2
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": -19,
+          "id": 2
+        }
+      }
+    },
+    "tags": ["jsonrpc", "params", "positional"]
+  },
+  {
+    "id": "jsonrpc_subtract_batch",
+    "description": "Tests that each JSON-RPC batch item is computed from its own params",
+    "category": "jsonrpc",
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_subtract_batch"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "array"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "method": "subtract",
+            "params": {
+              "minuend": 42,
+              "subtrahend": 23
+            },
+            "id": 1
+          },
+          {
+            "jsonrpc": "2.0",
+            "method": "subtract",
+            "params": [10, 4],
+            "id": 2
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "result": 19,
+            "id": 1
+          },
+          {
+            "jsonrpc": "2.0",
+            "result": 6,
+            "id": 2
+          }
+        ]
+      }
+    },
+    "tags": ["jsonrpc", "batch", "params"]
   }
 ]

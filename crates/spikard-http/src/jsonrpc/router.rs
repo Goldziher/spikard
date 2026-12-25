@@ -42,6 +42,7 @@ use super::protocol::*;
 use crate::handler_trait::RequestData;
 use axum::body::Body;
 use axum::http::Request;
+use bytes::Bytes;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -96,7 +97,7 @@ impl JsonRpcRouter {
     /// Processes a single request by:
     /// 1. Checking if the method exists in the registry
     /// 2. Handling notifications (requests without IDs)
-    /// 3. Invoking the handler with the HTTP request context
+    /// 3. Invoking the handler with the HTTP request context and the call's `params` as the request body
     /// 4. Converting handler responses to JSON-RPC format
     /// 5. Returning appropriately formatted responses
     ///
@@ -107,7 +108,7 @@ impl JsonRpcRouter {
     ///
     /// * `request` - The JSON-RPC request to route
     /// * `http_request` - The HTTP request context (headers, method, etc.)
-    /// * `request_data` - Reference to extracted request data (params, body, etc.)
+    /// * `request_data` - Request data of the HTTP request; its body is replaced with the call's `params`
     ///
     /// # Returns
     ///
@@ -151,7 +152,8 @@ impl JsonRpcRouter {
 
         let _is_notification = request.is_notification();
 
-        let handler_result = handler.call(http_request, request_data.clone()).await;
+        let call_data = request_data_for_call(request_data, request.params);
+        let handler_result = handler.call(http_request, call_data).await;
 
         match handler_result {
             Ok(response) => {
@@ -205,7 +207,7 @@ impl JsonRpcRouter {
     ///
     /// * `batch` - A vector of JSON-RPC requests
     /// * `http_request` - The HTTP request context (shared for all batch requests)
-    /// * `request_data` - Extracted request data (shared for all batch requests)
+    /// * `request_data` - Request data of the HTTP request; each call gets a copy whose body is its own `params`
     ///
     /// # Returns
     ///
@@ -325,6 +327,20 @@ impl JsonRpcRouter {
             "Parse error",
             Value::Null,
         )))
+    }
+}
+
+/// Builds the request data for one JSON-RPC call.
+///
+/// The body is the call's `params` value, an array or an object as sent, and `null` when the call
+/// has none. `raw_body` holds the same value serialized as JSON. Everything else comes from the
+/// HTTP request that carried the call.
+fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> RequestData {
+    let params = params.unwrap_or(Value::Null);
+    RequestData {
+        raw_body: Some(Bytes::from(params.to_string())),
+        body: Arc::new(params),
+        ..http_data.clone()
     }
 }
 
