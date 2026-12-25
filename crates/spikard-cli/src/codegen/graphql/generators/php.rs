@@ -729,7 +729,7 @@ impl GraphQLGenerator for PhpGenerator {
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_map_scalar_types() {
@@ -812,7 +812,7 @@ mod tests {
     fn test_generate_types_empty_schema() {
         let generator = PhpGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -830,7 +830,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = PhpGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -860,7 +860,7 @@ mod tests {
     fn test_generate_schema_definition_with_query() {
         let generator = PhpGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "user".to_string(),
                 type_name: "User".to_string(),

@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -171,7 +171,7 @@ pub struct OpenRpcExampleResult {
 pub struct OpenRpcComponents {
     /// Reusable schemas
     #[serde(default)]
-    pub schemas: HashMap<String, Value>,
+    pub schemas: BTreeMap<String, Value>,
 }
 
 /// Parse an `OpenRPC` 1.3.2 specification file

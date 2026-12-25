@@ -5,7 +5,7 @@
 //! and imports `GraphQLResolveInfo` from the 'graphql' package for introspection support.
 
 use super::{GraphQLGenerator, sanitize_typescript_identifier};
-use crate::codegen::common::escaping::{EscapeContext, escape_template_literal};
+use crate::codegen::common::escaping::{EscapeContext, comment_text, escape_template_literal};
 use crate::codegen::formatters::{Formatter, HeaderMetadata, Import, Section, TypeScriptFormatter};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
 use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLSchema, TypeKind};
@@ -162,7 +162,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -174,7 +174,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         if let Some(field_desc) = &field.description {
                             code.push_str("  /**\n");
                             for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
+                                code.push_str(&format!("   * {}\n", comment_text(line)));
                             }
                             code.push_str("   */\n");
                         }
@@ -198,7 +198,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -210,7 +210,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         if let Some(field_desc) = &field.description {
                             code.push_str("  /**\n");
                             for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
+                                code.push_str(&format!("   * {}\n", comment_text(line)));
                             }
                             code.push_str("   */\n");
                         }
@@ -231,7 +231,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -243,7 +243,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         if let Some(value_desc) = &value.description {
                             code.push_str("  /**\n");
                             for line in value_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
+                                code.push_str(&format!("   * {}\n", comment_text(line)));
                             }
                             code.push_str("   */\n");
                         }
@@ -264,7 +264,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -276,7 +276,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -290,7 +290,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("/**\n");
                     if let Some(desc) = &type_def.description {
                         for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
+                            code.push_str(&format!(" * {}\n", comment_text(line)));
                         }
                     } else {
                         code.push_str(&format!(" * {}\n", type_def.name));
@@ -302,7 +302,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                         if let Some(field_desc) = &field.description {
                             code.push_str("  /**\n");
                             for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
+                                code.push_str(&format!("   * {}\n", comment_text(line)));
                             }
                             code.push_str("   */\n");
                         }
@@ -336,7 +336,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                 if let Some(field_desc) = &field.description {
                     code.push_str("  /**\n");
                     for line in field_desc.lines() {
-                        code.push_str(&format!("   * {line}\n"));
+                        code.push_str(&format!("   * {}\n", comment_text(line)));
                     }
                     code.push_str("   */\n");
                 }
@@ -367,7 +367,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
                 if let Some(field_desc) = &field.description {
                     code.push_str("  /**\n");
                     for line in field_desc.lines() {
-                        code.push_str(&format!("   * {line}\n"));
+                        code.push_str(&format!("   * {}\n", comment_text(line)));
                     }
                     code.push_str("   */\n");
                 }
@@ -496,7 +496,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_map_type_non_nullable() {
@@ -628,7 +628,7 @@ mod tests {
     fn test_generate_resolvers_empty_schema() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -645,7 +645,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -675,7 +675,7 @@ mod tests {
     fn test_generate_resolvers_with_mutation() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![GraphQLField {
                 name: "createUser".to_string(),

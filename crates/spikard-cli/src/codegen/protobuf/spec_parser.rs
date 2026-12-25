@@ -7,7 +7,7 @@
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -17,11 +17,11 @@ pub struct ProtobufSchema {
     /// Package name (e.g., "com.example.service")
     pub package: Option<String>,
     /// Map of message names to their definitions
-    pub messages: HashMap<String, MessageDef>,
+    pub messages: BTreeMap<String, MessageDef>,
     /// Map of service names to their definitions
-    pub services: HashMap<String, ServiceDef>,
+    pub services: BTreeMap<String, ServiceDef>,
     /// Map of enum names to their definitions
-    pub enums: HashMap<String, EnumDef>,
+    pub enums: BTreeMap<String, EnumDef>,
     /// List of imported proto files
     pub imports: Vec<String>,
     /// Proto file syntax version (enforced to be "proto3")
@@ -38,9 +38,9 @@ pub struct MessageDef {
     /// Message fields
     pub fields: Vec<FieldDef>,
     /// Nested message definitions
-    pub nested_messages: HashMap<String, Self>,
+    pub nested_messages: BTreeMap<String, Self>,
     /// Nested enum definitions
-    pub nested_enums: HashMap<String, EnumDef>,
+    pub nested_enums: BTreeMap<String, EnumDef>,
     /// Message description from comments
     pub description: Option<String>,
 }
@@ -211,9 +211,9 @@ pub fn parse_proto_schema_in_workspace(
 pub fn parse_proto_schema_string(content: &str) -> Result<ProtobufSchema> {
     let mut schema = ProtobufSchema {
         package: None,
-        messages: HashMap::new(),
-        services: HashMap::new(),
-        enums: HashMap::new(),
+        messages: BTreeMap::new(),
+        services: BTreeMap::new(),
+        enums: BTreeMap::new(),
         imports: Vec::new(),
         syntax: String::new(),
         description: None,
@@ -249,9 +249,9 @@ fn parse_proto_schema_recursive(
     if !visited.insert(visit_key) {
         return Ok(ProtobufSchema {
             package: None,
-            messages: HashMap::new(),
-            services: HashMap::new(),
-            enums: HashMap::new(),
+            messages: BTreeMap::new(),
+            services: BTreeMap::new(),
+            enums: BTreeMap::new(),
             imports: Vec::new(),
             syntax: "proto3".to_string(),
             description: None,
@@ -317,7 +317,7 @@ fn merge_schema(target: &mut ProtobufSchema, imported: ProtobufSchema) -> Result
     Ok(())
 }
 
-fn merge_named_defs<T>(kind: &str, target: &mut HashMap<String, T>, source: HashMap<String, T>) -> Result<()> {
+fn merge_named_defs<T>(kind: &str, target: &mut BTreeMap<String, T>, source: BTreeMap<String, T>) -> Result<()> {
     for (name, def) in source {
         if target.contains_key(&name) {
             bail!("Duplicate {kind} definition found while resolving imports: {name}");
@@ -457,8 +457,8 @@ fn parse_message_block(lines: &[&str], start: usize, description: Option<String>
     let mut message = MessageDef {
         name,
         fields: Vec::new(),
-        nested_messages: HashMap::new(),
-        nested_enums: HashMap::new(),
+        nested_messages: BTreeMap::new(),
+        nested_enums: BTreeMap::new(),
         description,
     };
 

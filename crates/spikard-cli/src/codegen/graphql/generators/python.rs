@@ -6,7 +6,7 @@
 
 use super::GraphQLGenerator;
 use crate::codegen::common::case_conversion::to_snake_case;
-use crate::codegen::common::escaping::{EscapeContext, escape_for_docstring};
+use crate::codegen::common::escaping::{EscapeContext, comment_text, escape_for_docstring};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
 use crate::codegen::graphql::spec_parser::GraphQLSchema;
 use anyhow::Result;
@@ -64,7 +64,7 @@ impl GraphQLGenerator for PythonGenerator {
                 }
                 for value in &type_def.enum_values {
                     if let Some(desc) = &value.description {
-                        code.push_str(&format!("    # {desc}\n"));
+                        code.push_str(&format!("    # {}\n", comment_text(desc)));
                     }
                     code.push_str(&format!("    {} = \"{}\"\n", value.name, value.name));
                 }
@@ -91,7 +91,7 @@ impl GraphQLGenerator for PythonGenerator {
                 } else {
                     for field in &type_def.input_fields {
                         if let Some(desc) = &field.description {
-                            code.push_str(&format!("    # {desc}\n"));
+                            code.push_str(&format!("    # {}\n", comment_text(desc)));
                         }
                         let py_type = mapper.map_type_with_list_nullability(
                             &field.type_name,
@@ -125,7 +125,7 @@ impl GraphQLGenerator for PythonGenerator {
                 } else {
                     for field in &type_def.fields {
                         if let Some(desc) = &field.description {
-                            code.push_str(&format!("    # {desc}\n"));
+                            code.push_str(&format!("    # {}\n", comment_text(desc)));
                         }
                         let py_type = mapper.map_type_with_list_nullability(
                             &field.type_name,

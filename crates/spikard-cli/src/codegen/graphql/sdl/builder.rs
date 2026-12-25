@@ -509,12 +509,12 @@ impl<'a> SdlBuilder<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_format_gql_type_non_nullable() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -546,7 +546,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_non_nullable_list_non_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -561,7 +561,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_non_nullable_list_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable_list_non_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -591,7 +591,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable_list_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -606,7 +606,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_strips_existing_notation() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],

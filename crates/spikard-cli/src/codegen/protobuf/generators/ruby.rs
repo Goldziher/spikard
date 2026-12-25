@@ -4,7 +4,8 @@
 //! Generated code uses google-protobuf gem with RBS type signatures in comments.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier, to_pascal_case};
+use super::base::{map_proto_type_to_language, sanitize_identifier, to_pascal_case};
+use crate::codegen::common::comment_text;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 
@@ -156,7 +157,7 @@ impl RubyProtobufGenerator {
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("{indent}\n{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!("{indent}\n{indent}  # {}\n", comment_text(desc)));
                 }
 
                 let field_name = sanitize_identifier(&field.name, "ruby");
@@ -200,7 +201,7 @@ impl RubyProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!("{indent}  # {}\n", comment_text(desc)));
                 }
                 code.push_str(&format!("{}  {} = {}\n", indent, value.name, value.number));
             }
@@ -221,11 +222,7 @@ impl RubyProtobufGenerator {
             indent,
             service.description.as_deref().map_or_else(
                 || format!("Server handler interface for {}.", service.name),
-                |desc| format!(
-                    "Server handler interface for {}. {}",
-                    service.name,
-                    escape_string(desc, "ruby")
-                )
+                |desc| format!("Server handler interface for {}. {}", service.name, comment_text(desc))
             )
         ));
         code.push_str(&format!("{}class {}\n", indent, service.name));
@@ -239,7 +236,7 @@ impl RubyProtobufGenerator {
                 }
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("{indent}  # {}\n", escape_string(desc, "ruby")));
+                    code.push_str(&format!("{indent}  # {}\n", comment_text(desc)));
                 }
 
                 let method_name = sanitize_identifier(&method.name, "ruby");
@@ -295,8 +292,8 @@ mod tests {
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -322,8 +319,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -345,8 +342,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -360,9 +357,9 @@ mod tests {
     fn test_generate_messages_with_package() {
         let mut schema = ProtobufSchema {
             package: Some("example.user".to_string()),
-            messages: std::collections::HashMap::new(),
-            services: std::collections::HashMap::new(),
-            enums: std::collections::HashMap::new(),
+            messages: std::collections::BTreeMap::new(),
+            services: std::collections::BTreeMap::new(),
+            enums: std::collections::BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,
@@ -380,8 +377,8 @@ mod tests {
                     default_value: None,
                     description: None,
                 }],
-                nested_messages: std::collections::HashMap::new(),
-                nested_enums: std::collections::HashMap::new(),
+                nested_messages: std::collections::BTreeMap::new(),
+                nested_enums: std::collections::BTreeMap::new(),
                 description: None,
             },
         );
