@@ -2,7 +2,8 @@
 //!
 //! The spec is built as a raw `serde_json::Value`, so it can use every 3.1
 //! idiom (array-typed `type`, `oneOf` for nullability, `enum`) and the output
-//! round-trips through any OpenAPI 3.1 consumer.
+//! round-trips through any OpenAPI 3.1 consumer, including
+//! [`crate::frontend::openapi`].
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -392,6 +393,22 @@ mod tests {
         assert_eq!(spec["openapi"], "3.1.0");
         assert_eq!(spec["info"]["title"], "test");
         assert_eq!(spec["info"]["version"], "0.1.0");
+    }
+
+    #[test]
+    fn emitted_document_parses_without_diagnostics() {
+        let routes = build_two_routes();
+        let spec = openapi_from_routes(&routes, &OpenApiInfo::new("test", "0.1.0"));
+        let parsed = crate::frontend::openapi::parse(&spec.to_string()).unwrap();
+        let mut ids: Vec<_> = parsed
+            .api
+            .operations
+            .iter()
+            .map(|operation| operation.id.as_str())
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["CreateUser", "GetUser"]);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     }
 
     #[test]

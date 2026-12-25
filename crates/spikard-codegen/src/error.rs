@@ -18,6 +18,19 @@ pub enum CodegenError {
     #[error("Invalid schema: {0}")]
     InvalidSchema(String),
 
+    #[error("Spec is neither valid JSON nor valid YAML: {0}")]
+    SpecSyntax(String),
+
+    #[error("Unsupported spec version: {0}")]
+    UnsupportedSpecVersion(String),
+
+    #[error("Invalid spec at #{pointer}: {message}")]
+    InvalidSpec {
+        /// JSON Pointer to the invalid value.
+        pointer: String,
+        message: String,
+    },
+
     #[error("Invalid SQL annotation at line {line}: {message}")]
     InvalidSqlAnnotation { line: usize, message: String },
 

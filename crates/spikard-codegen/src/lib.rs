@@ -1,9 +1,11 @@
 //! Code generation for Spikard.
 //!
-//! - [`ir`] is the representation shared by front ends and back ends.
+//! - [`frontend`] parses a spec document into the shared representation.
+//! - [`ir`] is that representation: types, operations, parameters, security and streams.
 //! - [`sql`] turns annotated SQL queries into an `OpenAPI` document.
 
 pub mod error;
+pub mod frontend;
 pub mod ir;
 pub mod sql;
 
