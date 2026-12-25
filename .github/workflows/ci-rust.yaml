@@ -192,13 +192,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Free disk space
-        if: runner.os == 'Linux'
-        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          show-initial: "false"
-          show-final: "true"
-
       # ~keep mise.toml pins poly, so the quality gates of spikard-cli lint with the release that runs locally.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0

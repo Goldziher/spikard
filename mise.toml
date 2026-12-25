@@ -346,7 +346,7 @@ run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
-cargo test --locked --workspace --release {{vars.alef_excludes}}
+cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
 """
 
 [tasks."rust:test:ci"]
@@ -371,10 +371,10 @@ description = "Run the Rust tests that rust:coverage leaves out: the doctests, a
 # ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
 run = [
   """\
-  cargo test --locked --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
   """\
-  cargo test --locked --doc --package spikard --package spikard-cli --package spikard-codegen \
+  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
     --package spikard-core --package spikard-graphql --package spikard-http""",
 ]
 
