@@ -801,7 +801,7 @@ impl QualityValidator {
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": { "@spikard/node": ["./spikard-node/index-wrapper.d.cts"] }
+    "paths": { "@spikard/node": ["./spikard-node/entry.d.ts"] }
   },
   "files": [
     "generated.ts",
@@ -1437,7 +1437,7 @@ end
 fn copy_node_declarations(to: &Path) -> Result<(), QualityError> {
     let package = workspace_root().join("crates/spikard-node");
     fs::create_dir_all(to)?;
-    for name in ["index-wrapper.d.cts", "index.d.ts", "app.d.ts", "service.d.cts"] {
+    for name in ["entry.d.ts", "index.d.ts", "app.d.ts", "service.d.cts"] {
         let from = package.join(name);
         fs::copy(&from, to.join(name)).map_err(|error| {
             QualityError::IoError(format!(
@@ -1713,11 +1713,11 @@ spikard = {{ path = "{}" }}
 tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
 uuid = {{ version = "1", features = ["serde", "v4"] }}
-"#,
 
 # The manifest serves every kind of generated code, and none of them uses all the dependencies.
 [lints.cargo]
 unused_dependencies = "allow"
+"#,
         spikard_path.display()
     )
 }
