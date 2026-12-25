@@ -173,14 +173,8 @@ impl<'a> Object<'a> {
                 {
                     return false;
                 }
-                for (keyword, used) in [
-                    ("oneOf", !any.one_of.is_empty()),
-                    ("anyOf", !any.any_of.is_empty()),
-                    ("not", any.not.is_some()),
-                ] {
-                    if used {
-                        self.unchecked(pointer, keyword);
-                    }
+                for keyword in alternatives(any) {
+                    self.unchecked(pointer, keyword);
                 }
                 self.add(
                     &any.properties,
@@ -216,10 +210,7 @@ impl<'a> Object<'a> {
     }
 
     fn unchecked(&mut self, pointer: &str, keyword: &str) -> bool {
-        self.unsupported.push(unsupported(
-            format!("{pointer}/{keyword}"),
-            format!("the generated type does not carry this `{keyword}`"),
-        ));
+        self.unsupported.push(not_carried(pointer, keyword));
         true
     }
 
@@ -318,7 +309,9 @@ impl<'a> Schemas<'a> {
         }
         for (name, schema) in named() {
             if let Some((class, _)) = schemas.components.get(name).cloned() {
-                let (kind, _) = classify(spec, schema, &component_pointer(name));
+                let pointer = component_pointer(name);
+                let (kind, _) = classify(spec, schema, &pointer);
+                schemas.report_ignored(schema, &kind, &pointer);
                 schemas.define(&class, schema, kind);
             } else {
                 // Its type is written where it is used. This reports what the type leaves out.
@@ -336,6 +329,30 @@ impl<'a> Schemas<'a> {
 
     pub(super) fn report(&mut self, pointer: impl Into<String>, message: impl Into<String>) {
         self.push(unsupported(pointer, message));
+    }
+
+    /// Report the compositions beside the `type` of a scalar or a list, whose PHP type has no place
+    /// for them.
+    fn report_ignored(&mut self, schema: &Schema, kind: &Kind<'_>, pointer: &str) {
+        let SchemaKind::Any(any) = &schema.schema_kind else {
+            return;
+        };
+        let is_ignored = match kind {
+            Kind::Enum(_) | Kind::List(_) => true,
+            Kind::Type(php_type) => php_type.native != "mixed",
+            Kind::Object(_) | Kind::Same(..) => false,
+        };
+        if !is_ignored {
+            return;
+        }
+        let all_of = any
+            .all_of
+            .iter()
+            .any(|member| !is_annotation(member))
+            .then_some("allOf");
+        for keyword in alternatives(any).chain(all_of) {
+            self.push(not_carried(pointer, keyword));
+        }
     }
 
     fn push(&mut self, diagnostic: Diagnostic) {
@@ -389,6 +406,7 @@ impl<'a> Schemas<'a> {
 
     fn schema_type(&mut self, schema: &'a Schema, place: &Place) -> PhpType {
         let (kind, nullable) = classify(self.spec, schema, &place.pointer);
+        self.report_ignored(schema, &kind, &place.pointer);
         let php_type = match kind {
             Kind::Type(php_type) => {
                 self.uses_uuid |= php_type.native == UUID_CLASS;
@@ -476,8 +494,11 @@ impl<'a> Schemas<'a> {
         let mut names = Scope::new(Language::Php);
         let (mut required, mut optional) = (Vec::new(), Vec::new());
         for field in &object.fields {
-            let owner = field.owner.and_then(|owner| self.components.get(owner));
-            let owner = owner.map_or(class, |(class, _)| class.as_str());
+            // The name depends only on where the property is declared. With `class` for an owner that
+            // has no class of its own, a schema that contains itself would get a new name every time.
+            let owner = field.owner.map_or(class, |owner| {
+                self.components.get(owner).map_or(owner, |(class, _)| class.as_str())
+            });
             let place = Place {
                 pointer: field.pointer.clone(),
                 name: format!("{owner} {}", field.name),
@@ -610,6 +631,17 @@ fn object_kind<'a>(
     })
 }
 
+/// The keywords of `any` that choose between schemas.
+fn alternatives(any: &AnySchema) -> impl Iterator<Item = &'static str> {
+    [
+        ("oneOf", !any.one_of.is_empty()),
+        ("anyOf", !any.any_of.is_empty()),
+        ("not", any.not.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(keyword, is_used)| is_used.then_some(keyword))
+}
+
 /// Whether a member of `allOf` only has texts.
 fn is_annotation(member: &ReferenceOr<Schema>) -> bool {
     matches!(member, ReferenceOr::Item(Schema { schema_kind: SchemaKind::Any(any), .. }) if *any == AnySchema::default())
@@ -646,6 +678,13 @@ fn component<'a>(spec: &'a OpenAPI, reference: &str) -> Option<(&'a str, &'a Sch
 
 fn component_pointer(name: &str) -> String {
     format!("/components/schemas/{}", pointer_token(name))
+}
+
+fn not_carried(pointer: &str, keyword: &str) -> Diagnostic {
+    unsupported(
+        format!("{pointer}/{keyword}"),
+        format!("the generated type does not carry this `{keyword}`"),
+    )
 }
 
 fn unsupported(pointer: impl Into<String>, message: impl Into<String>) -> Diagnostic {
