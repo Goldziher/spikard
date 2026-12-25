@@ -67,8 +67,8 @@ spikard generate protobuf user.proto --lang rust --output ./src/generated.rs
 spikard generate php-dto --output ./src/Generated
 ```
 
-`generate openapi` writes a directory: the models and routes, which later runs replace, and a file for your handlers,
-which they keep. See [the layout of each language](../guides/code-generation.md#output-organization).
+`generate openapi` and `generate asyncapi` write a directory: the models, the routes and the tests,
+which later runs replace, and a file for your handlers, which they keep. See [the layout of each language](../guides/code-generation.md#output-organization).
 
 Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
 stderr.
@@ -148,7 +148,7 @@ Diagnostics go to stderr. `RUST_LOG` sets their level.
 ## Changes from 0.17
 
 - Exit codes tell failures apart, as listed above.
-- `--output` of `generate openapi` is a directory, no longer a file.
+- `--output` of `generate openapi` and `generate asyncapi` is a directory, no longer a file.
 - Existing files that Spikard did not generate need `--force`.
 - Paths outside the project root are refused. Pass a wider `--root` to reach them.
 - `generate` no longer runs language toolchains. Run `spikard doctor` for the checks.

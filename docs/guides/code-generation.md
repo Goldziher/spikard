@@ -643,20 +643,22 @@ No package exports a way to register a gRPC service, so nothing serves the gener
 
 | Language   | Spikard replaces                      | You own        | A missing handler                                      |
 | ---------- | ------------------------------------- | -------------- | ------------------------------------------------------ |
-| Python     | `__init__.py`, `models.py`, `routes.py` | `handlers.py`  | is a type error                                        |
-| TypeScript | `models.ts`, `routes.ts`              | `handlers.ts`  | is a type error                                        |
-| Rust       | `mod.rs`, `models.rs`, `routes.rs`    | `handlers.rs`  | does not compile                                       |
-| Ruby       | `models.rb`, `routes.rb`              | `handlers.rb`  | raises an `ArgumentError` when the application starts  |
+| Python     | `__init__.py`, `models.py`, `routes.py`, `client.py`, `test_operations.py` | `handlers.py`  | is a type error                                        |
+| TypeScript | `models.ts`, `routes.ts`, `client.ts`, `operations.test.ts` | `handlers.ts`  | is a type error                                        |
+| Rust       | `mod.rs`, `models.rs`, `routes.rs`, `client.rs`, `tests.rs` | `handlers.rs`  | does not compile                                       |
+| Ruby       | `models.rb`, `routes.rb`, `client.rb`, `operations_spec.rb` | `handlers.rb`  | raises an `ArgumentError` when the application starts  |
 | PHP        | `Models.php`, `Routes.php`            | `Handlers.php` | is a fatal error when the file loads                   |
 | Elixir     | `router.ex`                           | `handlers.ex`  | is a compiler warning; use `--warnings-as-errors`      |
 
 The routes file declares what your handlers have to provide, with one function for every operation. After you add an operation to the specification and generate again, your handler file is unchanged and the checks above point to the function to add. An operation that you remove from the specification leaves its handler behind; delete it yourself.
 
+For Rust, Python, TypeScript and Ruby, the directory also has a typed client and one test for every operation. The tests call your application through the client and fail until you write the handlers. An operation that the client or a test cannot cover gets a warning.
+
 Every generated file starts with a header that names Spikard and the specification and says not to edit the file. JSON has no comments, so a JSON file has the members `x-generated-by` and `x-generated-from` instead. The `handlers.json` and `openapi.json` of `generate sql` have neither; `spikard-sql.json` beside them does.
 
 ### Other protocols
 
-`--output` names one file for AsyncAPI, OpenRPC, GraphQL and Protobuf. AsyncAPI and OpenRPC handlers are in a file that you own, so a later run does not change it, also not after the specification changes. Generate to a new path and compare, or pass `--force` to replace your file.
+AsyncAPI writes a [directory](#asyncapi-code-generation), as OpenAPI does. `--output` names one file for OpenRPC, GraphQL and Protobuf. OpenRPC handlers are in a file that you own, so a later run does not change it, also not after the specification changes. Generate to a new path and compare, or pass `--force` to replace your file.
 
 ### Check for stale output
 
@@ -795,7 +797,7 @@ spikard generate <protocol> <schema> [OPTIONS]
 
 Options:
   --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
-  --output <path>            Output file, or the output directory for OpenAPI
+  --output <path>            Output file, or the output directory for OpenAPI and AsyncAPI
   --dry-run                  Print the plan and write nothing
   --force                    Replace files that Spikard did not generate, and your handlers
   --check                    Exit with 4 if the files are not up to date; write nothing
