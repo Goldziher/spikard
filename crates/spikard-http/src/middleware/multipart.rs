@@ -1,5 +1,6 @@
 //! Multipart form-data parsing
 
+use super::urlencoded::FormValues;
 use crate::error::Error;
 use bytes::{Bytes, BytesMut};
 use serde_json::json;
@@ -201,7 +202,7 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
     }
 }
 
-/// Parse multipart/form-data to JSON
+/// Parse multipart/form-data to JSON, with [`FormValues::Typed`]
 ///
 /// This handles:
 /// - File uploads → {"filename": "...", "size": N, "content": "...", "content_type": "..."}
@@ -219,6 +220,18 @@ pub(crate) async fn parse_multipart_to_json(
     content_type: &str,
     limits: &MultipartLimits,
 ) -> Result<serde_json::Value, Error> {
+    parse_multipart(body, content_type, limits, FormValues::Typed).await
+}
+
+/// Parse multipart/form-data to JSON. See [`parse_multipart_to_json`].
+///
+/// With [`FormValues::Typed`] a text field that holds a JSON object or array becomes that value.
+pub(crate) async fn parse_multipart(
+    body: Bytes,
+    content_type: &str,
+    limits: &MultipartLimits,
+    values: FormValues,
+) -> Result<serde_json::Value, Error> {
     use rustc_hash::FxHashMap;
 
     let boundary = multer::parse_boundary(content_type).map_err(malformed)?;
@@ -234,7 +247,9 @@ pub(crate) async fn parse_multipart_to_json(
         } else {
             let value = decode_text(&part);
 
-            if (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}')) {
+            let is_json_like =
+                (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}'));
+            if values == FormValues::Typed && is_json_like {
                 if let Ok(parsed_json) = serde_json::from_str::<serde_json::Value>(&value) {
                     parsed_json
                 } else {

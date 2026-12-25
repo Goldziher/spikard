@@ -1,23 +1,36 @@
 //! Steps 10 to 13 of the request pipeline, and the entry points for a JSON-RPC call.
 
-use super::layers::StepProbe;
+use super::body_step;
+use super::layers::{ClientAddress, Step, StepProbe, auth, rate_limit};
 use super::policy::RoutePolicy;
+use super::request_extraction::extract_headers;
+use super::route_table::template_of;
+use crate::di_handler::call_with_dependencies;
 use crate::error::Error;
+use crate::lifecycle::{HookOutcome, RequestHook, run_request_hooks, run_response_hooks};
 use crate::middleware::multipart::MultipartLimits;
-use crate::{Handler, HandlerCapabilities, HttpResponse, MultipartConfig, RequestData, Route};
+use crate::response::into_axum;
+use crate::{
+    Handler, HandlerCapabilities, HandlerResult, HttpResponse, LifecycleHooks, MultipartConfig, RequestData, Route,
+    StaticResponseHandler,
+};
 use axum::extract::Request;
 use axum::response::Response;
 use spikard_core::di::DependencyContainer;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
 pub(crate) struct RouteRuntime {
     pub(crate) route: Route,
+    /// The path without type hints, for `RequestData::route`
+    template: Arc<str>,
+    /// The handler of the route, or the one that returns its static response
     pub(crate) handler: Arc<dyn Handler>,
     /// Read once from the handler
     pub(crate) capabilities: HandlerCapabilities,
     pub(crate) policy: Arc<RoutePolicy>,
-    /// The keys that the handler needs from `container`
+    /// The keys that the handler needs from `container`. A static response needs none.
     pub(crate) dependencies: Arc<[String]>,
     pub(crate) container: Option<Arc<DependencyContainer>>,
     pub(crate) multipart: MultipartLimits,
@@ -34,9 +47,15 @@ impl RouteRuntime {
         multipart: &MultipartConfig,
         probe: StepProbe,
     ) -> Self {
+        let capabilities = handler.capabilities();
+        let (handler, dependencies): (Arc<dyn Handler>, Arc<[String]>) = match &capabilities.static_response {
+            Some(response) => (Arc::new(StaticResponseHandler::new(response.clone())), Arc::from([])),
+            None => (handler, Arc::from(route.handler_dependencies.as_slice())),
+        };
         Self {
-            capabilities: handler.capabilities(),
-            dependencies: Arc::from(route.handler_dependencies.as_slice()),
+            template: Arc::from(template_of(&route.path)),
+            capabilities,
+            dependencies,
             multipart: MultipartLimits::resolve(multipart, route.multipart.as_ref(), policy.body_limit),
             route,
             handler,
@@ -45,47 +64,609 @@ impl RouteRuntime {
             probe,
         }
     }
+
+    /// Whether a body that is declared as JSON is parsed before the hooks and the handler run.
+    pub(super) fn parses_json(&self) -> bool {
+        self.route.expects_json_body
+            || self.route.request_validator.is_some()
+            || (self.capabilities.parsed_body && self.capabilities.static_response.is_none())
+    }
 }
 
 /// Answer an HTTP request: steps 10 to 13.
 ///
 /// Takes the `RequestData` that step 7 put in the extensions, reads the body with
-/// [`body_step::read`](super::body_step::read), calls [`execute`] and renders the result. An error keeps its
+/// [`body_step::read`], calls [`execute`] and renders the result. An error keeps its
 /// `FailureInfo`, for the boundary in step 7.
 pub(crate) async fn serve(runtime: Arc<RouteRuntime>, request: Request) -> Response {
-    let _ = (runtime, request);
-    todo!("steps 10 to 13 for an HTTP request")
+    match answer(&runtime, request).await {
+        Ok(response) => into_axum(response),
+        Err(error) => error.into_axum(),
+    }
+}
+
+async fn answer(runtime: &RouteRuntime, request: Request) -> Result<HttpResponse, Error> {
+    let (mut parts, body) = request.into_parts();
+    let Some(mut data) = parts.extensions.remove::<RequestData>() else {
+        return Err(Error::internal(
+            "the request reached its route without the data of step 7",
+        ));
+    };
+    // ~keep Step 9 removes the headers that describe the compressed body from the request, not from its data.
+    if *data.headers() != parts.headers {
+        *data.headers_mut() = parts.headers;
+    }
+
+    let data = body_step::read(runtime, data, body).await?;
+    execute(runtime, data).await
 }
 
 /// Run steps 11 to 13. The caller has read the body and applied steps 6 and 8.
 ///
-/// Records [`Step::Validation`](super::layers::Step::Validation), [`Step::Handler`](super::layers::Step::Handler) and
-/// [`Step::ResponseValidation`](super::layers::Step::ResponseValidation) when it enters them. In order:
+/// Records [`Step::Validation`], [`Step::Handler`] and [`Step::ResponseValidation`] when it enters them. In order:
 ///
 /// 1. the `pre_validation` hooks, the validation of the body and then of the parameters, the `pre_handler` hooks;
 /// 2. the dependencies, then the handler. A static response takes the place of the handler here, and only here;
-/// 3. the validation of the response, then the `on_response` hooks.
+/// 3. the `on_response` hooks. The response schema of the route is not checked.
 ///
-/// A hook that answers skips to the `on_response` hooks, without the validation of the response.
+/// A hook that answers skips to the `on_response` hooks.
 ///
 /// # Errors
 ///
 /// Returns the failure of the step. The `on_response` hooks do not run for it.
-pub(crate) async fn execute(runtime: &RouteRuntime, request: RequestData) -> Result<HttpResponse, Error> {
-    let _ = (runtime, request);
-    todo!("steps 11 to 13")
+pub(crate) async fn execute(runtime: &RouteRuntime, mut request: RequestData) -> Result<HttpResponse, Error> {
+    let hooks = runtime.policy.hooks.as_ref();
+    request.set_route(Arc::clone(&runtime.template));
+
+    runtime.probe.record(Step::Validation);
+    let mut request = match run_phase(hooks.pre_validation_hooks(), hooks, request).await? {
+        ControlFlow::Continue(request) => request,
+        ControlFlow::Break(response) => return Ok(response),
+    };
+    validate(runtime, &mut request)?;
+    let request = match run_phase(hooks.pre_handler_hooks(), hooks, request).await? {
+        ControlFlow::Continue(request) => request,
+        ControlFlow::Break(response) => return Ok(response),
+    };
+
+    runtime.probe.record(Step::Handler);
+    let seen = (!hooks.on_response_hooks().is_empty()).then(|| request.clone());
+    let response = call_handler(runtime, request).await?;
+
+    runtime.probe.record(Step::ResponseValidation);
+    match seen {
+        Some(seen) => run_response_hooks(hooks.on_response_hooks(), response, &seen).await,
+        None => Ok(response),
+    }
+}
+
+/// Run the hooks of one request phase. When one answers, run the `on_response` hooks and break with the response.
+async fn run_phase(
+    phase: &[Arc<dyn RequestHook>],
+    hooks: &LifecycleHooks,
+    request: RequestData,
+) -> Result<ControlFlow<HttpResponse, RequestData>, Error> {
+    if phase.is_empty() {
+        return Ok(ControlFlow::Continue(request));
+    }
+    let seen = request.clone();
+    match run_request_hooks(phase, request).await? {
+        HookOutcome::Continue(request) => Ok(ControlFlow::Continue(request)),
+        HookOutcome::Respond(response) => run_response_hooks(hooks.on_response_hooks(), response, &seen)
+            .await
+            .map(ControlFlow::Break),
+    }
+}
+
+/// Check the body and the parameters against the schemas of the route.
+fn validate(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Error> {
+    if let Some(validator) = &runtime.route.request_validator
+        && !body_step::is_grpc(request)
+    {
+        validator.validate(request.json()?)?;
+    }
+
+    if let Some(validator) = &runtime.route.parameter_validator
+        && runtime.capabilities.parameters_validated
+    {
+        let validated = validator.validate_and_extract(
+            request.query(),
+            request.raw_query(),
+            request.path_params(),
+            &extract_headers(request.headers()),
+            request.cookies(),
+        )?;
+        request.set_validated_params(validated);
+    }
+    Ok(())
+}
+
+async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> HandlerResult {
+    let handler = runtime.handler.as_ref();
+    match &runtime.container {
+        Some(container) if !runtime.dependencies.is_empty() => {
+            call_with_dependencies(
+                handler,
+                &runtime.capabilities,
+                container,
+                &runtime.dependencies,
+                request,
+            )
+            .await
+        }
+        _ => {
+            runtime.capabilities.restrict(&mut request);
+            handler.call(request).await
+        }
+    }
 }
 
 /// Run steps 6 and 8 for a call that did not arrive as an HTTP request of its own, and set its claims.
 ///
-/// Uses [`rate_limit::check`](super::layers::rate_limit::check) with the
-/// [`ClientAddress`](super::layers::ClientAddress) in the extensions of the request, then
-/// [`auth::authenticate`](super::layers::auth::authenticate).
+/// Uses [`rate_limit::check`] with the [`ClientAddress`] in the extensions of the
+/// request, then [`auth::authenticate`].
 ///
 /// # Errors
 ///
 /// Returns [`Error::RateLimited`], [`Error::Unauthorized`] or [`Error::Forbidden`].
 pub(crate) async fn admit(policy: &RoutePolicy, request: &mut RequestData) -> Result<(), Error> {
-    let _ = (policy, request);
-    todo!("steps 6 and 8 for a JSON-RPC call")
+    let address = request.extensions().get::<ClientAddress>().copied();
+    rate_limit::check(policy, address.unwrap_or(ClientAddress(None)))?;
+
+    match auth::authenticate(policy, request.headers(), request.uri()).await? {
+        Some(claims) => request.set_claims(claims),
+        // ~keep The claims of the carrying request belong to its own policy.
+        None => request.clear_claims(),
+    }
+    Ok(())
+}
+
+/// Routes for the tests of the inner steps.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+    use crate::server::route_table::RouteFamily;
+    use serde_json::json;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    /// A policy without any setting.
+    pub(crate) fn policy() -> RoutePolicy {
+        RoutePolicy {
+            family: RouteFamily::User,
+            public: false,
+            cors: None,
+            request_id: false,
+            timeout: None,
+            body_limit: None,
+            rate_limit: None,
+            jwt: None,
+            api_key: None,
+            authorization: None,
+            compression: None,
+            hooks: Arc::default(),
+        }
+    }
+
+    pub(crate) fn runtime(route: Route, handler: Arc<dyn Handler>) -> RouteRuntime {
+        runtime_with(route, handler, policy(), StepProbe::default())
+    }
+
+    pub(crate) fn runtime_with(
+        route: Route,
+        handler: Arc<dyn Handler>,
+        policy: RoutePolicy,
+        probe: StepProbe,
+    ) -> RouteRuntime {
+        RouteRuntime::new(
+            route,
+            handler,
+            Arc::new(policy),
+            None,
+            &MultipartConfig::default(),
+            probe,
+        )
+    }
+
+    /// Answers with what it receives.
+    #[derive(Default)]
+    pub(crate) struct Echo {
+        pub(crate) capabilities: HandlerCapabilities,
+    }
+
+    impl Handler for Echo {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async move {
+                let header = request.header("x-hook").and_then(|value| value.to_str().ok());
+                Ok(HttpResponse::json(json!({
+                    "body": request.json()?,
+                    "header": header,
+                    "path_params": request.path_params(),
+                    "validated_params": request.validated_params(),
+                    "route": request.route(),
+                })))
+            })
+        }
+
+        fn capabilities(&self) -> HandlerCapabilities {
+            self.capabilities.clone()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{Echo, policy, runtime, runtime_with};
+    use super::*;
+    use crate::error::FailureInfo;
+    use crate::lifecycle::{HookError, request_hook, response_hook};
+    use crate::rate_limiter::RateLimiter;
+    use crate::{Claims, ParameterValidator, ProblemCode, RateLimitConfig, SchemaValidator, StaticResponse};
+    use axum::body::Body;
+    use axum::http::header::CONTENT_TYPE;
+    use axum::http::{HeaderValue, StatusCode};
+    use bytes::Bytes;
+    use http_body_util::BodyExt;
+    use serde_json::{Value, json};
+    use spikard_core::ResponseBody;
+    use spikard_core::di::ValueDependency;
+    use std::collections::HashMap;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::Mutex;
+
+    type Log = Arc<Mutex<Vec<&'static str>>>;
+
+    /// A handler that no test may reach.
+    struct Unreachable;
+
+    impl Handler for Unreachable {
+        fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async { panic!("the handler must not run") })
+        }
+    }
+
+    /// Answers with the text of the dependency `greeting`.
+    struct Greet;
+
+    impl Handler for Greet {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async move {
+                let greeting = request
+                    .dependencies()
+                    .and_then(|resolved| resolved.get::<String>("greeting"))
+                    .ok_or_else(|| Error::internal("there is no greeting"))?;
+                Ok(HttpResponse::text(greeting.as_str()))
+            })
+        }
+    }
+
+    fn log_request(log: &Log, name: &'static str) -> Arc<dyn RequestHook> {
+        let log = Arc::clone(log);
+        request_hook(name, move |request| {
+            log.lock().expect("the log").push(name);
+            async move { Ok(HookOutcome::Continue(request)) }
+        })
+    }
+
+    fn entries(log: &Log) -> Vec<&'static str> {
+        log.lock().expect("the log").clone()
+    }
+
+    fn with_hooks(route: Route, handler: Arc<dyn Handler>, hooks: LifecycleHooks) -> RouteRuntime {
+        let policy = RoutePolicy {
+            hooks: Arc::new(hooks),
+            ..policy()
+        };
+        runtime_with(route, handler, policy, StepProbe::default())
+    }
+
+    /// A route whose body needs the property `name`.
+    fn named() -> Route {
+        let schema = json!({"type": "object", "required": ["name"]});
+        Route {
+            method: crate::Method::Post,
+            request_validator: Some(Arc::new(SchemaValidator::new(schema).expect("a valid schema"))),
+            ..Route::default()
+        }
+    }
+
+    /// Send a request through [`serve`], with the data that step 7 leaves behind.
+    async fn send(runtime: RouteRuntime, mut request: Request) -> Response {
+        let data = RequestData::builder(request.method().clone(), request.uri().clone())
+            .headers(request.headers().clone())
+            .build();
+        assert!(!data.is_body_read());
+        request.extensions_mut().insert(data);
+        serve(Arc::new(runtime), request).await
+    }
+
+    fn post_json(body: &'static str) -> Request {
+        Request::post("/")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .expect("a valid request")
+    }
+
+    async fn json_of(response: Response) -> Value {
+        let body = response.into_body().collect().await.expect("the body reads").to_bytes();
+        serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{error}: {body:?}"))
+    }
+
+    #[tokio::test]
+    async fn invalid_body_runs_pre_validation_only() {
+        let log = Log::default();
+        let hooks = LifecycleHooks::builder()
+            .pre_validation(log_request(&log, "pre_validation"))
+            .pre_handler(log_request(&log, "pre_handler"))
+            .build();
+
+        let response = send(with_hooks(named(), Arc::new(Unreachable), hooks), post_json("{}")).await;
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(response.extensions().get::<FailureInfo>().is_some());
+        assert_eq!(json_of(response).await["code"], "validation_error");
+        assert_eq!(entries(&log), ["pre_validation"]);
+    }
+
+    #[tokio::test]
+    async fn pre_handler_reads_json_body() {
+        let read = Arc::new(Mutex::new(Value::Null));
+        let hook = {
+            let read = Arc::clone(&read);
+            request_hook("read", move |request: RequestData| {
+                let body = request.json().cloned();
+                if let Ok(body) = body {
+                    *read.lock().expect("the value") = body;
+                }
+                async move { Ok(HookOutcome::Continue(request)) }
+            })
+        };
+        let hooks = LifecycleHooks::builder().pre_handler(hook).build();
+
+        let response = send(
+            with_hooks(named(), Arc::new(Echo::default()), hooks),
+            post_json(r#"{"name":"Ada"}"#),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(*read.lock().expect("the value"), json!({"name": "Ada"}));
+    }
+
+    #[tokio::test]
+    async fn pre_validation_body_change_is_validated() {
+        let replace = |body: Value| {
+            request_hook("replace", move |mut request: RequestData| {
+                request.set_json(body.clone());
+                async move { Ok(HookOutcome::Continue(request)) }
+            })
+        };
+        let cases = [
+            (json!({"name": "Ada"}), "{}", StatusCode::OK),
+            (json!({}), r#"{"name":"Ada"}"#, StatusCode::UNPROCESSABLE_ENTITY),
+        ];
+        for (replacement, sent, expected) in cases {
+            let hooks = LifecycleHooks::builder().pre_validation(replace(replacement)).build();
+
+            let response = send(with_hooks(named(), Arc::new(Echo::default()), hooks), post_json(sent)).await;
+
+            assert_eq!(response.status(), expected, "{sent}");
+        }
+    }
+
+    #[tokio::test]
+    async fn pre_handler_changes_reach_the_handler() {
+        let hook = request_hook("change", |mut request: RequestData| async move {
+            request.set_json(json!({"name": "Grace"}));
+            request
+                .headers_mut()
+                .insert("x-hook", HeaderValue::from_static("from-hook"));
+            Ok(HookOutcome::Continue(request))
+        });
+        let hooks = LifecycleHooks::builder().pre_handler(hook).build();
+
+        let response = send(
+            with_hooks(named(), Arc::new(Echo::default()), hooks),
+            post_json(r#"{"name":"Ada"}"#),
+        )
+        .await;
+
+        let echo = json_of(response).await;
+        assert_eq!(echo["body"], json!({"name": "Grace"}));
+        assert_eq!(echo["header"], "from-hook");
+    }
+
+    #[tokio::test]
+    async fn a_hook_that_answers_skips_to_the_on_response_hooks() {
+        let log = Log::default();
+        let answer = request_hook("answer", |_request| async {
+            Ok(HookOutcome::Respond(HttpResponse::new(StatusCode::IM_A_TEAPOT)))
+        });
+        let mark = response_hook("mark", |mut response: HttpResponse| async move {
+            response.headers_mut().insert("x-mark", HeaderValue::from_static("yes"));
+            Ok(response)
+        });
+        let hooks = LifecycleHooks::builder()
+            .pre_validation(answer)
+            .pre_handler(log_request(&log, "pre_handler"))
+            .on_response(mark)
+            .build();
+
+        let response = send(with_hooks(named(), Arc::new(Unreachable), hooks), post_json("{}")).await;
+
+        assert_eq!(response.status(), StatusCode::IM_A_TEAPOT);
+        assert_eq!(response.headers()["x-mark"], "yes");
+        assert!(entries(&log).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failing_hook_ends_the_request() {
+        let broken = request_hook("audit", |_request| async { Err(HookError::new("disk full")) });
+        let hooks = LifecycleHooks::builder().pre_handler(broken).build();
+
+        let error = execute(
+            &with_hooks(Route::default(), Arc::new(Unreachable), hooks),
+            RequestData::default(),
+        )
+        .await
+        .expect_err("the hook fails");
+
+        assert!(
+            matches!(&error, Error::Hook { name, .. } if name == "audit"),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_handler_gets_the_parameters_and_the_template_of_the_route() {
+        let schema = json!({
+            "type": "object",
+            "properties": {"id": {"type": "integer", "source": "path"}},
+            "required": ["id"]
+        });
+        let route = || Route {
+            path: "/items/{id:int}".to_string(),
+            parameter_validator: Some(ParameterValidator::new(schema.clone()).expect("a valid schema")),
+            ..Route::default()
+        };
+        let with_id = |id: &str| {
+            let mut request = RequestData::default();
+            request.mark_body_read(Bytes::new());
+            request.set_path_params(HashMap::from([("id".to_string(), id.to_string())]));
+            request
+        };
+
+        let found = execute(&runtime(route(), Arc::new(Echo::default())), with_id("7"))
+            .await
+            .expect("the ID is an integer");
+        let error = execute(&runtime(route(), Arc::new(Unreachable)), with_id("x"))
+            .await
+            .expect_err("the ID is not an integer");
+
+        let echo = json_of(into_axum(found)).await;
+        assert_eq!(echo["path_params"], json!({"id": "7"}));
+        assert_eq!(echo["validated_params"], json!({"id": 7}));
+        assert_eq!(echo["route"], "/items/{id}");
+        assert_eq!(error.code(), ProblemCode::ValidationError);
+    }
+
+    #[tokio::test]
+    async fn the_dependencies_reach_the_handler() {
+        let mut container = DependencyContainer::new();
+        container
+            .register(
+                "greeting".to_string(),
+                Arc::new(ValueDependency::new("greeting", "hello".to_string())),
+            )
+            .expect("a new key");
+        let container = Arc::new(container);
+        let runtime = |key: &str| {
+            RouteRuntime::new(
+                Route {
+                    handler_dependencies: vec![key.to_string()],
+                    ..Route::default()
+                },
+                Arc::new(Greet),
+                Arc::new(policy()),
+                Some(Arc::clone(&container)),
+                &MultipartConfig::default(),
+                StepProbe::default(),
+            )
+        };
+
+        let response = execute(&runtime("greeting"), RequestData::default())
+            .await
+            .expect("the dependency resolves");
+        let error = execute(&runtime("missing"), RequestData::default())
+            .await
+            .expect_err("the key is unknown");
+
+        assert!(matches!(response.body(), ResponseBody::Text(text) if text == "hello"));
+        assert_eq!(error.code(), ProblemCode::DependencyError);
+    }
+
+    #[tokio::test]
+    async fn a_static_response_replaces_the_handler_only() {
+        /// Declares a response and panics when it is called.
+        struct Declares;
+
+        impl Handler for Declares {
+            fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+                Box::pin(async { panic!("the handler must not run") })
+            }
+
+            fn capabilities(&self) -> HandlerCapabilities {
+                HandlerCapabilities::builder()
+                    .static_response(StaticResponse {
+                        body: Bytes::from_static(b"pong"),
+                        ..StaticResponse::default()
+                    })
+                    .build()
+            }
+        }
+
+        let log = Log::default();
+        let steps = Arc::new(Mutex::new(Vec::new()));
+        let hooks = LifecycleHooks::builder()
+            .pre_validation(log_request(&log, "pre_validation"))
+            .pre_handler(log_request(&log, "pre_handler"))
+            .build();
+        let policy = RoutePolicy {
+            hooks: Arc::new(hooks),
+            ..policy()
+        };
+        let route = Route {
+            handler_dependencies: vec!["unused".to_string()],
+            ..Route::default()
+        };
+        let runtime = runtime_with(route, Arc::new(Declares), policy, StepProbe::new(Arc::clone(&steps)));
+
+        let response = send(runtime, Request::get("/").body(Body::empty()).expect("a valid request")).await;
+
+        let body = response.into_body().collect().await.expect("the body reads").to_bytes();
+        assert_eq!(body, "pong");
+        assert_eq!(entries(&log), ["pre_validation", "pre_handler"]);
+        assert_eq!(
+            *steps.lock().expect("the steps"),
+            [
+                Step::BodyRead,
+                Step::Validation,
+                Step::Handler,
+                Step::ResponseValidation
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_that_skipped_step_7_is_refused() {
+        let runtime = Arc::new(runtime(Route::default(), Arc::new(Unreachable)));
+
+        let response = serve(runtime, Request::new(Body::empty())).await;
+
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn each_call_takes_a_token_and_loses_the_claims_of_the_carrier() {
+        let config = RateLimitConfig {
+            requests: 1,
+            ..RateLimitConfig::default()
+        };
+        let limiter = Arc::new(RateLimiter::from_config("rate_limit", &config).expect("a valid limit"));
+        let policy = RoutePolicy {
+            rate_limit: Some(limiter),
+            ..policy()
+        };
+        let mut request = RequestData::default();
+        request.set_claims(Arc::new(Claims::new("carrier", 0)));
+
+        admit(&policy, &mut request).await.expect("there is one token");
+        assert!(request.claims().is_none());
+        let error = admit(&policy, &mut request)
+            .await
+            .expect_err("the second call finds no token");
+
+        assert_eq!(error.code(), ProblemCode::RateLimited);
+    }
 }
