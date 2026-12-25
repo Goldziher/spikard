@@ -973,12 +973,13 @@ run = [
 # ---- Workflows ---------------------------------------------------------------------------------
 
 [tasks."ci:workflows:check"]
-description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml and [go_native]"
+description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
   "python3 scripts/ci/release/tier_versions.py check",
@@ -988,11 +989,12 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
+  "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
-  "uv run --no-project python scripts/tests/test_go_release_checks.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
   "python3 scripts/ci/go/check_module_path.py",
-  "python3 scripts/ci/go/check_native_assets.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------
