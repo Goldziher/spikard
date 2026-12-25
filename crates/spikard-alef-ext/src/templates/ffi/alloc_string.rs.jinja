@@ -1,0 +1,27 @@
+/// Copy `len` bytes of text into a string that `spikard_free_string` frees.
+///
+/// A handler callback can return such a string, with `spikard_free_string` as its `response_free`
+/// function. Returns null and sets the last error if the text contains a NUL byte.
+/// # Safety
+/// `data` must point to `len` readable bytes. It may be null if `len` is 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn spikard_alloc_string(data: *const u8, len: usize) -> *mut c_char {
+    catch_ffi_panic(std::ptr::null_mut(), || {
+        let bytes: &[u8] = if len == 0 {
+            &[]
+        } else if data.is_null() {
+            set_last_error(1, "Null pointer passed for parameter 'data'");
+            return std::ptr::null_mut();
+        } else {
+            // SAFETY: data is not null, and the caller guarantees that it points to len readable bytes.
+            unsafe { std::slice::from_raw_parts(data, len) }
+        };
+        match CString::new(bytes) {
+            Ok(string) => string.into_raw(),
+            Err(error) => {
+                set_last_error(1, &error.to_string());
+                std::ptr::null_mut()
+            }
+        }
+    })
+}

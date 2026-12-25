@@ -4,6 +4,7 @@ pub mod abi;
 pub mod csharp;
 pub mod dart;
 pub mod ffi;
+pub mod ffi_string;
 pub mod go;
 pub mod go_native;
 pub mod java;

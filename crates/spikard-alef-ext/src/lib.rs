@@ -191,8 +191,8 @@ impl Extension for HttpExtension {
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].
     ///
-    /// For the C ABI, compile this extension's service glue and drop unused declarations; see
-    /// [`emit::ffi::transform`].
+    /// For the C ABI, compile this extension's service glue, drop unused declarations and add the function
+    /// that creates a string; see [`emit::ffi::transform`] and [`emit::ffi_string`].
     ///
     /// For the C ABI and the bindings that load it, add the ABI version and the check of it; see
     /// [`emit::abi`]. For Go and C#, pass the destructor of a handler context to it; see
@@ -215,7 +215,10 @@ impl Extension for HttpExtension {
         emit::abi::transform(language, files)?;
         emit::service_callers::transform(api, language, files)?;
         match language {
-            Language::Ffi => emit::ffi::transform(api, files)?,
+            Language::Ffi => {
+                emit::ffi::transform(api, files)?;
+                emit::ffi_string::export_alloc_string(files)?;
+            }
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
