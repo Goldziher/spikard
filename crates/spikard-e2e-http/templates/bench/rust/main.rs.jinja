@@ -1,62 +1,28 @@
 //! The Rust benchmark app. The other apps are compared with it.
 
 use std::error::Error;
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Body;
+use axum::http::HeaderValue;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{Request, Response, StatusCode};
 use serde_json::{Value, json};
 use spikard::{
-    App, CompressionConfig, Handler, HandlerResult, JwtAuthConfig, Method, RequestContext, RequestData, RouteBuilder,
-    ServerConfig,
+    App, CompressionConfig, HandlerError, HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, Method,
+    RequestContext, RouteBuilder, ServerConfig,
 };
 
-type HandlerFuture<'a> = Pin<Box<dyn Future<Output = HandlerResult> + Send + 'a>>;
-
-/// A handler for what `RequestContext` does not have: the validated parameters and the raw body.
-struct WithRequestData<F>(F);
-
-impl<F, Fut> Handler for WithRequestData<F>
-where
-    F: Fn(RequestData) -> Fut + Send + Sync,
-    Fut: Future<Output = HandlerResult> + Send + 'static,
-{
-    fn call(&self, _request: Request<Body>, data: RequestData) -> HandlerFuture<'_> {
-        Box::pin((self.0)(data))
-    }
+fn text(body: impl Into<String>) -> HandlerResult {
+    Ok(HttpResponse::text(body))
 }
 
-fn with_request_data<F, Fut>(handler: F) -> Arc<dyn Handler>
-where
-    F: Fn(RequestData) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = HandlerResult> + Send + 'static,
-{
-    Arc::new(WithRequestData(handler))
-}
-
-fn respond(content_type: &'static str, body: impl Into<Body>) -> HandlerResult {
-    Response::builder()
-        .header(CONTENT_TYPE, content_type)
-        .body(body.into())
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
-}
-
-fn text(body: impl Into<Body>) -> HandlerResult {
-    respond("text/plain; charset=utf-8", body)
-}
-
+/// Serializes a value that the request may still own, so `HttpResponse::json`, which takes one, would need a copy.
 fn json(value: &Value) -> HandlerResult {
-    let body =
-        serde_json::to_vec(value).map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
-    respond("application/json", body)
+    let body = serde_json::to_vec(value).map_err(HandlerError::internal)?;
+    Ok(HttpResponse::bytes(body).with_header(CONTENT_TYPE, HeaderValue::from_static("application/json")))
 }
 
-fn params(data: &RequestData) -> &Value {
-    data.validated_params.as_deref().unwrap_or(&Value::Null)
+fn params(ctx: &RequestContext) -> &Value {
+    ctx.data().validated_params().unwrap_or(&Value::Null)
 }
 
 /// A value of the request as text. The server parses `7` in a query string to a number.
@@ -80,15 +46,10 @@ fn app() -> Result<App, Box<dyn Error>> {
             .request_id(true)
 {% endif %}
 {% if route.jwt_auth %}
-            .jwt_auth(JwtAuthConfig {
-                enabled: true,
-                secret: Some({{ route.jwt_auth.secret }}.to_owned()),
-                public_key: None,
-                algorithm: {{ route.jwt_auth.algorithm }}.to_owned(),
-                audience: None,
-                issuer: None,
-                leeway: 0,
-            })
+            .jwt_auth(
+                JwtConfig::from_secret({{ route.jwt_auth.secret }})
+                    .with_algorithm(JwtAlgorithm::{{ route.jwt_auth.variant }})
+            )
 {% endif %}
 {% if route.compression %}
             .compression(CompressionConfig {
@@ -99,14 +60,12 @@ fn app() -> Result<App, Box<dyn Error>> {
             })
 {% endif %}
         ,
-        {% if route.whole_request %}with_request_data(|data: RequestData| async move {{ "{" }}{% else %}|ctx: RequestContext| async move {{ "{" }}{% endif %}
-
+        |ctx: RequestContext| async move {
 {% if route.wait_ms %}
             tokio::time::sleep(Duration::from_millis({{ route.wait_ms }})).await;
 {% endif %}
             {% if route.is_text %}text{% else %}json{% endif %}({{ route.body }})
-        {% if route.whole_request %}}){% else %}}{% endif %}
-
+        }
     )?;
 {% endfor %}
 

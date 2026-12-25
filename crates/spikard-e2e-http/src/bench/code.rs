@@ -55,10 +55,8 @@ pub(super) fn document(syntax: &dyn Syntax, value: &Value) -> String {
     }
 }
 
-/// Rust, inside `json!`. The handler has `ctx`, a `RequestContext`, or `data`, a `RequestData`.
-pub(super) struct Rust {
-    pub(super) whole_request: bool,
-}
+/// Rust, inside `json!`. The handler has `ctx`, a `RequestContext`.
+pub(super) struct Rust;
 
 /// Python. The handler takes each parameter and the body as an argument.
 pub(super) struct Python {
@@ -84,17 +82,12 @@ impl Syntax for Rust {
     }
 
     fn reference(&self, reference: &Reference) -> String {
-        let (query, body) = if self.whole_request {
-            ("data.query_params", "data.body")
-        } else {
-            ("ctx.query_value()", "ctx.body_value()")
-        };
         match reference {
-            Reference::Query(name) => format!("{query}[\"{name}\"]"),
-            Reference::Parameters => "params(&data)".to_owned(),
-            Reference::Parameter(name) => format!("params(&data)[\"{name}\"]"),
-            Reference::Body(path) => format!("{body}{}", indices(path)),
-            Reference::RawBodySize => "data.raw_body.as_ref().map_or(0, |body| body.len())".to_owned(),
+            Reference::Query(name) => format!("ctx.query_value()[\"{name}\"]"),
+            Reference::Parameters => "params(&ctx)".to_owned(),
+            Reference::Parameter(name) => format!("params(&ctx)[\"{name}\"]"),
+            Reference::Body(path) => format!("ctx.body_value()?{}", indices(path)),
+            Reference::RawBodySize => "ctx.data().body().len()".to_owned(),
         }
     }
 
@@ -112,10 +105,7 @@ impl Syntax for Rust {
                 }
                 Piece::Reference(reference) => {
                     format_string.push_str("{}");
-                    let value = self.reference(reference);
-                    // `ctx.body_value()` and `params(&data)` are references already. ~keep
-                    let borrow = if value.ends_with(')') { "" } else { "&" };
-                    arguments.push_str(&format!(", plain({borrow}{value})"));
+                    arguments.push_str(&format!(", plain({})", self.borrowed(reference)));
                 }
             }
         }
@@ -127,15 +117,23 @@ impl Syntax for Rust {
     }
 }
 
+impl Rust {
+    /// The part of the request as a `&Value`. A whole one is a reference already; indexing it gives a place.
+    fn borrowed(&self, reference: &Reference) -> String {
+        let borrow = match reference {
+            Reference::Parameters => "",
+            Reference::Body(path) if path.is_empty() => "",
+            _ => "&",
+        };
+        format!("{borrow}{}", self.reference(reference))
+    }
+}
+
 /// The argument of the `json` function in the Rust app, which takes a `&Value`.
 pub(super) fn rust_json_argument(syntax: &Rust, template: &Template) -> String {
     match template {
         Template::Reference(Reference::RawBodySize) => format!("&json!({})", expression(syntax, template)),
-        Template::Reference(reference) => {
-            let value = syntax.reference(reference);
-            let borrow = if value.ends_with(')') { "" } else { "&" };
-            format!("{borrow}{value}")
-        }
+        Template::Reference(reference) => syntax.borrowed(reference),
         other => format!("&json!({})", expression(syntax, other)),
     }
 }
