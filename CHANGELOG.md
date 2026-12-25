@@ -135,6 +135,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Check the options your application already sets: earlier versions ignored them without an error. A 500 response no longer contains the exception text.
 - The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
 - The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the oldest Java and .NET versions that the packages accept.
+- Query values such as `nan`, `inf` and `1e999` stay text; they became `null`. A `number` parameter with such a value is rejected with `float_parsing`.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
 - JSON-RPC: a validation failure answers `-32602` with the problem document as an object in `error.data.details`, and a 4xx or 5xx response from a handler is an error instead of a result.
 - JSON-RPC: the request data of a method call always has the content type `application/json`.
