@@ -1,7 +1,6 @@
 //! The harnesses listed in `PORT_WIRING` read the port their spawner chose and pass it to the
-//! server through the configuration. Java is missing because its generated `App` has no `config`
-//! method, so it still needs the server to read `SPIKARD_SERVER_PORT`. These tests check the
-//! generated text, not that a binding applies the configuration it receives. ~keep
+//! server through the configuration. These tests check the generated text, not that a binding applies
+//! the configuration it receives. ~keep
 
 use std::path::PathBuf;
 
@@ -11,7 +10,7 @@ use spikard_e2e_http::E2eHttpExtension;
 const HARNESS_PORT: u16 = 8123;
 
 /// The harness file of each language, how it reads the port, and how the port reaches the server.
-const PORT_WIRING: [(&str, &str, &str, &str); 8] = [
+const PORT_WIRING: [(&str, &str, &str, &str); 9] = [
     (
         "python",
         "app_harness.py",
@@ -61,6 +60,12 @@ const PORT_WIRING: [(&str, &str, &str, &str); 8] = [
         "main.go",
         r#"os.Getenv("SPIKARD_SERVER_PORT")"#,
         "app.StartBackground(host, port)",
+    ),
+    (
+        "java",
+        "HarnessMain.java",
+        r#"System.getenv("SPIKARD_SERVER_PORT")"#,
+        "app.config(ServerConfig.builder().withHost(effectiveHost).withPort(effectivePort).build());",
     ),
 ];
 
@@ -126,4 +131,11 @@ fn python_harness_runs_the_app_that_holds_the_configuration() {
     assert!(content.contains("\nfrom spikard import (\n"));
     assert!(content.contains("\n    ServerConfig,\n"));
     assert_eq!(content.lines().last(), Some("app.run()"));
+}
+
+#[test]
+fn java_harness_falls_back_to_the_configured_port() {
+    let content = harness("java", "HarnessMain.java");
+    assert!(content.contains("effectivePort = 8123;"));
+    assert!(!content.contains("8000"));
 }
