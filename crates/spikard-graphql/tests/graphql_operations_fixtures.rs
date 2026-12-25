@@ -12,6 +12,9 @@ use spikard_http::{Method, Route, ServerConfig};
 
 const WILDCARD: &str = "<<present>>";
 
+/// Number of cases in the fixture file. Change it together with the file.
+const EXPECTED_CASES: usize = 16;
+
 /// Schema configuration of a fixture. Settings a fixture leaves out keep the defaults.
 fn schema_config(graphql: &Value) -> DynamicSchemaConfig {
     let mut config = json!({});
@@ -91,10 +94,8 @@ async fn every_graphql_operations_fixture_passes() {
         let mut body: Value = response.json().unwrap_or_else(|error| panic!("{id}: {error}"));
         normalize_errors(id, &expected["body"], &mut body);
         assert_eq!(body, expected["body"], "{id}");
-        println!("graphql_operations: {id} ok");
         executed += 1;
     }
 
-    println!("graphql_operations: executed {executed} fixtures");
-    assert!(executed > 0, "no graphql_operations fixtures were executed");
+    assert_eq!(executed, EXPECTED_CASES);
 }
