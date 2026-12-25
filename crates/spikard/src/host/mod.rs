@@ -59,7 +59,11 @@ pub fn runtime() -> Result<&'static Runtime, std::io::Error> {
 
 /// Make [`runtime`] return a runtime that the binding already has, so that the process has one set of workers.
 ///
-/// Returns `false` when this process already uses another runtime, which then stays in use.
+/// The calling process must have created the runtime: a forked child has none of the threads of its parent, so
+/// nothing would run there.
+///
+/// Returns `false` when this process already uses another runtime, which then stays in use, and when a parent
+/// process registered this one before a fork. [`runtime`] then has the runtime to use.
 #[must_use = "`false` means that the runtime was not adopted"]
 #[cfg_attr(alef, alef(skip))]
 pub fn set_runtime(runtime: &'static Runtime) -> bool {
@@ -85,8 +89,13 @@ fn runtime_of(current: &Mutex<Option<ProcessRuntime>>, process: u32) -> Result<&
 
 fn adopt(current: &Mutex<Option<ProcessRuntime>>, process: u32, runtime: &'static Runtime) -> bool {
     let mut current = lock(current);
-    if let Some(existing) = current.as_ref().filter(|existing| existing.process == process) {
-        return std::ptr::eq(existing.runtime, runtime);
+    if let Some(existing) = current.as_ref() {
+        let is_same_process = existing.process == process;
+        let is_same_runtime = std::ptr::eq(existing.runtime, runtime);
+        // ~keep The same runtime under another process id comes from before a fork, and its threads are not here.
+        if is_same_process || is_same_runtime {
+            return is_same_process && is_same_runtime;
+        }
     }
     *current = Some(ProcessRuntime { process, runtime });
     drop(current);
@@ -129,12 +138,39 @@ mod tests {
         assert!(std::ptr::eq(child, runtime_of(&current, CHILD).expect("runtime")));
     }
 
+    fn runtime_of_a_binding() -> &'static Runtime {
+        let runtime = Builder::new_multi_thread().worker_threads(1).build().expect("runtime");
+        Box::leak(Box::new(runtime))
+    }
+
+    #[test]
+    fn a_forked_process_does_not_adopt_the_runtime_of_its_parent() {
+        let current = Mutex::new(None);
+        let inherited = runtime_of_a_binding();
+        assert!(adopt(&current, PARENT, inherited));
+
+        assert!(!adopt(&current, CHILD, inherited));
+
+        let own = runtime_of(&current, CHILD).expect("runtime");
+        assert!(!std::ptr::eq(own, inherited));
+        assert_eq!(own.block_on(async { own.spawn(async { 7 }).await }).expect("task"), 7);
+    }
+
+    #[test]
+    fn a_forked_process_adopts_a_runtime_that_it_created() {
+        let current = Mutex::new(None);
+        assert!(adopt(&current, PARENT, runtime_of_a_binding()));
+        let created = runtime_of_a_binding();
+
+        assert!(adopt(&current, CHILD, created));
+
+        assert!(std::ptr::eq(created, runtime_of(&current, CHILD).expect("runtime")));
+    }
+
     #[test]
     fn a_runtime_is_adopted_only_before_the_process_has_one() {
         let current = Mutex::new(None);
-        let adopted: &'static Runtime = Box::leak(Box::new(
-            Builder::new_multi_thread().worker_threads(1).build().expect("runtime"),
-        ));
+        let adopted = runtime_of_a_binding();
 
         assert!(adopt(&current, PARENT, adopted));
         let used = runtime_of(&current, PARENT).expect("runtime");
