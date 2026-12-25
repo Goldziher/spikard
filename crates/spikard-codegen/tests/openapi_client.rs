@@ -111,8 +111,8 @@ fn a_handler_stub_gives_a_typed_error() {
     for (backend, definition, stub) in [
         (
             Backend::Rust,
-            "impl From<NotImplemented> for HandlerResult {",
-            "NotImplemented::new(\"listNotes\").into()",
+            "impl From<NotImplemented> for HandlerError {",
+            "Err(NotImplemented::new(\"listNotes\").into())",
         ),
         (
             Backend::TypeScript,

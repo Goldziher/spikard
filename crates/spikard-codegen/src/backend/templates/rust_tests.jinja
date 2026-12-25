@@ -36,15 +36,7 @@ fn connect() -> Client<Application> {
     let security = Security {
 {% for credential in credentials %}
 {% if credential.kind == "jwt" %}
-        {{ credential.name }}: spikard::JwtAuthConfig {
-            enabled: true,
-            secret: Some({{ credential.sample | string_literal }}.to_owned()),
-            public_key: None,
-            algorithm: "HS256".to_owned(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        },
+        {{ credential.name }}: spikard::JwtConfig::from_secret({{ credential.sample | string_literal }}),
 {% else %}
         {{ credential.name }}: vec![{{ credential.sample | string_literal }}.to_owned()],
 {% endif %}

@@ -101,11 +101,11 @@ impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
         let message = Handlers::{{ stream.name }}(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        Some(match message {
+        match message {
 {% for message in stream.sent %}
-            {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}SseEvent::new(data){% else %}SseEvent::with_type({{ message.event | string_literal }}, data){% endif %},
+            {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}Some(SseEvent::new(data)){% else %}SseEvent::with_type({{ message.event | string_literal }}, data).ok(){% endif %},
 {% endfor %}
-        })
+        }
     }
 }
 {% endif %}

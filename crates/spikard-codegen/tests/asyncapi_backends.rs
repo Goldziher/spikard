@@ -473,7 +473,7 @@ fn an_event_has_the_name_that_its_message_declares() {
     let rust = project(Backend::Rust, &source.to_string());
     let routes = file(&rust, "routes");
     assert!(
-        routes.contains("TicksMessage::Tick(_) => SseEvent::with_type(\"tick.v1\", data),"),
+        routes.contains("TicksMessage::Tick(_) => SseEvent::with_type(\"tick.v1\", data).ok(),"),
         "{routes}"
     );
     assert!(

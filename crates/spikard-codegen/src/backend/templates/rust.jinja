@@ -25,10 +25,9 @@ use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
+use axum::http::StatusCode;
 {% endif %}
-use spikard::{App, AppError{% if operations %}, HandlerResult, Method, RequestContext, RouteBuilder{% endif %}};
+use spikard::{App, AppError{% if operations %}, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder{% endif %}};
 {% if "named" in uses %}
 
 use super::models;
@@ -42,14 +41,13 @@ use spikard::{App, AppError{% if operations %}, HandlerResult, RequestContext{% 
 use super::routes::{% raw %}{{% endraw %}{% if hooks %}Credentials, {% endif %}Handlers, {% if operations %}NotImplemented, {% endif %}{% if credentials %}Security, {% endif %}build_app};
 {% else %}
 {% if operations %}
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
+use axum::http::StatusCode;
 {% endif %}
 {% if types %}
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 {% endif %}
-use spikard::{App, AppError{% if operations %}, HandlerResult{% endif %}{% if operations %}, Method, RequestContext, RouteBuilder{% endif %}};
+use spikard::{App, AppError{% if operations %}, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder{% endif %}};
 {% endif %}
 {% if part in ["sketch", "models"] %}
 {% for type_ in types %}
@@ -180,7 +178,7 @@ pub type {{ type_.name }} = {{ type(type_.target) }};
 ///
 /// Always answers 501 until it is implemented. The documented status is {{ operation.status }}.
 pub async fn {{ operation.name }}(_context: RequestContext) -> HandlerResult {
-    NotImplemented::new({{ operation.id | string_literal }}).into()
+    Err(NotImplemented::new({{ operation.id | string_literal }}).into())
 }
 {% endfor %}
 {% for hook in hooks %}
@@ -232,7 +230,7 @@ impl Handlers for ApiHandlers {
 
 {% endif %}
     async fn {{ operation.name }}(&self, _context: RequestContext) -> HandlerResult {
-        NotImplemented::new({{ operation.id | string_literal }}).into()
+        Err(NotImplemented::new({{ operation.id | string_literal }}).into())
     }
 {% endfor %}
 {% for hook in hooks %}
@@ -252,7 +250,7 @@ pub struct Security {
 {% endif %}
 {% if credential.kind == "jwt" %}
     {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | docstring(4) }}
-    pub {{ credential.name }}: spikard::JwtAuthConfig,
+    pub {{ credential.name }}: spikard::JwtConfig,
 {% else %}
     {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | docstring(4) }}
     pub {{ credential.name }}: Vec<String>,
@@ -263,16 +261,15 @@ pub struct Security {
 {% endfor %}
 {% if credentials | selectattr("kind", "eq", "api_key") %}
 
-fn api_key(header_name: &str, keys: &[String]) -> Result<spikard::ApiKeyAuthConfig, AppError> {
-    serde_json::from_value(serde_json::json!({ "header_name": header_name, "keys": keys }))
-        .map_err(|error| AppError::Route(error.to_string()))
+fn api_key(header_name: &str, keys: &[String]) -> spikard::ApiKeyConfig {
+    spikard::ApiKeyConfig::from_keys(keys.iter().cloned()).with_header_name(header_name)
 }
 {% endif %}
 {% if hooks %}
 
 /// What a request can carry to prove who sends it.
 pub struct Credentials {
-    pub headers: std::collections::HashMap<String, String>,
+    pub headers: axum::http::HeaderMap,
     pub cookies: std::collections::HashMap<String, String>,
     pub query: std::collections::HashMap<String, Vec<String>>,
 }
@@ -288,25 +285,12 @@ impl Credentials {
 }
 
 /// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
-fn refusal(status: StatusCode) -> Option<HandlerResult> {
-    let (status, problem) = match status {
-        StatusCode::OK => return None,
-        StatusCode::FORBIDDEN => (
-            StatusCode::FORBIDDEN,
-            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
-        ),
-        _ => (
-            StatusCode::UNAUTHORIZED,
-            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
-        ),
-    };
-    Some(
-        Response::builder()
-            .status(status)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
-    )
+fn refusal(status: StatusCode) -> Option<HandlerError> {
+    match status {
+        StatusCode::OK => None,
+        StatusCode::FORBIDDEN => Some(HandlerError::HandlerStatus(StatusCode::FORBIDDEN)),
+        _ => Some(HandlerError::HandlerStatus(StatusCode::UNAUTHORIZED)),
+    }
 }
 {% endif %}
 {% endif %}
@@ -321,15 +305,7 @@ pub fn security() -> Result<Security, AppError> {
     Ok(Security {
 {% for credential in credentials %}
 {% if credential.kind == "jwt" %}
-        {{ credential.name }}: spikard::JwtAuthConfig {
-            enabled: true,
-            secret: Some(required("{{ credential.variable }}")?),
-            public_key: None,
-            algorithm: "HS256".to_owned(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        },
+        {{ credential.name }}: spikard::JwtConfig::from_secret(required("{{ credential.variable }}")?),
 {% else %}
         // Separated by commas.
         {{ credential.name }}: required("{{ credential.variable }}")?
@@ -376,19 +352,12 @@ impl NotImplemented {
     }
 }
 
-impl From<NotImplemented> for HandlerResult {
+impl From<NotImplemented> for HandlerError {
     fn from(error: NotImplemented) -> Self {
-        let problem = serde_json::json!({
-            "type": "about:blank",
-            "title": "Not Implemented",
-            "status": 501,
-            "detail": format!("{} is not implemented", error.operation),
-        });
-        Response::builder()
-            .status(StatusCode::NOT_IMPLEMENTED)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem.to_string()))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
     }
 }
 {% endif %}
@@ -432,7 +401,7 @@ pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}han
                 ..spikard::AuthorizationConfig::default()
             }){% endif %}{% if operation.security.api_key %}
 
-            .api_key_auth(api_key({{ operation.security.api_key.header | string_literal }}, &security.{{ operation.security.api_key.name }})?){% endif %},
+            .api_key_auth(api_key({{ operation.security.api_key.header | string_literal }}, &security.{{ operation.security.api_key.name }})){% endif %},
 {% if part == "routes" %}
         {
             let handlers = Arc::clone(&handlers);
@@ -444,7 +413,7 @@ pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}han
                     let credentials = Credentials::of(&context);
                     let status = Handlers::{{ hook.name }}(&*handlers, credentials, {{ scopes(hook) }}).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
 {% endfor %}
                     Handlers::{{ operation.name }}(&*handlers, context).await
@@ -459,7 +428,7 @@ pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}han
 {% for hook in operation.security.hooks %}
             let credentials = Credentials::of(&context);
             if let Some(refusal) = refusal({{ hook.name }}(credentials, {{ scopes(hook) }}).await) {
-                return refusal;
+                return Err(refusal);
             }
 {% endfor %}
             {{ operation.name }}(context).await
