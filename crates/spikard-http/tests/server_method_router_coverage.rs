@@ -2,7 +2,7 @@ use axum::body::Body;
 use axum::http::{Method as AxumMethod, Request, StatusCode};
 use serde_json::Value;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, Method, RequestData, Route, ServerConfig};
+use spikard_http::{Handler, HandlerResult, Method, RequestData, Route, SchemaValidator, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -102,9 +102,61 @@ async fn router_covers_all_http_methods_with_and_without_path_params() {
     assert_eq!(patch_json["method"], "PATCH");
     assert_eq!(patch_json["raw_body_len"], 4);
 
+    for path in ["/m", "/params/123"] {
+        let delete = server.delete(path).bytes(Vec::from("body").into()).await;
+        let delete_json: Value = serde_json::from_str(&delete.text()).expect("json");
+        assert_eq!(delete_json["method"], "DELETE");
+        assert_eq!(delete_json["raw_body_len"], 4, "{path}");
+    }
+
     assert_method(&server, AxumMethod::GET, "/params/123").await;
     let response = server.method(AxumMethod::DELETE, "/params/123").await;
     assert_eq!(response.status_code(), StatusCode::OK);
     let json: Value = serde_json::from_str(&response.text()).expect("json");
     assert_eq!(json["path_params"]["id"], "123");
+}
+
+#[tokio::test]
+async fn delete_body_is_checked_against_the_request_schema() {
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": { "reason": { "type": "string" } },
+        "required": ["reason"],
+    });
+    let validator = Arc::new(SchemaValidator::new(schema).expect("schema"));
+    let handler: Arc<dyn Handler> = Arc::new(EchoMethodHandler);
+    let route_entries = ["/m", "/params/{id}"]
+        .into_iter()
+        .map(|path| {
+            let validated = Route {
+                request_validator: Some(Arc::clone(&validator)),
+                ..route(Method::Delete, path, true)
+            };
+            (validated, Arc::clone(&handler))
+        })
+        .collect();
+    let app_router =
+        build_router_with_handlers_and_config(route_entries, ServerConfig::default(), Vec::new()).expect("router");
+    let server = axum_test::TestServer::new(app_router);
+
+    for path in ["/m", "/params/123"] {
+        for (content_type, body, status) in [
+            ("application/json", r#"{"reason":"obsolete"}"#, StatusCode::OK),
+            ("application/json", r#"{"reason":7}"#, StatusCode::UNPROCESSABLE_ENTITY),
+            ("application/json", r#"{"reason":"#, StatusCode::BAD_REQUEST),
+            // Only the content type middleware gives this status.
+            (
+                "text/plain",
+                r#"{"reason":"obsolete"}"#,
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ),
+        ] {
+            let response = server
+                .delete(path)
+                .bytes(Vec::from(body).into())
+                .content_type(content_type)
+                .await;
+            assert_eq!(response.status_code(), status, "{path} {content_type} {body}");
+        }
+    }
 }

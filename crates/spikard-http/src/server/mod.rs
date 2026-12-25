@@ -85,9 +85,12 @@ fn jsonrpc_method_handler(
     Arc::new(handler::ValidatingHandler::new(handler, &body_only))
 }
 
-/// Determines if a method typically has a request body
+/// Whether a route of this method can declare a request body, which the server then reads.
 fn method_expects_body(method: &crate::Method) -> bool {
-    matches!(method, crate::Method::Post | crate::Method::Put | crate::Method::Patch)
+    matches!(
+        method,
+        crate::Method::Post | crate::Method::Put | crate::Method::Patch | crate::Method::Delete
+    )
 }
 
 fn looks_like_json(body: &str) -> bool {
@@ -297,8 +300,30 @@ fn create_method_router(
                         )
                     },
                 ),
+                crate::Method::Delete => axum::routing::delete(
+                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                        let (parts, body) = req.into_parts();
+                        let request_data = match request_extraction::create_request_data_with_body(
+                            &parts,
+                            path_params.0,
+                            body,
+                            include_raw_query_params,
+                            include_query_params_json,
+                            include_headers,
+                            include_cookies,
+                        )
+                        .await
+                        {
+                            Ok(data) => data,
+                            Err((status, body)) => return error_to_response(status, body),
+                        };
+                        let req = axum::extract::Request::from_parts(parts, Body::empty());
+                        handler_result_to_response(
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        )
+                    },
+                ),
                 crate::Method::Get
-                | crate::Method::Delete
                 | crate::Method::Head
                 | crate::Method::Options
                 | crate::Method::Connect
@@ -371,8 +396,28 @@ fn create_method_router(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
                 }),
+                crate::Method::Delete => axum::routing::delete(move |req: axum::extract::Request| async move {
+                    let (parts, body) = req.into_parts();
+                    let request_data = match request_extraction::create_request_data_with_body(
+                        &parts,
+                        HashMap::new(),
+                        body,
+                        include_raw_query_params,
+                        include_query_params_json,
+                        include_headers,
+                        include_cookies,
+                    )
+                    .await
+                    {
+                        Ok(data) => data,
+                        Err((status, body)) => return error_to_response(status, body),
+                    };
+                    let req = axum::extract::Request::from_parts(parts, Body::empty());
+                    handler_result_to_response(
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    )
+                }),
                 crate::Method::Get
-                | crate::Method::Delete
                 | crate::Method::Head
                 | crate::Method::Options
                 | crate::Method::Connect
@@ -384,20 +429,6 @@ fn create_method_router(
         let hooks_clone = hooks.clone();
         match method {
             crate::Method::Get => axum::routing::get(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
-                    handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
-                    )
-                },
-            ),
-            crate::Method::Delete => axum::routing::delete(
                 move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
@@ -453,27 +484,17 @@ fn create_method_router(
                     )
                 },
             ),
-            crate::Method::Post | crate::Method::Put | crate::Method::Patch | crate::Method::Connect => {
-                MethodRouter::new()
-            }
+            crate::Method::Post
+            | crate::Method::Put
+            | crate::Method::Patch
+            | crate::Method::Delete
+            | crate::Method::Connect => MethodRouter::new(),
         }
     } else {
         let handler_clone = handler.clone();
         let hooks_clone = hooks.clone();
         match method {
             crate::Method::Get => axum::routing::get(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
-                handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
-                )
-            }),
-            crate::Method::Delete => axum::routing::delete(move |req: axum::extract::Request| async move {
                 let request_data = request_extraction::create_request_data_without_body(
                     req.uri(),
                     req.method(),
@@ -521,9 +542,11 @@ fn create_method_router(
                     call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                 )
             }),
-            crate::Method::Post | crate::Method::Put | crate::Method::Patch | crate::Method::Connect => {
-                MethodRouter::new()
-            }
+            crate::Method::Post
+            | crate::Method::Put
+            | crate::Method::Patch
+            | crate::Method::Delete
+            | crate::Method::Connect => MethodRouter::new(),
         }
     }
 }
@@ -885,20 +908,17 @@ fn build_router_with_handlers_inner(
                 }
             };
 
-            let method_router = if matches!(
-                route.method,
-                crate::Method::Post | crate::Method::Put | crate::Method::Patch
-            ) && (route.expects_json_body || route.file_params.is_some())
-            {
-                method_router.layer(axum::middleware::from_fn_with_state(
-                    crate::middleware::RouteInfo {
-                        expects_json_body: route.expects_json_body,
-                    },
-                    crate::middleware::validate_content_type_middleware,
-                ))
-            } else {
-                method_router
-            };
+            let method_router =
+                if method_expects_body(&route.method) && (route.expects_json_body || route.file_params.is_some()) {
+                    method_router.layer(axum::middleware::from_fn_with_state(
+                        crate::middleware::RouteInfo {
+                            expects_json_body: route.expects_json_body,
+                        },
+                        crate::middleware::validate_content_type_middleware,
+                    ))
+                } else {
+                    method_router
+                };
 
             let method_router = if let Some(max_bytes) = route.body_limit {
                 method_router.layer(axum::middleware::from_fn_with_state(
@@ -1736,7 +1756,7 @@ mod tests {
 
     #[test]
     fn test_method_expects_body_delete() {
-        assert!(!method_expects_body(&crate::Method::Delete));
+        assert!(method_expects_body(&crate::Method::Delete));
     }
 
     #[test]

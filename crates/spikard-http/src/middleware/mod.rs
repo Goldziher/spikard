@@ -93,11 +93,11 @@ pub(crate) struct PreParsedJson(pub serde_json::Value);
 ///   Content-Type is `application/json`).
 ///
 /// - **Content-Length:** Validates that the Content-Length header is present and
-///   reasonable for POST, PUT, and PATCH requests.
+///   reasonable for POST, PUT, PATCH and DELETE requests.
 ///
 /// # Behavior
 ///
-/// For request methods POST, PUT, and PATCH:
+/// For request methods POST, PUT, PATCH and DELETE:
 /// 1. Checks if the route expects a JSON body (via route state)
 /// 2. Validates Content-Type headers based on route configuration
 /// 3. Parses the request body according to Content-Type:
@@ -107,7 +107,7 @@ pub(crate) struct PreParsedJson(pub serde_json::Value);
 /// 4. Transforms the request to have `Content-Type: application/json`
 /// 5. Passes the transformed request to the next middleware
 ///
-/// For GET, DELETE, and other methods: passes through with minimal validation.
+/// For GET and other methods: passes through with minimal validation.
 ///
 /// # Errors
 ///
@@ -144,7 +144,10 @@ pub async fn validate_content_type_middleware(
     let headers = &parts.headers;
 
     let method = &parts.method;
-    if method == axum::http::Method::POST || method == axum::http::Method::PUT || method == axum::http::Method::PATCH {
+    if matches!(
+        *method,
+        axum::http::Method::POST | axum::http::Method::PUT | axum::http::Method::PATCH | axum::http::Method::DELETE
+    ) {
         if route_info.expects_json_body {
             validation::validate_json_content_type(headers)?;
         }
@@ -673,7 +676,7 @@ mod tests {
     }
 
     #[test]
-    fn test_delete_request_no_body_validation() {
+    fn test_delete_request_requires_validation() {
         let request = Request::builder()
             .method(axum::http::Method::DELETE)
             .uri("/api/users/1")
