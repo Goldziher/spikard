@@ -398,20 +398,19 @@ fn json_schema_to_rust_type_in_context(
         Some("number") => "f64".to_string(),
         Some("boolean") => "bool".to_string(),
         Some("array") => {
-            let item_type = resolved
-                .get("items")
-                .map(|items| {
-                    if let (Some(parent_name), Some(field_name)) = (parent_name, field_name) {
-                        if schema_ref_name(items).is_none()
-                            && schema_has_named_object_shape(resolve_schema(spec, items))
-                        {
-                            return format!("{parent_name}{}Item", field_name.to_pascal_case());
-                        }
+            let item_type = resolved.get("items").map_or_else(
+                || "Value".to_string(),
+                |items| {
+                    if let (Some(parent_name), Some(field_name)) = (parent_name, field_name)
+                        && schema_ref_name(items).is_none()
+                        && schema_has_named_object_shape(resolve_schema(spec, items))
+                    {
+                        return format!("{parent_name}{}Item", field_name.to_pascal_case());
                     }
 
                     json_schema_to_rust_type_in_context(spec, items, true, None, None)
-                })
-                .unwrap_or_else(|| "Value".to_string());
+                },
+            );
             format!("Vec<{item_type}>")
         }
         Some("object") => {

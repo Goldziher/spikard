@@ -417,7 +417,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
 
     let required = required_field_names(schema);
     let mut fields = object_properties(schema);
-    fields.sort_by(|(left, _), (right, _)| left.cmp(right));
+    fields.sort_by_key(|(left, _)| *left);
 
     code.push_str(&format!("defmodule AsyncApiTypes.{module_name} do\n"));
     code.push_str("  @moduledoc false\n");
@@ -837,8 +837,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

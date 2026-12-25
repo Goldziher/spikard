@@ -751,10 +751,10 @@ fn output_or_default(
     stem: &str,
     language: Language,
 ) -> Result<PathBuf, OperationError> {
-    let resolved = match output {
-        Some(output) => workspace.resolve(output),
-        None => workspace.resolve(&default_output(stem, language)),
-    };
+    let resolved = output.map_or_else(
+        || workspace.resolve(&default_output(stem, language)),
+        |output| workspace.resolve(output),
+    );
     Ok(resolved?)
 }
 

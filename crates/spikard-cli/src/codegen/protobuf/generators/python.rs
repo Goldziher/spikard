@@ -191,12 +191,13 @@ impl PythonProtobufGenerator {
                     if is_repeated || matches!(field.field_type, ProtoType::Message(_) | ProtoType::Enum(_)) {
                         format!("{field_type} | None")
                     } else {
-                        field_type.clone()
+                        field_type
                     };
 
-                let default_val = if is_repeated || is_optional {
-                    "None".to_string()
-                } else if matches!(field.field_type, ProtoType::Message(_) | ProtoType::Enum(_)) {
+                let default_val = if is_repeated
+                    || is_optional
+                    || matches!(field.field_type, ProtoType::Message(_) | ProtoType::Enum(_))
+                {
                     "None".to_string()
                 } else if matches!(field.field_type, ProtoType::String) {
                     "\"\"".to_string()

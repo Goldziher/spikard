@@ -285,8 +285,7 @@ fn object_schema_to_zod(schema: &Value) -> String {
     let required_fields = schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>());
 
     let mut lines = String::from("z.object({\n");
 

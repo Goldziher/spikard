@@ -227,7 +227,7 @@ impl Facets {
 
 /// Two values of one keyword that both apply and that no single value can express.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ConstraintConflict {
+pub struct ConstraintConflict {
     pub(crate) keyword: &'static str,
     pub(crate) kept: String,
     pub(crate) lost: String,

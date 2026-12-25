@@ -154,10 +154,6 @@ impl Formatter for RustFormatter {
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 output.push_str("///\n");
-            } else if trimmed.starts_with("# ") || trimmed.starts_with("## ") || trimmed.starts_with("### ") {
-                output.push_str(&format!("/// {trimmed}\n"));
-            } else if trimmed.starts_with("```") {
-                output.push_str(&format!("/// {trimmed}\n"));
             } else {
                 output.push_str(&format!("/// {trimmed}\n"));
             }
@@ -275,7 +271,7 @@ mod tests {
     #[test]
     fn test_format_imports_with_items() {
         let formatter = RustFormatter::new();
-        let imports = vec![Import::with_items("std::collections", vec!["HashMap", "BTreeMap"])];
+        let imports = vec![Import::with_items("std::collections", &["HashMap", "BTreeMap"])];
         let result = formatter.format_imports(&imports);
 
         assert!(result.contains("use std::collections::{"));

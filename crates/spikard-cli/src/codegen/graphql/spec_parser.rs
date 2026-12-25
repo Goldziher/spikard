@@ -246,7 +246,7 @@ struct IntrospectionTypeRef {
     kind: String,
     name: Option<String>,
     #[serde(rename = "ofType")]
-    of_type: Option<Box<IntrospectionTypeRef>>,
+    of_type: Option<Box<Self>>,
 }
 
 /// Parse GraphQL SDL from a file
@@ -553,13 +553,13 @@ fn parse_graphql_introspection(path: &Path) -> Result<GraphQLSchema> {
 }
 
 /// Parse GraphQL introspection from a `serde_json` Value (internal - not exposed in mod.rs)
-fn parse_graphql_introspection_value(_value: &Value) -> Result<GraphQLSchema> {
+fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
     let envelope: IntrospectionEnvelope =
-        serde_json::from_value(_value.clone()).context("Failed to deserialize GraphQL introspection JSON")?;
+        serde_json::from_value(value.clone()).context("Failed to deserialize GraphQL introspection JSON")?;
 
     let introspection = envelope
         .schema
-        .or(envelope.data.map(|data| data.schema))
+        .or_else(|| envelope.data.map(|data| data.schema))
         .ok_or_else(|| anyhow!("GraphQL introspection JSON must contain '__schema' or 'data.__schema'"))?;
 
     let query_type_name = introspection.query_type.as_ref().map(|t| t.name.as_str());
@@ -748,11 +748,8 @@ fn introspection_is_list_type(type_ref: &IntrospectionTypeRef) -> bool {
 
 fn introspection_list_item_nullable(type_ref: &IntrospectionTypeRef) -> bool {
     match type_ref.kind.as_str() {
-        "NON_NULL" => type_ref
-            .of_type
-            .as_deref()
-            .map_or(true, introspection_list_item_nullable),
-        "LIST" => type_ref.of_type.as_deref().map_or(true, introspection_is_nullable_type),
+        "NON_NULL" => type_ref.of_type.as_deref().is_none_or(introspection_list_item_nullable),
+        "LIST" => type_ref.of_type.as_deref().is_none_or(introspection_is_nullable_type),
         _ => true,
     }
 }

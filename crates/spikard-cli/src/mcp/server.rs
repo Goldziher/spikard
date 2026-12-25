@@ -12,7 +12,7 @@ use crate::operations::{
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Json},
-    model::{ErrorData, Implementation, InitializeResult, ServerCapabilities, ServerInfo, ToolsCapability},
+    model::{ErrorData, Implementation, InitializeResult, ServerCapabilities, ServerConfig, ToolsCapability},
     service::NotificationContext,
     tool, tool_handler, tool_router,
     transport::stdio,
@@ -53,7 +53,7 @@ impl McpServerError {
 /// after the handshake. Until then, tool calls that need it wait.
 #[derive(Clone)]
 pub struct SpikardMcp {
-    tool_router: ToolRouter<SpikardMcp>,
+    tool_router: ToolRouter<Self>,
     workspace: watch::Receiver<Option<Arc<Workspace>>>,
     initialized: Arc<Notify>,
 }
@@ -125,7 +125,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate OpenAPI server handlers.
+    /// Generate `OpenAPI` server handlers.
     #[tool(
         description = "Generate Spikard server handlers from an OpenAPI schema.",
         output_schema = output_schema::<GenerationResult>(),
@@ -145,7 +145,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate AsyncAPI handler scaffolding.
+    /// Generate `AsyncAPI` handler scaffolding.
     #[tool(
         description = "Generate AsyncAPI handler scaffolding for a target language.",
         output_schema = output_schema::<GenerationResult>(),
@@ -165,7 +165,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate JSON-RPC handlers from an OpenRPC schema.
+    /// Generate JSON-RPC handlers from an `OpenRPC` schema.
     #[tool(
         description = "Generate JSON-RPC handlers from an OpenRPC schema.",
         output_schema = output_schema::<GenerationResult>(),
@@ -245,7 +245,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate routes, an OpenAPI spec, and a language sidecar from annotated SQL.
+    /// Generate routes, an `OpenAPI` spec, and a language sidecar from annotated SQL.
     #[tool(
         description = "Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe).",
         output_schema = output_schema::<GenerationResult>(),
@@ -265,7 +265,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate AsyncAPI fixtures.
+    /// Generate `AsyncAPI` fixtures.
     #[tool(
         description = "Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows.",
         output_schema = output_schema::<GenerationResult>(),
@@ -285,7 +285,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate an AsyncAPI test application.
+    /// Generate an `AsyncAPI` test application.
     #[tool(
         description = "Generate a language-specific AsyncAPI test application.",
         output_schema = output_schema::<GenerationResult>(),
@@ -305,7 +305,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate the full AsyncAPI fixture and app bundle.
+    /// Generate the full `AsyncAPI` fixture and app bundle.
     #[tool(
         description = "Generate AsyncAPI fixtures and test apps for all supported languages.",
         output_schema = output_schema::<GenerationResult>(),
@@ -325,7 +325,7 @@ impl SpikardMcp {
             .await
     }
 
-    /// Validate an AsyncAPI schema and return the summary.
+    /// Validate an `AsyncAPI` schema and return the summary.
     #[tool(
         description = "Validate an AsyncAPI schema and return its protocol and channel summary.",
         output_schema = output_schema::<AsyncApiValidationSummary>(),
@@ -387,7 +387,7 @@ impl ServerHandler for SpikardMcp {
         self.initialized.notify_one();
     }
 
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         let mut capabilities = ServerCapabilities::default();
         capabilities.tools = Some(ToolsCapability::default());
 
@@ -413,6 +413,7 @@ impl ServerHandler for SpikardMcp {
 /// # Errors
 ///
 /// Returns an error if there is no project root, or if the transport cannot start or fails while serving.
+#[allow(clippy::significant_drop_tightening, reason = "`waiting` consumes the service")]
 pub async fn start_mcp_server(workspace: Option<Workspace>) -> Result<(), McpServerError> {
     let (sender, receiver) = watch::channel(workspace.map(Arc::new));
     let server = SpikardMcp::reading(receiver);

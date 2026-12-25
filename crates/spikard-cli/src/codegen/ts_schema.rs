@@ -189,13 +189,12 @@ fn required_set(schema: &Value) -> std::collections::HashSet<String> {
     schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|values| {
+        .map_or_default(|values| {
             values
                 .iter()
                 .filter_map(|value| value.as_str().map(std::string::ToString::to_string))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn enum_literal(values: &Value) -> String {

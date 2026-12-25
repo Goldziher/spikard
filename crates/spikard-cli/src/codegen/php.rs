@@ -89,7 +89,7 @@ impl PhpGenerator {
     fn generate_model_class(&self, class_name: &str, schema: &Schema) -> Result<String> {
         let mut output = String::new();
 
-        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), &class_name);
+        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), class_name);
 
         output.push_str(&format!("readonly class {class_name}\n{{\n"));
 
@@ -696,7 +696,7 @@ impl PhpGenerator {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty())
     }
 
-    fn is_enum_schema(schema: &Schema) -> bool {
+    const fn is_enum_schema(schema: &Schema) -> bool {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::String(string_type)) if !string_type.enumeration.is_empty())
     }
 
@@ -1194,17 +1194,16 @@ impl PhpGenerator {
 
     /// Extract handler method name from operation ID or generate from path/method
     fn extract_handler_method_name(&self, operation: &Operation, method: &str, path: &str) -> String {
-        operation
-            .operation_id
-            .as_ref()
-            .map(|id| Self::to_camel_case(id))
-            .unwrap_or_else(|| {
+        operation.operation_id.as_ref().map_or_else(
+            || {
                 Self::to_camel_case(&format!(
                     "{}_{}",
                     method.to_lowercase(),
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 ))
-            })
+            },
+            |id| Self::to_camel_case(id),
+        )
     }
 
     /// Extract and document handler parameters from operation

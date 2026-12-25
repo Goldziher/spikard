@@ -90,7 +90,7 @@ pub trait OpenApiGenerator {
                     ReferenceOr::Item(schema) => {
                         f(name, schema)?;
                     }
-                    ReferenceOr::Reference { .. } => continue,
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -166,16 +166,15 @@ pub trait OpenApiGenerator {
 
     /// Generate operation ID (function/method name) from operation and path
     fn generate_operation_id(&self, path: &str, method: &str, operation: &Operation) -> String {
-        operation
-            .operation_id
-            .as_ref()
-            .map(|id| heck::ToSnakeCase::to_snake_case(id.as_str()))
-            .unwrap_or_else(|| {
+        operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}_{}",
                     method,
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
-            })
+            },
+            |id| heck::ToSnakeCase::to_snake_case(id.as_str()),
+        )
     }
 }

@@ -52,8 +52,7 @@ dev = [
 
     /// Generate the main application module
     fn generate_app_module(_package_name: &str) -> String {
-        format!(
-            r#""""Main application module."""
+        r#""""Main application module."""
 from spikard import ServerConfig, Spikard
 
 app = Spikard()
@@ -61,13 +60,13 @@ app = Spikard()
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Health check endpoint."""
-    return {{"status": "ok"}}
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
     app.run(config=ServerConfig(host="127.0.0.1", port=8000))
 "#
-        )
+        .to_string()
     }
 
     /// Generate the __init__.py file for the package

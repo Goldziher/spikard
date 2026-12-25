@@ -37,9 +37,7 @@ pub fn to_snake_case(s: &str) -> String {
 
     for (i, &ch) in chars.iter().enumerate() {
         if ch.is_uppercase() {
-            let should_add_underscore = if i == 0 {
-                false
-            } else if result.ends_with('_') {
+            let should_add_underscore = if i == 0 || result.ends_with('_') {
                 false
             } else {
                 let prev_is_lower = chars[i - 1].is_lowercase();

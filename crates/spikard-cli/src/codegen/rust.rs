@@ -443,7 +443,7 @@ use spikard::{{{}}};
         }
     }
 
-    fn schema_needs_named_inline_type(schema: &Schema) -> bool {
+    const fn schema_needs_named_inline_type(schema: &Schema) -> bool {
         matches!(
             schema.schema_kind,
             SchemaKind::Type(Type::Object(_))

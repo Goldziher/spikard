@@ -266,16 +266,16 @@ fn schema_to_rust_type(parent_name: &str, field_name: &str, schema: &Value, requ
         Some("number") => "f64".to_string(),
         Some("boolean") => "bool".to_string(),
         Some("array") => {
-            let item_type = schema
-                .get("items")
-                .map(|items| {
+            let item_type = schema.get("items").map_or_else(
+                || "Value".to_string(),
+                |items| {
                     if schema_has_named_object_shape(items) {
                         format!("{parent_name}{}Item", field_name.to_pascal_case())
                     } else {
                         schema_to_rust_type(parent_name, field_name, items, true)
                     }
-                })
-                .unwrap_or_else(|| "Value".to_string());
+                },
+            );
             format!("Vec<{item_type}>")
         }
         Some("object") => {
@@ -299,8 +299,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

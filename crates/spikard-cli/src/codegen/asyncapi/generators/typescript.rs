@@ -286,16 +286,16 @@ fn schema_to_zod_type(parent_name: &str, field_name: &str, schema: &Value) -> St
         Some("number") => "z.number()".to_string(),
         Some("boolean") => "z.boolean()".to_string(),
         Some("array") => {
-            let item_type = schema
-                .get("items")
-                .map(|items| {
+            let item_type = schema.get("items").map_or_else(
+                || "z.unknown()".to_string(),
+                |items| {
                     if schema_has_named_object_shape(items) {
                         format!("{}{}ItemSchema", parent_name, field_name.to_pascal_case())
                     } else {
                         schema_to_zod_type(parent_name, field_name, items)
                     }
-                })
-                .unwrap_or_else(|| "z.unknown()".to_string());
+                },
+            );
             format!("z.array({item_type})")
         }
         Some("object") => {
@@ -322,8 +322,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

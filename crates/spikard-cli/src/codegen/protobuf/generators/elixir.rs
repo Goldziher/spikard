@@ -278,7 +278,7 @@ enum RpcKind {
     StreamingOut,
 }
 
-fn method_rpc_kind(method: &MethodDef) -> RpcKind {
+const fn method_rpc_kind(method: &MethodDef) -> RpcKind {
     if method.output_streaming {
         RpcKind::StreamingOut
     } else {
@@ -286,7 +286,7 @@ fn method_rpc_kind(method: &MethodDef) -> RpcKind {
     }
 }
 
-fn rpc_mode_atom(method: &MethodDef) -> &'static str {
+const fn rpc_mode_atom(method: &MethodDef) -> &'static str {
     match (method.input_streaming, method.output_streaming) {
         (false, false) => "unary",
         (false, true) => "server_stream",

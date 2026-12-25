@@ -137,7 +137,7 @@ import msgspec
                     ReferenceOr::Item(schema) => {
                         self.generate_dataclass_family(&name.to_pascal_case(), schema, &mut emitted, &mut output)?;
                     }
-                    ReferenceOr::Reference { .. } => continue,
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -158,7 +158,7 @@ import msgspec
                     ReferenceOr::Item(schema) => {
                         self.generate_msgspec_family(&name.to_pascal_case(), schema, &mut emitted, &mut output)?;
                     }
-                    ReferenceOr::Reference { .. } => continue,
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -274,7 +274,7 @@ import msgspec
                 for schema_ref in all_of {
                     match schema_ref {
                         ReferenceOr::Item(item) => {
-                            self.generate_nested_families(parent_class_name, item, emitted, output)?
+                            self.generate_nested_families(parent_class_name, item, emitted, output)?;
                         }
                         ReferenceOr::Reference { reference } => {
                             if let Some(resolved) = self.resolve_schema_reference(reference) {
@@ -1046,17 +1046,16 @@ import msgspec
     fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
         let mut output = String::new();
 
-        let func_name = operation
-            .operation_id
-            .as_ref()
-            .map(|id| id.to_snake_case())
-            .unwrap_or_else(|| {
+        let func_name = operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}_{}",
                     method,
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
-            });
+            },
+            |id| id.to_snake_case(),
+        );
 
         let mut path_params = Vec::new();
         let mut query_params = Vec::new();
@@ -1186,7 +1185,7 @@ fn operation_has_query_params(operation: &Operation) -> bool {
         .any(|param_ref| matches!(param_ref, ReferenceOr::Item(Parameter::Query { .. })))
 }
 
-fn operation_has_request_body(operation: &Operation) -> bool {
+const fn operation_has_request_body(operation: &Operation) -> bool {
     operation.request_body.is_some()
 }
 

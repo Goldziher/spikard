@@ -356,14 +356,13 @@ fn object_typespec(spec: &OpenRpcSpec, schema: &Value, ref_prefix: Option<&str>)
     let required_names = schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|values| {
+        .map_or_default(|values| {
             values
                 .iter()
                 .filter_map(Value::as_str)
                 .map(ToOwned::to_owned)
                 .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        });
 
     let fields = properties
         .iter()
@@ -409,8 +408,7 @@ fn placeholder_from_schema(spec: &OpenRpcSpec, schema: &Value) -> Value {
             let items = resolved
                 .get("items")
                 .map(|item| placeholder_from_schema(spec, item))
-                .map(|value| vec![value])
-                .unwrap_or_default();
+                .map_or_default(|value| vec![value]);
             Value::Array(items)
         }
         Some("object") => {

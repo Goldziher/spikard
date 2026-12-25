@@ -210,9 +210,7 @@ fn extract_schema_from_message(
 ) -> Result<Option<Value>> {
     use asyncapiv3::spec::common::Either;
 
-    let payload = if let Some(payload_ref_or) = &message.payload {
-        payload_ref_or
-    } else {
+    let Some(payload) = &message.payload else {
         tracing::debug!("Message {} has no payload", message_name);
         return Ok(None);
     };
@@ -559,7 +557,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
             Either::Left(_) => continue,
         };
         let normalized_address = if address.starts_with('/') {
-            address.clone()
+            address
         } else {
             format!("/{address}")
         };
@@ -570,8 +568,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
                 let inline_key = format!("{slug}_{message_name}");
                 match message_ref {
                     Either::Right(_) => {
-                        map.entry(inline_key.clone())
-                            .or_insert_with(|| normalized_address.clone());
+                        map.entry(inline_key).or_insert_with(|| normalized_address.clone());
                     }
                     Either::Left(reference) => {
                         let target =
@@ -647,15 +644,11 @@ pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<
             continue;
         };
 
-        let messages = operation
-            .messages
-            .as_ref()
-            .map(|refs| {
-                refs.iter()
-                    .filter_map(|reference| resolve_message_from_ref(&reference.reference))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let messages = operation.messages.as_ref().map_or_default(|refs| {
+            refs.iter()
+                .filter_map(|reference| resolve_message_from_ref(&reference.reference))
+                .collect::<Vec<_>>()
+        });
 
         let replies = if let Some(Either::Right(reply)) = &operation.reply {
             reply
@@ -667,7 +660,7 @@ pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<
             Vec::new()
         };
 
-        map.entry(channel_path.clone()).or_default().push(ChannelOperation {
+        map.entry(channel_path).or_default().push(ChannelOperation {
             name: op_name.clone(),
             action: operation_action_name(&operation.action).to_string(),
             messages,

@@ -19,7 +19,7 @@ struct PythonGenerationState {
 }
 
 impl PythonGenerationState {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             emitted_classes: BTreeSet::new(),
         }
@@ -379,24 +379,21 @@ fn generate_python_handler(code: &mut String, spec: &OpenRpcSpec, method: &OpenR
 }
 
 fn handler_name_for_method(method_name: &str) -> String {
-    format!(
-        "handle_{}",
-        python_identifier(&method_name.replace('.', "_").replace('-', "_"))
-    )
+    format!("handle_{}", python_identifier(&method_name.replace(['.', '-'], "_")))
 }
 
 fn component_class_name(name: &str) -> String {
     name.to_pascal_case()
 }
 
-fn schema_description<'a>(schema: &'a Value) -> Option<&'a str> {
+fn schema_description(schema: &Value) -> Option<&str> {
     resolve_inline_schema(schema)
         .get("description")
         .and_then(Value::as_str)
         .filter(|value| !value.trim().is_empty())
 }
 
-fn resolve_inline_schema(schema: &Value) -> &Value {
+const fn resolve_inline_schema(schema: &Value) -> &Value {
     schema
 }
 
@@ -622,16 +619,17 @@ fn render_python_placeholder(spec: &OpenRpcSpec, schema: &Value, expected_type: 
         Some("boolean") => "False".to_string(),
         Some("array") => {
             let item_schema = resolved.get("items");
-            let item_value = item_schema
-                .map(|items| {
+            let item_value = item_schema.map_or_else(
+                || "{}".to_string(),
+                |items| {
                     render_python_placeholder(
                         spec,
                         items,
                         Some(&json_schema_to_python_type(spec, items, None, None, None)),
                         indent,
                     )
-                })
-                .unwrap_or_else(|| "{}".to_string());
+                },
+            );
             format!("[{item_value}]")
         }
         Some("object") => render_python_object_placeholder(spec, resolved, expected_type, indent),

@@ -110,7 +110,7 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
                     .map(|(message_name, message_ref_or)| {
                         let inline_key = format!("{slug}_{message_name}");
                         let schema_name = match message_ref_or {
-                            Either::Right(_) => inline_key.clone(),
+                            Either::Right(_) => inline_key,
                             Either::Left(reference) => alias_map
                                 .get(&inline_key)
                                 .cloned()
@@ -128,7 +128,7 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
                     .collect();
                 let raw_path = channel.address.clone().unwrap_or_else(|| channel_path.clone());
                 let normalized_path = if raw_path.starts_with('/') {
-                    raw_path.clone()
+                    raw_path
                 } else {
                     format!("/{raw_path}")
                 };

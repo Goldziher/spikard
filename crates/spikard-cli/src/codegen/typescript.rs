@@ -214,9 +214,7 @@ import {{ z }} from "zod";
                     .flatten()
                     .map(|value| format!("{value:?}"))
                     .collect::<Vec<_>>();
-                if !enum_values.is_empty() {
-                    format!("z.enum([{}])", enum_values.join(", "))
-                } else {
+                if enum_values.is_empty() {
                     match &string_type.format {
                         VariantOrUnknownOrEmpty::Item(StringFormat::Date) => "z.string()".to_string(),
                         VariantOrUnknownOrEmpty::Item(StringFormat::DateTime) => "z.string().datetime()".to_string(),
@@ -226,6 +224,8 @@ import {{ z }} from "zod";
                         VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid" => "z.string().uuid()".to_string(),
                         _ => "z.string()".to_string(),
                     }
+                } else {
+                    format!("z.enum([{}])", enum_values.join(", "))
                 }
             }
             SchemaKind::Type(Type::Number(_)) => "z.number()".to_string(),
@@ -459,17 +459,16 @@ import {{ z }} from "zod";
         output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), path));
         output.push_str(" */\n");
 
-        let func_name = operation
-            .operation_id
-            .as_ref()
-            .map(|id| id.to_snake_case())
-            .unwrap_or_else(|| {
+        let func_name = operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}_{}",
                     method,
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
-            });
+            },
+            |id| id.to_snake_case(),
+        );
 
         let mut path_params = Vec::new();
         let mut query_params = Vec::new();

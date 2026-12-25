@@ -154,13 +154,7 @@ impl ElixirGenerator {
 
     fn schema_to_typespec(&self, schema: &Schema, nullable: bool) -> String {
         let base = match &schema.schema_kind {
-            SchemaKind::Type(Type::String(string_type)) => {
-                if string_type.enumeration.iter().flatten().next().is_none() {
-                    "String.t()".to_string()
-                } else {
-                    "String.t()".to_string()
-                }
-            }
+            SchemaKind::Type(Type::String(_)) => "String.t()".to_string(),
             SchemaKind::Type(Type::Number(_)) => "float()".to_string(),
             SchemaKind::Type(Type::Integer(_)) => "integer()".to_string(),
             SchemaKind::Type(Type::Boolean(_)) => "boolean()".to_string(),
@@ -722,7 +716,9 @@ impl OpenApiGenerator for ElixirGenerator {
 
             let route = self.route_path(path);
             let handler_ref = format!("&Handlers.{operation_id}/1");
-            if !options.is_empty() {
+            if options.is_empty() {
+                router.push_str(&format!("  {method} \"{route}\", {handler_ref}"));
+            } else {
                 router.push_str(&format!(
                     "  {}(\"{}\", {}, {})",
                     method,
@@ -730,8 +726,6 @@ impl OpenApiGenerator for ElixirGenerator {
                     handler_ref,
                     options.join(", ")
                 ));
-            } else {
-                router.push_str(&format!("  {method} \"{route}\", {handler_ref}"));
             }
             router.push_str("\n\n");
 

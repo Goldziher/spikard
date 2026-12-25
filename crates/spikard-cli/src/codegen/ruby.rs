@@ -240,7 +240,7 @@ end
                 for schema_ref in all_of {
                     match schema_ref {
                         ReferenceOr::Item(item_schema) => {
-                            self.generate_nested_model_families(parent_class_name, item_schema, emitted, output)?
+                            self.generate_nested_model_families(parent_class_name, item_schema, emitted, output)?;
                         }
                         ReferenceOr::Reference { .. } => {}
                     }
@@ -615,11 +615,7 @@ end
         for param_ref in &operation.parameters {
             if let ReferenceOr::Item(param) = param_ref {
                 match param {
-                    Parameter::Path {
-                        parameter_data,
-                        style: _,
-                        ..
-                    } => {
+                    Parameter::Path { parameter_data, .. } => {
                         let param_type = self.parameter_doc_type(param, false);
                         let detail = self.parameter_detail(param, false);
                         output.push_str(&format!(
@@ -629,13 +625,7 @@ end
                             detail
                         ));
                     }
-                    Parameter::Query {
-                        parameter_data,
-                        style: _,
-                        allow_reserved: _,
-                        allow_empty_value: _,
-                        ..
-                    } => {
+                    Parameter::Query { parameter_data, .. } => {
                         let param_type = self.parameter_doc_type(param, !parameter_data.required);
                         let detail = self.parameter_detail(param, true);
                         output.push_str(&format!(
@@ -1025,11 +1015,8 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
     }
 
     fn operation_model_stem(&self, operation: &Operation, method: &str, path: &str) -> String {
-        operation
-            .operation_id
-            .as_ref()
-            .map(|id| id.to_pascal_case())
-            .unwrap_or_else(|| {
+        operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}{}",
                     method.to_pascal_case(),
@@ -1038,6 +1025,8 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
                         .map(|segment| segment.trim_matches(|c| c == '{' || c == '}').to_pascal_case())
                         .collect::<String>()
                 )
-            })
+            },
+            |id| id.to_pascal_case(),
+        )
     }
 }

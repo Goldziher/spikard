@@ -426,9 +426,7 @@ fn schema_to_ruby_value_expr(parent_name: &str, field_name: &str, schema: &Value
         }
     };
 
-    if required {
-        inner
-    } else if inner.starts_with("Assertions.map_optional_object_array") {
+    if required || inner.starts_with("Assertions.map_optional_object_array") {
         inner
     } else if inner.contains('\n') || inner.len() > 70 {
         format!("if payload.key?(:{field_name})\n          {inner}\n        end")
@@ -541,8 +539,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {
