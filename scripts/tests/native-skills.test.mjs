@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
@@ -17,21 +17,17 @@ const piEntry = path.join(sdk, "node_modules/@earendil-works/pi-coding-agent/dis
 const { loadSkillsFromDir } = await import(pathToFileURL(path.join(path.dirname(piEntry), "core/skills.js")));
 const root = path.resolve(import.meta.dirname, "../../plugin");
 
-test("Pi discovers one installed skill with six readable references", async () => {
+test("Pi discovers one installed skill with the references of its source", async () => {
   const result = loadSkillsFromDir({ dir: path.join(root, ".pi/skills"), source: "local" });
   assert.equal(result.skills.length, 1);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.skills[0].name, "spikard");
-  for (const reference of [
-    "cli-reference",
-    "codegen-workflows",
-    "errors",
-    "language-bindings",
-    "mcp-tools",
-    "project-scaffolding",
-  ]) {
-    const resource = path.join(root, ".pi/skills/spikard/references", `${reference}.md`);
-    assert.ok((await readFile(resource)).length > 100);
+  const references = await readdir(path.join(root, ".ai-rulez/skills/spikard/references"));
+  assert.ok(references.length > 0);
+  const installed = path.join(root, ".pi/skills/spikard/references");
+  assert.deepEqual((await readdir(installed)).toSorted(), references.toSorted());
+  for (const reference of references) {
+    assert.ok((await readFile(path.join(installed, reference))).length > 100);
   }
 });
 
