@@ -12,10 +12,14 @@ use crate::lifecycle::run_error_hooks;
 use crate::server::layers::FailureReport;
 use crate::server::layers::hooks::is_failure;
 use crate::server::layers::shield::shield_task;
-use crate::server::pipeline::{RouteRuntime, admit, execute};
+use crate::server::pipeline::{RouteRuntime, admit, execute, hook_span};
 use crate::server::policy::RoutePolicy;
 use crate::server::route_table::{Endpoint, RouteTable};
-use crate::{JsonRpcConfig, JsonRpcMethodInfo, ProblemCode, RequestData, Route, SchemaValidator, ServerConfig};
+use crate::telemetry::names;
+use crate::{
+    JsonRpcConfig, JsonRpcMethodInfo, LifecycleHookPhase, ProblemCode, RequestData, Route, SchemaValidator,
+    ServerConfig,
+};
 use axum::http::{Method, Uri};
 use axum::routing::{MethodRouter, post};
 use futures::{FutureExt, StreamExt, stream};
@@ -24,6 +28,8 @@ use spikard_core::{HttpResponse, ResponseBody};
 use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use tracing::field::Empty;
+use tracing::{Instrument, Span, info_span};
 
 /// The calls of one batch that run at the same time.
 const MAX_CONCURRENT_CALLS: usize = 8;
@@ -168,7 +174,14 @@ impl JsonRpcDispatcher {
         let is_notification = request.is_notification();
         let JsonRpcRequest { method, params, id, .. } = request;
 
-        let outcome = self.invoke(&method, params.unwrap_or_default(), carrier).await;
+        let span = self.call_span(&method);
+        let outcome = self
+            .invoke(&method, params.unwrap_or_default(), carrier)
+            .instrument(span.clone())
+            .await;
+        if let Err(failure) = &outcome {
+            span.record(names::JSONRPC_ERROR_CODE.name, failure.code);
+        }
         if is_notification {
             if let Err(failure) = outcome {
                 tracing::debug!(rpc.method = %method, code = failure.code, "a JSON-RPC notification failed");
@@ -180,6 +193,22 @@ impl JsonRpcDispatcher {
             Ok(result) => JsonRpcResponseType::Success(JsonRpcResponse::success(result, id)),
             Err(failure) => JsonRpcResponseType::Error(failure.into_response(id)),
         })
+    }
+
+    /// The span of a call. The client can send any name, so one that is not in the table is
+    /// [`names::OTHER_METHOD`].
+    fn call_span(&self, name: &str) -> Span {
+        let method = if self.methods.contains_key(name) {
+            name
+        } else {
+            names::OTHER_METHOD
+        };
+        info_span!(
+            names::JSONRPC_CALL_SPAN.name,
+            { names::RPC_SYSTEM.name } = "jsonrpc",
+            { names::RPC_METHOD.name } = method,
+            { names::JSONRPC_ERROR_CODE.name } = Empty,
+        )
     }
 
     /// Call the route of a method, and run its `on_error` hooks if the call fails.
@@ -226,7 +255,8 @@ impl JsonRpcDispatcher {
             && !is_outside_hooks(&error)
         {
             // ~keep A panic of a hook must not end the other calls of the batch.
-            shield_task(run_error_hooks(hooks, &error, response, &seen)).await;
+            let run = run_error_hooks(hooks, &error, response, &seen);
+            shield_task(run.instrument(hook_span(LifecycleHookPhase::OnError))).await;
         }
         Err(CallFailure::new(status, problem))
     }
