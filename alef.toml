@@ -1188,7 +1188,7 @@ badge_url = "https://img.shields.io/pub/v/spikard?label=Dart&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Experimental Dart bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with flutter_rust_bridge, with Future and Stream APIs."
 package_manager = ["pub"]
-snippets = {}
+snippets = { hello_route = "hello_route.md" }
 
 [crates.readme.languages.wasm]
 tier = 3

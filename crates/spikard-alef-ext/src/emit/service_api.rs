@@ -117,6 +117,34 @@ pub(super) fn surface_with_app() -> ApiSurface {
     }
 }
 
+/// [`surface_with_app`] with a `route` registration that takes a `Handler`.
+#[cfg(test)]
+pub(super) fn surface_with_route() -> ApiSurface {
+    use alef::core::ir::{HandlerContractDef, MethodDef, RegistrationDef};
+
+    let mut api = surface_with_app();
+    api.services[0].registrations.push(RegistrationDef {
+        method: "route".to_owned(),
+        callback_param: "handler".to_owned(),
+        callback_contract: "Handler".to_owned(),
+        ..RegistrationDef::default()
+    });
+    api.handler_contracts.push(HandlerContractDef {
+        trait_name: "Handler".to_owned(),
+        rust_path: "spikard::Handler".to_owned(),
+        dispatch: MethodDef::default(),
+        optional_methods: Vec::new(),
+        wire_request_type: Some("RequestData".to_owned()),
+        wire_response_type: Some("Response".to_owned()),
+        dispatch_extra_params: Vec::new(),
+        wire_param_name: None,
+        dispatch_return_type: Some("spikard::HandlerResult".to_owned()),
+        response_adapter: Some("spikard::handler_result_from_response".to_owned()),
+        doc: String::new(),
+    });
+    api
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, surface_with_app, take_over};

@@ -157,10 +157,9 @@ fn repair_callbacks(files: &mut [GeneratedFile]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{ALEF_APP_FILE, APP_FILE, CALLBACKS, configured_app, repair_callbacks};
-    use crate::emit::service_api::{crate_config, render_named};
+    use crate::emit::service_api::{crate_config, render_named, surface_with_route};
     use alef::cli::registry::try_get_backend;
     use alef::core::config::Language;
-    use alef::core::ir::{ApiSurface, HandlerContractDef, MethodDef, RegistrationDef, ServiceDef};
     use std::path::Path;
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
@@ -169,48 +168,9 @@ mod tests {
     const README_TEMPLATE: &str = include_str!("../../../../templates/readme/language_package.md");
     const INSTALLATION_TEMPLATE: &str = include_str!("../../../../templates/readme/partials/installation.md.jinja");
 
-    fn surface() -> ApiSurface {
-        ApiSurface {
-            crate_name: "spikard".to_owned(),
-            services: vec![ServiceDef {
-                name: "App".to_owned(),
-                rust_path: "spikard::App".to_owned(),
-                constructor: MethodDef {
-                    name: "new".to_owned(),
-                    is_static: true,
-                    ..MethodDef::default()
-                },
-                configurators: Vec::new(),
-                registrations: vec![RegistrationDef {
-                    method: "route".to_owned(),
-                    callback_param: "handler".to_owned(),
-                    callback_contract: "Handler".to_owned(),
-                    ..RegistrationDef::default()
-                }],
-                entrypoints: Vec::new(),
-                doc: String::new(),
-                cfg: None,
-            }],
-            handler_contracts: vec![HandlerContractDef {
-                trait_name: "Handler".to_owned(),
-                rust_path: "spikard::Handler".to_owned(),
-                dispatch: MethodDef::default(),
-                optional_methods: Vec::new(),
-                wire_request_type: Some("RequestData".to_owned()),
-                wire_response_type: Some("Response".to_owned()),
-                dispatch_extra_params: Vec::new(),
-                wire_param_name: None,
-                dispatch_return_type: Some("spikard::HandlerResult".to_owned()),
-                response_adapter: Some("spikard::handler_result_from_response".to_owned()),
-                doc: String::new(),
-            }],
-            ..ApiSurface::default()
-        }
-    }
-
     #[test]
     fn the_added_app_applies_the_configuration_through_the_bridge_library() {
-        let api = surface();
+        let api = surface_with_route();
         let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
         let app = configured_app(render_named(&api, Language::Swift, &config, ALEF_APP_FILE).unwrap()).unwrap();
 
@@ -221,7 +181,7 @@ mod tests {
 
     #[test]
     fn the_callback_glue_reports_rejected_routes_and_unreadable_replies() {
-        let api = surface();
+        let api = surface_with_route();
         let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
         let mut files = try_get_backend(Language::Swift)
             .unwrap()

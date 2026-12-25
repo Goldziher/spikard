@@ -4,7 +4,6 @@ analyzer:
   exclude:
     - lib/src/frb/**
     - lib/src/spikard_bridge_generated/**
-    - example/**
     - lib/src/traits.dart
 
 linter:

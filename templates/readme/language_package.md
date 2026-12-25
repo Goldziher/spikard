@@ -55,6 +55,7 @@
 - **.NET async API** — P/Invoke bindings with async/await
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
+- **Typed server API** — `App` takes `Request` to `Response` handlers and throws a `SpikardException` on failure
 {% elif language == "wasm" %}
 - **WebAssembly module** — wasm-bindgen classes for browsers, Node.js and Deno
 {% elif language == "swift" %}
