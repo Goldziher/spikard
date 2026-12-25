@@ -5,7 +5,7 @@
 
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -37,7 +37,7 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
     let content =
         fs::read_to_string(path).with_context(|| format!("Failed to read AsyncAPI file: {}", path.display()))?;
 
-    let spec: AsyncApiSpec = if path.extension().and_then(OsStr::to_str) == Some("json") {
+    let mut document: Value = if path.extension().and_then(OsStr::to_str) == Some("json") {
         serde_json::from_str(&content)
             .with_context(|| format!("Failed to parse AsyncAPI JSON from {}", path.display()))?
     } else {
@@ -45,8 +45,49 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
             .with_context(|| format!("Failed to parse AsyncAPI YAML from {}", path.display()))?
     };
 
-    match spec {
-        AsyncApiSpec::V3_0_0(v3_spec) => Ok(v3_spec),
+    wrap_example_values(&mut document);
+    let AsyncApiSpec::V3_0_0(spec) = serde_json::from_value(document)
+        .with_context(|| format!("Failed to read the AsyncAPI document {}", path.display()))?;
+    Ok(spec)
+}
+
+/// The member that holds the payload of an example that is not an object.
+const EXAMPLE_VALUE: &str = "x-spikard-example-value";
+
+/// Puts each example payload that is not an object into one.
+///
+/// The payload of an `AsyncAPI` example is any JSON value, but `asyncapiv3` rejects a document with
+/// an example that is not an object. [`example_payload`] is the reverse.
+fn wrap_example_values(document: &mut Value) {
+    let mut messages = Vec::new();
+    messages_mut(document, &mut messages);
+    for message in messages {
+        let Some(examples) = message.get_mut("examples").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for payload in examples.iter_mut().filter_map(|example| example.get_mut("payload")) {
+            if !payload.is_object() {
+                *payload = json!({ EXAMPLE_VALUE: payload.take() });
+            }
+        }
+    }
+}
+
+/// The messages and message traits that `holder`, a document, a channel or its components, defines.
+fn messages_mut<'a>(holder: &'a mut Value, messages: &mut Vec<&'a mut Value>) {
+    for (key, value) in holder.as_object_mut().into_iter().flatten() {
+        match key.as_str() {
+            "messages" | "messageTraits" => {
+                messages.extend(value.as_object_mut().into_iter().flat_map(Map::values_mut))
+            }
+            "channels" => {
+                for channel in value.as_object_mut().into_iter().flat_map(Map::values_mut) {
+                    messages_mut(channel, messages);
+                }
+            }
+            "components" => messages_mut(value, messages),
+            _ => {}
+        }
     }
 }
 
@@ -154,7 +195,10 @@ fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
     map.iter().collect()
 }
 
-fn sorted_payload(payload: &HashMap<String, Value>) -> Value {
+fn example_payload(payload: &HashMap<String, Value>) -> Value {
+    if let Some(value) = payload.get(EXAMPLE_VALUE) {
+        return value.clone();
+    }
     Value::Object(
         payload
             .iter()
@@ -176,7 +220,7 @@ fn build_message_definition(
     let mut examples: Vec<Value> = Vec::new();
     for example in &message.examples {
         if !example.payload.is_empty() {
-            examples.push(sorted_payload(&example.payload));
+            examples.push(example_payload(&example.payload));
         }
     }
 
@@ -704,6 +748,39 @@ mod tests {
 
         let protocol = detect_primary_protocol(&spec).expect("protocol detection");
         assert_eq!(protocol, Protocol::WebSocket);
+    }
+
+    #[test]
+    fn an_example_payload_can_be_any_json_value() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("batch.asyncapi.json");
+        let document = json!({
+            "asyncapi": "3.0.0",
+            "info": { "title": "Test", "version": "1.0.0" },
+            "channels": {
+                "events": {
+                    "address": "/events",
+                    "messages": { "count": { "payload": { "type": "integer" }, "examples": [{ "payload": 3 }] } }
+                }
+            },
+            "components": {
+                "messages": {
+                    "batch": {
+                        "payload": { "type": "array", "items": { "type": "integer" } },
+                        "examples": [{ "payload": [1, 2] }]
+                    },
+                    "event": { "payload": { "type": "object" }, "examples": [{ "payload": { "id": 7 } }] }
+                }
+            }
+        });
+        fs::write(&path, document.to_string()).expect("write document");
+
+        let spec = parse_asyncapi_schema(&path).expect("valid document");
+        let messages = extract_message_schemas(&spec).expect("messages");
+        assert_eq!(messages["batch"].examples, [json!([1, 2])]);
+        assert_eq!(messages["event"].examples, [json!({ "id": 7 })]);
+        let count = messages.values().find(|message| message.schema["type"] == "integer");
+        assert_eq!(count.expect("inline message").examples, [json!(3)]);
     }
 
     fn spec_with_servers(servers: Value) -> AsyncApiV3Spec {
