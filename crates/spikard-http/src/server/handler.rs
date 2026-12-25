@@ -111,17 +111,11 @@ fn extract_boundary_from_body(raw_bytes: &bytes::Bytes) -> Option<String> {
 ///   [`file_part_to_json`](crate::middleware::multipart::file_part_to_json)
 ///
 /// # Errors
-/// Returns a `(StatusCode::BAD_REQUEST, message)` tuple when the multipart
-/// stream is malformed or the boundary is missing.
-async fn parse_multipart_body(
-    raw_bytes: &bytes::Bytes,
-    content_type: &str,
-) -> Result<Value, (axum::http::StatusCode, String)> {
-    let boundary = extract_boundary(content_type).ok_or_else(|| {
-        (
-            axum::http::StatusCode::BAD_REQUEST,
-            "multipart/form-data missing boundary parameter".to_string(),
-        )
+/// Returns [`Error::MalformedBody`] when the multipart stream is malformed or
+/// the boundary is missing.
+async fn parse_multipart_body(raw_bytes: &bytes::Bytes, content_type: &str) -> Result<Value, Error> {
+    let boundary = extract_boundary(content_type).ok_or_else(|| Error::MalformedBody {
+        detail: "multipart/form-data missing boundary parameter".to_string(),
     })?;
 
     let stream = futures::stream::once(async { Ok::<_, std::convert::Infallible>(raw_bytes.clone()) });
@@ -139,12 +133,7 @@ async fn parse_multipart_body(
                     .map(|m| m.as_ref().to_string())
                     .unwrap_or_else(|| DEFAULT_FILE_CONTENT_TYPE.to_string());
 
-                let data = field.bytes().await.map_err(|e| {
-                    (
-                        axum::http::StatusCode::BAD_REQUEST,
-                        format!("Invalid multipart body: {e}"),
-                    )
-                })?;
+                let data = field.bytes().await.map_err(|e| invalid_multipart_body(&e))?;
 
                 let value = if let Some(fname) = filename {
                     crate::middleware::multipart::file_part_to_json(&fname, &part_content_type, &data)
@@ -156,16 +145,17 @@ async fn parse_multipart_body(
                 object.insert(name, value);
             }
             Ok(None) => break,
-            Err(e) => {
-                return Err((
-                    axum::http::StatusCode::BAD_REQUEST,
-                    format!("Invalid multipart body: {e}"),
-                ));
-            }
+            Err(e) => return Err(invalid_multipart_body(&e)),
         }
     }
 
     Ok(Value::Object(object))
+}
+
+fn invalid_multipart_body(error: &multer::Error) -> Error {
+    Error::MalformedBody {
+        detail: format!("Invalid multipart body: {error}"),
+    }
 }
 
 /// Wrapper that runs request/parameter validation before calling the user handler.
