@@ -1,6 +1,8 @@
 //! The accept loop, and the order in which a server ends.
 
 use super::idle::{WriteLimit, WriteStall};
+#[cfg(feature = "unstable-grpc")]
+use super::response_progress;
 use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
@@ -20,6 +22,8 @@ use hyper::rt::Executor;
 use hyper::server::conn::http1;
 #[cfg(feature = "unstable-grpc")]
 use hyper::server::conn::http2;
+#[cfg(feature = "unstable-grpc")]
+use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use std::io;
@@ -247,7 +251,7 @@ struct Connections {
     /// `None` when the number of connections has no limit
     permits: Option<Arc<Semaphore>>,
     protocol: Protocol,
-    /// How long a write may wait, until step 4 sets the limit of the route
+    /// How long a write may wait. Step 4 replaces it with the limit of the route, for an HTTP/2 connection per request
     stream_idle_timeout: Option<Duration>,
 }
 
@@ -357,6 +361,7 @@ async fn serve_connection(
     drain: ServerDrain,
 ) {
     let abort = drain.abort.clone();
+    let write_limit = socket.write_stall.limit.clone();
     #[cfg(feature = "unstable-grpc")]
     let mut socket = socket;
     #[cfg(feature = "unstable-grpc")]
@@ -371,7 +376,13 @@ async fn serve_connection(
                 () = abort.cancelled() => return,
             };
             match is_http2 {
-                Ok(is_http2) => is_http2.then_some((settings, RequestTasks(drain.clone()))),
+                Ok(is_http2) => {
+                    let tasks = RequestTasks {
+                        drain: drain.clone(),
+                        write_limit: write_limit.get(),
+                    };
+                    is_http2.then_some((settings, tasks))
+                }
                 Err(error) => {
                     tracing::debug!(%peer, %error, "the connection ended before its first request");
                     return;
@@ -380,24 +391,22 @@ async fn serve_connection(
         }
     };
 
-    let write_limit = socket.write_stall.limit.clone();
-    let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
-        let mut request = request.map(Body::new);
-        let extensions = request.extensions_mut();
-        extensions.insert(ConnectInfo(peer));
-        extensions.insert(write_limit.clone());
-        extensions.insert(drain.clone());
-        request
-    });
-    let service = TowerToHyperService::new(service);
-
     #[cfg(feature = "unstable-grpc")]
     if let Some((settings, tasks)) = http2 {
+        let service = service_fn(move |request: Request<Incoming>| {
+            response_progress::answer(router.clone(), with_connection(request, peer, &drain))
+        });
         let connection = http2_builder(settings, tasks).serve_connection(TokioIo::new(socket), service);
         drive(connection, http2::Connection::graceful_shutdown, peer, &finish, &abort).await;
         return;
     }
 
+    let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
+        let mut request = with_connection(request, peer, &drain);
+        request.extensions_mut().insert(write_limit.clone());
+        request
+    });
+    let service = TowerToHyperService::new(service);
     // ~keep The builder of hyper-util that detects the protocol ignores `http1_only` for a connection with upgrades, and
     // has no timeout for the first bytes.
     let mut builder = http1::Builder::new();
@@ -413,6 +422,15 @@ async fn serve_connection(
         &abort,
     )
     .await;
+}
+
+/// The request as the router takes it, with what the steps need to know about its connection.
+fn with_connection(request: Request<Incoming>, peer: SocketAddr, drain: &ServerDrain) -> Request<Body> {
+    let mut request = request.map(Body::new);
+    let extensions = request.extensions_mut();
+    extensions.insert(ConnectInfo(peer));
+    extensions.insert(drain.clone());
+    request
 }
 
 /// Poll a connection until it ends. `stop` tells it to take no further request.
@@ -459,10 +477,15 @@ fn http2_builder(settings: Http2Settings, tasks: RequestTasks) -> http2::Builder
     builder
 }
 
-/// Runs each request of an HTTP/2 connection in a task of its own, which the server waits for and can abort.
+/// Runs each request of an HTTP/2 connection in a task of its own, which the server waits for and can abort. The task ends
+/// when the client takes no data of the response for too long.
 #[cfg(feature = "unstable-grpc")]
 #[derive(Clone)]
-struct RequestTasks(ServerDrain);
+struct RequestTasks {
+    drain: ServerDrain,
+    /// The limit of the server, until step 4 sets the one of the route
+    write_limit: Option<Duration>,
+}
 
 #[cfg(feature = "unstable-grpc")]
 impl<F> Executor<F> for RequestTasks
@@ -470,11 +493,12 @@ where
     F: Future<Output = ()> + Send + 'static,
 {
     fn execute(&self, request: F) {
-        let ServerDrain { abort, handlers } = self.0.clone();
+        let ServerDrain { abort, handlers } = self.drain.clone();
+        let write_limit = self.write_limit;
         tokio::spawn(handlers.track_future(async move {
             tokio::select! {
                 () = abort.cancelled() => {}
-                () = request => {}
+                () = response_progress::watch(write_limit, request) => {}
             }
         }));
     }

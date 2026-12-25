@@ -123,7 +123,7 @@ pub struct ServerConfig {
     /// is closed after that. 0 turns the limit off
     ///
     /// Keep-alive comments, pings and pongs do not count as activity. A connection is also closed when its client takes
-    /// no data of a response for that long.
+    /// no data of a response for that long. Over HTTP/2, only the stream of that response is.
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum number of open connections (default: 0, no limit). More connections wait until one is closed
     pub max_connections: Option<u32>,

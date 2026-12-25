@@ -9,7 +9,7 @@
 //! | [`ClientAddress`] | [`select_policy`] | step 6, and [`admit`](super::pipeline::admit) for a JSON-RPC call |
 //! | [`CarrierToken`](rate_limit::CarrierToken) | step 6, on the JSON-RPC endpoint | [`admit`](super::pipeline::admit) |
 //! | `BackgroundHandle` | [`select_policy`] | handlers |
-//! | [`WriteLimit`](super::idle::WriteLimit) | the server, for each connection | step 4 sets the limit of the route |
+//! | [`WriteLimit`](super::idle::WriteLimit) | the server, for each HTTP/1 connection or HTTP/2 request | step 4 sets the limit of the route |
 //! | [`ServerDrain`](super::shutdown::ServerDrain) | the server | WebSocket and SSE connections |
 //! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
 //! | [`FailureReport`] | step 1, empty | step 2 fills it when request IDs are off, so that a failure still has an ID |

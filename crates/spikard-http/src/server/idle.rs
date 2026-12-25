@@ -5,8 +5,10 @@
 //! which has no body. These leave an [`IdleLimit`] in the extensions of their response, step 4 fills it, and they
 //! measure the silence themselves.
 //!
-//! None of these is polled while the client takes no data. The socket has a [`WriteStall`] for that, and step 4 gives it
-//! the limit of the route through the [`WriteLimit`] in the extensions of the request.
+//! None of these is polled while the client takes no data. An HTTP/1 socket has a [`WriteStall`] for that, and step 4
+//! gives it the limit of the route through the [`WriteLimit`] in the extensions of the request. The requests of an HTTP/2
+//! connection share the socket, so its [`WriteStall`] keeps the limit of the server, and `response_progress.rs` applies
+//! the [`WriteLimit`] of each request.
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::response::Response;
@@ -115,7 +117,7 @@ impl WriteLimit {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = limit;
     }
 
-    fn get(&self) -> Option<Duration> {
+    pub(crate) fn get(&self) -> Option<Duration> {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

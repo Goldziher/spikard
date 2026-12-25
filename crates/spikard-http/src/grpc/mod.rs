@@ -67,6 +67,8 @@ use std::time::Duration;
 ///
 /// The limits of [`ServerConfig`](crate::ServerConfig) apply to a call too. `response_headers_timeout_ms` covers the
 /// arrival of the whole request for a client-streaming method, and `max_body_size` the sum of its messages.
+/// `stream_idle_timeout_ms`, 60 seconds by default, is the time that a response may stay silent between two messages. The
+/// call then ends with `DEADLINE_EXCEEDED`. When the client takes no data of a response for that long, its stream is reset.
 ///
 /// # Example
 ///
