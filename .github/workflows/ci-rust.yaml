@@ -43,6 +43,7 @@ jobs:
     outputs:
       lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.deny == 'true' }}
       test: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      ffi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.ffi }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
       semver: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
@@ -71,6 +72,23 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
               - ".codecov.yml"
+              - ".github/workflows/ci-rust.yaml"
+            ffi:
+              - "alef.toml"
+              - "crates/**"
+              - "packages/csharp/**"
+              - "packages/go/**"
+              - "packages/java/**"
+              - "packages/zig/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - ".cargo/config.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/check_ffi.py"
+              - "scripts/tests/test_check_ffi.py"
+              - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             examples:
               - "crates/spikard/**"
@@ -264,6 +282,77 @@ jobs:
           fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  # ~keep The Rust tests above call the C ABI from Rust. This job compiles the header as C and loads the library from the
+  # ~keep languages that link it.
+  ffi:
+    name: C ABI (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.ffi == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # ~keep The bindings are checked on Linux only; the macOS leg needs no language.
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: ${{ runner.os == 'Linux' && 'true' || 'false' }}
+          tools: go java
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: ffi-${{ matrix.os }}
+          use-sccache: "true"
+
+      - name: Check the header and the declarations of the bindings
+        run: mise run rust:ffi:check
+
+      - name: Lint
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run rust:ffi:lint
+
+      - name: Run the unit tests and the C smoke test
+        if: ${{ !cancelled() }}
+        run: mise run rust:ffi:test
+
+      - name: Setup Maven
+        if: runner.os == 'Linux'
+        uses: xberg-io/actions/setup-maven@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      # ~keep dotnet is a mise lock gap; setup-dotnet stays.
+      - name: Setup .NET
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Zig
+        if: runner.os == 'Linux'
+        uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Go rejects a library with another ABI version
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run rust:ffi:abi:go
+
+      - name: Java rejects a library with another ABI version
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run rust:ffi:abi:java
+
+      - name: C# rejects a library with another ABI version
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run rust:ffi:abi:csharp
+
+      - name: Zig rejects a library with another ABI version
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mise run rust:ffi:abi:zig
+
   api:
     name: Public API snapshot
     needs: changes
@@ -364,7 +453,7 @@ jobs:
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, lint, test, examples, api, semver]
+    needs: [changes, lint, test, ffi, examples, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
