@@ -1,8 +1,12 @@
 """Checks docs/concepts/handler-api.md against the binding templates and the package manifests.
 
 The page marks each name as available or planned. A name is available when every binding defines it, which
-EVIDENCE decides from the templates that the bindings are generated from. The page and the code therefore change
-together: a name that lands fails here until its row says so. Whether a name works is for the package tests.
+EVIDENCE decides from the templates that the bindings are generated from. The tables of names and the code
+therefore change together: a name that lands fails here until its row says so. Whether a name works is for the
+package tests.
+
+The status of a DELETE body is checked against the core, Python and PHP. Every other status in the tables of rules
+and of methods with a body is checked for its form only: whoever changes the behaviour updates the row.
 """
 
 from __future__ import annotations
@@ -21,40 +25,40 @@ PLANNED = re.compile(r"planned \(\[#(\d+)\]\(https://github\.com/Goldziher/spika
 NO_FEATURE = "none"
 
 # One pattern for each binding in the order of BINDINGS, or None where the binding has no such feature. ~keep
-EVIDENCE: dict[str, tuple[str | None, ...]] = {
+NAMES: dict[str, tuple[str | None, ...]] = {
     "GET route": (
         r"def get\(\s*self, path: str",
-        r"^  get\(path, options, handler\)",
-        r"def get\(path",
-        r"function get\(string \$path, callable \$handler",
-        r"def \{\{ verb \}\}\(.*path, handler",
+        r"^  get\(\s*path,\s*options,\s*handler",
+        r"def get\(\s*path",
+        r"function get\(\s*string \$path,\s*callable \$handler",
+        r"def \{\{ verb \}\}\([^)]*path,\s*handler",
     ),
     "Declared body": (
         r"class Body\(",
         r"^\s+body\?: ",
-        r"def post\(path, body: nil",
-        r"function post\(string \$path, callable \$handler, \?string \$body",
-        r"def \{\{ verb \}\}\(.*path, handler, opts",
+        r"def post\(\s*path,\s*body: nil",
+        r"function post\(\s*string \$path,\s*callable \$handler,\s*\?string \$body",
+        r"def \{\{ verb \}\}\([^)]*path,\s*handler,\s*opts",
     ),
     "Any method": (
-        r"def route\(\s*self, method: str, path: str",
-        r"^  route\(method, path",
-        r"def route\(method, path",
-        r"function route\(string \$method, string \$path, callable \$handler",
-        r"def route\(.*method, path, handler",
+        r"def route\(\s*self,\s*method: str,\s*path: str",
+        r"^  route\(\s*method,\s*path",
+        r"def route\(\s*method,\s*path",
+        r"function route\(\s*string \$method,\s*string \$path,\s*callable \$handler",
+        r"def route\([^)]*method,\s*path,\s*handler",
     ),
     "Route middleware": (
         r"def get\([^)]*middleware: ",
         r"^\s+middleware\?: ",
         r"def get\([^)]*middleware: nil",
         r"function get\([^)]*array \$middleware",
-        r"def \{\{ verb \}\}\(.*path, handler, opts",
+        r"def \{\{ verb \}\}\([^)]*path,\s*handler,\s*opts",
     ),
     "Server configuration": (
         r"def __init__\(\s*self, config: ServerConfig \| None = None",
         r"^  constructor\(options",
-        r"def initialize\(config: nil",
-        r"function __construct\(\?ServerConfig \$config",
+        r"def initialize\(\s*config: nil",
+        r"function __construct\(\s*(?:(?:private|protected|public|readonly) )*\?ServerConfig \$config",
         r"def new\(opts",
     ),
     "Request object": (
@@ -139,6 +143,130 @@ EVIDENCE: dict[str, tuple[str | None, ...]] = {
     ),
 }
 
+
+def middleware_option(snake: str, camel: str) -> tuple[str | None, ...]:
+    """Return the evidence of one key of the middleware option."""
+    return (
+        rf'^\s+"{snake}"|\{{"{snake}"\}}',
+        rf"^\s+{camel}\?: ",
+        rf"^\s+{snake}$|\[:{snake}\]",
+        rf"'{camel}' =>",
+        rf"\{{:{snake}, ",
+    )
+
+
+ROUTE_OPTIONS: dict[str, tuple[str | None, ...]] = {
+    "Declared parameters": (
+        r"^class Query\(",
+        r"^\s+params\?: ",
+        r"%i\[key keyreq\]",
+        None,
+        r"\{:params, ",
+    ),
+    "Dependencies": (r"def provide\(", r"^\s+dependencies\?: ", r"def get\([^)]*dependencies: ", None, None),
+    "CORS": middleware_option("cors", "cors"),
+    "Compression": middleware_option("compression", "compression"),
+    "Largest body, in bytes": middleware_option("body_limit", "bodyLimit"),
+    "Timeout, in seconds": middleware_option("request_timeout", "requestTimeout"),
+    "Rate limit": middleware_option("rate_limit", "rateLimit"),
+    "Request IDs": middleware_option("request_id", "requestId"),
+    "JWT authentication": middleware_option("jwt_auth", "jwtAuth"),
+    "API key authentication": middleware_option("api_key_auth", "apiKeyAuth"),
+    "Authorization": middleware_option("authorization", "authorization"),
+    "OpenRPC document": middleware_option("openrpc_spec", "openrpcSpec"),
+}
+
+
+def request_member(snake: str, camel: str) -> tuple[str | None, ...]:
+    """Return the evidence of one member of the request that every binding has."""
+    return (
+        rf"def {snake}\(self",
+        rf"^\s+(readonly )?{camel}\??: ",
+        rf"^\s*class Request\b[\s\S]*?(attr_reader[^\n]*:{snake}\b|def {snake}\b)",
+        rf"class Request\b[\s\S]*?function {camel}\(\)",
+        rf"^\s+{snake}: (nil|%|\")|defstruct [^\]]*:{snake}\b",
+    )
+
+
+REQUEST: dict[str, tuple[str | None, ...]] = {
+    "Method": request_member("method", "method"),
+    "Path": request_member("path", "path"),
+    "Route pattern": request_member("route", "route"),
+    "Validated parameters": request_member("validated_params", "validatedParams"),
+    "Content type": request_member("content_type", "contentType"),
+    "JWT claims": request_member("claims", "claims"),
+    "Request ID": request_member("request_id", "requestId"),
+    "State shared with hooks": (*request_member("state", "state")[:3], None, None),
+    "Resolved dependency": (
+        r"def dependency\(self",
+        r"^\s+(readonly )?dependencies: ",
+        r"def dependency\(",
+        None,
+        None,
+    ),
+    "Cancellation": (r"def is_cancelled\(self", r"^\s+(readonly )?signal: ", r"def cancelled\?", None, None),
+    "Change a header, in a hook": (r"def set_header\(", r"^\s+setHeader\(", r"def set_header\(", None, None),
+    "Replace the body, in a hook": (r"def set_body\(", r"^\s+setBody\(", r"def set_body\(", None, None),
+}
+
+
+def response_argument(python: str, node: str, ruby: str, php: str, elixir: str) -> tuple[str | None, ...]:
+    """Return the evidence of one constructor argument of the response."""
+    return (
+        rf"^class Response\b[\s\S]*?def __init__\([^)]*{python}: ",
+        rf"interface ResponseInit\b[^}}]*\b{node}\?: ",
+        rf"class Response\b[\s\S]*?def initialize\([^)]*{ruby}: ",
+        rf"class Response\b[\s\S]*?function __construct\([^)]*\${php}\b",
+        rf"defmodule Spikard\.Response do[\s\S]*?defstruct [\s\S]*?\b{elixir}: ",
+    )
+
+
+def response_constructor(name: str) -> tuple[str | None, ...]:
+    """Return the evidence of one named constructor of the response."""
+    return (
+        rf"def {name}\(\s*cls,",
+        rf"^\s+static {name}\(",
+        rf"def self\.{name}\(",
+        rf"static function {name}\(",
+        rf"def {name}\(",
+    )
+
+
+RESPONSE: dict[str, tuple[str | None, ...]] = {
+    "Status": response_argument("status_code", "status", "status", "status", "status"),
+    "Headers": response_argument("headers", "headers", "headers", "headers", "headers"),
+    "Media type": response_argument("content_type", "contentType", "content_type", "contentType", "content_type"),
+    "JSON": response_constructor("json"),
+    "Text": response_constructor("text"),
+    "Bytes": response_constructor("bytes"),
+    "Stream": (*response_constructor("stream")[:3], None, None),
+}
+
+# The heading of each table of names and the evidence for its rows. ~keep
+TABLES = {
+    "## Names": NAMES,
+    "### Route options": ROUTE_OPTIONS,
+    "### Request": REQUEST,
+    "### Response": RESPONSE,
+}
+EVIDENCE = {concept: patterns for table in TABLES.values() for concept, patterns in table.items()}
+
+# What reads or accepts the body of a DELETE request. Node, Ruby and Elixir accept a schema for it already. ~keep
+DELETE_BODY = {
+    "the server": (
+        "crates/spikard-http/src/server/mod.rs",
+        r"fn method_expects_body\([^{]*\{[^}]*Method::Delete",
+    ),
+    "Python": (
+        "crates/spikard-alef-ext/src/templates/pyo3/app.py.jinja",
+        r"^_BODYLESS_METHODS = frozenset\((?![^)]*\"DELETE\")",
+    ),
+    "PHP": (
+        "crates/spikard-alef-ext/src/templates/php/app.php.jinja",
+        r"function delete\([^)]*\?string \$body",
+    ),
+}
+
 # The manifests of each binding and the pattern of the minimum runtime in them. ~keep
 MANIFESTS = {
     "Python": (r'^requires-python = ">=([\d.]+)"', ("packages/python/pyproject.toml",)),
@@ -197,6 +325,22 @@ def status_problems(rows: list[dict[str, str]], sources: dict[str, str]) -> list
     return problems
 
 
+def read_delete_sources(root: Path) -> dict[str, str]:
+    """Return the text of each file that DELETE_BODY names."""
+    return {name: (root / file).read_text(encoding="utf-8") for name, (file, _) in DELETE_BODY.items()}
+
+
+def delete_problems(rows: list[dict[str, str]], sources: dict[str, str]) -> list[str]:
+    """Return what is wrong with the status of a body on DELETE."""
+    (status,) = [row["Status"] for row in rows if "DELETE" in row["Methods"] and row["Declared body"] == "accepted"]
+    missing = [name for name, (_, regex) in DELETE_BODY.items() if not re.search(regex, sources[name], re.MULTILINE)]
+    if status == AVAILABLE and missing:
+        return [f"DELETE: marked available, but {', '.join(missing)} does not accept a body"]
+    if status != AVAILABLE and not missing:
+        return ["DELETE: accepted everywhere, so mark it available"]
+    return []
+
+
 def runtime_problems(rows: list[dict[str, str]], root: Path) -> list[str]:
     """Return the bindings whose documented minimum runtime differs from a manifest."""
     problems = []
@@ -217,17 +361,22 @@ class TestHandlerApiPage(unittest.TestCase):
     def setUp(self) -> None:
         """Read the page once for each test."""
         self.page = PAGE.read_text(encoding="utf-8")
-        self.names = read_table(self.page, "## Names")
+        self.tables = {heading: read_table(self.page, heading) for heading in TABLES}
+        self.names = self.tables["## Names"]
         self.runtimes = read_table(self.page, "## Minimum runtimes")
 
-    def test_the_table_of_names_has_one_row_per_concept_and_one_column_per_binding(self) -> None:
+    def test_each_table_of_names_has_one_row_per_concept_and_one_column_per_binding(self) -> None:
         """Issue #231 asks for this shape."""
-        assert list(self.names[0]) == ["Concept", *BINDINGS, "Status"]
-        assert [row["Concept"] for row in self.names] == list(EVIDENCE)
+        for heading, evidence in TABLES.items():
+            assert list(self.tables[heading][0]) == ["Concept", *BINDINGS, "Status"]
+            assert [row["Concept"] for row in self.tables[heading]] == list(evidence)
+        assert len(EVIDENCE) == sum(len(evidence) for evidence in TABLES.values())
 
     def test_the_statuses_agree_with_the_templates(self) -> None:
         """No row is ahead of the code or behind it."""
-        assert status_problems(self.names, read_sources()) == []
+        sources = read_sources()
+        for heading, rows in self.tables.items():
+            assert status_problems(rows, sources) == [], heading
 
     def test_only_planned_names_have_another_name_today(self) -> None:
         """A row that became available leaves the second table."""
@@ -259,7 +408,58 @@ class TestHandlerApiPage(unittest.TestCase):
         sources["Python"] += "\n    def sse(self, path: str): ..."
         sources["Node"] += "\n  sse(path, handler) {}"
         sources["Ruby"] += "\n    def sse(path, &handler)"
-        assert status_problems(self.names, sources) == ["SSE route: found in every binding, so mark it available"]
+        link = "planned ([#237](https://github.com/Goldziher/spikard/issues/237))"
+        (sse,) = [{**row, "Status": link} for row in self.names if row["Concept"] == "SSE route"]
+        assert status_problems([sse], sources) == ["SSE route: found in every binding, so mark it available"]
+
+    def test_a_php_signature_matches_on_one_line_and_on_several(self) -> None:
+        """The formatter splits a long parameter list, and the constructor can promote its parameter."""
+        forms = {
+            "GET route": (
+                "function get(string $path, callable $handler",
+                "function get(\n  string $path,\n  callable $handler",
+            ),
+            "Declared body": (
+                "function post(string $path, callable $handler, ?string $body = null",
+                "function post(\n    string $path,\n    callable $handler,\n    ?string $body = null,\n",
+            ),
+            "Any method": (
+                "function route(string $method, string $path, callable $handler",
+                "function route(\n    string $method,\n    string $path,\n    callable $handler,\n",
+            ),
+            "Server configuration": (
+                "function __construct(?ServerConfig $config = null)",
+                "function __construct(private ?ServerConfig $config = null)",
+                "function __construct(\n    private readonly ?ServerConfig $config = null,\n)",
+            ),
+        }
+        for concept, texts in forms.items():
+            for text in texts:
+                assert "PHP" not in missing_bindings(concept, {**dict.fromkeys(BINDINGS, ""), "PHP": text}), text
+            assert "PHP" in missing_bindings(concept, dict.fromkeys(BINDINGS, ""))
+
+    def test_the_status_of_a_delete_body_agrees_with_the_code(self) -> None:
+        """The row changes with the last of the server, Python and PHP."""
+        rows = read_table(self.page, "### Methods with a body")
+        assert delete_problems(rows, read_delete_sources(ROOT)) == []
+
+    def test_a_wrong_status_of_a_delete_body_is_a_problem(self) -> None:
+        """The check fails in both directions."""
+        link = "planned ([#231](https://github.com/Goldziher/spikard/issues/231))"
+        accepted = {
+            "the server": "fn method_expects_body(method: &Method) -> bool {\n    matches!(method, Method::Delete)\n}",
+            "Python": '_BODYLESS_METHODS = frozenset({"GET", "HEAD"})',
+            "PHP": "function delete(string $path, callable $handler, ?string $body = null)",
+        }
+        row = {"Methods": "DELETE", "Declared body": "accepted"}
+        planned, available = {**row, "Status": link}, {**row, "Status": AVAILABLE}
+        assert delete_problems([available], accepted) == []
+        assert delete_problems([planned], accepted) == ["DELETE: accepted everywhere, so mark it available"]
+        for name in DELETE_BODY:
+            assert delete_problems([planned], {**accepted, name: ""}) == []
+            assert delete_problems([available], {**accepted, name: ""}) == [
+                f"DELETE: marked available, but {name} does not accept a body"
+            ]
 
     def test_another_status_and_a_link_to_another_issue_are_problems(self) -> None:
         """The status is one of two forms, and its text and link name one issue."""
