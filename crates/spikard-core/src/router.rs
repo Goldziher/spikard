@@ -98,7 +98,7 @@ pub struct Route {
     pub jsonrpc_method: Option<JsonRpcMethodInfo>,
     /// Optional per-route compression configuration
     pub compression: Option<crate::http::CompressionConfig>,
-    /// Optional per-route maximum request body size in bytes, overriding the server-global default
+    /// Optional per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off
     pub body_limit: Option<usize>,
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
     pub multipart: Option<MultipartConfig>,

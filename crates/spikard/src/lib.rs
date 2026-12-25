@@ -581,7 +581,7 @@ impl RouteBuilder {
         self
     }
 
-    /// Attach a per-route maximum request body size in bytes, overriding the server-global default.
+    /// Attach a per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off.
     #[must_use]
     pub const fn body_limit(mut self, max_bytes: usize) -> Self {
         self.body_limit = Some(max_bytes);

@@ -190,7 +190,7 @@ pub struct RouteMetadata {
     pub cors: Option<CorsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compression: Option<CompressionConfig>,
-    /// Optional per-route maximum request body size in bytes, overriding the server-global default
+    /// Optional per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_limit: Option<usize>,
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit

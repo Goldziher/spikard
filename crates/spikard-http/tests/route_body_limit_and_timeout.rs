@@ -158,6 +158,11 @@ async fn server_limit_applies_to_every_route_that_reads_a_body() {
             StatusCode::OK,
             "the limit of the route replaces the one of the server"
         );
+        assert_eq!(
+            post(Some(0), 200).await.status_code(),
+            StatusCode::OK,
+            "0 turns the limit off"
+        );
     }
 }
 

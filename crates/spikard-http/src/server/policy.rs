@@ -163,8 +163,8 @@ impl PolicyResolver {
         if let Some(millis) = route.stream_idle_timeout_ms {
             policy.stream_idle_timeout = Some(Duration::from_millis(millis)).filter(|timeout| !timeout.is_zero());
         }
-        if route.body_limit.is_some() {
-            policy.body_limit = route.body_limit;
+        if let Some(bytes) = route.body_limit {
+            policy.body_limit = Some(bytes).filter(|bytes| *bytes != 0);
         }
         if let Some(config) = &route.rate_limit {
             policy.rate_limit = Some(Arc::new(RateLimiter::from_config(&field("rate_limit"), config)?));
@@ -441,6 +441,24 @@ mod tests {
             panic!("both routes have the limiter of the server");
         };
         assert!(Arc::ptr_eq(first, second));
+    }
+
+    #[test]
+    fn a_limit_of_0_on_a_route_turns_the_one_of_the_server_off() {
+        let mut resolver = resolver(&ServerConfig::default());
+        let unlimited = Route {
+            body_limit: Some(0),
+            request_timeout_secs: Some(0),
+            stream_idle_timeout_ms: Some(0),
+            ..route("/unlimited")
+        };
+
+        let policy = resolve(&mut resolver, &unlimited);
+
+        assert_eq!(policy.body_limit, None);
+        assert_eq!(policy.timeout, None);
+        assert_eq!(policy.stream_idle_timeout, None);
+        assert_eq!(resolver.default_policy().body_limit, Some(1_048_576));
     }
 
     #[test]
