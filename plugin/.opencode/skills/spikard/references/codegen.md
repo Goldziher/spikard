@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:4bb192acaf014ec3aa63b090ba269c3cfa1e9f2e257969337f95515a36990f8e
-Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
+Content-Hash: blake3:4e6c74265f03dafd3bfb0fb908e14d6c71c621ccf6c9c8cb17f401ff58a1e00d
+Source-Hash: blake3:a3c872e0a42ed95d0b02e2deda857b3dd377d4e5d19cc051a131b8fd90abbe0a
 Schema-Version: v1
 -->
 
@@ -21,7 +21,7 @@ A command that succeeds does not prove that the code runs: generation does not l
 
 | Output | State |
 | --- | --- |
-| `spikard init` | The projects for Python, TypeScript, PHP and Elixir do not run. The one for Ruby runs, except its route `/echo` |
+| `spikard init` | A small application with a health route, on the `App` of the package. The PHP project needs the extension and the PHP library first, because Packagist serves only the extension |
 | OpenAPI | Runs for Python, TypeScript, Ruby and Rust. No application calls the PHP controllers. The Elixir code uses a module that the package does not have |
 | AsyncAPI | Runs for Rust only. The packages for Python, TypeScript and Ruby have no WebSocket or SSE routes. There is no output for PHP and Elixir |
 | OpenRPC | An application for Python, TypeScript, Ruby and Rust. PHP and Elixir get a dispatcher that you call from your own route |
@@ -31,7 +31,7 @@ A command that succeeds does not prove that the code runs: generation does not l
 
 The PHP and Elixir generators, and those for GraphQL, Protobuf and SQL, are previews.
 
-1. Start a new project from the reference of the language, not from `spikard init`.
+1. Start a new project with `spikard init`, and write its routes as the reference of the language shows.
 2. Generate into a directory of its own, and implement the operations in the handler file.
 3. Where the output does not run, keep the models and write the handlers yourself, as the reference of the language shows.
 4. Do not edit a file whose header forbids it: the next run replaces it.

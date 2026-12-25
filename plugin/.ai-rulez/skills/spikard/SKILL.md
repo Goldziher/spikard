@@ -67,7 +67,7 @@ Lifecycle hooks, dependency injection, server-sent events and WebSocket handlers
 
 ## Start from an API schema
 
-Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. The project of `spikard init` does not run in most languages. Edit only the handler file of the generated code: the next run replaces the others.
+Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. Edit only the handler file of the generated code: the next run replaces the others.
 
 - [references/codegen.md](references/codegen.md): the commands, their options, the errors and the state of the generated code
 - [references/mcp-tools.md](references/mcp-tools.md): the same operations as MCP tools, with their parameters
