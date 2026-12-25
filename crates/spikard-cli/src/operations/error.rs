@@ -10,6 +10,10 @@ use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+/// What to do about a failure that the request did not cause.
+pub(crate) const INTERNAL_ERROR_HINT: &str = "The causes say what failed. If they do not name a file to correct, run \
+    the command again with RUST_LOG=debug and report the output at https://github.com/Goldziher/spikard/issues.";
+
 /// Why an operation failed.
 #[derive(Debug, Error)]
 pub enum OperationError {
@@ -528,10 +532,7 @@ impl OperationError {
             Self::Doctor(DoctorError::NoLanguageDetected { .. }) => {
                 "Pass --lang (`languages` in MCP), or name the root of a project with --dir (`directory`)."
             }
-            Self::Failed(_) => {
-                "The causes say what failed. If they do not name a file to correct, run the command again with \
-                 RUST_LOG=debug and report the output at https://github.com/Goldziher/spikard/issues."
-            }
+            Self::Failed(_) => INTERNAL_ERROR_HINT,
         };
         hint.to_string()
     }

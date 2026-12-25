@@ -435,6 +435,10 @@ fn an_address_in_use_is_reported_as_a_document() {
         "{error}"
     );
     assert_ne!(error["causes"], json!([]), "{error}");
+    assert!(
+        error["hint"].as_str().is_some_and(|hint| hint.contains("--port")),
+        "{error}"
+    );
 }
 
 /// The flag lifts the restriction on the address, not the need for a usable token.

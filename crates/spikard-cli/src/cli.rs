@@ -283,6 +283,9 @@ impl CliError {
             _ => ErrorCode::InternalError,
         };
         let hint = match self {
+            _ if code == ErrorCode::NoProjectRoot => {
+                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.")
+            }
             Self::Arguments(_) => Some("`spikard <command> --help` lists the arguments."),
             #[cfg(feature = "mcp")]
             Self::NonLoopbackHost(_) => Some("Pass --allow-non-loopback if other machines should reach the server."),
@@ -290,10 +293,18 @@ impl CliError {
             Self::Token(TokenError::Unusable) => {
                 Some("Set a longer token, or unset the variable to have one generated for the run.")
             }
-            _ if code == ErrorCode::NoProjectRoot => {
-                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.")
-            }
-            _ => None,
+            #[cfg(all(feature = "mcp", not(feature = "mcp-http")))]
+            Self::NoHttpTransport { .. } => Some("Use --transport stdio, or a binary with the feature."),
+            #[cfg(feature = "mcp")]
+            Self::Serve {
+                transport: ServerTransport::Http(_),
+                ..
+            } => Some(
+                "If the address is in use, choose another with --host or --port, or stop the process that uses it.",
+            ),
+            // The report on stdout says what to correct.
+            Self::ChecksFailed(_) | Self::InvalidSpec(_) => None,
+            _ => Some(operations::INTERNAL_ERROR_HINT),
         };
         ErrorReport {
             code,
@@ -382,8 +393,8 @@ fn failure_text(error: &CliError) -> String {
         let _ = match (location.line, location.column, &location.pointer) {
             (Some(line), Some(column), _) => write!(text, "\n  at: {path}:{line}:{column}"),
             (_, _, Some(pointer)) => write!(text, "\n  at: {path}#{pointer}"),
-            // The message names the file.
-            _ => Ok(()),
+            _ if text.contains(&path.to_string()) => Ok(()),
+            _ => write!(text, "\n  at: {path}"),
         };
     }
     if let Some(hint) = &report.hint {

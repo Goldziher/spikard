@@ -24,6 +24,7 @@ pub mod schemas;
 mod spec;
 mod validate;
 
+pub(crate) use error::INTERNAL_ERROR_HINT;
 pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus, OperationError, sources};
 pub use explain::{ErrorExplanation, ExplainErrorRequest, explain_error};
 pub use generate::{

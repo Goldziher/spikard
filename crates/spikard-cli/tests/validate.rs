@@ -317,6 +317,17 @@ fn the_text_of_a_failed_generation_names_the_place() {
 }
 
 #[test]
+fn the_text_names_a_file_that_is_not_text() {
+    let (_directory, work) = project();
+    std::fs::write(work.join("latin1.yaml"), b"openapi: 3.1.0\ninfo: {title: caf\xe9}\n").expect("write schema");
+    let output = run_cli(&work, &["validate", "openapi", "latin1.yaml"]);
+    assert_eq!(output.status.code(), Some(3));
+    let text = String::from_utf8(output.stderr).expect("UTF-8");
+    assert!(text.contains("Failed to read the schema"), "{text}");
+    assert_eq!(text.matches("latin1.yaml").count(), 1, "{text}");
+}
+
+#[test]
 fn an_error_in_the_ddl_is_located_there() {
     let (_directory, work) = project();
     std::fs::write(work.join("broken.sql"), "CREATE TABLE a (id INT);\nCREATE TABLE (;\n").expect("write DDL");
