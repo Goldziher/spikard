@@ -1,14 +1,29 @@
 //! PHP (ext-php-rs) emission for HTTP extension.
 //!
-//! Emits the ergonomic `App.php` typed-handler layer. The remaining HTTP
-//! surface (lifecycle hooks, WebSocket/SSE routes, error types) is not yet
+//! Emits the ergonomic `App.php` typed-handler layer and the Rust functions that run its server.
+//! The remaining HTTP surface (lifecycle hooks, WebSocket/SSE routes, error types) is not yet
 //! implemented for PHP and is logged at debug level.
 
+use super::rewrite::replace_exactly;
+use super::service_api::SERVICE_FILE;
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The library root of the extension crate.
+const LIB_RS: &str = "crates/spikard-php/src/lib.rs";
+
+/// Where alef turns the module builder into the module entry.
+const MODULE_BUILD: &str = "        match builder.try_into() {\n";
+
+/// The replacement for [`MODULE_BUILD`]. alef registers classes only, never functions.
+const MODULE_BUILD_WITH_SERVICE: &str =
+    "        let builder = service::register(builder);\n        match builder.try_into() {\n";
+
+/// The declaration of the service module, which alef does not write for PHP.
+const SERVICE_MODULE: &str = "\n#[path = \"service_configured.rs\"]\nmod service;\n";
 
 /// The head of the `config.m4` body as alef 1.0.3 renders it.
 ///
@@ -52,14 +67,32 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
 
 /// Rewrite the PHP bindings.
 ///
-/// Repairs `config.m4` with [`wire_config_m4`]. The `lib.rs` in `files` does not declare a `service`
-/// module, so the `service.rs` alef writes beside it is not compiled.
+/// Repairs `config.m4` with [`wire_config_m4`], and adds the module that defines the server
+/// functions to `lib.rs`.
 ///
 /// # Errors
 ///
-/// Never fails; always returns `Ok(())`.
-pub fn transform(files: &mut [GeneratedFile]) -> Result<()> {
+/// Returns an error if `lib.rs` does not build its module entry as alef 1.0.3 does.
+pub fn transform(files: &mut Vec<GeneratedFile>) -> Result<()> {
     wire_config_m4(files);
+    wire_service(files)
+}
+
+/// Add the module that defines `app_run`, `app_into_router` and `app_config_json`, and register it.
+///
+/// The `service.rs` alef writes is not used: it does not compile, because it names a `Bound` type
+/// that `ext-php-rs` does not have, and no `lib.rs` declares it.
+fn wire_service(files: &mut Vec<GeneratedFile>) -> Result<()> {
+    let lib = Path::new(LIB_RS);
+    replace_exactly(files, lib, MODULE_BUILD, MODULE_BUILD_WITH_SERVICE, 1)?;
+    for file in files.iter_mut().filter(|file| file.path == lib) {
+        file.content.push_str(SERVICE_MODULE);
+    }
+    files.push(GeneratedFile {
+        path: lib.with_file_name(SERVICE_FILE),
+        content: include_str!("../templates/php/service.rs.jinja").to_owned(),
+        generated_header: true,
+    });
     Ok(())
 }
 
@@ -104,9 +137,11 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 
 #[cfg(test)]
 mod tests {
-    use super::wire_config_m4;
+    use super::{emit, transform, wire_config_m4};
+    use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
-    use std::path::PathBuf;
+    use alef::core::ir::ApiSurface;
+    use std::path::{Path, PathBuf};
 
     /// `config.m4` as alef 1.0.3 renders it for this repository.
     const STOCK_CONFIG_M4: &str = r#"dnl Configuration for Rust-based PHP extension via ext-php-rs.
@@ -172,5 +207,107 @@ fi
     #[test]
     fn other_files_are_left_unchanged() {
         assert_eq!(wire("other.m4", STOCK_CONFIG_M4), STOCK_CONFIG_M4);
+    }
+
+    /// The part of `get_module` this extension changes, shortened from what alef 1.0.3 renders.
+    const STOCK_LIB_RS: &str = r#"        let builder = builder
+            .class::<RouteBuilder>()
+        ;
+        match builder.try_into() {
+            Ok((entry, startup, owned)) => (entry, owned),
+        }
+"#;
+
+    fn library(content: &str) -> Vec<GeneratedFile> {
+        vec![GeneratedFile {
+            path: PathBuf::from("crates/spikard-php/src/").join("lib.rs"),
+            content: content.to_owned(),
+            generated_header: false,
+        }]
+    }
+
+    #[test]
+    fn the_library_compiles_and_registers_the_service_module() {
+        let mut files = library(STOCK_LIB_RS);
+        transform(&mut files).unwrap();
+
+        assert_eq!(files.len(), 2);
+        assert_eq!(
+            files[0].content,
+            r#"        let builder = builder
+            .class::<RouteBuilder>()
+        ;
+        let builder = service::register(builder);
+        match builder.try_into() {
+            Ok((entry, startup, owned)) => (entry, owned),
+        }
+
+#[path = "service_configured.rs"]
+mod service;
+"#
+        );
+        assert_eq!(files[1].path, Path::new("crates/spikard-php/src/service_configured.rs"));
+        assert!(files[1].generated_header);
+    }
+
+    #[test]
+    fn every_function_app_php_calls_takes_the_configuration_and_is_registered() {
+        let mut files = library(STOCK_LIB_RS);
+        transform(&mut files).unwrap();
+        let service = &files[1].content;
+
+        for signature in [
+            "pub fn app_run(registrations: &ZendHashTable, config_json: Option<String>)",
+            "pub fn app_into_router(registrations: &ZendHashTable, config_json: Option<String>)",
+            "pub fn app_config_json(config: &ServerConfig)",
+        ] {
+            assert_eq!(service.matches(signature).count(), 1, "{signature}");
+        }
+        for name in ["app_run", "app_into_router", "app_config_json"] {
+            assert_eq!(
+                service.matches(&format!(".function(wrap_function!({name}))")).count(),
+                1,
+                "{name} must be registered"
+            );
+        }
+        assert_eq!(
+            service.matches("spikard::App::new().config(config)").count(),
+            1,
+            "both entry points must build the app with the configuration"
+        );
+    }
+
+    #[test]
+    fn a_library_without_the_module_builder_is_an_error() {
+        let mut files = library("fn other() {}\n");
+        let error = transform(&mut files).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .starts_with("crates/spikard-php/src/lib.rs: expected 1 occurrences"),
+            "{error}"
+        );
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].content, "fn other() {}\n");
+    }
+
+    #[test]
+    fn app_php_passes_its_configuration_to_the_server() {
+        let files = emit(&ApiSurface::default(), &HttpExtensionConfig::default()).unwrap();
+        assert_eq!(files.len(), 1);
+        let app = &files[0].content;
+
+        assert_eq!(
+            app.matches("public function config(ServerConfig $config): self")
+                .count(),
+            1
+        );
+        assert_eq!(app.matches("app_run(").count(), 1);
+        assert_eq!(
+            app.matches("$this->config === null ? null : app_config_json($this->config),")
+                .count(),
+            1
+        );
     }
 }
