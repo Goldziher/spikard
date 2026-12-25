@@ -23,6 +23,7 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,6 +90,7 @@ jobs:
     name: Publish OpenCode and Pi plugin to npm
     needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -200,6 +202,7 @@ jobs:
     name: Publish Hermes plugin to PyPI
     needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: pypi
     permissions:
       contents: read
@@ -255,6 +258,7 @@ jobs:
     needs: [package, publish-plugin-opencode, publish-plugin-hermes]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:

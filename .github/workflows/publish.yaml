@@ -63,6 +63,7 @@ jobs:
   prepare:
     name: Prepare metadata
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -126,6 +127,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.is_tag == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,6 +144,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.force_republish != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       pypi_exists: ${{ steps.pypi.outputs.exists }}
       npm_node_exists: ${{ steps.npm.outputs.exists }}
@@ -242,6 +245,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_python == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -270,6 +274,7 @@ jobs:
     needs: [prepare, publish-crates]
     if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_python == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,6 +305,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_node == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,6 +408,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_wasm == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -440,6 +447,7 @@ jobs:
     needs: [prepare, publish-crates]
     if: ${{ !cancelled() && needs.publish-crates.result != 'failure' && needs.prepare.outputs.release_ruby == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     env:
       RB_SYS_CARGO_PROFILE: release
     strategy:
@@ -571,6 +579,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_cli == 'true' || needs.prepare.outputs.release_homebrew == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -681,6 +690,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_kotlin == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -708,6 +718,7 @@ jobs:
     needs: [prepare, build-cli, build-go-ffi, build-c-ffi, build-elixir]
     if: ${{ always() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -744,6 +755,7 @@ jobs:
     needs: [prepare, validate-versions, check-registries]
     if: ${{ !cancelled() && needs.prepare.outputs.release_crates == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.crates_core_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -797,6 +809,7 @@ jobs:
     needs: [prepare, check-registries, build-python, build-python-sdist]
     if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_python == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.pypi_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -813,6 +826,7 @@ jobs:
     needs: [prepare, check-registries, build-node, build-node-typescript-defs]
     if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_node == 'true' && needs.build-node.result == 'success' && needs.build-node-typescript-defs.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_node_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 150
     permissions:
       contents: read
       id-token: write
@@ -925,6 +939,7 @@ jobs:
     needs: [prepare, check-registries, build-wasm]
     if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_wasm == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.npm_wasm_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # ~keep The checkout only supplies mise.toml and the workspace that setup-node-workspace installs,
       # ~keep which writes the npm registry auth setup-node used to. It runs before the download,
@@ -958,6 +973,7 @@ jobs:
     needs: [prepare, check-registries, build-ruby]
     if: ${{ !cancelled() && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.release_ruby == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.ruby_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -988,6 +1004,7 @@ jobs:
     needs: [prepare, check-registries, upload-php-pie-release]
     if: ${{ !cancelled() && needs.prepare.outputs.release_php == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.php_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: xberg-io/actions/publish-packagist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
@@ -1009,6 +1026,7 @@ jobs:
     # ~keep real tag release.
     if: ${{ !cancelled() && needs.prepare.outputs.release_elixir == 'true' && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-elixir.result == 'success' && needs.upload-release-assets.result == 'success' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.hex_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1059,6 +1077,7 @@ jobs:
     needs: [prepare, check-registries, build-java-natives]
     if: ${{ !cancelled() && needs.prepare.outputs.release_java == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_java_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1109,6 +1128,7 @@ jobs:
     needs: [prepare, check-registries, build-jvm-dotnet-dart-swift-zig]
     if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_kotlin_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1132,6 +1152,7 @@ jobs:
     needs: [prepare, check-registries, build-android-natives]
     if: ${{ !cancelled() && needs.prepare.outputs.release_kotlin_android == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.maven_android_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1179,6 +1200,7 @@ jobs:
     needs: [prepare, check-registries, build-csharp-natives]
     if: ${{ !cancelled() && needs.prepare.outputs.release_csharp == 'true' && (needs.prepare.outputs.force_republish == 'true' || needs.check-registries.outputs.nuget_exists != 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1251,6 +1273,7 @@ jobs:
     # ~keep publish-zig is idempotent (update-existing), so it runs on every fresh tag.
     if: ${{ !cancelled() && needs.prepare.outputs.release_zig == 'true' && needs.build-c-ffi.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1314,6 +1337,7 @@ jobs:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.release_homebrew == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       exists: ${{ steps.check.outputs.exists }}
     steps:
@@ -1515,6 +1539,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_swift == 'true' }}
     runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1548,6 +1573,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_swift == 'true' }}
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1571,6 +1597,7 @@ jobs:
     needs: [prepare, swift-artifactbundle]
     if: ${{ needs.prepare.outputs.release_swift == 'true' && needs.prepare.outputs.is_tag == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -1617,6 +1644,7 @@ jobs:
     needs: [prepare, swift-artifactbundle]
     if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.swift-artifactbundle.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -1638,6 +1666,7 @@ jobs:
     needs: [prepare, build-php]
     if: ${{ needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && needs.build-php.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1662,6 +1691,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_go == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1706,6 +1736,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_c_ffi == 'true' || needs.prepare.outputs.release_zig == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1762,6 +1793,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_java == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1806,6 +1838,7 @@ jobs:
     # Android natives are always NDK cross-compiled on one Linux runner (unlike the
     # per-OS java matrix), so a single job builds every ABI.
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1834,6 +1867,7 @@ jobs:
     needs: prepare
     if: ${{ needs.prepare.outputs.release_csharp == 'true' }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1882,6 +1916,7 @@ jobs:
     needs: [prepare, check-registries]
     if: ${{ needs.prepare.outputs.release_dart == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -1923,6 +1958,7 @@ jobs:
     needs: [prepare, check-registries]
     if: ${{ needs.prepare.outputs.release_dart == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1957,6 +1993,7 @@ jobs:
     needs: [prepare, dart-package, dart-server-natives, check-registries]
     if: ${{ needs.prepare.outputs.release_dart == 'true' && needs.prepare.outputs.is_tag == 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2018,6 +2055,7 @@ jobs:
     needs: [prepare, check-registries, assemble-dart-bundle]
     if: ${{ needs.prepare.outputs.release_dart == 'true' && needs.prepare.outputs.is_tag == 'true' && needs.prepare.outputs.dry_run != 'true' && (needs.check-registries.outputs.pub_exists != 'true' || needs.prepare.outputs.force_republish == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: write
       contents: read
@@ -2050,6 +2088,7 @@ jobs:
       (needs.update-swift-package-manifest.result == 'success' ||
        needs.update-swift-package-manifest.result == 'skipped')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -2090,6 +2129,7 @@ jobs:
       - upload-php-pie-release
     if: ${{ always() && needs.prepare.outputs.is_tag == 'true' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: xberg-io/actions/finalize-release@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
