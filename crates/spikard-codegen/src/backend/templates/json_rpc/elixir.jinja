@@ -150,8 +150,7 @@ defmodule {{ module() }} do
       "type" => "https://goldziher.github.io/spikard/errors/validation-error",
       "title" => "Request Validation Failed",
       "status" => 422,
-      "detail" => detail,
-      "code" => "validation_error"
+      "detail" => detail
     }
 
     {:error, @invalid_params, "Invalid params", problem}

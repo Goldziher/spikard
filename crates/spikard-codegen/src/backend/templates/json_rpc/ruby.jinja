@@ -154,8 +154,7 @@ module Routes
       "type" => "https://goldziher.github.io/spikard/errors/validation-error",
       "title" => "Request Validation Failed",
       "status" => 422,
-      "detail" => detail,
-      "code" => "validation_error"
+      "detail" => detail
     }
     JsonRpcError.new(INVALID_PARAMS, "Invalid params", problem)
   end

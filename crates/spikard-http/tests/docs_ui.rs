@@ -1,4 +1,4 @@
-//! The Swagger UI and `ReDoc` pages load only pinned assets and escape what they interpolate.
+//! The Swagger UI and ReDoc pages load only pinned assets and escape what they interpolate.
 //!
 //! `scripts/docs_ui_assets.py check` compares the pinned hashes with the published files; the tests
 //! here need no network, so they check only that each hash is present and well formed.

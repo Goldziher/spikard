@@ -6,21 +6,22 @@ use spikard::{
     App, AppError, FrameOptions, HttpResponse, RequestContext, SecurityHeadersConfig, ServerConfig, SseEvent,
     SseEventProducer,
 };
+use std::future::Future;
 use tower::ServiceExt;
 
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
-        Some(SseEvent::new(serde_json::json!({"message": "hello"})))
+    fn next_event(&self) -> impl Future<Output = Option<SseEvent>> + Send {
+        async { Some(SseEvent::new(serde_json::json!({"message": "hello"}))) }
     }
 }
 
 struct Echo;
 
 impl spikard::WebSocketHandler for Echo {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        Some(message)
+    fn handle_message(&self, message: serde_json::Value) -> impl Future<Output = Option<serde_json::Value>> + Send {
+        async { Some(message) }
     }
 }
 

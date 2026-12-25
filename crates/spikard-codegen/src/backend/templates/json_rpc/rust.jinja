@@ -214,7 +214,6 @@ fn invalid_params(detail: &str) -> JsonRpcError {
         "title": "Request Validation Failed",
         "status": 422,
         "detail": detail,
-        "code": "validation_error",
     }))
 }
 {% else %}

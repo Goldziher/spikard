@@ -196,8 +196,8 @@ fn graphql_routes() -> Vec<Route> {
 
 fn client_for(handler: &Arc<dyn Handler>, routes: Vec<Route>, config: ServerConfig) -> TestClient {
     let routes = routes.into_iter().map(|route| (route, Arc::clone(handler))).collect();
-    let app = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router builds");
-    TestClient::from_router(app).expect("test client builds")
+    let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router builds");
+    TestClient::from_router(router).expect("test client builds")
 }
 
 async fn post(client: &TestClient, body: String) -> ResponseSnapshot {

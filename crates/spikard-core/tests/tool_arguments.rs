@@ -440,7 +440,7 @@ fn entries_equal_those_of_the_http_request() {
         ),
         (
             json!({ "path": { "id": 1 }, "headers": { "x_token": "ab" }, "body": name }),
-            HttpParts::new(id, &[], &[("x-token", "ab")], name),
+            HttpParts::new(id, &[], &[("x-token", "ab")], name.clone()),
             "string_too_short",
             ["headers", "x-token"],
         ),

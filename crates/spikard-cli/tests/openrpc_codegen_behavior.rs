@@ -119,7 +119,6 @@ mod tests {
             assert_eq!(problem["title"], "Request Validation Failed", "{params}: {answer}");
             assert_eq!(problem["status"], 422, "{params}: {answer}");
             assert!(problem["detail"].is_string(), "{params}: {answer}");
-            assert_eq!(problem["code"], "validation_error", "{params}: {answer}");
         }
     }
 

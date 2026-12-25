@@ -2,25 +2,21 @@
 
 use super::error_mapper::{ErrorCondition, ErrorMapper};
 use super::instance_location;
-use super::report::{MAX_NAME_BYTES, TextStart, shortened};
 use crate::problem::ProblemFieldError;
 use jsonschema::JsonType;
 use jsonschema::error::{TypeKind, ValidationErrorKind};
 use serde_json::{Value, json};
 
-/// Describe one failure of the validator: one entry, or one for each of the first `limit` properties that are not
-/// allowed.
-pub(super) fn describe(failure: &jsonschema::ValidationError<'_>, limit: usize) -> Vec<ProblemFieldError> {
+/// Describe one failure of the validator: one entry, or one for each property that is not allowed.
+pub(super) fn describe(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
     let mut loc = instance_location(failure);
     match failure.kind() {
         ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
             .iter()
-            .take(limit)
             .map(|field| {
-                let field = shortened(field, MAX_NAME_BYTES).into_owned();
                 let mut loc = loc.clone();
                 loc.push(field.clone());
-                let condition = ErrorCondition::AdditionalProperties { field };
+                let condition = ErrorCondition::AdditionalProperties { field: field.clone() };
                 field_error(loc, &condition, &Value::Null, "")
             })
             .collect(),
@@ -111,22 +107,11 @@ fn broken_rule(kind: &ValidationErrorKind) -> (ErrorCondition, Value) {
     }
 }
 
-/// The text of the validator. It has a placeholder for the rejected value if that would make it too long.
-pub(super) fn text(failure: &jsonschema::ValidationError<'_>) -> String {
-    let text = TextStart::of(failure);
-    if text.is_cut {
-        masked_text(failure)
-    } else {
-        text.into_text()
-    }
-}
-
 /// The text of the validator with a placeholder for the rejected value.
 fn masked_text(failure: &jsonschema::ValidationError<'_>) -> String {
     match failure.kind() {
         // The mask of the outer error does not reach the inner one, whose value is a property name. ~keep
-        ValidationErrorKind::PropertyNames { error } => TextStart::of(&error.masked()),
-        _ => TextStart::of(&failure.masked()),
+        ValidationErrorKind::PropertyNames { error } => error.masked().to_string(),
+        _ => failure.masked().to_string(),
     }
-    .into_text()
 }

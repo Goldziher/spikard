@@ -134,8 +134,7 @@ fn invalid_params(id: u8, detail: &str) -> Value {
                 "type": "https://goldziher.github.io/spikard/errors/validation-error",
                 "title": "Request Validation Failed",
                 "status": 422,
-                "detail": detail,
-                "code": "validation_error"
+                "detail": detail
             }
         }
     })

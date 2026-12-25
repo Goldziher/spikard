@@ -3,7 +3,6 @@
 //! This module provides validation for request parameters (query, path, header, cookie)
 //! using JSON Schema as the validation contract.
 
-use crate::validation::report::{self, MAX_FAILURES, MAX_TEXT_BYTES};
 use crate::validation::{SchemaValidator, ValidationError, ValidationErrorDetail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -298,9 +297,6 @@ impl ParameterValidator {
                     let (item_type, item_format) = self.array_item_type_and_format(&param_def.name);
                     let mut out = Vec::with_capacity(values.len());
                     for value in values {
-                        if errors.len() >= MAX_FAILURES {
-                            break;
-                        }
                         match Self::coerce_value(value, item_type, item_format) {
                             Ok(coerced) => out.push(coerced),
                             Err(e) => {
@@ -362,9 +358,6 @@ impl ParameterValidator {
                         Some(items) => {
                             let mut out = Vec::with_capacity(items.len());
                             for item in items {
-                                if errors.len() >= MAX_FAILURES {
-                                    break;
-                                }
                                 if let Some(text) = item.as_str() {
                                     match Self::coerce_value(text, item_type, item_format) {
                                         Ok(coerced) => out.push(coerced),
@@ -498,50 +491,41 @@ impl ParameterValidator {
         }
 
         if !errors.is_empty() {
-            let entries = errors.into_iter().map(|mut error| {
-                error.msg = report::shortened(&error.msg, MAX_TEXT_BYTES).into_owned();
-                let input = error.input.take();
-                (error, input)
-            });
-            return Err(ValidationError {
-                errors: report::bounded(entries, |input, budget| budget.copy(input)),
-            });
+            return Err(ValidationError { errors });
         }
 
         let params_json = Value::Object(params_map);
         if let Some(schema_validator) = &self.inner.schema_validator {
             match schema_validator.validate(&params_json) {
                 Ok(()) => Ok(params_json),
-                Err(validation_err) => {
-                    let entries = validation_err.errors.into_iter().map(|mut error| {
-                        let param_def = match error.loc.as_slice() {
-                            [part, name, ..] if part == "body" => {
-                                self.inner.parameter_defs.iter().find(|def| def.name == *name)
+                Err(mut validation_err) => {
+                    for error in &mut validation_err.errors {
+                        if error.loc.len() >= 2 && error.loc[0] == "body" {
+                            let param_name = &error.loc[1];
+                            if let Some(param_def) = self.inner.parameter_defs.iter().find(|p| &p.name == param_name) {
+                                let source_str = match param_def.source {
+                                    ParameterSource::Query => "query",
+                                    ParameterSource::Path => "path",
+                                    ParameterSource::Header => "headers",
+                                    ParameterSource::Cookie => "cookie",
+                                };
+                                error.loc[0] = source_str.to_string();
+                                if param_def.source == ParameterSource::Header {
+                                    error.loc[1].clone_from(&param_def.error_key);
+                                }
+                                if let Some(raw_value) = Self::raw_value_for_error(
+                                    param_def,
+                                    raw_query_params,
+                                    path_params,
+                                    headers,
+                                    cookies,
+                                ) {
+                                    error.input = Value::String(raw_value.to_string());
+                                }
                             }
-                            _ => None,
-                        };
-                        let raw_value = param_def.and_then(|param_def| {
-                            let source_str = match param_def.source {
-                                ParameterSource::Query => "query",
-                                ParameterSource::Path => "path",
-                                ParameterSource::Header => "headers",
-                                ParameterSource::Cookie => "cookie",
-                            };
-                            error.loc[0] = source_str.to_string();
-                            if param_def.source == ParameterSource::Header {
-                                error.loc[1].clone_from(&param_def.error_key);
-                            }
-                            Self::raw_value_for_error(param_def, raw_query_params, path_params, headers, cookies)
-                        });
-                        let input = error.input.take();
-                        (error, (raw_value, input))
-                    });
-                    let errors = report::bounded(entries, |(raw_value, input), budget| match raw_value {
-                        Some(raw_value) if budget.charge(*raw_value) => Value::String((*raw_value).to_string()),
-                        Some(_) => Value::Null,
-                        None => budget.copy(input),
-                    });
-                    Err(ValidationError { errors })
+                        }
+                    }
+                    Err(validation_err)
                 }
             }
         } else {
