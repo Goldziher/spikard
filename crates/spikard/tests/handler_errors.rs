@@ -177,7 +177,8 @@ async fn a_host_response_keeps_its_status_headers_and_body() {
 
 #[tokio::test]
 async fn a_host_response_that_http_does_not_allow_is_an_internal_error() {
-    let cases: [(fn() -> HandlerResult, &str); 4] = [
+    type Outcome = fn() -> HandlerResult;
+    let cases: [(Outcome, &str); 4] = [
         (
             || handler_result_from_response(Ok(host_response(0, &[]))),
             "the handler returned 0, which is not an HTTP status",
@@ -233,7 +234,12 @@ async fn a_body_that_the_handler_cannot_decode_is_a_bad_request() {
 
     let response = send(app, request).await;
 
-    assert_problem(response, ProblemCode::BadRequest, "missing field `quantity`").await;
+    assert_problem(
+        response,
+        ProblemCode::BadRequest,
+        "the request body does not match the expected type: missing field `quantity`",
+    )
+    .await;
 }
 
 #[tokio::test]

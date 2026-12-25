@@ -335,8 +335,13 @@ async fn assert_fixture(fixture: &Value) {
 
     let expected = &http["expected_response"];
     assert_eq!(json!(status.as_u16()), expected["status_code"], "{id}");
-    if let Some(text) = expected["body"].as_str() {
-        assert_eq!(body, text, "{id}");
+    match &expected["body"] {
+        Value::Null => {}
+        Value::String(text) => assert_eq!(&body, text, "{id}"),
+        document => {
+            let actual: Value = serde_json::from_str(&body).expect("a JSON body");
+            assert_eq!(&actual, document, "{id}");
+        }
     }
     for (name, value) in expected["headers"].as_object().into_iter().flatten() {
         let actual = headers.get(name).map(|value| value.to_str().expect("text header"));

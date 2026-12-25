@@ -168,6 +168,7 @@ function invalidParams(detail: string): JsonRpcError {
     title: "Request Validation Failed",
     status: 422,
     detail,
+    code: "validation_error",
   });
 }
 {% else %}

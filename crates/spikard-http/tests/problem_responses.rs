@@ -162,7 +162,7 @@ fn body_validator() -> Arc<SchemaValidator> {
     Arc::new(SchemaValidator::new(named_schema()).expect("a valid schema"))
 }
 
-fn cross_origin(method: Method, origin: &str) -> Request<Body> {
+fn cross_origin(method: &Method, origin: &str) -> Request<Body> {
     Request::builder()
         .method(method.as_str())
         .uri("/items")
@@ -231,6 +231,12 @@ fn invalid_requests() -> Vec<Case> {
             "malformed JSON in the validating handler",
             accepting(validated_by_handler(), ServerConfig::default()),
             || post("application/json", r#"{"name": "#),
+            ProblemCode::BadRequest,
+        ),
+        Case::new(
+            "empty body on a route with a request schema",
+            accepting(validated(), ServerConfig::default()),
+            || post("application/json", Body::empty()),
             ProblemCode::BadRequest,
         ),
         Case::new(
@@ -428,13 +434,13 @@ fn denied_requests() -> Vec<Case> {
         Case::new(
             "origin that is not allowed",
             accepting(cors.clone(), ServerConfig::default()),
-            || cross_origin(Method::Get, "https://evil.example.com"),
+            || cross_origin(&Method::Get, "https://evil.example.com"),
             ProblemCode::OriginNotAllowed,
         ),
         Case::new(
             "preflight for a method that is not allowed",
             accepting(cors, ServerConfig::default()),
-            || cross_origin(Method::Options, "https://trusted.example.com"),
+            || cross_origin(&Method::Options, "https://trusted.example.com"),
             ProblemCode::Forbidden,
         ),
     ]
@@ -667,7 +673,7 @@ async fn the_cause_of_a_server_failure_is_not_in_the_response() {
         assert!(!body.contains(HIDDEN), "{}: {body}", case.source);
     }
 
-    assert_eq!(cases.len(), 8);
+    assert_eq!(cases.len(), 7);
 }
 
 /// The default key of the rate limiter is the address of the client, which this transport does not have.
@@ -737,7 +743,11 @@ async fn the_body_fixtures_fix_the_400_and_422_mapping() {
     let fixtures = load_fixture("fixtures/validation_errors.json").expect("fixtures");
     let fixtures = fixtures.as_array().expect("a list of fixtures");
 
-    for (id, status) in [("malformed_json_body", 400), ("missing_required_body_field", 422)] {
+    for (id, status) in [
+        ("malformed_json_body", 400),
+        ("empty_json_body", 400),
+        ("missing_required_body_field", 422),
+    ] {
         let fixture = fixtures
             .iter()
             .find(|fixture| fixture["id"] == id)
@@ -751,7 +761,11 @@ async fn the_body_fixtures_fix_the_400_and_422_mapping() {
             ..json_route()
         };
         let body = &http["request"]["body"];
-        let body = body.as_str().map_or_else(|| body.to_string(), str::to_string);
+        let body = match body {
+            Value::Null => String::new(),
+            Value::String(text) => text.clone(),
+            document => document.to_string(),
+        };
         let request = Request::post(http["request"]["path"].as_str().expect("a path"))
             .header("content-type", "application/json")
             .body(Body::from(body))

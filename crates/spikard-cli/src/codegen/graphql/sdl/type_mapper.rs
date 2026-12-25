@@ -492,10 +492,12 @@ mod tests {
     #[test]
     fn test_php_nullability() {
         let mapper = TypeMapper::new(TargetLanguage::Php, None);
-        assert_eq!(mapper.map_type("string", false, false), "string");
-        assert_eq!(mapper.map_type("string", true, false), "?string");
-        assert_eq!(mapper.map_type("int", false, false), "int");
-        assert_eq!(mapper.map_type("int", true, false), "?int");
+        assert_eq!(mapper.map_type("String", false, false), "string");
+        assert_eq!(mapper.map_type("String", true, false), "?string");
+        assert_eq!(mapper.map_type("Int", false, false), "int");
+        assert_eq!(mapper.map_type("Int", true, false), "?int");
+        // A type of the schema that has the name of a built-in PHP type is a class of its own.
+        assert_eq!(mapper.map_type("string", false, false), "String_");
     }
 
     #[test]

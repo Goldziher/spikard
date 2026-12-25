@@ -168,7 +168,7 @@ mod tests {
             assert_eq!(get(&client, path, headers).await, status, "{path}");
         }
         let refused = client.get("/mtls", None, None).await.expect("a response");
-        assert_eq!(refused.headers["content-type"], "application/problem+json");
+        assert_eq!(refused.headers["content-type"], "application/problem+json; charset=utf-8");
         assert_eq!(refused.json().expect("JSON")["status"], 401);
     }
 

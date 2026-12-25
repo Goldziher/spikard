@@ -4,10 +4,9 @@
 //! TypeScript and Ruby code. The PHP and Elixir generators are previews with their own document model;
 //! the front end only validates the document for them and reports what they leave out.
 
-use super::{DtoConfig, ElixirGenerator, OpenApiGenerator, PhpGenerator, PythonDtoStyle, TargetLanguage};
+use super::{DtoConfig, ElixirGenerator, OpenApiGenerator, PhpGenerator, PythonDtoStyle, TargetLanguage, openapi_3_0};
 use anyhow::{Context, Result};
 use openapiv3::{OpenAPI, ReferenceOr};
-use serde_json::Value;
 use spikard_codegen::backend::{Backend, Generated, Project, PythonModels};
 use spikard_codegen::frontend::{Diagnostic, DiagnosticKind, Parsed, Support, openapi};
 use spikard_codegen::ir::{Api, HttpMethod, MediaKind, Shape};
@@ -71,7 +70,7 @@ impl Generator {
         let text = read(schema_path)?;
         let parsed = openapi::parse(&text).with_context(|| parse_failure(schema_path))?;
         let preview = |parsed: Parsed| {
-            let spec = parse_document(&text).with_context(|| parse_failure(schema_path))?;
+            let spec = openapi_3_0::parse(&text).with_context(|| parse_failure(schema_path))?;
             let Parsed { api, mut diagnostics } = parsed.supported_by(&PREVIEW_SUPPORT);
             diagnostics.extend(untyped_unions(&api));
             diagnostics.extend(unchecked_credentials(&api));
@@ -116,13 +115,15 @@ pub(super) const fn python_models(dto: &DtoConfig) -> PythonModels {
     }
 }
 
-/// Parse an `OpenAPI` schema from a file (JSON or YAML)
+/// Parse an `OpenAPI` schema from a file (JSON or YAML) into the 3.0 model that the previews read
+///
+/// What `OpenAPI` 3.1 spells differently is rewritten for that model.
 ///
 /// # Errors
 ///
 /// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_openapi_schema(path: &Path) -> Result<OpenAPI> {
-    parse_document(&read(path)?).with_context(|| parse_failure(path))
+    openapi_3_0::parse(&read(path)?).with_context(|| parse_failure(path))
 }
 
 fn read(path: &Path) -> Result<String> {
@@ -131,28 +132,6 @@ fn read(path: &Path) -> Result<String> {
 
 fn parse_failure(path: &Path) -> String {
     format!("Failed to parse OpenAPI schema from {}", path.display())
-}
-
-fn parse_document(text: &str) -> Result<OpenAPI> {
-    serde_json::from_str(text)
-        .or_else(|_| serde_saphyr::from_str(text))
-        .or_else(|error| without_mutual_tls(text).ok_or(error))
-        .context("Failed to parse as JSON or YAML")
-}
-
-/// The document without its mutual TLS schemes, which `openapiv3` rejects because `OpenAPI` 3.0 has none.
-/// `None` if they are not the reason that the document does not parse.
-fn without_mutual_tls(text: &str) -> Option<OpenAPI> {
-    let mut document: Value = serde_json::from_str(text)
-        .or_else(|_| serde_saphyr::from_str(text))
-        .ok()?;
-    let schemes = document.pointer_mut("/components/securitySchemes")?.as_object_mut()?;
-    let declared = schemes.len();
-    schemes.retain(|_, scheme| scheme["type"] != "mutualTLS");
-    if schemes.len() == declared {
-        return None;
-    }
-    serde_json::from_value(document).ok()
 }
 
 /// The preview generators have no type for a union.

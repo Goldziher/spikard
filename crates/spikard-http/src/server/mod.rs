@@ -253,7 +253,8 @@ fn create_method_router(
     let expects_body = method_expects_body(&method);
     let capabilities = handler.capabilities();
     let options = request_extraction::ExtractionOptions {
-        include_raw_query_params,
+        // A handler that validates its own parameters does not read them.
+        include_raw_query_params: include_raw_query_params || capabilities.parameters_validated,
         include_query_params_json: capabilities.parameters_validated,
         include_headers: capabilities.headers || reads_full_request,
         include_cookies: capabilities.cookies || reads_full_request,

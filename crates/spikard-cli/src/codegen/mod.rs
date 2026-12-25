@@ -8,6 +8,7 @@ mod engine;
 pub mod formatters;
 mod graphql;
 mod openapi;
+mod openapi_3_0;
 mod openrpc;
 mod php;
 mod php_dto;

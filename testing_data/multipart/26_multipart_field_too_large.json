@@ -25,7 +25,7 @@
   "expected_response": {
     "status_code": 413,
     "headers": {
-      "content-type": "application/problem+json"
+      "content-type": "application/problem+json; charset=utf-8"
     },
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/multipart-field-too-large",

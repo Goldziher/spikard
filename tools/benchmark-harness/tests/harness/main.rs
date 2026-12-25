@@ -4,6 +4,7 @@
 //! One test binary, because it links the whole server.
 
 mod app;
+mod example;
 mod gate;
 mod interpreter;
 mod overhead;
