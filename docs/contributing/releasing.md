@@ -68,7 +68,8 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
 
 1. On a release branch, run `mise run version:set VERSION`. It updates every manifest and lockfile, renders
    `README.md` again, and stops at the first step that fails. Then run `mise run docs:check`. The lockfile of `test_apps/rust`
-   stays behind: it needs the new version from crates.io.
+   stays behind: it needs the new version from crates.io. `spikard-graphql` is a preview crate and stays below 1.0. The
+   task derives its version from 1.0.0 on: 1.2.3 becomes 0.102.3.
 2. Move the entries of `[Unreleased]` in `CHANGELOG.md` below a new heading `## [VERSION] - YYYY-MM-DD`. A section with a
    breaking change needs a `### Migration` text or a link to a page in `docs/migration/`. Use absolute links, because
    GitHub shows the text on the release page. This prints the release text, or the reason why it is refused:

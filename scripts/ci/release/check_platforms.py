@@ -191,7 +191,13 @@ def check_publish_workflow(report: Report, root: Path, matrix: platforms.Matrix)
         check_build_job(report, jobs, binding)
         check_test_job(report, jobs, binding)
     expected = matrix.registries["crates"].packages
-    crates = step_input(jobs["publish-crates"], "publish-crates", "crates").split()
+    # The action takes one version, and a preview crate has another one than the rest, so there can be several steps. ~keep
+    crates = [
+        crate
+        for step in jobs["publish-crates"]["steps"]
+        if "/publish-crates@" in step.get("uses", "")
+        for crate in step["with"]["crates"].split()
+    ]
     report.same(f"{PUBLISH}: crates of publish-crates", crates, expected)
     packaged = [
         crate for step in jobs["package-crates"]["steps"] for crate in re.findall(r"-p (\S+)", step.get("run", ""))

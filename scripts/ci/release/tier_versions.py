@@ -256,23 +256,27 @@ def simulate(root: Path, table: dict[str, int]) -> list[str]:
     return errors
 
 
-def crates_with_own_version(root: Path) -> list[str]:
-    """Every published crate that does not inherit the workspace version."""
-    crates = [
-        crate
+def wrong_crates(root: Path, workspace: str) -> list[str]:
+    """Every published crate that does not inherit the workspace version, and every preview crate without its own."""
+    crates = {
+        crate: crate in entry.preview
         for entry in platforms.load(root).registries.values()
         if entry.kind == "crates"
         for crate in entry.packages
-    ]
+    }
     if not crates:
         return ["platforms.toml lists no crates"]
-    print(f"{len(crates)} published crates must inherit the workspace version")
-    return [
-        f"crates/{crate}/Cargo.toml does not inherit the workspace version"
-        for crate in crates
-        if tomllib.loads((root / f"crates/{crate}/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-        != {"workspace": True}
-    ]
+    previews = sum(crates.values())
+    print(f"{len(crates) - previews} published crates must inherit the workspace version, {previews} must not")
+    errors = []
+    for crate, preview in crates.items():
+        manifest = f"crates/{crate}/Cargo.toml"
+        version = tomllib.loads((root / manifest).read_text(encoding="utf-8"))["package"]["version"]
+        if preview and version != (wanted := platforms.preview_version(workspace)):
+            errors.append(f"{manifest} is a preview crate and must have the version {wanted} of its own")
+        elif not preview and version != {"workspace": True}:
+            errors.append(f"{manifest} does not inherit the workspace version")
+    return errors
 
 
 def check(root: Path) -> list[str]:
@@ -287,7 +291,7 @@ def check(root: Path) -> list[str]:
         for entry in MANIFESTS
         if (found := read_version(root, entry)) != workspace
     ]
-    errors += crates_with_own_version(root)
+    errors += wrong_crates(root, workspace)
     table = tiers(root)
     print(f"examined {len(MANIFESTS)} manifests, expected {EXPECTED_MANIFESTS}, {len(table)} bindings with a tier")
     for language, reason in UNMARKED.items():
