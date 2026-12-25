@@ -21,7 +21,7 @@ Before opening a PR, run `mise run check` (formatting, linting, and docs consist
 - Python 3.11+
 - Ruby 3.3+
 - PHP 8.3+ (optional)
-- Elixir 1.18+ with OTP 27+ (optional)
+- Elixir 1.17+ with OTP 27+ (optional)
 - [mise](https://mise.jdx.dev/) (toolchain and task runner)
 
 ## Setup
