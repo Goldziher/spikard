@@ -1,0 +1,380 @@
+//! Authentication settings, used unchanged for a whole server and for one route.
+
+use crate::secret::{REDACTED, SecretString};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// JWT bearer authentication. A server or a route that has this value requires a valid token.
+///
+/// Serialization omits `key`, so a serialized value is not a complete configuration.
+///
+/// ```
+/// use spikard_core::JwtConfig;
+///
+/// let config = JwtConfig::from_secret("a-secret-from-the-environment")
+///     .with_audience(["https://api.example.com"])
+///     .with_issuer("https://auth.example.com");
+/// assert!(!format!("{config:?}").contains("a-secret-from-the-environment"));
+/// ```
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct JwtConfig {
+    /// Signature algorithm a token must use
+    pub algorithm: JwtAlgorithm,
+    /// Key that verifies the signature. Without one the server does not start
+    #[serde(skip_serializing)]
+    pub key: Option<JwtKeySource>,
+    /// Accepted audiences. A token must name one of them; empty means the audience is not checked
+    pub audience: Vec<String>,
+    /// Issuer a token must name
+    pub issuer: Option<String>,
+    /// Clock difference in seconds to tolerate for the expiry and not-before times
+    pub leeway_secs: u64,
+}
+
+impl JwtConfig {
+    /// Verify HS256 signatures with a shared secret.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn from_secret(secret: impl Into<SecretString>) -> Self {
+        Self {
+            key: Some(JwtKeySource::Secret {
+                secret: secret.into().into_plain(),
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// Verify signatures with a public key in PEM format.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn from_public_key_pem(algorithm: JwtAlgorithm, pem: impl Into<String>) -> Self {
+        Self {
+            algorithm,
+            key: Some(JwtKeySource::PublicKeyPem { pem: pem.into() }),
+            ..Self::default()
+        }
+    }
+
+    /// Name a JSON Web Key Set as the source of the public keys.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn from_jwks_url(algorithm: JwtAlgorithm, url: impl Into<String>) -> Self {
+        Self {
+            algorithm,
+            key: Some(JwtKeySource::Jwks {
+                url: url.into(),
+                cache_ttl_ms: None,
+                min_refresh_interval_ms: None,
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// Set the signature algorithm.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub const fn with_algorithm(mut self, algorithm: JwtAlgorithm) -> Self {
+        self.algorithm = algorithm;
+        self
+    }
+
+    /// Set the accepted audiences.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn with_audience(mut self, audience: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.audience = audience.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Set the required issuer.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn with_issuer(mut self, issuer: impl Into<String>) -> Self {
+        self.issuer = Some(issuer.into());
+        self
+    }
+
+    /// Set the tolerated clock difference in seconds.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub const fn with_leeway_secs(mut self, leeway_secs: u64) -> Self {
+        self.leeway_secs = leeway_secs;
+        self
+    }
+}
+
+/// Signature algorithm of a JWT, serialized under its JWA name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum JwtAlgorithm {
+    /// HMAC with SHA-256
+    #[default]
+    #[serde(rename = "HS256")]
+    Hs256,
+    /// HMAC with SHA-384
+    #[serde(rename = "HS384")]
+    Hs384,
+    /// HMAC with SHA-512
+    #[serde(rename = "HS512")]
+    Hs512,
+    /// RSA PKCS#1 v1.5 with SHA-256
+    #[serde(rename = "RS256")]
+    Rs256,
+    /// RSA PKCS#1 v1.5 with SHA-384
+    #[serde(rename = "RS384")]
+    Rs384,
+    /// RSA PKCS#1 v1.5 with SHA-512
+    #[serde(rename = "RS512")]
+    Rs512,
+    /// RSA PSS with SHA-256
+    #[serde(rename = "PS256")]
+    Ps256,
+    /// RSA PSS with SHA-384
+    #[serde(rename = "PS384")]
+    Ps384,
+    /// RSA PSS with SHA-512
+    #[serde(rename = "PS512")]
+    Ps512,
+    /// ECDSA on P-256 with SHA-256
+    #[serde(rename = "ES256")]
+    Es256,
+    /// ECDSA on P-384 with SHA-384
+    #[serde(rename = "ES384")]
+    Es384,
+    /// Edwards-curve signatures
+    #[serde(rename = "EdDSA")]
+    EdDsa,
+}
+
+impl JwtAlgorithm {
+    /// Name of the algorithm in the JWA registry, for example `RS256`.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hs256 => "HS256",
+            Self::Hs384 => "HS384",
+            Self::Hs512 => "HS512",
+            Self::Rs256 => "RS256",
+            Self::Rs384 => "RS384",
+            Self::Rs512 => "RS512",
+            Self::Ps256 => "PS256",
+            Self::Ps384 => "PS384",
+            Self::Ps512 => "PS512",
+            Self::Es256 => "ES256",
+            Self::Es384 => "ES384",
+            Self::EdDsa => "EdDSA",
+        }
+    }
+
+    /// Whether signing and verification use the same secret.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub const fn is_symmetric(self) -> bool {
+        matches!(self, Self::Hs256 | Self::Hs384 | Self::Hs512)
+    }
+}
+
+/// Where the key that verifies a JWT comes from.
+///
+/// The server verifies tokens with [`JwtKeySource::Secret`] only. It refuses to start with one of the
+/// other sources.
+///
+/// Unlike [`JwtConfig`], this type does serialize the secret: the language bindings move the key
+/// into the core as JSON. `Debug` redacts it.
+// ~keep `secret` is a `String` because alef 1.0.3 serializes a data enum through the core type, which a type without `Serialize` breaks.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum JwtKeySource {
+    /// Shared secret of an HMAC algorithm
+    Secret {
+        /// The secret
+        #[cfg_attr(alef, alef(sensitive))]
+        secret: String,
+    },
+    /// Public key in PEM format
+    PublicKeyPem {
+        /// The PEM text
+        pem: String,
+    },
+    /// JSON Web Key Set served by an identity provider
+    Jwks {
+        /// Address of the key set
+        url: String,
+        /// How long fetched keys stay valid, in milliseconds
+        #[serde(default)]
+        cache_ttl_ms: Option<u64>,
+        /// Shortest time between two fetches, in milliseconds
+        #[serde(default)]
+        min_refresh_interval_ms: Option<u64>,
+    },
+}
+
+impl fmt::Debug for JwtKeySource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Secret { .. } => f
+                .debug_struct("Secret")
+                .field("secret", &format_args!("{REDACTED}"))
+                .finish(),
+            Self::PublicKeyPem { pem } => f.debug_struct("PublicKeyPem").field("pem", pem).finish(),
+            Self::Jwks {
+                url,
+                cache_ttl_ms,
+                min_refresh_interval_ms,
+            } => f
+                .debug_struct("Jwks")
+                .field("url", url)
+                .field("cache_ttl_ms", cache_ttl_ms)
+                .field("min_refresh_interval_ms", min_refresh_interval_ms)
+                .finish(),
+        }
+    }
+}
+
+/// API key authentication. A server or a route that has this value requires one of the keys.
+///
+/// Serialization omits `keys`, so a serialized value is not a complete configuration.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ApiKeyConfig {
+    /// Accepted keys. With an empty list the server does not start
+    #[serde(skip_serializing)]
+    #[cfg_attr(alef, alef(sensitive))]
+    pub keys: Vec<SecretString>,
+    /// Header that carries the key, `X-API-Key` when unset
+    pub header_name: Option<String>,
+}
+
+impl ApiKeyConfig {
+    /// Header that carries the key when a configuration names none.
+    #[cfg_attr(alef, alef(skip))]
+    pub const DEFAULT_HEADER_NAME: &'static str = "X-API-Key";
+
+    /// Accept these keys.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn from_keys(keys: impl IntoIterator<Item = impl Into<SecretString>>) -> Self {
+        Self {
+            keys: keys.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Set the header that carries the key.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn with_header_name(mut self, header_name: impl Into<String>) -> Self {
+        self.header_name = Some(header_name.into());
+        self
+    }
+
+    /// Header that carries the key.
+    #[cfg_attr(alef, alef(skip))]
+    #[must_use]
+    pub fn effective_header_name(&self) -> &str {
+        self.header_name.as_deref().unwrap_or(Self::DEFAULT_HEADER_NAME)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const MARKER: &str = "do-not-print";
+
+    #[test]
+    fn debug_output_contains_no_secret() {
+        let jwt = format!("{:?}", JwtConfig::from_secret(MARKER));
+        assert!(jwt.contains("[redacted]") && !jwt.contains(MARKER), "{jwt}");
+
+        let keys = format!("{:?}", ApiKeyConfig::from_keys([MARKER]));
+        assert!(keys.contains("[redacted]") && !keys.contains(MARKER), "{keys}");
+    }
+
+    #[test]
+    fn serialization_omits_secret_fields() {
+        let jwt = JwtConfig::from_secret(MARKER).with_issuer("issuer");
+        assert_eq!(
+            serde_json::to_value(jwt).unwrap(),
+            json!({ "algorithm": "HS256", "audience": [], "issuer": "issuer", "leeway_secs": 0 })
+        );
+        assert_eq!(
+            serde_json::to_value(ApiKeyConfig::from_keys([MARKER])).unwrap(),
+            json!({ "header_name": null })
+        );
+    }
+
+    #[test]
+    fn jwt_config_deserializes_with_defaults() {
+        let config: JwtConfig =
+            serde_json::from_value(json!({ "key": { "type": "secret", "secret": "s3cr3t" } })).unwrap();
+        assert_eq!(config.algorithm, JwtAlgorithm::Hs256);
+        assert!(matches!(config.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        assert!(config.audience.is_empty());
+        assert!(config.issuer.is_none());
+        assert_eq!(config.leeway_secs, 0);
+    }
+
+    #[test]
+    fn every_key_source_deserializes() {
+        let parse = |value| serde_json::from_value::<JwtKeySource>(value).unwrap();
+        assert!(matches!(
+            parse(json!({ "type": "public_key_pem", "pem": "PEM" })),
+            JwtKeySource::PublicKeyPem { pem } if pem == "PEM"
+        ));
+        assert!(matches!(
+            parse(json!({ "type": "jwks", "url": "https://issuer.example/keys" })),
+            JwtKeySource::Jwks { url, cache_ttl_ms: None, min_refresh_interval_ms: None }
+                if url == "https://issuer.example/keys"
+        ));
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected() {
+        for removed in ["enabled", "secret", "public_key", "leeway"] {
+            let error = serde_json::from_value::<JwtConfig>(json!({ removed: "x" })).unwrap_err();
+            assert!(error.to_string().contains(removed), "{error}");
+        }
+        for unknown in ["enabled", "header"] {
+            let error = serde_json::from_value::<ApiKeyConfig>(json!({ unknown: "x" })).unwrap_err();
+            assert!(error.to_string().contains(unknown), "{error}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_algorithm_is_rejected() {
+        assert!(serde_json::from_value::<JwtConfig>(json!({ "algorithm": "none" })).is_err());
+    }
+
+    #[test]
+    fn as_str_matches_the_serialized_name() {
+        for (algorithm, symmetric) in [
+            (JwtAlgorithm::Hs256, true),
+            (JwtAlgorithm::Hs384, true),
+            (JwtAlgorithm::Hs512, true),
+            (JwtAlgorithm::Rs256, false),
+            (JwtAlgorithm::Rs384, false),
+            (JwtAlgorithm::Rs512, false),
+            (JwtAlgorithm::Ps256, false),
+            (JwtAlgorithm::Ps384, false),
+            (JwtAlgorithm::Ps512, false),
+            (JwtAlgorithm::Es256, false),
+            (JwtAlgorithm::Es384, false),
+            (JwtAlgorithm::EdDsa, false),
+        ] {
+            assert_eq!(serde_json::to_value(algorithm).unwrap(), algorithm.as_str());
+            assert_eq!(algorithm.is_symmetric(), symmetric, "{algorithm:?}");
+        }
+    }
+
+    #[test]
+    fn api_key_config_deserializes_with_the_default_header() {
+        let config: ApiKeyConfig = serde_json::from_value(json!({ "keys": ["k1", "k2"] })).unwrap();
+        let keys: Vec<&str> = config.keys.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(keys, ["k1", "k2"]);
+        assert_eq!(config.effective_header_name(), "X-API-Key");
+        assert_eq!(config.with_header_name("X-Key").effective_header_name(), "X-Key");
+    }
+}

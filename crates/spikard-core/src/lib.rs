@@ -19,6 +19,8 @@ pub mod request_data;
 pub mod response;
 pub mod router;
 pub mod schema_registry;
+pub mod secret;
+pub mod security;
 mod sse_event;
 pub mod type_hints;
 pub mod validation;
@@ -44,5 +46,7 @@ pub use response::{
 };
 pub use router::{JsonRpcMethodInfo, Route};
 pub use schema_registry::SchemaRegistry;
+pub use secret::SecretString;
+pub use security::{ApiKeyConfig, JwtAlgorithm, JwtConfig, JwtKeySource};
 pub use sse_event::{InvalidSseField, SseEvent};
 pub use validation::{SchemaValidator, ValidationError, ValidationErrorDetail};
