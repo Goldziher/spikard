@@ -29,7 +29,7 @@
 //!
 //! Names, descriptions, enum values, defaults and examples are copied from the spec unescaped. The
 //! names of inline shapes are synthesised in `PascalCase`, but component names are verbatim. A back
-//! end must turn every string into an identifier, literal or comment through its escaping module.
+//! end must turn every string into an identifier, literal or comment through [`crate::escape`].
 
 mod api;
 mod operation;
