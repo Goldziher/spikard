@@ -30,16 +30,17 @@ The `extension-module` feature of `crates/spikard-py` must not be a default feat
 
 ## Error Mapping
 
-| Condition | Status |
-| --- | --- |
-| Malformed syntax, for example invalid JSON | 400 |
-| Missing or invalid credentials | 401 |
-| Authenticated but not permitted | 403 |
-| Unknown route | 404 |
-| Request timeout | 408 |
-| Body too large | 413 |
-| Well-formed request that fails schema validation | 422 |
-| Rate limit exceeded | 429 |
-| Unhandled failure | 500 |
+| Condition | Status | `code` |
+| --- | --- | --- |
+| Malformed syntax, for example invalid JSON | 400 | `bad_request` |
+| Missing or invalid credentials | 401 | `unauthorized` |
+| Authenticated but not permitted | 403 | `forbidden` |
+| Unknown route | 404 | `not_found` |
+| Request timeout, a slow handler included | 408 | `request_timeout` |
+| Body too large | 413 | `payload_too_large` |
+| Well-formed request that fails schema validation | 422 | `validation_error` |
+| Rate limit exceeded, with `Retry-After` | 429 | `rate_limited` |
+| Unhandled failure | 500 | `internal_server_error` |
+| Upstream service too slow; the server itself never sends it | 504 | `gateway_timeout` |
 
-A validation failure is never 400. Errors are RFC 9457 problem details (`ProblemDetails` in `crates/spikard-core/src/problem.rs`). Some layers still answer with other bodies; ADR 0029 makes one problem type mandatory, so write new error paths that way. A 500 carries no exception text, path or panic message.
+A validation failure is never 400. This is the mapping of ADR 0029; `ProblemCode` in `crates/spikard-core/src/problem_code.rs` is the full registry and fixes the status, title and type URI of each code. Every HTTP error is an RFC 9457 problem document: return `spikard_http::Error`, never a hand-built body or a `(StatusCode, String)`. A new code needs a line in `crates/spikard-core/tests/problem_codes.rs` and a page: add it to `crates/spikard-core/tests/problem_codes_doc.rs` and run that test with `SPIKARD_UPDATE_DOCS=1`. A 500 carries no exception text, path or panic message.

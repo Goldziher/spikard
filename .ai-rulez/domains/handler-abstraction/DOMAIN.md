@@ -13,7 +13,7 @@ x-ai-rulez:
 ## Contract today
 
 ```rust
-pub type HandlerResult = Result<Response<Body>, (StatusCode, String)>;
+pub type HandlerResult = Result<Response<Body>, spikard_http::Error>;
 
 pub trait Handler: Send + Sync {
     fn call(
@@ -23,6 +23,8 @@ pub trait Handler: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>>;
 }
 ```
+
+The server renders the error as an RFC 9457 problem with a registered `code`. It logs the cause of a 500 and never sends it to the client.
 
 The trait also has provided methods, such as `prefers_raw_json_body` and `wants_headers`, that tell the server which parts of the request to build. A wrapper must forward them to the handler it wraps.
 
