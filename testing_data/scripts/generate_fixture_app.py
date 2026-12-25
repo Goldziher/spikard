@@ -22,7 +22,7 @@ def load_fixtures_by_category() -> dict[str, list[dict[str, Any]]]:
     fixtures_by_category: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
 
     for category_dir in FIXTURES_DIR.iterdir():
-        if not category_dir.is_dir() or category_dir.name.startswith(".") or category_dir.name == "scripts":
+        if not category_dir.is_dir() or category_dir.name.startswith(".") or category_dir.name in {"bench", "scripts"}:
             continue
 
         for fixture_file in category_dir.glob("*.json"):
