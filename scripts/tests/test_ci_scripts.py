@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -309,6 +310,16 @@ class RepositoryWorkflowTests(unittest.TestCase):
         inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
         assert inputs <= self.filters("ci-validate.yaml", "validate")
         assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
+        """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
+        literal = re.compile(r'"(?:\.\./){2,}((?:docs|examples|fixtures|testing_data)/?[^"]*|alef\.toml|config\.m4)"')
+        sources = [path for folder in ("src", "tests") for path in ROOT.glob(f"crates/*/{folder}/**/*.rs")]
+        inputs = {name for path in sources for name in literal.findall(path.read_text(encoding="utf-8"))}
+        assert {"alef.toml", "docs/mcp.md", "examples/sql/get-user"} <= inputs
+        filters = self.filters("ci-rust.yaml", "rust")
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert [name for name in sorted(inputs) if name not in filters and not f"{name}/".startswith(folders)] == []
 
     def test_every_e2e_task_has_one_leg(self) -> None:
         """A language with a generated suite is tested, and only once."""

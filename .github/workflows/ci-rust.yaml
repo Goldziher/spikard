@@ -69,8 +69,12 @@ jobs:
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               # ~keep The Rust tests read the files below from outside crates/.
+              - "alef.toml"
               - "config.m4"
+              - "docs/cli/schemas/**"
+              - "docs/mcp.md"
               - "docs/snippets/rust/dependency_injection.md"
+              - "examples/sql/**"
               - "fixtures/**"
               - "packages/elixir/.credo.exs"
               - "packages/elixir/.formatter.exs"
