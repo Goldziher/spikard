@@ -88,8 +88,17 @@ fn visit_problems<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Value, &'a st
             {
                 visit(value, type_uri);
             }
-            for member in members.values() {
-                visit_problems(member, visit);
+            for (name, member) in members {
+                match member {
+                    // ~keep The `extensions` of a GraphQL error are not a problem document. Their type is checked by
+                    // `crates/spikard-graphql/tests/error_pages.rs`.
+                    Value::Object(extensions) if name == "extensions" => {
+                        for extension in extensions.values() {
+                            visit_problems(extension, visit);
+                        }
+                    }
+                    _ => visit_problems(member, visit),
+                }
             }
         }
         Value::Array(items) => {
@@ -180,14 +189,6 @@ fn every_problem_in_the_fixtures_matches_the_registry() {
                 continue;
             };
             visit_problems(&document, &mut |problem, type_uri| {
-                // ~keep The `extensions` of a GraphQL error are not a problem document. Their types are checked by
-                // `crates/spikard-graphql/tests/error_pages.rs`.
-                if problem["code"]
-                    .as_str()
-                    .is_some_and(|code| code.starts_with("GRAPHQL_"))
-                {
-                    return;
-                }
                 examined += 1;
                 let code = ProblemCode::from_type_uri(type_uri);
                 let matches = code.is_some_and(|code| {

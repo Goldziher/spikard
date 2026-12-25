@@ -329,6 +329,9 @@ impl GraphQLError {
     /// the [`ProblemCode`] with which the HTTP handler answers it. An error about the document has a type of its own,
     /// because it is not a problem document and its response has the status 200. `tests/error_pages.rs` renders the
     /// page of each such type.
+    ///
+    /// `NotFound` and `InvalidInput` are the exception. They have the type of the [`ProblemCode`] with the same
+    /// meaning, although their response has the status 200 and not the status of the code.
     fn error_type_uri(&self) -> String {
         match self {
             Self::ParseError(_) => "https://goldziher.github.io/spikard/errors/graphql-parse-error".to_string(),
@@ -474,6 +477,20 @@ mod tests {
         ] {
             assert_eq!(error.error_type_uri(), code.type_uri(), "{error:?}");
             assert_eq!(error.status_code(), code.status().as_u16(), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_missing_resource_and_an_invalid_input_have_the_type_of_a_problem_code_and_the_status_200() {
+        for (error, code) in [
+            (GraphQLError::NotFound(String::new()), ProblemCode::NotFound),
+            (
+                GraphQLError::InvalidInput { message: String::new() },
+                ProblemCode::ValidationError,
+            ),
+        ] {
+            assert_eq!(error.error_type_uri(), code.type_uri(), "{error:?}");
+            assert_eq!(error.status_code(), 200, "{error:?}");
         }
     }
 
