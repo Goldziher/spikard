@@ -205,7 +205,8 @@ fn validate_content_type(headers: &HeaderMap) -> bool {
         None => true,
         Some(value) => {
             if let Ok(ct) = value.to_str() {
-                ct.to_lowercase().contains("application/json")
+                let media_type = ct.split(';').next().unwrap_or_default();
+                media_type.trim().eq_ignore_ascii_case("application/json")
             } else {
                 false
             }
@@ -396,6 +397,15 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, "text/plain".parse().unwrap());
         assert!(!validate_content_type(&headers));
+    }
+
+    #[test]
+    fn test_validate_content_type_compares_the_media_type() {
+        for value in ["text/plain; note=application/json", "application/jsonlines"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, value.parse().unwrap());
+            assert!(!validate_content_type(&headers), "{value}");
+        }
     }
 
     #[test]
