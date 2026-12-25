@@ -21,7 +21,8 @@ Usage:
 
 `render` writes the snippets, the facts partial and README.md, and removes finished entries from the list. `build` runs
 the check, then builds the site into site/ from a copy of docs/ in which every variable has its value, and adds the
-llms.txt and llms-full.txt that docs_llms.py writes. `serve` does the same and rebuilds the copy on each change.
+llms.txt and llms-full.txt that docs_llms.py writes. It fails when the site has no page at the address of a problem type
+URI that the Rust crates contain. `serve` does the same and rebuilds the copy on each change.
 
 Exit status: 0 when nothing is reported, 1 when something is, 2 when there was no region, page or block to check.
 """
@@ -53,6 +54,9 @@ SITE = "site"
 CONFIG = docs_llms.CONFIG
 CHANGELOG = "CHANGELOG.md"
 SUPPORT_PAGE = "docs/reference/support-matrix.md"
+# The registry of problem codes, and every crate source that can write a type URI itself. ~keep
+PROBLEM_CODES = "crates/spikard-core/src/problem_code.rs"
+RUST_SOURCES = "crates/*/src/**/*.rs"
 POLL_SECONDS = 1.0
 EXIT_NOTHING_CHECKED = 2
 # Pages that moved, from the old address to the new one. ~keep
@@ -96,6 +100,8 @@ PRERELEASE = r"(?:-(?:alpha|beta|rc)(?:\.?\d+)*)?"
 VERSION_END = r"(?!\d|\.\d)"
 
 INCLUDE_RE = re.compile(r'^[ \t]*--8<--[ \t]+"([^"]+)"', re.MULTILINE)
+PROBLEM_BASE_RE = re.compile(r'PROBLEM_BASE_URI: &str = "([^"]+)"')
+PROBLEM_SLUG_RE = re.compile(r'^\s*slug: "([^"]+)"', re.MULTILINE)
 RELEASED_RE = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
 
 
@@ -407,6 +413,31 @@ def publish_llms(root: Path, target: Path) -> list[str]:
     ]
 
 
+def problem_types(root: Path) -> set[str]:
+    """The type URIs of the registry of problem codes, and those that a crate writes as text."""
+    registry = docs_facts.read(root, PROBLEM_CODES)
+    base, slugs = PROBLEM_BASE_RE.search(registry), PROBLEM_SLUG_RE.findall(registry)
+    if base is None or not slugs:
+        raise docs_facts.FactError(f"{PROBLEM_CODES}: found no type URI of a problem to check")
+    literal = re.compile(re.escape(base[1]) + r"[a-z0-9][a-z0-9-]*")
+    found = {base[1] + slug for slug in slugs}
+    for path in root.glob(RUST_SOURCES):
+        found.update(literal.findall(path.read_text(encoding="utf-8")))
+    return found
+
+
+def missing_problem_pages(root: Path, site: Path) -> list[str]:
+    """Report each problem type URI that is not the address of a page of the site."""
+    types = problem_types(root)
+    home = docs_llms.project(root)["site_url"].rstrip("/") + "/"
+    print(f"problems {len(types)} type URIs compared with the pages of the site")
+    return [
+        f"{uri}: the site has no page at the address of this problem type"
+        for uri in sorted(types)
+        if not uri.startswith(home) or not (site / uri.removeprefix(home) / "index.html").is_file()
+    ]
+
+
 def build(root: Path, options: list[str]) -> int:
     """Check, then build the site."""
     if status := check(root):
@@ -421,7 +452,7 @@ def build(root: Path, options: list[str]) -> int:
         print(f"error: zensical wrote no page to {STAGE}/{SITE}", file=sys.stderr)
         return EXIT_NOTHING_CHECKED
     write_redirects(target / SITE)
-    if missing := publish_llms(root, target):
+    if missing := publish_llms(root, target) + missing_problem_pages(root, target / SITE):
         print("\n".join(missing), file=sys.stderr)
         return 1
     shutil.rmtree(root / SITE, ignore_errors=True)
