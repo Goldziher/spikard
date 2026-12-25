@@ -55,3 +55,4 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0038](adr/0038-scope-observability-for-v1-0-0.md) | Scope observability for v1.0.0 | accepted | 2026-12-24 |
 | [0039](adr/0039-source-documentation-from-compiled-examples.md) | Source documentation from compiled examples | accepted | 2026-12-24 |
 | [0040](adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md) | Gate pull requests on callgrind instruction counts | proposed | 2026-12-25 |
+| [0042](adr/0042-require-java-25-without-preview-features.md) | Require Java 25 without preview features | proposed | 2026-12-25 |

@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:836e9a8b508bfcbafb7afeace8ea7397e364866ec15d28b168b08527621b7598'
+tree = 'sha256:9b6b56652e874f7ea540f7468be7888de90137c5acae261599fa16bee471e75d'
 
 [[include]]
 name = 'xberg-bindings'
@@ -414,6 +414,12 @@ kind = 'rule'
 id = 'issue-conventions'
 path = 'rules/issue-conventions.md'
 digest = 'sha256:651a735b4cd5e1a460d2d630338067430e5c105d8c1567ba259eea3766cc0c37'
+
+[[item]]
+kind = 'rule'
+id = 'java'
+path = 'rules/java.md'
+digest = 'sha256:dfd725de8429814c9130b27e945ba04ae3cbff08a752bc3ee38bca08f371b43d'
 
 [[item]]
 kind = 'rule'
