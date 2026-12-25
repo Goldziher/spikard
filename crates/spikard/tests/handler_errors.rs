@@ -233,7 +233,12 @@ async fn a_body_that_the_handler_cannot_decode_is_a_bad_request() {
 
     let response = send(app, request).await;
 
-    assert_problem(response, ProblemCode::BadRequest, "missing field `quantity`").await;
+    assert_problem(
+        response,
+        ProblemCode::BadRequest,
+        "the request body does not match the expected type: missing field `quantity`",
+    )
+    .await;
 }
 
 #[tokio::test]
