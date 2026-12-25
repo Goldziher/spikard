@@ -5,16 +5,15 @@
 //!
 //! This parser handles multiple values for the same key and auto-converts types.
 
-use lazy_static::lazy_static;
 use regex::Regex;
 use rustc_hash::FxHashMap;
 use serde_json::{Value, from_str};
 use std::borrow::Cow;
 use std::convert::Infallible;
+use std::sync::LazyLock;
 
-lazy_static! {
-    static ref PARENTHESES_RE: Regex = Regex::new(r"(^\[.*\]$|^\{.*\}$)").unwrap();
-}
+static PARENTHESES_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(^\[.*\]$|^\{.*\}$)").expect("the bracket pattern is a valid literal"));
 
 /// URL-decode a byte slice, replacing '+' with space and handling percent-encoding.
 ///
