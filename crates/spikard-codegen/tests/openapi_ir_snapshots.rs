@@ -4,99 +4,54 @@
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_ir_snapshots` and review
 //! the diff.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+mod golden;
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use golden::{Files, assert_tree, read, tree};
 use serde_json::Value;
 use spikard_codegen::frontend::{Parsed, openapi};
 use spikard_codegen::ir::{Api, HttpMethod, OperationBinding, ParameterLocation, ResponseCondition, Shape};
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
+const SPECS: &str = "../../testing_data/openapi_schemas";
+const SNAPSHOTS: &str = "tests/fixtures/ir/openapi";
 const REFERENCE: &str = "reference_3_1.yaml";
 const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
-fn spec_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openapi_schemas")
-}
-
-fn snapshot_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ir/openapi")
-}
-
-fn file_names(dir: &Path) -> BTreeSet<String> {
-    fs::read_dir(dir)
-        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
-        .map(|entry| {
-            entry
-                .expect("directory entry")
-                .file_name()
-                .into_string()
-                .expect("UTF-8 name")
-        })
-        .collect()
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-        .replace("\r\n", "\n")
+/// The names of the documents.
+fn specs() -> BTreeSet<String> {
+    tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join(SPECS))
 }
 
 fn parse(name: &str) -> Parsed {
-    openapi::parse(&read(&spec_dir().join(name))).unwrap_or_else(|error| panic!("{name}: {error}"))
+    openapi::parse(&read(&format!("{SPECS}/{name}"))).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
 /// The document as plain JSON, read without the front end.
 fn raw(name: &str) -> Value {
-    let text = read(&spec_dir().join(name));
+    let text = read(&format!("{SPECS}/{name}"));
     serde_json::from_str(&text)
         .or_else(|_| serde_saphyr::from_str(&text))
         .unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
-fn render(parsed: &Parsed) -> String {
-    let mut text = serde_json::to_string_pretty(parsed).expect("the representation serialises");
-    text.push('\n');
-    text
-}
-
 #[test]
 fn every_spec_matches_its_snapshot() {
-    let specs = file_names(&spec_dir());
+    let specs = specs();
     assert!(
         specs.contains(REFERENCE),
         "the reference spec is missing from {specs:?}"
     );
-    let mut stale = Vec::new();
-    for name in &specs {
-        let actual = render(&parse(name));
-        let path = snapshot_dir().join(format!("{name}.ir.json"));
-        if std::env::var_os(UPDATE_VARIABLE).is_some() {
-            fs::write(&path, &actual).expect("write snapshot");
-        } else if !path.exists() {
-            stale.push(format!("{name}: no snapshot"));
-        } else if let Some((number, (expected, found))) = read(&path)
-            .lines()
-            .zip(actual.lines())
-            .enumerate()
-            .find(|(_, (expected, found))| expected != found)
-        {
-            stale.push(format!("{name}:{}: expected `{expected}`, found `{found}`", number + 1));
-        } else if read(&path) != actual {
-            stale.push(format!("{name}: one is a prefix of the other"));
-        }
-    }
-    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
-}
-
-#[test]
-fn every_snapshot_has_a_spec() {
-    let expected: BTreeSet<_> = file_names(&spec_dir())
-        .into_iter()
-        .map(|name| format!("{name}.ir.json"))
+    let snapshots: Files = specs
+        .iter()
+        .map(|name| {
+            let mut text = serde_json::to_string_pretty(&parse(name)).expect("the representation serialises");
+            text.push('\n');
+            (format!("{name}.ir.json"), text)
+        })
         .collect();
-    assert_eq!(file_names(&snapshot_dir()), expected);
+    assert_tree(SNAPSHOTS, &snapshots);
 }
 
 /// Everything `spec` declares that `api` lacks: operations, parameters, responses, schemas and
@@ -196,7 +151,7 @@ fn condition_key(condition: &ResponseCondition) -> String {
 
 #[test]
 fn every_operation_parameter_and_schema_is_in_the_ir() {
-    for name in file_names(&spec_dir()) {
+    for name in specs() {
         let spec = raw(&name);
         assert!(entries(&spec["paths"]).count() > 0, "{name} declares no paths");
         assert_eq!(

@@ -1,25 +1,25 @@
 //! The JSON-RPC projects that the back ends generate, and how they answer.
 //!
-//! The snapshots are in `tests/fixtures/json_rpc_projects`. After an intended change, rewrite them with
-//! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openrpc_backends` and review the
-//! diff.
+//! The snapshots of the previews are in `tests/fixtures/json_rpc_previews`. After an intended change,
+//! rewrite them with `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openrpc_backends`
+//! and review the diff. Those of the guaranteed languages belong to `matrix_snapshots`.
 //!
 //! `tests/json_rpc` has a script for each language that loads a project and sends it messages. The
 //! libraries of the project are stand-ins that refuse only a member named `refused`, so these tests show
 //! what the dispatcher does and not what the models reject. A test of `spikard-cli` does the same for Rust, with the real
 //! crates.
 
-use std::collections::BTreeSet;
-use std::fmt::Write as _;
+mod golden;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use golden::{Files, assert_tree, read};
 use serde_json::{Value, json};
 use spikard_codegen::backend::{Backend, Owner, Preview, Project, PythonModels};
 use spikard_codegen::frontend::openrpc;
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
 const SPECS: [&str; 2] = ["calculator.json", "user_service.json"];
 
 /// A back end for JSON-RPC methods.
@@ -64,20 +64,14 @@ fn package_file(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
 }
 
-fn read(path: &Path) -> String {
-    fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-        .replace("\r\n", "\n")
-}
-
 fn spec(name: &str) -> String {
-    read(&package_file(&format!("../../testing_data/openrpc_schemas/{name}")))
+    read(&format!("../../testing_data/openrpc_schemas/{name}"))
 }
 
 fn generate(target: Target, document: &str) -> Project {
     let parsed = openrpc::parse(document).expect("a valid document");
     match target {
-        Target::Guaranteed(backend) => backend.json_rpc(parsed),
+        Target::Guaranteed(backend) => backend.project(parsed),
         Target::Preview(preview) => preview.json_rpc(parsed),
     }
     .unwrap_or_else(|error| panic!("{target:?}: {error}"))
@@ -229,41 +223,22 @@ fn typescript_compiler() -> PathBuf {
     })
 }
 
+/// `matrix_snapshots` compares the guaranteed languages.
 #[test]
-fn every_project_matches_its_snapshot() {
-    let snapshots = package_file("tests/fixtures/json_rpc_projects");
-    let update = std::env::var_os(UPDATE_VARIABLE).is_some();
-    let mut stale = String::new();
-    let mut expected_files = BTreeSet::new();
+fn the_previews_match_their_snapshots() {
+    let mut files = Files::new();
     for (name, target) in TARGETS {
+        if !matches!(target, Target::Preview(_)) {
+            continue;
+        }
         for spec_name in SPECS {
-            let project = generate(target, &spec(spec_name));
-            for file in &project.files {
-                let name = format!(
-                    "{name}.{}.{}.{}.txt",
-                    spec_name.trim_end_matches(".json"),
-                    file.name,
-                    file.extension
-                );
-                let path = snapshots.join(&name);
-                if update {
-                    fs::create_dir_all(&snapshots).expect("create the directory");
-                    fs::write(&path, &file.code).expect("write snapshot");
-                } else if !path.exists() {
-                    writeln!(stale, "{name}: no snapshot").expect("write to a string");
-                } else if read(&path) != file.code {
-                    writeln!(stale, "{name}: differs").expect("write to a string");
-                }
-                expected_files.insert(name);
+            for file in generate(target, &spec(spec_name)).files {
+                let path = format!("{name}/{spec_name}/{}.{}.txt", file.name, file.extension);
+                assert_eq!(files.insert(path.clone(), file.code), None, "{path} is written twice");
             }
         }
     }
-    assert!(stale.is_empty(), "stale snapshots:\n{stale}");
-    let files: BTreeSet<String> = fs::read_dir(&snapshots)
-        .expect("the snapshots")
-        .map(|entry| entry.expect("an entry").file_name().into_string().expect("UTF-8"))
-        .collect();
-    assert_eq!(files, expected_files);
+    assert_tree("tests/fixtures/json_rpc_previews", &files);
 }
 
 #[test]

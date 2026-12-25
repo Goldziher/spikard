@@ -1,6 +1,6 @@
 //! The Ruby back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, Streams, pattern};
+use super::{FieldNames, File, Inputs, Limits, Methods, Part, Profile, Streams, pattern};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
@@ -89,6 +89,15 @@ pub(super) const PROFILE: Profile = Profile {
         is_available: false,
         has_request: true,
         has_push: true,
+    },
+    json_rpc: Methods {
+        template: include_str!("templates/json_rpc/ruby.jinja"),
+        files: &[
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+        ],
+        reserved_functions: &["raise"],
     },
 };
 

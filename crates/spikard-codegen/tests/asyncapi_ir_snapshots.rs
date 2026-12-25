@@ -4,54 +4,35 @@
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test asyncapi_ir_snapshots` and review
 //! the diff.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+mod golden;
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use golden::{Files, assert_tree, read, tree};
 use serde_json::Value;
 use spikard_codegen::frontend::{Parsed, asyncapi};
 use spikard_codegen::ir::{Api, ParameterLocation, Shape, StreamTransport};
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
+const SPECS: &str = "../../testing_data/asyncapi_schemas";
+const SNAPSHOTS: &str = "tests/fixtures/ir/asyncapi";
 const WEBSOCKET: &str = "websocket_chat.json";
 const EVENTS: &str = "sse_events.yaml";
 /// Refused by the front end, which `asyncapi_frontend` tests.
 const KAFKA: &str = "pubsub_kafka.json";
 
-fn spec_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/asyncapi_schemas")
-}
-
-fn snapshot_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ir/asyncapi")
-}
-
-fn file_names(dir: &Path) -> BTreeSet<String> {
-    fs::read_dir(dir)
-        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
-        .map(|entry| {
-            entry
-                .expect("directory entry")
-                .file_name()
-                .into_string()
-                .expect("UTF-8 name")
-        })
-        .collect()
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-        .replace("\r\n", "\n")
+/// The names of the documents.
+fn specs() -> BTreeSet<String> {
+    tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join(SPECS))
 }
 
 fn parse(name: &str) -> Parsed {
-    asyncapi::parse(&read(&spec_dir().join(name))).unwrap_or_else(|error| panic!("{name}: {error}"))
+    asyncapi::parse(&read(&format!("{SPECS}/{name}"))).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
 /// The document as plain JSON, read without the front end.
 fn raw(name: &str) -> Value {
-    let text = read(&spec_dir().join(name));
+    let text = read(&format!("{SPECS}/{name}"));
     serde_json::from_str(&text)
         .or_else(|_| serde_saphyr::from_str(&text))
         .unwrap_or_else(|error| panic!("{name}: {error}"))
@@ -60,30 +41,19 @@ fn raw(name: &str) -> Value {
 #[test]
 fn every_supported_spec_matches_its_snapshot() {
     assert_eq!(
-        file_names(&spec_dir()),
+        specs(),
         BTreeSet::from([WEBSOCKET, EVENTS, KAFKA].map(str::to_owned)),
         "a new document needs a snapshot or a test that it is refused"
     );
-    let mut stale = Vec::new();
-    for name in [WEBSOCKET, EVENTS] {
-        let mut actual = serde_json::to_string_pretty(&parse(name)).expect("the representation serialises");
-        actual.push('\n');
-        let path = snapshot_dir().join(format!("{name}.ir.json"));
-        if std::env::var_os(UPDATE_VARIABLE).is_some() {
-            fs::create_dir_all(snapshot_dir()).expect("create the snapshot directory");
-            fs::write(&path, &actual).expect("write snapshot");
-        } else if !path.exists() {
-            stale.push(format!("{name}: no snapshot"));
-        } else if read(&path) != actual {
-            let expected = read(&path);
-            let line = expected
-                .lines()
-                .zip(actual.lines())
-                .position(|(expected, found)| expected != found);
-            stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
-        }
-    }
-    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
+    let snapshots: Files = [WEBSOCKET, EVENTS]
+        .into_iter()
+        .map(|name| {
+            let mut text = serde_json::to_string_pretty(&parse(name)).expect("the representation serialises");
+            text.push('\n');
+            (format!("{name}.ir.json"), text)
+        })
+        .collect();
+    assert_tree(SNAPSHOTS, &snapshots);
 }
 
 /// Everything `spec` declares that `api` lacks: channels, their parameters and messages, schemas and

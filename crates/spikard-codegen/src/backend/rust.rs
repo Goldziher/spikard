@@ -1,6 +1,6 @@
 //! The Rust back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, Streams};
+use super::{FieldNames, File, Inputs, Limits, Methods, Part, Profile, Streams};
 use crate::escape::Language;
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind};
@@ -117,5 +117,18 @@ pub(super) const PROFILE: Profile = Profile {
         is_available: true,
         has_request: false,
         has_push: false,
+    },
+    json_rpc: Methods {
+        template: concat!(
+            include_str!("templates/rust_macros.jinja"),
+            include_str!("templates/json_rpc/rust.jinja")
+        ),
+        files: &[
+            File::new("mod", Part::Module),
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+        ],
+        reserved_functions: &[],
     },
 };

@@ -1,4 +1,3 @@
-{% from "models" import type %}
 {% macro flag(value) %}
 {% if value %}True{% else %}False{% endif %}
 {%- endmacro %}
@@ -11,30 +10,31 @@
     async def {{ method.name }}(self{% if method.params is not none %}, params: models.{{ method.params }}{% endif %}) -> {{ result(method) }}:
 {%- endmacro %}
 {{ (title ~ " " ~ version) | comment }}
+{% if part != "module" %}
 
 from __future__ import annotations
 
 {% if "date" in uses or "date_time" in uses %}
 import datetime as dt
 {% endif %}
-{% if file == "routes" %}
+{% if part == "routes" %}
 import logging
 {% if methods %}
 from abc import abstractmethod
 {% endif %}
 {% endif %}
-{% if file == "routes" or "any" in uses or "literal" in uses or "limits" in uses %}
+{% if part == "routes" or "any" in uses or "literal" in uses or "limits" in uses %}
 from typing import (
 {% if "limits" in uses %}
     Annotated,
 {% endif %}
-{% if file == "routes" or "any" in uses %}
+{% if part == "routes" or "any" in uses %}
     Any,
 {% endif %}
 {% if "literal" in uses %}
     Literal,
 {% endif %}
-{% if file == "routes" %}
+{% if part == "routes" %}
     Protocol,
 {% if typed %}
     TypeVar,
@@ -45,18 +45,18 @@ from typing import (
 {% if "uuid" in uses %}
 from uuid import UUID
 {% endif %}
-{% if file == "routes" or "limits" in uses %}
+{% if part == "routes" or "limits" in uses %}
 
 import msgspec
 {% endif %}
-{% if file == "routes" %}
+{% if part == "routes" %}
 from spikard import App, Body, Response
 {% endif %}
 
 {% if "named" in uses %}
 from . import models
 {% endif %}
-{% if file == "handlers" %}
+{% if part == "handlers" %}
 from .routes import Handlers, {% if methods %}JsonRpcError, {% endif %}create_app
 
 
@@ -221,4 +221,5 @@ def create_app(api_handlers: Handlers) -> App:
         return Response(status_code=204) if answer is None else answer
 
     return app
+{% endif %}
 {% endif %}

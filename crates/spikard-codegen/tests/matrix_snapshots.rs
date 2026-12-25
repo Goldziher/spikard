@@ -5,10 +5,10 @@
 //! change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test matrix_snapshots` and review the diff.
 //!
-//! To add an input, move it from [`INPUTS_WITHOUT_BACK_END`] to [`INPUTS`] with its front end, its back
-//! ends and documents that reach every line of its templates. `tests/documents` has documents for the
-//! lines that those in `testing_data` do not reach. `openapi_backends` compares the projects with
-//! credentials, because the tests of the packages read them.
+//! To add an input, add it to [`INPUTS`] with its front end and documents that reach every line of its
+//! templates. `tests/documents` has documents for the lines that those in `testing_data` do not reach.
+//! `openapi_backends` compares the projects with credentials, because the tests of the packages read
+//! them. `openrpc_backends` compares the previews of JSON-RPC.
 
 mod golden;
 
@@ -16,9 +16,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use golden::{Files, UPDATE_VARIABLE, assert_tree, differences, document_name, read, tree, update};
-use spikard_codegen::backend::{Backend, Project, PythonModels};
+use spikard_codegen::backend::{Backend, PythonModels};
 use spikard_codegen::error::CodegenError;
-use spikard_codegen::frontend::{Parsed, openapi};
+use spikard_codegen::frontend::{Parsed, asyncapi, openapi, openrpc};
 use spikard_codegen::ir::SpecFormat;
 
 const DIRECTORY: &str = "tests/fixtures/matrix";
@@ -31,7 +31,6 @@ struct Input {
     /// How the version of each of the documents starts.
     version: &'static str,
     parse: fn(&str) -> Result<Parsed, CodegenError>,
-    project: fn(Backend, Parsed) -> Result<Project, CodegenError>,
     documents: &'static [&'static str],
 }
 
@@ -41,7 +40,6 @@ const INPUTS: &[Input] = &[
         format: SpecFormat::OpenApi,
         version: "3.0.",
         parse: openapi::parse,
-        project: Backend::project,
         documents: &[
             "../../testing_data/openapi_schemas/constructs_3_0.yaml",
             "../../testing_data/openapi_schemas/user_crud.yaml",
@@ -54,7 +52,6 @@ const INPUTS: &[Input] = &[
         format: SpecFormat::OpenApi,
         version: "3.1.",
         parse: openapi::parse,
-        project: Backend::project,
         documents: &[
             "../../testing_data/openapi_schemas/constructs_3_1.yaml",
             "../../testing_data/openapi_schemas/reference_3_1.yaml",
@@ -63,10 +60,27 @@ const INPUTS: &[Input] = &[
             "tests/documents/no_operations_3_1.yaml",
         ],
     },
+    Input {
+        name: "asyncapi_3_0",
+        format: SpecFormat::AsyncApi,
+        version: "3.0.",
+        parse: asyncapi::parse,
+        documents: &[
+            "../../testing_data/asyncapi_schemas/sse_events.yaml",
+            "../../testing_data/asyncapi_schemas/websocket_chat.json",
+        ],
+    },
+    Input {
+        name: "openrpc",
+        format: SpecFormat::OpenRpc,
+        version: "1.3.",
+        parse: openrpc::parse,
+        documents: &[
+            "../../testing_data/openrpc_schemas/calculator.json",
+            "../../testing_data/openrpc_schemas/user_service.json",
+        ],
+    },
 ];
-
-/// Guaranteed inputs that this crate does not generate projects for yet.
-const INPUTS_WITHOUT_BACK_END: &[&str] = &["asyncapi_3_0", "openrpc"];
 
 /// A guaranteed language, and its back ends by the directory of their snapshots.
 struct Language {
@@ -106,8 +120,9 @@ impl Input {
             "{document} is no {} document",
             self.name
         );
-        let project =
-            (self.project)(backend, parsed).unwrap_or_else(|error| panic!("{document} in {backend:?}: {error}"));
+        let project = backend
+            .project(parsed)
+            .unwrap_or_else(|error| panic!("{document} in {backend:?}: {error}"));
         let mut files = Files::new();
         for file in project.files {
             let name = format!("{}.{}.txt", file.name, file.extension);
@@ -164,14 +179,7 @@ fn the_ruby_projects_match_their_snapshots() {
 
 /// The other tests visit the cells that they know. This one counts what is committed.
 #[test]
-fn every_guaranteed_cell_has_snapshots_or_no_back_end() {
-    let inputs: BTreeSet<&str> = INPUTS
-        .iter()
-        .map(|input| input.name)
-        .chain(INPUTS_WITHOUT_BACK_END.iter().copied())
-        .collect();
-    assert_eq!(inputs.len() * LANGUAGES.len(), GUARANTEED_CELLS);
-
+fn every_guaranteed_cell_has_snapshots() {
     let expected: BTreeSet<String> = INPUTS
         .iter()
         .flat_map(|input| {
@@ -180,7 +188,7 @@ fn every_guaranteed_cell_has_snapshots_or_no_back_end() {
                 .map(move |language| format!("{}/{}", input.name, language.name))
         })
         .collect();
-    assert_eq!(expected.len(), INPUTS.len() * LANGUAGES.len());
+    assert_eq!(expected.len(), GUARANTEED_CELLS);
 
     if std::env::var_os(UPDATE_VARIABLE).is_some() {
         // The other tests are writing the files.

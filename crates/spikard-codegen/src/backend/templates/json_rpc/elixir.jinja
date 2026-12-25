@@ -6,7 +6,7 @@
 {%- endmacro %}
 {{ (title ~ " " ~ version) | comment }}
 
-{% if file == "handlers" %}
+{% if part == "handlers" %}
 defmodule {{ module() }}.Handlers do
   @moduledoc "Implement the methods here."
 {% if methods %}

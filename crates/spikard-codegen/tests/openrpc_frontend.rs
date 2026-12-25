@@ -5,10 +5,12 @@
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openrpc_frontend` and review the
 //! diff.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+mod golden;
 
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use golden::{Files, assert_tree, read, tree};
 use serde_json::{Value, json};
 use spikard_codegen::CodegenError;
 use spikard_codegen::backend::Backend;
@@ -18,38 +20,17 @@ use spikard_codegen::ir::{
     Type,
 };
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
+const SPECS: &str = "../../testing_data/openrpc_schemas";
+const SNAPSHOTS: &str = "tests/fixtures/ir/openrpc";
 const USER_SERVICE: &str = "user_service.json";
 
-fn spec_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/openrpc_schemas")
-}
-
-fn snapshot_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ir/openrpc")
-}
-
-fn file_names(dir: &Path) -> BTreeSet<String> {
-    fs::read_dir(dir)
-        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
-        .map(|entry| {
-            entry
-                .expect("directory entry")
-                .file_name()
-                .into_string()
-                .expect("UTF-8 name")
-        })
-        .collect()
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-        .replace("\r\n", "\n")
+/// The names of the documents.
+fn specs() -> BTreeSet<String> {
+    tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join(SPECS))
 }
 
 fn parse_file(name: &str) -> Parsed {
-    openrpc::parse(&read(&spec_dir().join(name))).unwrap_or_else(|error| panic!("{name}: {error}"))
+    openrpc::parse(&read(&format!("{SPECS}/{name}"))).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
 /// A document with these methods and components.
@@ -104,33 +85,17 @@ fn required(name: &str) -> Value {
 
 #[test]
 fn every_spec_matches_its_snapshot() {
-    let specs = file_names(&spec_dir());
+    let specs = specs();
     assert!(specs.contains(USER_SERVICE), "{specs:?}");
-    let update = std::env::var_os(UPDATE_VARIABLE).is_some();
-    if update {
-        fs::create_dir_all(snapshot_dir()).expect("the snapshot directory");
-    }
-    let mut stale = Vec::new();
-    for name in &specs {
-        let mut actual = serde_json::to_string_pretty(&parse_file(name)).expect("the representation serialises");
-        actual.push('\n');
-        let path = snapshot_dir().join(format!("{name}.ir.json"));
-        if update {
-            fs::write(&path, &actual).expect("write snapshot");
-        } else if !path.exists() {
-            stale.push(format!("{name}: no snapshot"));
-        } else if read(&path) != actual {
-            let expected = read(&path);
-            let line = expected
-                .lines()
-                .zip(actual.lines())
-                .position(|(expected, found)| expected != found);
-            stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
-        }
-    }
-    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
-    let expected: BTreeSet<_> = specs.iter().map(|name| format!("{name}.ir.json")).collect();
-    assert_eq!(file_names(&snapshot_dir()), expected);
+    let snapshots: Files = specs
+        .iter()
+        .map(|name| {
+            let mut text = serde_json::to_string_pretty(&parse_file(name)).expect("the representation serialises");
+            text.push('\n');
+            (format!("{name}.ir.json"), text)
+        })
+        .collect();
+    assert_tree(SNAPSHOTS, &snapshots);
 }
 
 fn items(value: &Value) -> impl Iterator<Item = &Value> {
@@ -186,8 +151,8 @@ fn missing_from_ir(spec: &Value, api: &Api) -> Vec<String> {
 
 #[test]
 fn every_method_parameter_result_and_error_is_in_the_ir() {
-    for name in file_names(&spec_dir()) {
-        let spec: Value = serde_json::from_str(&read(&spec_dir().join(&name))).expect("JSON");
+    for name in specs() {
+        let spec: Value = serde_json::from_str(&read(&format!("{SPECS}/{name}"))).expect("JSON");
         assert!(items(&spec["methods"]).count() > 0, "{name} declares no methods");
         let parsed = parse_file(&name);
         assert_eq!(parsed.api.source.format, SpecFormat::OpenRpc);
@@ -199,7 +164,7 @@ fn every_method_parameter_result_and_error_is_in_the_ir() {
 /// The check above must notice a front end that drops something.
 #[test]
 fn a_dropped_construct_is_reported() {
-    let spec: Value = serde_json::from_str(&read(&spec_dir().join(USER_SERVICE))).expect("JSON");
+    let spec: Value = serde_json::from_str(&read(&format!("{SPECS}/{USER_SERVICE}"))).expect("JSON");
     let mut api = parse_file(USER_SERVICE).api;
     api.operations.retain(|operation| operation.id != "users.list");
     api.types.shift_remove("User");

@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::Serialize;
 
-use super::{Builder, Expression, OperationView, Site, TypeView, View, documentation, json, type_names};
+use super::{Builder, Expression, Site, View, documentation, json, type_names};
 use crate::backend::order::Order;
 use crate::backend::{Part, Profile};
 use crate::escape::{Escaped, IdentifierKind, Scope};
@@ -14,23 +14,18 @@ use crate::ir::{
     Schema, Shape, TypeDef, TypeOrigin,
 };
 
-/// The context of the templates in `templates/json_rpc`, which import macros from those of the models.
+/// The context of the templates in `templates/json_rpc`, which share the macros for types with those of
+/// the models.
 #[derive(Serialize)]
 pub(in crate::backend) struct RpcView {
     title: String,
     version: String,
-    style: &'static str,
-    /// Always [`Part::Routes`]: the imported macros then write types as members of the models.
+    /// The part of the output to write.
     part: Part,
-    /// The file to write.
-    file: Part,
     /// The kinds of expressions in the params and results.
     uses: BTreeSet<&'static str>,
     /// Whether the models decode a union that the validation library cannot.
     decodes: bool,
-    /// Empty. The imported templates declare them.
-    types: Vec<TypeView>,
-    operations: Vec<OperationView>,
     methods: Vec<MethodView>,
 }
 
@@ -57,27 +52,23 @@ struct MethodView {
 
 impl RpcView {
     /// The view without types, for a language without models.
-    pub(in crate::backend) fn untyped(api: &Api, style: &'static str, mut functions: Scope) -> Self {
+    pub(in crate::backend) fn untyped(api: &Api, mut functions: Scope) -> Self {
         let methods = calls(api)
             .map(|(operation, structure)| MethodView::new(operation, structure, &mut functions))
             .collect();
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
-            style,
             part: Part::Routes,
-            file: Part::Routes,
             uses: BTreeSet::new(),
             decodes: false,
-            types: Vec::new(),
-            operations: Vec::new(),
             methods,
         }
     }
 
-    /// Select the file that the template writes next.
-    pub(in crate::backend) const fn show(&mut self, file: Part) {
-        self.file = file;
+    /// Select the part that the template writes next.
+    pub(in crate::backend) const fn show(&mut self, part: Part) {
+        self.part = part;
     }
 }
 
@@ -90,8 +81,8 @@ impl View {
         functions: Scope,
         diagnostics: &mut Diagnostics,
     ) -> (Self, RpcView) {
-        let models = Self::new(api, profile, diagnostics);
-        let mut methods = RpcView::untyped(api, profile.style, functions);
+        let models = Self::new(api, profile, &[], diagnostics);
+        let mut methods = RpcView::untyped(api, functions);
         let (_, names) = type_names(api, profile);
         let mut builder = Builder {
             api,

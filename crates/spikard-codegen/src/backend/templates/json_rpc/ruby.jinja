@@ -10,7 +10,7 @@
 
 {{ (title ~ " " ~ version) | comment }}
 
-{% if file == "handlers" %}
+{% if part == "handlers" %}
 require_relative "routes"
 
 # Implement the methods here.

@@ -1,10 +1,8 @@
 //! The files each back end generates for the channels of an `AsyncAPI` document.
 //!
-//! The snapshots are in `tests/fixtures/backend_channels`. After an intended change, rewrite them with
-//! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test asyncapi_backends` and review the
-//! diff.
+//! `matrix_snapshots` compares the whole files with their snapshots.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +10,6 @@ use serde_json::{Value, json};
 use spikard_codegen::backend::{Backend, Owner, Project, PythonModels};
 use spikard_codegen::frontend::asyncapi;
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
 /// The documents with WebSocket channels and with server-sent events, and their number of channels.
 const SPECS: [(&str, usize); 2] = [("websocket_chat.json", 3), ("sse_events.yaml", 5)];
 const PLANNED: &str = "package has no `app.websocket` and no `app.sse` yet";
@@ -84,36 +81,6 @@ fn document(protocol: &str, channels: &Value) -> Value {
 
 fn channel(address: &str, payload: &Value) -> Value {
     json!({ "address": address, "messages": { "note": { "payload": payload } } })
-}
-
-#[test]
-fn every_project_matches_its_snapshot() {
-    let directory = package_file("tests/fixtures/backend_channels");
-    let is_update = std::env::var_os(UPDATE_VARIABLE).is_some();
-    let mut names = BTreeSet::new();
-    let mut stale = Vec::new();
-    for (name, _) in SPECS {
-        let source = spec(name);
-        for backend in Backend::ALL {
-            for file in project(backend, &source).files {
-                let snapshot = format!("{}.{name}.{}.{}.txt", label(backend), file.name, file.extension);
-                let path = directory.join(&snapshot);
-                if is_update {
-                    fs::create_dir_all(&directory).expect("create the directory of the snapshots");
-                    fs::write(&path, &file.code).expect("write snapshot");
-                } else if !path.exists() || read(&path) != file.code {
-                    stale.push(snapshot.clone());
-                }
-                assert!(names.insert(snapshot), "a file is written twice");
-            }
-        }
-    }
-    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
-    let found: BTreeSet<String> = fs::read_dir(directory)
-        .expect("the snapshots")
-        .map(|entry| entry.expect("an entry").file_name().into_string().expect("UTF-8"))
-        .collect();
-    assert_eq!(found, names);
 }
 
 #[test]

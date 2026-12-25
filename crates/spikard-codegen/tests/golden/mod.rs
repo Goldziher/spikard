@@ -2,6 +2,8 @@
 //!
 //! With `SPIKARD_UPDATE_SNAPSHOTS` set, a test rewrites its tree instead of comparing it.
 
+#![allow(dead_code, reason = "every test that includes this module uses a part of it")]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};

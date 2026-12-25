@@ -1,6 +1,6 @@
 //! The Python back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, Streams, pattern};
+use super::{FieldNames, File, Inputs, Limits, Methods, Part, Profile, Streams, pattern};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
@@ -111,6 +111,19 @@ pub(super) const MSGSPEC: Profile = Profile {
         is_available: false,
         has_request: true,
         has_push: true,
+    },
+    json_rpc: Methods {
+        template: concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/json_rpc/python.jinja")
+        ),
+        files: &[
+            File::new("__init__", Part::Module),
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+        ],
+        reserved_functions: &["logger", "logging", "models"],
     },
 };
 

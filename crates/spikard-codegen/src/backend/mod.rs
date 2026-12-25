@@ -8,6 +8,7 @@
 
 mod client;
 mod credentials;
+mod json_rpc;
 mod order;
 mod pattern;
 mod python;
@@ -27,6 +28,8 @@ use minijinja::Value;
 use minijinja::syntax::SyntaxConfig;
 use serde::Serialize;
 
+use self::json_rpc::Methods;
+pub use self::json_rpc::Preview;
 use self::streams::Streams;
 use self::view::View;
 use crate::error::{CodegenError, Result};
@@ -158,11 +161,17 @@ impl Backend {
     /// For an `AsyncAPI` document the interface has one member for every channel, and there is a test that
     /// opens each channel and exchanges one message.
     ///
+    /// For an `OpenRPC` document the interface has one member for every method, and the routes hold a
+    /// dispatcher that answers the calls. There is no client and no test.
+    ///
     /// # Errors
     ///
     /// The same as for [`generate`](Self::generate).
     pub fn project(self, parsed: Parsed) -> Result<Project> {
         let profile = self.profile();
+        if parsed.api.source.format == SpecFormat::OpenRpc {
+            return json_rpc::project(profile, parsed);
+        }
         let has_channels = parsed.api.source.format == SpecFormat::AsyncApi;
         let files = if has_channels {
             profile.streams.files
@@ -272,30 +281,29 @@ impl Profile {
         (view, diagnostics.into_vec())
     }
 
-    fn render(&self, view: &View, template: &'static str) -> Result<String> {
-        render_template(self.language, view, template).map_err(|source| CodegenError::Render {
-            language: self.language.as_str(),
-            source,
-        })
+    fn render(&self, view: &impl Serialize, template: &'static str) -> Result<String> {
+        render_template(self.language, view, template)
     }
 }
 
-fn render_template(
-    language: Language,
-    view: &View,
-    template: &'static str,
-) -> std::result::Result<String, minijinja::Error> {
-    let mut environment = render::environment(language);
-    environment.set_syntax(
-        SyntaxConfig::builder()
-            .trim_blocks(true)
-            .lstrip_blocks(true)
-            .keep_trailing_newline(true)
-            .build()?,
-    );
-    environment
-        .template_from_named_str(language.as_str(), template)?
-        .render(Value::from_serialize(view))
+fn render_template(language: Language, view: &impl Serialize, template: &'static str) -> Result<String> {
+    let write = || -> std::result::Result<String, minijinja::Error> {
+        let mut environment = render::environment(language);
+        environment.set_syntax(
+            SyntaxConfig::builder()
+                .trim_blocks(true)
+                .lstrip_blocks(true)
+                .keep_trailing_newline(true)
+                .build()?,
+        );
+        environment
+            .template_from_named_str(language.as_str(), template)?
+            .render(Value::from_serialize(view))
+    };
+    write().map_err(|source| CodegenError::Render {
+        language: language.as_str(),
+        source,
+    })
 }
 
 /// Names that a parameter cannot have: an argument of its own, names that the Python runtime gives a
@@ -337,6 +345,7 @@ struct Profile {
     pattern: fn(&str) -> Option<String>,
     inputs: Inputs,
     streams: Streams,
+    json_rpc: Methods,
 }
 
 /// Where the name of a field comes from.
