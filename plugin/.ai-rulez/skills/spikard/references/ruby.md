@@ -92,6 +92,10 @@ app.run
 
 `middleware` also takes `cors`, `compression`, `body_limit`, `request_timeout`, `rate_limit` and `request_id`. An unknown key is an error.
 
+## Configuration
+
+Pass a `Spikard::ServerConfig` to the constructor, for example `Spikard::App.new(Spikard::ServerConfig.new(host: "0.0.0.0", port: 8080))`. `max_body_size` and `request_timeout` are options of the same class.
+
 ## Errors
 
 <!-- example: ruby/error-handling/app -->
