@@ -7,13 +7,24 @@ use crate::ir::{HttpMethod, MediaKind};
 
 pub(super) const PROFILE: Profile = Profile {
     language: Language::Rust,
-    template: include_str!("templates/rust.jinja"),
+    template: concat!(
+        include_str!("templates/rust_macros.jinja"),
+        include_str!("templates/rust.jinja")
+    ),
     extension: "rs",
     files: &[
         File::new("mod", Part::Module),
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/rust_macros.jinja"),
+            include_str!("templates/rust_client.jinja")
+        )),
+        File::new("tests", Part::Tests).with_template(concat!(
+            include_str!("templates/rust_macros.jinja"),
+            include_str!("templates/rust_tests.jinja")
+        )),
     ],
     style: "serde",
     support: Support {
@@ -30,13 +41,14 @@ pub(super) const PROFILE: Profile = Profile {
         "HandlerResult",
         "JsonSchema",
         "Method",
+        "NotImplemented",
         "RequestContext",
         "Response",
         "RouteBuilder",
         "Serialize",
         "StatusCode",
     ],
-    reserved_functions: &["build_app", "not_implemented", "parameter_schema"],
+    reserved_functions: &["build_app", "parameter_schema"],
     reserved_fields: &[],
     fields: FieldNames::Convention,
     limits: Limits::Declaration,

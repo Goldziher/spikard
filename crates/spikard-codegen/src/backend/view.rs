@@ -8,8 +8,9 @@ use std::collections::{BTreeSet, HashMap};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::client::ClientView;
 use super::order::Order;
-use super::{FieldNames, Inputs, Limits, Part, Profile, schema};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile, schema};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
@@ -26,6 +27,7 @@ pub(super) struct View {
     /// Dependencies first, as far as cycles allow.
     types: Vec<TypeView>,
     operations: Vec<OperationView>,
+    client: ClientView,
     /// The part of the output to write.
     part: Part,
     /// The kinds of expressions in this part, and `struct`, `limits` and `extra_properties`, for the
@@ -89,10 +91,10 @@ struct VariantView {
 
 /// A type in one position.
 #[derive(Serialize)]
-struct Expression {
+pub(super) struct Expression {
     /// `any`, `null`, `boolean`, `integer`, `number`, `string`, `uuid`, `date`, `date_time`, `bytes`,
     /// `literal`, `array`, `map` or `named`.
-    kind: &'static str,
+    pub(super) kind: &'static str,
     /// The format in the document, for a scalar.
     format: Option<String>,
     nullable: bool,
@@ -109,6 +111,13 @@ struct Expression {
     value: Option<Value>,
     /// The JSON Schema limits to enforce here.
     limits: Map<String, Value>,
+}
+
+impl Expression {
+    /// Whether it refers to a type of the models.
+    pub(super) fn names_model(&self) -> bool {
+        self.name.is_some() || self.item.as_ref().is_some_and(|item| item.names_model())
+    }
 }
 
 #[derive(Serialize)]
@@ -152,7 +161,8 @@ struct BodyView {
 }
 
 impl View {
-    pub(super) fn new(api: &Api, profile: &Profile, diagnostics: &mut Diagnostics) -> Self {
+    /// The view for `files`, or for the single file with everything when there are none.
+    pub(super) fn new(api: &Api, profile: &Profile, files: &[File], diagnostics: &mut Diagnostics) -> Self {
         let order = Order::new(&api.types);
         let mut type_names = Scope::new(profile.language);
         for name in profile.reserved_types {
@@ -179,13 +189,19 @@ impl View {
             .collect();
         let type_uses = std::mem::take(&mut builder.uses);
         let operations = builder.operations(&mut type_names);
-        let operation_uses = builder.uses;
+        let operation_uses = std::mem::take(&mut builder.uses);
+        let client = if files.iter().any(|file| file.part == Part::Client) {
+            builder.client()
+        } else {
+            ClientView::default()
+        };
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
             style: profile.style,
             types,
             operations,
+            client,
             part: Part::Sketch,
             uses: type_uses.union(&operation_uses).copied().collect(),
             type_uses,
@@ -197,7 +213,7 @@ impl View {
     pub(super) fn show(&mut self, part: Part) {
         self.part = part;
         self.uses = match part {
-            Part::Module => BTreeSet::new(),
+            Part::Module | Part::Client | Part::Tests => BTreeSet::new(),
             Part::Models => self.type_uses.clone(),
             Part::Routes | Part::Handlers => self.operation_uses.clone(),
             Part::Sketch => self.type_uses.union(&self.operation_uses).copied().collect(),
@@ -207,7 +223,7 @@ impl View {
 
 /// Where an [`Expression`] is written.
 #[derive(Clone, Copy)]
-struct Site<'a> {
+pub(super) struct Site<'a> {
     /// The type whose declaration contains it. `None` for a parameter or body.
     owner: Option<&'a TypeDef>,
     /// JSON Pointer for diagnostics.
@@ -235,7 +251,7 @@ impl<'a> Site<'a> {
         }
     }
 
-    const fn operation(pointer: &'a str) -> Self {
+    pub(super) const fn operation(pointer: &'a str) -> Self {
         Self {
             owner: None,
             pointer,
@@ -253,17 +269,17 @@ impl<'a> Site<'a> {
     }
 }
 
-struct Builder<'a, 'd> {
-    api: &'a Api,
-    profile: &'a Profile,
+pub(super) struct Builder<'a, 'd> {
+    pub(super) api: &'a Api,
+    pub(super) profile: &'a Profile,
     order: Order<'a>,
     names: HashMap<&'a str, Escaped>,
-    uses: BTreeSet<&'static str>,
-    diagnostics: &'d mut Diagnostics,
+    pub(super) uses: BTreeSet<&'static str>,
+    pub(super) diagnostics: &'d mut Diagnostics,
 }
 
 impl<'a> Builder<'a, '_> {
-    fn unsupported(&mut self, pointer: &str, message: impl Into<String>) {
+    pub(super) fn unsupported(&mut self, pointer: &str, message: impl Into<String>) {
         self.diagnostics.push(DiagnosticKind::Unsupported, pointer, message);
     }
 
@@ -518,7 +534,7 @@ impl<'a> Builder<'a, '_> {
         None
     }
 
-    fn expression(&mut self, schema: &'a Schema, site: Site<'_>) -> Expression {
+    pub(super) fn expression(&mut self, schema: &'a Schema, site: Site<'_>) -> Expression {
         let mut expression = self.type_expression(&schema.ty, site);
         expression.nullable |= schema.facets.nullable;
         self.limit(&mut expression, &schema.facets.constraints, site);
@@ -845,7 +861,7 @@ impl<'a> Builder<'a, '_> {
     }
 
     /// The runtime reads a scalar anywhere and a repeated query parameter as an array.
-    fn check_encoding(&self, parameter: &Parameter) -> Result<(), String> {
+    pub(super) fn check_encoding(&self, parameter: &Parameter) -> Result<(), String> {
         let (style, explode) = match &parameter.encoding {
             ParameterEncoding::Styled { style, explode, .. } => (*style, *explode),
             ParameterEncoding::Content { content_type } => {
@@ -904,7 +920,7 @@ const fn kind_of(shape: &Shape) -> &'static str {
     }
 }
 
-const fn location(location: ParameterLocation) -> &'static str {
+pub(super) const fn location(location: ParameterLocation) -> &'static str {
     match location {
         ParameterLocation::Path => "path",
         ParameterLocation::Query | ParameterLocation::RpcParams => "query",
@@ -914,7 +930,7 @@ const fn location(location: ParameterLocation) -> &'static str {
 }
 
 /// The first JSON body with a schema.
-fn json(content: &[MediaType]) -> Option<(&MediaType, &Schema)> {
+pub(super) fn json(content: &[MediaType]) -> Option<(&MediaType, &Schema)> {
     content
         .iter()
         .filter(|media_type| media_type.kind() == MediaKind::Json)
@@ -936,7 +952,7 @@ fn success(responses: &[Response]) -> Option<(u16, &Response)> {
 }
 
 /// The documentation as paragraphs, or `None` if there is none.
-fn documentation(docs: &Docs, default: Option<&Value>) -> Option<String> {
+pub(super) fn documentation(docs: &Docs, default: Option<&Value>) -> Option<String> {
     let mut paragraphs: Vec<String> = [&docs.title, &docs.summary, &docs.description]
         .into_iter()
         .flatten()

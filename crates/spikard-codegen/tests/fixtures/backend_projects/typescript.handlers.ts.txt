@@ -1,6 +1,6 @@
 // Reference API 1.2.0
 
-import { createApp, type Handlers } from "./routes.js";
+import { createApp, type Handlers, NotImplementedError } from "./routes.js";
 
 /** Implement the operations here. */
 export const handlers: Handlers = {
@@ -8,24 +8,24 @@ export const handlers: Handlers = {
   // The documented status is 200.
   /** Shipment collection */
   async listShipments(_request) {
-    throw new Error("Not implemented");
+    throw new NotImplementedError("listShipments");
   },
   // Reads the header X-Trace-Id.
   // The documented status is 201.
   /** Shipment collection */
   async createShipment(_request) {
-    throw new Error("Not implemented");
+    throw new NotImplementedError("createShipment");
   },
   // The documented status is 204.
   /** Whether a label exists */
   async headShipmentsShipmentIdLabel(_request) {
-    throw new Error("Not implemented");
+    throw new NotImplementedError("HeadShipmentsShipmentIdLabel");
   },
   // Reads the cookie session.
   // The documented status is 204.
   /** Deprecated. */
   async uploadLabel(_request) {
-    throw new Error("Not implemented");
+    throw new NotImplementedError("uploadLabel");
   },
 };
 

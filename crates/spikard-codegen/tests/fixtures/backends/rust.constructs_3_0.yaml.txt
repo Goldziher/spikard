@@ -69,7 +69,7 @@ pub struct Problem {
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
 pub async fn create_payment(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("createPayment").into()
 }
 
 /// # Parameters
@@ -82,17 +82,37 @@ pub async fn create_payment(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn get_payment(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("getPayment").into()
 }
 
-fn not_implemented() -> HandlerResult {
-    Response::builder()
-        .status(StatusCode::NOT_IMPLEMENTED)
-        .header("content-type", "application/problem+json")
-        .body(Body::from(
-            r#"{"type":"about:blank","title":"Not Implemented","status":501}"#,
-        ))
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerResult {
+    fn from(error: NotImplemented) -> Self {
+        let problem = serde_json::json!({
+            "type": "about:blank",
+            "title": "Not Implemented",
+            "status": 501,
+            "detail": format!("{} is not implemented", error.operation),
+        });
+        Response::builder()
+            .status(StatusCode::NOT_IMPLEMENTED)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem.to_string()))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+    }
 }
 
 fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {

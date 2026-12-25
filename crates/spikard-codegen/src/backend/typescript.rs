@@ -7,12 +7,25 @@ use crate::ir::{HttpMethod, MediaKind};
 
 pub(super) const PROFILE: Profile = Profile {
     language: Language::TypeScript,
-    template: include_str!("templates/typescript.jinja"),
+    template: concat!(
+        include_str!("templates/typescript_macros.jinja"),
+        include_str!("templates/typescript.jinja")
+    ),
     extension: "ts",
     files: &[
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/typescript_macros.jinja"),
+            include_str!("templates/typescript_client.jinja")
+        )),
+        File::new("operations", Part::Tests)
+            .with_template(concat!(
+                include_str!("templates/typescript_macros.jinja"),
+                include_str!("templates/typescript_tests.jinja")
+            ))
+            .with_extension("test.ts"),
     ],
     style: "zod",
     support: Support {
@@ -29,7 +42,7 @@ pub(super) const PROFILE: Profile = Profile {
         response_bodies: &[MediaKind::Json],
     },
     bodiless: &[],
-    reserved_types: &["App", "TypedRequest", "TypedResponse"],
+    reserved_types: &["App", "NotImplementedError", "TypedRequest", "TypedResponse"],
     reserved_functions: &["createApp", "z"],
     reserved_fields: &[],
     fields: FieldNames::Convention,

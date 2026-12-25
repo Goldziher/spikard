@@ -4,6 +4,18 @@ import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
 import { z } from "zod";
 import * as models from "./models.js";
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 /** The query parameters of listShipments, for `request.query`. */
 export const ListShipmentsQuerySchema = z.object({
   /** Default: `10`. */

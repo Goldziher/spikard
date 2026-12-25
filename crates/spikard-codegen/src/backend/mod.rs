@@ -3,13 +3,17 @@
 //! A back end is a [`Profile`], which says what the language can express, and a template in
 //! `templates/`. The template holds all source text. [`view::View`] prepares what it reads: names from
 //! a [`Scope`](crate::escape::Scope), types in declaration order and the inputs a handler can receive.
+//! The client of an application and the tests that call it have a view of their own, [`client`].
 //! What a language cannot express becomes a [`Diagnostic`], as in a front end.
 
+mod client;
 mod order;
 mod pattern;
 mod python;
 mod ruby;
 mod rust;
+mod sample;
+mod sample_text;
 mod schema;
 mod typescript;
 mod view;
@@ -120,22 +124,24 @@ impl Backend {
     /// diagnostic, not an error.
     pub fn generate(self, parsed: Parsed) -> Result<Generated> {
         let profile = self.profile();
-        let (view, diagnostics) = profile.view(parsed);
-        let code = profile.render(&view)?;
+        let (view, diagnostics) = profile.view(parsed, &[]);
+        let code = profile.render(&view, profile.template)?;
         Ok(Generated { code, diagnostics })
     }
 
-    /// Generate the types and routes of `parsed` apart from the handlers, which the user completes.
+    /// Generate the types, routes, client and tests of `parsed` apart from the handlers, which the
+    /// user completes.
     ///
     /// The routes state an interface with one member for every operation. Handlers that lack a member
-    /// fail the type check, or in Ruby the start of the application.
+    /// fail the type check, or in Ruby the start of the application. Rust and TypeScript also get a
+    /// client, and tests that call the application through it.
     ///
     /// # Errors
     ///
     /// The same as for [`generate`](Self::generate).
     pub fn project(self, parsed: Parsed) -> Result<Project> {
         let profile = self.profile();
-        let (mut view, diagnostics) = profile.view(parsed);
+        let (mut view, diagnostics) = profile.view(parsed, profile.files);
         let files = profile
             .files
             .iter()
@@ -143,9 +149,9 @@ impl Backend {
                 view.show(file.part);
                 Ok(ProjectFile {
                     name: file.name,
-                    extension: profile.extension,
+                    extension: file.extension.unwrap_or(profile.extension),
                     owner: file.part.owner(),
-                    code: profile.render(&view)?,
+                    code: profile.render(&view, file.template.unwrap_or(profile.template))?,
                 })
             })
             .collect::<Result<_>>()?;
@@ -175,13 +181,17 @@ enum Part {
     /// The interface of the handlers, and the application that calls them.
     Routes,
     Handlers,
+    /// A typed client with a method for every operation.
+    Client,
+    /// Tests that call the application through the client, one for every operation.
+    Tests,
 }
 
 impl Part {
     const fn owner(self) -> Owner {
         match self {
             Self::Handlers => Owner::User,
-            Self::Sketch | Self::Module | Self::Models | Self::Routes => Owner::Generator,
+            Self::Sketch | Self::Module | Self::Models | Self::Routes | Self::Client | Self::Tests => Owner::Generator,
         }
     }
 }
@@ -190,32 +200,58 @@ impl Part {
 struct File {
     name: &'static str,
     part: Part,
+    /// Instead of those of the profile.
+    template: Option<&'static str>,
+    extension: Option<&'static str>,
 }
 
 impl File {
     const fn new(name: &'static str, part: Part) -> Self {
-        Self { name, part }
+        Self {
+            name,
+            part,
+            template: None,
+            extension: None,
+        }
+    }
+
+    const fn with_template(self, template: &'static str) -> Self {
+        Self {
+            template: Some(template),
+            ..self
+        }
+    }
+
+    const fn with_extension(self, extension: &'static str) -> Self {
+        Self {
+            extension: Some(extension),
+            ..self
+        }
     }
 }
 
 impl Profile {
-    fn view(&self, parsed: Parsed) -> (View, Vec<Diagnostic>) {
+    fn view(&self, parsed: Parsed, files: &[File]) -> (View, Vec<Diagnostic>) {
         let Parsed { api, diagnostics } = parsed.supported_by(&self.support);
         let mut diagnostics = Diagnostics::from(diagnostics);
-        let view = View::new(&api, self, &mut diagnostics);
+        let view = View::new(&api, self, files, &mut diagnostics);
         (view, diagnostics.into_vec())
     }
 
-    fn render(&self, view: &View) -> Result<String> {
-        render_template(self, view).map_err(|source| CodegenError::Render {
+    fn render(&self, view: &View, template: &'static str) -> Result<String> {
+        render_template(self.language, view, template).map_err(|source| CodegenError::Render {
             language: self.language.as_str(),
             source,
         })
     }
 }
 
-fn render_template(profile: &Profile, view: &View) -> std::result::Result<String, minijinja::Error> {
-    let mut environment = render::environment(profile.language);
+fn render_template(
+    language: Language,
+    view: &View,
+    template: &'static str,
+) -> std::result::Result<String, minijinja::Error> {
+    let mut environment = render::environment(language);
     environment.set_syntax(
         SyntaxConfig::builder()
             .trim_blocks(true)
@@ -224,7 +260,7 @@ fn render_template(profile: &Profile, view: &View) -> std::result::Result<String
             .build()?,
     );
     environment
-        .template_from_named_str(profile.language.as_str(), profile.template)?
+        .template_from_named_str(language.as_str(), template)?
         .render(Value::from_serialize(view))
 }
 
