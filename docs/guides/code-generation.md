@@ -63,12 +63,13 @@ The names in this table are those of `spikard features --format json`. An entry 
 
 The generators below import names that the published packages do not export, so their output fails to load or to run. `spikard generate` does not catch this, because it never loads the packages.
 
-Of the entries in this table, the OpenAPI output for TypeScript is the exception: the missing names are types only, so the code runs but does not type-check.
+Of the entries in this table, the OpenAPI and OpenRPC output for TypeScript is the exception: only the type declarations of `@spikard/node` lack the names, so the code runs but does not type-check.
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
+| TypeScript | OpenAPI                   | The types `TypedRequest` and `TypedResponse`, and the route methods of `App`, such as `App.get`                 |
+| TypeScript | OpenRPC                   | `App.post`                                                                                                      |
 | TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
 | Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
@@ -375,8 +376,24 @@ fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Se
 ```
 
 The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request. No code is generated for a channel that has security requirements, for any other channel with
-the same address, or for a WebSocket channel on which the application only sends; a warning says so.
+address nor the request, so no code is generated for a channel that has security requirements, or for a WebSocket
+channel on which the application only sends. A warning says so.
+
+### Channels That Share an Address
+
+The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/{name}` are the same. In every language:
+
+- When no code can be generated for one of the channels with an address, none of them gets code.
+- When the security requirements of the channels differ, none of them gets code either.
+- Otherwise the first channel gets the code and the others get none.
+
+Each channel without code has its own warning with all the reasons. Security requirements are compared separately for
+receiving and for sending.
+
+Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. The channels get code as
+usual. When their security requirements differ, each of them has a warning that names the other one, unless neither gets
+code. A channel without code because an earlier channel has the same address is left out of these warnings: the earlier
+channel stands for it.
 
 ### Server-Sent Events Example
 
@@ -924,7 +941,7 @@ spikard generate openapi schemas/api.yaml --lang python --output api
 
 # 2. Run the checks of your project
 spikard doctor --lang python
-pytest tests/
+pytest api/
 
 # 3. Commit the schema and the output together
 git add schemas/api.yaml api/
