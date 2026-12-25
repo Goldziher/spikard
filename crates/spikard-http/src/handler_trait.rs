@@ -59,12 +59,9 @@ impl StaticResponse {
         for (name, value) in &self.headers {
             builder = builder.header(name.clone(), value.clone());
         }
-        builder.body(Body::from(self.body.clone())).unwrap_or_else(|_| {
-            Response::builder()
-                .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .body(Body::from("Failed to build static response"))
-                .expect("fallback response must build")
-        })
+        builder
+            .body(Body::from(self.body.clone()))
+            .unwrap_or_else(|error| Error::internal(error).into_axum())
     }
 }
 
@@ -987,6 +984,30 @@ mod tests {
         assert_eq!(response.headers().get("content-type").unwrap(), "text/plain");
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(body.as_ref(), b"created");
+    }
+
+    #[tokio::test]
+    async fn test_static_response_with_too_many_headers_is_a_problem() {
+        const MORE_THAN_A_HEADER_MAP_HOLDS: usize = 40_000;
+        let response = StaticResponse {
+            headers: (0..MORE_THAN_A_HEADER_MAP_HOLDS)
+                .map(|index| {
+                    let name = HeaderName::from_bytes(format!("x-{index}").as_bytes()).unwrap();
+                    (name, HeaderValue::from_static("value"))
+                })
+                .collect(),
+            ..StaticResponse::default()
+        }
+        .to_response();
+
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            response.headers()["content-type"],
+            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let problem: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(problem["code"], "internal_server_error");
     }
 
     #[test]
