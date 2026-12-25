@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ci/python/docs_claims_check.py"
 BLOB = "https://github.com/Goldziher/spikard/blob/main"
+PINNED = f"https://github.com/tokio-rs/axum/blob/{'a' * 40}/README.md"
 ISSUE = "[#1](https://github.com/Goldziher/spikard/issues/1)"
 
 
@@ -16,7 +17,7 @@ class DocsClaimsTests(unittest.TestCase):
     """Build a minimal tree that passes, then break one claim per case."""
 
     def setUp(self) -> None:
-        """Write three valid pages and the files they cite."""
+        """Write valid pages and the files they cite."""
         directory = tempfile.TemporaryDirectory(prefix="docs-claims-")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -32,6 +33,16 @@ class DocsClaimsTests(unittest.TestCase):
             "docs/roadmap.md",
             f"[ADR](adr/0027.md)\n\n| Item | Status | Tracking |\n| --- | --- | --- |\n| Cache | Planned | {ISSUE} |\n",
         )
+        self.write(
+            "docs/comparison.md",
+            "[Features](features.md)\n\n| | Spikard | Axum | Hono |\n| --- | --- | --- | --- |\n"
+            f"| Language | Rust | Rust ([README]({PINNED})) | — |\n",
+        )
+        self.write("docs/index.md", "Experimental.\n")
+        self.write("docs/guides/deployment.md", "Not recommended for production.\n")
+        self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
+        self.write("templates/readme/root.md", "# Title\n{% include 'partials/badges.html.jinja' %}\nText\n")
+        self.write("README.md", "# Title\n<badge>\nText\n")
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the fixture tree."""
@@ -55,13 +66,13 @@ class DocsClaimsTests(unittest.TestCase):
         code, output = self.check(self.root)
         assert code == 1, output
         assert message in output
-        assert "\n1 problems in 3 pages" in output
+        assert "\n1 problems\n" in output
 
     def test_committed_pages_pass(self) -> None:
         """The real pages hold, and the check examined a plausible number of claims."""
         code, output = self.check(ROOT)
         assert code == 0, output
-        assert "0 problems in 3 pages" in output
+        assert "\n0 problems\n" in output
 
     def test_valid_tree_passes(self) -> None:
         """The fixture tree is valid before a case breaks it."""
@@ -107,6 +118,51 @@ class DocsClaimsTests(unittest.TestCase):
         """A shipped row that names an absent crate is reported."""
         self.append("docs/roadmap.md", f"| `spikard-storage` | Shipped | {ISSUE} |\n")
         self.assert_reported("shipped crate does not exist: spikard-storage")
+
+    def test_comparison_statement_without_source_fails(self) -> None:
+        """A statement about another framework needs a source."""
+        self.append("docs/comparison.md", "| WebSocket | No | Yes | — |\n")
+        self.assert_reported("no source pinned to a commit: WebSocket: Yes")
+
+    def test_comparison_source_on_a_branch_fails(self) -> None:
+        """A source that can change after it was read is reported."""
+        self.append(
+            "docs/comparison.md",
+            "| WebSocket | No | Yes ([docs](https://github.com/tokio-rs/axum/blob/main/README.md)) | — |\n",
+        )
+        self.assert_reported("no source pinned to a commit: WebSocket")
+
+    def test_comparison_performance_number_fails(self) -> None:
+        """Each common form of a performance number is reported."""
+        page = (self.root / "docs/comparison.md").read_text(encoding="utf-8")
+        for claim in (
+            "120,000 req/s",
+            "50k requests per second",
+            "1.5 ms",
+            "14 kB",
+            "30%",
+            "2x faster",
+            "3 times faster",
+        ):
+            with self.subTest(claim=claim):
+                self.write("docs/comparison.md", f"{page}\nSpikard: {claim}.\n")
+                self.assert_reported("performance number")
+
+    def test_readme_that_differs_from_its_template_fails(self) -> None:
+        """An edit to only one of the two files is reported with its line."""
+        self.write("README.md", "# Title\n<badge>\nOther text\n")
+        self.assert_reported("README.md: differs from templates/readme/root.md at line 3")
+
+    def test_production_claim_fails(self) -> None:
+        """A page that calls the project ready for production is reported."""
+        self.append("docs/index.md", "Spikard is production-ready.\n")
+        self.assert_reported("docs/index.md: claims readiness for production: production-ready")
+
+    def test_comparison_without_statements_fails(self) -> None:
+        """A comparison page without a table exits with its own status."""
+        self.write("docs/comparison.md", "[Features](features.md)\n")
+        code, output = self.check(self.root)
+        assert code == 2, output
 
     def test_page_with_nothing_to_check_fails(self) -> None:
         """A page without a single feature exits with its own status."""

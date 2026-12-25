@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Fail when the versioning, features or roadmap page claims something the repository cannot back.
+"""Fail when a hand-written page claims something that nothing backs.
 
 - docs/concepts/versioning.md: every repository path in inline code, and every link into the repository or
   the docs, exists.
 - docs/features.md: every list item links to a test, an example, a guide or a reference entry that exists.
 - docs/roadmap.md: every table row has a status and links an issue, and every shipped `spikard-*` crate exists.
+- docs/comparison.md: every table cell about another framework links a source pinned to a commit, and the page
+  has no performance number.
+- README.md equals templates/readme/root.md with its badge partial inserted.
+- README.md, docs/index.md, docs/comparison.md and docs/guides/deployment.md never call the project ready for
+  production.
 
 Usage:
     python3 scripts/ci/python/docs_claims_check.py [--root PATH]
@@ -24,6 +29,13 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 VERSIONING = "docs/concepts/versioning.md"
 FEATURES = "docs/features.md"
 ROADMAP = "docs/roadmap.md"
+COMPARISON = "docs/comparison.md"
+README = "README.md"
+README_TEMPLATE = "templates/readme/root.md"
+BADGES = "templates/readme/partials/badges.html.jinja"
+BADGES_INCLUDE = "{% include 'partials/badges.html.jinja' %}"
+MATURITY_PAGES = (README, "docs/index.md", COMPARISON, "docs/guides/deployment.md")
+NO_STATEMENT = "—"
 REPO_URL = "https://github.com/Goldziher/spikard/"
 STATUSES = ("Shipped", "In progress", "Planned")
 EXIT_NOTHING_CHECKED = 2
@@ -37,6 +49,13 @@ CRATE_RE = re.compile(r"\bspikard-[a-z0-9-]*[a-z0-9]\b")
 EVIDENCE = re.compile(
     r"^(crates/[^/]+/(tests|examples|include)/|e2e/|examples/|docs/(reference|guides|cli|getting-started)/|docs/mcp\.md$)"
 )
+
+PINNED_RE = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/blob/[0-9a-f]{40}/")
+PERFORMANCE_RE = re.compile(
+    r"\b\d[\d.,]*\s?(?:[kKM]\s?)?(?:(?:req|requests|ops|rps|msgs?)\b(?:\s?(?:/|per)\s?s\w*)?|[mnµu]s\b|milliseconds?\b"
+    r"|[kKMG]i?B\b|%|x\s+(?:faster|slower|less|more))|\b\d[\d.,]*\s+times\s+(?:faster|slower)"
+)
+READY_RE = re.compile(r"\b(?:production[- ]ready|ready for production|battle[- ]tested)\b", re.IGNORECASE)
 
 
 def anchors(page: Path) -> set[str]:
@@ -103,18 +122,70 @@ def check_features(root: Path, text: str) -> tuple[int, list[str]]:
     return len(items), problems
 
 
-def check_roadmap(root: Path, text: str) -> tuple[int, list[str]]:
-    """Check the status and issue link of every table row, and the crates that shipped rows name."""
+def table_rows(text: str) -> list[str]:
+    """Return the body rows of every table, without the header and separator lines."""
     lines = text.splitlines()
     separators = {index for index, line in enumerate(lines) if re.fullmatch(r"\|(\s*:?-+:?\s*\|)+\s*", line)}
-    rows = [
+    return [
         line
         for index, line in enumerate(lines)
         if line.startswith("|") and index not in separators and index + 1 not in separators
     ]
+
+
+def row_cells(row: str) -> list[str]:
+    """Split one table row into its trimmed cells."""
+    return [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+
+def check_comparison(_root: Path, text: str) -> tuple[int, list[str]]:
+    """Check that each statement about another framework has a pinned source, and find performance numbers."""
+    statements, problems = 0, []
+    for row in table_rows(text):
+        topic, _spikard, *others = row_cells(row)
+        for cell in others:
+            if cell == NO_STATEMENT:
+                continue
+            statements += 1
+            links = LINK_RE.findall(cell)
+            if not links or not all(PINNED_RE.match(link) for link in links):
+                problems.append(f"{COMPARISON}: no source pinned to a commit: {topic}: {cell}")
+    prose = LINK_RE.sub("", text)
+    problems += [f"{COMPARISON}: performance number: {hit.group()}" for hit in PERFORMANCE_RE.finditer(prose)]
+    return statements, problems
+
+
+def check_readme(root: Path) -> tuple[int, list[str]]:
+    """Check that rendering the root README template gives the committed README."""
+    template = (root / README_TEMPLATE).read_text(encoding="utf-8")
+    badges = (root / BADGES).read_text(encoding="utf-8").rstrip("\n")
+    readme = (root / README).read_text(encoding="utf-8")
+    if BADGES_INCLUDE not in template:
+        return 0, [f"{README_TEMPLATE}: does not include {BADGES}"]
+    rendered = template.replace(BADGES_INCLUDE, badges).splitlines()
+    actual = readme.splitlines()
+    if rendered == actual:
+        return len(actual), []
+    pairs = enumerate(zip(rendered, actual, strict=False), start=1)
+    line = next((number for number, (want, got) in pairs if want != got), min(len(rendered), len(actual)) + 1)
+    return len(actual), [f"{README}: differs from {README_TEMPLATE} at line {line}"]
+
+
+def check_maturity(root: Path) -> tuple[int, list[str]]:
+    """Find a claim that the project is ready for production."""
+    problems = []
+    for page in MATURITY_PAGES:
+        text = (root / page).read_text(encoding="utf-8")
+        problems += [f"{page}: claims readiness for production: {hit.group()}" for hit in READY_RE.finditer(text)]
+    return len(MATURITY_PAGES), problems
+
+
+def check_roadmap(root: Path, text: str) -> tuple[int, list[str]]:
+    """Check the status and issue link of every table row, and the crates that shipped rows name."""
+    rows = table_rows(text)
     problems = []
     for row in rows:
-        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        cells = row_cells(row)
         status = next((cell for cell in cells if cell in STATUSES), None)
         if status is None:
             problems.append(f"{ROADMAP}: no status: {cells[0]}")
@@ -140,6 +211,7 @@ def main() -> int:
         (VERSIONING, "cited paths", check_versioning),
         (FEATURES, "features", check_features),
         (ROADMAP, "roadmap rows", check_roadmap),
+        (COMPARISON, "sourced statements", check_comparison),
     )
     for page, noun, check in checks:
         text = FENCE_RE.sub("", (root / page).read_text(encoding="utf-8"))
@@ -148,9 +220,16 @@ def main() -> int:
         print(f"checked  {page:<30} {count} {noun}, {links} links into the repository")
         empty = empty or not count or not links
         problems += broken + found
+    readme_lines, found = check_readme(root)
+    print(f"checked  {README:<30} {readme_lines} lines against {README_TEMPLATE}")
+    problems += found
+    maturity_pages, found = check_maturity(root)
+    print(f"checked  {maturity_pages} pages for a claim of readiness for production")
+    problems += found
+    empty = empty or not readme_lines
     for problem in problems:
         print(problem)
-    print(f"{len(problems)} problems in {len(checks)} pages")
+    print(f"{len(problems)} problems")
     if problems:
         return 1
     if empty:
