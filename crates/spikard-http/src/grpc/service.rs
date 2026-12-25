@@ -107,7 +107,8 @@ fn grpc_success_trailers() -> HeaderMap {
     trailers
 }
 
-fn grpc_status_trailers(status: &Status) -> HeaderMap {
+/// The trailers of a response that ends with `status`.
+pub fn grpc_status_trailers(status: &Status) -> HeaderMap {
     let mut trailers = HeaderMap::new();
     add_status(status, &mut trailers);
     trailers

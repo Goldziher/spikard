@@ -167,7 +167,13 @@ struct IdleBody {
 /// The client must not take the part of the body that it has for the whole, so the body ends with an error.
 #[derive(Debug, thiserror::Error)]
 #[error("the response stream was silent for {0:?}")]
-struct SilentStream(Duration);
+pub(super) struct SilentStream(Duration);
+
+/// The silence that a body failed for, also when later steps wrapped the error.
+#[cfg(feature = "unstable-grpc")]
+pub(super) fn silence_in(error: &(dyn std::error::Error + 'static)) -> Option<&SilentStream> {
+    std::iter::successors(Some(error), |error| error.source()).find_map(|error| error.downcast_ref())
+}
 
 impl HttpBody for IdleBody {
     type Data = Bytes;

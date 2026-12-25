@@ -3,6 +3,7 @@
 //! A call that fails is a problem response for the steps of the pipeline, so that their logs and hooks see it like any
 //! other failure. [`mark_call`] turns it into a gRPC status when it leaves the pipeline.
 
+use super::grpc_status_body::StatusBody;
 use crate::error::{BuildError, ConfigError, Error, FailureInfo};
 use crate::grpc::framing::{parse_grpc_client_stream, read_unary_message};
 use crate::grpc::service::{is_grpc, message_response, parse_grpc_path, status_response};
@@ -109,7 +110,8 @@ struct CallStatus(Status);
 /// The path of a call can also match a route of the application. The call is not a request for that route, so it must
 /// not get the policy of the route, which can be public: without the matched path it gets the default policy.
 ///
-/// Whatever a later step answers, the client receives a gRPC response. A failure has HTTP 200 and only a status.
+/// Whatever a later step answers, the client receives a gRPC response. A failure has HTTP 200 and only a status. One that
+/// comes after the headers, such as a stream that falls silent, has its status in the trailers.
 pub(crate) async fn mark_call(mut request: Request<Body>, next: Next) -> Response<Body> {
     if !is_grpc(request.headers()) {
         return next.run(request).await;
@@ -121,7 +123,7 @@ pub(crate) async fn mark_call(mut request: Request<Body>, next: Next) -> Respons
     let mut response = next.run(request).await;
     let status = match response.extensions_mut().remove::<CallStatus>() {
         Some(CallStatus(status)) => status,
-        None if is_grpc(response.headers()) => return response,
+        None if is_grpc(response.headers()) => return response.map(|body| Body::new(StatusBody::new(body))),
         None => status_of_answer(&response),
     };
     status_response(&status, response)

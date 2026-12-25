@@ -10,6 +10,8 @@ pub(crate) mod connection_limit;
 mod docs_ui;
 #[cfg(feature = "unstable-grpc")]
 pub(crate) mod grpc_routing;
+#[cfg(feature = "unstable-grpc")]
+mod grpc_status_body;
 pub(crate) mod idle;
 #[cfg(test)]
 mod inner_steps_tests;
