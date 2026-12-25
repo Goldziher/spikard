@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-25
 decision-makers: ["Project maintainers"]
 amends: ["0032"]
