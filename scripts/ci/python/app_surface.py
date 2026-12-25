@@ -65,6 +65,8 @@ class Language:
     member_pattern: str = ""
     # What follows a signature, outside brackets. ~keep
     end: str = r"\s*\{"
+    # The declarations a section must describe besides the types. It also describes each other declaration of
+    # `alias_pattern` that a signature names. ~keep
     aliases: tuple[str, ...] = ()
     alias_pattern: str = ""
     handler: str = ""
@@ -94,7 +96,7 @@ LANGUAGES = (
         member_pattern=r"^  (?!private |protected )(?:static )?(?P<name>\w+)(?:<[^(]*>)?\(",
         end=";",
         aliases=("Handler",),
-        alias_pattern=r"^export type {name}\b",
+        alias_pattern=r"^export (?:type|interface) {name}\b",
     ),
     Language(
         slug="ruby",
@@ -129,7 +131,7 @@ LANGUAGES = (
         fence="elixir",
         files="packages/elixir/lib/spikard/app.ex",
         types=("Spikard.App",),
-        aliases=("handler", "response"),
+        aliases=("handler", "response", "config"),
     ),
     Language(
         slug="go",
@@ -140,7 +142,7 @@ LANGUAGES = (
         type_pattern=r"^type {name} struct \{{$",
         member_pattern=r"^func (?:\(\w+ \*?{name}\) (?P<name>[A-Z]\w*)|(?P<new>New{name}))\(",
         end=r"\s*\{\s*\n",
-        aliases=("TypedHandler", "Handler"),
+        aliases=("TypedHandler", "RouteOption"),
         alias_pattern=r"^type {name} func\(",
     ),
     Language(
@@ -314,7 +316,9 @@ def prose(text: str, fence: str) -> str:
             continue
         previous = next((entry for entry in reversed(lines) if entry), "")
         indented = line.startswith("  ") and bool(line.strip())
-        if indented and (code or (previous.endswith(":") and not previous.startswith("-"))):
+        # ExDoc reads Markdown, where four spaces after an empty line start a block of code. ~keep
+        block = fence == "elixir" and line.startswith("    ") and bool(lines) and not lines[-1]
+        if indented and (code or block or (previous.endswith(":") and not previous.startswith("-"))):
             code.append(line)
             continue
         if code:
@@ -379,10 +383,15 @@ def members(language: Language, name: str, text: str, start: int, stop: int) -> 
     return entries
 
 
+def declares(language: Language, name: str, texts: dict[Path, str]) -> list[tuple[Path, re.Match[str]]]:
+    """The declarations of the type `name`, with their files."""
+    pattern = re.compile(language.type_pattern.format(name=name), re.MULTILINE)
+    return [(path, match) for path, text in texts.items() if (match := pattern.search(text))]
+
+
 def read_type(language: Language, name: str, texts: dict[Path, str]) -> TypeEntry | None:
     """Read a type from the one file that declares it, or return None when no file does."""
-    pattern = re.compile(language.type_pattern.format(name=name), re.MULTILINE)
-    found = [(path, match) for path, text in texts.items() if (match := pattern.search(text))]
+    found = declares(language, name, texts)
     extensions = read_extensions(language, name, texts)
     if not found:
         return TypeEntry(name, "", entries=extensions) if extensions else None
@@ -425,9 +434,74 @@ def read_alias(language: Language, name: str, texts: dict[Path, str]) -> TypeEnt
                 method = re.compile(r"^    (?!\*|/|@)\w.*;$", re.MULTILINE).search(text, match.end())
                 source = signature(text, method.start(), ";") if method else ""
             else:
-                source = signature(text, match.start(), ";" if language.slug == "typescript" else r"\n")
+                source = signature(text, match.start(), ";" if match[0].startswith("export type") else r"\n")
+            if language.slug == "go":
+                source = "\n\n".join([source, *makers(language, name, texts)])
             return TypeEntry(name, comment, source)
     return None
+
+
+def makers(language: Language, name: str, texts: dict[Path, str]) -> list[str]:
+    """The Go functions that return the type `name`, each with its comment."""
+    pattern = re.compile(rf"^((?://[^\n]*\n)*)func [A-Z]\w*\([^\n]*\) {name} \{{$", re.MULTILINE)
+    return [
+        match[1] + signature(text, match.end(1), language.end)
+        for text in texts.values()
+        for match in pattern.finditer(text)
+    ]
+
+
+def named(language: Language, name: str, entries: list[TypeEntry]) -> bool:
+    """Whether a signature of the entries names the type `name`."""
+    pattern = re.compile(rf"(?<![\w.:]){name}\(\)" if language.slug == "elixir" else rf"\b{name}\b")
+    signatures = [entry.signature for entry in entries]
+    signatures += [overload.signature for kind in entries for entry in kind.entries for overload in entry.overloads]
+    return any(pattern.search(re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)) for source in signatures)
+
+
+def follow(
+    language: Language, required: tuple[str, ...], types: list[TypeEntry], declared: dict[str, TypeEntry]
+) -> list[TypeEntry]:
+    """The required aliases, then every other declaration that a signature of the section names."""
+    if missing := [name for name in required if name not in declared]:
+        raise SurfaceError(f"no declaration of {', '.join(missing)}")
+    found = [declared[name] for name in required]
+    rest = [alias for name, alias in declared.items() if name not in required]
+    while reached := [alias for alias in rest if named(language, alias.name, types + found)]:
+        found += reached
+        rest = [alias for alias in rest if alias not in reached]
+    return found
+
+
+def read_types(language: Language, texts: dict[Path, str]) -> list[TypeEntry]:
+    """Read the types of a binding. The first must exist, and so must each other one that a signature names."""
+    found = {name: read_type(language, name, texts) for name in language.types}
+    types = [entry for entry in found.values() if entry]
+    for name, entry in found.items():
+        if entry is None and (name == language.types[0] or named(language, name, types)):
+            raise SurfaceError(f"no declaration of {name}")
+    return types
+
+
+def read_aliases(language: Language, texts: dict[Path, str]) -> dict[str, TypeEntry]:
+    """Read every declaration of the package that has the form of an alias."""
+    if not language.alias_pattern:
+        return {}
+    pattern = re.compile(language.alias_pattern.format(name=r"(\w+)"), re.MULTILINE)
+    names = dict.fromkeys(match[1] for text in texts.values() for match in pattern.finditer(text))
+    return {name: found for name in names if (found := read_alias(language, name, texts))}
+
+
+def java_app(root: Path) -> str:
+    """The description of the App of a JVM package that only extends the Java class."""
+    java = next(language for language in LANGUAGES if language.slug == "java")
+    entries = [entry.name for kind in read(root, java)[0] if kind.name == "App" for entry in kind.entries]
+    others = [f"`{name}`" for name in entries if name.removeprefix("App.").removesuffix("()") not in VERBS]
+    return (
+        "`App` is the Java class `dev.spikard.App`, which this package depends on. The "
+        f"[Java API reference](api-java.md#app) describes {', '.join(others[:-1])} and {others[-1]}. This package adds "
+        "the extension functions below."
+    )
 
 
 def read_python(text: str) -> TypeEntry:
@@ -452,7 +526,7 @@ def read_python(text: str) -> TypeEntry:
     return entry
 
 
-def read_elixir(language: Language, text: str) -> tuple[TypeEntry, list[TypeEntry]]:
+def read_elixir(language: Language, text: str) -> tuple[TypeEntry, dict[str, TypeEntry]]:
     """Read the module of the application: each function with its @doc and @spec, and the documented types."""
     docs = r'(?:  @{tag} (?:"""\n(?P<long>.*?)^  """|"(?P<short>[^\n]*)")\n)?'
     spec = re.compile(
@@ -466,18 +540,22 @@ def read_elixir(language: Language, text: str) -> tuple[TypeEntry, list[TypeEntr
     def documented(match: re.Match[str]) -> str:
         return markdown(textwrap.dedent(match["long"] or match["short"] or ""), language.fence)
 
-    entry = TypeEntry(language.types[0], "")
+    module = re.search(r'^  @moduledoc """\n(.*?)^  """', text, re.DOTALL | re.MULTILINE)
+    if module is None:
+        raise SurfaceError("no @moduledoc")
+    entry = TypeEntry(language.types[0], markdown(textwrap.dedent(module[1]), language.fence))
     for match in spec.finditer(text):
         source = textwrap.dedent("  " + match["spec"])
         add(entry.entries, f"{entry.name}.{match['name']}()", Overload(source, documented(match)))
     public = set(re.findall(r"^  def (\w+[?!]?)", text, re.MULTILINE))
     if missing := public - {match["name"] for match in spec.finditer(text)}:
         raise SurfaceError(f"no @spec for {', '.join(sorted(missing))}")
-    aliases = [
-        TypeEntry(match["name"], documented(match), textwrap.dedent("  " + match["spec"]))
+    # The type `t` is the application itself. ~keep
+    aliases = {
+        match["name"]: TypeEntry(match["name"], documented(match), textwrap.dedent("  " + match["spec"]))
         for match in kind.finditer(text)
-        if match["name"] in language.aliases
-    ]
+        if match["name"] != "t"
+    }
     return entry, aliases
 
 
@@ -488,18 +566,26 @@ def read(root: Path, language: Language) -> tuple[list[TypeEntry], list[TypeEntr
         raise SurfaceError(f"no file matches {language.files}; run `mise run alef:generate`")
     texts = {path.relative_to(root): path.read_text(encoding="utf-8") for path in paths}
     text = next(iter(texts.values()))
-    aliases: list[TypeEntry] = []
+    declared: dict[str, TypeEntry] = {}
     try:
         if language.slug == "python":
             types = [read_python(text)]
         elif language.slug == "elixir":
-            entry, aliases = read_elixir(language, text)
+            entry, declared = read_elixir(language, text)
             types = [entry]
         elif language.slug == "c":
             types = [TypeEntry("App", "", entries=members(language, "App", text, 0, len(text)))]
         else:
-            types = [found for name in language.types if (found := read_type(language, name, texts))]
-            aliases = [found for name in language.aliases if (found := read_alias(language, name, texts))]
+            types = read_types(language, texts)
+            declared = read_aliases(language, texts)
+        required = language.aliases
+        if language.slug == "kotlin":
+            if declares(language, "App", texts):
+                # The aliases belong to the extension functions of the Java class. ~keep
+                required = ()
+            else:
+                types[0].text = java_app(root)
+        aliases = follow(language, required, types, declared)
     except SurfaceError as error:
         raise SurfaceError(f"{language.files}: {error}") from error
     check_complete(language, types)
@@ -510,7 +596,7 @@ def check_complete(language: Language, types: list[TypeEntry]) -> None:
     """Fail when a scan that matched too little would leave the page without a route or a start."""
     names = [re.split(r"[._]", entry.name.removesuffix("()").lower())[-1] for kind in types for entry in kind.entries]
     missing = [verb for verb in VERBS[:5] if verb not in names]
-    if missing and "routes" not in names:
+    if missing:
         raise SurfaceError(f"{language.files}: found no function for the methods {', '.join(missing)}")
     if not any(name.startswith(STARTERS) for name in names):
         raise SurfaceError(f"{language.files}: found no function that starts the server")

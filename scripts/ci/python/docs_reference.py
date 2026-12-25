@@ -10,7 +10,15 @@ it renders, in `alef docs` and in `alef verify`. `render` writes one rule for ea
 markers in `alef.toml`. The rule adds an App section, read from the files of the package. `render` also writes the entries
 of the decision records in `zensical.toml` from `docs/adr/`.
 
-After a change of the application API, run `mise run alef:generate`, this script with `render`, and `mise run alef:docs`.
+After a change of the application API, run in this order:
+
+1. `mise run alef:generate`, which writes the packages;
+2. `mise run docs:render`, which extracts the complete programs from `examples/`;
+3. this script with `render`;
+4. `mise run alef:generate` again, which applies the rules to the pages.
+
+Step 4 cannot be `mise run alef:docs`: `alef.toml` is an input of every generated file, and only `alef generate` and
+`alef all` record its fingerprint in `.alef-generation.toml`. After step 3 the record is old, so `alef verify` fails.
 
 `check` fails on:
 - a public function of the application API without an entry in the page of its language;
@@ -38,6 +46,7 @@ BEGIN = "# ~keep docs_reference.py render writes the rules between this line and
 END = "# ~keep End of the rules of docs_reference.py."
 SECTION = "### App\n"
 EXIT_UNREADABLE = 2
+REFRESH = "run docs_reference.py render, then `mise run alef:generate`"
 # The title of the page, an App section from an earlier run, and the first heading after it. ~keep
 SEARCH = r'(?s)(<span class="version-badge">[^\n]*</span>\n\n)(?:### App\n.*?\n)?(### (?:Functions|Types)\n)'
 RECORDS_RE = re.compile(
@@ -171,11 +180,11 @@ def check(root: Path) -> int:
             problems.append(f"{page}: {error}")
             continue
         if not missing and held != sections[page]:
-            problems.append(f"{page}: the App section is out of date; run `mise run alef:docs`")
+            problems.append(f"{page}: the App section is out of date; {REFRESH}")
     text = (root / ALEF).read_text(encoding="utf-8")
     start, stop = between_markers(text)
     if not unread and text[start:stop] != rules(sections):
-        problems.append(f"{ALEF}: the App sections are out of date; run docs_reference.py render, then alef docs")
+        problems.append(f"{ALEF}: the App sections are out of date; {REFRESH}")
     _, records = navigation(root)
     expected = record_entries(root).splitlines()
     listed = records["entries"].splitlines()
