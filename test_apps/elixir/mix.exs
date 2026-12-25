@@ -13,9 +13,9 @@ defmodule E2eElixir.MixProject do
   defp deps do
     [
       {:spikard, "0.17.0-rc.11"},
-      {:rustler_precompiled, "~> 0.9"},
+      {:rustler_precompiled, "~> 0.10"},
       {:rustler, "~> 0.38", runtime: false},
-      {:finch, "~> 0.23"},
+      {:finch, "~> 0.25"},
       {:req, "~> 0.7"},
       {:jason, "~> 1.4"}
     ]
