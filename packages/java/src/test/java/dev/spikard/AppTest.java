@@ -141,6 +141,7 @@ class AppTest {
         assertThatIllegalStateException().isThrownBy(() -> closed.config(config));
         assertThatIllegalStateException().isThrownBy(() -> closed.get("/", request -> "{}"));
         assertThatIllegalStateException().isThrownBy(closed::run);
+        assertThatIllegalStateException().isThrownBy(closed::start);
     }
 
     @Test
