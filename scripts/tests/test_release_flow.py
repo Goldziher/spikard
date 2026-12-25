@@ -236,7 +236,7 @@ class ReleasePlanTests(unittest.TestCase):
         assert found == set(release_plan.REQUIRED_CHECKS)
 
     def test_green_checks_pass(self) -> None:
-        """All four succeeded."""
+        """All of them succeeded."""
         assert self.refusal(self.runs) == ""
 
     def test_a_red_missing_or_unfinished_check_refuses(self) -> None:

@@ -5,8 +5,11 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/python"
@@ -99,6 +102,22 @@ class CheckWorkflowsTests(unittest.TestCase):
         assert result.returncode == 1
         assert "job changes has no timeout-minutes" in result.stderr
 
+    def test_rejects_a_limit_above_an_hour(self) -> None:
+        """A plain limit, one in an expression and one of a matrix leg are all read."""
+        limits = (
+            "    timeout-minutes: 61\n",
+            "    timeout-minutes: ${{ matrix.suite == 'lint' && 45 || 240 }}\n",
+            (
+                "    timeout-minutes: ${{ matrix.timeout-minutes || 45 }}\n"
+                "    strategy:\n      matrix:\n        include:\n          - timeout-minutes: 90\n"
+            ),
+        )
+        for limit, minutes in zip(limits, (61, 240, 90), strict=True):
+            with self.subTest(minutes=minutes):
+                result = run_check(workflow().replace("    timeout-minutes: 5\n", limit, 1))
+                assert result.returncode == 1
+                assert f"job changes may run for {minutes} minutes" in result.stderr
+
     def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
         """Every job is in needs."""
         result = run_check(workflow(needs="[changes]"))
@@ -145,6 +164,38 @@ class CiOkTests(unittest.TestCase):
         """Empty needs block."""
         assert len(ci_ok.blocking({})) == 1
         assert len(ci_ok.blocking({"changes": {"result": "success", "outputs": {}}})) == 1
+
+
+class RepositoryWorkflowTests(unittest.TestCase):
+    """Check what one workflow of this repository relies on in another."""
+
+    def read(self, name: str) -> dict:
+        """The parsed workflow."""
+        return yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
+
+    def filters(self, name: str, job: str) -> set[str]:
+        """The paths that start a job."""
+        steps = self.read(name)["jobs"]["changes"]["steps"]
+        filters = next(step["with"]["filters"] for step in steps if step.get("id") == "filter")
+        return set(yaml.safe_load(filters)[job])
+
+    def test_a_change_that_can_make_the_e2e_suites_stale_starts_the_freshness_check(self) -> None:
+        """The binding legs run the committed suites, so only `alef verify` can see that they are stale."""
+        bindings = self.read("ci-bindings.yaml")["jobs"]["bindings"]["steps"]
+        assert "mise run ${{ matrix.language }}:e2e" in [step.get("run") for step in bindings]
+        validate = self.read("ci-validate.yaml")["jobs"]["validate"]["steps"]
+        assert "mise run alef:verify" in [step.get("run") for step in validate]
+        inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
+        assert inputs <= self.filters("ci-validate.yaml", "validate")
+        assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_every_e2e_task_has_one_leg(self) -> None:
+        """A language with a generated suite is tested, and only once."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        languages = sorted(name.removesuffix(":e2e") for name in tasks if name.endswith(":e2e"))
+        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        assert languages
+        assert sorted(leg["language"] for leg in legs) == languages
 
 
 if __name__ == "__main__":
