@@ -44,4 +44,5 @@ The generated files import each other as `./routes.js`, for a compiler that writ
 at the `.ts` files, so that Node.js can run the project directly. Vitest does that by itself.
 
 The type declarations of `@spikard/node` do not export the `TypedRequest` and `TypedResponse` that `api/routes.ts` names yet,
-so the project runs but does not type-check.
+so the project runs but does not type-check. Until then, `mise run examples:typescript` stops before the tests of this
+project.

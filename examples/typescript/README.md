@@ -3,7 +3,8 @@
 > [!WARNING]
 > `auth` does not work with the current source: the `App` of the package has no authentication options yet, so do not use
 > that program. The types of the package also reject `app.get(path, handler)`, so `mise run examples:typescript` fails at
-> the type check.
+> the type check and runs no test. `openapi` works, but adds an error of its own there: the package does not export the
+> types `TypedRequest` and `TypedResponse` that the generated `api/routes.ts` imports.
 
 Small applications that use the public API of the `@spikard/node` package. Each directory holds the program (`app.ts`),
 its tests (`app.test.ts`) and a README with the command to run it and the expected output.
