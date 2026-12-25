@@ -139,6 +139,11 @@ pub(super) fn run(
         .collect::<Result<Vec<_>, _>>()?;
     // Some generators walk hash maps and render their files in random order.
     steps.sort_by(|left, right| left.file.path.cmp(&right.file.path));
+    if let Some(pair) = steps.windows(2).find(|pair| pair[0].file.path == pair[1].file.path) {
+        return Err(OperationError::DuplicateOutput {
+            path: pair[0].file.path.clone(),
+        });
+    }
     for step in &steps {
         tracing::debug!(path = %step.file.path.display(), action = step.action.as_str(), "planned file");
     }
@@ -162,12 +167,27 @@ pub(super) fn run(
     if !conflicts.is_empty() {
         return Err(OperationError::WriteConflict { paths: conflicts });
     }
-    for step in steps {
-        if step.action != FileAction::SkipUserOwned {
-            step.file.write()?;
+    apply(steps, options.force)?;
+    Ok(reports)
+}
+
+/// Write the files of a plan without conflicts.
+fn apply(steps: Vec<Step>, force: bool) -> Result<(), OperationError> {
+    for Step { file, action } in steps {
+        match action {
+            FileAction::SkipUserOwned => {}
+            // A file that appeared after the planning is not known to be replaceable.
+            FileAction::Create if !force => {
+                if !file.create()? {
+                    return Err(OperationError::WriteConflict { paths: vec![file.path] });
+                }
+            }
+            _ => {
+                file.write()?;
+            }
         }
     }
-    Ok(reports)
+    Ok(())
 }
 
 fn plan(workspace: &Workspace, mut file: RenderedFile, force: bool) -> Result<Step, OperationError> {
@@ -273,6 +293,48 @@ mod tests {
         let forced = run(&workspace, files(), FORCE).expect("forced run");
         assert_eq!(actions(&forced), [FileAction::Create, FileAction::OverwriteForced]);
         assert!(fs::read_to_string(&mine).expect("read file").contains("b = 1"));
+    }
+
+    #[test]
+    fn a_file_that_appears_after_the_planning_is_a_conflict() {
+        let (_directory, workspace) = project();
+        let steps = |force| {
+            let step = plan(&workspace, generated("api.py", "a = 1\n"), force).expect("plan");
+            assert_eq!(step.action, FileAction::Create);
+            vec![step]
+        };
+        let path = workspace.root().join("api.py");
+
+        let planned = steps(false);
+        let planned_by_force = steps(true);
+        fs::write(&path, "mine = True\n").expect("write user file");
+
+        let error = apply(planned, false).expect_err("conflict");
+        assert!(matches!(error, OperationError::WriteConflict { ref paths } if *paths == [path.clone()]));
+        assert_eq!(fs::read_to_string(&path).expect("read user file"), "mine = True\n");
+
+        apply(planned_by_force, true).expect("forced run");
+        assert!(fs::read_to_string(&path).expect("read file").contains("a = 1"));
+    }
+
+    #[test]
+    fn two_files_with_one_path_are_refused_before_the_first_write() {
+        let (_directory, workspace) = project();
+        for options in [WRITE, FORCE, DRY_RUN] {
+            let files = vec![
+                generated("b.py", "b = 1\n"),
+                generated("a.py", "a = 1\n"),
+                generated("./b.py", "b = 2\n"),
+            ];
+            let error = run(&workspace, files, options).expect_err("one path for two files");
+            let expected = workspace.root().join("b.py");
+            assert!(
+                matches!(error, OperationError::DuplicateOutput { ref path } if *path == expected),
+                "{error}"
+            );
+            assert!(error.to_string().contains("b.py"), "{error}");
+        }
+        assert!(!workspace.root().join("a.py").exists());
     }
 
     #[test]

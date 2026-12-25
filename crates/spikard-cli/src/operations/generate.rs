@@ -866,6 +866,44 @@ mod tests {
     }
 
     #[test]
+    fn the_signatures_of_ruby_do_not_replace_the_code() {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(
+            directory.path().join("schema.graphql"),
+            "type Query {\n  hello: String!\n}\n",
+        )
+        .expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        let request = |output: &str| -> GenerateGraphqlRequest {
+            serde_json::from_value(json!({ "schema": "schema.graphql", "language": "ruby", "output": output }))
+                .expect("request")
+        };
+
+        let error = generate_graphql(&workspace, &request("api.rbs")).expect_err("one path for two files");
+        assert!(matches!(error, OperationError::DuplicateOutput { .. }), "{error}");
+        assert_eq!(error.code(), ErrorCode::UsageError);
+        assert!(!directory.path().join("api.rbs").exists());
+
+        let result = generate_graphql(&workspace, &request("api.rb")).expect("two files");
+        assert_eq!(result.files.len(), 2);
+    }
+
+    #[test]
+    fn a_schema_error_names_the_failure_once() {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(directory.path().join("schema.graphql"), "type Query {").expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        let request = serde_json::from_value(json!({ "schema": "schema.graphql" })).expect("request");
+
+        let report = generate_graphql(&workspace, &request)
+            .expect_err("not a GraphQL schema")
+            .report();
+
+        assert!(!report.causes.is_empty());
+        assert!(!report.causes.contains(&report.message), "{report:?}");
+    }
+
+    #[test]
     fn unknown_values_and_fields_are_rejected() {
         for request in [
             json!({ "schema": "schema.graphql", "target": "nope" }),
