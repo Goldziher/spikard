@@ -1,6 +1,7 @@
 use anyhow::Result;
 use heck::ToPascalCase;
 use serde_json::Value;
+use spikard_codegen::escape::typescript::string_literal;
 
 /// TypeScript + Zod fragments for a message DTO.
 #[derive(Debug, Clone)]
@@ -85,7 +86,7 @@ fn object_to_typescript(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let ts_type = schema_to_typescript(subschema, optional);
-            fields.push(format!("  {}: {};", format_property(name), ts_type));
+            fields.push(format!("  {}: {};", property_key(name), ts_type));
         }
     }
 
@@ -158,7 +159,7 @@ fn object_to_zod(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let expr = schema_to_zod(subschema, optional);
-            fields.push(format!("  {}: {},", format_property(name), expr));
+            fields.push(format!("  {}: {},", property_key(name), expr));
         }
     }
 
@@ -243,7 +244,7 @@ pub fn json_value_to_ts_literal(value: &Value) -> String {
             } else {
                 let mut parts = Vec::new();
                 for (key, val) in map {
-                    parts.push(format!("{}: {}", format_property(key), json_value_to_ts_literal(val)));
+                    parts.push(format!("{}: {}", property_key(key), json_value_to_ts_literal(val)));
                 }
                 format!("{{ {} }}", parts.join(", "))
             }
@@ -280,11 +281,29 @@ fn camel_case(name: &str) -> String {
     }
 }
 
-fn format_property(name: &str) -> String {
-    let valid_ident = name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
-    if valid_ident {
-        name.to_string()
+/// `name` as the key of an object literal, quoted unless it is an identifier.
+pub(crate) fn property_key(name: &str) -> String {
+    let is_identifier = !name.starts_with(|first: char| first.is_ascii_digit())
+        && !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_');
+    if is_identifier {
+        name.to_owned()
     } else {
-        format!("{name:?}")
+        string_literal(name).to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::property_key;
+
+    #[test]
+    fn a_property_key_is_quoted_unless_it_is_an_identifier() {
+        assert_eq!(property_key("user_id"), "user_id");
+        assert_eq!(property_key("user-id"), "\"user-id\"");
+        assert_eq!(property_key("2fa"), "\"2fa\"");
+        assert_eq!(property_key(""), "\"\"");
     }
 }

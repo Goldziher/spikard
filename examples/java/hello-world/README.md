@@ -1,5 +1,8 @@
 # Hello world
 
+> [!WARNING]
+> The tests do not compile with the current source. See [Java examples](../README.md).
+
 One route that reads a path parameter and returns JSON.
 
 Run it from the repository root, after the [setup](../README.md#setup):

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -173,6 +174,18 @@ class ZigPackageTests(unittest.TestCase):
         code, errors, _ = self.inject(".{ .dependencies = .{} }", DIGEST)
         assert code == 1
         assert "names no dependency" in errors
+
+    def test_the_test_app_runs_every_suite_under_the_launcher(self) -> None:
+        """A build file that alef may not write goes stale, and a suite it does not name never runs."""
+        app = ROOT / "test_apps/zig"
+        build = (app / "build.zig").read_text(encoding="utf-8")
+        suites = sorted(path.name for path in (app / "src").glob("*_test.zig"))
+        assert suites
+        assert [name for name in suites if f'b.path("src/{name}")' not in build] == []
+        assert build.count("b.addRunArtifact(mock_server_launcher)") == len(suites)
+        assert "pathFromRoot" not in build
+        config = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))
+        assert "test_apps/zig/build.zig" not in config["workspace"]["ownership"]["user_owned"]
 
 
 if __name__ == "__main__":

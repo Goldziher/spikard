@@ -47,8 +47,9 @@ The docs pages take the version from `Cargo.toml`, so no version in prose needs 
 ## 2. Update the CHANGELOG
 
 Move every `[Unreleased]` bullet in `CHANGELOG.md` into a new
-`## [X.Y.Z] - YYYY-MM-DD` section (grouped Added / Changed / Fixed / Removed).
-Re-create an empty `[Unreleased]`. Never tag an empty section.
+`## [X.Y.Z] - YYYY-MM-DD` section with the headings Breaking / Added / Changed / Fixed / Internal, in this order.
+Each Breaking entry links its section of a migration guide. Re-create an empty `[Unreleased]`. Never tag an empty
+section. `mise run docs:claims:check` must pass.
 
 ## 3. Clean-tree precondition (hard gate)
 

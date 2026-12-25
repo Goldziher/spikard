@@ -2,7 +2,8 @@
 
 The next goal is Spikard 1.0.0: a small surface where a test backs every claim. This page follows
 [ADR 0025](adr/0025-define-the-v1-0-0-release-scope-and-exit-criteria.md);
-[#132](https://github.com/Goldziher/spikard/issues/132) tracks the release.
+[#132](https://github.com/Goldziher/spikard/issues/132) tracks the release. The
+[migration guide to v1.0](migration/v0.x-to-v1.0.md) collects the breaking changes as they land.
 
 Each item has one of three statuses:
 

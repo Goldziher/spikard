@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 
+use crate::codegen::common::comment_text;
 use crate::codegen::openrpc::spec_parser::OpenRpcSpec;
 
 use super::OpenRpcGenerator;
@@ -18,9 +19,9 @@ impl OpenRpcGenerator for RubyOpenRpcGenerator {
         code.push_str("# JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
         code.push_str("#\n");
         code.push_str("# Generated from: ");
-        code.push_str(&spec.info.title);
+        code.push_str(&comment_text(&spec.info.title));
         code.push_str(" v");
-        code.push_str(&spec.info.version);
+        code.push_str(&comment_text(&spec.info.version));
         code.push_str("\n\n");
 
         code.push_str("require 'json'\n");

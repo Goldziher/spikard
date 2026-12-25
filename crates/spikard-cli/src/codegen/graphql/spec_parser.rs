@@ -4,11 +4,12 @@
 //! and introspection JSON formats, extracting structured data for code generation including
 //! types, fields, arguments, directives, and their relationships.
 
+use crate::codegen::common::{EscapeContext, escape_json_string};
 use anyhow::{Context, Result, anyhow};
 use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -17,7 +18,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphQLSchema {
     /// Map of type names to their definitions
-    pub types: HashMap<String, GraphQLType>,
+    pub types: BTreeMap<String, GraphQLType>,
     /// Query root type fields
     pub queries: Vec<GraphQLField>,
     /// Mutation root type fields (if mutations are supported)
@@ -277,7 +278,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
     let doc: Document<String> = parse_schema(content).map_err(|e| anyhow!("GraphQL parsing error: {e}"))?;
 
     let mut schema = GraphQLSchema {
-        types: HashMap::new(),
+        types: BTreeMap::new(),
         queries: Vec::new(),
         mutations: Vec::new(),
         subscriptions: Vec::new(),
@@ -567,7 +568,7 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
     let subscription_type_name = introspection.subscription_type.as_ref().map(|t| t.name.as_str());
 
     let mut schema = GraphQLSchema {
-        types: HashMap::new(),
+        types: BTreeMap::new(),
         queries: Vec::new(),
         mutations: Vec::new(),
         subscriptions: Vec::new(),
@@ -769,7 +770,7 @@ fn format_default_value(value: &graphql_parser::schema::Value<String>) -> String
         Value::Int(i) => i.as_i64().map_or_else(|| format!("{i:?}"), |num| format!("{num}")),
         Value::Float(f) => format!("{f}"),
         Value::String(s) => {
-            format!("\"{}\"", s.replace('"', "\\\""))
+            format!("\"{}\"", escape_json_string(s, EscapeContext::Rust))
         }
         Value::Boolean(b) => format!("{b}"),
         Value::Null => "null".to_string(),
@@ -934,6 +935,17 @@ mod tests {
         assert!(!schema.queries.is_empty());
         assert_eq!(schema.queries[0].name, "hello");
         assert!(schema.types.contains_key("User"));
+    }
+
+    #[test]
+    fn types_keep_one_order_across_runs() {
+        let names: Vec<String> = (0..12).rev().map(|index| format!("Type{index:02}")).collect();
+        let types: Vec<String> = names.iter().map(|name| format!("type {name} {{ id: ID! }}")).collect();
+        let sdl = format!("type Query {{ first: Type00 }}\n{}", types.join("\n"));
+        let schema = parse_graphql_sdl_string(&sdl).expect("Failed to parse SDL");
+        let found: Vec<_> = schema.types.keys().filter(|name| name.starts_with("Type")).collect();
+        assert_eq!(found.len(), 12);
+        assert!(found.is_sorted());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:fbb4b566b7292cbd258e6bf82cc3e86cd278d1303c06c2005928a4fea76de1fc",
+  "source_hash": "blake3:0127dc00e3a78548916eb660101c37a3c7577b17227783fa947ec8a055142858",
   "outputs": {
     ".claude-plugin/plugin.json": {
       "content_hash": "blake3:907239030b11f179a9efdefaf7746ce0de4212f35836bb0511a590173ac66c9c",
@@ -59,7 +59,7 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/hermes.py": {
-      "content_hash": "blake3:c2ba181b460dd10d396de5f7770c93c429495fb1af9acd6284d505f6c93d867c",
+      "content_hash": "blake3:461f41050e69a4cf1395bc32dbe332522009a67f87e42c32cc84bfddfba98acf",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/plugin.yaml": {
@@ -103,7 +103,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/hermes.py": {
-      "content_hash": "blake3:c2ba181b460dd10d396de5f7770c93c429495fb1af9acd6284d505f6c93d867c",
+      "content_hash": "blake3:461f41050e69a4cf1395bc32dbe332522009a67f87e42c32cc84bfddfba98acf",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/plugin.yaml": {

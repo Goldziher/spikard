@@ -746,7 +746,10 @@
       "expected_response": {
         "status_code": 401,
         "body": {
-          "error": "<<present>>"
+          "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+          "title": "Missing or invalid Authorization header",
+          "status": 401,
+          "detail": "Expected 'Authorization: Bearer <token>'"
         }
       }
     },
@@ -792,6 +795,16 @@
           "graphql": {
             "enabled": true,
             "schema_type": "query_only"
+          },
+          "jwt_auth": {
+            "enabled": true,
+            "algorithm": "HS256",
+            "secret": "test-secret-key-do-not-use-in-production",
+            "audience": ["https://api.example.com"],
+            "issuer": "https://auth.example.com"
+          },
+          "authorization": {
+            "required_roles": ["admin"]
           }
         }
       },
@@ -800,7 +813,7 @@
         "path": "/graphql",
         "headers": {
           "Content-Type": "application/json",
-          "Authorization": "Bearer invalid"
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDYsImF1ZCI6WyJodHRwczovL2FwaS5leGFtcGxlLmNvbSJdLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20ifQ.TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg"
         },
         "body": {
           "query": "{ admin { id } }"
@@ -809,7 +822,10 @@
       "expected_response": {
         "status_code": 403,
         "body": {
-          "error": "<<present>>"
+          "type": "https://goldziher.github.io/spikard/errors/forbidden",
+          "title": "Insufficient permissions",
+          "status": 403,
+          "detail": "The authenticated caller does not satisfy this route's authorization requirement"
         }
       }
     },

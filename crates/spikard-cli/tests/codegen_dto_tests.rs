@@ -1818,3 +1818,76 @@ def to_builtins(value):
 
     Ok(root)
 }
+
+#[test]
+fn an_openapi_version_stays_inside_the_header_comment() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0\nBREAK */ out",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": {}
+    });
+    let schema_path = write_temp_file(dir.path(), "version.json", &schema.to_string());
+
+    for language in [
+        TargetLanguage::Python,
+        TargetLanguage::TypeScript,
+        TargetLanguage::Rust,
+        TargetLanguage::Ruby,
+        TargetLanguage::Php,
+    ] {
+        let code = generate_from_openapi(&schema_path, language, &DtoConfig::default())?;
+        assert!(code.contains("3.0.0 BREAK * / out"), "{language:?}:\n{code}");
+        assert!(!code.contains("BREAK */"), "{language:?}:\n{code}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn ruby_openapi_parameter_names_are_escaped() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/items": { "get": {
+            "parameters": [
+                { "name": "it's", "in": "query", "required": true, "schema": { "type": "integer" } },
+                { "name": "a\\", "in": "query", "schema": { "type": "string" } }
+            ],
+            "responses": {}
+        } } }
+    });
+    let schema_path = write_temp_file(dir.path(), "quotes.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+
+    assert!(
+        code.contains(r"= coerce_integer_param!(params.fetch('it\'s'), 'it\'s')"),
+        "{code}"
+    );
+    assert!(code.contains(r"= params.key?('a\\') ? params['a\\'] : nil"), "{code}");
+
+    Ok(())
+}
+
+#[test]
+fn python_openapi_handler_names_are_valid() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/user-profiles": {
+            "get": { "responses": {} },
+            "post": { "operationId": "import", "responses": {} }
+        } }
+    });
+    let schema_path = write_temp_file(dir.path(), "names.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &DtoConfig::default())?;
+
+    assert!(code.contains("def get_user_profiles(request: Request"), "{code}");
+    assert!(code.contains("def _import(request: Request"), "{code}");
+
+    Ok(())
+}

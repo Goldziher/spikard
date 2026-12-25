@@ -6,10 +6,17 @@
 use anyhow::{Context, Result};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
+
+/// The entries of a map of the spec, in the order of their names.
+///
+/// `asyncapiv3` parses every map into a `HashMap`, whose order changes from one run to the next.
+pub(super) fn sorted<V>(map: &asyncapiv3::spec::Map<String, V>) -> BTreeMap<&String, &V> {
+    map.iter().collect()
+}
 
 /// Message definition with schema and examples
 #[derive(Debug, Clone)]
@@ -67,14 +74,14 @@ pub fn parse_asyncapi_schema(path: &Path) -> Result<AsyncApiV3Spec> {
 /// # Errors
 ///
 /// Returns an error if a referenced message or schema cannot be resolved.
-pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<HashMap<String, MessageDefinition>> {
+pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<BTreeMap<String, MessageDefinition>> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::{channel::Channel, message::Message};
 
-    let mut schemas = HashMap::new();
+    let mut schemas = BTreeMap::new();
     let spec_doc = serde_json::to_value(spec).context("Failed to serialize AsyncAPI spec for $ref resolution")?;
 
-    for (message_name, message_ref_or) in &spec.components.messages {
+    for (message_name, message_ref_or) in sorted(&spec.components.messages) {
         tracing::debug!("Processing message: {}", message_name);
 
         match message_ref_or {
@@ -99,7 +106,7 @@ pub fn extract_message_schemas(spec: &AsyncApiV3Spec) -> Result<HashMap<String, 
         }
     }
 
-    for (channel_name, channel_ref_or) in &spec.channels {
+    for (channel_name, channel_ref_or) in sorted(&spec.channels) {
         tracing::debug!("Processing channel: {}", channel_name);
 
         match channel_ref_or {
@@ -123,12 +130,12 @@ fn process_channel_messages(
     channel_name: &str,
     channel: &asyncapiv3::spec::channel::Channel,
     spec_doc: &Value,
-    schemas: &mut HashMap<String, MessageDefinition>,
+    schemas: &mut BTreeMap<String, MessageDefinition>,
 ) -> Result<()> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::message::Message;
 
-    for (msg_name, msg_ref_or) in &channel.messages {
+    for (msg_name, msg_ref_or) in sorted(&channel.messages) {
         let full_name = format!("{}_{}", channel_name.trim_start_matches('/'), msg_name);
         match msg_ref_or {
             Either::Right(message) => {
@@ -390,7 +397,7 @@ pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
     let spec_doc =
         serde_json::to_value(spec).context("Failed to serialize AsyncAPI spec for server $ref resolution")?;
 
-    for server_or_ref in spec.servers.values() {
+    for server_or_ref in sorted(&spec.servers).into_values() {
         match server_or_ref {
             Either::Right(server) => {
                 let protocol = Protocol::from_protocol_string(&server.protocol);
@@ -551,7 +558,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
     let mut map = HashMap::new();
     let mut aliases = HashMap::new();
 
-    for (channel_path, channel_ref_or) in &spec.channels {
+    for (channel_path, channel_ref_or) in sorted(&spec.channels) {
         let address = match channel_ref_or {
             Either::Right(channel) => channel.address.clone().unwrap_or_else(|| channel_path.clone()),
             Either::Left(_) => continue,
@@ -563,7 +570,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (HashMap<String, Strin
         };
 
         if let Either::Right(channel) = channel_ref_or {
-            for (message_name, message_ref) in &channel.messages {
+            for (message_name, message_ref) in sorted(&channel.messages) {
                 let slug = channel_path.trim_start_matches('/').replace('/', "_");
                 let inline_key = format!("{slug}_{message_name}");
                 match message_ref {
@@ -594,7 +601,7 @@ pub fn collect_message_operations(
 
     let mut map: HashMap<String, Vec<MessageOperationMetadata>> = HashMap::new();
 
-    for (op_name, operation_ref) in &spec.operations {
+    for (op_name, operation_ref) in sorted(&spec.operations) {
         let operation = match operation_ref {
             Either::Right(op) => op,
             Either::Left(_) => continue,
@@ -634,7 +641,7 @@ pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> HashMap<String, Vec<
 
     let mut map: HashMap<String, Vec<ChannelOperation>> = HashMap::new();
 
-    for (op_name, operation_ref) in &spec.operations {
+    for (op_name, operation_ref) in sorted(&spec.operations) {
         let operation = match operation_ref {
             Either::Right(op) => op,
             Either::Left(_) => continue,

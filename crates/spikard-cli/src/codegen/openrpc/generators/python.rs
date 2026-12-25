@@ -3,8 +3,10 @@
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::python::string_literal;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::codegen::common::{EscapeContext, escape_for_docstring};
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcMethod, OpenRpcSpec, get_method_params_class_name, get_result_class_name, resolve_schema, schema_ref_name,
 };
@@ -75,9 +77,9 @@ impl OpenRpcGenerator for PythonOpenRpcGenerator {
         code.push_str("# ruff: noqa: INP001\n");
         code.push_str("\"\"\"JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\n");
         code.push_str("Generated from: ");
-        code.push_str(&spec.info.title);
+        code.push_str(&escape_for_docstring(&spec.info.title, EscapeContext::Python));
         code.push_str(" v");
-        code.push_str(&spec.info.version);
+        code.push_str(&escape_for_docstring(&spec.info.version, EscapeContext::Python));
         code.push_str("\n\"\"\"\n\n");
         code.push_str("from __future__ import annotations\n\n");
 
@@ -112,7 +114,10 @@ impl OpenRpcGenerator for PythonOpenRpcGenerator {
 
         for method in &spec.methods {
             let handler_name = handler_name_for_method(&method.name);
-            code.push_str(&format!("        if method_name == \"{}\":\n", method.name));
+            code.push_str(&format!(
+                "        if method_name == {}:\n",
+                string_literal(&method.name)
+            ));
             if method.params.is_empty() {
                 code.push_str(&format!(
                     "            return {{\"jsonrpc\": \"2.0\", \"result\": msgspec.to_builtins(await {handler_name}()), \"id\": request_id}}\n"
@@ -418,10 +423,16 @@ fn render_field_definition(field_name: &str, field_type: &str, wire_name: &str, 
 
     match (field_name == wire_name, required) {
         (true, true) => format!("{field_name}: {annotated_type}"),
-        (false, true) => format!("{field_name}: {annotated_type} = msgspec.field(name=\"{wire_name}\")"),
+        (false, true) => format!(
+            "{field_name}: {annotated_type} = msgspec.field(name={})",
+            string_literal(wire_name)
+        ),
         (true, false) => format!("{field_name}: {annotated_type} = None"),
         (false, false) => {
-            format!("{field_name}: {annotated_type} = msgspec.field(default=None, name=\"{wire_name}\")")
+            format!(
+                "{field_name}: {annotated_type} = msgspec.field(default=None, name={})",
+                string_literal(wire_name)
+            )
         }
     }
 }
@@ -442,7 +453,8 @@ fn handler_docstring(summary: Option<&str>, description: Option<&str>, method_na
 }
 
 fn ensure_sentence(text: &str) -> String {
-    let trimmed = text.trim();
+    let text = escape_for_docstring(text.trim(), EscapeContext::Python);
+    let trimmed = text.as_str();
     if trimmed.ends_with(['.', '!', '?']) {
         trimmed.to_string()
     } else {

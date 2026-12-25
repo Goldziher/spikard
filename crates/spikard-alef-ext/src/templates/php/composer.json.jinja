@@ -1,0 +1,41 @@
+{
+  "name": "goldziher/spikard",
+  "description": {{ description }},
+  "license": "MIT",
+  "type": "library",
+  "require": {
+    "php": {{ php }},
+    "ext-spikard_php": "*"
+  },
+  "require-dev": {
+    "phpunit/phpunit": {{ phpunit }}
+  },
+  "autoload": {
+    "psr-4": {
+      "Spikard\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Spikard\\PHPStan\\": "phpstan/",
+      "Spikard\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "platform": {
+      "ext-spikard_php": "0.0.0"
+    }
+  },
+  "scripts": {
+    "analyse": [
+      "phpstan analyse",
+      "phpstan analyse --configuration phpstan/namespaces.neon"
+    ],
+    "format": "poly fmt --fix",
+    "format:check": "poly fmt --check",
+    "test": "php vendor/bin/phpunit tests",
+    "lint": "poly lint",
+    "lint:fix": "poly lint --fix && poly fmt --fix"
+  },
+  "keywords": {{ keywords }}
+}

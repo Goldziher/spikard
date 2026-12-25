@@ -1,5 +1,9 @@
 # C# examples
 
+> [!WARNING]
+> These programs do not work with the current source. They use handlers with a `Request` and a `Response`, `RunAsync` and
+> `SpikardHttpException`, which the package does not have.
+
 Small applications that use the public API of the `Spikard` package. Each directory holds the program (`Program.cs`) and a
 README with the command to run it and the expected output. All tests are in `tests/`, because a test project cannot be part of
 a program.

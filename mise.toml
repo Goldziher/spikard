@@ -19,8 +19,8 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.39.0"
-"github:Goldziher/adrlint" = "0.5.4"
+"github:polylint/polylint" = "0.40.0"
+"github:Goldziher/adrlint" = "0.5.5"
 cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
@@ -83,6 +83,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
 ]
@@ -345,7 +346,7 @@ run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
-cargo test --locked --workspace --release {{vars.alef_excludes}}
+cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
 """
 
 [tasks."rust:test:ci"]
@@ -370,10 +371,10 @@ description = "Run the Rust tests that rust:coverage leaves out: the doctests, a
 # ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
 run = [
   """\
-  cargo test --locked --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
   """\
-  cargo test --locked --doc --package spikard --package spikard-cli --package spikard-codegen \
+  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
     --package spikard-core --package spikard-graphql --package spikard-http""",
 ]
 
@@ -408,8 +409,8 @@ description = "Check Rust formatting without modifications"
 run = "cargo fmt --all -- --check"
 
 [tasks."rust:deny"]
-description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
-run = "cargo deny --locked --all-features check advisories bans licenses sources"
+description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
+run = "python3 scripts/ci/python/cargo_deny.py"
 
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
@@ -659,6 +660,10 @@ description = "Lint the ADR log and check that no locked decision changed"
 # adrlint prints the number of files it checked, and exits 2 when it finds no ADR log. ~keep
 run = ["adrlint lint", "adrlint lock --check"]
 
+[tasks."docs:tasks:check"]
+description = "Check that every `mise run <task>` in the contributor docs and rules names an existing task"
+run = ["python3 scripts/tests/test_task_names.py", "python3 scripts/ci/python/check_task_names.py"]
+
 [tasks."docs:gaps"]
 description = "Report documentation snippet coverage gaps (informational; exits non-zero while gaps exist)"
 # Not part of `mise run check`: gaps are the tracked good-first-issue backlog, so this is expected to
@@ -689,7 +694,10 @@ run = [
   "python3 scripts/tests/test_docs_build.py",
   "python3 scripts/tests/test_docs_llms.py",
   "python3 scripts/tests/test_docs_support_matrix.py",
+  { task = "evals:check" },
   "python3 scripts/ci/python/docs_snippet_check.py",
+  "python3 scripts/tests/test_readme_examples.py",
+  "python3 scripts/ci/python/readme_examples_check.py",
   "python3 scripts/ci/python/docs_build.py check",
 ]
 
@@ -697,6 +705,19 @@ run = [
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
 # Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
 run = "python3 scripts/ci/python/docs_support_matrix.py check"
+
+[tasks."evals:check"]
+description = "Test the agent evaluation; needs no API key and sends no request"
+run = "python3 scripts/evals/tests/test_agent_eval.py"
+
+[tasks."evals:agent"]
+description = "Give a Claude model only llms-full.txt and count the working programs it writes, for one Tier 1 language"
+# Costs money and runs code that a model wrote; scripts/evals/README.md says what to build first. ~keep
+usage = 'arg "<language>" help="python, typescript or ruby"'
+run = """
+uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scripts/evals/requirements.txt \
+  python scripts/evals/agent_eval.py run "$usage_language"
+"""
 
 [tasks."docs:build"]
 description = "Check the documentation sources and build the site"
@@ -715,8 +736,13 @@ description = "Check links in docs and READMEs with lychee"
 run = "lychee --config .lychee.toml docs/ README.md crates/*/README.md packages/*/README.md"
 
 [tasks."docs:claims:check"]
-description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold"
-run = ["python3 scripts/tests/test_docs_claims.py", "python3 scripts/ci/python/docs_claims_check.py"]
+description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold, and the changelog format"
+run = [
+  "python3 scripts/tests/test_docs_claims.py",
+  "python3 scripts/ci/python/docs_claims_check.py",
+  "python3 scripts/tests/test_changelog_check.py",
+  "python3 scripts/ci/python/changelog_check.py",
+]
 
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
@@ -940,7 +966,14 @@ run = ["mix deps.get", "mix test"]
 [tasks."test-apps:go"]
 description = "Run Go published package test app"
 dir = "test_apps/go"
-run = ["go mod download", "go build -o cmd/harness/harness ./cmd/harness/", "go test ./..."]
+# ~keep The module has no native library. Its cmd/setup downloads it and writes the linker flags into the harness, the only
+# ~keep package that imports the module. Not -print-env: Go keeps the quotes it prints around the path.
+run = [
+  "go mod download",
+  "go run github.com/Goldziher/spikard/packages/go/cmd/setup -dir cmd/harness",
+  "go build -o cmd/harness/harness ./cmd/harness/",
+  "go test ./...",
+]
 
 [tasks."test-apps:java"]
 description = "Run Java published package test app"

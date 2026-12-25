@@ -41,6 +41,7 @@
 //! - **Complete coverage**: Handles Objects, `InputObjects`, Enums, Scalars, Unions, Interfaces
 //! - **Field arguments**: Properly formats field arguments with default values
 
+use crate::codegen::common::{EscapeContext, escape_json_string};
 use crate::codegen::graphql::spec_parser::{
     GraphQLEnumValue, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind,
 };
@@ -104,9 +105,7 @@ impl<'a> SdlBuilder<'a> {
 
         for directive in &self.schema.directives {
             if let Some(desc) = &directive.description {
-                result.push_str("\"\"\"");
-                result.push_str(desc);
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, ""));
             }
 
             result.push_str("directive @");
@@ -202,9 +201,7 @@ impl<'a> SdlBuilder<'a> {
             }
 
             if let Some(desc) = &type_def.description {
-                result.push_str("\"\"\"");
-                result.push_str(desc);
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, ""));
             }
 
             match type_def.kind {
@@ -282,9 +279,7 @@ impl<'a> SdlBuilder<'a> {
 
         for value in values {
             if let Some(desc) = &value.description {
-                result.push_str("  \"\"\"");
-                result.push_str(desc);
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, "  "));
             }
 
             result.push_str("  ");
@@ -293,7 +288,7 @@ impl<'a> SdlBuilder<'a> {
             if value.is_deprecated {
                 if let Some(reason) = &value.deprecation_reason {
                     result.push_str(" @deprecated(reason: \"");
-                    result.push_str(&reason.replace('"', "\\\""));
+                    result.push_str(&escape_json_string(reason, EscapeContext::Rust));
                     result.push_str("\")");
                 } else {
                     result.push_str(" @deprecated");
@@ -338,9 +333,7 @@ impl<'a> SdlBuilder<'a> {
 
         for field in fields {
             if let Some(desc) = &field.description {
-                result.push_str("  \"\"\"");
-                result.push_str(desc);
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, "  "));
             }
 
             result.push_str("  ");
@@ -409,9 +402,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         if let Some(desc) = &field.description {
-            result.push_str("  \"\"\"");
-            result.push_str(desc);
-            result.push_str("\"\"\"\n");
+            result.push_str(&format_description(desc, "  "));
         }
 
         result.push_str("  ");
@@ -449,7 +440,7 @@ impl<'a> SdlBuilder<'a> {
 
         if let Some(reason) = &field.deprecation_reason {
             result.push_str(" @deprecated(reason: \"");
-            result.push_str(&reason.replace('"', "\\\""));
+            result.push_str(&escape_json_string(reason, EscapeContext::Rust));
             result.push_str("\")");
         }
 
@@ -506,15 +497,27 @@ impl<'a> SdlBuilder<'a> {
     }
 }
 
+/// Format a description as a block string that ends its line.
+fn format_description(description: &str, indent: &str) -> String {
+    let text = description.replace("\"\"\"", "\\\"\"\"");
+    // A quote or backslash at the end would change the closing quotes. The blank line is not part of the value.
+    let separator = if text.ends_with(['"', '\\']) {
+        format!("\n{indent}")
+    } else {
+        String::new()
+    };
+    format!("{indent}\"\"\"{text}{separator}\"\"\"\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_format_gql_type_non_nullable() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -530,7 +533,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -546,7 +549,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_non_nullable_list_non_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -561,7 +564,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_non_nullable_list_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -576,7 +579,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable_list_non_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -591,7 +594,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_nullable_list_nullable_items() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -606,7 +609,7 @@ mod tests {
     #[test]
     fn test_format_gql_type_strips_existing_notation() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],

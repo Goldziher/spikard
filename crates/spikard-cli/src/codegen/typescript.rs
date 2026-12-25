@@ -1,14 +1,17 @@
 //! TypeScript code generation from `OpenAPI` schemas
 
 use super::NodeDtoStyle;
+use super::common::{TargetLanguage, comment_text, operation_function_name};
 use super::schema_index::reference_name;
+use super::ts_schema::property_key;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
     OpenAPI, Operation, Parameter, ParameterSchemaOrContent, ReferenceOr, Schema, SchemaKind, StringFormat, Type,
     VariantOrUnknownOrEmpty,
 };
-use std::collections::{HashMap, HashSet, VecDeque};
+use spikard_codegen::escape::typescript::string_literal;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct TypeScriptGenerator {
     spec: OpenAPI,
@@ -53,7 +56,8 @@ import type {{ Body, Path, Query, Request }} from "spikard";
 import {{ z }} from "zod";
 
 "#,
-                self.spec.openapi, self.spec.info.title
+                comment_text(&self.spec.openapi),
+                comment_text(&self.spec.info.title)
             ),
         }
     }
@@ -63,21 +67,18 @@ import {{ z }} from "zod";
         output.push_str("// Zod Schemas\n\n");
 
         if let Some(components) = &self.spec.components {
-            let mut schemas_map: HashMap<String, Schema> = HashMap::new();
-            let mut schema_refs: HashMap<String, ReferenceOr<Schema>> = HashMap::new();
+            let schemas: BTreeMap<&str, &Schema> = components
+                .schemas
+                .iter()
+                .filter_map(|(name, schema_ref)| match schema_ref {
+                    ReferenceOr::Item(schema) => Some((name.as_str(), schema)),
+                    ReferenceOr::Reference { .. } => None,
+                })
+                .collect();
 
-            for (name, schema_ref) in &components.schemas {
-                schema_refs.insert(name.clone(), schema_ref.clone());
-                if let ReferenceOr::Item(schema) = schema_ref {
-                    schemas_map.insert(name.clone(), schema.clone());
-                }
-            }
-
-            let sorted_names = topological_sort_schemas(&schemas_map);
-
-            for name in sorted_names {
-                if let Some(ReferenceOr::Item(schema)) = schema_refs.get(&name) {
-                    output.push_str(&self.generate_zod_schema(&name, schema)?);
+            for (name, refers_ahead) in declaration_order(&schemas) {
+                if let Some(schema) = schemas.get(name) {
+                    output.push_str(&self.generate_zod_schema(name, schema, refers_ahead)?);
                     output.push('\n');
                 }
             }
@@ -86,22 +87,26 @@ import {{ z }} from "zod";
         Ok(output)
     }
 
-    fn generate_zod_schema(&self, name: &str, schema: &Schema) -> Result<String> {
+    /// Render the Zod schema of a component and its type.
+    ///
+    /// With `refers_ahead`, the schema refers to one that is declared later, or to itself. It is then
+    /// evaluated on first use, and annotated because the compiler cannot infer a circular type.
+    fn generate_zod_schema(&self, name: &str, schema: &Schema, refers_ahead: bool) -> Result<String> {
         let schema_name = format!("{}Schema", name.to_pascal_case());
         let type_name = name.to_pascal_case();
         let mut output = String::new();
 
         if let Some(description) = &schema.schema_data.description {
-            output.push_str(&format!("/** {description} */\n"));
+            output.push_str(&format!("/** {} */\n", comment_text(description)));
         }
 
-        let mut schema_expr = match &schema.schema_kind {
+        let schema_expr = match &schema.schema_kind {
             SchemaKind::Type(Type::Object(obj)) => {
                 let mut expr = String::from("z.object({\n");
 
                 for (prop_name, prop_schema_ref) in &obj.properties {
                     let is_required = obj.required.contains(prop_name);
-                    let field_name = prop_name.to_snake_case();
+                    let field_name = property_key(&prop_name.to_snake_case());
 
                     let zod_type = match prop_schema_ref {
                         ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
@@ -120,16 +125,21 @@ import {{ z }} from "zod";
                 }
 
                 expr.push_str("})");
+                if schema.schema_data.nullable {
+                    expr.push_str(".nullable()");
+                }
                 expr
             }
-            _ => "z.unknown()".to_string(),
+            _ => Self::schema_to_zod_type(schema, false),
         };
 
-        if schema.schema_data.nullable {
-            schema_expr.push_str(".nullable()");
+        if refers_ahead {
+            output.push_str(&format!(
+                "export const {schema_name}: z.ZodTypeAny = z.lazy(() => {schema_expr});\n"
+            ));
+        } else {
+            output.push_str(&format!("export const {schema_name} = {schema_expr};\n"));
         }
-
-        output.push_str(&format!("export const {schema_name} = {schema_expr};\n"));
 
         output.push_str(&format!("\nexport type {type_name} = z.infer<typeof {schema_name}>;\n"));
 
@@ -249,7 +259,7 @@ import {{ z }} from "zod";
                     let mut fields = String::from("z.object({\n");
                     for (prop_name, prop_schema_ref) in &obj.properties {
                         let is_required = obj.required.contains(prop_name);
-                        let field_name = prop_name.to_snake_case();
+                        let field_name = property_key(&prop_name.to_snake_case());
                         let zod_type = match prop_schema_ref {
                             ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
                             ReferenceOr::Reference { reference } => {
@@ -268,50 +278,19 @@ import {{ z }} from "zod";
                     fields
                 }
             }
-            SchemaKind::OneOf { one_of } => {
-                let members = one_of
-                    .iter()
-                    .map(|schema_ref| match schema_ref {
-                        ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
-                        ReferenceOr::Reference { reference } => {
-                            let ref_name = reference_name(reference);
-                            format!("{}Schema", ref_name.to_pascal_case())
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                format!("z.union([{}])", members.join(", "))
-            }
-            SchemaKind::AnyOf { any_of } => {
-                let members = any_of
-                    .iter()
-                    .map(|schema_ref| match schema_ref {
-                        ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
-                        ReferenceOr::Reference { reference } => {
-                            let ref_name = reference_name(reference);
-                            format!("{}Schema", ref_name.to_pascal_case())
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                format!("z.union([{}])", members.join(", "))
-            }
-            SchemaKind::AllOf { all_of } => {
-                let members = all_of
-                    .iter()
-                    .map(|schema_ref| match schema_ref {
-                        ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
-                        ReferenceOr::Reference { reference } => {
-                            let ref_name = reference_name(reference);
-                            format!("{}Schema", ref_name.to_pascal_case())
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                match members.split_first() {
-                    Some((first, rest)) => rest
-                        .iter()
-                        .fold(first.clone(), |acc, member| format!("{acc}.and({member})")),
-                    None => "z.unknown()".to_string(),
+            SchemaKind::OneOf { one_of: members } | SchemaKind::AnyOf { any_of: members } => {
+                match Self::zod_members(members).as_slice() {
+                    [] => "z.unknown()".to_string(),
+                    [only] => only.clone(),
+                    several => format!("z.union([{}])", several.join(", ")),
                 }
             }
+            SchemaKind::AllOf { all_of } => match Self::zod_members(all_of).split_first() {
+                Some((first, rest)) => rest
+                    .iter()
+                    .fold(first.clone(), |acc, member| format!("{acc}.and({member})")),
+                None => "z.unknown()".to_string(),
+            },
             _ => "z.unknown()".to_string(),
         };
 
@@ -324,6 +303,18 @@ import {{ z }} from "zod";
         }
 
         base_type
+    }
+
+    fn zod_members(members: &[ReferenceOr<Schema>]) -> Vec<String> {
+        members
+            .iter()
+            .map(|member| match member {
+                ReferenceOr::Item(schema) => Self::schema_to_zod_type(schema, false),
+                ReferenceOr::Reference { reference } => {
+                    format!("{}Schema", reference_name(reference).to_pascal_case())
+                }
+            })
+            .collect()
     }
 
     fn schema_to_typescript_type(schema: &Schema, optional: bool) -> String {
@@ -375,7 +366,7 @@ import {{ z }} from "zod";
                                     ref_name.to_pascal_case()
                                 }
                             };
-                            format!("{prop_name}{optional_marker}: {prop_type}")
+                            format!("{}{optional_marker}: {prop_type}", property_key(prop_name))
                         })
                         .collect::<Vec<_>>()
                         .join("; ");
@@ -452,22 +443,18 @@ import {{ z }} from "zod";
         let mut output = String::new();
 
         if let Some(summary) = &operation.summary {
-            output.push_str(&format!("/**\n * {summary}\n"));
+            output.push_str(&format!("/**\n * {}\n", comment_text(summary)));
         } else {
             output.push_str("/**\n");
         }
-        output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), path));
+        output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), comment_text(path)));
         output.push_str(" */\n");
 
-        let func_name = operation.operation_id.as_ref().map_or_else(
-            || {
-                format!(
-                    "{}_{}",
-                    method,
-                    path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
-                )
-            },
-            |id| id.to_snake_case(),
+        let func_name = operation_function_name(
+            operation.operation_id.as_deref(),
+            method,
+            path,
+            TargetLanguage::TypeScript,
         );
 
         let mut path_params = Vec::new();
@@ -518,15 +505,15 @@ import {{ z }} from "zod";
         output.push_str(&format!("): {return_type} {{\n"));
 
         if let Some(desc) = &operation.description {
-            output.push_str(&format!("\t/**\n\t * {desc}\n\t */\n"));
+            output.push_str(&format!("\t/**\n\t * {}\n\t */\n", comment_text(desc)));
         }
 
         output.push_str("\tthrow new Error(\"Implement this endpoint\");\n");
         output.push_str("}\n");
 
         output.push_str(&format!(
-            "route(\"{}\", {{ methods: [\"{}\"] }})({});\n\n",
-            path,
+            "route({}, {{ methods: [\"{}\"] }})({});\n\n",
+            string_literal(path),
             method.to_uppercase(),
             func_name
         ));
@@ -556,41 +543,35 @@ import {{ z }} from "zod";
     }
 }
 
-/// Extract all schema names that are referenced in a given schema
-fn extract_schema_dependencies(schema: &Schema) -> HashSet<String> {
-    let mut dependencies = HashSet::new();
-    extract_dependencies_recursive(schema, &mut dependencies);
-    dependencies
-}
-
-/// Recursively extract all $ref schema names from a schema
-fn extract_dependencies_recursive(schema: &Schema, deps: &mut HashSet<String>) {
+/// Collect the names of the schemas that the Zod expression of `schema` refers to.
+fn collect_dependencies<'a>(schema: &'a Schema, dependencies: &mut BTreeSet<&'a str>) {
     match &schema.schema_kind {
-        SchemaKind::Type(Type::Object(obj)) => {
-            for (_prop_name, prop_schema_ref) in &obj.properties {
-                match prop_schema_ref {
+        SchemaKind::Type(Type::Object(object)) => {
+            for property in object.properties.values() {
+                match property {
                     ReferenceOr::Reference { reference } => {
-                        if let Some(ref_name) = reference.split('/').next_back() {
-                            deps.insert(ref_name.to_string());
-                        }
+                        dependencies.insert(reference_name(reference));
                     }
-                    ReferenceOr::Item(prop_schema) => {
-                        extract_dependencies_recursive(prop_schema, deps);
-                    }
+                    ReferenceOr::Item(schema) => collect_dependencies(schema, dependencies),
                 }
             }
         }
-        SchemaKind::Type(Type::Array(arr)) => {
-            if let Some(items) = &arr.items {
-                match items {
+        SchemaKind::Type(Type::Array(array)) => match &array.items {
+            Some(ReferenceOr::Reference { reference }) => {
+                dependencies.insert(reference_name(reference));
+            }
+            Some(ReferenceOr::Item(schema)) => collect_dependencies(schema, dependencies),
+            None => {}
+        },
+        SchemaKind::OneOf { one_of: members }
+        | SchemaKind::AnyOf { any_of: members }
+        | SchemaKind::AllOf { all_of: members } => {
+            for member in members {
+                match member {
                     ReferenceOr::Reference { reference } => {
-                        if let Some(ref_name) = reference.split('/').next_back() {
-                            deps.insert(ref_name.to_string());
-                        }
+                        dependencies.insert(reference_name(reference));
                     }
-                    ReferenceOr::Item(item_schema) => {
-                        extract_dependencies_recursive(item_schema, deps);
-                    }
+                    ReferenceOr::Item(schema) => collect_dependencies(schema, dependencies),
                 }
             }
         }
@@ -598,48 +579,44 @@ fn extract_dependencies_recursive(schema: &Schema, deps: &mut HashSet<String>) {
     }
 }
 
-/// Topologically sort schemas by their dependencies using Kahn's algorithm
-fn topological_sort_schemas(schemas: &HashMap<String, Schema>) -> Vec<String> {
-    let mut in_degree: HashMap<String, usize> = HashMap::new();
-    let mut graph: HashMap<String, Vec<String>> = HashMap::new();
-
-    for schema_name in schemas.keys() {
-        in_degree.insert(schema_name.clone(), 0);
-        graph.insert(schema_name.clone(), Vec::new());
-    }
-
-    for (schema_name, schema) in schemas {
-        let deps = extract_schema_dependencies(schema);
-        for dep in deps {
-            if schemas.contains_key(&dep) {
-                graph.entry(dep).or_default().push(schema_name.clone());
-                *in_degree.entry(schema_name.clone()).or_default() += 1;
-            }
-        }
-    }
-
-    let mut queue: VecDeque<String> = in_degree
+/// The order in which to declare `schemas`, so that each one follows those it refers to.
+///
+/// The flag marks a schema that refers to itself or to a later one, which a cycle makes unavoidable.
+fn declaration_order<'a>(schemas: &BTreeMap<&'a str, &'a Schema>) -> Vec<(&'a str, bool)> {
+    let mut waiting: BTreeMap<&str, BTreeSet<&str>> = schemas
         .iter()
-        .filter(|(_, deg)| **deg == 0)
-        .map(|(name, _)| name.clone())
+        .map(|(name, schema)| {
+            let mut dependencies = BTreeSet::new();
+            collect_dependencies(schema, &mut dependencies);
+            dependencies.retain(|dependency| schemas.contains_key(dependency));
+            (*name, dependencies)
+        })
         .collect();
 
-    let mut result = Vec::new();
-
-    while let Some(node) = queue.pop_front() {
-        result.push(node.clone());
-
-        if let Some(neighbors) = graph.get(&node) {
-            for neighbor in neighbors {
-                if let Some(degree) = in_degree.get_mut(neighbor) {
-                    *degree -= 1;
-                    if *degree == 0 {
-                        queue.push_back(neighbor.clone());
-                    }
-                }
-            }
+    let mut order = Vec::with_capacity(waiting.len());
+    loop {
+        let ready = waiting
+            .iter()
+            .find(|(_, dependencies)| dependencies.is_empty())
+            .map(|(name, _)| (*name, false));
+        // Without one, a cycle remains: declare one of its schemas ahead of those it refers to.
+        let Some((name, refers_ahead)) = ready.or_else(|| cycle_member(&waiting).map(|name| (name, true))) else {
+            return order;
+        };
+        waiting.remove(name);
+        for dependencies in waiting.values_mut() {
+            dependencies.remove(name);
         }
+        order.push((name, refers_ahead));
     }
+}
 
-    result
+/// A schema of `waiting` that is part of a cycle, provided that each one still has a dependency there.
+fn cycle_member<'a>(waiting: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> Option<&'a str> {
+    let mut visited = BTreeSet::new();
+    let mut current = *waiting.keys().next()?;
+    while visited.insert(current) {
+        current = waiting.get(current)?.first().copied()?;
+    }
+    Some(current)
 }

@@ -19,12 +19,13 @@ Before opening a PR, run `mise run check` (formatting, linting, and docs consist
 mise run setup
 ```
 
-This installs Rust, Python, Node, and Ruby dependencies plus pre-commit hooks.
+This installs the pinned tools, the dependencies of the Rust core and of every binding, and the Git hooks. It needs the
+`alef` command and the toolchain of each binding.
 
 ## Common Tasks
 
-- `mise run build` – build Rust core and bindings
-- `mise run test` – run all language test suites
+- `mise run build` – build the Rust core; `mise run build:all` also builds the bindings
+- `mise run test` – test the Rust core; `mise run test:all` also tests the bindings
 - `mise run lint` / `mise run format` – apply linters and formatters
 - `mise run docs:serve` – work on this documentation locally
 - `mise run docs:build` – check the sources of the documentation and build the site

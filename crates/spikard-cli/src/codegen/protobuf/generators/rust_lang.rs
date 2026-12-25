@@ -3,7 +3,8 @@
 //! Generates Rust message structs, enums, and tonic-style service traits.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier};
+use super::base::{map_proto_type_to_language, sanitize_identifier};
+use crate::codegen::common::comment_text;
 use crate::codegen::protobuf::spec_parser::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -139,7 +140,7 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &enum_def.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("/// {}\n", comment_text(description)));
         } else {
             code.push_str("/// Generated protobuf enum.\n");
         }
@@ -152,7 +153,7 @@ impl RustProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(description) = &value.description {
-                    code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+                    code.push_str(&format!("    /// {}\n", comment_text(description)));
                 }
                 code.push_str(&format!("    {} = {},\n", value.name.to_pascal_case(), value.number));
             }
@@ -166,7 +167,7 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &message.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("/// {}\n", comment_text(description)));
         } else {
             code.push_str("/// Generated protobuf message.\n");
         }
@@ -176,7 +177,7 @@ impl RustProtobufGenerator {
 
         for field in &message.fields {
             if let Some(description) = &field.description {
-                code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+                code.push_str(&format!("    /// {}\n", comment_text(description)));
             }
 
             let field_type = map_proto_type_to_language(
@@ -201,7 +202,7 @@ impl RustProtobufGenerator {
         let mut code = String::new();
 
         if let Some(description) = &service.description {
-            code.push_str(&format!("/// {}\n", escape_string(description, "rust")));
+            code.push_str(&format!("/// {}\n", comment_text(description)));
         } else {
             code.push_str("/// Generated protobuf service trait.\n");
         }
@@ -211,7 +212,7 @@ impl RustProtobufGenerator {
 
         for method in &service.methods {
             if let Some(description) = &method.description {
-                code.push_str(&format!("    /// {}\n", escape_string(description, "rust")));
+                code.push_str(&format!("    /// {}\n", comment_text(description)));
             }
 
             if method.output_streaming {
@@ -250,7 +251,7 @@ impl RustProtobufGenerator {
 mod tests {
     use super::*;
     use crate::codegen::protobuf::spec_parser::{FieldDef, MethodDef, ProtoType};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_generate_rust_message_struct() {
@@ -274,8 +275,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 

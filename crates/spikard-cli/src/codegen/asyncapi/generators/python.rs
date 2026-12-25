@@ -3,9 +3,11 @@
 use anyhow::{Result, bail};
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::python::string_literal;
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
+use crate::codegen::common::{EscapeContext, escape_for_docstring, escape_quotes};
 
 /// Python `AsyncAPI` code generator
 pub struct PythonAsyncApiGenerator;
@@ -67,7 +69,7 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
         code.push_str("    uri = os.getenv('URI', 'ws://localhost:8000");
 
         if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
+            code.push_str(&escape_quotes(&first_channel.path, EscapeContext::Python));
         }
 
         code.push_str("')\n");
@@ -156,11 +158,12 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
             match protocol {
                 "websocket" => {
                     let payload_type = python_channel_payload_type(channel);
-                    code.push_str(&format!("@websocket(\"{}\")\n", channel.path));
+                    code.push_str(&format!("@websocket({})\n", string_literal(&channel.path)));
                     code.push_str(&format!("async def {handler_name}(message: object) -> object:\n"));
                     code.push_str(&format!(
                         "    \"\"\"Handles {} on {}.\"\"\"\n",
-                        message_description, channel.path
+                        escape_for_docstring(&message_description, EscapeContext::Python),
+                        escape_for_docstring(&channel.path, EscapeContext::Python)
                     ));
                     if let Some(payload_type) = payload_type {
                         code.push_str(&format!(
@@ -174,11 +177,12 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
                     }
                 }
                 "sse" => {
-                    code.push_str(&format!("@sse(\"{}\")\n", channel.path));
+                    code.push_str(&format!("@sse({})\n", string_literal(&channel.path)));
                     code.push_str(&format!("async def {handler_name}() -> Any:\n"));
                     code.push_str(&format!(
                         "    \"\"\"Streams events for {} on {}.\"\"\"\n",
-                        message_description, channel.path
+                        escape_for_docstring(&message_description, EscapeContext::Python),
+                        escape_for_docstring(&channel.path, EscapeContext::Python)
                     ));
                     code.push_str("    yield {\"message\": \"replace with real event\"}\n\n");
                 }

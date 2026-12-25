@@ -3,9 +3,11 @@
 use anyhow::{Result, bail};
 use heck::ToPascalCase;
 use serde_json::Value;
+use spikard_codegen::escape::typescript::string_literal;
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
+use crate::codegen::common::{EscapeContext, comment_text, escape_quotes};
 
 /// TypeScript `AsyncAPI` code generator
 pub struct TypeScriptAsyncApiGenerator;
@@ -51,7 +53,7 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
         code.push_str("  const uri = process.env.URI || 'ws://localhost:8000");
 
         if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
+            code.push_str(&escape_quotes(&first_channel.path, EscapeContext::JavaScript));
         }
 
         code.push_str("';\n");
@@ -102,7 +104,11 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
                     code.push_str(&format!(
                         "async function {handler_name}(message: unknown): Promise<string> {{\n"
                     ));
-                    code.push_str(&format!("  // Handles {} for {}\n", message_description, channel.path));
+                    code.push_str(&format!(
+                        "  // Handles {} for {}\n",
+                        comment_text(&message_description),
+                        comment_text(&channel.path)
+                    ));
                     if let (Some(payload_type), Some(payload_schema)) = (payload_type, payload_schema) {
                         code.push_str(&format!(
                             "  const parsed: {payload_type} = {payload_schema}.parse(message);\n"
@@ -129,8 +135,9 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
             }
 
             route_entries.push(format!(
-                "{{ method: \"GET\", path: \"{}\", handler_name: \"{}\", is_async: true }}",
-                channel.path, handler_name
+                "{{ method: \"GET\", path: {}, handler_name: \"{}\", is_async: true }}",
+                string_literal(&channel.path),
+                handler_name
             ));
             handler_entries.push(format!("{handler_name}: {handler_name}"));
         }

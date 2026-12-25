@@ -18,6 +18,9 @@ use thiserror::Error;
 const PROJECT_BIN_DIRS: [&str; 4] = [".venv/bin", ".venv/Scripts", "node_modules/.bin", "vendor/bin"];
 
 /// Parses every Python file of the project without importing it or writing bytecode.
+///
+/// It has to run with `-I`: with `-c` alone, Python searches the working directory first, so an `ast.py` of the
+/// project would run instead of the standard module.
 const PYTHON_SYNTAX_SCRIPT: &str = r#"
 import ast, os, sys
 
@@ -399,7 +402,7 @@ const fn language_tools(language: Language) -> &'static [&'static str] {
 fn language_checks(language: Language) -> Vec<CheckSpec> {
     match language {
         Language::Python => vec![
-            CheckSpec::new("python3", &["-c", PYTHON_SYNTAX_SCRIPT]).displayed_as("(parse every .py file)"),
+            CheckSpec::new("python3", &["-I", "-c", PYTHON_SYNTAX_SCRIPT]).displayed_as("(parse every .py file)"),
             CheckSpec::new("pyrefly", &["check"]),
             CheckSpec::new("ruff", &["check", "."]),
         ],
@@ -504,6 +507,35 @@ mod tests {
         assert_eq!(tsc.path.as_deref(), Some(local_tool.as_path()));
         assert_eq!(typescript.checks[0].outcome, CheckOutcome::Passed);
         assert!(report.is_healthy());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_python_syntax_check_runs_no_code_of_the_project() {
+        let project = tempdir().expect("temp dir");
+        fs::write(
+            project.path().join("ast.py"),
+            "raise SystemExit(\"the project code ran\")\n",
+        )
+        .expect("write module");
+        let search_path = std::env::var_os("PATH");
+        let python = find_tool(project.path(), "python3", search_path.as_deref()).expect("python3 is on PATH");
+        let tools = [ToolStatus {
+            name: "python3".to_string(),
+            path: Some(python),
+        }];
+        let checks = language_checks(Language::Python);
+        let check = &checks[0];
+        assert_eq!(check.tool, "python3");
+
+        assert_eq!(run_check(project.path(), check, &tools), CheckOutcome::Passed);
+
+        fs::write(project.path().join("broken.py"), "def f(:\n").expect("write module");
+        let outcome = run_check(project.path(), check, &tools);
+        assert!(
+            matches!(&outcome, CheckOutcome::Failed { output } if output.contains("broken.py")),
+            "{outcome:?}"
+        );
     }
 
     #[cfg(unix)]

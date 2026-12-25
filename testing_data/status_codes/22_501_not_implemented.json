@@ -1,6 +1,6 @@
 {
   "name": "22_501_not_implemented",
-  "description": "Unsupported HTTP method should return 501",
+  "description": "Unsupported HTTP method should return 405",
   "category": "status_codes",
   "source": {
     "framework": "spikard",

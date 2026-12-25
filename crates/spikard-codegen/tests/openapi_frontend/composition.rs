@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use spikard_codegen::frontend::DiagnosticKind;
-use spikard_codegen::ir::{Facets, Schema, Shape, Type};
+use spikard_codegen::ir::{AdditionalProperties, Facets, Schema, Shape, Type};
 
 use super::{field, fields, found, named, nullable, parse_schemas, parsed_cleanly};
 
@@ -248,5 +248,66 @@ fn all_of_is_nullable_only_when_every_member_is() {
     assert_eq!(
         found(&parsed),
         [(DiagnosticKind::Conflict, "/components/schemas/Widened/allOf/1")]
+    );
+}
+
+#[test]
+fn all_of_takes_over_what_a_parent_says_about_the_whole_object() {
+    let parsed = parse_schemas(
+        "3.1.0",
+        &json!({
+            "Root": {"type": "object", "minProperties": 2, "properties": {"id": {"type": "string"}}},
+            "Middle": {"allOf": [
+                {"$ref": "#/components/schemas/Root"},
+                {"type": "object", "maxProperties": 9, "properties": {"a": {"type": "string"}}}
+            ]},
+            "Leaf": {"allOf": [
+                {"$ref": "#/components/schemas/Middle"},
+                {"type": "object", "minProperties": 3, "properties": {"b": {"type": "string"}}}
+            ]}
+        }),
+    );
+    assert_eq!(parsed_cleanly(&parsed), Ok(()));
+    let bounds = |name: &str| {
+        let constraints = &parsed.api.types[name].facets.constraints;
+        (constraints.min_properties, constraints.max_properties)
+    };
+    assert_eq!(bounds("Root"), (Some(2), None));
+    assert_eq!(bounds("Middle"), (Some(2), Some(9)));
+    assert_eq!(bounds("Leaf"), (Some(3), Some(9)));
+}
+
+#[test]
+fn the_values_of_undeclared_properties_satisfy_every_member() {
+    let parsed = parse_schemas(
+        "3.1.0",
+        &json!({
+            "Texts": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}},
+                "additionalProperties": {"type": "string", "maxLength": 5}
+            },
+            "Narrowed": {"allOf": [
+                {"$ref": "#/components/schemas/Texts"},
+                {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+            ]},
+            "Contradicted": {"allOf": [
+                {"$ref": "#/components/schemas/Texts"},
+                {"type": "object", "additionalProperties": {"type": "integer"}}
+            ]}
+        }),
+    );
+    let Shape::Struct {
+        additional_properties: AdditionalProperties::Typed { values },
+        ..
+    } = &parsed.api.types["Narrowed"].shape
+    else {
+        panic!("Narrowed does not type its undeclared properties");
+    };
+    assert_eq!(values.facets.constraints.min_length, Some(1));
+    assert_eq!(values.facets.constraints.max_length, Some(5));
+    assert_eq!(
+        found(&parsed),
+        [(DiagnosticKind::Conflict, "/components/schemas/Contradicted/allOf/1")]
     );
 }

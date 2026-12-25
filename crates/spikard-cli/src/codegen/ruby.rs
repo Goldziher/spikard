@@ -1,6 +1,7 @@
 //! Ruby code generation from `OpenAPI` schemas
 
 use super::RubyDtoStyle;
+use super::common::{EscapeContext, comment_text, escape_quotes};
 use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -74,7 +75,8 @@ module Types
 end
 
 ",
-                self.spec.openapi, self.spec.info.title
+                comment_text(&self.spec.openapi),
+                comment_text(&self.spec.info.title)
             ),
         }
     }
@@ -594,12 +596,14 @@ end
     fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
         let mut output = String::new();
 
-        let sinatra_path = path.replace('{', ":").replace('}', "");
+        let sinatra_path = escape_quotes(path, EscapeContext::Ruby)
+            .replace('{', ":")
+            .replace('}', "");
 
         if let Some(summary) = &operation.summary {
-            output.push_str(&format!("  # {summary}\n"));
+            output.push_str(&format!("  # {}\n", comment_text(summary)));
         } else {
-            output.push_str(&format!("  # {} {}\n", method.to_uppercase(), path));
+            output.push_str(&format!("  # {} {}\n", method.to_uppercase(), comment_text(path)));
         }
 
         if let Some(description) = &operation.description {
@@ -725,31 +729,31 @@ end
 
     fn required_parameter_binding_line(&self, parameter_data: &openapiv3::ParameterData) -> String {
         let variable_name = format!("_{}", parameter_data.name.to_snake_case());
-        let value_expr = format!("params.fetch('{}')", parameter_data.name);
+        let key = escape_quotes(&parameter_data.name, EscapeContext::Ruby);
+        let value_expr = format!("params.fetch('{key}')");
         let coercion = self.parameter_coercion_expr(parameter_data, &value_expr);
         format!("{variable_name} = {coercion}")
     }
 
     fn query_parameter_binding_line(&self, parameter_data: &openapiv3::ParameterData) -> String {
         let variable_name = format!("_{}", parameter_data.name.to_snake_case());
+        let key = escape_quotes(&parameter_data.name, EscapeContext::Ruby);
         if parameter_data.required {
-            let value_expr = format!("params.fetch('{}')", parameter_data.name);
+            let value_expr = format!("params.fetch('{key}')");
             let coercion = self.parameter_coercion_expr(parameter_data, &value_expr);
             format!("{variable_name} = {coercion}")
         } else {
-            let value_expr = format!("params['{}']", parameter_data.name);
+            let value_expr = format!("params['{key}']");
             let coercion = self.parameter_coercion_expr(parameter_data, &value_expr);
-            format!(
-                "{variable_name} = params.key?('{}') ? {coercion} : nil",
-                parameter_data.name
-            )
+            format!("{variable_name} = params.key?('{key}') ? {coercion} : nil")
         }
     }
 
     fn parameter_coercion_expr(&self, parameter_data: &openapiv3::ParameterData, value_expr: &str) -> String {
         match &parameter_data.format {
             ParameterSchemaOrContent::Schema(schema_ref) => {
-                self.schema_param_coercion_expr(schema_ref, value_expr, &parameter_data.name)
+                let name = escape_quotes(&parameter_data.name, EscapeContext::Ruby);
+                self.schema_param_coercion_expr(schema_ref, value_expr, &name)
             }
             ParameterSchemaOrContent::Content(_) => value_expr.to_string(),
         }
@@ -894,7 +898,7 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
 
         if !string_type.enumeration.is_empty() {
             let values = string_type.enumeration.iter().flatten().cloned().collect::<Vec<_>>();
-            return Some(format!("enum: {}", values.join(", ")));
+            return Some(comment_text(&format!("enum: {}", values.join(", "))));
         }
 
         match &string_type.format {

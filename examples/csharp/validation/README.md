@@ -1,5 +1,8 @@
 # Validation
 
+> [!WARNING]
+> This program does not work with the current source. See [C# examples](../README.md).
+
 The request body is checked against a JSON Schema before the handler runs.
 
 Run it from the repository root, after the [setup](../README.md#setup):
