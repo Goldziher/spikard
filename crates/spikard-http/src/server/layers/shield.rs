@@ -14,7 +14,7 @@ use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
-use tower_http::catch_panic::CatchPanic;
+use tower_http::catch_panic::{CatchPanic, ResponseForPanic};
 use tracing::Span;
 
 /// The place where step 2 leaves the span of the request, so that a panic is logged inside it.
@@ -40,12 +40,40 @@ pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Re
 
     // ~keep The policy of the route is not selected yet. This setting is the same for every route.
     let expose_details = state.policies.default_policy().expose_error_details;
-    let respond = move |payload: Box<dyn Any + Send + 'static>| {
-        panic_response(payload.as_ref(), Some(&id), Some(&report), Some(&span), expose_details)
+    let responder = PanicResponder {
+        id,
+        report,
+        span,
+        expose_details,
     };
-    match CatchPanic::custom(next, respond).oneshot(request).await {
+    match CatchPanic::custom(next, responder).oneshot(request).await {
         Ok(response) => response.map(Body::new),
         Err(never) => match never {},
+    }
+}
+
+/// Makes the response for a panic of the steps behind [`catch_panic`].
+///
+/// It is a type because the compiler cannot prove that a future is `Send` while it holds a closure for the `dyn Any`.
+#[derive(Clone)]
+struct PanicResponder {
+    id: RequestIdCell,
+    report: FailureReport,
+    span: RequestSpanCell,
+    expose_details: bool,
+}
+
+impl ResponseForPanic for PanicResponder {
+    type ResponseBody = Body;
+
+    fn response_for_panic(&mut self, payload: Box<dyn Any + Send + 'static>) -> Response {
+        panic_response(
+            payload.as_ref(),
+            Some(&self.id),
+            Some(&self.report),
+            Some(&self.span),
+            self.expose_details,
+        )
     }
 }
 

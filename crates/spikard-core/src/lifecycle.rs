@@ -239,7 +239,6 @@ impl LifecycleHooks {
     }
 
     /// Start a container that takes its hooks by value.
-    #[must_use]
     pub fn builder() -> LifecycleHooksBuilder {
         LifecycleHooksBuilder::new()
     }
