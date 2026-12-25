@@ -77,18 +77,18 @@ impl Extension for HttpExtension {
         Ok(ExtensionConfig::empty())
     }
 
-    /// Augment the API surface by injecting HTTP-domain IR loaded from `alef.toml`.
+    /// Hide the consuming service entrypoints from the C ABI and the bindings on top of it; see
+    /// [`emit::ffi::hide_consuming_entrypoints`].
     ///
-    /// Currently a no-op: the HTTP IR is self-contained in the extension config and
-    /// does not need to be reflected back into `ApiSurface` fields (those fields were
-    /// removed from alef core). Extension files are emitted directly from
-    /// [`emit_for_language`] without an intermediate surface mutation step.
+    /// The HTTP IR from `alef.toml` is self-contained in the extension config. It is not reflected
+    /// back into `ApiSurface` fields; [`emit_for_language`] emits from it directly.
     ///
     /// # Errors
     ///
     /// Returns an error if `spikard-http.toml` cannot be read or parsed.
-    fn augment_surface(&self, _api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
+    fn augment_surface(&self, api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
         self.loaded_config()?;
+        emit::ffi::hide_consuming_entrypoints(api);
         Ok(())
     }
 
@@ -180,6 +180,9 @@ impl Extension for HttpExtension {
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].
     ///
+    /// For the C ABI, set the last error on every rejected argument and drop unused declarations; see
+    /// [`emit::ffi::transform`].
+    ///
     /// The JNI route makes no change.
     ///
     /// # Errors
@@ -195,6 +198,7 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         match language {
+            Language::Ffi => emit::ffi::transform(api, files)?,
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
                 emit::go::add_generated_headers(files);

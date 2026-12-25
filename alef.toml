@@ -424,6 +424,17 @@ exclude_types = [
   "GraphQLSubscriptionSnapshot",
   "WebSocketMessage",
   "MultipartFilePart",
+  # ~keep No exported function returns these, so their `_free` functions and accessors could never
+  # receive a handle. scripts/check_ffi_header.py fails on the next such type.
+  "HandlerResult",
+  "HookRegistry",
+  "IntoHandler",
+  "ParseRequest",
+  "Request",
+  "RequestData",
+  "TestingSseEvent",
+  "ValidateRequest",
+  "ValidationResponse",
 ]
 
 [crates.go]
