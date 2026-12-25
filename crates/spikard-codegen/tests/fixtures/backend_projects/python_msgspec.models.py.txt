@@ -1,0 +1,98 @@
+# Reference API 1.2.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+import msgspec
+
+
+class Address(msgspec.Struct, kw_only=True, omit_defaults=True, forbid_unknown_fields=True):
+    city: Annotated[str, msgspec.Meta(min_length=1)]
+    country: Annotated[str, msgspec.Meta(pattern="^[A-Z]{2}$")]
+
+
+class NewShipment(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """What a client sends to create a shipment"""
+
+    weight: Annotated[float, msgspec.Meta(gt=0, le=1000)]
+    # Where to deliver
+    address: Address
+    reference: Annotated[str, msgspec.Meta(max_length=32)] | None = None
+    priority: NewShipmentPriority | None = None
+    callback_address: Address | None = msgspec.field(default=None, name="callbackAddress")
+
+
+class ShipmentDimensions(msgspec.Struct, kw_only=True, omit_defaults=True):
+    length: float | None = None
+    width: float | None = None
+
+
+class ScanEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    kind: Literal["scan"]
+    location: str
+
+
+class Shipment(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """A stored shipment"""
+
+    id: UUID
+    created_at: dt.datetime | None = msgspec.field(default=None, name="createdAt")
+    weight: Annotated[float, msgspec.Meta(gt=0, le=1000)]
+    # Where to deliver
+    address: Address
+    reference: Annotated[str, msgspec.Meta(max_length=32)] | None
+    priority: NewShipmentPriority | None = None
+    callback_address: Address | None = msgspec.field(default=None, name="callbackAddress")
+    state: ShipmentState
+    events: list[Event] | None = None
+    dimensions: ShipmentDimensions | None = None
+
+
+class Resource(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    created_at: dt.datetime | None = msgspec.field(default=None, name="createdAt")
+
+
+class DelayEventReasonVariant2(msgspec.Struct, kw_only=True, omit_defaults=True):
+    code: int | None = None
+
+
+class DelayEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    kind: str
+    reason: DelayEventReason | None = None
+    previous: Event | None = None
+
+
+class ListShipmentsFilter(msgspec.Struct, kw_only=True, omit_defaults=True):
+    weight_above: Annotated[float, msgspec.Meta(gt=0)] | None = msgspec.field(default=None, name="weightAbove")
+
+
+class Problem(msgspec.Struct, kw_only=True, omit_defaults=True):
+    # Default: `"about:blank"`.
+    type: str
+    title: str
+    status: Annotated[int, msgspec.Meta(le=599, ge=100)] | None = None
+
+
+class UploadLabelRequest(msgspec.Struct, kw_only=True, omit_defaults=True):
+    file: str
+    notes: list[str] | None = None
+
+
+# Default: `"created"`.
+ShipmentState: TypeAlias = Literal["created", "in_transit", "delivered"]
+NewShipmentPriority: TypeAlias = str | int
+Event: TypeAlias = Any
+DelayEventReasonVariant1: TypeAlias = Literal["weather", "customs"]
+DelayEventReason: TypeAlias = DelayEventReasonVariant1 | None | DelayEventReasonVariant2
+Labels: TypeAlias = dict[str, str]
+Tag: TypeAlias = ShipmentState
+PageSize: TypeAlias = Literal[10, 50, 100]

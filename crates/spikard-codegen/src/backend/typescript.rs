@@ -1,6 +1,6 @@
 //! The TypeScript back end.
 
-use super::{FieldNames, Inputs, Limits, Profile, pattern};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile, pattern};
 use crate::escape::Language;
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind};
@@ -8,6 +8,12 @@ use crate::ir::{HttpMethod, MediaKind};
 pub(super) const PROFILE: Profile = Profile {
     language: Language::TypeScript,
     template: include_str!("templates/typescript.jinja"),
+    extension: "ts",
+    files: &[
+        File::new("models", Part::Models),
+        File::new("routes", Part::Routes),
+        File::new("handlers", Part::Handlers),
+    ],
     style: "zod",
     support: Support {
         methods: &[

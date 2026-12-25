@@ -1,0 +1,68 @@
+// Reference API 1.2.0
+
+import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { z } from "zod";
+import * as models from "./models.js";
+
+/** The query parameters of listShipments, for `request.query`. */
+export const ListShipmentsQuerySchema = z.object({
+  /** Default: `10`. */
+  "page-size": models.PageSizeSchema.optional(),
+});
+
+/** The path parameters of HeadShipmentsShipmentIdLabel, for `request.params`. */
+export const HeadShipmentsShipmentIdLabelParamsSchema = z.object({
+  shipmentId: z.string().uuid(),
+});
+
+/** The path parameters of uploadLabel, for `request.params`. */
+export const UploadLabelParamsSchema = z.object({
+  /** Overrides the shared parameter */
+  shipmentId: z.string().uuid(),
+});
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  /** Shipment collection */
+  listShipments(request: TypedRequest): Promise<TypedResponse<Array<models.Shipment>>>;
+  /** Shipment collection */
+  createShipment(request: TypedRequest<models.NewShipment>): Promise<TypedResponse<models.Shipment>>;
+  /** Whether a label exists */
+  headShipmentsShipmentIdLabel(request: TypedRequest): Promise<TypedResponse>;
+  /** Deprecated. */
+  uploadLabel(request: TypedRequest): Promise<TypedResponse>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.get(
+    "/shipments",
+    {
+      query: ListShipmentsQuerySchema,
+    },
+    (request) => handlers.listShipments(request),
+  );
+  app.post(
+    "/shipments",
+    {
+      body: models.NewShipmentSchema,
+    },
+    (request) => handlers.createShipment(request),
+  );
+  app.head(
+    "/shipments/{shipmentId}/label",
+    {
+      params: HeadShipmentsShipmentIdLabelParamsSchema,
+    },
+    (request) => handlers.headShipmentsShipmentIdLabel(request),
+  );
+  app.put(
+    "/shipments/{shipmentId}/label",
+    {
+      params: UploadLabelParamsSchema,
+    },
+    (request) => handlers.uploadLabel(request),
+  );
+  return app;
+}

@@ -1,0 +1,108 @@
+# Reference API 1.2.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+
+
+@dataclass(kw_only=True, slots=True)
+class Address:
+    city: str
+    country: str
+
+
+@dataclass(kw_only=True, slots=True)
+class NewShipment:
+    """What a client sends to create a shipment"""
+
+    weight: float
+    # Where to deliver
+    address: Address
+    reference: str | None = None
+    priority: NewShipmentPriority | None = None
+    callbackAddress: Address | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class ShipmentDimensions:
+    length: float | None = None
+    width: float | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class ScanEvent:
+    kind: Literal["scan"]
+    location: str
+
+
+@dataclass(kw_only=True, slots=True)
+class Shipment:
+    """A stored shipment"""
+
+    id: UUID
+    createdAt: dt.datetime | None = None
+    weight: float
+    # Where to deliver
+    address: Address
+    reference: str | None
+    priority: NewShipmentPriority | None = None
+    callbackAddress: Address | None = None
+    state: ShipmentState
+    events: list[Event] | None = None
+    dimensions: ShipmentDimensions | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Resource:
+    id: UUID
+    createdAt: dt.datetime | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class DelayEventReasonVariant2:
+    code: int | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class DelayEvent:
+    kind: str
+    reason: DelayEventReason | None = None
+    previous: Event | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class ListShipmentsFilter:
+    weightAbove: float | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Problem:
+    # Default: `"about:blank"`.
+    type: str
+    title: str
+    status: int | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UploadLabelRequest:
+    file: str
+    notes: list[str] | None = None
+
+
+# Default: `"created"`.
+ShipmentState: TypeAlias = Literal["created", "in_transit", "delivered"]
+NewShipmentPriority: TypeAlias = str | int
+Event: TypeAlias = Any
+DelayEventReasonVariant1: TypeAlias = Literal["weather", "customs"]
+DelayEventReason: TypeAlias = DelayEventReasonVariant1 | None | DelayEventReasonVariant2
+Labels: TypeAlias = dict[str, str]
+Tag: TypeAlias = ShipmentState
+PageSize: TypeAlias = Literal[10, 50, 100]

@@ -385,7 +385,9 @@ fn back_ends_write_valid_source() {
         for entry in fs::read_dir(spec_dir()).expect("the spec directory") {
             let path = entry.expect("directory entry").path();
             let parsed = openapi::parse(&read(&path)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            sources.push(backend.generate(parsed).expect("generated code").code);
+            sources.push(backend.generate(parsed.clone()).expect("generated code").code);
+            let project = backend.project(parsed).expect("a generated project");
+            sources.extend(project.files.into_iter().map(|file| file.code));
         }
         assert!(sources.len() >= CORPUS.len());
         check_syntax(backend, "backends", &sources).unwrap_or_else(|error| panic!("{backend:?}: {error}"));

@@ -1,6 +1,6 @@
 //! The Ruby back end.
 
-use super::{FieldNames, Inputs, Limits, Profile, pattern};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile, pattern};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
@@ -8,6 +8,12 @@ use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
 pub(super) const PROFILE: Profile = Profile {
     language: Language::Ruby,
     template: include_str!("templates/ruby.jinja"),
+    extension: "rb",
+    files: &[
+        File::new("models", Part::Models),
+        File::new("routes", Part::Routes),
+        File::new("handlers", Part::Handlers),
+    ],
     style: "dry-struct",
     support: Support {
         methods: &HttpMethod::ALL,
@@ -20,7 +26,7 @@ pub(super) const PROFILE: Profile = Profile {
         HttpMethod::Options,
         HttpMethod::Trace,
     ],
-    reserved_types: &["App", "Dry", "Handlers", "Spikard", "Types"],
+    reserved_types: &["App", "Dry", "Handlers", "Routes", "Spikard", "Types"],
     reserved_functions: &[],
     reserved_fields: &[],
     fields: FieldNames::Convention,

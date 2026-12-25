@@ -1,15 +1,15 @@
 //! The source code each back end generates.
 //!
-//! The snapshots are in `tests/fixtures/backends`. After an intended change, rewrite them with
+//! The snapshots are in `tests/fixtures/backends` and `tests/fixtures/backend_projects`. After an intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_backends` and review the
 //! diff. The `corpus_*` documents have no snapshot: `escape_corpus` parses the code for them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use spikard_codegen::backend::{Backend, Generated, PythonModels};
+use spikard_codegen::backend::{Backend, Generated, Owner, Project, PythonModels};
 use spikard_codegen::error::CodegenError;
 use spikard_codegen::frontend::openapi;
 
@@ -71,37 +71,137 @@ fn document(paths: &Value, schemas: &Value) -> String {
     .to_string()
 }
 
-#[test]
-fn every_spec_matches_its_snapshot() {
+/// Compare `actual` with the snapshots in `directory`, which has to hold nothing else.
+fn assert_snapshots(directory: &str, actual: &BTreeMap<String, String>) {
+    let directory = package_file(directory);
     let mut stale = Vec::new();
-    let mut expected_files = BTreeSet::new();
-    for backend in Backend::ALL {
-        for spec in SPECS {
-            let source = read(&package_file(&format!("../../testing_data/openapi_schemas/{spec}")));
-            let actual = generate(backend, &source).code;
-            let name = format!("{}.{spec}.txt", label(backend));
-            let path = package_file("tests/fixtures/backends").join(&name);
-            if std::env::var_os(UPDATE_VARIABLE).is_some() {
-                fs::write(&path, &actual).expect("write snapshot");
-            } else if !path.exists() {
-                stale.push(format!("{name}: no snapshot"));
-            } else if read(&path) != actual {
-                let expected = read(&path);
-                let line = expected
-                    .lines()
-                    .zip(actual.lines())
-                    .position(|(expected, found)| expected != found);
-                stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
-            }
-            expected_files.insert(name);
+    for (name, actual) in actual {
+        let path = directory.join(name);
+        if std::env::var_os(UPDATE_VARIABLE).is_some() {
+            fs::create_dir_all(&directory).expect("create the directory of the snapshots");
+            fs::write(&path, actual).expect("write snapshot");
+        } else if !path.exists() {
+            stale.push(format!("{name}: no snapshot"));
+        } else if read(&path) != *actual {
+            let expected = read(&path);
+            let line = expected
+                .lines()
+                .zip(actual.lines())
+                .position(|(expected, found)| expected != found);
+            stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
         }
     }
     assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
-    let files: BTreeSet<String> = fs::read_dir(package_file("tests/fixtures/backends"))
+    let files: BTreeSet<String> = fs::read_dir(directory)
         .expect("the snapshots")
         .map(|entry| entry.expect("an entry").file_name().into_string().expect("UTF-8"))
         .collect();
-    assert_eq!(files, expected_files);
+    assert_eq!(files, actual.keys().cloned().collect());
+}
+
+#[test]
+fn every_spec_matches_its_snapshot() {
+    let mut actual = BTreeMap::new();
+    for backend in Backend::ALL {
+        for spec in SPECS {
+            let source = read(&package_file(&format!("../../testing_data/openapi_schemas/{spec}")));
+            let name = format!("{}.{spec}.txt", label(backend));
+            actual.insert(name, generate(backend, &source).code);
+        }
+    }
+    assert_snapshots("tests/fixtures/backends", &actual);
+}
+
+fn project(backend: Backend, document: &str) -> Project {
+    let parsed = openapi::parse(document).expect("a valid document");
+    backend
+        .project(parsed)
+        .unwrap_or_else(|error| panic!("{}: {error}", label(backend)))
+}
+
+#[test]
+fn every_project_matches_its_snapshot() {
+    let source = read(&package_file("../../testing_data/openapi_schemas/reference_3_1.yaml"));
+    let mut actual = BTreeMap::new();
+    for backend in Backend::ALL {
+        for file in project(backend, &source).files {
+            let name = format!("{}.{}.{}.txt", label(backend), file.name, file.extension);
+            assert_eq!(actual.insert(name.clone(), file.code), None, "{name} is written twice");
+        }
+    }
+    assert_snapshots("tests/fixtures/backend_projects", &actual);
+}
+
+/// The handlers are the only file of the user. The generated files name an operation that was added,
+/// so the type check, or in Ruby the start of the application, fails until the user has a handler.
+#[test]
+fn an_added_operation_is_required_by_the_generated_interface() {
+    let operation = |id: &str| json!({ "operationId": id, "responses": { "204": { "description": "Done" } } });
+    let before = document(&json!({ "/notes": { "get": operation("listNotes") } }), &json!({}));
+    let after = document(
+        &json!({ "/notes": { "get": operation("listNotes"), "post": operation("addNote") } }),
+        &json!({}),
+    );
+    for (backend, member) in [
+        (
+            Backend::Rust,
+            "fn add_note(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;",
+        ),
+        (
+            Backend::Python(PythonModels::Dataclass),
+            "    @abstractmethod\n    async def add_note(self) -> None:",
+        ),
+        (
+            Backend::Python(PythonModels::Msgspec),
+            "    @abstractmethod\n    async def add_note(self) -> None:",
+        ),
+        (
+            Backend::TypeScript,
+            "  addNote(request: TypedRequest): Promise<TypedResponse>;",
+        ),
+        (Backend::Ruby, "OPERATIONS = [:list_notes, :add_note].freeze"),
+    ] {
+        let files = |source: &str| {
+            let (user, generated): (Vec<_>, Vec<_>) = project(backend, source)
+                .files
+                .into_iter()
+                .partition(|file| file.owner == Owner::User);
+            assert_eq!(user.len(), 1, "{backend:?}");
+            assert_eq!(user[0].name, "handlers");
+            generated
+                .into_iter()
+                .map(|file| file.code)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert!(!files(&before).contains(member), "{backend:?}");
+        let generated = files(&after);
+        assert!(generated.contains(member), "`{member}` is not in\n{generated}");
+    }
+}
+
+#[test]
+fn a_name_in_the_document_does_not_hide_a_name_of_the_generated_code() {
+    let source = document(
+        &json!({ "/{self}": { "get": {
+            "operationId": "api_handlers",
+            "parameters": [
+                { "name": "self", "in": "path", "required": true, "schema": { "type": "string" } },
+                { "name": "api_handlers", "in": "query", "required": true, "schema": { "type": "string" } }
+            ],
+            "responses": { "204": { "description": "Done" } }
+        } } }),
+        &json!({}),
+    );
+    let python = project(Backend::Python(PythonModels::Dataclass), &source);
+    let routes = python
+        .files
+        .iter()
+        .find(|file| file.name == "routes")
+        .expect("the routes");
+    assert!(!routes.code.contains("def api_handlers("), "{}", routes.code);
+    assert!(!routes.code.contains("        self: "), "{}", routes.code);
+    assert_eq!(python.diagnostics.len(), 1, "the query parameter cannot be renamed");
 }
 
 #[test]
