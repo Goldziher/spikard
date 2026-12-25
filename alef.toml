@@ -432,6 +432,10 @@ package_name = "spikard"
 package = "dev.spikard"
 ffi_style = "panama"
 
+# ~keep Only the versions where the alef default is behind Maven Central.
+[crates.java.dependency_versions]
+"maven:maven-source-plugin" = "3.5.0"
+
 [crates.dart]
 pubspec_name = "spikard"
 lib_name = "spikard"
