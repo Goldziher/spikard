@@ -1,0 +1,229 @@
+"""Requests to a real server show how App derives schemas, binds parameters and maps results."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple, TypedDict
+
+import msgspec
+import pytest
+
+from spikard.schema import extract_json_schema
+
+SERVER = Path(__file__).with_name("app_server.py")
+STARTUP_ATTEMPTS = 60
+STARTUP_DELAY_SECONDS = 0.25
+
+
+class Reply(NamedTuple):
+    """A response of the server."""
+
+    status: int
+    headers: dict[str, str]
+    text: str
+
+    @property
+    def json(self) -> dict[str, object]:
+        """The parsed body."""
+        return json.loads(self.text)
+
+    @property
+    def error_locations(self) -> list[list[str]]:
+        """Where the core found each validation error."""
+        errors = json.loads(self.text)["errors"]
+        return sorted(error["loc"] for error in errors)
+
+
+class Client:
+    """Sends requests to one server."""
+
+    def __init__(self, port: int) -> None:
+        self._base = f"http://127.0.0.1:{port}"
+
+    def send(self, method: str, path: str, body: object = None, headers: dict[str, str] | None = None) -> Reply:
+        """Send a request, with a JSON body unless it is ``None``."""
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self._base + path, data=data, headers=headers or {}, method=method)
+        if data is not None:
+            request.add_header("content-type", "application/json")
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return Reply(response.status, dict(response.headers), response.read().decode())
+        except urllib.error.HTTPError as error:
+            with error:
+                return Reply(error.code, dict(error.headers), error.read().decode())
+
+
+@pytest.fixture(scope="module")
+def client() -> Iterator[Client]:
+    """Start the application and wait until it accepts connections."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
+    server = subprocess.Popen([sys.executable, str(SERVER), str(port)], env=env)
+    try:
+        for _ in range(STARTUP_ATTEMPTS):
+            assert server.poll() is None, "the server exited before it accepted a connection"
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                time.sleep(STARTUP_DELAY_SECONDS)
+        else:
+            pytest.fail(f"no server on port {port}")
+        yield Client(port)
+    finally:
+        server.kill()
+        server.wait()
+
+
+def test_a_struct_body_reaches_an_async_handler_as_the_struct(client: Client) -> None:
+    reply = client.send("POST", "/users", {"name": "Ada", "age": 36, "address": {"city": "London"}})
+    assert reply.status == 200
+    assert reply.json == {"name": "Ada", "age": 37, "address": {"city": "London"}}
+
+
+def test_a_dataclass_body_reaches_a_sync_handler_with_its_defaults(client: Client) -> None:
+    reply = client.send("POST", "/orders", {"sku": "a-1", "quantity": 2})
+    assert reply.status == 200
+    assert reply.json == {"type": "Order", "sku": "a-1", "quantity": 2, "note": "none"}
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "locations"),
+    [
+        ("/users", {"name": "Ada"}, [["body", "age"]]),
+        ("/users", {"name": "Ada", "age": "old"}, [["body", "age"]]),
+        ("/orders", {"sku": "a-1"}, [["body", "quantity"]]),
+        ("/orders", {"sku": "a-1", "quantity": "many"}, [["body", "quantity"]]),
+        ("/orders", {"sku": 1, "quantity": 2}, [["body", "sku"]]),
+    ],
+)
+def test_the_core_rejects_a_body_that_the_derived_schema_excludes(
+    client: Client, path: str, body: dict[str, object], locations: list[list[str]]
+) -> None:
+    reply = client.send("POST", path, body)
+    assert reply.status == 422
+    assert reply.error_locations == locations
+
+
+def test_path_and_query_values_arrive_with_their_types(client: Client) -> None:
+    reply = client.send("GET", "/items/7?tags=a&tags=b&limit=3&verbose=true")
+    assert reply.status == 200
+    assert reply.json == {"item_id": 7, "tags": ["a", "b"], "limit": 3, "verbose": True}
+
+
+def test_a_missing_query_value_takes_the_default_of_the_handler(client: Client) -> None:
+    reply = client.send("GET", "/items/7?tags=a")
+    assert reply.status == 200
+    assert reply.json == {"item_id": 7, "tags": ["a"], "limit": 10, "verbose": False}
+
+
+@pytest.mark.parametrize(
+    ("path", "locations"),
+    [
+        ("/items/7", [["query", "tags"]]),
+        ("/items/7?tags=a&limit=many", [["query", "limit"]]),
+        ("/items/seven?tags=a", [["path", "item_id"]]),
+    ],
+)
+def test_the_core_rejects_a_parameter_that_the_derived_schema_excludes(
+    client: Client, path: str, locations: list[list[str]]
+) -> None:
+    reply = client.send("GET", path)
+    assert reply.status == 422
+    assert reply.error_locations == locations
+
+
+def test_headers_and_cookies_are_bound_by_name(client: Client) -> None:
+    headers = {"X-Request-Source": "cli", "Cookie": "session=abc; theme=dark"}
+    reply = client.send("GET", "/session?page=4", headers=headers)
+    assert reply.status == 200
+    assert reply.json == {"source": "cli", "session": "abc", "theme": "dark", "page": 4}
+
+
+def test_marker_defaults_apply_to_absent_cookies_and_query_values(client: Client) -> None:
+    reply = client.send("GET", "/session", headers={"X-Request-Source": "cli", "Cookie": "session=abc"})
+    assert reply.status == 200
+    assert reply.json == {"source": "cli", "session": "abc", "theme": "light", "page": 1}
+
+
+def test_absent_required_headers_and_cookies_are_reported(client: Client) -> None:
+    reply = client.send("GET", "/session")
+    assert reply.status == 422
+    assert reply.error_locations == [["cookie", "session"], ["headers", "x-request-source"]]
+
+
+def test_a_response_object_sets_status_headers_and_body(client: Client) -> None:
+    reply = client.send("GET", "/teapot")
+    assert (reply.status, reply.headers["x-kind"], reply.text) == (418, "teapot", "short and stout")
+
+
+@pytest.mark.parametrize("path", ["/raise-sync", "/raise-async"])
+def test_an_exception_in_a_handler_is_a_500_and_the_server_keeps_running(client: Client, path: str) -> None:
+    assert client.send("GET", path).status == 500
+    assert client.send("GET", "/items/7?tags=a").status == 200
+
+
+class Point(NamedTuple):
+    """A NamedTuple with one default."""
+
+    x: int
+    label: str = ""
+
+
+class Movie(TypedDict):
+    """A TypedDict."""
+
+    title: str
+    year: int
+
+
+class Track(msgspec.Struct):
+    """A msgspec struct."""
+
+    title: str
+    seconds: float
+
+
+@dataclass
+class Flags:
+    """A dataclass with every primitive and a nested list."""
+
+    name: str
+    count: int
+    ratio: float
+    names: list[str]
+    active: bool = True
+
+
+@pytest.mark.parametrize(
+    ("source", "types", "required"),
+    [
+        (Point, {"x": "integer", "label": "string"}, ["x"]),
+        (Movie, {"title": "string", "year": "integer"}, ["title", "year"]),
+        (Track, {"title": "string", "seconds": "number"}, ["title", "seconds"]),
+        (
+            Flags,
+            {"name": "string", "count": "integer", "ratio": "number", "names": "array", "active": "boolean"},
+            ["name", "count", "ratio", "names"],
+        ),
+    ],
+)
+def test_every_kind_of_host_type_gives_an_object_schema(
+    source: type, types: dict[str, str], required: list[str]
+) -> None:
+    schema = extract_json_schema(source)
+    assert schema is not None
+    assert schema["type"] == "object"
+    assert {name: field["type"] for name, field in schema["properties"].items()} == types
+    assert sorted(schema["required"]) == sorted(required)
