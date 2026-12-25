@@ -390,10 +390,14 @@ The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/
 Each channel without code has its own warning with all the reasons. Security requirements are compared separately for
 receiving and for sending.
 
-Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. The channels get code as
-usual. When their security requirements differ, each of them has a warning that names the other one, unless neither gets
-code. A channel without code because an earlier channel has the same address is left out of these warnings: the earlier
-channel stands for it.
+Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. In every language, such
+channels get code as usual. When their security requirements differ, each of them has a warning that names the other one,
+unless neither gets code. A channel without code because an earlier channel has the same address is left out of these
+warnings: the earlier channel stands for it.
+
+Rust has one exception: a channel without security requirements gets no code when its address overlaps that of a channel
+that has them, because its handler would also get requests for that channel. Each of the two has a warning that names the
+other one. The other channels with the same address as the refused one get no code either.
 
 ### Server-Sent Events Example
 
@@ -556,7 +560,7 @@ The handler file has one function for every method. Until you implement it, the 
 
 For Python, TypeScript, Ruby and Rust, the routes file builds an application that answers `POST /rpc`. It handles batches and notifications, takes params by name or by position as the specification allows, and refuses params that do not fit their model with `-32602`. In Rust, serde checks the types and required params, but not limits such as `minLength`; Spikard warns about this when it generates the code.
 
-The data of a `-32602` error is an RFC 9457 problem document with `type`, `title`, `status` and `detail`, in every language. When the params fail the schema, `detail` has the message of the validation library, so the wording depends on the language. PHP and Elixir name the missing param. It has no `errors` array, unlike the problem document for an HTTP request that fails validation. Your own errors carry the data that you give them, and the other errors carry none.
+The data of a `-32602` error is an RFC 9457 problem document with `type`, `title`, `status`, `detail` and the `code` `validation_error`, in every language. When the params fail the schema, `detail` has the message of the validation library, so the wording depends on the language. PHP and Elixir name the missing param. It has no `errors` array, unlike the problem document for an HTTP request that fails validation. Your own errors carry the data that you give them, and the other errors carry none.
 
 Malformed JSON departs from JSON-RPC 2.0. For a body sent as `application/json`, the Spikard server answers with HTTP 400 and a problem document before the dispatcher runs, not with the error `-32700`. Only the Rust application answers with `-32700`, and only for a body without a JSON content type.
 

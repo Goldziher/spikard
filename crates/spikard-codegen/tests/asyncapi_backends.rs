@@ -434,6 +434,10 @@ const OWN_SECURITY: &str = "a handler cannot check its security requirements";
 const SHARED_SECURITY: &str =
     "a handler cannot check the security requirements of another channel with the same address";
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
+const OVERLAPPING_SECURITY: &str =
+    "a handler cannot check the security requirements of a channel with an overlapping address";
+const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
+     requirements a handler cannot check";
 
 #[test]
 fn channels_with_one_route_are_registered_once() {
@@ -583,16 +587,12 @@ fn overlapping_addresses_with_different_security_are_reported() {
                 let mut source = neighbours(a, b);
                 protect(&mut source, operation, "bearer");
                 let project = project(backend, &source.to_string());
-                let (for_secured, for_open) = if backend == Backend::Rust {
-                    (
-                        "; the handler of that channel gets the requests that fit both",
-                        " and no code; the handler of this channel gets the requests that fit both",
-                    )
+                let effect = if backend == Backend::Rust {
+                    "; no code is generated for either"
                 } else {
-                    let both = "; a request that fits both gets the handler of only one of them";
-                    (both, both)
+                    "; a request that fits both gets the handler of only one of them"
                 };
-                for ((id, _), (other, address), effect) in [(secured, open, for_secured), (open, secured, for_open)] {
+                for ((id, _), (other, address)) in [(secured, open), (open, secured)] {
                     assert_eq!(
                         about(&project, id, START),
                         [format!(
@@ -602,10 +602,93 @@ fn overlapping_addresses_with_different_security_are_reported() {
                     );
                 }
                 let routes = file(&project, "routes");
-                assert!(routes.contains(&format!("\"{}\"", open.1)), "{backend:?}\n{routes}");
+                let is_served = backend != Backend::Rust;
+                for (_, address) in [secured, open] {
+                    let route = format!("\"{address}\"");
+                    assert_eq!(routes.contains(&route), is_served, "{backend:?} {address}\n{routes}");
+                }
+                assert!(routes.contains("\"/lobby\""), "{backend:?}\n{routes}");
                 assert!(about(&project, "c", START).is_empty(), "{backend:?}");
             }
         }
+    }
+}
+
+/// The handler of the open channel would answer requests for the other one, in either order.
+#[test]
+fn an_open_channel_that_overlaps_an_unchecked_one_has_no_code() {
+    for (first, second) in [
+        ("/rooms/{id}", "/rooms/public"),
+        ("/{kind}/public", "/rooms/{id}"),
+        ("/rooms/v{id}", "/rooms/{id}"),
+        ("/rooms/{*rest}", "/rooms/public/log"),
+    ] {
+        for (a, b) in [(first, second), (second, first)] {
+            for (operation, secured, open) in [("onA", "a", "b"), ("onB", "b", "a")] {
+                let mut source = neighbours(a, b);
+                protect(&mut source, operation, "bearer");
+                let rust = project(Backend::Rust, &source.to_string());
+                let routes = file(&rust, "routes");
+                for address in [a, b] {
+                    assert!(!routes.contains(&format!("\"{address}\"")), "{address}\n{routes}");
+                }
+                assert!(routes.contains("\"/lobby\""), "{routes}");
+                assert_eq!(about(&rust, secured, REFUSED), [format!("{REFUSED}{OWN_SECURITY}")]);
+                assert_eq!(
+                    about(&rust, open, REFUSED),
+                    [format!("{REFUSED}{OVERLAPPING_SECURITY}")]
+                );
+                assert!(about(&rust, "c", REFUSED).is_empty());
+            }
+        }
+    }
+}
+
+/// `{*rest}` and `{id}` are one route, so the channels are refused together, although only `{*rest}`
+/// overlaps `/rooms/public/log`. The reasons tell the two apart.
+#[test]
+fn channels_with_one_route_share_the_refusal_for_an_overlap() {
+    const START: &str = "the address overlaps";
+    let rest = "/rooms/{*rest}";
+    let id = "/rooms/{id}";
+    for (a, b, overlapping, sibling) in [(rest, id, "a", "b"), (id, rest, "b", "a")] {
+        let mut source = neighbours(a, b);
+        source["channels"]["c"]["address"] = json!("/rooms/public/log");
+        protect(&mut source, "onC", "bearer");
+        let rust = project(Backend::Rust, &source.to_string());
+        let routes = file(&rust, "routes");
+        assert!(!routes.contains("\"/rooms/"), "{routes}");
+        for (channel, reason) in [
+            (overlapping, OVERLAPPING_SECURITY),
+            (sibling, SHARED_OVERLAPPING_SECURITY),
+        ] {
+            assert_eq!(
+                about(&rust, channel, REFUSED),
+                [format!("{REFUSED}{reason}")],
+                "{channel}"
+            );
+        }
+        let reported = about(&rust, overlapping, START);
+        assert_eq!(reported.len(), 1, "{reported:?}");
+        assert!(reported[0].contains("of the channel `c`"), "{reported:?}");
+        assert!(about(&rust, sibling, START).is_empty());
+    }
+}
+
+/// An open channel whose address does not fit a request for the secured one keeps its code.
+#[test]
+fn an_open_channel_without_an_overlap_has_code() {
+    for (a, b, operation, open) in [
+        ("/rooms/{id}", "/users/{id}", "onA", "/users/{id}"),
+        ("/rooms/{id}", "/users/{id}", "onB", "/rooms/{id}"),
+        ("/rooms/{id}", "/rooms/public/log", "onA", "/rooms/public/log"),
+        ("/rooms/{id}", "/rooms/public/log", "onB", "/rooms/{id}"),
+    ] {
+        let mut source = neighbours(a, b);
+        protect(&mut source, operation, "bearer");
+        let rust = project(Backend::Rust, &source.to_string());
+        let routes = file(&rust, "routes");
+        assert!(routes.contains(&format!("\"{open}\"")), "{open}\n{routes}");
     }
 }
 
@@ -731,7 +814,21 @@ fn an_overlap_names_the_first_channel_with_an_address() {
         source["channels"]["c"]["address"] = json!("/rooms/{z}");
         source["channels"][public]["address"] = json!("/rooms/public");
         protect(&mut source, public_operation, "bearer");
-        for backend in Backend::ALL {
+        // Each of the channels has its own refusal and names the other address.
+        let rust = project(Backend::Rust, &source.to_string());
+        assert!(!file(&rust, "routes").contains("\"/rooms/"));
+        for id in [first, second] {
+            assert_eq!(
+                about(&rust, id, REFUSED),
+                [format!("{REFUSED}{OVERLAPPING_SECURITY}")],
+                "{id}"
+            );
+            let of_public = format!("of the channel `{public}`");
+            assert_eq!(about(&rust, id, START).len(), 1, "{id}");
+            assert_eq!(about(&rust, id, &of_public).len(), 1, "{id}");
+        }
+        assert_eq!(about(&rust, public, START).len(), 2);
+        for backend in Backend::ALL.into_iter().filter(|backend| *backend != Backend::Rust) {
             let project = project(backend, &source.to_string());
             assert_eq!(
                 about(&project, second, "")

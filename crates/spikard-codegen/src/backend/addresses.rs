@@ -4,9 +4,14 @@
 //! one of them cannot have code or their security requirements differ, none of them gets it. Whether an
 //! address gets code does not depend on the order in the document. When it does, the first channel with the
 //! address has the code.
+//!
+//! Channels whose addresses differ but fit some of the same requests all get code, with one exception. When a
+//! language has no code for a channel because its handlers do not see the request, an open channel with an
+//! overlapping address gets none either: its handler would answer requests for the other channel.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ptr;
+use std::str::Split;
 
 use super::streams::Streams;
 use crate::ir::{SecurityRequirement, Stream, StreamAction, StreamTransport};
@@ -57,6 +62,10 @@ impl Cause {
 }
 
 const DIFFERENT_SECURITY: &str = "another channel with the same address has other security requirements";
+const OVERLAPPING_SECURITY: &str =
+    "a handler cannot check the security requirements of a channel with an overlapping address";
+const SHARED_OVERLAPPING_SECURITY: &str = "another channel with the same address overlaps a channel whose security \
+     requirements a handler cannot check";
 
 /// The scopes of the schemes that a client needs together.
 type Alternative<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
@@ -110,6 +119,21 @@ struct Channel<'a> {
     route: String,
     causes: Vec<Cause>,
     access: Access<'a>,
+}
+
+impl Channel<'_> {
+    /// Whether the channel has security requirements that a handler cannot check.
+    fn is_uncheckable(&self) -> bool {
+        self.causes.contains(&Cause::Security)
+    }
+
+    /// Whether the handler of this channel would get requests for `other`, whose requirements nothing checks.
+    fn exposes(&self, other: &Self) -> bool {
+        !self.is_uncheckable()
+            && other.is_uncheckable()
+            && self.route != other.route
+            && overlaps(&self.stream.address, &other.stream.address)
+    }
 }
 
 /// The decision for a channel, before the overlaps are known.
@@ -221,6 +245,13 @@ fn fate(channel: &Channel<'_>, index: usize, channels: &[Channel<'_>], language:
     if language.has_request && others().any(|other| other.access != channel.access) {
         reasons.push(DIFFERENT_SECURITY);
     }
+    // All channels with the address count: `{*rest}` and `{id}` are one route but overlap other addresses.
+    let is_exposing = |member: &Channel<'_>| channels.iter().any(|other| member.exposes(other));
+    if is_exposing(channel) {
+        reasons.push(OVERLAPPING_SECURITY);
+    } else if !channel.is_uncheckable() && others().any(is_exposing) {
+        reasons.push(SHARED_OVERLAPPING_SECURITY);
+    }
     if !reasons.is_empty() {
         Fate::Refused(reasons)
     } else if channels.iter().take(index).any(|other| other.route == channel.route) {
@@ -237,6 +268,9 @@ fn overlap(channel: &Channel<'_>, fate: &Fate, other: &Channel<'_>, other_fate: 
         (Fate::Served, Fate::Served) => "; a request that fits both gets the handler of only one of them",
         (Fate::Served, Fate::Refused(_)) => " and no code; the handler of this channel gets the requests that fit both",
         (Fate::Refused(_), Fate::Served) => "; the handler of that channel gets the requests that fit both",
+        (Fate::Refused(_), Fate::Refused(_)) if channel.exposes(other) || other.exposes(channel) => {
+            "; no code is generated for either"
+        }
         // Neither has a handler, or a channel with the same address stands for it.
         (Fate::Refused(_), Fate::Refused(_)) | (Fate::Duplicate, _) | (_, Fate::Duplicate) => return None,
     };
@@ -275,7 +309,11 @@ fn overlaps(left: &str, right: &str) -> bool {
             (None, None) => return true,
             (Some(first), Some(second)) => {
                 // `{*rest}` takes all segments that are left.
-                if (first.starts_with("{*") && !second.is_empty()) || (second.starts_with("{*") && !first.is_empty()) {
+                let has_text =
+                    |segment: &str, rest: &Split<'_, char>| !segment.is_empty() || rest.clone().next().is_some();
+                if (first.starts_with("{*") && has_text(second, &right))
+                    || (second.starts_with("{*") && has_text(first, &left))
+                {
                     return true;
                 }
                 if !segments_overlap(first, second) {
@@ -337,6 +375,8 @@ mod tests {
             ("/rooms/{id}.json", "/rooms/{id}.xml", false),
             ("/rooms/{*rest}", "/rooms/public/log", true),
             ("/rooms/{*rest}", "/users/public", false),
+            ("/rooms/{*rest}", "/rooms//log", true),
+            ("/rooms/{*rest}", "/rooms/", false),
         ] {
             assert_eq!(overlaps(left, right), expected, "{left} {right}");
             assert_eq!(overlaps(right, left), expected, "{right} {left}");
