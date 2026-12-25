@@ -1,6 +1,7 @@
-use axum::body::{Body, to_bytes};
+use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
+use spikard_http::Error;
 use spikard_http::di_handler::DependencyInjectingHandler;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
 use std::any::Any;
@@ -37,28 +38,45 @@ fn minimal_request_data() -> RequestData {
     }
 }
 
-async fn read_json_body(resp: axum::http::Response<Body>) -> serde_json::Value {
-    let bytes = to_bytes(resp.into_body(), usize::MAX).await.expect("read body");
-    serde_json::from_slice(&bytes).expect("parse json")
+/// The error of a handler that needs `keys` from the container.
+async fn resolution_error(container: DependencyContainer, keys: &[&str]) -> Error {
+    let keys = keys.iter().map(|key| (*key).to_string()).collect();
+    let handler = DependencyInjectingHandler::new(Arc::new(OkHandler), Arc::new(container), keys);
+    let request = Request::builder().uri("/").body(Body::empty()).unwrap();
+    handler
+        .call(request, minimal_request_data())
+        .await
+        .expect_err("the dependency cannot be resolved")
+}
+
+/// The client learns that a dependency failed, but not which one or why.
+fn assert_dependency_problem(error: &Error) {
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        serde_json::to_value(error.to_problem()).expect("a problem serializes"),
+        serde_json::json!({
+            "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+            "title": "Dependency Resolution Failed",
+            "status": 500,
+            "detail": "A dependency of the route could not be resolved",
+            "code": "dependency_error"
+        })
+    );
 }
 
 #[tokio::test]
-async fn missing_dependency_returns_structured_500() {
-    let container = Arc::new(DependencyContainer::new());
-    let handler = DependencyInjectingHandler::new(Arc::new(OkHandler), container, vec!["missing".to_string()]);
+async fn a_missing_dependency_is_a_dependency_error() {
+    let error = resolution_error(DependencyContainer::new(), &["missing"]).await;
 
-    let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-    let resp = handler.call(req, minimal_request_data()).await.expect("ok response");
-
-    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let json = read_json_body(resp).await;
-    assert_eq!(json["title"], "Dependency Resolution Failed");
-    assert_eq!(json["errors"][0]["type"], "missing_dependency");
-    assert_eq!(json["errors"][0]["dependency_key"], "missing");
+    assert!(
+        matches!(&error, Error::Dependency(DependencyError::NotFound { key }) if key == "missing"),
+        "{error:?}"
+    );
+    assert_dependency_problem(&error);
 }
 
 #[tokio::test]
-async fn circular_dependency_returns_structured_500() {
+async fn a_dependency_cycle_is_a_dependency_error() {
     struct DependsOn {
         dep_key: String,
         deps: Vec<String>,
@@ -103,18 +121,17 @@ async fn circular_dependency_returns_structured_500() {
         )
         .unwrap();
 
-    let handler = DependencyInjectingHandler::new(Arc::new(OkHandler), Arc::new(container), vec!["a".to_string()]);
-    let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-    let resp = handler.call(req, minimal_request_data()).await.expect("ok response");
+    let error = resolution_error(container, &["a"]).await;
 
-    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let json = read_json_body(resp).await;
-    assert_eq!(json["errors"][0]["type"], "circular_dependency");
-    assert!(json["errors"][0]["cycle"].is_array());
+    assert!(
+        matches!(&error, Error::Dependency(DependencyError::CircularDependency { cycle }) if !cycle.is_empty()),
+        "{error:?}"
+    );
+    assert_dependency_problem(&error);
 }
 
 #[tokio::test]
-async fn resolution_failed_returns_structured_503() {
+async fn a_failed_dependency_is_a_dependency_error() {
     struct FailingDependency;
 
     impl Dependency for FailingDependency {
@@ -145,15 +162,11 @@ async fn resolution_failed_returns_structured_503() {
         .register("failing".to_string(), Arc::new(FailingDependency))
         .unwrap();
 
-    let handler =
-        DependencyInjectingHandler::new(Arc::new(OkHandler), Arc::new(container), vec!["failing".to_string()]);
+    let error = resolution_error(container, &["failing"]).await;
 
-    let req = Request::builder().uri("/").body(Body::empty()).unwrap();
-    let resp = handler.call(req, minimal_request_data()).await.expect("ok response");
-
-    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let json = read_json_body(resp).await;
-    assert_eq!(json["title"], "Service Unavailable");
-    assert_eq!(json["errors"][0]["type"], "resolution_failed");
-    assert_eq!(json["errors"][0]["msg"], "boom");
+    assert!(
+        matches!(&error, Error::Dependency(DependencyError::ResolutionFailed { message }) if message == "boom"),
+        "{error:?}"
+    );
+    assert_dependency_problem(&error);
 }

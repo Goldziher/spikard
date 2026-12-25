@@ -8,7 +8,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
-use spikard_core::di::{DependencyContainer, ValueDependency};
+use spikard_core::di::{DependencyContainer, DependencyError, ValueDependency};
 use spikard_http::{DependencyInjectingHandler, Error, Handler, HandlerResult, RequestData};
 use std::collections::HashMap;
 use std::future::Future;
@@ -120,9 +120,11 @@ async fn test_di_missing_dependency_error() {
 
     let result = di_handler.call(request, request_data).await;
 
-    assert!(result.is_ok());
-    let response = result.unwrap();
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let error = result.expect_err("a missing dependency fails the request");
+    assert!(
+        matches!(&error, Error::Dependency(DependencyError::NotFound { key }) if key == "database"),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
