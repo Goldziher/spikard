@@ -415,6 +415,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_invalid_later_message_ends_the_stream_with_its_error() {
+        let mut body = encode_grpc_message(Bytes::from_static(b"ok")).unwrap().to_vec();
+        body.extend_from_slice(&encode_grpc_message(Bytes::from_static(b"too long")).unwrap());
+        body.extend_from_slice(&encode_grpc_message(Bytes::from_static(b"ok")).unwrap());
+
+        let mut messages = parse_grpc_client_stream(Body::from(body), 4, None, true).unwrap();
+
+        assert_eq!(messages.next().await.unwrap().unwrap(), "ok");
+        let err = messages.next().await.unwrap().unwrap_err();
+        assert_eq!(err.code(), tonic::Code::ResourceExhausted);
+        assert!(messages.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn the_end_of_a_stream_can_be_read_again() {
+        let one_message = [0x00, 0x00, 0x00, 0x00, 0x01, b'a'];
+        let invalid_second = [&one_message[..], &[0x02, 0x00, 0x00, 0x00, 0x00]].concat();
+        for (body, count) in [(Vec::new(), 0), (one_message.to_vec(), 1), (invalid_second, 2)] {
+            let mut stream = parse_grpc_client_stream(Body::from(body), 1024, None, true).unwrap();
+            for _ in 0..count {
+                assert!(stream.next().await.is_some());
+            }
+            assert!(stream.next().await.is_none());
+            assert!(stream.next().await.is_none());
+        }
+    }
+
+    #[tokio::test]
     async fn the_header_of_a_large_message_is_enough_to_refuse_it() {
         let header = Bytes::from_static(&[0x00, 0x00, 0x00, 0x04, 0x01]);
         let endless = stream::iter([Ok::<_, std::io::Error>(header)]).chain(stream::pending());
