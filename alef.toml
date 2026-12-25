@@ -51,6 +51,9 @@ user_owned = [
   # committed file only loads app.rb, where spikard-alef-ext emits `Spikard::App`, so it holds no
   # generated code that can go stale. Remove this entry once alef fixes the template. ~keep
   "packages/ruby/lib/spikard/service.rb",
+  # alef writes a second Python `App` here, in a stage no extension hook reaches. The committed file only
+  # re-exports the `App` of app.py, which spikard-alef-ext emits, so it holds no generated code. ~keep
+  "packages/python/spikard/service.py",
   # The two PHP files below declare no class. alef writes a global `App` to Service.php and an `App` whose
   # methods all throw to App.php, both in stages no extension hook reaches, and no option turns them off.
   # spikard-alef-ext emits the one application class, `Spikard\App`, to packages/php/src. ~keep
@@ -341,6 +344,9 @@ release_gil = true
 # package (converters/schema/datastructures); without it the wheel shipped an
 # empty requires_dist and `import spikard` failed with ModuleNotFoundError.
 pip_dependencies = ["msgspec>=0.21.1"]
+# ~keep Keeps an empty `App` dataclass out of options.py: alef writes one there for every type with a default, except
+# the types listed here. `spikard.App` comes from app.py.
+reexported_types = ["App"]
 
 [crates.python.stubs]
 output = "packages/python/spikard/"

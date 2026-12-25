@@ -1,8 +1,8 @@
 """Ergonomic typed-handler application layer for Spikard.
 
 This module provides the public :class:`App` — the ergonomic, FastAPI-style entry
-point for the Python binding. It sits on top of the thin, Alef-generated low-level
-``spikard.service.App`` (which forwards registrations to the Rust core) and adds:
+point for the Python binding. It collects the routes, hands them to the Rust core in
+:meth:`App.run`, and provides:
 
 - verb decorators (``@app.get`` / ``@app.post`` / ...);
 - automatic JSON-Schema derivation from handler type hints (request body, response,
@@ -41,7 +41,6 @@ from spikard.introspection import _is_structured_type
 from spikard.options import AsyncApiConfig
 from spikard.params import Body, Cookie, Header, ParamBase, Path, Query
 from spikard.schema import extract_json_schema
-from spikard.service import App as _LowLevelApp
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -300,11 +299,11 @@ def _introspect(func: Callable[..., Any], method: str, path: str) -> _RouteSpec:
             pname, annotation, param_default, path_names, body_param_name is not None
         )
 
+        if is_body:
             if method.upper() in _BODYLESS_METHODS:
                 raise ValueError(
                     f"{method} {path}: parameter {pname!r} declares a request body, which a {method} route cannot have"
                 )
-        if is_body:
             body_param_name = pname
             body_type = target_type
             continue
@@ -530,15 +529,13 @@ class App:
 
     def __init__(self, config: ServerConfig | None = None) -> None:
         """Create a new application, optionally with a server configuration."""
-        self._app = _LowLevelApp()
+        # Each entry is the ``(name, arguments, callable)`` tuple the native entrypoints read. ~keep
+        self._registrations: list[tuple[str, tuple[_RouteBuilder], Callable[..., Any]]] = []
         self._config = config
-        if config is not None:
-            self._app.config(config)
 
     def config(self, config: ServerConfig) -> App:
         """Set the server configuration and return ``self`` for chaining."""
         self._config = config
-        self._app.config(config)
         return self
 
     def add_route(
@@ -551,12 +548,12 @@ class App:
     ) -> Callable[..., Any]:
         """Register ``handler`` for ``method`` and ``path`` and return it unchanged.
 
+        ``middleware`` configures the per-route middleware (CORS, compression, rate limiting,
+        auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
+
         Raises:
             ValueError: If ``method`` is not an HTTP method, if ``middleware`` has an unknown key, or if
                 ``handler`` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route.
-
-        ``middleware`` configures the per-route middleware (CORS, compression, rate limiting,
-        auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
         """
         method_upper = method.upper()
         method_enum = getattr(_Method, method_upper, None)
@@ -590,8 +587,7 @@ class App:
         # route sync regardless of whether the user's handler is a coroutine function.
         builder = builder.sync()
 
-        adapter = _make_adapter(spec, is_async=is_async)
-        self._app.register_route(builder, adapter)
+        self._registrations.append(("route", (builder,), _make_adapter(spec, is_async=is_async)))
         return handler
 
     @staticmethod
@@ -690,9 +686,9 @@ class App:
         return self._method_decorator("TRACE", middleware)(path)
 
     def route(
-        self, path: str, method: str = "GET", *, middleware: RouteMiddleware | None = None
+        self, method: str, path: str, *, middleware: RouteMiddleware | None = None
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Register a route with an explicit HTTP method (defaults to GET)."""
+        """Register a route for ``method``, for example ``@app.route("PATCH", "/users/{id}")``."""
         return self._method_decorator(method, middleware)(path)
 
     def run(self) -> None:
@@ -705,7 +701,7 @@ class App:
         """
         # The generated type stub does not know the second parameter. ~keep
         app_run: Callable[..., None] = _native.app_run
-        app_run(self._app._registrations, _config_json(self._config))
+        app_run(self._registrations, _config_json(self._config))
 
     def into_router(self) -> Any:
         """Build the underlying Axum router (for embedding/testing).
@@ -716,4 +712,4 @@ class App:
                 ``background_tasks.enabled`` is set: background tasks need ``run()``.
         """
         app_into_router: Callable[..., Any] = _native.app_into_router
-        return app_into_router(self._app._registrations, _config_json(self._config))
+        return app_into_router(self._registrations, _config_json(self._config))

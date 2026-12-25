@@ -262,8 +262,8 @@ impl Extension for HttpExtension {
     ///
     /// For Python: Appends lines to `packages/python/spikard/__init__.py` with exact-line
     /// de-duplication. The appended content does not feed the generation-inputs hash,
-    /// so `alef verify` remains fast. `from .app import App` is last to shadow the
-    /// low-level `from .service import App` and make `from spikard import App` ergonomic.
+    /// so `alef verify` remains fast. They add the parameter markers and take the native `Method`
+    /// out of the package root: a route names its method with a string.
     ///
     /// For Node (TypeScript): Appends re-export lines to the generated index file so
     /// `import { App } from '@spikard/node'` resolves to the ergonomic App (not the
@@ -289,15 +289,17 @@ impl Extension for HttpExtension {
 
 /// Raw lines appended to `packages/python/spikard/__init__.py` to expose the ergonomic surface.
 ///
-/// Ordering matters: `from .app import App` is last among the `App` bindings so it shadows the
-/// low-level `from .service import App` the backend already emitted. The final line extends the
-/// backend-generated `__all__` with the ergonomic names (`App` is already listed by the backend).
+/// The `from .service import App` the backend emits already gives the `App` of `app.py`, because
+/// `service.py` only re-exports it. The last lines change the backend-generated `__all__`, which lists
+/// `App` and the native enum `Method`; nothing in the package root takes a `Method`.
 const PYTHON_INIT_ADDITIONS: &[&str] = &[
-    // `# noqa: F811`: the re-import deliberately shadows the low-level
+    // `# noqa: F811`: the backend already imports the same class from `service.py`.
     "from .app import App  # noqa: F811",
     "from .params import Body, Cookie, Header, Path, Query",
     "from ._internal.converters import register_decoder",
     "__all__ += [\"Body\", \"Cookie\", \"Header\", \"Path\", \"Query\", \"register_decoder\"]",
+    "__all__.remove(\"Method\")",
+    "del Method",
 ];
 
 /// Raw lines appended to `packages/node/@spikard/node/index.ts` to expose the ergonomic surface.
@@ -378,6 +380,7 @@ mod tests {
                 .any(|l| l == "from ._internal.converters import register_decoder")
         );
         assert!(lines.iter().any(|l| l.starts_with("__all__ += [")));
+        assert!(lines.ends_with(&["__all__.remove(\"Method\")".to_owned(), "del Method".to_owned()]));
     }
 
     #[test]
