@@ -250,7 +250,7 @@ mod tests {
         }
     }
 
-    /// `spikard generate` writes these languages. Python has its own template.
+    /// `spikard generate` writes these languages. Python, Go and the two Kotlin packages have their own templates.
     #[test]
     fn only_an_output_language_of_the_generator_advertises_codegen() {
         const GENERATED: &[&str] = &["typescript", "ruby", "php", "elixir", "rust"];
@@ -274,8 +274,8 @@ mod tests {
         }
         assert_eq!(
             rendered,
-            languages.len() - 2,
-            "all but Python and Go share the template"
+            languages.len() - 4,
+            "all but Python, Go, Kotlin and Kotlin-Android share the template"
         );
     }
 

@@ -1174,7 +1174,6 @@ snippets = {}
 [crates.readme.languages.kotlin_android]
 tier = 3
 server = false
-server = false
 template = "kotlin_android.md"
 output_path = "packages/kotlin-android/README.md"
 name = "Spikard for Android"
