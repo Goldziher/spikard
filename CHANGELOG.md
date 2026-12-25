@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A unary or server-streaming gRPC message over `max_message_size` answers 413 instead of 429.
 - Generated Rust JSON-RPC modules log the cause of a failed method instead of returning it to the client. They need the `tracing` crate.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
+- JSON-RPC method handlers can read the claims of the verified token, the request ID, the client address, the cookies and the query of their HTTP request.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
 - WebSocket message content and close reasons no longer reach the logs.
 - Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers`, `shutdown_timeout` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.

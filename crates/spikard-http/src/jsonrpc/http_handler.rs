@@ -42,15 +42,18 @@
 //! ```
 
 use super::router::{JsonRpcRequestOrBatch, JsonRpcRouter};
+use crate::Claims;
 use crate::error::Error;
 use crate::handler_trait::RequestData;
+use crate::server::request_extraction::{ExtractionOptions, request_builder};
 use axum::{
     extract::{State, rejection::StringRejection},
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{Extensions, HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response as AxumResponse},
 };
 use bytes::Bytes;
 use spikard_core::ProblemCode;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// State passed to the JSON-RPC HTTP handler
@@ -74,6 +77,7 @@ pub struct JsonRpcState {
 /// * `state` - The application state containing the JSON-RPC router
 /// * `headers` - HTTP request headers (used for Content-Type validation)
 /// * `uri` - HTTP request URI (used for extracting path and query params)
+/// * `extensions` - What the middleware attached to the request, such as the claims of a verified token
 /// * `body` - The raw request body as a string, or the reason why it could not be read
 ///
 /// # Returns
@@ -104,14 +108,12 @@ pub struct JsonRpcState {
 pub async fn handle_jsonrpc(
     State(state): State<Arc<JsonRpcState>>,
     headers: HeaderMap,
-    uri: axum::http::Uri,
+    uri: Uri,
+    extensions: Extensions,
     body: Result<String, StringRejection>,
 ) -> AxumResponse {
     if !validate_content_type(&headers) {
-        let content_type = headers
-            .get(header::CONTENT_TYPE)
-            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
-        return Error::UnsupportedMediaType { content_type }.into_axum();
+        return unsupported_media_type(&headers).into_axum();
     }
 
     let body = match body {
@@ -127,7 +129,7 @@ pub async fn handle_jsonrpc(
         }
     };
 
-    let request_data = create_jsonrpc_request_data(&headers, &uri);
+    let request_data = create_jsonrpc_request_data(&headers, &uri, &extensions);
 
     let response = match request {
         JsonRpcRequestOrBatch::Single(req) => {
@@ -145,15 +147,31 @@ pub async fn handle_jsonrpc(
     create_jsonrpc_response(response)
 }
 
+fn unsupported_media_type(headers: &HeaderMap) -> Error {
+    Error::UnsupportedMediaType {
+        content_type: headers
+            .get(header::CONTENT_TYPE)
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()),
+    }
+}
+
 /// Helper function to create RequestData from JSON-RPC HTTP context
 ///
-/// Creates a minimal RequestData with the headers and path of the HTTP request. The body is null
-/// here: the router sets it to the `params` of each call.
-fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &axum::http::Uri) -> RequestData {
-    RequestData::builder(Method::POST, uri.clone())
-        .headers(headers.clone())
-        .body(Bytes::new())
-        .build()
+/// Creates the RequestData that the calls of the HTTP request share, with the claims of its verified token.
+/// The body is empty here: the router sets it to the `params` of each call.
+fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &Uri, extensions: &Extensions) -> RequestData {
+    let options = ExtractionOptions {
+        include_raw_query_params: true,
+        include_query_params_json: true,
+        include_headers: true,
+        include_cookies: true,
+        max_body_size: None,
+    };
+    let mut builder = request_builder(&Method::POST, uri, headers, extensions, HashMap::new(), options);
+    if let Some(claims) = extensions.get::<Claims>() {
+        builder = builder.claims(Arc::new(claims.clone()));
+    }
+    builder.body(Bytes::new()).build()
 }
 
 /// Validates that the Content-Type header is application/json
@@ -272,7 +290,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
 
@@ -291,7 +309,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
 
@@ -306,7 +324,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test","id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 
@@ -337,6 +355,7 @@ mod tests {
                 State(create_test_state()),
                 create_json_headers(),
                 create_test_uri(),
+                Extensions::new(),
                 Err(rejection),
             )
             .await;
@@ -353,7 +372,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -365,7 +384,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"invalid json"}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -382,7 +401,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -431,7 +450,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"nonexistent.method","params":{},"id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -448,7 +467,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -467,7 +486,7 @@ mod tests {
         ]"#
         .to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -479,7 +498,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"[]"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -498,7 +517,7 @@ mod tests {
         }))
         .unwrap();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }
@@ -511,7 +530,7 @@ mod tests {
         let uri = create_test_uri();
         let body = r#"{"jsonrpc":"2.0","method":"test","id":1}"#.to_string();
 
-        let response = handle_jsonrpc(State(state), headers, uri, Ok(body)).await;
+        let response = handle_jsonrpc(State(state), headers, uri, Extensions::new(), Ok(body)).await;
 
         assert_eq!(response.status(), StatusCode::OK);
     }

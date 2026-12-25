@@ -94,7 +94,7 @@ pub fn extract_cookies(headers: &axum::http::HeaderMap) -> HashMap<String, Strin
 }
 
 /// The parts of the request data that do not depend on the body.
-fn request_builder(
+pub(crate) fn request_builder(
     method: &Method,
     uri: &Uri,
     headers: &HeaderMap,

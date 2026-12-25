@@ -6,9 +6,11 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde_json::json;
+use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyConfig, Claims, Handler, HandlerResult, HttpResponse, JwtConfig, Method, RequestData, Route, ServerConfig,
+    ApiKeyConfig, Claims, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, Method, RequestData, Route,
+    ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -183,6 +185,71 @@ async fn handler_sees_the_verified_claims() {
     let body = response.into_body().collect().await.expect("collect").to_bytes();
     let claims_json: serde_json::Value = serde_json::from_slice(&body).expect("valid claims json");
     assert_eq!(claims_json["sub"], "claims-user");
+}
+
+struct IdentityHandler;
+
+impl Handler for IdentityHandler {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            Ok(HttpResponse::json(json!({
+                "subject": request_data.claims().map(|claims| claims.sub.as_str()),
+                "request_id": request_data.request_id(),
+            })))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_jsonrpc_method_sees_the_verified_claims_and_the_request_id() {
+    let config = ServerConfig {
+        jwt_auth: Some(JwtConfig::from_secret(SECRET)),
+        jsonrpc: Some(JsonRpcConfig::default()),
+        enable_request_id: true,
+        ..Default::default()
+    };
+    let whoami = Route {
+        jsonrpc_method: Some(JsonRpcMethodInfo {
+            method_name: "whoami".to_string(),
+            description: None,
+            params_schema: None,
+            result_schema: None,
+            deprecated: false,
+            tags: Vec::new(),
+        }),
+        ..route(Method::Post, "/whoami", "whoami")
+    };
+    let token = encode(
+        &Header::default(),
+        &Claims::new("rpc-user", now_plus(60)),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
+    )
+    .expect("token");
+    let router = build_router_with_handlers_and_config(
+        vec![(whoami, Arc::new(IdentityHandler) as Arc<dyn Handler>)],
+        config,
+        Vec::new(),
+    )
+    .expect("router");
+
+    let response = problems::checked(router)
+        .oneshot(
+            Request::post("/rpc")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .header("x-request-id", "rpc-1")
+                .body(Body::from(
+                    json!({"jsonrpc": "2.0", "method": "whoami", "id": 1}).to_string(),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.expect("collect").to_bytes();
+    let answer: serde_json::Value = serde_json::from_slice(&body).expect("a JSON-RPC response");
+    assert_eq!(answer["result"], json!({"subject": "rpc-user", "request_id": "rpc-1"}));
 }
 
 #[tokio::test]

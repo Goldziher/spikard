@@ -3,6 +3,7 @@
 //! This module provides JSON-RPC 2.0 protocol support including method registration,
 //! handler lookup, and metadata management.
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod http_handler;
 pub(crate) mod method_registry;
 pub(crate) mod openrpc;
