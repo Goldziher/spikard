@@ -932,7 +932,7 @@ Error: Permission denied: ./generated/handlers.py
 - **Documentation**: <https://github.com/Goldziher/spikard/docs>
 - **Examples**: See `testing_data/schemas/` directory
 - **Issues**: <https://github.com/Goldziher/spikard/issues>
-- **ADRs**: `docs/adr/0004-code-generation.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`
+- **ADRs**: `docs/adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`
 
 ## Best Practices
 
@@ -1000,7 +1000,7 @@ Spikard's code generator transforms schemas into typed models and handler skelet
 
 For more details, see:
 
-- [ADR 0004: Code Generation Architecture](../adr/0004-code-generation.md)
+- [ADR 0032: Code generation design for 1.0.0](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)
 - [ADR 0010: Protobuf/gRPC Code Generation](../adr/0010-protobuf-grpc-code-generation.md)
 - [Configuration Guide](configuration.md)
 - [Testing Guide](testing.md)

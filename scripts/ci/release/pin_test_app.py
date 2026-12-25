@@ -40,7 +40,7 @@ PINS = {
     "kotlin_android": Pin("build.gradle.kts", r"dev\.spikard:spikard-android:", count=2),
     "python": Pin("pyproject.toml", r'"spikard=='),
     "ruby": Pin("Gemfile", r'^gem "spikard", "'),
-    "rust": Pin("Cargo.toml", r'^spikard = \{ version = "', prefix="="),
+    "rust": Pin("Cargo.toml", r'^spikard = (?:\{ version = )?"', prefix="="),
     "swift_e2e": Pin("Package.swift", r'branch: "release/swift/'),
     "zig": Pin("build.zig.zon", r"(?:releases/download/|spikard-zig-)v", r"[^/\"]+?(?=/|\.tar\.gz)", count=2),
 }

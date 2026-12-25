@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/release/release_plan.py
       # ~keep The same check is part of `mise run docs:check`. validate-versions below does not read prose.
-      - name: Check the version pins in the installation instructions
+      - name: Check the version in README.md and the build files alef skips
         run: python3 scripts/ci/release/version_pins.py
       - name: Check that every manifest has the version
         uses: xberg-io/actions/validate-versions@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0

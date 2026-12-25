@@ -28,7 +28,7 @@ x-ai-rulez:
 
 ## Request pipeline
 
-The layer order in `src/server/mod.rs` is the current behaviour. ADR 0028 (proposed) defines the v1.0.0 order and the two-phase router build. ADR 0030 (proposed) sets the secure defaults.
+The layer order in `src/server/mod.rs` is the current behaviour. ADR 0028 defines the v1.0.0 order and the two-phase router build. ADR 0030 sets the secure defaults.
 
 ## Tests
 

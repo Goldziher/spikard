@@ -96,13 +96,15 @@ Example: an item deprecated in 1.3 still works in every later 1.x release and ca
 Every binding package is built from one workspace version, the one in the root `Cargo.toml`. Patch releases follow
 the same rule: no binding has a version number of its own.
 
-Today the packages publish that version unchanged. One manifest can break the rule: no tool updates
-`packages/kotlin/build.gradle.kts` ([#267](https://github.com/Goldziher/spikard/issues/267) replaces the Kotlin
-artifact). From 1.0.0, Tier 1 packages publish it as is. Tier 2 and Tier 3 packages publish it with a
-pre-release marker: 1.2.3 becomes `1.2.3-rc.100`.
+Every version before 1.0.0, and every release candidate of the workspace, is published unchanged. From 1.0.0, Tier 1
+packages publish it as is. Tier 2 and Tier 3 packages publish it with a pre-release marker: 1.2.3 becomes
+`1.2.3-rc.100`, which sorts after every release candidate and before 1.2.3. Most package managers install it only when
+you name the version. The C FFI, PHP and Swift packages take their version from the Git tag and carry no marker.
+`tier` in `alef.toml` sets the tier of a binding.
 
-These manifests carry the workspace version. `mise run docs:check` reports each one that differs, but it does not fail on
-a difference, and CI does not run it yet.
+These manifests carry the workspace version. `mise run docs:check` fails when one of them, or `README.md`,
+`packages/kotlin/build.gradle.kts` or `examples/java/pom.xml`, names another version. CI does not run it yet; the release
+workflow checks the last three.
 
 | Package | Manifest |
 | --- | --- |

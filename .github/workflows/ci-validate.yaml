@@ -7,8 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, because a release
+# ~keep refuses a commit whose checks were cancelled.
 concurrency:
-  group: ci-validate-${{ github.event.pull_request.number || github.ref }}
+  group: ci-validate-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:

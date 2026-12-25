@@ -27,7 +27,7 @@ When a case exists in both trees, change both; `mise run fixtures:parity` report
 
 ## What a green suite proves
 
-Most generated suites replay the fixture's expected response or talk to the Rust mock server, so a pass is not evidence that a binding works. ADR 0034 (proposed) counts only suites that drive the binding's own server. Do not cite another suite as proof of a binding feature.
+Most generated suites replay the fixture's expected response or talk to the Rust mock server, so a pass is not evidence that a binding works. ADR 0034 counts only suites that drive the binding's own server. Do not cite another suite as proof of a binding feature.
 
 ## Never
 

@@ -1,6 +1,6 @@
 # Spikard MCP Tools
 
-Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The installed server's `tools/list` answer is authoritative.
+Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The tool list that the installed server returns is authoritative.
 
 ## `init_project`
 

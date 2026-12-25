@@ -9,6 +9,8 @@ plus the tests of the suite that no fixture produces.
         Run COMMAND, then check its report. `@REPORTS@` in COMMAND becomes an empty directory for the
         report. With --reports the runner always writes to DIR; old reports there are deleted first.
         The exit status is COMMAND's own if that is not 0, and otherwise 1 if a check failed.
+        If E2E_REPORTS names a directory, its LANGUAGE directory keeps the report, the output and the result
+        for scripts/ci/python/docs_support_matrix.py.
     suite_counts.py verify
         Check skips.toml against the fixture tree without running a suite.
     suite_counts.py table
@@ -19,7 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -409,11 +413,22 @@ def run_suite(language: str, command: list[str], reports: Path | None, root: Pat
             problems += mismatches(expected, runs)
         except (CountError, ET.ParseError, json.JSONDecodeError) as error:
             problems.append(str(error))
+        if kept := os.environ.get("E2E_REPORTS"):
+            keep_run(Path(kept) / language, directory, status, output, problems)
 
     print_problems(language, problems)
     if not problems:
         sys.stdout.write(f"{language}: {expected.collected} tests collected, {expected.skipped} skipped, as expected\n")
     return status or bool(problems)
+
+
+def keep_run(target: Path, reports: Path, status: int, output: str, problems: list[str]) -> None:
+    """Keep what the support matrix reads: the report files, the captured output, and the result."""
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(reports, target / "reports")
+    (target / "output.log").write_text(output, encoding="utf-8")
+    result = {"status": status, "problems": problems}
+    (target / "run.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 def print_problems(label: str, problems: Iterable[str]) -> None:

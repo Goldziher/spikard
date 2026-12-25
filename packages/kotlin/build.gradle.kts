@@ -54,6 +54,7 @@ sourceSets {
             // Java backend writes to `packages/java/` (package-root layout), not
             // the Maven `src/main/java/` convention.
             srcDir("../java")
+            exclude("src/test/**")
         }
     }
 }
