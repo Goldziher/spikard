@@ -39,7 +39,7 @@
 {% elif language == "ffi" %}
 - **C ABI** — shared and static library surface for custom hosts
 {% elif language == "go" %}
-- **CGO-backed Go module** — statically-linked library for self-contained binaries
+- **CGO-backed Go module** — links the `spikard-ffi` native library, prebuilt or built from source
 {% elif language == "java" %}
 - **JVM binding** — Panama FFM over the C FFI
 {% elif language == "csharp" %}
