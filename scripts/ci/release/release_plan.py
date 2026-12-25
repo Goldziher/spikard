@@ -4,7 +4,7 @@ usage: release_plan.py [--wait-minutes 60] [repository-root]
 
 A tag push is refused unless the tag is `v` plus the version in Cargo.toml, its commit is on `origin/main`, and each
 check in REQUIRED_CHECKS succeeded on that commit. A check that is still running is waited for. Any other event is a
-rehearsal: it builds the version in Cargo.toml and publishes nothing.
+rehearsal: it builds the version in Cargo.toml and publishes nothing. Both need release notes: see changelog.py.
 
 Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN. Writes `version`, `tag`, `npm_tag` and
 `prerelease` to GITHUB_OUTPUT.
@@ -18,13 +18,13 @@ import os
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+import changelog
 import platforms
 import verify_registries
 
@@ -41,7 +41,7 @@ class PlanError(RuntimeError):
 
 def workspace_version(root: Path) -> str:
     """The version every crate and package of the workspace carries."""
-    version = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    version = changelog.workspace_version(root)
     if not platforms.VERSION.fullmatch(version):
         raise PlanError(f"the version in Cargo.toml must look like 1.2.3 or 1.2.3-rc.4, not {version}")
     return version
@@ -132,9 +132,11 @@ def main(argv: list[str]) -> int:
     release = os.environ["GITHUB_EVENT_NAME"] == "push"
     try:
         version = workspace_version(arguments.root)
+        notes = changelog.release_notes(arguments.root, version)
+        print(f"release notes of {version}: {len(notes.splitlines())} lines")
         if release:
             check_tag(arguments.root, version, arguments.wait_minutes * 60)
-    except (PlanError, verify_registries.RegistryError) as error:
+    except (PlanError, changelog.ChangelogError, verify_registries.RegistryError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
     plan = outputs(version)
