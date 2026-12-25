@@ -210,13 +210,13 @@ fi
     }
 
     /// The part of `get_module` this extension changes, shortened from what alef 1.0.3 renders.
-    const STOCK_LIB_RS: &str = r#"        let builder = builder
+    const STOCK_LIB_RS: &str = r"        let builder = builder
             .class::<RouteBuilder>()
         ;
         match builder.try_into() {
             Ok((entry, startup, owned)) => (entry, owned),
         }
-"#;
+";
 
     fn library(content: &str) -> Vec<GeneratedFile> {
         vec![GeneratedFile {
