@@ -33,7 +33,7 @@ languages = [
 
 # Number of fixtures per category. Change it together with the fixtures.
 [fixtures]
-asyncapi = 11
+asyncapi = 13
 auth = 34
 background = 3
 background_tasks = 6
@@ -65,14 +65,14 @@ response = 11
 response_validation = 5
 secure_defaults = 26
 server_config = 17
-sse = 9
+sse = 14
 static_files = 6
 status_codes = 16
 streaming = 4
 upload = 9
 url_encoded = 23
 validation_errors = 23
-websocket = 14
+websocket = 19
 
 # --- Fixtures without an `http` block ---
 
@@ -122,6 +122,11 @@ fixtures = [
   "ws_subscribe_pattern",
   "ws_invalid_json_error_response",
   "ws_handler_no_response",
+  "ws_server_push_on_open",
+  "ws_binary_transform",
+  "ws_raw_text_reaches_handler",
+  "ws_server_close_4001",
+  "ws_client_close_code",
 ]
 languages = ["rust"]
 how = "empty"
@@ -141,6 +146,11 @@ fixtures = [
   "ws_subscribe_pattern",
   "ws_invalid_json_error_response",
   "ws_handler_no_response",
+  "ws_server_push_on_open",
+  "ws_binary_transform",
+  "ws_raw_text_reaches_handler",
+  "ws_server_close_4001",
+  "ws_client_close_code",
 ]
 languages = [
   "python",
@@ -231,6 +241,45 @@ languages = [
 ]
 how = "omitted"
 reason = "The fixture has a `probe`, which crates/spikard-http/tests/secure_defaults.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "sse_each_connection_has_its_own_events",
+  "sse_resume_after_last_event_id",
+  "sse_client_disconnect_ends_the_producer",
+  "sse_keep_alive_comments",
+  "sse_keep_alive_off",
+]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "sse_each_connection_has_its_own_events",
+  "sse_resume_after_last_event_id",
+  "sse_client_disconnect_ends_the_producer",
+  "sse_keep_alive_comments",
+  "sse_keep_alive_off",
+]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
 
 # --- Features that no binding has ---
 
