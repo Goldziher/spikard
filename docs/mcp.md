@@ -17,10 +17,12 @@ feature is in `spikard-cli`'s default feature set, and every published binary ha
 ### Install
 
 ```bash
-npm install -g @spikard/cli           # needs Node.js
 brew install goldziher/tap/spikard    # needs Homebrew
 cargo binstall spikard-cli            # needs cargo and cargo-binstall
+npm install -g @spikard/cli           # needs Node.js, and a release that publishes the package
 ```
+
+The npm package is not in the registry yet.
 
 Each of them installs a prebuilt binary, so none compiles Rust. The [releases page](https://github.com/Goldziher/spikard/releases)
 has the same binaries as archives named `spikard-cli-<version>-<target>`: unpack one and put `spikard` on your `PATH`.
