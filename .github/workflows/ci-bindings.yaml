@@ -220,7 +220,7 @@ jobs:
         # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
         # ~keep package's `build` script passes --no-js and does not write it.
         if: matrix.language == 'node'
-        run: pnpm --filter @spikard/node exec napi build --platform --release
+        run: pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'

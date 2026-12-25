@@ -201,8 +201,10 @@ jobs:
           install: "false"
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Generate TypeScript definitions
-        # ~keep napi build emits index.js + index.d.ts as a side effect; both are
-        # ~keep platform-agnostic (the platform binary lives in @spikard/node-<rid>).
+        # ~keep napi build emits index.js as a side effect; it is platform-agnostic
+        # ~keep (the platform binary lives in @spikard/node-<rid>). index.d.ts is
+        # ~keep written by alef and committed: `--dts` sends napi's own definitions to
+        # ~keep the ignored index.native.d.ts, so they do not replace it.
         # ~keep Generated once on linux-x86_64 and shared across publish-node staging.
         # ~keep service.cjs is alef-generated source — committed in the repo, not
         # ~keep produced by napi — so we copy it from the checkout, not from a build
@@ -214,7 +216,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --filter ./crates/spikard-node...
-          pnpm --filter ./crates/spikard-node exec napi build --platform --release
+          pnpm --filter ./crates/spikard-node exec napi build --platform --release --dts index.native.d.ts
           mkdir -p typescript-defs
           cp crates/spikard-node/index.js \
              crates/spikard-node/index.d.ts \

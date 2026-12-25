@@ -59,7 +59,7 @@
     ]
   },
   "scripts": {
-    "build": "pnpm exec napi build --no-js --platform --release",
+    "build": "pnpm exec napi build --no-js --dts index.native.d.ts --platform --release",
     "artifacts": "pnpm exec napi artifacts",
     "prepublishOnly": "pnpm exec napi prepublish -t npm --skip-optional-publish"
   },
