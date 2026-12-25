@@ -139,8 +139,8 @@ jobs:
   # ~keep same native library. The E2E suites run as committed: `alef verify` in ci-validate.yaml renders them again and
   # ~keep fails when they are stale, so no leg builds the generator.
   # ~keep A leg with `package-tests` runs them through package_tests.py, which prints how many ran and fails when none
-  # ~keep did. A Tier 3 leg has a `build` command instead; the Dart and Zig commands also run the seed test alef
-  # ~keep scaffolds. `check` is a lint or compile check that no other workflow does.
+  # ~keep did. A Tier 3 leg has a `build` command instead, which also runs its package tests. `check` is a lint or
+  # ~keep compile check that no other workflow does.
   bindings:
     name: ${{ matrix.language }}
     needs: changes
@@ -164,6 +164,7 @@ jobs:
             os: ubuntu-latest
             mise-tools: ruby
             package-tests: true
+            check: cd packages/ruby && bundle exec steep check
           - language: php
             # ~keep ubuntu-26.04 ships LLVM 21, whose SSE headers fail ext-php-rs bindgen (clang-sys 1.9).
             os: ubuntu-24.04
@@ -172,16 +173,17 @@ jobs:
             # ~keep `composer run lint` is `poly lint`, whose whole-project phase runs golangci-lint, rubocop, credo and
             # ~keep other tools that this leg does not install. PHP's own checks are all per file, so `--workspace never`
             # ~keep loses none of them.
-            check: cd packages/php && composer run lint -- --workspace never
+            check: cd packages/php && composer run lint -- --workspace never && composer run analyse
           - language: elixir
             os: ubuntu-latest
             timeout-minutes: 60
             package-tests: true
-            check: cd packages/elixir && mix compile --warnings-as-errors
+            check: cd packages/elixir && mix compile --warnings-as-errors && mix dialyzer
           - language: go
             os: ubuntu-latest
             mise-tools: go
             package-tests: true
+            check: python3 scripts/ci/go/check_c_strings.py && cd packages/go && go vet ./...
           - language: java
             os: ubuntu-latest
             mise-tools: java
@@ -201,17 +203,42 @@ jobs:
             build: cd packages/kotlin-android && gradle test --no-daemon
           - language: dart
             os: ubuntu-latest
-            build: cd packages/dart && dart pub get && dart test
+            build: |
+              cd packages/dart
+              cargo build --locked --release --manifest-path rust/Cargo.toml
+              export FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR="$PWD/rust/target/release"
+              dart pub get
+              dart analyze
+              dart test
+              dart run example/spikard_example.dart &
+              example=$!
+              trap 'kill "$example"' EXIT
+              curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/hello | grep -F 'Hello, World!'
           - language: swift
             os: macos-26
             timeout-minutes: 60
-            build: cd packages/swift && swift build
+            build: |
+              cd packages/swift
+              swift build
+              swift test
+              swift run Demo &
+              demo=$!
+              trap 'kill "$demo"' EXIT
+              curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/hello | grep -F 'Hello, World!'
           - language: zig
             os: ubuntu-latest
             build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
-            build: wasm-pack build crates/spikard-wasm --release --target bundler
+            # ~keep The suite fails when an export, validator or codec of the package has no test. The count is 38 cases
+            # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
+            build: |
+              wasm-pack build crates/spikard-wasm --release --target bundler
+              cd crates/spikard-wasm
+              pnpm install --ignore-workspace --frozen-lockfile
+              pnpm run build:ci
+              pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest.json"
+              jq -e '.success and .numTotalTests == 40 and .numPassedTests == 40' "$RUNNER_TEMP/vitest.json"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -245,9 +272,10 @@ jobs:
 
       - name: Build Node native module
         # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
-        # ~keep package's `build` script passes --no-js and does not write it.
+        # ~keep package's `build` script passes --no-js and does not write it. Without --dts napi replaces alef's
+        # ~keep index.d.ts, and the package's type tests would check the wrong file.
         if: matrix.language == 'node'
-        run: pnpm --filter @spikard/node exec napi build --platform --release
+        run: pnpm --filter @spikard/node exec napi build --platform --dts index.native.d.ts --release
 
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
@@ -271,6 +299,7 @@ jobs:
         uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: "8.4"
+          tools: phpstan
 
       - name: Build PHP native extension
         # ~keep The crate is outside the root workspace, and without `extension-module` it builds an empty library.

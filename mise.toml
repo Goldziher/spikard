@@ -282,6 +282,10 @@ run = "alef test --e2e --lang zig"
 description = "Run WASM e2e tests via alef"
 run = "alef test --e2e --lang wasm"
 
+[tasks."wasm:test"]
+description = "Build the WASM package and run its unit suite in Node.js and Deno"
+run = "alef test --lang wasm"
+
 # ---- Rust --------------------------------------------------------------------------------------
 
 [tasks."rust:install"]
@@ -615,6 +619,11 @@ for project in . crates/spikard-wasm e2e/wasm; do
 done
 """
 
+[tasks."elixir:lint"]
+description = "Lint Elixir binding with credo and dialyzer"
+dir = "packages/elixir"
+run = ["mix credo --strict", "mix dialyzer"]
+
 [tasks."elixir:typecheck"]
 description = "Typecheck Elixir binding with dialyzer"
 # ~keep Salvaged from `[crates.lint.elixir] typecheck` in alef.toml, which alef 0.82.0
@@ -625,9 +634,9 @@ dir = "packages/elixir"
 run = "mix dialyzer"
 
 [tasks."go:lint"]
-description = "Lint Go binding with golangci-lint"
+description = "Lint Go binding with golangci-lint and go vet, and check its C strings"
 dir = "packages/go"
-run = "golangci-lint run ./..."
+run = ["golangci-lint run ./...", "go vet ./...", "python3 ../../scripts/ci/go/check_c_strings.py"]
 
 [tasks."ruby:format"]
 description = "Format Ruby binding with rubocop"
@@ -646,6 +655,11 @@ run = "poly fmt --fix packages/php"
 [tasks."php:lint"]
 description = "Lint PHP binding with poly"
 run = "poly lint packages/php"
+
+[tasks."php:typecheck"]
+description = "Analyse the PHP package with PHPStan"
+dir = "packages/php"
+run = "composer run analyse"
 
 [tasks."csharp:format"]
 description = "Format C# binding with dotnet format"
@@ -703,7 +717,11 @@ run = "dart analyze"
 [tasks."dart:test"]
 description = "Run Dart binding tests"
 dir = "packages/dart"
-run = ["cargo build --locked --release --manifest-path packages/dart/rust/Cargo.toml", "dart pub get", "dart test"]
+run = [
+  "cargo build --locked --release --manifest-path rust/Cargo.toml",
+  "dart pub get",
+  "FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=$PWD/rust/target/release dart test",
+]
 
 [tasks."swift:format"]
 description = "Format Swift binding with swift format"
@@ -718,7 +736,7 @@ run = "swift format lint --recursive Sources"
 [tasks."swift:test"]
 description = "Run Swift binding tests"
 dir = "packages/swift"
-run = ["cargo build --locked --release -p spikard-ffi", "swift test"]
+run = ["cargo build --locked --release -p spikard-swift", "swift test"]
 
 [tasks."zig:format"]
 description = "Format Zig binding with zig fmt"
@@ -734,6 +752,13 @@ run = "zig fmt --check src"
 description = "Run Zig binding tests"
 dir = "packages/zig"
 run = "zig build test"
+
+[tasks."bindings:panics"]
+description = "Check that the generated binding crates cannot panic"
+run = [
+  "uv run --no-project python scripts/tests/test_check_binding_panics.py",
+  "uv run --no-project python scripts/check_binding_panics.py",
+]
 
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
@@ -988,6 +1013,7 @@ run = [
   "uv run --no-project python scripts/tests/test_check_ffi.py",
   "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
   "uv run --no-project python scripts/tests/test_go_release_checks.py",
+  "uv run --no-project python scripts/tests/test_go_c_strings.py",
   "python3 scripts/ci/go/check_module_path.py",
   "python3 scripts/ci/go/check_native_assets.py",
 ]

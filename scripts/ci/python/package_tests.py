@@ -163,7 +163,7 @@ SUITES: dict[str, Suite] = {
         read_junit,
     ),
     "elixir": Suite("packages/elixir", lambda _: ["mix", "test"], read_exunit),
-    "go": Suite("packages/go", lambda _: ["go", "test", "./...", "-count=1", "-v"], read_go),
+    "go": Suite("packages/go", lambda _: ["go", "test", "-race", "./...", "-count=1", "-v"], read_go),
     "java": Suite(
         "packages/java", lambda _: ["mvn", "-B", "verify"], read_junit, reports="packages/java/target/surefire-reports"
     ),
@@ -177,7 +177,7 @@ SUITES: dict[str, Suite] = {
         "packages/csharp",
         lambda reports: [
             *("dotnet", "test", str(one_file(ROOT / "packages/csharp", "*Tests.csproj"))),
-            *("--configuration", "Release", "--logger", "trx", "--results-directory", str(reports)),
+            *("-p:NuGetAudit=false", "--configuration", "Release", "--logger", "trx", "--results-directory", str(reports)),
         ],
         read_trx,
     ),

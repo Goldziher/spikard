@@ -26,7 +26,7 @@ ruby)
 node)
   mkdir main npm
   cp "$root"/crates/spikard-node/*.cjs "$root"/crates/spikard-node/*.mjs "$root/crates/spikard-node/package.json" main/
-  cp "$artifacts"/index.js "$artifacts"/index.d.ts main/
+  cp "$artifacts"/index.js main/
   tar -xzf "$artifacts"/node-bindings-*.tar.gz -C .
   # ~keep `napi create-npm-dirs` makes a directory for every target; only the built one holds a library.
   native=$(find npm -name '*.node')

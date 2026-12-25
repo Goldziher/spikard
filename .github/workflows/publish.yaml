@@ -186,7 +186,7 @@ jobs:
           retention-days: 30
 
   build-node-typescript-defs:
-    name: Generate Node TypeScript definitions
+    name: Generate the Node loader
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -201,13 +201,12 @@ jobs:
         with:
           install: "false"
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-      - name: Generate TypeScript definitions
-        # ~keep napi build emits index.js + index.d.ts as a side effect; both are
-        # ~keep platform-agnostic (the platform binary lives in @spikard/node-<rid>).
-        # ~keep Generated once on linux-x86_64 and shared across publish-node staging.
-        # ~keep service.cjs is alef-generated source — committed in the repo, not
-        # ~keep produced by napi — so we copy it from the checkout, not from a build
-        # ~keep artifact.
+      - name: Generate the loader
+        # ~keep napi build emits index.js as a side effect. It is platform-agnostic
+        # ~keep (the platform binary lives in @spikard/node-<rid>), so it is generated
+        # ~keep once on linux-x86_64 and shared across the staging jobs.
+        # ~keep The declarations and service.cjs are alef output in the checkout. Without
+        # ~keep --dts napi would replace alef's index.d.ts, which the package types build on.
         # ~keep `--platform` is required to make napi-rs 3.x emit the index.js JS
         # ~keep shim alongside the binary; without it only the native module is
         # ~keep produced and the cp step below fails with "No such file or directory".
@@ -215,12 +214,11 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --filter ./crates/spikard-node...
-          pnpm --filter ./crates/spikard-node exec napi build --platform --release
+          pnpm --filter ./crates/spikard-node exec napi build --platform --dts index.native.d.ts --release
+          # ~keep napi's loader exports the raw binding; binding.cjs adds the error properties index.d.ts declares.
+          printf '\nmodule.exports = require("./binding.cjs")(nativeBinding);\n' >> crates/spikard-node/index.js
           mkdir -p typescript-defs
-          cp crates/spikard-node/index.js \
-             crates/spikard-node/index.d.ts \
-             crates/spikard-node/service.cjs \
-             typescript-defs/
+          cp crates/spikard-node/index.js typescript-defs/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-typescript-defs
@@ -377,7 +375,7 @@ jobs:
           for archive in "$GITHUB_WORKSPACE"/node-artifacts/*.tar.gz; do
             tar -xzf "$archive"
           done
-          cp "$GITHUB_WORKSPACE"/typescript-defs/{index.js,index.d.ts,service.cjs} .
+          cp "$GITHUB_WORKSPACE"/typescript-defs/index.js .
           jq '.version as $version | .optionalDependencies |= map_values($version)' package.json > "$RUNNER_TEMP/package.json"
           mv "$RUNNER_TEMP/package.json" package.json
       - name: Check that every platform package holds a binary
@@ -1417,6 +1415,8 @@ jobs:
       attestations: read
       contents: read
     env:
+      # ~keep Package.swift promises macOS 13. The workflow default of 14.0 would build a library that needs macOS 14.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1464,6 +1464,9 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      # ~keep The deployment target of the published library; see swift-artifactbundle.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
