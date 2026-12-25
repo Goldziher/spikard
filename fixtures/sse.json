@@ -303,5 +303,66 @@
       }
     },
     "tags": ["negative-control"]
+  },
+  {
+    "id": "sse_each_connection_has_its_own_events",
+    "description": "Two clients of one route are connected before the first event, and each one gets every event",
+    "category": "sse",
+    "probe": {
+      "kind": "two_clients",
+      "events": [1, 2, 3]
+    },
+    "tags": ["sse", "isolation"]
+  },
+  {
+    "id": "sse_resume_after_last_event_id",
+    "description": "The producer factory gets the Last-Event-ID and the query, so a client that connects again gets only what it missed",
+    "category": "sse",
+    "probe": {
+      "kind": "resume",
+      "path": "/events?room=blue",
+      "last_event_id": "2",
+      "data": ["blue 3"]
+    },
+    "tags": ["sse", "event_id", "reconnect"]
+  },
+  {
+    "id": "sse_client_disconnect_ends_the_producer",
+    "description": "The producer learns once, and in bounded time, that its client is gone",
+    "category": "sse",
+    "probe": {
+      "kind": "disconnect",
+      "within_ms": 2000
+    },
+    "tags": ["sse", "disconnect"]
+  },
+  {
+    "id": "sse_keep_alive_comments",
+    "description": "A silent stream gets a comment with the configured text after each interval",
+    "category": "sse",
+    "probe": {
+      "kind": "keep_alive",
+      "config": {
+        "keep_alive_ms": 1000,
+        "keep_alive_text": "still here"
+      },
+      "silence_ms": 3500,
+      "body": ": still here\n\n: still here\n\n: still here\n\n"
+    },
+    "tags": ["sse", "keep_alive"]
+  },
+  {
+    "id": "sse_keep_alive_off",
+    "description": "An interval of 0 sends no comment, however long the stream is silent",
+    "category": "sse",
+    "probe": {
+      "kind": "keep_alive",
+      "config": {
+        "keep_alive_ms": 0
+      },
+      "silence_ms": 50000,
+      "body": ""
+    },
+    "tags": ["sse", "keep_alive"]
   }
 ]
