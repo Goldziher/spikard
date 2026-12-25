@@ -6,6 +6,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
+use futures::FutureExt;
 use spikard_http::telemetry::names;
 use spikard_http::{
     Error, Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata,
@@ -296,4 +297,18 @@ async fn only_the_listed_headers_are_on_the_span() {
         span.field(names::HTTP_REQUEST_HEADERS),
         Some(r#"{"user-agent": "curl/8"}"#)
     );
+}
+
+#[tokio::test]
+async fn a_request_that_is_dropped_has_a_duration_and_the_status_499() {
+    let router = router(ServerConfig::default(), "/dropped", Answer::Hangs);
+
+    // `now_or_never` polls the request once and drops it.
+    assert!(send(&router, get("/dropped")).now_or_never().is_none());
+
+    let span = span_of("/dropped");
+    assert_eq!(span.field(names::HTTP_RESPONSE_STATUS_CODE), Some("499"));
+    assert_eq!(span.field(names::ERROR_TYPE), None);
+    let duration = span.field(names::REQUEST_DURATION_MS).expect("a duration");
+    assert!(duration.parse::<f64>().is_ok_and(|millis| millis >= 0.0), "{duration}");
 }

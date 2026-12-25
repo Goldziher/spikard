@@ -8,6 +8,7 @@ use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get as on_get;
+use futures::FutureExt;
 use http_body_util::BodyExt;
 use metrics::{
     Counter, CounterFn, Gauge, GaugeFn, Histogram, HistogramFn, Key, KeyName, Metadata, Recorder, SharedString, Unit,
@@ -179,6 +180,8 @@ enum Special {
     Long,
     /// A stream that never sends anything
     Streams,
+    Hangs,
+    Panics,
 }
 
 impl Handler for Special {
@@ -187,6 +190,8 @@ impl Handler for Special {
             match self {
                 Self::Long => Ok(HttpResponse::json(json!(long_text()))),
                 Self::Streams => Ok(HttpResponse::stream(silent_stream())),
+                Self::Hangs => std::future::pending().await,
+                Self::Panics => panic!("the handler panics on purpose"),
             }
         })
     }
@@ -498,6 +503,47 @@ async fn a_stream_of_a_hook_in_place_of_a_compressed_body_counts() {
     assert_eq!(
         recorder.sums(names::ACTIVE_STREAMS),
         labelled([("/attached body", 1.0)])
+    );
+}
+
+#[tokio::test]
+async fn a_request_that_is_dropped_counts_once_with_the_status_499() {
+    let recorder = TestRecorder::default();
+    let _guard = set_default_local_recorder(&recorder);
+    let builder = special(ServerConfig::default(), [("/hangs", Special::Hangs)]);
+    let router = builder.build().expect("valid settings").into_router();
+
+    // `now_or_never` polls the request once and drops it.
+    assert!(send(&router, get("/hangs")).now_or_never().is_none());
+
+    assert_eq!(
+        recorder.values(names::REQUESTS),
+        labelled([("GET /hangs 4xx 499", vec![1.0])])
+    );
+    assert_eq!(recorder.values(names::REQUEST_DURATION)["GET /hangs 4xx 499"].len(), 1);
+    assert_eq!(
+        recorder.values(names::REQUEST_BODY_SIZE),
+        labelled([("GET /hangs 4xx", vec![0.0])])
+    );
+    assert_eq!(
+        recorder.values(names::ACTIVE_REQUESTS),
+        labelled([("GET", vec![1.0, -1.0])])
+    );
+}
+
+/// The panic drops the request in step 2, and step 1 answers it.
+#[tokio::test]
+async fn a_panic_counts_once() {
+    let recorder = TestRecorder::default();
+    let _guard = set_default_local_recorder(&recorder);
+    let builder = special(ServerConfig::default(), [("/panics", Special::Panics)]);
+    let router = builder.build().expect("valid settings").into_router();
+
+    assert_eq!(status_of(&router, "/panics").await, StatusCode::INTERNAL_SERVER_ERROR);
+
+    assert_eq!(
+        recorder.values(names::REQUESTS),
+        labelled([("GET /panics 5xx 500", vec![1.0])])
     );
 }
 

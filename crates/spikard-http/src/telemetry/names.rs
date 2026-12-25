@@ -125,7 +125,7 @@ fields! {
     HTTP_REQUEST_METHOD = "http.request.method", "The method, or `_OTHER` for one that HTTP does not define";
     HTTP_ROUTE = "http.route", "The template of the matched route, such as `/users/{id}`";
     URL_PATH = "url.path", "The path of the request, without the query string";
-    HTTP_RESPONSE_STATUS_CODE = "http.response.status_code", "The status of the response";
+    HTTP_RESPONSE_STATUS_CODE = "http.response.status_code", "The status of the response, or 499 without a response";
     REQUEST_DURATION_MS = "http.server.request.duration_ms", "The milliseconds until the head of the response";
     HTTP_REQUEST_ID = "http.request.id", "The ID of the request, also when the client does not receive it";
     HTTP_REQUEST_HEADERS = "http.request.headers", "The headers that `ServerConfig::recorded_headers` lists";
@@ -157,10 +157,10 @@ fields! {
 metrics! {
     REQUEST_DURATION = "http.server.request.duration", "s", Histogram,
         [HTTP_REQUEST_METHOD, HTTP_ROUTE, HTTP_STATUS_CLASS, HTTP_RESPONSE_STATUS_CODE],
-        "The time until the head of the response";
+        "The time until the head of the response, or until the request ended without one";
     REQUESTS = "spikard.http.requests", "{request}", Counter,
         [HTTP_REQUEST_METHOD, HTTP_ROUTE, HTTP_STATUS_CLASS, HTTP_RESPONSE_STATUS_CODE],
-        "The number of answered requests";
+        "The number of requests, also of those that ended without a response";
     ACTIVE_REQUESTS = "http.server.active_requests", "{request}", Gauge,
         [HTTP_REQUEST_METHOD],
         "The number of requests that wait for the head of their response";

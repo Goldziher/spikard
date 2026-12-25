@@ -121,7 +121,7 @@ impl RequestMetrics {
         request.map(|body| measure(body, size, ActiveGauge(None)))
     }
 
-    /// Record the head of the response.
+    /// Record the status of the request, and the time until it was known.
     pub(crate) fn finish(&self, status: StatusCode, duration: Duration) {
         let Some(exchange) = &self.0 else {
             return;

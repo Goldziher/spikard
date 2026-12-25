@@ -168,6 +168,9 @@ The span is called `http.server.request`. Its field `otel.name` has the method a
 `GET /users/{id}`. Other fields hold the status, the duration in milliseconds, the request ID, the trace ID and, for a 5xx
 answer, the type of the error. The path of the request is in `url.path`. The query string and the body are not in the span.
 
+A request can end without a response, because the client disconnects or the server aborts the connection at the shutdown
+timeout. It has the status `499`, in the span and in the metrics. No client receives this status.
+
 Below it, the server opens a span for each step that a request uses: `spikard.auth`, `spikard.hook` for each lifecycle phase
 with a hook, `spikard.validation`, `spikard.dependencies` and `spikard.handler`. A JSON-RPC call has the span
 `spikard.jsonrpc.call`, and a gRPC call `spikard.grpc.call`. A WebSocket connection has `spikard.websocket.connection` and a
@@ -212,7 +215,7 @@ The labels are called `http.request.method`, `http.route`, `spikard.http.status_
 `spikard.stream.kind`. The route is the template, such as `/users/{id}`. A request that no route matches has the route
 `_unmatched`, and so does a gRPC call. A method that HTTP does not define is `_OTHER`.
 
-The duration ends with the head of the response. The size of a request body is the
+The duration ends with the head of the response, or when the request ends without one. The size of a request body is the
 number of bytes that the server read. The size of a response body is recorded when the body ends. A stream is of the kind
 `sse`, `websocket` or `body`; the last one is any other response body without a known length. A body that only the
 compression leaves without a length is not a stream.

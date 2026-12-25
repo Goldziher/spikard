@@ -74,8 +74,11 @@ async fn run_without_request_id(telemetry: &Telemetry, request: Request, next: N
 /// Run the later steps in the span of the request, and leave the span where step 1 finds it.
 ///
 /// The span ends with the head of the response, unless the response is a WebSocket connection, server-sent events or a
-/// gRPC call: the span of these is a child, so it keeps this one open. No step after this one can reach the cell of
-/// step 1, because a stream keeps the extensions of its request and would keep the span open.
+/// gRPC call: the span of these is a child, so it keeps this one open. A request that is dropped before that counts as
+/// one with the status 499.
+///
+/// No step after this one can reach the cell of step 1, because a stream keeps the extensions of its request and would
+/// keep the span open.
 async fn run_in_span(telemetry: &Telemetry, mut request: Request, next: Next, id: Option<&str>) -> Response {
     let trace = trace_context::extract(request.headers());
     let span = RequestSpan::open(telemetry, &request, id, &trace);
@@ -89,8 +92,9 @@ async fn run_in_span(telemetry: &Telemetry, mut request: Request, next: Next, id
     extensions.insert(Arc::clone(&telemetry.metrics));
 
     let request = span.metrics.measure_request(request);
+    let pending = span.await_response();
     let response = next.run(request).instrument(span.span().clone()).await;
-    span.finish(&response);
+    pending.finish(&response);
     span.metrics.measure_response(response)
 }
 
