@@ -131,6 +131,10 @@ fn every_schema_is_tested_and_every_snapshot_has_a_schema() {
     let schemas: BTreeSet<_> = SCHEMAS.iter().map(ToString::to_string).collect();
     assert_eq!(file_names(&schema_dir()), schemas);
 
+    if std::env::var_os(UPDATE_VARIABLE).is_some() {
+        // The test above is writing the files.
+        return;
+    }
     let mut expected = BTreeSet::new();
     for name in SCHEMAS {
         expected.insert(format!("{name}.json"));
