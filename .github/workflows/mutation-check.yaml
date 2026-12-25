@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
 
   # ~keep One leg for each entry of SUITES in mutation_check.py. The report fails when a leg is missing. The setup steps
-  # ~keep are those of ci-e2e.yaml.
+  # ~keep repeat those of the jobs that run the generated E2E suites on pull requests; change them together.
   check:
     name: ${{ matrix.language }}
     runs-on: ${{ matrix.os }}
@@ -190,7 +190,7 @@ jobs:
           python3 scripts/ci/python/mutation_check.py report --plan mutation/plan/plan.json \
             --results mutation/results --output mutation/mutation-check.json --summary "$GITHUB_STEP_SUMMARY"
 
-      # ~keep Input for the support matrix of ADR 0026.
+      # ~keep One object for each binding and category: `status`, `detail`, `removes` and `not_driven`.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -81,6 +81,7 @@ class Planned:
     language: str
     category: str
     removes: list[str]
+    not_driven: list[str]
     fixtures: list[str]
     not_applicable: str | None
 
@@ -99,6 +100,8 @@ class Row:
     status: str
     detail: str
     removes: list[str] = field(default_factory=list)
+    not_driven: list[str] = field(default_factory=list)
+    """What the category is also about, but the harness cannot register. The verdict does not cover it."""
 
     @property
     def pair(self) -> Pair:
@@ -470,7 +473,7 @@ def judge(planned: Planned, baseline: Outcomes, runner: Runner) -> Row:
 
     failed = before - passing(after, category)
     detail = f"{len(failed)} of {len(before)} passing test(s) failed"
-    return Row(language, category, RED if failed else GREEN, detail, planned.removes)
+    return Row(language, category, RED if failed else GREEN, detail, planned.removes, planned.not_driven)
 
 
 def check_language(plan: Sequence[Planned], runner: Runner) -> list[Row]:
@@ -488,7 +491,8 @@ def check_language(plan: Sequence[Planned], runner: Runner) -> list[Row]:
         baseline = runner.outcomes([planned.category for planned in applicable], None)
     except MutationError as error:
         return rows + [
-            Row(planned.language, planned.category, ERROR, str(error), planned.removes) for planned in applicable
+            Row(planned.language, planned.category, ERROR, str(error), planned.removes, planned.not_driven)
+            for planned in applicable
         ]
     for planned in applicable:
         sys.stdout.write(f"\n==== {planned.language}/{planned.category} without {', '.join(planned.removes)}\n")
@@ -496,7 +500,7 @@ def check_language(plan: Sequence[Planned], runner: Runner) -> list[Row]:
         try:
             rows.append(judge(planned, baseline, runner))
         except (MutationError, ET.ParseError, json.JSONDecodeError) as error:
-            rows.append(Row(planned.language, planned.category, ERROR, str(error), planned.removes))
+            rows.append(Row(*planned.pair, ERROR, str(error), planned.removes, planned.not_driven))
     return rows
 
 
@@ -561,6 +565,13 @@ def find_problems(expected: set[Pair], plan: Sequence[Planned], rows: Sequence[R
     return problems
 
 
+def _detail(row: Row) -> str:
+    detail = row.detail
+    if row.not_driven:
+        detail += f"; not checked, because the harness cannot register it: {', '.join(row.not_driven)}"
+    return " ".join(detail.split()).replace("|", "\\|")
+
+
 def render_summary(rows: Sequence[Row], expected: int, problems: Sequence[str]) -> str:
     """Render the results as Markdown: one row for each category, and the reasons below."""
     symbols = {RED: "turned red", GREEN: "**still green**", NOT_APPLICABLE: "not applicable", ERROR: "**error**"}
@@ -571,6 +582,7 @@ def render_summary(rows: Sequence[Row], expected: int, problems: Sequence[str]) 
         "# Mutation check",
         "",
         "Each cell says what the binding's tests did when the feature was removed from the harness.",
+        "The details name what was removed, and what the check does not cover.",
         "",
         f"{len(rows)} of {expected} pairs listed, {counts[RED] + counts[GREEN]} run: "
         + ", ".join(f"{counts[name]} {name}" for name in symbols),
@@ -587,15 +599,14 @@ def render_summary(rows: Sequence[Row], expected: int, problems: Sequence[str]) 
     lines += ["", "<details><summary>Details</summary>", "", "| Pair | Result | Removed | Detail |"]
     lines += ["| --- | --- | --- | --- |"]
     lines += [
-        f"| {row.language}/{row.category} | {row.status} | {', '.join(row.removes)} | "
-        f"{' '.join(row.detail.split()).replace('|', chr(92) + '|')} |"
+        f"| {row.language}/{row.category} | {row.status} | {', '.join(row.removes)} | {_detail(row)} |"
         for row in sorted(rows, key=lambda row: row.pair)
     ]
     return "\n".join([*lines, "", "</details>", ""])
 
 
 def write_rows(path: Path, rows: Sequence[Row]) -> None:
-    """Write results in the form that `report` reads and the support matrix can use."""
+    """Write one JSON object for each pair, with the fields of `Row`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([asdict(row) for row in rows], indent=2) + "\n", encoding="utf-8")
 

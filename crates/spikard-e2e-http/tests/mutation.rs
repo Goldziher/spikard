@@ -200,34 +200,106 @@ fn removing_a_middleware_leaves_the_rest_of_the_route() {
     assert_eq!(mutated[id], expected);
 }
 
+/// Where a route carries each capability that a variant can leave out. This is written out again, and not
+/// read from `mutation.rs`, so that a wrong entry there fails. ~keep
+const KEYS: [(Capability, &str); 12] = [
+    (Capability::ApiKeyAuth, "/middleware/api_key_auth"),
+    (Capability::Authorization, "/middleware/authorization"),
+    (Capability::BodyLimit, "/middleware/body_limit"),
+    (Capability::Compression, "/middleware/compression"),
+    (Capability::Cors, "/middleware/cors"),
+    (Capability::FileParams, "/file_params_json"),
+    (Capability::JwtAuth, "/middleware/jwt_auth"),
+    (Capability::ParamsSchema, "/params_schema_json"),
+    (Capability::RateLimit, "/middleware/rate_limit"),
+    (Capability::RequestId, "/middleware/request_id"),
+    (Capability::RequestSchema, "/request_schema_json"),
+    (Capability::RequestTimeout, "/middleware/request_timeout"),
+];
+
 #[test]
-fn every_feature_a_harness_drives_can_be_removed() {
-    // A capability in the table that a harness drives needs a place in the route's payload. ~keep
-    let removable: BTreeSet<Capability> = corpus_matrix(&checked_languages())
-        .iter()
-        .filter(|pair| pair.not_applicable.is_none())
-        .flat_map(|pair| registrations(&pair.category).unwrap_or_default())
-        .filter_map(|registration| match registration {
-            Registration::Feature(capability) => Some(*capability),
-            _ => None,
-        })
-        .collect();
+fn a_variant_loses_each_feature_of_its_category() {
     let groups = groups();
-    for capability in removable {
-        for language in checked_languages() {
-            if !drives(&language, capability) {
+    for language in checked_languages() {
+        let generated = payloads(&language, &groups);
+        let mut found = BTreeSet::new();
+        for pair in corpus_matrix(std::slice::from_ref(&language)) {
+            let features: Vec<Capability> = registrations(&pair.category)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|registration| match registration {
+                    Registration::Feature(capability) if drives(&language, *capability) => Some(*capability),
+                    _ => None,
+                })
+                .collect();
+            if features.is_empty() {
                 continue;
             }
-            let removed = corpus_matrix(std::slice::from_ref(&language))
+            let group = groups
                 .iter()
-                .filter(|pair| pair.removes.contains(&capability.to_string()))
-                .any(|pair| {
-                    let before = payloads(&language, &groups);
-                    let variant = without_registration(&groups, &pair.category).expect("category");
-                    payloads(&language, &variant) != before
-                });
-            assert!(removed, "{language}: no variant leaves out {capability}");
+                .find(|group| group.category == pair.category)
+                .expect("the pair's category");
+            let mutated = payloads(
+                &language,
+                &without_registration(&groups, &pair.category).expect("the category exists"),
+            );
+            let mut left = Vec::new();
+            for capability in features {
+                let (_, key) = KEYS
+                    .iter()
+                    .find(|(own, _)| *own == capability)
+                    .unwrap_or_else(|| panic!("add {capability} to KEYS"));
+                let carriers: Vec<&String> = group
+                    .fixtures
+                    .iter()
+                    .map(|fixture| &fixture.id)
+                    .filter(|id| generated.get(*id).is_some_and(|payload| payload.pointer(key).is_some()))
+                    .collect();
+                for id in &carriers {
+                    assert_eq!(mutated[*id].pointer(key), None, "{language}: {id} keeps {capability}");
+                }
+                if !carriers.is_empty() {
+                    left.push(capability.to_string());
+                    found.insert(capability);
+                }
+            }
+            assert_eq!(pair.removes, left, "{language}/{}", pair.category);
         }
+        for (capability, key) in KEYS {
+            // The routes of `body_limits` have a request schema too, and exist only with one. ~keep
+            let reachable = capability != Capability::BodyLimit || drives(&language, Capability::RequestSchema);
+            if drives(&language, capability) && reachable {
+                assert!(found.contains(&capability), "{language}: no route has {key}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_feature_the_harness_cannot_register_is_not_listed_as_removed() {
+    for (language, category, removes, not_driven) in [
+        (
+            "python",
+            "server_config",
+            vec!["jwt_auth", "api_key_auth", "rate_limit"],
+            vec!["server_config"],
+        ),
+        ("python", "multipart", vec!["request_schema"], vec!["file_params"]),
+        (
+            "java",
+            "problem_details",
+            vec!["jwt_auth", "authorization"],
+            vec!["request_schema", "params_schema"],
+        ),
+        ("ruby", "multipart", vec!["request_schema", "file_params"], vec![]),
+        ("python", "lifecycle_hooks", vec![], vec![]),
+    ] {
+        let pair = corpus_matrix(&[language.to_owned()])
+            .into_iter()
+            .find(|pair| pair.category == category)
+            .expect("the category has fixtures");
+        assert_eq!(pair.removes, removes, "{language}/{category}");
+        assert_eq!(pair.not_driven, not_driven, "{language}/{category}");
     }
 }
 

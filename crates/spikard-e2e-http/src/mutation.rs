@@ -128,8 +128,29 @@ const fn location(capability: Capability) -> Option<Location> {
     })
 }
 
+/// Refuse a registration that a harness makes but [`Registration::remove`] would leave in place.
+///
+/// Another registration of the category can still change its routes, so nothing else would notice. ~keep
+fn check_locations(language: &str, category: &str, removed: &[Registration]) -> Result<(), HarnessError> {
+    for registration in removed {
+        if let Registration::Feature(capability) = *registration
+            && drives(language, capability)
+            && location(capability).is_none()
+        {
+            return Err(HarnessError::MissingLocation {
+                language: language.to_owned(),
+                category: category.to_owned(),
+                capability,
+            });
+        }
+    }
+    Ok(())
+}
+
 impl Registration {
-    fn remove(self, payload: &mut Map<String, Value>) {
+    /// Take this registration out of a route, and return whether the route had it.
+    fn remove(self, payload: &mut Map<String, Value>) -> bool {
+        let before = payload.clone();
         match self {
             Self::Feature(capability) => match location(capability) {
                 Some(Location::Route(key)) => {
@@ -170,6 +191,7 @@ impl Registration {
                 }
             }
         }
+        *payload != before
     }
 }
 
@@ -259,8 +281,11 @@ pub struct Pair {
     pub language: String,
     /// Fixture category.
     pub category: String,
-    /// The registrations that are left out of the variant. Empty if the pair is not applicable.
+    /// The registrations that at least one route loses in the variant. Empty if the pair is not applicable.
     pub removes: Vec<String>,
+    /// Registrations the category is also about, but that the harness cannot make, so the check says
+    /// nothing about them. Empty if the pair is not applicable.
+    pub not_driven: Vec<String>,
     /// Fixtures whose route differs in the variant.
     pub fixtures: BTreeSet<String>,
     /// Why there is nothing to remove, if that is so.
@@ -272,8 +297,8 @@ pub struct Pair {
 /// # Errors
 ///
 /// Returns an error if a language has neither a harness nor an entry under `contract_suites`, if a category
-/// has no entry in [`registrations`], or if removing its registration changes nothing and no recorded gap
-/// says why.
+/// has no entry in [`registrations`], if the check does not know where a route carries a registration that
+/// the harness makes, or if removing the registrations changes nothing and no recorded gap says why.
 pub fn matrix(
     languages: &[String],
     groups: &[FixtureGroup],
@@ -296,7 +321,7 @@ pub fn matrix(
         }
         let routes = plan(language, groups, catalogue, gaps)?.routes;
         for group in groups {
-            pairs.push(pair(language, group, &routes, catalogue, gaps)?);
+            pairs.push(pair(language, group, &routes, gaps)?);
         }
     }
     Ok(pairs)
@@ -307,18 +332,13 @@ fn not_applicable(language: &str, category: &str, reason: impl Into<String>) -> 
         language: language.to_owned(),
         category: category.to_owned(),
         removes: Vec::new(),
+        not_driven: Vec::new(),
         fixtures: BTreeSet::new(),
         not_applicable: Some(reason.into()),
     }
 }
 
-fn pair(
-    language: &str,
-    group: &FixtureGroup,
-    routes: &[HarnessRoute],
-    catalogue: &Catalogue,
-    gaps: &Gaps,
-) -> Result<Pair, HarnessError> {
+fn pair(language: &str, group: &FixtureGroup, routes: &[HarnessRoute], gaps: &Gaps) -> Result<Pair, HarnessError> {
     let category = &group.category;
     let served: Vec<&Fixture> = group.fixtures.iter().filter(|f| f.http.is_some()).collect();
     if served.is_empty() {
@@ -334,36 +354,53 @@ fn pair(
         category: category.clone(),
     };
     let removed = registrations(category).ok_or_else(missing)?;
-    let ids: BTreeSet<&str> = served.iter().map(|fixture| fixture.id.as_str()).collect();
-    let own: BTreeMap<&str, &Value> = routes
+    check_locations(language, category, removed)?;
+    let not_driven: Vec<String> = removed
         .iter()
-        .filter(|route| ids.contains(route.id.as_str()))
-        .map(|route| (route.id.as_str(), &route.payload))
+        .filter(|registration| match registration {
+            Registration::Feature(capability) => {
+                !drives(language, *capability) && gaps.declares(language, category, *capability)
+            }
+            _ => false,
+        })
+        .map(ToString::to_string)
         .collect();
-    let variant = without_registration(std::slice::from_ref(group), category)?;
-    let fixtures: BTreeSet<String> = plan(language, &variant, catalogue, gaps)?
-        .routes
-        .into_iter()
-        .filter(|route| own.get(route.id.as_str()) != Some(&&route.payload))
-        .map(|route| route.id)
-        .collect();
+
+    let ids: BTreeSet<&str> = served.iter().map(|fixture| fixture.id.as_str()).collect();
+    let own: Vec<&HarnessRoute> = routes.iter().filter(|route| ids.contains(route.id.as_str())).collect();
+    let mut removes = Vec::new();
+    let mut fixtures = BTreeSet::new();
+    for registration in removed {
+        let changed: Vec<String> = own
+            .iter()
+            .filter(|route| {
+                let mut payload = route.payload.as_object().cloned().unwrap_or_default();
+                registration.remove(&mut payload)
+            })
+            .map(|route| route.id.clone())
+            .collect();
+        if !changed.is_empty() {
+            removes.push(registration.to_string());
+            fixtures.extend(changed);
+        }
+    }
     if !fixtures.is_empty() {
         return Ok(Pair {
             language: language.to_owned(),
             category: category.clone(),
-            removes: removed.iter().map(ToString::to_string).collect(),
+            removes,
+            not_driven,
             fixtures,
             not_applicable: None,
         });
     }
 
-    let undriven = |registration: &Registration| matches!(registration, Registration::Feature(capability) if !drives(language, *capability));
     let recorded: Vec<String> = gaps
         .iter()
         .filter(|(gap_language, gap_category, _)| gap_language == language && gap_category == category)
         .map(|(_, _, capability)| capability.to_string())
         .collect();
-    if recorded.is_empty() || !(own.is_empty() || removed.iter().any(undriven)) {
+    if recorded.is_empty() || (!own.is_empty() && not_driven.is_empty()) {
         return Err(HarnessError::NothingToRemove {
             language: language.to_owned(),
             category: category.clone(),
@@ -416,4 +453,50 @@ pub fn variant(
         return Err(HarnessError::UnchangedVariant(language.to_owned()).into());
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_registration_that_a_harness_makes_needs_a_location() {
+        // No category is about this capability, but every harness except Swift's drives it. ~keep
+        let without_location = Capability::HandlerError;
+        assert!(drives("python", without_location) && location(without_location).is_none());
+        let removed = [
+            Registration::Feature(Capability::JwtAuth),
+            Registration::Feature(without_location),
+        ];
+        let error = check_locations("python", "server_config", &removed).expect_err("it would stay in the variant");
+        assert!(
+            matches!(error, HarnessError::MissingLocation { capability, .. } if capability == without_location),
+            "{error}"
+        );
+        assert!(
+            check_locations("swift", "server_config", &removed).is_ok(),
+            "not driven"
+        );
+    }
+
+    #[test]
+    fn removing_says_whether_the_route_had_the_registration() {
+        let route = json!({
+            "method": "GET",
+            "middleware": { "jwt_auth": "{}" },
+            "behaviour": { "kind": "fixed", "status": 200, "headers": {} },
+        });
+        for (registration, had) in [
+            (Registration::Feature(Capability::JwtAuth), true),
+            (Registration::Feature(Capability::ApiKeyAuth), false),
+            (Registration::Feature(Capability::RequestSchema), false),
+            (Registration::Feature(Capability::ServerConfig), false),
+            (Registration::Method, true),
+            (Registration::ResponseMetadata, false),
+            (Registration::HandlerBody, false),
+        ] {
+            let mut payload = route.as_object().cloned().unwrap_or_default();
+            assert_eq!(registration.remove(&mut payload), had, "{registration}");
+        }
+    }
 }

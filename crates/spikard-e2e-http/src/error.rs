@@ -125,6 +125,20 @@ pub enum HarnessError {
         category: String,
     },
 
+    /// A harness makes a registration that the mutation check cannot find in a route.
+    #[error(
+        "the {language} harness drives `{capability}`, which category `{category}` is about, but the mutation check \
+         does not know where a route carries it; add it to `location` in mutation.rs"
+    )]
+    MissingLocation {
+        /// Binding language.
+        language: String,
+        /// Fixture category.
+        category: String,
+        /// Capability without a location.
+        capability: Capability,
+    },
+
     /// Removing a category's registration leaves its routes as they were, and no recorded gap explains it.
     #[error(
         "no route of category `{category}` in the {language} harness has a registration to remove, and \

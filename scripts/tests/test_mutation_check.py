@@ -10,7 +10,7 @@ import tempfile
 import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from unittest import mock
 
@@ -65,7 +65,7 @@ sys.exit(any(example["status"] == "failed" for example in examples))
 
 def planned(language: str, category: str, reason: str | None = None) -> Planned:
     """Build the generator's entry for one pair."""
-    return Planned(language, category, [] if reason else [category], [] if reason else ["fixture"], reason)
+    return Planned(language, category, [] if reason else [category], [], [] if reason else ["fixture"], reason)
 
 
 PLAN = [
@@ -247,6 +247,19 @@ class ReportTests(FakeRepository):
         assert status == 1
         assert "| cors | **still green** | not applicable |" in summary
         assert "ruby/cors stayed green" in errors
+
+    def test_what_the_harness_cannot_register_is_listed_apart(self) -> None:
+        """A verdict covers only what was removed."""
+        results = [replace(row, not_driven=["server_config"]) if row.category == "cors" else row for row in self.ruby()]
+        status, summary, _ = self.report(results)
+        assert status == 0
+        assert (
+            "| ruby/cors | turned red | cors | "
+            "detail; not checked, because the harness cannot register it: server_config |"
+        ) in summary
+        combined = json.loads((self.root / "all.json").read_text())
+        listed = {row["category"]: row["not_driven"] for row in combined if row["language"] == "ruby"}
+        assert listed == {"cors": ["server_config"], "di": [], "path_params": []}
 
     def test_a_missing_result_fails(self) -> None:
         """A job that died leaves a hole."""
