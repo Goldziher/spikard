@@ -643,7 +643,8 @@ impl GraphQLGenerator for RustGenerator {
             ("Subscription", !schema.subscriptions.is_empty()),
         ]
         .into_iter()
-        .filter_map(|(name, exists)| exists.then(|| name.to_string()))
+        .filter(|(_, exists)| *exists)
+        .map(|(name, _)| name.to_string())
         .collect();
         code.push_str(&gen_import("types", &types));
         code.push_str(&gen_import("resolvers", &roots));

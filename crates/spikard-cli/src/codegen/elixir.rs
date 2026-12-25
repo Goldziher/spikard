@@ -483,8 +483,7 @@ impl ElixirGenerator {
             .paths
             .get(path)
             .and_then(ReferenceOr::as_item)
-            .map(|item| item.parameters.as_slice())
-            .unwrap_or_default();
+            .map_or_default(|item| item.parameters.as_slice());
         let entries = [
             (owner.clone(), inherited),
             (format!("{owner}/{method}"), operation.parameters.as_slice()),

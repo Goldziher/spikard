@@ -473,7 +473,9 @@ fn assign_root_types(schema: &mut GraphQLSchema, roots: RootNames) -> Result<()>
             .for_each(|field| rename(&mut field.type_name));
     }
     for fields in [&mut schema.queries, &mut schema.mutations, &mut schema.subscriptions] {
-        fields.iter_mut().for_each(|field| rename(&mut field.type_name));
+        for field in fields.iter_mut() {
+            rename(&mut field.type_name);
+        }
     }
     Ok(())
 }
@@ -501,6 +503,10 @@ fn extension_name<'a>(extension: &'a TypeExtension<'_, String>) -> &'a str {
 }
 
 /// Merges an extension into the type that it extends.
+#[expect(
+    clippy::needless_pass_by_ref_mut,
+    reason = "the match on the tuple changes `base`, which the lint does not see"
+)]
 fn extend_type<'a>(base: &mut TypeDefinition<'a, String>, extension: TypeExtension<'a, String>) -> Result<()> {
     match (base, extension) {
         // An extension of a scalar holds only directives, and the model has no applied directives.

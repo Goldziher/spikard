@@ -173,7 +173,7 @@ fn declared_type_name(proto_type: &ProtoType, language: &str) -> String {
 
 /// Whether the value of a singular field can be absent. A message field always has presence in
 /// Protobuf, also without a label.
-pub(crate) const fn has_presence(field: &FieldDef) -> bool {
+pub const fn has_presence(field: &FieldDef) -> bool {
     match field.label {
         FieldLabel::Optional => true,
         FieldLabel::Repeated => false,
@@ -182,7 +182,7 @@ pub(crate) const fn has_presence(field: &FieldDef) -> bool {
 }
 
 /// The messages that the services of `schema` receive and return, spelled with `spell`.
-pub(crate) fn service_message_types(schema: &ProtobufSchema, spell: impl Fn(&str) -> String) -> BTreeSet<String> {
+pub fn service_message_types(schema: &ProtobufSchema, spell: impl Fn(&str) -> String) -> BTreeSet<String> {
     schema
         .services
         .values()
