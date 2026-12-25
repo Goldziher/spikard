@@ -6,8 +6,9 @@ declare(strict_types=1);
 /**
  * App harness for server-pattern e2e tests.
  *
- * This script spawns the SUT app and registers handlers per fixture,
- * returning expected responses. It's driven by bootstrap.php via proc_open.
+ * This script spawns the SUT app and registers one route per fixture. Each handler
+ * does what the fixture's `behaviour` says; everything else in a response must come
+ * from the framework. It's driven by bootstrap.php via proc_open.
  */
 
 // Load the PHP binding package via its Composer autoloader.
@@ -24,112 +25,95 @@ use {{ route_builder_import }}\{{ app_class }};
 use {{ route_builder_import }}\ServerConfig;
 use {{ route_builder_import }}\{{ route_builder_class }};
 use {{ method_enum_import }}\{{ method_enum_class }};
-use {{ route_builder_import }}\CorsConfig;
+use {{ route_builder_import }}\ApiKeyAuthConfig;
+use {{ route_builder_import }}\AuthorizationConfig;
 use {{ route_builder_import }}\CompressionConfig;
+use {{ route_builder_import }}\CorsConfig;
+use {{ route_builder_import }}\JwtAuthConfig;
+use {{ route_builder_import }}\RateLimitConfig;
 
-// Load fixtures from the JSON payload.
-// The fixtures dict contains per-fixture data with handler route, method, body_schema, etc.
-$_FIXTURES_JSON = <<<'FIXTURES_END'
-{{ fixtures_json }}
-FIXTURES_END;
-$_FIXTURES = json_decode($_FIXTURES_JSON, true);
-if (!is_array($_FIXTURES)) {
-    $_FIXTURES = [];
+$_ROUTES = json_decode(<<<'ROUTES_END'
+{{ routes_json }}
+ROUTES_END, true, 512, JSON_THROW_ON_ERROR);
+
+/**
+ * Do what a fixture's `behaviour` says and return the framework's response shape.
+ *
+ * @param array<string, mixed> $behaviour
+ * @param array<string, mixed> $request
+ * @return array<string, mixed>
+ */
+function run_behaviour(array $behaviour, array $request): array
+{
+    if ($behaviour['kind'] === 'raise') {
+        throw new RuntimeException("{$behaviour['error']}: {$behaviour['message']}");
+    }
+    if ($behaviour['kind'] === 'sleep') {
+        usleep($behaviour['ms'] * 1000);
+    }
+
+    return [
+        'status_code' => $behaviour['status'],
+        '{{ response_body_field }}' => match ($behaviour['kind']) {
+            'echo' => $request[$behaviour['from']] ?? null,
+            'fixed', 'sleep' => json_decode($behaviour['body_json'], true, 512, JSON_THROW_ON_ERROR),
+        },
+        'headers' => $behaviour['headers'],
+    ];
 }
 
-// Create and configure the app.
+/**
+ * Build the route for one fixture. ext-php-rs exposes the Rust builder methods in camelCase.
+ *
+ * @param array<string, mixed> $route
+ */
+function build_route(array $route): {{ route_builder_class }}
+{
+    $builder = new {{ route_builder_class }}(
+        constant("{{ method_enum_import }}\\{{ method_enum_class }}::{$route['method']}"),
+        "/fixtures/{$route['id']}{$route['route']}"
+    );
+    if (isset($route['request_schema_json'])) {
+        $builder = $builder->{{ route_builder_schema_setter }}($route['request_schema_json']);
+    }
+    if (isset($route['params_schema_json'])) {
+        $builder = $builder->paramsSchemaJson($route['params_schema_json']);
+    }
+    if (isset($route['file_params_json'])) {
+        $builder = $builder->fileParamsJson($route['file_params_json']);
+    }
+    foreach ($route['middleware'] as $name => $config) {
+        $builder = match ($name) {
+            'cors' => $builder->cors(CorsConfig::from_json($config)),
+            'compression' => $builder->compression(CompressionConfig::from_json($config)),
+            'rate_limit' => $builder->rateLimit(RateLimitConfig::from_json($config)),
+            'jwt_auth' => $builder->jwtAuth(JwtAuthConfig::from_json($config)),
+            'api_key_auth' => $builder->apiKeyAuth(ApiKeyAuthConfig::from_json($config)),
+            'authorization' => $builder->authorization(AuthorizationConfig::from_json($config)),
+            'body_limit' => $builder->bodyLimit($config),
+            'request_timeout' => $builder->requestTimeout($config),
+            'request_id' => $builder->requestId($config),
+        };
+    }
+
+    return $builder;
+}
+
 $app = new {{ app_class }}();
+$_failures = [];
 
-// Register a handler for each fixture.
-foreach ($_FIXTURES as $fixture_id => $fixture) {
-    $http = $fixture['http'] ?? null;
-    if (!is_array($http)) {
-        continue;
+foreach ($_ROUTES as $route) {
+    try {
+        $handler = static fn (mixed $request = []): array => run_behaviour($route['behaviour'], (array) $request);
+        $app = $app->{{ register_route_method }}(build_route($route), $handler);
+    } catch (Throwable $error) {
+        $_failures[] = "cannot register {$route['id']}: {$error->getMessage()}\n";
     }
-
-    $handler = $http['handler'] ?? [];
-    $route = $handler['route'] ?? '/';
-    $method_str = strtoupper($handler['method'] ?? 'GET');
-    $body_schema = $handler['body_schema'] ?? null;
-    $middleware = is_array($handler['middleware'] ?? null) ? $handler['middleware'] : [];
-    $expected = $http['expected_response'] ?? [];
-
-    // Build handler function that returns the expected response.
-    $expected_status = (int)($expected['status_code'] ?? 200);
-    $expected_body = $expected['body'] ?? null;
-    $expected_headers = $expected['headers'] ?? [];
-
-    // request_timeout fixtures carry a sleep_ms directive: the handler must actually
-    // sleep so the server's real timeout layer either fires (slow) or does not (fast).
-    $request_timeout_mw = is_array($middleware['request_timeout'] ?? null) ? $middleware['request_timeout'] : null;
-    $sleep_ms = (int)($request_timeout_mw['sleep_ms'] ?? 0);
-
-    // Create closure that captures the expected response data.
-    $handler_fn = static function (...$args) use (
-        $expected_status,
-        $expected_body,
-        $expected_headers,
-        $sleep_ms
-    ): array {
-        if ($sleep_ms > 0) {
-            usleep($sleep_ms * 1000);
-        }
-        // Return the expected response wrapped in the framework's response shape.
-        // The body field name ({{ response_body_field }}) is configurable via
-        // `[crates.e2e.harness].response_body_field` so the wrapper matches the
-        // SUT's Response deserialization layout. Args are path parameters
-        // (e.g., id={id}), which we ignore.
-        return [
-            'status_code' => $expected_status,
-            '{{ response_body_field }}' => $expected_body,
-            'headers' => is_array($expected_headers) ? $expected_headers : [],
-        ];
-    };
-
-    // Register the handler at /fixtures/<fixture_id>{route}
-    $full_route = "/fixtures/{$fixture_id}{$route}";
-
-    // Build the RouteBuilder with the method and path.
-    $method_enum_val = constant("{{ method_enum_import }}\\{{ method_enum_class }}::{$method_str}");
-    if ($method_enum_val === null) {
-        continue;
-    }
-
-    $builder = new {{ route_builder_class }}($method_enum_val, $full_route);
-
-    // If there's a body schema, attach it to the builder.
-    if ($body_schema !== null) {
-        $builder = $builder->{{ route_builder_schema_setter }}(json_encode($body_schema));
-    }
-
-    // Wire compression/body_limit/request_timeout/cors through to the RouteBuilder so
-    // the real Rust-core middleware runs, instead of the handler unconditionally
-    // returning the fixture's expected response regardless of middleware behavior.
-    // CorsConfig/CompressionConfig::fromJson() accept the fixture's snake_case field
-    // names directly via serde aliases, so no manual field remapping is needed.
-    // Method names here are camelCase because ext-php-rs `#[php_impl]` applies
-    // RenameRule::Camel by default — the Rust `body_limit` is `bodyLimit` in PHP. ~keep
-    $compression_mw = is_array($middleware['compression'] ?? null) ? $middleware['compression'] : null;
-    if ($compression_mw !== null) {
-        $builder = $builder->compression(CompressionConfig::fromJson((string) json_encode($compression_mw)));
-    }
-
-    $body_limit_mw = is_array($middleware['body_limit'] ?? null) ? $middleware['body_limit'] : null;
-    if ($body_limit_mw !== null && isset($body_limit_mw['max_bytes'])) {
-        $builder = $builder->bodyLimit((int) $body_limit_mw['max_bytes']);
-    }
-
-    if ($request_timeout_mw !== null && isset($request_timeout_mw['seconds'])) {
-        $builder = $builder->requestTimeout((int) $request_timeout_mw['seconds']);
-    }
-
-    $cors_mw = is_array($middleware['cors'] ?? null) ? $middleware['cors'] : null;
-    if ($cors_mw !== null) {
-        $builder = $builder->cors(CorsConfig::fromJson((string) json_encode($cors_mw)));
-    }
-
-    // Register the route with the handler.
-    $app = $app->{{ register_route_method }}($builder, $handler_fn);
+}
+// The binding is expected to drive every route here, so a missing one must not look like a failed test.
+if ($_failures !== []) {
+    fwrite(STDERR, implode('', $_failures));
+    exit(1);
 }
 
 // Configure and start the server.

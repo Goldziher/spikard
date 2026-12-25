@@ -36,8 +36,12 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "filename": "empty.txt",
-      "size": 0
+      "file": {
+        "filename": "empty.txt",
+        "size": 0,
+        "content": "",
+        "content_type": "text/plain"
+      }
     }
   },
   "notes": "Empty file (0 bytes) is valid upload"

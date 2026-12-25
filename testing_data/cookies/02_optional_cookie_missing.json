@@ -12,9 +12,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "ads_id": null
-    }
+    "body": {}
   },
   "notes": "Optional cookie returns None when not provided",
   "handler": {

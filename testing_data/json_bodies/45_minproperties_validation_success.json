@@ -24,7 +24,11 @@
     }
   },
   "expected_response": {
-    "status_code": 201
+    "status_code": 201,
+    "body": {
+      "host": "localhost",
+      "port": 8080
+    }
   },
   "tags": ["json_bodies", "minProperties", "validation", "success"]
 }

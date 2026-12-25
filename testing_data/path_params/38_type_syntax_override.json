@@ -27,7 +27,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "count": "50"
+      "count": 50
     }
   },
   "notes": "Type syntax :int auto-generates base type, explicit parameters add constraints. Both are merged in Spikard core."

@@ -45,10 +45,23 @@ impl Handler for SubtractHandler {
     }
 }
 
-/// Returns the parsed body and the raw body it receives.
-struct EchoParamsHandler;
+/// Returns the parsed body it receives.
+struct EchoHandler;
 
-impl Handler for EchoParamsHandler {
+impl Handler for EchoHandler {
+    fn call(
+        &self,
+        _request: Request<Body>,
+        request_data: RequestData,
+    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(json_response(&request_data.body)) })
+    }
+}
+
+/// Returns the parsed body and the raw body it receives.
+struct InspectHandler;
+
+impl Handler for InspectHandler {
     fn call(
         &self,
         _request: Request<Body>,
@@ -87,7 +100,8 @@ fn rpc_route(method_name: &str, handler: Arc<dyn Handler>) -> (Route, Arc<dyn Ha
 fn rpc_server() -> axum_test::TestServer {
     let routes = vec![
         rpc_route("subtract", Arc::new(SubtractHandler)),
-        rpc_route("echo", Arc::new(EchoParamsHandler)),
+        rpc_route("echo", Arc::new(EchoHandler)),
+        rpc_route("inspect", Arc::new(InspectHandler)),
     ];
     let config = ServerConfig {
         jsonrpc: Some(JsonRpcConfig::default()),
@@ -134,7 +148,7 @@ async fn each_batch_item_gets_its_own_params() {
     let response = call_rpc(&json!([
         {"jsonrpc": "2.0", "method": "subtract", "params": {"minuend": 42, "subtrahend": 23}, "id": 1},
         {"jsonrpc": "2.0", "method": "subtract", "params": [10, 4], "id": 2},
-        {"jsonrpc": "2.0", "method": "echo", "id": 3}
+        {"jsonrpc": "2.0", "method": "inspect", "id": 3}
     ]))
     .await;
 
@@ -152,7 +166,7 @@ async fn each_batch_item_gets_its_own_params() {
 async fn raw_body_matches_params() {
     let response = call_rpc(&json!({
         "jsonrpc": "2.0",
-        "method": "echo",
+        "method": "inspect",
         "params": ["a", {"b": [1, null]}],
         "id": 1
     }))
@@ -166,22 +180,22 @@ async fn raw_body_matches_params() {
 
 #[tokio::test]
 async fn absent_params_are_delivered_as_null() {
-    let response = call_rpc(&json!({"jsonrpc": "2.0", "method": "echo", "id": 1})).await;
+    let response = call_rpc(&json!({"jsonrpc": "2.0", "method": "inspect", "id": 1})).await;
 
     assert_eq!(response["result"], json!({"body": null, "raw_body": "null"}));
 }
 
-/// The generated e2e harnesses answer with the expected body, so this is where the results in
-/// `fixtures/jsonrpc.json` are computed from the params.
+/// The generated e2e harnesses leave JSON-RPC out, so this is where the echo fixtures in
+/// `fixtures/jsonrpc.json` run.
 #[tokio::test]
-async fn subtract_fixtures_are_computed_from_params() {
+async fn echo_fixtures_return_their_params() {
     let fixtures = load_fixture("fixtures/jsonrpc.json").expect("jsonrpc fixtures");
     let fixtures = fixtures.as_array().expect("fixture array");
 
     for id in [
-        "jsonrpc_subtract_named",
-        "jsonrpc_subtract_positional",
-        "jsonrpc_subtract_batch",
+        "jsonrpc_echo_named_params",
+        "jsonrpc_echo_positional_params",
+        "jsonrpc_echo_batch_params",
     ] {
         let fixture = fixtures
             .iter()

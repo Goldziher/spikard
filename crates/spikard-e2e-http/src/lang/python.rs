@@ -8,17 +8,15 @@
 //! generic in alef. Only the server-spawn slice lives here.
 //!
 //! Sources (alef `src/e2e/codegen/python/`):
-//! - `config.rs::render_app_harness` (`e2e_config`, groups)
 //! - `config.rs::render_conftest` (`uses_harness` branch only)
-//! - `config.rs::build_middleware_value`
 //! - `config.rs::render_env_setup_block`
 #![allow(dead_code)]
 
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
-use alef::e2e::fixture::{FixtureGroup, HttpMiddleware};
 use minijinja::{Environment, context};
-use serde_json::json;
+
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the Python HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -47,121 +45,31 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Convert the fixture's `HttpMiddleware` into a `serde_json::Value` suitable
-/// for embedding in the harness fixture JSON.
-///
-/// Field names are normalised to match each binding's `from_json()` contract:
-/// CORS `allow_*` → `allowed_*` to match `CorsConfig.from_json()`.
-fn build_middleware_value(middleware: Option<&HttpMiddleware>) -> serde_json::Value {
-    let Some(mw) = middleware else {
-        return serde_json::Value::Null;
-    };
-
-    let mut map = serde_json::Map::new();
-
-    if let Some(cors) = &mw.cors {
-        let mut cors_map = serde_json::Map::new();
-        cors_map.insert("allowed_origins".to_string(), json!(cors.allow_origins));
-        cors_map.insert("allowed_methods".to_string(), json!(cors.allow_methods));
-        cors_map.insert("allowed_headers".to_string(), json!(cors.allow_headers));
-        if !cors.expose_headers.is_empty() {
-            cors_map.insert("expose_headers".to_string(), json!(cors.expose_headers));
-        }
-        if let Some(max_age) = cors.max_age {
-            cors_map.insert("max_age".to_string(), json!(max_age));
-        }
-        if cors.allow_credentials {
-            cors_map.insert("allow_credentials".to_string(), json!(true));
-        }
-        map.insert("cors".to_string(), serde_json::Value::Object(cors_map));
-    }
-
-    for (key, value) in [
-        ("jwt_auth", &mw.jwt_auth),
-        ("api_key_auth", &mw.api_key_auth),
-        ("compression", &mw.compression),
-        ("rate_limit", &mw.rate_limit),
-        ("request_timeout", &mw.request_timeout),
-        ("request_id", &mw.request_id),
-    ] {
-        if let Some(v) = value {
-            map.insert(key.to_string(), v.clone());
-        }
-    }
-
-    if map.is_empty() {
-        serde_json::Value::Null
-    } else {
-        serde_json::Value::Object(map)
-    }
-}
-
 /// Render the server-pattern `app_harness.py` that spawns the SUT HTTP server.
 ///
-/// Based on alef's `python/config.rs::render_app_harness`; the port and host are passed through
-/// `ServerConfig`.
+/// `routes` comes from [`crate::harness::routes`]. The port and host are passed through `ServerConfig`.
 ///
 /// # Panics
 ///
 /// Panics if the built-in Jinja template fails to parse (indicates a compile-time
 /// template authoring error, not a runtime condition).
 #[must_use]
-pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> String {
-    let mut fixtures_map = serde_json::Map::new();
+pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute]) -> String {
+    // A JSON string literal is also a valid Python string literal. ~keep
+    let routes_json = serde_json::Value::from(routes_json(routes)).to_string();
 
-    for group in groups {
-        for fixture in &group.fixtures {
-            let Some(http_data) = fixture.http.as_ref() else {
-                continue;
-            };
-
-            let middleware_value = build_middleware_value(http_data.handler.middleware.as_ref());
-
-            let fixture_json = json!({
-                "http": {
-                    "handler": {
-                        "route": &http_data.handler.route,
-                        "method": &http_data.handler.method,
-                        "body_schema": http_data.handler.body_schema.clone(),
-                        "middleware": middleware_value,
-                    },
-                    "request": {
-                        "path": &http_data.request.path,
-                    },
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-
-    let fixtures_json = serde_json::to_string(&fixtures_map).unwrap_or_default();
-
-    let imports = &e2e_config.harness.imports;
-    let app_class = e2e_config.harness.app_class_for_lang("python");
-    let register_route_method = e2e_config
+    let import_name = e2e_config
         .harness
-        .register_method_idiomatic("python")
-        .unwrap_or_else(|| "register_route".to_string());
-    let body_schema_setter = &e2e_config.harness.body_schema_setter;
-    let method_enum = &e2e_config.harness.method_enum;
+        .imports_for_lang("python")
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| "app".to_owned());
+    let app_class = e2e_config.harness.app_class_for_lang("python");
     let run_method = e2e_config.harness.run_method_for_lang("python");
     let host = &e2e_config.harness.host;
     let port = e2e_config.harness.port;
 
     let header = hash::header(CommentStyle::Hash);
-
-    let route_builder_import = if imports.is_empty() {
-        "app._app".to_string()
-    } else {
-        let module_leaf = imports[0].rsplit('.').next().unwrap_or(&imports[0]).replace('-', "_");
-        format!("{}._{}", imports[0], module_leaf)
-    };
-    let method_enum_import = route_builder_import.clone();
 
     let env = make_env();
     render(
@@ -169,20 +77,12 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> St
         "python/app_harness.py.jinja",
         context! {
             header => header,
-            imports => imports,
+            import_name => import_name,
             app_class => app_class.as_deref().unwrap_or("App"),
-            route_builder_import => route_builder_import,
-            route_builder_class => "RouteBuilder",
-            route_builder_constructor => "__init__",
-            route_builder_schema_setter => body_schema_setter.as_deref().unwrap_or("request_schema_json"),
-            method_enum_import => method_enum_import,
-            method_enum_class => method_enum.as_deref().unwrap_or("Method"),
-            register_route_method => register_route_method.as_str(),
             run_method => run_method.as_deref().unwrap_or("run"),
-            response_body_field => e2e_config.harness.response_body_field.as_str(),
             host => host,
             port => port,
-            fixtures_json => fixtures_json,
+            routes_json => routes_json,
         },
     )
 }

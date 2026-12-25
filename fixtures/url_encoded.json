@@ -7,6 +7,10 @@
       "topic": "url_encoded",
       "stem": "simple_form_submission_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/login/",
@@ -35,7 +39,8 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "username": "johndoe"
+          "username": "johndoe",
+          "password": "secret"
         }
       }
     }
@@ -47,6 +52,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "required_field_missing_validation_error_2"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -102,6 +114,10 @@
       "topic": "url_encoded",
       "stem": "optional_field_missing_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/register/",
@@ -135,7 +151,7 @@
         "status_code": 200,
         "body": {
           "username": "johndoe",
-          "email": null
+          "password": "secret"
         }
       }
     }
@@ -147,6 +163,10 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "special_characters_encoding"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -189,6 +209,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "string_min_length_validation_fail_2"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -243,6 +270,13 @@
       "topic": "url_encoded",
       "stem": "string_max_length_validation_fail_2"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/form/validated",
@@ -295,6 +329,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "pattern_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -349,6 +390,10 @@
       "topic": "url_encoded",
       "stem": "multiple_values_for_same_field"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/form/tags",
@@ -389,6 +434,10 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "empty_string_value"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -432,6 +481,10 @@
       "topic": "url_encoded",
       "stem": "oauth2_password_grant_flow"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/token",
@@ -466,8 +519,9 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "access_token": "johndoe",
-          "token_type": "bearer"
+          "username": "johndoe",
+          "password": "secret",
+          "grant_type": "password"
         }
       }
     }
@@ -479,6 +533,10 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "numeric_field_type_conversion"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -522,6 +580,10 @@
       "topic": "url_encoded",
       "stem": "boolean_field_conversion"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/form/",
@@ -563,6 +625,11 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "13_array_field_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -606,6 +673,11 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "14_nested_object_bracket_notation"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -665,6 +737,11 @@
       "topic": "url_encoded",
       "stem": "15_special_characters_field_names"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -707,6 +784,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "16_minlength_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -762,6 +846,13 @@
       "topic": "url_encoded",
       "stem": "17_pattern_validation_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/accounts",
@@ -816,6 +907,13 @@
       "topic": "url_encoded",
       "stem": "18_integer_minimum_validation_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/products",
@@ -869,6 +967,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "19_array_minitems_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -927,6 +1032,13 @@
       "topic": "url_encoded",
       "stem": "20_format_email_validation_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/subscribe",
@@ -981,6 +1093,13 @@
       "topic": "url_encoded",
       "stem": "21_integer_type_coercion_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/products",
@@ -1030,6 +1149,13 @@
     "docs": {
       "topic": "url_encoded",
       "stem": "22_additional_properties_strict_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1081,5 +1207,51 @@
       }
     },
     "tags": ["url_encoded", "additionalProperties", "validation", "error"]
+  },
+  {
+    "id": "negative_control_url_encoded",
+    "description": "Negative control for url_encoded: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "url_encoded",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/login/",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "required": ["username", "password"],
+          "properties": {
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/login/",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        "body": "username=johndoe&password=secret"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "username": "johndoe",
+          "password": "secret"
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

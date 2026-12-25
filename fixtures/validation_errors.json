@@ -7,6 +7,13 @@
       "topic": "validation_errors",
       "stem": "query_param_type_error_string_provided_for_int"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -56,6 +63,13 @@
       "topic": "validation_errors",
       "stem": "missing_required_query_parameter"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -102,6 +116,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "body_field_type_error_string_for_float"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -158,6 +179,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "missing_required_body_field"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -216,6 +244,13 @@
       "topic": "validation_errors",
       "stem": "numeric_constraint_violation_gt_greater_than"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -268,6 +303,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "numeric_constraint_violation_le_less_than_or_equal"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -322,6 +364,13 @@
       "topic": "validation_errors",
       "stem": "string_min_length_constraint_violation"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -372,6 +421,13 @@
       "topic": "validation_errors",
       "stem": "string_max_length_constraint_violation"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -421,6 +477,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "09_multiple_validation_errors"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -503,6 +566,13 @@
       "topic": "validation_errors",
       "stem": "string_regex_pattern_mismatch"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -553,6 +623,13 @@
       "topic": "validation_errors",
       "stem": "invalid_enum_value"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/models/{model_name}",
@@ -599,6 +676,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "10_nested_error_path"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -669,6 +753,13 @@
       "topic": "validation_errors",
       "stem": "invalid_uuid_format"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/{item_id}",
@@ -712,6 +803,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "invalid_datetime_format"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -774,6 +872,13 @@
       "topic": "validation_errors",
       "stem": "invalid_boolean_value"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -822,6 +927,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "multiple_validation_errors_2"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -902,6 +1014,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "nested_object_validation_error"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1013,6 +1132,13 @@
       "topic": "validation_errors",
       "stem": "array_min_items_constraint_violation"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1077,6 +1203,13 @@
     "docs": {
       "topic": "validation_errors",
       "stem": "array_max_items_constraint_violation"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1169,6 +1302,13 @@
       "topic": "validation_errors",
       "stem": "array_item_validation_error"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1232,6 +1372,13 @@
       "topic": "validation_errors",
       "stem": "header_validation_error"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1281,6 +1428,13 @@
       "topic": "validation_errors",
       "stem": "malformed_json_body"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1307,5 +1461,61 @@
         }
       }
     }
+  },
+  {
+    "id": "negative_control_validation_errors",
+    "description": "Negative control for validation_errors: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "validation_errors",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "GET",
+        "parameters": {
+          "query": {
+            "q": {
+              "type": "string"
+            },
+            "skip": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/?q=test&skip=not_a_number",
+        "headers": {
+          "x-token": "test-token"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "int_parsing",
+              "loc": ["query", "skip"],
+              "msg": "Input should be a valid integer, unable to parse string as an integer",
+              "input": "not_a_number"
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

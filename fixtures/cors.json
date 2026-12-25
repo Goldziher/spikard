@@ -7,6 +7,13 @@
       "topic": "cors",
       "stem": "cors_request_blocked"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -17,6 +24,13 @@
               "type": "string",
               "optional": true
             }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["GET"],
+            "allowed_headers": ["Content-Type"]
           }
         }
       },
@@ -42,6 +56,13 @@
     "docs": {
       "topic": "cors",
       "stem": "06_cors_preflight_method_not_allowed"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -98,6 +119,13 @@
       "topic": "cors",
       "stem": "07_cors_preflight_header_not_allowed"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -152,6 +180,13 @@
     "docs": {
       "topic": "cors",
       "stem": "08_cors_max_age"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -211,6 +246,14 @@
       "topic": "cors",
       "stem": "09_cors_expose_headers"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "X-Total-Count": "42",
+        "X-Request-Id": "abc123"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -221,6 +264,14 @@
               "type": "string",
               "optional": true
             }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["GET"],
+            "allowed_headers": ["Content-Type"],
+            "expose_headers": ["X-Total-Count", "X-Request-Id"]
           }
         }
       },
@@ -251,6 +302,13 @@
       "topic": "cors",
       "stem": "10_cors_origin_null"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -261,6 +319,13 @@
               "type": "string",
               "optional": true
             }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["GET"],
+            "allowed_headers": ["Content-Type"]
           }
         }
       },
@@ -288,10 +353,24 @@
       "topic": "cors",
       "stem": "cors_safelisted_headers_without_preflight"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Success"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/form",
-        "method": "POST"
+        "method": "POST",
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://app.example.com"],
+            "allowed_methods": ["POST"],
+            "allowed_headers": ["Content-Type"]
+          }
+        }
       },
       "request": {
         "method": "POST",
@@ -323,6 +402,13 @@
       "topic": "cors",
       "stem": "cors_allow_credentials_flag"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Success"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/secure",
@@ -333,6 +419,14 @@
               "type": "string",
               "optional": true
             }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["GET"],
+            "allowed_headers": ["Content-Type"],
+            "allow_credentials": true
           }
         }
       },
@@ -364,6 +458,13 @@
       "topic": "cors",
       "stem": "cors_restricted_methods_post_get_only"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Success"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -374,6 +475,13 @@
               "type": "string",
               "optional": true
             }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["GET", "POST"],
+            "allowed_headers": ["Content-Type"]
           }
         }
       },
@@ -403,6 +511,13 @@
     "docs": {
       "topic": "cors",
       "stem": "cors_custom_allowed_headers_x_custom"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -447,5 +562,67 @@
       }
     },
     "tags": ["cors", "custom_headers", "preflight", "success"]
+  },
+  {
+    "id": "negative_control_cors",
+    "description": "Negative control for cors: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "cors",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/api/data",
+        "method": "POST",
+        "parameters": {
+          "headers": {
+            "Origin": {
+              "type": "string",
+              "optional": true
+            },
+            "Access-Control-Request-Method": {
+              "type": "string",
+              "optional": true
+            },
+            "Access-Control-Request-Headers": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "middleware": {
+          "cors": {
+            "allowed_origins": ["https://example.com"],
+            "allowed_methods": ["POST"],
+            "allowed_headers": ["Content-Type"],
+            "max_age": 3600
+          }
+        }
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/data",
+        "headers": {
+          "Origin": "https://example.com",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Content-Type"
+        }
+      },
+      "expected_response": {
+        "status_code": 204,
+        "headers": {
+          "Access-Control-Allow-Origin": "https://example.com",
+          "Access-Control-Allow-Methods": "POST",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Max-Age": "3600",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

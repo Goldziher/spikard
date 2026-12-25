@@ -7,6 +7,10 @@
       "topic": "headers",
       "stem": "user_agent_header_default_value"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -41,6 +45,10 @@
     "docs": {
       "topic": "headers",
       "stem": "user_agent_header_custom_value"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -78,6 +86,10 @@
       "topic": "headers",
       "stem": "x_api_key_required_header_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/users/me",
@@ -102,7 +114,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "username": "secret"
+          "key": "secret"
         }
       }
     }
@@ -114,6 +126,13 @@
     "docs": {
       "topic": "headers",
       "stem": "x_api_key_required_header_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -160,6 +179,10 @@
       "topic": "headers",
       "stem": "x_api_key_optional_header_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/users/me",
@@ -184,7 +207,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "msg": "Hello secret"
+          "key": "secret"
         }
       }
     }
@@ -196,6 +219,10 @@
     "docs": {
       "topic": "headers",
       "stem": "x_api_key_optional_header_missing"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -217,9 +244,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "msg": "Hello World"
-        }
+        "body": {}
       }
     }
   },
@@ -230,6 +255,10 @@
     "docs": {
       "topic": "headers",
       "stem": "authorization_header_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -254,8 +283,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "scheme": "Digest",
-          "credentials": "foobar"
+          "Authorization": "Digest foobar"
         }
       }
     }
@@ -267,6 +295,13 @@
     "docs": {
       "topic": "headers",
       "stem": "authorization_header_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -312,6 +347,13 @@
     "docs": {
       "topic": "headers",
       "stem": "authorization_header_wrong_scheme"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -362,6 +404,10 @@
       "topic": "headers",
       "stem": "multiple_header_values_x_token"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -385,7 +431,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "X-Token values": ["foo", "bar"]
+          "x-token": "foo, bar"
         }
       }
     }
@@ -397,6 +443,10 @@
     "docs": {
       "topic": "headers",
       "stem": "header_case_insensitivity_access"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -411,6 +461,14 @@
           },
           "additionalProperties": false,
           "required": ["test"]
+        },
+        "parameters": {
+          "headers": {
+            "Content-Type": {
+              "type": "string",
+              "required": true
+            }
+          }
         }
       },
       "request": {
@@ -426,9 +484,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "content_type_lower": "application/json",
-          "content_type_upper": "application/json",
-          "content_type_mixed": "application/json"
+          "Content-Type": "application/json"
         }
       }
     }
@@ -440,6 +496,10 @@
     "docs": {
       "topic": "headers",
       "stem": "optional_header_with_none_default_missing"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -462,9 +522,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "strange_header": null
-        }
+        "body": {}
       }
     }
   },
@@ -475,6 +533,10 @@
     "docs": {
       "topic": "headers",
       "stem": "content_type_header_application_json"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -499,7 +561,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "content_type": "application/json"
+          "Content-Type": "application/json"
         }
       }
     }
@@ -511,6 +573,10 @@
     "docs": {
       "topic": "headers",
       "stem": "accept_header_json"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -535,7 +601,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "accept": "application/json"
+          "Accept": "application/json"
         }
       }
     }
@@ -547,6 +613,10 @@
     "docs": {
       "topic": "headers",
       "stem": "bearer_token_authentication_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -571,7 +641,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "token": "valid_token_123"
+          "Authorization": "Bearer valid_token_123"
         }
       }
     }
@@ -583,6 +653,13 @@
     "docs": {
       "topic": "headers",
       "stem": "bearer_token_authentication_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -630,6 +707,10 @@
       "topic": "headers",
       "stem": "multiple_custom_headers"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/headers/multiple",
@@ -663,9 +744,9 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "x_request_id": "req-12345",
-          "x_client_version": "1.2.3",
-          "x_trace_id": "trace-abc"
+          "X-Request-Id": "req-12345",
+          "X-Client-Version": "1.2.3",
+          "X-Trace-Id": "trace-abc"
         }
       }
     }
@@ -677,6 +758,13 @@
     "docs": {
       "topic": "headers",
       "stem": "header_validation_min_length_constraint"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -729,6 +817,10 @@
       "topic": "headers",
       "stem": "accept_language_header"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/headers/accept-language",
@@ -752,7 +844,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "accept_language": "en-US,en;q=0.9"
+          "Accept-Language": "en-US,en;q=0.9"
         }
       }
     }
@@ -764,6 +856,10 @@
     "docs": {
       "topic": "headers",
       "stem": "referer_header"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -788,7 +884,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "referer": "https://example.com/page"
+          "Referer": "https://example.com/page"
         }
       }
     }
@@ -800,6 +896,13 @@
     "docs": {
       "topic": "headers",
       "stem": "header_regex_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -852,6 +955,10 @@
       "topic": "headers",
       "stem": "header_regex_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/headers/pattern",
@@ -876,7 +983,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "x_request_id": "12345"
+          "X-Request-Id": "12345"
         }
       }
     }
@@ -888,6 +995,10 @@
     "docs": {
       "topic": "headers",
       "stem": "host_header"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -912,7 +1023,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "host": "example.com:8080"
+          "Host": "example.com:8080"
         }
       }
     }
@@ -924,6 +1035,13 @@
     "docs": {
       "topic": "headers",
       "stem": "header_validation_max_length_constraint_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -976,6 +1094,10 @@
       "topic": "headers",
       "stem": "basic_authentication_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/headers/basic-auth",
@@ -999,8 +1121,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "username": "username",
-          "password": "password"
+          "Authorization": "Basic dXNlcm5hbWU6cGFzc3dvcmQ="
         }
       }
     }
@@ -1012,6 +1133,10 @@
     "docs": {
       "topic": "headers",
       "stem": "origin_header"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1036,7 +1161,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "origin": "https://example.com"
+          "Origin": "https://example.com"
         }
       }
     }
@@ -1048,6 +1173,10 @@
     "docs": {
       "topic": "headers",
       "stem": "accept_encoding_header"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1072,7 +1201,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "accept_encoding": "gzip, deflate, br"
+          "Accept-Encoding": "gzip, deflate, br"
         }
       }
     }
@@ -1084,6 +1213,10 @@
     "docs": {
       "topic": "headers",
       "stem": "header_with_underscore_conversion_explicit"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1108,7 +1241,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "x_token": "secret123"
+          "X-Token": "secret123"
         }
       }
     }
@@ -1120,6 +1253,10 @@
     "docs": {
       "topic": "headers",
       "stem": "30_bearer_token_format_valid"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1143,7 +1280,10 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+        }
       }
     },
     "tags": ["headers", "authorization", "bearer_token", "security", "validation", "success"]
@@ -1155,6 +1295,13 @@
     "docs": {
       "topic": "headers",
       "stem": "31_bearer_token_format_invalid"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1208,6 +1355,13 @@
       "topic": "headers",
       "stem": "32_bearer_token_missing_prefix"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/protected",
@@ -1260,6 +1414,10 @@
       "topic": "headers",
       "stem": "33_api_key_header_valid"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -1282,7 +1440,10 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "X-API-Key": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+        }
       }
     },
     "tags": ["headers", "api_key", "security", "validation", "success"]
@@ -1294,6 +1455,13 @@
     "docs": {
       "topic": "headers",
       "stem": "34_api_key_header_invalid"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1338,5 +1506,57 @@
       }
     },
     "tags": ["headers", "api_key", "security", "validation", "error"]
+  },
+  {
+    "id": "negative_control_headers",
+    "description": "Negative control for headers: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "headers",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/users/me",
+        "method": "GET",
+        "parameters": {
+          "headers": {
+            "X-API-Key": {
+              "type": "string",
+              "annotation": "str",
+              "required": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/users/me"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": ["headers", "x-api-key"],
+              "msg": "Field required",
+              "input": null
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

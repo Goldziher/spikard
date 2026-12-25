@@ -12,9 +12,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "msg": "Hello World"
-    }
+    "body": {}
   },
   "notes": "Optional header returns fallback when not provided",
   "handler": {

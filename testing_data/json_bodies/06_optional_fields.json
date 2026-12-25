@@ -38,9 +38,7 @@
     "status_code": 200,
     "body": {
       "name": "Foo",
-      "price": 35.4,
-      "description": null,
-      "tax": null
+      "price": 35.4
     }
   },
   "notes": "Optional fields 'description' and 'tax' omitted, defaults to null"

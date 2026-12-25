@@ -20,59 +20,11 @@ use alef::GeneratedFile;
 use alef::ResolvedCrateConfig;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
-use alef::e2e::fixture::{FixtureGroup, HttpMiddleware};
+use alef::e2e::escape::escape_elixir;
+use alef::e2e::fixture::FixtureGroup;
 use minijinja::{Environment, context};
-use serde_json::json;
 
-/// Convert the fixture's `HttpMiddleware` into a `serde_json::Value` suitable
-/// for embedding in the harness fixture JSON.
-///
-/// Field names are normalised to match the Elixir binding's config struct
-/// contract: CORS `allow_*` → `allowed_*` to match `Spikard.CorsConfig`.
-/// Mirrors `python.rs::build_middleware_value`.
-fn build_middleware_value(middleware: Option<&HttpMiddleware>) -> serde_json::Value {
-    let Some(mw) = middleware else {
-        return serde_json::Value::Null;
-    };
-
-    let mut map = serde_json::Map::new();
-
-    if let Some(cors) = &mw.cors {
-        let mut cors_map = serde_json::Map::new();
-        cors_map.insert("allowed_origins".to_string(), json!(cors.allow_origins));
-        cors_map.insert("allowed_methods".to_string(), json!(cors.allow_methods));
-        cors_map.insert("allowed_headers".to_string(), json!(cors.allow_headers));
-        if !cors.expose_headers.is_empty() {
-            cors_map.insert("expose_headers".to_string(), json!(cors.expose_headers));
-        }
-        if let Some(max_age) = cors.max_age {
-            cors_map.insert("max_age".to_string(), json!(max_age));
-        }
-        if cors.allow_credentials {
-            cors_map.insert("allow_credentials".to_string(), json!(true));
-        }
-        map.insert("cors".to_string(), serde_json::Value::Object(cors_map));
-    }
-
-    for (key, value) in [
-        ("jwt_auth", &mw.jwt_auth),
-        ("api_key_auth", &mw.api_key_auth),
-        ("compression", &mw.compression),
-        ("rate_limit", &mw.rate_limit),
-        ("request_timeout", &mw.request_timeout),
-        ("request_id", &mw.request_id),
-    ] {
-        if let Some(v) = value {
-            map.insert(key.to_string(), v.clone());
-        }
-    }
-
-    if map.is_empty() {
-        serde_json::Value::Null
-    } else {
-        serde_json::Value::Object(map)
-    }
-}
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the Elixir HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -141,48 +93,15 @@ fn render_env_setup_block(e2e_config: &E2eConfig) -> String {
 
 /// Render the server-pattern `app_harness.exs` that serves SUT fixtures.
 ///
-/// Ported verbatim from alef's `elixir/project.rs::render_app_harness`.
+/// `routes` comes from [`crate::harness::routes`].
 ///
 /// # Panics
 ///
 /// Panics if the built-in Jinja template fails to parse (indicates a compile-time
 /// template authoring error, not a runtime condition).
 #[must_use]
-pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup], config: &ResolvedCrateConfig) -> String {
-    let mut fixtures_map = serde_json::Map::new();
-
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_none() {
-                continue;
-            }
-            let http_data = fixture.http.as_ref().unwrap();
-            let middleware_value = build_middleware_value(http_data.handler.middleware.as_ref());
-            let fixture_json = serde_json::json!({
-                "http": {
-                    "handler": {
-                        "route": &http_data.handler.route,
-                        "method": &http_data.handler.method,
-                        "body_schema": http_data.handler.body_schema.clone(),
-                        "middleware": middleware_value,
-                    },
-                    "request": {
-                        "path": &http_data.request.path,
-                    },
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-
-    let fixtures_json_str = serde_json::to_string(&fixtures_map).unwrap_or_default();
-    let fixtures_json = fixtures_json_str.replace('\\', "\\\\").replace('"', "\\\"");
-    let fixtures_json = format!("\"{fixtures_json}\"");
+pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], config: &ResolvedCrateConfig) -> String {
+    let routes_json = format!("\"{}\"", escape_elixir(&routes_json(routes)));
 
     let harness_override = e2e_config.harness.overrides.get("elixir");
     let imports_override = harness_override.and_then(|o| o.imports.as_ref());
@@ -218,7 +137,6 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup], confi
     let route_builder_class = format!("{module_prefix}RouteBuilder");
     let method_enum_class = format!("{module_prefix}Method");
     let server_config_class = format!("{module_prefix}ServerConfig");
-    let cors_config_class = format!("{module_prefix}CorsConfig");
     let unqualified_app_class = app_class.unwrap_or("App");
     let app_class_name = format!("{module_prefix}{unqualified_app_class}");
 
@@ -238,11 +156,11 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup], confi
             register_route_method => register_route_method.unwrap_or("route"),
             run_method => run_method.unwrap_or("run"),
             server_config_class => &server_config_class,
-            cors_config_class => &cors_config_class,
+            module_prefix => &module_prefix,
             host => host,
             port => port,
             binding_path => binding_path,
-            fixtures_json => fixtures_json,
+            routes_json => routes_json,
             skip_app_config => skip_app_config,
         },
     )
@@ -387,11 +305,12 @@ pub fn emit(
         return Ok(vec![]);
     }
 
+    let routes = crate::harness::routes("elixir", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("elixir");
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.exs"),
-            content: render_app_harness(e2e_config, groups, config),
+            content: render_app_harness(e2e_config, &routes, config),
             generated_header: true,
         },
         GeneratedFile {

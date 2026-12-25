@@ -127,9 +127,28 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "message": "Processed deeply nested structure",
-      "max_depth": 10,
-      "value_found": "deep"
+      "level1": {
+        "level2": {
+          "level3": {
+            "level4": {
+              "level5": {
+                "level6": {
+                  "level7": {
+                    "level8": {
+                      "level9": {
+                        "level10": {
+                          "value": "deep",
+                          "depth": 10
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "notes": "Tests parser handles deep nesting without stack overflow"

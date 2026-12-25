@@ -1,0 +1,241 @@
+# Every fixture that an e2e suite does not test, and why (ADR 0034).
+#
+# crates/spikard-e2e-http/scripts/suite_counts.py runs each suite and fails it unless
+#   tests collected = all fixtures - `omitted` + `[[extra]]`
+#   tests skipped   = `skipped` + `[[extra]]` with `skipped = true`
+# It also fails when a fixture is added or deleted without updating `[fixtures]`, when a fixture's own
+# `skip` block has no entry here, and when a generated test has a skip marker that is not listed.
+#
+# `how` is what the generated suite does with the fixture:
+#   omitted  it has no test
+#   skipped  it has a test that skips itself at run time
+#   empty    it has a test that passes without checking anything
+#
+# brew is not listed: no task runs that suite, and its generated tests do not call anything.
+
+languages = [
+  "rust",
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+
+# Number of fixtures per category. Change it together with the fixtures.
+[fixtures]
+asyncapi = 10
+auth = 27
+background = 3
+background_tasks = 6
+body_limits = 3
+compression = 6
+content_types = 11
+cookies = 26
+cors = 11
+di = 19
+edge_cases = 20
+graphql_operations = 13
+graphql_schema = 18
+grpc = 14
+headers = 34
+http_methods = 12
+json_bodies = 51
+jsonrpc = 19
+lifecycle_hooks = 13
+multipart = 23
+openapi = 11
+openrpc = 11
+path_params = 38
+problem_details = 9
+query_params = 72
+rate_limit = 6
+request_id = 4
+request_timeout = 3
+response = 11
+server_config = 17
+sse = 9
+static_files = 3
+status_codes = 16
+streaming = 4
+upload = 9
+url_encoded = 23
+validation_errors = 23
+websocket = 14
+
+# --- Fixtures without an `http` block ---
+
+[[skip]]
+category = "asyncapi"
+languages = ["rust"]
+how = "empty"
+reason = "The fixtures describe an AsyncAPI document and no call that alef could generate."
+
+[[skip]]
+category = "asyncapi"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "The fixtures describe an AsyncAPI document and no call that alef could generate. For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "asyncapi"
+languages = ["wasm"]
+how = "skipped"
+reason = "The fixtures describe an AsyncAPI document and no call that alef could generate. alef emits one skipped test per fixture when a whole category is excluded."
+
+[[skip]]
+fixtures = [
+  "ws_json_echo_round_trip",
+  "ws_schema_validated_message_rejected",
+  "ws_on_connect_fires",
+  "ws_on_disconnect_fires",
+  "ws_binary_frame_round_trip",
+  "ws_ping_pong_heartbeat",
+  "ws_close_normal_code_1000",
+  "ws_close_abnormal_code_1006",
+  "ws_message_ordering_preserved",
+  "ws_subscribe_pattern",
+  "ws_invalid_json_error_response",
+  "ws_handler_no_response",
+]
+languages = ["rust"]
+how = "empty"
+reason = "alef does not generate a WebSocket session from the fixture."
+
+[[skip]]
+fixtures = [
+  "ws_json_echo_round_trip",
+  "ws_schema_validated_message_rejected",
+  "ws_on_connect_fires",
+  "ws_on_disconnect_fires",
+  "ws_binary_frame_round_trip",
+  "ws_ping_pong_heartbeat",
+  "ws_close_normal_code_1000",
+  "ws_close_abnormal_code_1006",
+  "ws_message_ordering_preserved",
+  "ws_subscribe_pattern",
+  "ws_invalid_json_error_response",
+  "ws_handler_no_response",
+]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "alef does not generate a WebSocket session from the fixture."
+
+# --- Exchanges that a suite's HTTP client cannot make ---
+
+[[skip]]
+fixtures = ["ws_upgrade_handshake", "negative_control_websocket"]
+languages = ["dart", "java", "kotlin", "ruby", "php", "swift", "python", "node", "wasm"]
+how = "omitted"
+reason = "The suite's HTTP client cannot read a 101 Switching Protocols response."
+
+[[skip]]
+fixtures = ["ws_upgrade_handshake", "negative_control_websocket"]
+languages = ["kotlin_android"]
+how = "skipped"
+reason = "The suite's HTTP client cannot read a 101 Switching Protocols response."
+
+[[skip]]
+fixtures = ["20_content_length_mismatch"]
+languages = ["node", "python", "zig", "wasm"]
+how = "omitted"
+reason = "The suite's HTTP client derives Content-Length from the body and cannot send a wrong one."
+
+[[skip]]
+fixtures = ["22_501_not_implemented"]
+languages = ["node", "wasm"]
+how = "omitted"
+reason = "The fetch API rejects the TRACE method."
+
+[[skip]]
+fixtures = ["22_501_not_implemented"]
+languages = ["elixir"]
+how = "skipped"
+reason = "The Finch HTTP client does not support the TRACE method."
+
+[[skip]]
+fixtures = ["accept_encoding_header"]
+languages = ["php", "elixir", "go", "java", "csharp", "kotlin", "kotlin_android", "dart", "swift", "zig"]
+how = "skipped"
+reason = "alef compares the whole `gzip, deflate, br` value with the encodings a client can decode, and finds no match."
+
+[[skip]]
+fixtures = [
+  "compression_gzip_applied",
+  "compression_payload_below_min_size_is_not_compressed",
+  "compression_quality_level_9",
+  "compression_min_size_threshold_exact_boundary",
+  "negative_control_compression",
+  "server_compression_enabled",
+]
+languages = ["php", "kotlin", "kotlin_android"]
+how = "skipped"
+reason = "The generated test client does not decode gzip."
+
+[[skip]]
+fixtures = ["compression_brotli_only"]
+languages = ["php", "kotlin", "kotlin_android", "dart", "zig"]
+how = "skipped"
+reason = "The generated test client does not decode Brotli."
+
+# --- Behaviour that differs ---
+
+[[skip]]
+fixtures = ["06_cors_preflight_method_not_allowed", "07_cors_preflight_header_not_allowed"]
+languages = ["rust"]
+how = "omitted"
+reason = "The Rust suite wires tower-http's CorsLayer, which answers a rejected preflight with 200 and no CORS headers instead of 403."
+
+# --- Tests that no fixture produces ---
+
+[[extra]]
+language = "python"
+tests = ["test_stub_declares_only_members_present_at_runtime", "test_public_dataclasses_forward_native_methods"]
+reason = "alef checks the type stubs of the package in test_stub_conformance.py."
+
+# The zig suite was once reported to have 395 tests where other languages had about 558. It had 559:
+# 164 of them were indented, and the count matched `test "` only at the start of a line. The one real
+# difference is this placeholder.
+[[extra]]
+language = "zig"
+tests = ["asyncapi skipped for zig"]
+skipped = true
+reason = "alef emits one skipped test for a category in which every fixture is excluded."

@@ -16,7 +16,7 @@ const PORT_WIRING: [(&str, &str, &str, &str); 8] = [
         "python",
         "app_harness.py",
         r#"_port = int(os.environ.get("SPIKARD_SERVER_PORT", "8123"))"#,
-        r#"_server = App(ServerConfig(host="127.0.0.1", port=_port))"#,
+        r#"app = App(ServerConfig(host="127.0.0.1", port=_port))"#,
     ),
     (
         "ruby",
@@ -123,7 +123,7 @@ fn harness_passes_the_allocated_port_through_the_configuration() {
 #[test]
 fn python_harness_runs_the_app_that_holds_the_configuration() {
     let content = harness("python", "app_harness.py");
-    assert!(content.contains("from spikard import App, ServerConfig\n"));
-    assert!(content.contains("\napp = _server._app\n"));
-    assert_eq!(content.lines().last(), Some("_server.run()"));
+    assert!(content.contains("\nfrom spikard import (\n"));
+    assert!(content.contains("\n    ServerConfig,\n"));
+    assert_eq!(content.lines().last(), Some("app.run()"));
 }

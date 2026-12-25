@@ -7,6 +7,13 @@
       "topic": "response",
       "stem": "response_status_code_200_success"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
     "http": {
       "handler": {
         "route": "/success",
@@ -32,6 +39,14 @@
     "docs": {
       "topic": "response",
       "stem": "response_status_code_201_created"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 201,
+      "body": {
+        "id": "1",
+        "name": "New Item"
+      }
     },
     "http": {
       "handler": {
@@ -75,6 +90,10 @@
       "topic": "response",
       "stem": "response_status_code_204_no_content"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 204
+    },
     "http": {
       "handler": {
         "route": "/items/1",
@@ -98,6 +117,18 @@
     "docs": {
       "topic": "response",
       "stem": "response_with_custom_headers"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "data": "value"
+      },
+      "headers": {
+        "X-Custom-Header": "custom-value",
+        "X-Total-Count": "42",
+        "X-Request-Id": "present"
+      }
     },
     "http": {
       "handler": {
@@ -129,6 +160,16 @@
     "docs": {
       "topic": "response",
       "stem": "response_set_cookie_in_response"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Login successful"
+      },
+      "headers": {
+        "Set-Cookie": "present"
+      }
     },
     "http": {
       "handler": {
@@ -178,6 +219,16 @@
       "topic": "response",
       "stem": "response_content_type_application_json"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "key": "value"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/data",
@@ -207,6 +258,13 @@
       "topic": "response",
       "stem": "response_content_type_text_html"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html"
+      }
+    },
     "http": {
       "handler": {
         "route": "/html",
@@ -233,6 +291,13 @@
       "topic": "response",
       "stem": "response_location_header_redirect"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 301,
+      "headers": {
+        "Location": "https://example.com/new-path"
+      }
+    },
     "http": {
       "handler": {
         "route": "/old-path",
@@ -258,6 +323,16 @@
     "docs": {
       "topic": "response",
       "stem": "response_cache_control_header"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "resource": "data"
+      },
+      "headers": {
+        "Cache-Control": "public, max-age=3600"
+      }
     },
     "http": {
       "handler": {
@@ -288,6 +363,19 @@
       "topic": "response",
       "stem": "response_multiple_headers_combined"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Complex response"
+      },
+      "headers": {
+        "X-Custom-Header": "value1",
+        "X-Another-Header": "value2",
+        "X-Third-Header": "value3",
+        "Content-Type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/complex",
@@ -311,5 +399,32 @@
       }
     },
     "tags": ["response", "headers", "multiple"]
+  },
+  {
+    "id": "negative_control_response",
+    "description": "Negative control for response: the handler raises, so only the framework can produce the 500; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "response",
+    "behaviour": {
+      "kind": "raise",
+      "error": "RuntimeError",
+      "message": "internal detail that must not reach the client"
+    },
+    "http": {
+      "handler": {
+        "route": "/success",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/success"
+      },
+      "expected_response": {
+        "status_code": 500,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

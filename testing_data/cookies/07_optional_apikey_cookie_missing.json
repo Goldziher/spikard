@@ -24,9 +24,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "msg": "Create an account first"
-    }
+    "body": {}
   },
   "notes": "Optional API key cookie returns None without raising 403 error"
 }

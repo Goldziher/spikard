@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "origin": "https://example.com"
+      "Origin": "https://example.com"
     }
   },
   "notes": "Origin header used in CORS requests",

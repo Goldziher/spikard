@@ -7,6 +7,10 @@
       "topic": "edge_cases",
       "stem": "unicode_and_emoji_handling"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -50,7 +54,6 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "id": 1,
           "name": "Coffee Shop ☕",
           "description": "Best café in München 🇩🇪",
           "tags": ["食べ物", "音楽", "💰"],
@@ -66,6 +69,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "large_integer_boundary_values"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -118,6 +125,10 @@
       "topic": "edge_cases",
       "stem": "float_precision_and_rounding"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/calculations/",
@@ -145,14 +156,7 @@
             }
           },
           "additionalProperties": false,
-          "required": [
-            "value1",
-            "value2",
-            "expected_sum",
-            "precise_value",
-            "very_small",
-            "very_large"
-          ]
+          "required": ["value1", "value2", "expected_sum", "precise_value", "very_small", "very_large"]
         }
       },
       "request": {
@@ -173,7 +177,9 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "sum": 0.30000000000000004,
+          "value1": 0.1,
+          "value2": 0.2,
+          "expected_sum": 0.3,
           "precise_value": 3.141592653589793,
           "very_small": 1e-10,
           "very_large": 1.7976931348623157e308
@@ -188,6 +194,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "deeply_nested_structure_10_levels"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -311,9 +321,28 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "message": "Processed deeply nested structure",
-          "max_depth": 10,
-          "value_found": "deep"
+          "level1": {
+            "level2": {
+              "level3": {
+                "level4": {
+                  "level5": {
+                    "level6": {
+                      "level7": {
+                        "level8": {
+                          "level9": {
+                            "level10": {
+                              "value": "deep",
+                              "depth": 10
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -325,6 +354,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "special_string_values_and_escaping"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -391,7 +424,7 @@
           "tabs_newlines": "line1\n\tline2\r\nline3",
           "quotes": "He said \"hello\" and 'goodbye'",
           "backslashes": "C:\\\\Users\\\\Path",
-          "unicode_escapes": "Hello",
+          "unicode_escapes": "\\u0048\\u0065\\u006c\\u006c\\u006f",
           "special_chars": "!@#$%^&*()_+-=[]{}|;':\",./<>?"
         }
       }
@@ -404,6 +437,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "empty_and_null_value_handling"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -435,14 +472,7 @@
             }
           },
           "additionalProperties": false,
-          "required": [
-            "explicit_null",
-            "empty_string",
-            "empty_array",
-            "empty_object",
-            "zero_number",
-            "false_boolean"
-          ]
+          "required": ["explicit_null", "empty_string", "empty_array", "empty_object", "zero_number", "false_boolean"]
         }
       },
       "request": {
@@ -463,12 +493,12 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "explicit_null_is_null": true,
-          "empty_string_length": 0,
-          "empty_array_length": 0,
-          "empty_object_keys": 0,
-          "zero_is_falsy": true,
-          "false_is_false": true
+          "explicit_null": null,
+          "empty_string": "",
+          "empty_array": [],
+          "empty_object": {},
+          "zero_number": 0,
+          "false_boolean": false
         }
       }
     }
@@ -480,6 +510,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "11_utf8_query_parameter"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -495,7 +529,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/search",
+        "path": "/search?term=caf%C3%A9",
         "query_params": {
           "term": "café"
         }
@@ -516,6 +550,10 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "12_percent_encoded_special_chars"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -553,6 +591,10 @@
       "topic": "edge_cases",
       "stem": "13_empty_string_query_param_preserved"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -589,6 +631,10 @@
       "topic": "edge_cases",
       "stem": "14_large_integer_boundary"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -603,7 +649,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?id=9007199254740991",
         "query_params": {
           "id": "9007199254740991"
         }
@@ -624,6 +670,11 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "15_float_precision_preservation"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -663,6 +714,11 @@
       "topic": "edge_cases",
       "stem": "16_negative_zero_handling"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -700,6 +756,13 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "17_extremely_long_string"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -754,6 +817,11 @@
       "topic": "edge_cases",
       "stem": "18_unicode_normalization"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/users",
@@ -792,6 +860,11 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "19_emoji_in_strings"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -833,6 +906,11 @@
       "topic": "edge_cases",
       "stem": "21_scientific_notation_number"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/calculate",
@@ -872,6 +950,10 @@
       "topic": "edge_cases",
       "stem": "22_leading_zeros_integer"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -887,7 +969,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/data",
+        "path": "/data?value=0123",
         "query_params": {
           "value": "0123"
         }
@@ -908,6 +990,13 @@
     "docs": {
       "topic": "edge_cases",
       "stem": "23_deeply_nested_json_limit"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1039,6 +1128,13 @@
       "topic": "edge_cases",
       "stem": "24_array_with_holes"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -1075,5 +1171,45 @@
       }
     },
     "tags": ["edge_cases", "arrays", "sparse", "validation", "error"]
+  },
+  {
+    "id": "negative_control_edge_cases",
+    "description": "Negative control for edge_cases: the request holds the text 0123, so only the framework can produce the integer; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "edge_cases",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/data",
+        "method": "GET",
+        "parameters": {
+          "query": {
+            "value": {
+              "type": "integer",
+              "annotation": "int"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/data?value=0123",
+        "query_params": {
+          "value": "0123"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "value": 123
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

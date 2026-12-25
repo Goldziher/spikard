@@ -18,10 +18,15 @@
 use alef::{E2eConfig, EnumDef, Extension, FixtureGroup, GeneratedFile, ResolvedCrateConfig, TypeDef};
 use anyhow::Result;
 
+pub mod behaviour;
+pub mod capability;
 #[allow(dead_code)]
 pub mod driver;
+pub mod error;
+pub mod harness;
 #[allow(dead_code)]
 pub mod lang;
+pub mod middleware;
 #[allow(dead_code)]
 pub mod streaming;
 
@@ -61,8 +66,8 @@ impl Extension for E2eHttpExtension {
             "ruby" => lang::ruby::emit(groups, e2e_config, config),
             "elixir" => lang::elixir::emit(groups, e2e_config, config),
             "swift" => lang::swift::emit(groups, e2e_config, config),
-            "wasm" => lang::wasm::emit(groups, e2e_config, config),
-            _ => Ok(vec![]),
+            other if capability::Gaps::load()?.is_contract_suite(other) => Ok(vec![]),
+            other => Err(error::HarnessError::UnknownLanguage(other.to_owned()).into()),
         }
     }
 }
@@ -78,11 +83,12 @@ fn emit_python(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Ge
         return Ok(vec![]);
     }
 
+    let routes = harness::routes("python", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("python");
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.py"),
-            content: lang::python::render_app_harness(e2e_config, groups),
+            content: lang::python::render_app_harness(e2e_config, &routes),
             generated_header: true,
         },
         GeneratedFile {
@@ -104,11 +110,12 @@ fn emit_node(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gene
         return Ok(vec![]);
     }
 
+    let routes = harness::routes("node", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("node");
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.mjs"),
-            content: lang::node::render_app_harness(e2e_config, groups),
+            content: lang::node::render_app_harness(e2e_config, &routes),
             generated_header: true,
         },
         GeneratedFile {

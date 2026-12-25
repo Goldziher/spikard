@@ -7,6 +7,17 @@
       "topic": "content_types",
       "stem": "content_negotiation_accept_header"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Item"
+      },
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/accept-test/{id}",
@@ -46,6 +57,13 @@
       "topic": "content_types",
       "stem": "415_unsupported_media_type"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -80,6 +98,13 @@
     "docs": {
       "topic": "content_types",
       "stem": "13_json_with_charset_utf16"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -124,6 +149,11 @@
       "topic": "content_types",
       "stem": "14_content_type_case_insensitive"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -165,6 +195,13 @@
       "topic": "content_types",
       "stem": "15_multipart_boundary_required"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -200,6 +237,13 @@
     "docs": {
       "topic": "content_types",
       "stem": "16_text_plain_not_accepted"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -243,6 +287,11 @@
       "topic": "content_types",
       "stem": "17_vendor_json_accepted"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/api/v1/resource",
@@ -284,6 +333,11 @@
       "topic": "content_types",
       "stem": "18_content_type_with_multiple_params"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -323,6 +377,11 @@
     "docs": {
       "topic": "content_types",
       "stem": "19_missing_content_type_default_json"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -365,6 +424,13 @@
     "skip": {
       "languages": ["node", "zig", "python"],
       "reason": "HTTP clients that derive Content-Length from the request body (Node.js fetch, Zig std.http.Client) cannot send a deliberately mismatched Content-Length, so this server-side validation cannot be exercised from them. Python's urllib can send mismatched Content-Length, but when the client closes the connection early, axum's body stream doesn't detect EOF until the configured timeout expires, causing test hangs"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -409,5 +475,47 @@
       }
     },
     "tags": ["content_types", "content_length", "validation", "error"]
+  },
+  {
+    "id": "negative_control_content_types",
+    "description": "Negative control for content_types: the handler answers 200, so only the framework can produce the 415; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "content_types",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "POST",
+        "body_schema": {
+          "type": "string"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/items/",
+        "headers": {
+          "Content-Type": "application/xml"
+        },
+        "body": "<?xml version=\"1.0\"?><item><name>Item</name></item>"
+      },
+      "expected_response": {
+        "status_code": 415,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/unsupported-media-type",
+          "title": "Unsupported Media Type",
+          "status": 415,
+          "detail": "Unsupported media type"
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

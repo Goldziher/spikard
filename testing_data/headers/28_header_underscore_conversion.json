@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "x_token": "secret123"
+      "X-Token": "secret123"
     }
   },
   "notes": "X-Token header automatically converted to x_token parameter (convert_underscores=True)",

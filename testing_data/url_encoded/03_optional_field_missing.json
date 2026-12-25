@@ -41,7 +41,7 @@
     "status_code": 200,
     "body": {
       "username": "johndoe",
-      "email": null
+      "password": "secret"
     }
   },
   "notes": "Optional 'email' field omitted, defaults to null"

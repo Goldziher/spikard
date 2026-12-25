@@ -60,7 +60,18 @@
     }
   },
   "expected_response": {
-    "status_code": 201
+    "status_code": 201,
+    "body": {
+      "user": {
+        "profile": {
+          "contact": {
+            "address": {
+              "street": "123 Main St"
+            }
+          }
+        }
+      }
+    }
   },
   "tags": ["json_bodies", "nested", "deep_nesting", "validation", "success"]
 }

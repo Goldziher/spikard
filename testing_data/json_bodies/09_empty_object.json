@@ -25,12 +25,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "name": null,
-      "description": null,
-      "price": null,
-      "tax": null
-    }
+    "body": {}
   },
   "notes": "Empty object {} when all fields are optional"
 }

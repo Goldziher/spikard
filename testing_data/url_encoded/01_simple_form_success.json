@@ -36,7 +36,8 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "username": "johndoe"
+      "username": "johndoe",
+      "password": "secret"
     }
   },
   "notes": "Standard login form with username and password fields"

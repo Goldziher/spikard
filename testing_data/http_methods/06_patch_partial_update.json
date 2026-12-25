@@ -39,10 +39,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "id": 1,
-      "name": "Existing Item",
-      "price": 79.99,
-      "in_stock": true
+      "price": 79.99
     }
   },
   "notes": "PATCH updates only specified fields, others remain unchanged"

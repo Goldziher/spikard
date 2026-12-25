@@ -28,7 +28,10 @@
     }
   },
   "expected_response": {
-    "status_code": 200
+    "status_code": 200,
+    "body": {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    }
   },
   "tags": ["headers", "authorization", "bearer_token", "security", "validation", "success"]
 }

@@ -31,7 +31,6 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "accepted": true,
       "note": "small"
     }
   },

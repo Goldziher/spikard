@@ -12,7 +12,9 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": "foo bar 10"
+    "body": {
+      "query": 10
+    }
   },
   "notes": "Default value is 10",
   "handler": {

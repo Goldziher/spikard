@@ -12,4 +12,3 @@ pub mod php;
 pub mod python;
 pub mod ruby;
 pub mod swift;
-pub mod wasm;

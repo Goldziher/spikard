@@ -7,6 +7,10 @@
       "topic": "query_params",
       "stem": "required_string_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query",
@@ -22,14 +26,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query",
+        "path": "/query?query=baz",
         "query_params": {
           "query": "baz"
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar baz"
+        "body": {
+          "query": "baz"
+        }
       }
     }
   },
@@ -40,6 +46,13 @@
     "docs": {
       "topic": "query_params",
       "stem": "required_string_query_parameter_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -85,6 +98,10 @@
       "topic": "query_params",
       "stem": "required_integer_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/int",
@@ -100,14 +117,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int",
+        "path": "/query/int?query=42",
         "query_params": {
           "query": 42
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar 42"
+        "body": {
+          "query": 42
+        }
       }
     }
   },
@@ -118,6 +137,13 @@
     "docs": {
       "topic": "query_params",
       "stem": "required_integer_query_parameter_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -163,6 +189,13 @@
       "topic": "query_params",
       "stem": "required_integer_query_parameter_invalid_type"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/int",
@@ -178,7 +211,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int",
+        "path": "/query/int?query=baz",
         "query_params": {
           "query": "baz"
         }
@@ -210,6 +243,13 @@
       "topic": "query_params",
       "stem": "required_integer_query_parameter_float_value"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/int",
@@ -225,7 +265,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int",
+        "path": "/query/int?query=42.5",
         "query_params": {
           "query": "42.5"
         }
@@ -257,6 +297,10 @@
       "topic": "query_params",
       "stem": "optional_string_query_parameter_missing"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/optional",
@@ -277,7 +321,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar None"
+        "body": {}
       }
     }
   },
@@ -288,6 +332,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "optional_string_query_parameter_provided"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -305,14 +353,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/optional",
+        "path": "/query/optional?query=baz",
         "query_params": {
           "query": "baz"
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar baz"
+        "body": {
+          "query": "baz"
+        }
       }
     }
   },
@@ -323,6 +373,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "optional_integer_query_parameter_missing"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -344,7 +398,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar None"
+        "body": {}
       }
     }
   },
@@ -355,6 +409,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "integer_with_default_value_not_provided"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -377,7 +435,9 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar 10"
+        "body": {
+          "query": 10
+        }
       }
     }
   },
@@ -388,6 +448,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "integer_with_default_value_override"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -406,14 +470,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int/default",
+        "path": "/query/int/default?query=50",
         "query_params": {
           "query": 50
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": "foo bar 50"
+        "body": {
+          "query": 50
+        }
       }
     }
   },
@@ -424,6 +490,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "list_of_integers_multiple_values"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -443,14 +513,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/list",
+        "path": "/query/list?device_ids=1&device_ids=2",
         "query_params": {
           "device_ids": [1, 2]
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": [1, 2]
+        "body": {
+          "device_ids": [1, 2]
+        }
       }
     }
   },
@@ -461,6 +533,13 @@
     "docs": {
       "topic": "query_params",
       "stem": "list_query_parameter_required_but_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -509,6 +588,10 @@
       "topic": "query_params",
       "stem": "list_with_default_empty_array_no_values_provided"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/list-default",
@@ -533,7 +616,9 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": []
+        "body": {
+          "tags": []
+        }
       }
     }
   },
@@ -544,6 +629,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "list_of_strings_multiple_values"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -564,7 +653,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items/",
+        "path": "/items/?q=foo&q=bar",
         "query_params": {
           "q": ["foo", "bar"]
         }
@@ -585,6 +674,10 @@
       "topic": "query_params",
       "stem": "string_validation_with_regex_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -601,7 +694,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items/",
+        "path": "/items/?item_query=fixedquery",
         "query_params": {
           "item_query": "fixedquery"
         }
@@ -622,6 +715,13 @@
       "topic": "query_params",
       "stem": "string_validation_with_regex_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -638,7 +738,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items/",
+        "path": "/items/?item_query=nonregexquery",
         "query_params": {
           "item_query": "nonregexquery"
         }
@@ -673,6 +773,10 @@
       "topic": "query_params",
       "stem": "query_parameter_with_special_characters_url_encoding"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/test",
@@ -692,7 +796,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/test",
+        "path": "/test?email=x%40test.com&special=%26%40A.ac",
         "query_params": {
           "email": "x@test.com",
           "special": "&@A.ac"
@@ -715,6 +819,10 @@
       "topic": "query_params",
       "stem": "boolean_query_parameter_true"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/bool",
@@ -730,7 +838,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/bool",
+        "path": "/query/bool?flag=true",
         "query_params": {
           "flag": "true"
         }
@@ -751,6 +859,10 @@
       "topic": "query_params",
       "stem": "boolean_query_parameter_numeric_1"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/bool",
@@ -766,7 +878,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/bool",
+        "path": "/query/bool?flag=1",
         "query_params": {
           "flag": "1"
         }
@@ -787,6 +899,10 @@
       "topic": "query_params",
       "stem": "uuid_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/uuid",
@@ -803,7 +919,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/uuid",
+        "path": "/query/uuid?item_id=c892496f-b1fd-4b91-bdb8-b46f92df1716",
         "query_params": {
           "item_id": "c892496f-b1fd-4b91-bdb8-b46f92df1716"
         }
@@ -824,6 +940,10 @@
       "topic": "query_params",
       "stem": "enum_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/enum",
@@ -840,7 +960,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/enum",
+        "path": "/query/enum?model=alexnet",
         "query_params": {
           "model": "alexnet"
         }
@@ -861,6 +981,10 @@
       "topic": "query_params",
       "stem": "integer_query_param_with_ge_constraint_boundary"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/int-ge",
@@ -877,7 +1001,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int-ge",
+        "path": "/query/int-ge?value=10",
         "query_params": {
           "value": "10"
         }
@@ -898,6 +1022,10 @@
       "topic": "query_params",
       "stem": "integer_query_param_with_le_constraint_boundary"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/int-le",
@@ -914,7 +1042,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int-le",
+        "path": "/query/int-le?value=100",
         "query_params": {
           "value": "100"
         }
@@ -935,6 +1063,10 @@
       "topic": "query_params",
       "stem": "integer_query_param_with_lt_constraint_valid"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/int-lt",
@@ -951,7 +1083,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int-lt",
+        "path": "/query/int-lt?value=49",
         "query_params": {
           "value": "49"
         }
@@ -972,6 +1104,10 @@
       "topic": "query_params",
       "stem": "integer_query_param_with_gt_constraint_valid"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/int-gt",
@@ -988,7 +1124,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/int-gt",
+        "path": "/query/int-gt?value=1",
         "query_params": {
           "value": "1"
         }
@@ -1009,6 +1145,13 @@
       "topic": "query_params",
       "stem": "string_query_param_with_max_length_constraint_fail"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/str-max-length",
@@ -1025,7 +1168,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/str-max-length",
+        "path": "/query/str-max-length?name=this_is_way_too_long",
         "query_params": {
           "name": "this_is_way_too_long"
         }
@@ -1060,6 +1203,13 @@
       "topic": "query_params",
       "stem": "string_query_param_with_min_length_constraint_fail"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/str-min-length",
@@ -1076,7 +1226,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/str-min-length",
+        "path": "/query/str-min-length?name=ab",
         "query_params": {
           "name": "ab"
         }
@@ -1111,6 +1261,10 @@
       "topic": "query_params",
       "stem": "date_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/date",
@@ -1127,7 +1281,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/date",
+        "path": "/query/date?event_date=2024-01-15",
         "query_params": {
           "event_date": "2024-01-15"
         }
@@ -1148,6 +1302,10 @@
       "topic": "query_params",
       "stem": "datetime_query_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/datetime",
@@ -1164,7 +1322,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/datetime",
+        "path": "/query/datetime?timestamp=2024-01-15T10%3A30%3A00Z",
         "query_params": {
           "timestamp": "2024-01-15T10:30:00Z"
         }
@@ -1185,6 +1343,13 @@
       "topic": "query_params",
       "stem": "string_query_param_with_regex_pattern_fail"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/pattern",
@@ -1201,7 +1366,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/pattern",
+        "path": "/query/pattern?code=abc123",
         "query_params": {
           "code": "abc123"
         }
@@ -1236,6 +1401,10 @@
       "topic": "query_params",
       "stem": "array_query_parameter_empty_array"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/list-default",
@@ -1260,7 +1429,9 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": []
+        "body": {
+          "tags": []
+        }
       }
     }
   },
@@ -1271,6 +1442,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "array_query_parameter_single_value"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1292,14 +1467,16 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/list-default",
+        "path": "/query/list-default?tags=apple",
         "query_params": {
           "tags": "apple"
         }
       },
       "expected_response": {
         "status_code": 200,
-        "body": ["apple"]
+        "body": {
+          "tags": ["apple"]
+        }
       }
     }
   },
@@ -1310,6 +1487,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "query_parameter_with_url_encoded_space"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1326,7 +1507,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/basic",
+        "path": "/query/basic?name=hello+world",
         "query_params": {
           "name": "hello world"
         }
@@ -1347,6 +1528,10 @@
       "topic": "query_params",
       "stem": "query_parameter_with_url_encoded_special_characters"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/basic",
@@ -1362,7 +1547,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/basic",
+        "path": "/query/basic?name=test%26value%3D123",
         "query_params": {
           "name": "test&value=123"
         }
@@ -1382,6 +1567,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "multiple_query_parameters_with_different_types"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1410,7 +1599,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/multi-type",
+        "path": "/query/multi-type?name=john&age=30&active=true&score=95.5",
         "query_params": {
           "name": "john",
           "age": "30",
@@ -1436,6 +1625,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "optional_query_parameter_with_default_value"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1472,6 +1665,10 @@
       "topic": "query_params",
       "stem": "float_query_param_with_ge_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/query/float-ge",
@@ -1488,7 +1685,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/float-ge",
+        "path": "/query/float-ge?price=0.01",
         "query_params": {
           "price": "0.01"
         }
@@ -1509,6 +1706,13 @@
       "topic": "query_params",
       "stem": "enum_query_parameter_invalid_value"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/enum",
@@ -1525,7 +1729,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/enum",
+        "path": "/query/enum?model=vgg16",
         "query_params": {
           "model": "vgg16"
         }
@@ -1560,6 +1764,13 @@
       "topic": "query_params",
       "stem": "uuid_query_parameter_invalid_format"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/query/uuid",
@@ -1576,7 +1787,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/query/uuid",
+        "path": "/query/uuid?item_id=not-a-uuid",
         "query_params": {
           "item_id": "not-a-uuid"
         }
@@ -1608,6 +1819,10 @@
       "topic": "query_params",
       "stem": "42_negative_integer_query_param"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/negative",
@@ -1623,7 +1838,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items/negative",
+        "path": "/items/negative?offset=-10",
         "query_params": {
           "offset": "-10"
         }
@@ -1645,6 +1860,10 @@
       "topic": "query_params",
       "stem": "43_scientific_notation_float"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/stats",
@@ -1660,7 +1879,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/stats",
+        "path": "/stats?threshold=1.5e-3",
         "query_params": {
           "threshold": "1.5e-3"
         }
@@ -1672,14 +1891,7 @@
         }
       }
     },
-    "tags": [
-      "query_params",
-      "float",
-      "scientific_notation",
-      "type_coercion",
-      "edge_case",
-      "success"
-    ]
+    "tags": ["query_params", "float", "scientific_notation", "type_coercion", "edge_case", "success"]
   },
   {
     "id": "44_string_minlength_validation_success",
@@ -1688,6 +1900,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "44_string_minlength_validation_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -1704,7 +1920,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/search",
+        "path": "/search?term=foo",
         "query_params": {
           "term": "foo"
         }
@@ -1726,6 +1942,13 @@
       "topic": "query_params",
       "stem": "45_string_minlength_validation_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/search",
@@ -1742,7 +1965,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/search",
+        "path": "/search?term=ab",
         "query_params": {
           "term": "ab"
         }
@@ -1778,6 +2001,13 @@
       "topic": "query_params",
       "stem": "46_string_maxlength_validation_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/search",
@@ -1794,7 +2024,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/search",
+        "path": "/search?term=this_is_way_too_long",
         "query_params": {
           "term": "this_is_way_too_long"
         }
@@ -1830,6 +2060,10 @@
       "topic": "query_params",
       "stem": "47_pattern_validation_email_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/subscribe",
@@ -1845,7 +2079,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/subscribe",
+        "path": "/subscribe?email=user%40example.com",
         "query_params": {
           "email": "user@example.com"
         }
@@ -1867,6 +2101,13 @@
       "topic": "query_params",
       "stem": "48_pattern_validation_email_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/subscribe",
@@ -1883,7 +2124,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/subscribe",
+        "path": "/subscribe?email=invalid-email",
         "query_params": {
           "email": "invalid-email"
         }
@@ -1919,6 +2160,10 @@
       "topic": "query_params",
       "stem": "49_integer_gt_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -1934,7 +2179,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?limit=5",
         "query_params": {
           "limit": "5"
         }
@@ -1956,6 +2201,13 @@
       "topic": "query_params",
       "stem": "50_integer_gt_constraint_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -1972,7 +2224,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?limit=0",
         "query_params": {
           "limit": "0"
         }
@@ -2008,6 +2260,10 @@
       "topic": "query_params",
       "stem": "51_integer_ge_constraint_boundary"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2023,7 +2279,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?offset=0",
         "query_params": {
           "offset": "0"
         }
@@ -2045,6 +2301,10 @@
       "topic": "query_params",
       "stem": "52_integer_le_constraint_boundary"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2060,7 +2320,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?limit=100",
         "query_params": {
           "limit": "100"
         }
@@ -2082,6 +2342,13 @@
       "topic": "query_params",
       "stem": "53_integer_le_constraint_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2098,7 +2365,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?limit=101",
         "query_params": {
           "limit": "101"
         }
@@ -2134,6 +2401,10 @@
       "topic": "query_params",
       "stem": "54_array_minitems_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2152,7 +2423,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?ids=1&ids=2&ids=3",
         "query_params": {
           "ids": ["1", "2", "3"]
         }
@@ -2174,6 +2445,13 @@
       "topic": "query_params",
       "stem": "55_array_minitems_constraint_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2193,7 +2471,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?ids=1",
         "query_params": {
           "ids": ["1"]
         }
@@ -2229,6 +2507,13 @@
       "topic": "query_params",
       "stem": "56_array_maxitems_constraint_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2248,7 +2533,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?tags=a&tags=b&tags=c&tags=d&tags=e&tags=f",
         "query_params": {
           "tags": ["a", "b", "c", "d", "e", "f"]
         }
@@ -2284,6 +2569,10 @@
       "topic": "query_params",
       "stem": "57_boolean_empty_string_coercion"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2298,7 +2587,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?active=",
         "query_params": {
           "active": ""
         }
@@ -2320,6 +2609,10 @@
       "topic": "query_params",
       "stem": "58_format_email_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/subscribe",
@@ -2335,7 +2628,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/subscribe",
+        "path": "/subscribe?email=user%40example.com",
         "query_params": {
           "email": "user@example.com"
         }
@@ -2357,6 +2650,13 @@
       "topic": "query_params",
       "stem": "59_format_email_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/subscribe",
@@ -2373,7 +2673,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/subscribe",
+        "path": "/subscribe?email=not-an-email",
         "query_params": {
           "email": "not-an-email"
         }
@@ -2409,6 +2709,10 @@
       "topic": "query_params",
       "stem": "60_format_ipv4_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/network",
@@ -2424,7 +2728,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/network",
+        "path": "/network?ip=192.168.1.1",
         "query_params": {
           "ip": "192.168.1.1"
         }
@@ -2446,6 +2750,13 @@
       "topic": "query_params",
       "stem": "61_format_ipv4_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/network",
@@ -2462,7 +2773,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/network",
+        "path": "/network?ip=999.999.999.999",
         "query_params": {
           "ip": "999.999.999.999"
         }
@@ -2498,6 +2809,10 @@
       "topic": "query_params",
       "stem": "62_format_ipv6_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/network/ipv6",
@@ -2513,7 +2828,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/network/ipv6",
+        "path": "/network/ipv6?ip=2001%3A0db8%3A85a3%3A0000%3A0000%3A8a2e%3A0370%3A7334",
         "query_params": {
           "ip": "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
         }
@@ -2535,6 +2850,10 @@
       "topic": "query_params",
       "stem": "63_format_uri_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/redirect",
@@ -2550,7 +2869,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/redirect",
+        "path": "/redirect?url=https%3A%2F%2Fexample.com%2Fpath%3Fquery%3Dvalue",
         "query_params": {
           "url": "https://example.com/path?query=value"
         }
@@ -2572,6 +2891,13 @@
       "topic": "query_params",
       "stem": "64_format_uri_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/redirect",
@@ -2588,7 +2914,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/redirect",
+        "path": "/redirect?url=not+a+uri",
         "query_params": {
           "url": "not a uri"
         }
@@ -2624,6 +2950,10 @@
       "topic": "query_params",
       "stem": "65_format_hostname_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/dns",
@@ -2639,7 +2969,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/dns",
+        "path": "/dns?host=api.example.com",
         "query_params": {
           "host": "api.example.com"
         }
@@ -2661,6 +2991,10 @@
       "topic": "query_params",
       "stem": "66_multipleof_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2676,7 +3010,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?quantity=15",
         "query_params": {
           "quantity": "15"
         }
@@ -2698,6 +3032,13 @@
       "topic": "query_params",
       "stem": "67_multipleof_constraint_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2714,7 +3055,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?quantity=17",
         "query_params": {
           "quantity": "17"
         }
@@ -2750,6 +3091,10 @@
       "topic": "query_params",
       "stem": "68_array_uniqueitems_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2768,7 +3113,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?ids=1&ids=2&ids=3&ids=4",
         "query_params": {
           "ids": ["1", "2", "3", "4"]
         }
@@ -2790,6 +3135,13 @@
       "topic": "query_params",
       "stem": "69_array_uniqueitems_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2809,7 +3161,7 @@
       },
       "request": {
         "method": "GET",
-        "path": "/items",
+        "path": "/items?ids=1&ids=2&ids=2&ids=3",
         "query_params": {
           "ids": ["1", "2", "2", "3"]
         }
@@ -2845,6 +3197,10 @@
     "docs": {
       "topic": "query_params",
       "stem": "70_array_separator_pipe"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -2886,6 +3242,10 @@
       "topic": "query_params",
       "stem": "71_array_separator_semicolon"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items",
@@ -2926,6 +3286,10 @@
       "topic": "query_params",
       "stem": "72_array_separator_space"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/search",
@@ -2956,14 +3320,60 @@
         }
       }
     },
-    "tags": [
-      "query_params",
-      "array",
-      "separator",
-      "space",
-      "percent_encoding",
-      "parsing",
-      "success"
-    ]
+    "tags": ["query_params", "array", "separator", "space", "percent_encoding", "parsing", "success"]
+  },
+  {
+    "id": "negative_control_query_params",
+    "description": "Negative control for query_params: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "query_params",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/query/int",
+        "method": "GET",
+        "parameters": {
+          "query": {
+            "query": {
+              "type": "integer",
+              "annotation": "int"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/query/int?query=baz",
+        "query_params": {
+          "query": "baz"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "int_parsing",
+              "loc": ["query", "query"],
+              "msg": "Input should be a valid integer, unable to parse string as an integer",
+              "input": "baz"
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

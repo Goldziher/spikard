@@ -36,9 +36,12 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "filename": "report.pdf",
-      "content_type": "application/pdf",
-      "size": 16
+      "document": {
+        "filename": "report.pdf",
+        "size": 20,
+        "content": "PDF placeholder here",
+        "content_type": "application/pdf"
+      }
     }
   },
   "notes": "PDF file with application/pdf content type"
