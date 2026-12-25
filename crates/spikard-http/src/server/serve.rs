@@ -23,7 +23,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -34,6 +34,10 @@ const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 /// How long the handlers of aborted connections have for their last call.
 const ABORTED_HANDLER_LIMIT: Duration = Duration::from_secs(1);
+
+/// How long an aborted WebSocket can still use its socket, to send its close frame. This is a part of
+/// [`ABORTED_HANDLER_LIMIT`].
+const CLOSE_FRAME_LIMIT: Duration = Duration::from_millis(500);
 
 /// Start the server in a task of its own.
 ///
@@ -142,6 +146,7 @@ impl Listening {
             handlers: TaskTracker::new(),
             finish: CancellationToken::new(),
             abort: shutdown.aborted().clone(),
+            disconnect: CancellationToken::new(),
             permits: limits.max_connections.map(|connections| {
                 let connections = usize::try_from(connections).unwrap_or(usize::MAX);
                 Arc::new(Semaphore::new(connections.min(Semaphore::MAX_PERMITS)))
@@ -149,6 +154,8 @@ impl Listening {
             header_read_timeout: limits.header_read_timeout,
             stream_idle_timeout: limits.stream_idle_timeout,
         };
+        // ~keep An upgraded socket is in a task of its own, which goes on when this future is dropped.
+        let _disconnect_on_drop = connections.disconnect.clone().drop_guard();
         let expired = shutdown.expired(limits.shutdown_timeout).shared();
 
         // ~keep The branch that does not finish is dropped, which closes the listener.
@@ -171,13 +178,7 @@ impl Listening {
             let aborted_connections = connections.len();
             shutdown.abort();
             resources.abort();
-            // Without this wait the process can end before `on_close` and `on_disconnect` do. ~keep
-            if timeout(ABORTED_HANDLER_LIMIT, connections.handlers.wait())
-                .await
-                .is_err()
-            {
-                tracing::warn!("a WebSocket or SSE handler did not finish after its connection was aborted");
-            }
+            connections.finish_aborted().await;
             return Err(ServerError::DrainTimeout { aborted_connections });
         }
 
@@ -214,8 +215,10 @@ struct Connections {
     handlers: TaskTracker,
     /// Cancelled when a connection takes no further request
     finish: CancellationToken,
-    /// Cancelled when a connection must end at once
+    /// Cancelled when a connection must end at once. A WebSocket can still send its close frame
     abort: CancellationToken,
+    /// Cancelled when no socket can be used any more
+    disconnect: CancellationToken,
     /// `None` when the number of connections has no limit
     permits: Option<Arc<Semaphore>>,
     header_read_timeout: Option<Duration>,
@@ -228,6 +231,19 @@ impl Connections {
     async fn closed(&self) {
         self.open.wait().await;
         self.handlers.wait().await;
+    }
+
+    /// Wait for the handlers of aborted connections, for a limited time, and disconnect every socket.
+    ///
+    /// Without this wait the process can end before `on_close` and `on_disconnect` do.
+    async fn finish_aborted(&self) {
+        let deadline = Instant::now() + ABORTED_HANDLER_LIMIT;
+        let mut handlers = pin!(self.handlers.wait());
+        let finished = timeout(CLOSE_FRAME_LIMIT, handlers.as_mut()).await.is_ok();
+        self.disconnect.cancel();
+        if !finished && timeout_at(deadline, handlers).await.is_err() {
+            tracing::warn!("a WebSocket or SSE handler did not finish after its connection was aborted");
+        }
     }
 
     /// The number of connections that are not over
@@ -250,8 +266,8 @@ impl Connections {
             let socket = Socket {
                 stream,
                 write_stall: WriteStall::new(WriteLimit::new(self.stream_idle_timeout)),
-                read_aborted: Box::pin(self.abort.clone().cancelled_owned()),
-                write_aborted: Box::pin(self.abort.clone().cancelled_owned()),
+                read_disconnected: Box::pin(self.disconnect.clone().cancelled_owned()),
+                write_disconnected: Box::pin(self.disconnect.clone().cancelled_owned()),
                 _open: self.open.token(),
                 _permit: permit,
             };
@@ -350,22 +366,25 @@ struct Socket {
     stream: TcpStream,
     write_stall: WriteStall,
     // ~keep One for each direction, because a future wakes only the task that polled it last.
-    read_aborted: Pin<Box<WaitForCancellationFutureOwned>>,
-    write_aborted: Pin<Box<WaitForCancellationFutureOwned>>,
+    read_disconnected: Pin<Box<WaitForCancellationFutureOwned>>,
+    write_disconnected: Pin<Box<WaitForCancellationFutureOwned>>,
     _open: TaskTrackerToken,
     _permit: Option<OwnedSemaphorePermit>,
 }
 
 impl Socket {
-    /// The stream for a write, unless the server aborted the connection.
+    /// The stream for a write, unless the server disconnected the socket.
     fn writer(&mut self, context: &mut Context<'_>) -> io::Result<Pin<&mut TcpStream>> {
-        check_open(&mut self.write_aborted, context)?;
+        check_open(&mut self.write_disconnected, context)?;
         Ok(Pin::new(&mut self.stream))
     }
 }
 
-fn check_open(aborted: &mut Pin<Box<WaitForCancellationFutureOwned>>, context: &mut Context<'_>) -> io::Result<()> {
-    if aborted.as_mut().poll(context).is_ready() {
+fn check_open(
+    disconnected: &mut Pin<Box<WaitForCancellationFutureOwned>>,
+    context: &mut Context<'_>,
+) -> io::Result<()> {
+    if disconnected.as_mut().poll(context).is_ready() {
         return Err(io::ErrorKind::ConnectionAborted.into());
     }
     Ok(())
@@ -377,7 +396,7 @@ impl AsyncRead for Socket {
         context: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        check_open(&mut self.read_aborted, context)?;
+        check_open(&mut self.read_disconnected, context)?;
         Pin::new(&mut self.stream).poll_read(context, buffer)
     }
 }

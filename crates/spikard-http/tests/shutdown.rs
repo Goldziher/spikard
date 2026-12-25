@@ -28,6 +28,9 @@ use tokio_util::sync::CancellationToken;
 /// A text message `{}`, with a mask of zeros.
 const MESSAGE: &[u8] = &[0x81, 0x82, 0, 0, 0, 0, b'{', b'}'];
 
+/// A close frame of the server with code 1001.
+const GOING_AWAY: &[u8] = b"\x88\x11\x03\xe9server shutdown";
+
 /// Longer than anything here takes, and shorter than the default shutdown timeout.
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const SHORT_TIMEOUT_MS: u64 = 300;
@@ -348,6 +351,36 @@ async fn a_websocket_ends_with_the_shutdown_timeout() {
     assert_eq!(socket.status(), "101");
 
     assert_aborts_one_connection(&server).await;
+}
+
+#[tokio::test]
+async fn an_aborted_websocket_gets_a_close_frame() {
+    let mut builder = RouterBuilder::new(with_short_timeout());
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }));
+    let server = start(builder).await;
+    let mut client = TcpStream::connect(server.local_addr()).await.expect("connect");
+    client.write_all(HANDSHAKE.as_bytes()).await.expect("write handshake");
+    let mut received = Vec::new();
+    let read_head = async {
+        while !received.ends_with(b"\r\n\r\n") {
+            let size = client.read_buf(&mut received).await.expect("read handshake");
+            assert_ne!(size, 0, "the server closed the connection");
+        }
+    };
+    tokio::time::timeout(WAIT_LIMIT, read_head)
+        .await
+        .expect("the server accepts the handshake");
+    assert!(received.starts_with(b"HTTP/1.1 101 "));
+    received.clear();
+
+    assert_aborts_one_connection(&server).await;
+
+    // The client never answers the close, and the server closes the connection all the same.
+    tokio::time::timeout(WAIT_LIMIT, client.read_to_end(&mut received))
+        .await
+        .expect("the server closes the connection")
+        .expect("read close frame");
+    assert_eq!(received, GOING_AWAY);
 }
 
 #[tokio::test]
