@@ -54,15 +54,17 @@ The Go module requires the `spikard-ffi` static library (`libspikard_ffi.a`) at 
 <details>
 <summary><strong>Option 1: Download pre-built</strong></summary>
 
-From [GitHub Releases](https://github.com/Goldziher/spikard/releases):
+Run in the package that imports the module:
 
 ```bash
-# Example: Linux x86_64
-curl -LO https://github.com/Goldziher/spikard/releases/download/v{{ version }}/go-ffi-linux-x86_64.tar.gz
-tar -xzf go-ffi-linux-x86_64.tar.gz
-
-CGO_LDFLAGS="-L/path/to/lib -lspikard_ffi" go build
+go run {{ package_name }}/cmd/setup
+go build
 ```
+
+`cmd/setup` downloads the shared library for your platform from the release, verifies its SHA-256
+checksum, and writes `spikard_cgo_link.go`, which holds the linker flags. Do not commit that file, and
+run the command again after you upgrade the module. An unsupported platform fails with the list of
+published ones.
 
 </details>
 

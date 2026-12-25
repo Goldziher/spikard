@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+- The Go `cmd/setup` command requests the archive names a release publishes, and names the supported platforms when yours has no prebuilt library.
+- The Go README names the module `github.com/Goldziher/spikard/packages/go`; the repository root is not a Go module.
 
 ### Removed
 
@@ -45,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
 - **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
 - The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
+- The leftover `packages/go/v5` module, which contained no Go files.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 
 ## [0.18.0] - 2026-12-24
