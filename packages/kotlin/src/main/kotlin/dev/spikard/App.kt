@@ -28,6 +28,6 @@ public fun App.routes(
  * Runs the server without blocking the calling coroutine's thread.
  *
  * Returns when the server stops. Cancelling the coroutine does not stop the server: the native
- * call cannot be interrupted.
+ * call cannot be interrupted. Use [App.start] for a server that you can stop.
  */
 public suspend fun App.serve(): Unit = withContext(Dispatchers.IO) { this@serve.run() }

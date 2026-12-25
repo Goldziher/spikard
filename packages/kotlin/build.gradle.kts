@@ -1,7 +1,6 @@
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.net.ServerSocket
 
 buildscript {
     dependencies {
@@ -60,10 +59,6 @@ tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", libPath)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     useJUnitPlatform()
-    // The server reads its port from the environment, and a JVM cannot change its own.
-    doFirst {
-        ServerSocket(0).use { environment("SPIKARD_SERVER_PORT", it.localPort) }
-    }
 }
 
 // Publish to Maven Central via the vanniktech plugin: signs all publications

@@ -44,7 +44,7 @@ fun main() = runBlocking {
             get("/users/{id}") { request -> respond(User(request.pathParam("id"), "Ada")) }
             post("/users") { request -> respond(request.body<User>(), status = 201) }
         }
-        // Listens on 127.0.0.1:8000, or on the port in SPIKARD_SERVER_PORT.
+        // Listens on 127.0.0.1:8000 unless app.config(...) sets another address.
         app.serve()
     }
 }
