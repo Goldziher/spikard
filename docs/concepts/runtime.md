@@ -22,4 +22,4 @@ The runtime is designed to keep language bindings thin while centralizing concur
 - **Validation**: JSON Schema enforcement with language-native type hints and DTOs.
 - **Codegen hooks**: generate DTOs/handlers and keep fixtures in sync with OpenAPI/AsyncAPI specs.
 
-More detail on the binding side lives in [Runtime and Middleware ADR](../adr/0002-runtime-and-middleware.md).
+[ADR 0028](../adr/0028-define-the-request-pipeline-order.md) sets the request pipeline planned for 1.0.0.

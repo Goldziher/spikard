@@ -22,4 +22,4 @@ Middleware does not pass values to a handler in the bindings. A handler receives
 - Register lifecycle hooks on `App` with `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`. A request hook can answer the request itself.
 - Call `App::into_router()` and add Tower layers to the Axum router that it returns.
 
-The runtime/middleware split is described in [ADR 0002](../adr/0002-runtime-and-middleware.md), and the hooks in [ADR 0005](../adr/0005-lifecycle-hooks.md).
+[ADR 0028](../adr/0028-define-the-request-pipeline-order.md) sets the order of middleware and hooks for 1.0.0. The server does not follow that order yet.

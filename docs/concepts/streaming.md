@@ -28,4 +28,4 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 The Rust `App` registers both. See [Streaming & Real-Time](../playbooks/streaming.md) for examples. The
 Python, TypeScript, Ruby and PHP `App` classes have no method for either.
 
-More details and decisions live in [ADR 0006](../adr/0006-streaming-and-async-protocols.md).
+[ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) sets what 1.0.0 will guarantee for these protocols.
