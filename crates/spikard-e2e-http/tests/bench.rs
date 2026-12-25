@@ -407,8 +407,9 @@ fn only_json_files_go_without_a_header() {
     );
 }
 
-/// The bindings are built with the release profile of the workspace. Another one for the baseline would show
-/// up as overhead of the bindings.
+/// Python and TypeScript are built with the release profile of the workspace. The crate of the Ruby binding is
+/// outside of it and has no profile, so its build command sets the same one. Any difference between the baseline
+/// and a binding would show up as overhead of that binding.
 #[test]
 fn the_rust_app_is_built_like_the_bindings() {
     let files = emit(EMITTED_WITH, &e2e_config());
@@ -425,6 +426,19 @@ fn the_rust_app_is_built_like_the_bindings() {
     let expected = profile(&repository("Cargo.toml"));
     assert!(!expected.is_empty());
     assert_eq!(profile(content(&files, "rust/Cargo.toml")), expected);
+
+    let readme = repository("tools/benchmark-harness/README.md");
+    let ruby_build = readme
+        .split("\n\n")
+        .flat_map(|block| block.split("\n("))
+        .find(|command| command.contains("rake compile"))
+        .expect("a build command");
+    for setting in &expected {
+        let (name, value) = setting.split_once(" = ").expect("a setting");
+        let name = name.replace('-', "_").to_uppercase();
+        let variable = format!("CARGO_PROFILE_RELEASE_{name}={} ", value.trim_matches('"'));
+        assert!(ruby_build.contains(&variable), "`{variable}` is not in: {ruby_build}");
+    }
 }
 
 #[test]

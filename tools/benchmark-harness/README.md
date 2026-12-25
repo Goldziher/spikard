@@ -45,13 +45,16 @@ Every route becomes a handler as a user would write it, with the JSON Schemas of
 the apps against the bindings of this checkout:
 
 ```sh
-# The lock file of the workspace gives the Rust app the dependencies the bindings are built with.
+# The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
 cp Cargo.lock e2e/bench/rust/Cargo.lock
 cargo build --release --manifest-path e2e/bench/rust/Cargo.toml
 uv sync --project e2e/bench/python --reinstall-package spikard
 pnpm install && pnpm --filter @spikard/node run build
 pnpm --dir e2e/bench/typescript install --ignore-workspace
-(cd packages/ruby && bundle install && bundle exec rake compile)
+# The crate of the Ruby binding is outside the workspace, so it does not get the release profile from there.
+(cd packages/ruby && bundle install &&
+  CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=3 \
+  CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile)
 (cd e2e/bench/ruby && bundle install)
 ```
 
@@ -60,6 +63,8 @@ What to know when you compare them:
 - Every app has one server process with the default Tokio runtime of its binding.
 - The Python app cannot read a query parameter it does not declare, so its `raw` routes with a query declare one
   string. The other apps validate nothing there.
+- The Ruby binding has its own lock file, `packages/ruby/ext/spikard_rb/native/Cargo.lock`, so the versions of its
+  dependencies can differ from those of the other apps. The published gem is built without the profile above.
 - The Ruby binding runs handlers one at a time, so a wait in a handler holds up all other requests. Expect
   the runs of `wait-5ms` and `wait-50ms` with many connections to be slow, or invalid because requests time
   out.

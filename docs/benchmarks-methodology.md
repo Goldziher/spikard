@@ -10,6 +10,10 @@ There is one app for Rust and one for each of the three bindings. They are gener
 they have the same routes, schemas and answers, and each handler is written as a user of that language would write
 it. Every app is one server process with the default runtime settings of its binding.
 
+The Rust code of all four apps is built with the same compiler optimizations. The published Ruby gem is not: it uses
+the default release profile of Cargo, so it can be slower than the results show. The Ruby binding also has its own
+lock file, so the versions of its Rust dependencies can differ from those of the other apps.
+
 ## Workloads
 
 [`testing_data/bench/workloads.json`](https://github.com/Goldziher/spikard/blob/main/testing_data/bench/workloads.json)
