@@ -192,6 +192,7 @@ jobs:
             build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
+            mise-tools: deno
             build: wasm-pack build crates/spikard-wasm --release --target bundler
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,7 +207,7 @@ jobs:
       - name: Install Alef
         uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep `mise-tools` names the languages each leg installs through mise; a leg without one
+      # ~keep `mise-tools` names the tools each leg installs through mise; a leg without one
       # ~keep sets mise up for the composite setup actions and `mise run` and installs nothing itself.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
