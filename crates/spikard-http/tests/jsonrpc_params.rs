@@ -5,6 +5,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use common::test_builders::load_fixture;
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_core::SchemaValidator;
 use spikard_core::router::JsonRpcMethodInfo;
@@ -13,6 +14,7 @@ use spikard_http::{Handler, HandlerResult, JsonRpcConfig, Method, RequestData, R
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use tower::ServiceExt;
 
 fn json_response(value: &Value) -> Response<Body> {
     Response::builder()
@@ -135,13 +137,27 @@ impl Handler for NotFoundHandler {
     }
 }
 
-fn serve(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) -> axum_test::TestServer {
+fn build_router(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) -> axum::Router {
     let config = ServerConfig {
         jsonrpc: Some(JsonRpcConfig::default()),
         ..config
     };
-    let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router");
-    axum_test::TestServer::new(router)
+    build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router")
+}
+
+fn serve(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) -> axum_test::TestServer {
+    axum_test::TestServer::new(build_router(routes, config))
+}
+
+fn quantity_route() -> (Route, Arc<dyn Handler>) {
+    let (mut route, handler) = rpc_route("echo", Arc::new(EchoHandler));
+    let schema = json!({
+        "type": "object",
+        "required": ["quantity"],
+        "properties": {"quantity": {"type": "integer", "minimum": 1}}
+    });
+    route.request_validator = Some(Arc::new(SchemaValidator::new(schema).expect("schema")));
+    (route, handler)
 }
 
 fn rpc_server() -> axum_test::TestServer {
@@ -256,14 +272,7 @@ async fn echo_fixtures_return_their_params() {
 
 #[tokio::test]
 async fn params_are_validated_against_the_request_schema() {
-    let (mut route, handler) = rpc_route("echo", Arc::new(EchoHandler));
-    let schema = json!({
-        "type": "object",
-        "required": ["quantity"],
-        "properties": {"quantity": {"type": "integer", "minimum": 1}}
-    });
-    route.request_validator = Some(Arc::new(SchemaValidator::new(schema).expect("schema")));
-    let server = serve(vec![(route, handler)], ServerConfig::default());
+    let server = serve(vec![quantity_route()], ServerConfig::default());
 
     let accepted = call(
         &server,
@@ -288,6 +297,43 @@ async fn params_are_validated_against_the_request_schema() {
         assert_eq!(response["error"]["code"], -32602, "{response}");
         assert!(response.get("result").is_none(), "{response}");
     }
+}
+
+/// Sends a JSON-RPC request with an `application/json` content type followed by `second_type`.
+async fn call_with_second_content_type(route: (Route, Arc<dyn Handler>), second_type: &str, body: &Value) -> Value {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/rpc")
+        .header("content-type", "application/json")
+        .header("content-type", second_type)
+        .body(Body::from(body.to_string()))
+        .expect("request");
+    let response = build_router(vec![route], ServerConfig::default())
+        .oneshot(request)
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.expect("body").to_bytes();
+    serde_json::from_slice(&bytes).expect("JSON-RPC response")
+}
+
+#[tokio::test]
+async fn params_are_json_whatever_content_type_the_request_repeats() {
+    let rejected = call_with_second_content_type(
+        quantity_route(),
+        "application/grpc",
+        &json!({"jsonrpc": "2.0", "method": "echo", "params": {"quantity": 0}, "id": 1}),
+    )
+    .await;
+    assert_eq!(rejected["error"]["code"], -32602, "{rejected}");
+
+    let absent_params = call_with_second_content_type(
+        rpc_route("inspect", Arc::new(InspectHandler)),
+        "application/x-www-form-urlencoded",
+        &json!({"jsonrpc": "2.0", "method": "inspect", "id": 2}),
+    )
+    .await;
+    assert_eq!(absent_params["result"], json!({"body": null, "raw_body": "null"}));
 }
 
 #[tokio::test]
