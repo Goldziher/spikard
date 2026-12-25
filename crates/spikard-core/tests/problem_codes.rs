@@ -114,7 +114,8 @@ fn http_fixtures() -> Vec<(String, Value)> {
         };
         let name = file
             .file_name()
-            .map_or_default(|name| name.to_string_lossy().into_owned());
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         fixtures.extend(
             items
                 .into_iter()
