@@ -64,7 +64,7 @@
   },
   "scripts": {
     "test": "vitest run --testTimeout=60000 --hookTimeout=60000",
-    "build": "pnpm exec napi build --no-js --platform --release",
+    "build": "pnpm exec napi build --no-js --platform --dts index.native.d.ts --release",
     "artifacts": "pnpm exec napi artifacts",
     "prepublishOnly": "pnpm exec napi prepublish -t npm --skip-optional-publish"
   },
