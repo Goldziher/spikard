@@ -96,7 +96,10 @@ fn logged_request_id(marker: &str) -> String {
 async fn failure(server: &axum_test::TestServer) -> Value {
     let response = server.post("/fail").add_header("x-request-id", "req-1").await;
     assert_eq!(response.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(response.header("content-type"), "application/problem+json");
+    assert_eq!(
+        response.header("content-type"),
+        "application/problem+json; charset=utf-8"
+    );
     let problem: Value = response.json();
     assert_eq!(problem["code"], "internal_server_error");
     assert_eq!(problem["request_id"], "req-1");

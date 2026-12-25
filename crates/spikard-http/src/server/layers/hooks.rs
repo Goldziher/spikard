@@ -524,7 +524,10 @@ mod tests {
             let response = send(app(config, get(describe)), request("/orders/7")).await;
 
             assert_eq!(response.status().as_u16(), status);
-            assert_eq!(response.headers()[CONTENT_TYPE], "application/problem+json");
+            assert_eq!(
+                response.headers()[CONTENT_TYPE],
+                "application/problem+json; charset=utf-8"
+            );
             let problem: Value = serde_json::from_str(&body_of(response).await).expect("a JSON body");
             assert_eq!(problem["detail"], detail);
         }

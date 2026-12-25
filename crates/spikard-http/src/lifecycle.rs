@@ -256,7 +256,10 @@ mod tests {
         let response = run_error_hooks(&[broken], &error, response, &request()).await;
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
-        assert_eq!(response.headers()["content-type"], "application/problem+json");
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json; charset=utf-8"
+        );
         assert!(matches!(response.body(), ResponseBody::Bytes(body) if !body.is_empty()));
     }
 

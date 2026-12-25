@@ -25,8 +25,8 @@ pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<Span>>);
 ///
 /// Records [`Step::PanicShield`](super::Step::PanicShield), inserts an empty [`RequestIdCell`](super::RequestIdCell),
 /// an empty [`FailureReport`](super::FailureReport) and an empty [`RequestSpanCell`], and runs `next` inside
-/// `tower_http::catch_panic::CatchPanic`, whose responder holds a clone of each. The body of the response has no text of the panic, unless
-/// `ServerConfig::expose_error_details` is on. The log has it, in the span of the request.
+/// `tower_http::catch_panic::CatchPanic`, whose responder holds a clone of each. The body of the response has no text of
+/// the panic, unless `ServerConfig::expose_error_details` is on. The log has it, in the span of the request.
 pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::PanicShield);
 
@@ -196,7 +196,10 @@ mod tests {
         let response = send(&router, "/panic").await;
 
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(response.headers()[CONTENT_TYPE], "application/problem+json");
+        assert_eq!(
+            response.headers()[CONTENT_TYPE],
+            "application/problem+json; charset=utf-8"
+        );
         assert_eq!(response.headers()["x-request-id"], "req-1");
         let failure = response.extensions().get::<FailureInfo>().expect("the failure is kept");
         assert!(matches!(&*failure.0, Error::Panic { message } if message == MARKER));
