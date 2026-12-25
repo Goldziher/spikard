@@ -295,7 +295,7 @@ unless System.get_env("SUT_URL") do
   end
 
   # Allocate a free ephemeral port and hand it to the harness via
-  # SPIKARD_SERVER_PORT (honored by the core server) so parallel suites and
+  # SPIKARD_SERVER_PORT (read by the harness) so parallel suites and
   # leftover processes never collide on a fixed port.
   {{:ok, probe}} = :gen_tcp.listen(0, [:binary])
   {{:ok, harness_port}} = :inet.port(probe)

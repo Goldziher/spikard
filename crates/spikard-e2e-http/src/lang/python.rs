@@ -8,13 +8,12 @@
 //! generic in alef. Only the server-spawn slice lives here.
 //!
 //! Sources (alef `src/e2e/codegen/python/`):
-//! - `config.rs::render_app_harness` (3-arg: `e2e_config`, groups, `crate_config`)
+//! - `config.rs::render_app_harness` (`e2e_config`, groups)
 //! - `config.rs::render_conftest` (`uses_harness` branch only)
 //! - `config.rs::build_middleware_value`
 //! - `config.rs::render_env_setup_block`
 #![allow(dead_code)]
 
-use alef::ResolvedCrateConfig;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
 use alef::e2e::fixture::{FixtureGroup, HttpMiddleware};
@@ -106,11 +105,7 @@ fn build_middleware_value(middleware: Option<&HttpMiddleware>) -> serde_json::Va
 /// Panics if the built-in Jinja template fails to parse (indicates a compile-time
 /// template authoring error, not a runtime condition).
 #[must_use]
-pub fn render_app_harness(
-    e2e_config: &E2eConfig,
-    groups: &[FixtureGroup],
-    crate_config: &ResolvedCrateConfig,
-) -> String {
+pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> String {
     let mut fixtures_map = serde_json::Map::new();
 
     for group in groups {
@@ -167,8 +162,6 @@ pub fn render_app_harness(
     };
     let method_enum_import = route_builder_import.clone();
 
-    let skip_app_config = crate_config.exclude.methods.iter().any(|m| m == "App.config");
-
     let env = make_env();
     render(
         &env,
@@ -189,7 +182,6 @@ pub fn render_app_harness(
             host => host,
             port => port,
             fixtures_json => fixtures_json,
-            skip_app_config => skip_app_config,
         },
     )
 }
@@ -268,7 +260,7 @@ def sut_server() -> Generator[str, None, None]:
         return
 
     # Allocate a free ephemeral port and hand it to the harness via
-    # SPIKARD_SERVER_PORT (honored by the core server) so parallel suites and
+    # SPIKARD_SERVER_PORT (read by the harness) so parallel suites and
     # leftover processes never collide on a fixed port.
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as _probe:
         _probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -122,11 +122,16 @@ Future<void> main() async {
     );
   }
 
-  // Bind and start the server. SPIKARD_SERVER_PORT is set by the spawner
-  // when it allocates a free ephemeral port (honored by the core server via
-  // ServerConfig::default()); fall back to the configured default otherwise.
+  // Configure and start the server. SPIKARD_SERVER_PORT is set by the spawner
+  // when it allocates a free ephemeral port; fall back to the configured
+  // default otherwise.
   const host = '{{ host }}';
   final port = int.tryParse(Platform.environment['SPIKARD_SERVER_PORT'] ?? '') ?? {{ port }};
+  app.config(
+    config: await createServerConfigFromJson(
+      json: jsonEncode({'host': host, 'port': port}),
+    ),
+  );
 
   // Print the SUT_URL so the test harness knows we're listening.
   print('SUT_URL=http://$host:$port');

@@ -317,7 +317,7 @@ RSpec.configure do |config|
     end
 
     # Allocate a free ephemeral port and hand it to the harness via
-    # SPIKARD_SERVER_PORT (honored by the core server) so parallel suites and
+    # SPIKARD_SERVER_PORT (read by the harness) so parallel suites and
     # leftover processes never collide on a fixed port.
     probe = TCPServer.new('{harness_host}', 0)
     harness_port = probe.addr[1]
