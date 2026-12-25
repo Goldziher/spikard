@@ -61,7 +61,7 @@ defmodule ErgonomicConfigCheck do
     spawn(fn ->
       App.new()
       |> App.config(config)
-      |> App.get("/ping", fn _conn ->
+      |> App.get("/ping", fn _request ->
         %{"status_code" => 200, "content" => "pong", "headers" => %{}}
       end)
       |> App.run()
@@ -113,5 +113,5 @@ defmodule ErgonomicConfigCheck do
 end
 
 ErgonomicConfigCheck.main()
-# The server still occupies a dirty scheduler, so stop the VM explicitly.
+# The server still runs in a process of its own. Stop the VM without waiting for it.
 System.halt(0)
