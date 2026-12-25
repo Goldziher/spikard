@@ -14,7 +14,8 @@ For publish.yaml:
    fails. This is evaluated by failing each of those jobs in turn.
 6. A publish job reads only artifacts the gate examined, and every artifact lives long enough for a re-run. No other
    action uploads a `release-*` artifact, because its retention cannot be read here.
-7. The GitHub release waits for the verification of every registry before it.
+7. The GitHub release waits for the verification of every registry before it. The Homebrew jobs run for a stable version
+   only, because the tap has one formula.
 
 For release-rehearsal.yaml:
 8. It cannot publish. No job names a secret or an environment, calls another workflow, or holds a write permission other
@@ -44,6 +45,8 @@ RELEASE_JOB = "github-release"
 VERIFY_JOBS = ("verify-registries", "verify-release-dependent")
 ENVIRONMENT = "release"
 PUSH_ONLY = "${{ github.event_name == 'push' }}"
+# A release candidate skips these jobs, and a rehearsal does too. ~keep
+STABLE_ONLY = "${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}"
 EVENTS = {"push", "workflow_dispatch"}
 REHEARSAL = "release-rehearsal.yaml"
 REHEARSAL_EVENTS = {"schedule", "workflow_dispatch"}
@@ -91,7 +94,7 @@ def jobs_that_run(jobs: Jobs, event: str, failing: str | None = None) -> set[str
         """Whether a job keeps GitHub's default of running only after a success."""
         return not STATUS_FUNCTION.search(str(jobs[name].get("if", "")))
 
-    started = {name for name, job in jobs.items() if event == "push" or job.get("if") != PUSH_ONLY}
+    started = {name for name, job in jobs.items() if event == "push" or job.get("if") not in (PUSH_ONLY, STABLE_ONLY)}
     while blocked := {
         name
         for name in started
@@ -169,6 +172,11 @@ def check_order(path: str, jobs: Jobs) -> tuple[int, list[str]]:
     for failing in sorted(before | {GATE}):
         ran = publishing & jobs_that_run(jobs, "push", failing)
         errors += [f"{path}: job {name} runs although {failing} failed" for name in sorted(ran)]
+    errors += [
+        f"{path}: job {name} gives Homebrew users a release candidate"
+        for name, job in jobs.items()
+        if "homebrew-" in name and job.get("if") != STABLE_ONLY
+    ]
     if publishing - jobs_that_run(jobs, "push"):
         errors.append(f"{path}: a publish job does not run in a release")
     for name in sorted(set(VERIFY_JOBS) - set(needs_of(jobs[RELEASE_JOB]))):

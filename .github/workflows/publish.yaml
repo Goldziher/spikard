@@ -2076,10 +2076,12 @@ jobs:
       smoke-command: |
         spikard --version
 
+  # ~keep The tap has one formula, so a candidate would become what every `brew install` and `brew upgrade` gives. The three
+  # ~keep Homebrew jobs run for a stable version only, and verify_registries.py expects no formula for a candidate.
   publish-homebrew-formula:
     name: Update Homebrew formula
     needs: [prepare, github-release]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -2117,7 +2119,7 @@ jobs:
   homebrew-bottles:
     name: Build Homebrew bottle (${{ matrix.bottle_tag }})
     needs: [prepare, publish-homebrew-formula]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     environment: release
@@ -2129,8 +2131,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # ~keep The tag that is published, not that of the runner: the action's default `bottle-floor` is sequoia
+          # ~keep (macOS 15), and update-homebrew-formula.sh sets the deployment target that this floor needs.
           - os: macos-26
-            bottle_tag: arm64_tahoe
+            bottle_tag: arm64_sequoia
             install_brew: false
           - os: ubuntu-latest
             bottle_tag: x86_64_linux
@@ -2174,7 +2178,7 @@ jobs:
   publish-homebrew-bottles:
     name: Merge Homebrew bottle DSL
     needs: [prepare, homebrew-bottles]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
