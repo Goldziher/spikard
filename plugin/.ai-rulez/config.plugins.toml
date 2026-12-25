@@ -15,7 +15,7 @@ runtimes = [
   "copilot",
 ]
 display_name = "Spikard"
-description = "Generate HTTP applications and schema handlers using Spikard's local CLI and MCP server."
+description = "Build HTTP services with Spikard, and generate code from API schemas with its CLI and MCP server."
 repository = "https://github.com/Goldziher/spikard"
 license = "MIT"
 keywords = ["http", "code-generation", "openapi", "asyncapi", "graphql", "grpc", "sql"]
@@ -49,10 +49,10 @@ exit 1
 developer_name = "Goldziher"
 category = "developer-tools"
 capabilities = ["Read", "Write"]
-default_prompt = ["Generate handlers from this API schema", "Scaffold a Spikard app"]
+default_prompt = ["Add a validated route to this Spikard app", "Generate models from this API schema"]
 display_name = "Spikard"
-short_description = "Generate HTTP apps from API schemas"
-long_description = "Scaffold applications and generate handlers from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL using the Spikard CLI. Includes the complete public Spikard skill and local MCP connection."
+short_description = "Build HTTP services with Spikard"
+long_description = "A skill for writing and testing HTTP services with Spikard in Python, TypeScript, Ruby and Rust, and a local MCP connection to the Spikard CLI, which generates code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL."
 [plugin.gemini]
 context_file_name = "assets/GEMINI.md"
 [plugin.hermes]
