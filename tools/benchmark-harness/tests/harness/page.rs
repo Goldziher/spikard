@@ -296,6 +296,29 @@ fn should_refuse_a_comparison_with_another_framework() {
 }
 
 #[test]
+fn should_refuse_stream_workloads_and_workloads_that_were_not_run() {
+    let mut files = files();
+    for file in files.values_mut() {
+        file["results"][0]["load"] =
+            json!({ "mode": "calls", "concurrency": 64, "message_bytes": 32, "batch": null, "rate": null });
+    }
+    match Publication::read(publish(&files).path()) {
+        Err(Error::InvalidDocument { problems, .. }) => assert_eq!(
+            problems,
+            ["rust", "python", "typescript", "ruby"]
+                .map(|language| format!("{language}.json, raw-workload: the page has no table for stream workloads"))
+        ),
+        other => panic!("expected an invalid publication, got {other:?}"),
+    }
+
+    let skipped = json!([{ "workload": "sse-1000", "language": "ruby", "reason": "no event streams" }]);
+    assert_eq!(
+        problem(|files| file(files, Language::Ruby)["not_supported"] = skipped),
+        "ruby.json has workloads that were not run"
+    );
+}
+
+#[test]
 fn should_refuse_edited_numbers() {
     let edits: [fn(&mut Value); 3] = [
         |file| file["results"][0]["summary"]["latency_us"]["p99"]["median"] = json!(300.0),

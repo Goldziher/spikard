@@ -270,16 +270,17 @@ impl Publication {
     ) -> Option<String> {
         let mut rows = String::new();
         let baseline = &self.files.get(&Language::Rust)?.results;
-        // `unfit` checked that the files have the same loads in the same order.
+        // `unfit` checked that the files have the same loads in the same order, and that all have a description.
         for index in (0..baseline.len()).filter(|index| baseline[*index].category == category) {
             for language in languages {
                 let result = self.files.get(language)?.results.get(index)?;
+                let load = load(result.load)?;
                 let cells = cells(result).unwrap_or_else(|| vec![NO_RESULT.to_string(); columns.len()]);
                 let _ = writeln!(
                     rows,
                     "| {} | {} | {} | {} |",
                     escape(&result.workload),
-                    load(result.load),
+                    load,
                     display_name(*language),
                     cells.join(" | ")
                 );
@@ -356,6 +357,9 @@ fn unfit(files: &BTreeMap<Language, ResultFile>) -> Result<Vec<String>, Error> {
         if (&file.run, &file.host, &file.noise_floor) != (&baseline.run, &baseline.host, &baseline.noise_floor) {
             problems.push(format!("{language}.json is from another run than rust.json"));
         }
+        if !file.not_supported.is_empty() {
+            problems.push(format!("{language}.json has workloads that were not run"));
+        }
         if !loads(file).eq(loads(baseline)) {
             problems.push(format!("{language}.json has other loads than rust.json"));
             continue;
@@ -363,6 +367,9 @@ fn unfit(files: &BTreeMap<Language, ResultFile>) -> Result<Vec<String>, Error> {
         for (result, baseline) in file.results.iter().zip(&baseline.results) {
             let app = &result.app;
             let mut problem = |text: &str| problems.push(format!("{language}.json, {}: {text}", result.workload));
+            if load(result.load).is_none() {
+                problem("the page has no table for stream workloads");
+            }
             if app.framework != FRAMEWORK {
                 problem("a comparison with another framework is not published here");
             }
@@ -476,10 +483,14 @@ fn spread_cell(spread: Spread, unit: f64, decimals: usize) -> String {
     format!("{median} ({min} to {max})")
 }
 
-fn load(load: Load) -> String {
+/// Describe a load of HTTP requests, or `None` for a stream workload, whose metrics have no table.
+fn load(load: Load) -> Option<String> {
     match load {
-        Load::ClosedLoop { concurrency } => format!("closed loop, {concurrency} connections"),
-        Load::FixedRate { concurrency, rate } => format!("fixed rate of {rate} requests/s, {concurrency} connections"),
+        Load::ClosedLoop { concurrency } => Some(format!("closed loop, {concurrency} connections")),
+        Load::FixedRate { concurrency, rate } => {
+            Some(format!("fixed rate of {rate} requests/s, {concurrency} connections"))
+        }
+        Load::EventStreams { .. } | Load::Calls { .. } => None,
     }
 }
 
