@@ -168,7 +168,7 @@ func register(app *{{ import_alias }}.App, route Route) error {
 			return fmt.Errorf("configure %s: %w", name, err)
 		}
 	}
-	return app.{{ register_route_method }}(handler, builder)
+	return app.{{ register_route_method }}(builder, handler)
 }
 
 // configure applies one middleware setting to the builder.
@@ -225,39 +225,50 @@ func withScalar[T any](
 	return set(scalar), nil
 }
 
-// respond builds the framework's response shape.
-func respond(behaviour Behaviour, body json.RawMessage) ([]byte, error) {
-	if body == nil {
-		body = json.RawMessage("null")
+// respond builds the response that the behaviour describes. A null body is no body.
+func respond(behaviour Behaviour, body json.RawMessage) (*{{ import_alias }}.Response, error) {
+	response := &{{ import_alias }}.Response{StatusCode: behaviour.Status, Headers: behaviour.Headers}
+	if len(body) > 0 && string(body) != "null" {
+		response.Content = &body
 	}
-	return json.Marshal(map[string]any{
-		"status_code": behaviour.Status,
-		"content":     body,
-		"headers":     behaviour.Headers,
-	})
+	return response, nil
+}
+
+// requestPart returns the part of the request that an echo handler sends back.
+func requestPart(req *{{ import_alias }}.Request, name string) (json.RawMessage, error) {
+	switch name {
+	case "body":
+		return req.BodyJSON(), nil
+	case "validated_params":
+		return req.ValidatedParams(), nil
+	case "path_params":
+		return json.Marshal(req.PathParams())
+	default:
+		return nil, fmt.Errorf("unknown request part %s", name)
+	}
 }
 
 // makeHandler returns a handler that does what the behaviour says.
-func makeHandler(behaviour Behaviour) (func([]byte) ([]byte, error), error) {
+func makeHandler(behaviour Behaviour) ({{ import_alias }}.Handler, error) {
 	switch behaviour.Kind {
 	case "echo":
-		return func(request []byte) ([]byte, error) {
-			var fields map[string]json.RawMessage
-			if err := json.Unmarshal(request, &fields); err != nil {
+		return func(_ context.Context, req *{{ import_alias }}.Request) (*{{ import_alias }}.Response, error) {
+			part, err := requestPart(req, behaviour.From)
+			if err != nil {
 				return nil, err
 			}
-			return respond(behaviour, fields[behaviour.From])
+			return respond(behaviour, part)
 		}, nil
 	case "fixed":
-		return func([]byte) ([]byte, error) {
+		return func(context.Context, *{{ import_alias }}.Request) (*{{ import_alias }}.Response, error) {
 			return respond(behaviour, json.RawMessage(behaviour.BodyJSON))
 		}, nil
 	case "raise":
-		return func([]byte) ([]byte, error) {
+		return func(context.Context, *{{ import_alias }}.Request) (*{{ import_alias }}.Response, error) {
 			return nil, fmt.Errorf("%s: %s", behaviour.Error, behaviour.Message)
 		}, nil
 	case "sleep":
-		return func([]byte) ([]byte, error) {
+		return func(context.Context, *{{ import_alias }}.Request) (*{{ import_alias }}.Response, error) {
 			time.Sleep(time.Duration(behaviour.Ms) * time.Millisecond)
 			return respond(behaviour, json.RawMessage(behaviour.BodyJSON))
 		}, nil
