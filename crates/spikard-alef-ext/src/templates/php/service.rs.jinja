@@ -1,0 +1,340 @@
+//! The server entry points of the PHP extension.
+//!
+//! A PHP callable must run on the thread, and on the stack, of the request that created it. `app_run`
+//! therefore drives the server on a current-thread Tokio runtime inside the PHP call, and the server
+//! handles one request at a time. A handler that blocks also blocks the timeouts of the server.
+
+use crate::{RouteBuilder, ServerConfig};
+use ext_php_rs::convert::{FromZval, IntoZvalDyn};
+use ext_php_rs::error::Error as PhpError;
+use ext_php_rs::prelude::*;
+use ext_php_rs::types::{ZendHashTable, ZendObject};
+use ext_php_rs::zend::{CatchError, ExecutorGlobals, bailout, try_catch};
+use serde_json::{Map, Value};
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::mem::ManuallyDrop;
+use std::panic::AssertUnwindSafe;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use tokio::sync::Notify;
+
+/// `JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR`.
+const JSON_ENCODE_FLAGS: i64 = 1024 | 4_194_304;
+
+/// Why the server stopped without a shutdown signal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Interruption {
+    /// A handler called `exit()`. The engine still holds the object that ends the request.
+    Exit,
+    /// A handler ended in a fatal error.
+    Bailout,
+}
+
+/// The state of the server that runs on this thread.
+struct Serving {
+    handlers: Vec<ZendCallable<'static>>,
+    interrupted: Cell<Option<Interruption>>,
+    stop: Notify,
+}
+
+thread_local! {
+    /// The value is never dropped by the thread, because the engine is gone by then.
+    static SERVING: RefCell<Option<ManuallyDrop<Rc<Serving>>>> = const { RefCell::new(None) };
+}
+
+impl Serving {
+    fn current() -> Option<Rc<Self>> {
+        SERVING.with_borrow(|serving| serving.as_deref().map(Rc::clone))
+    }
+
+    fn interrupt(&self, interruption: Interruption) {
+        self.interrupted.set(Some(interruption));
+        self.stop.notify_one();
+    }
+
+    /// Describe a failed handler call and take its exception from the engine.
+    fn failure(&self, fallback: String) -> String {
+        let exiting = ExecutorGlobals::get()
+            .exception()
+            .is_some_and(ZendObject::is_unwind_exit);
+        if exiting {
+            self.interrupt(Interruption::Exit);
+            return "the handler called exit()".to_owned();
+        }
+        match ExecutorGlobals::take_exception() {
+            Some(exception) => describe_exception(&exception),
+            None => fallback,
+        }
+    }
+}
+
+/// Makes a [`Serving`] current until it is dropped.
+struct Installed;
+
+impl Installed {
+    fn new(serving: Rc<Serving>) -> Self {
+        SERVING.set(Some(ManuallyDrop::new(serving)));
+        Self
+    }
+}
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        if let Some(serving) = SERVING.take() {
+            drop(ManuallyDrop::into_inner(serving));
+        }
+    }
+}
+
+/// A route handler, held as an index into [`Serving::handlers`] so that no callable leaves its thread.
+struct PhpHandler {
+    index: usize,
+}
+
+impl spikard::Handler for PhpHandler {
+    fn call(
+        &self,
+        _request: spikard::Request<spikard::Body>,
+        mut request_data: spikard::RequestData,
+    ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
+        // It would reach PHP as an array with one element per byte, and exceed `memory_limit` with a few
+        // megabytes. `App.php` reads only `body`, which the core has parsed by now.
+        request_data.raw_body = None;
+        Box::pin(async move {
+            spikard::handler_result_from_response(dispatch(self.index, &request_data).map_err(Into::into))
+        })
+    }
+}
+
+fn dispatch(index: usize, request: &spikard::RequestData) -> Result<spikard::Response, String> {
+    let serving = Serving::current().ok_or("the PHP server is not running on this thread")?;
+    if serving.interrupted.get().is_some() {
+        return Err("the PHP server is stopping".to_owned());
+    }
+    let handler = serving
+        .handlers
+        .get(index)
+        .ok_or_else(|| format!("no PHP handler at index {index}"))?;
+    let request_json = serde_json::to_string(request).map_err(|error| error.to_string())?;
+
+    match try_catch(AssertUnwindSafe(|| invoke(handler, &request_json))) {
+        Ok(Ok(response_json)) => parse_response(&response_json),
+        Ok(Err(error)) => Err(serving.failure(error.to_string())),
+        Err(CatchError::Bailout) => {
+            serving.interrupt(Interruption::Bailout);
+            Err("the handler ended in a fatal error".to_owned())
+        }
+        Err(error) => Err(serving.failure(error.to_string())),
+    }
+}
+
+/// Call `handler` with the request as a PHP array and return its result as JSON.
+fn invoke(handler: &ZendCallable<'_>, request_json: &str) -> Result<String, PhpError> {
+    let request =
+        ZendCallable::try_from_name("json_decode")?.try_call(vec![&request_json as &dyn IntoZvalDyn, &true])?;
+    let response = handler.try_call(vec![&request as &dyn IntoZvalDyn])?;
+    ZendCallable::try_from_name("json_encode")?
+        .try_call(vec![&response as &dyn IntoZvalDyn, &JSON_ENCODE_FLAGS])?
+        .string()
+        .ok_or(PhpError::Callable)
+}
+
+fn parse_response(json: &str) -> Result<spikard::Response, String> {
+    let mut response: Value = serde_json::from_str(json).map_err(|error| error.to_string())?;
+    // An empty PHP array encodes as `[]`, also where the response needs an object.
+    if let Some(headers) = response.get_mut("headers")
+        && headers.as_array().is_some_and(Vec::is_empty)
+    {
+        *headers = Value::Object(Map::new());
+    }
+    serde_json::from_value(response).map_err(|error| format!("invalid handler response: {error}"))
+}
+
+fn describe_exception(exception: &ZendObject) -> String {
+    let class = exception.get_class_name().unwrap_or_else(|_| "Exception".to_owned());
+    let message = exception
+        .try_call_method("getMessage", Vec::new())
+        .ok()
+        .and_then(|message| message.string())
+        .unwrap_or_default();
+    format!("{class}: {message}")
+}
+
+/// Parse the configuration a host passes to [`app_run`]. No configuration means the defaults.
+fn server_config(json: Option<&str>) -> Result<spikard::ServerConfig, String> {
+    let Some(json) = json else {
+        return Ok(spikard::ServerConfig::default());
+    };
+    let config: spikard::ServerConfig =
+        serde_json::from_str(json).map_err(|error| describe_config_error(json, &error))?;
+    if config.workers > 1 {
+        return Err("invalid server configuration: `workers`: PHP serves requests on one thread".to_owned());
+    }
+    Ok(config)
+}
+
+/// Name the field that makes `json` invalid. A serde error gives only a position.
+fn describe_config_error(json: &str, error: &serde_json::Error) -> String {
+    if let Ok(fields) = serde_json::from_str::<Map<String, Value>>(json) {
+        for (name, value) in fields {
+            let field = Value::Object(Map::from_iter([(name.clone(), value)]));
+            if let Err(error) = serde_json::from_value::<spikard::ServerConfig>(field) {
+                return format!("invalid server configuration: `{name}`: {error}");
+            }
+        }
+    }
+    format!("invalid server configuration: {error}")
+}
+
+/// The dotted name of the first field above `i64::MAX`.
+///
+/// PHP has no unsigned integers, so such a value is a negative number that the conversion to the Rust
+/// configuration wrapped around.
+fn negative_field(fields: &Map<String, Value>) -> Option<String> {
+    fields.iter().find_map(|(name, value)| match value {
+        Value::Number(number) => number
+            .as_u64()
+            .is_some_and(|number| i64::try_from(number).is_err())
+            .then(|| name.clone()),
+        Value::Object(nested) => negative_field(nested).map(|nested| format!("{name}.{nested}")),
+        _ => None,
+    })
+}
+
+fn server_config_json(config: &ServerConfig) -> Result<String, String> {
+    let config: spikard::ServerConfig = config.clone().into();
+    let Value::Object(mut fields) = serde_json::to_value(&config).map_err(|error| error.to_string())? else {
+        return Err("the server configuration is not a JSON object".to_owned());
+    };
+    // An unset field must take its default, not be passed on as null.
+    fields.retain(|_, value| !value.is_null());
+    if let Some(name) = negative_field(&fields) {
+        return Err(format!("invalid server configuration: `{name}` must not be negative"));
+    }
+    serde_json::to_string(&fields).map_err(|error| error.to_string())
+}
+
+/// Build the application from `[method, [route builder], callable]` entries.
+fn configured_app(
+    registrations: &ZendHashTable,
+    config_json: Option<&str>,
+) -> PhpResult<(spikard::App, Vec<ZendCallable<'static>>)> {
+    if Serving::current().is_some() {
+        return Err(exception("a server is already running on this thread"));
+    }
+    let config = server_config(config_json).map_err(PhpException::from_message)?;
+    let mut app = spikard::App::new().config(config);
+    let mut handlers = Vec::new();
+
+    for (_, registration) in registrations.iter() {
+        let entry = registration
+            .dereference()
+            .array()
+            .ok_or_else(|| exception("a registration must be an array"))?;
+        let method = entry
+            .get_index(0)
+            .and_then(|method| method.dereference().string())
+            .ok_or_else(|| exception("a registration has no method name"))?;
+        if method != "route" {
+            return Err(exception(&format!("unknown registration method: {method}")));
+        }
+        let builder = entry
+            .get_index(1)
+            .and_then(|metadata| metadata.dereference().array())
+            .and_then(|metadata| metadata.get_index(0))
+            .and_then(|builder| <ClassRef<RouteBuilder> as FromZval>::from_zval(builder.dereference()))
+            .ok_or_else(|| exception("a route registration has no RouteBuilder"))?;
+        let callable = entry
+            .get_index(2)
+            .and_then(|callable| ZendCallable::new_owned(callable.dereference().shallow_clone()).ok())
+            .ok_or_else(|| exception("a route handler is not callable"))?;
+
+        let handler: Arc<dyn spikard::Handler> = Arc::new(PhpHandler { index: handlers.len() });
+        handlers.push(callable);
+        app.route((*builder.inner).clone(), handler)
+            .map_err(|error| PhpException::from_message(error.to_string()))?;
+    }
+    Ok((app, handlers))
+}
+
+fn exception(message: &str) -> PhpException {
+    PhpException::from_message(message.to_owned())
+}
+
+fn server_runtime() -> PhpResult<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| PhpException::from_message(format!("failed to create the server runtime: {error}")))
+}
+
+/// Run the server until it is stopped, and drop every callable before the return.
+fn serve(registrations: &ZendHashTable, config_json: Option<&str>) -> PhpResult<Option<Interruption>> {
+    let (app, handlers) = configured_app(registrations, config_json)?;
+    let runtime = server_runtime()?;
+    let serving = Rc::new(Serving {
+        handlers,
+        interrupted: Cell::new(None),
+        stop: Notify::new(),
+    });
+    let _installed = Installed::new(Rc::clone(&serving));
+
+    let outcome = runtime.block_on(async {
+        tokio::select! {
+            biased;
+            () = serving.stop.notified() => Ok(()),
+            outcome = app.run() => outcome.map_err(|error| error.to_string()),
+        }
+    });
+
+    let interruption = serving.interrupted.get();
+    if interruption == Some(Interruption::Bailout) {
+        // The engine frees the memory of the request after a fatal error. Do not run PHP code again.
+        std::mem::forget(Rc::clone(&serving));
+    }
+    outcome.map_err(PhpException::from_message)?;
+    Ok(interruption)
+}
+
+/// Run the server on the calling thread until it is stopped.
+///
+/// `config_json` is what `app_config_json()` returns. Without it the server uses its defaults.
+#[php_function]
+#[php(sensitive(config_json))]
+pub fn app_run(registrations: &ZendHashTable, config_json: Option<String>) -> PhpResult<()> {
+    let interruption = serve(registrations, config_json.as_deref())?;
+    drop(config_json);
+    if interruption == Some(Interruption::Bailout) {
+        // SAFETY: `serve` has returned and this frame owns nothing, so the jump skips no destructor.
+        unsafe { bailout() }
+    }
+    Ok(())
+}
+
+/// Build the router without starting a server. Throws what `app_run()` would throw before it binds.
+#[php_function]
+#[php(sensitive(config_json))]
+pub fn app_into_router(registrations: &ZendHashTable, config_json: Option<String>) -> PhpResult<()> {
+    let (app, _handlers) = configured_app(registrations, config_json.as_deref())?;
+    let runtime = server_runtime()?;
+    let _context = runtime.enter();
+    app.into_router()
+        .map(drop)
+        .map_err(|error| PhpException::from_message(error.to_string()))
+}
+
+/// Encode a server configuration for `app_run()`. An unset option is left out.
+#[php_function]
+pub fn app_config_json(config: &ServerConfig) -> PhpResult<String> {
+    server_config_json(config).map_err(PhpException::from_message)
+}
+
+/// Add the functions of this module to the extension.
+pub(crate) fn register(builder: ModuleBuilder<'_>) -> ModuleBuilder<'_> {
+    builder
+        .function(wrap_function!(app_run))
+        .function(wrap_function!(app_into_router))
+        .function(wrap_function!(app_config_json))
+}

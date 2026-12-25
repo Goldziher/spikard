@@ -183,7 +183,6 @@ mod tests {
             is_async: true,
             cors: None,
             body_param_name: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
             jsonrpc_method: None,
             compression: None,
@@ -660,7 +659,6 @@ mod tests {
             is_async: true,
             cors: None,
             body_param_name: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
             jsonrpc_method: None,
             compression: None,

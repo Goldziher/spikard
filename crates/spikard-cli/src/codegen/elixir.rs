@@ -2,6 +2,7 @@
 
 use super::ElixirDtoStyle;
 use super::base::OpenApiGenerator;
+use super::common::ensure_trailing_newline;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -9,10 +10,11 @@ use openapiv3::{
     StatusCode, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
 use serde_json::{Map, Number, Value};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use crate::codegen::SchemaRegistry;
+
+/// Line length of the scaffolded `.formatter.exs`; longer bindings are broken after the `=`.
+const MAX_LINE_LENGTH: usize = 120;
 
 pub struct ElixirGenerator {
     spec: OpenAPI,
@@ -32,6 +34,7 @@ struct ElixirParamHelperUsage {
 }
 
 impl ElixirGenerator {
+    #[must_use]
     pub fn new(spec: OpenAPI, style: ElixirDtoStyle) -> Self {
         let registry = SchemaRegistry::from_spec(&spec);
         Self { spec, registry, style }
@@ -151,13 +154,7 @@ impl ElixirGenerator {
 
     fn schema_to_typespec(&self, schema: &Schema, nullable: bool) -> String {
         let base = match &schema.schema_kind {
-            SchemaKind::Type(Type::String(string_type)) => {
-                if string_type.enumeration.iter().flatten().next().is_none() {
-                    "String.t()".to_string()
-                } else {
-                    "String.t()".to_string()
-                }
-            }
+            SchemaKind::Type(Type::String(_)) => "String.t()".to_string(),
             SchemaKind::Type(Type::Number(_)) => "float()".to_string(),
             SchemaKind::Type(Type::Integer(_)) => "integer()".to_string(),
             SchemaKind::Type(Type::Boolean(_)) => "boolean()".to_string(),
@@ -178,9 +175,10 @@ impl ElixirGenerator {
                         .iter()
                         .map(|(name, schema_ref)| {
                             let resolved = self.resolve_boxed_schema(schema_ref);
-                            let field_type = resolved
-                                .map(|item| self.schema_to_typespec(item, !object.required.contains(name)))
-                                .unwrap_or_else(|| "term()".to_string());
+                            let field_type = resolved.map_or_else(
+                                || "term()".to_string(),
+                                |item| self.schema_to_typespec(item, !object.required.contains(name)),
+                            );
                             let key_type = if object.required.contains(name) {
                                 format!("required({})", self.safe_required_key(name))
                             } else {
@@ -217,7 +215,7 @@ impl ElixirGenerator {
                     Value::String("TODO".to_string())
                 }
             }
-            SchemaKind::Type(Type::Number(_)) => Value::Number(Number::from_f64(0.0).unwrap()),
+            SchemaKind::Type(Type::Number(_)) => Value::from(0.0),
             SchemaKind::Type(Type::Integer(_)) => Value::Number(Number::from(0)),
             SchemaKind::Type(Type::Boolean(_)) => Value::Bool(false),
             SchemaKind::Type(Type::Array(array)) => {
@@ -234,8 +232,7 @@ impl ElixirGenerator {
                 for (name, schema_ref) in &object.properties {
                     let value = self
                         .resolve_boxed_schema(schema_ref)
-                        .map(|item| self.schema_placeholder(item))
-                        .unwrap_or(Value::Null);
+                        .map_or(Value::Null, |item| self.schema_placeholder(item));
                     map.insert(name.clone(), value);
                 }
                 Value::Object(map)
@@ -344,19 +341,19 @@ impl ElixirGenerator {
                 attr_name,
                 self.render_schema_literal(&parameter_schema)?
             ));
-            options.push(format!("parameter_schema: @{}", attr_name));
+            options.push(format!("parameter_schema: @{attr_name}"));
         }
 
         if let Some(schema) = self.request_body_schema(operation) {
             let attr_name = format!("{operation_id}_request_schema");
             prelude.push(format!("  @{} {}\n", attr_name, self.render_schema_literal(schema)?));
-            options.push(format!("request_schema: @{}", attr_name));
+            options.push(format!("request_schema: @{attr_name}"));
         }
 
         if let Some((_, schema)) = self.response_schema(operation) {
             let attr_name = format!("{operation_id}_response_schema");
             prelude.push(format!("  @{} {}\n", attr_name, self.render_schema_literal(schema)?));
-            options.push(format!("response_schema: @{}", attr_name));
+            options.push(format!("response_schema: @{attr_name}"));
         }
 
         Ok((prelude.join(""), options))
@@ -372,11 +369,13 @@ impl ElixirGenerator {
 
         let variable = format!("_{}", parameter_data.name.to_snake_case());
         let access = format!("Spikard.Request.{getter}(request, \"{}\")", parameter_data.name);
-        Some(format!(
-            "    {} = {}\n",
-            variable,
-            self.parameter_coercion_expr(parameter_data, &access)
-        ))
+        let expression = self.parameter_coercion_expr(parameter_data, &access);
+        let binding = format!("    {variable} = {expression}");
+        if binding.chars().count() > MAX_LINE_LENGTH {
+            Some(format!("    {variable} =\n      {expression}\n"))
+        } else {
+            Some(format!("{binding}\n"))
+        }
     }
 
     fn parameter_coercion_expr(&self, parameter_data: &ParameterData, access: &str) -> String {
@@ -416,20 +415,20 @@ impl ElixirGenerator {
 
                 match &string_type.format {
                     VariantOrUnknownOrEmpty::Item(StringFormat::Date) => {
-                        format!("coerce_date_param!({}, \"{}\")", access, name)
+                        format!("coerce_date_param!({access}, \"{name}\")")
                     }
                     VariantOrUnknownOrEmpty::Item(StringFormat::DateTime) => {
-                        format!("coerce_datetime_param!({}, \"{}\")", access, name)
+                        format!("coerce_datetime_param!({access}, \"{name}\")")
                     }
                     VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid" => {
-                        format!("coerce_uuid_param!({}, \"{}\")", access, name)
+                        format!("coerce_uuid_param!({access}, \"{name}\")")
                     }
                     _ => access.to_string(),
                 }
             }
-            SchemaKind::Type(Type::Integer(_)) => format!("coerce_integer_param!({}, \"{}\")", access, name),
-            SchemaKind::Type(Type::Number(_)) => format!("coerce_float_param!({}, \"{}\")", access, name),
-            SchemaKind::Type(Type::Boolean(_)) => format!("coerce_boolean_param!({}, \"{}\")", access, name),
+            SchemaKind::Type(Type::Integer(_)) => format!("coerce_integer_param!({access}, \"{name}\")"),
+            SchemaKind::Type(Type::Number(_)) => format!("coerce_float_param!({access}, \"{name}\")"),
+            SchemaKind::Type(Type::Boolean(_)) => format!("coerce_boolean_param!({access}, \"{name}\")"),
             _ => access.to_string(),
         }
     }
@@ -609,10 +608,9 @@ impl ElixirGenerator {
         let request_name = if has_request_data { "request" } else { "_request" };
 
         code.push_str(&format!(
-            "  @spec {}(Spikard.Request.t()) :: Spikard.Response.t()\n",
-            operation_id
+            "  @spec {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
         ));
-        code.push_str(&format!("  def {}({}) do\n", operation_id, request_name));
+        code.push_str(&format!("  def {operation_id}({request_name}) do\n"));
 
         if has_request_data {
             for parameter_ref in &operation.parameters {
@@ -652,47 +650,6 @@ impl ElixirGenerator {
         code.push_str("  end\n\n");
         code
     }
-
-    fn format_generated(&self, code: &str) -> String {
-        let mut command = match Command::new("elixir")
-            .arg("-e")
-            .arg(
-                r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-            )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
-            Ok(command) => command,
-            Err(_) => return code.to_string(),
-        };
-
-        let Some(stdin) = command.stdin.as_mut() else {
-            return code.to_string();
-        };
-        if stdin.write_all(code.as_bytes()).is_err() {
-            return code.to_string();
-        }
-
-        match command.wait_with_output() {
-            Ok(output) if output.status.success() => {
-                let mut formatted = String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string());
-                if !formatted.ends_with('\n') {
-                    formatted.push('\n');
-                }
-                formatted
-            }
-            _ => {
-                let mut fallback = code.to_string();
-                if !fallback.ends_with('\n') {
-                    fallback.push('\n');
-                }
-                fallback
-            }
-        }
-    }
 }
 
 impl OpenApiGenerator for ElixirGenerator {
@@ -710,7 +667,7 @@ impl OpenApiGenerator for ElixirGenerator {
         output.push_str(&self.generate_models()?);
         output.push_str(&self.generate_routes()?);
 
-        Ok(self.format_generated(&output))
+        Ok(ensure_trailing_newline(output))
     }
 
     fn generate_header(&self) -> String {
@@ -758,8 +715,10 @@ impl OpenApiGenerator for ElixirGenerator {
             }
 
             let route = self.route_path(path);
-            let handler_ref = format!("&Handlers.{}/1", operation_id);
-            if !options.is_empty() {
+            let handler_ref = format!("&Handlers.{operation_id}/1");
+            if options.is_empty() {
+                router.push_str(&format!("  {method} \"{route}\", {handler_ref}"));
+            } else {
                 router.push_str(&format!(
                     "  {}(\"{}\", {}, {})",
                     method,
@@ -767,8 +726,6 @@ impl OpenApiGenerator for ElixirGenerator {
                     handler_ref,
                     options.join(", ")
                 ));
-            } else {
-                router.push_str(&format!("  {} \"{}\", {}", method, route, handler_ref));
             }
             router.push_str("\n\n");
 

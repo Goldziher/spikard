@@ -11,13 +11,7 @@ use axum::{
 };
 use serde_json::Value;
 use std::sync::Arc;
-use tracing::{debug, error, info, warn};
-
-fn trace_ws(message: &str) {
-    if std::env::var("SPIKARD_WS_TRACE").ok().as_deref() == Some("1") {
-        eprintln!("[spikard-ws] {message}");
-    }
-}
+use tracing::{debug, error, trace, warn};
 
 /// WebSocket message handler trait
 ///
@@ -46,11 +40,11 @@ fn trace_ws(message: &str) {
 ///     }
 ///
 ///     async fn on_connect(&self) {
-///         println!("Client connected");
+///         tracing::debug!("client connected");
 ///     }
 ///
 ///     async fn on_disconnect(&self) {
-///         println!("Client disconnected");
+///         tracing::debug!("client disconnected");
 ///     }
 /// }
 /// ```
@@ -317,125 +311,154 @@ pub async fn websocket_handler<H: WebSocketHandler + 'static>(
     ws.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
+/// Record a frame read from the client: its kind and size, never its content.
+fn trace_frame_received(kind: &'static str, size: usize) {
+    trace!(
+        websocket.frame.kind = kind,
+        websocket.frame.size = size,
+        "WebSocket frame received"
+    );
+}
+
+/// Record a frame written to the client: its kind and size, never its content.
+fn trace_frame_sent(kind: &'static str, size: usize) {
+    trace!(
+        websocket.frame.kind = kind,
+        websocket.frame.size = size,
+        "WebSocket frame sent"
+    );
+}
+
+const UTF8_ERROR: &str = "UTF-8 encoding error";
+
+/// The text of a socket error, without the detail of a UTF-8 error.
+///
+/// That detail can include a few bytes of the frame (a character cut off at the end of a
+/// fragmented message), and frame content must not reach the logs. Other errors carry only
+/// operating system errors, sizes and fixed protocol text. ~keep
+fn loggable_socket_error(err: &axum::Error) -> String {
+    let text = err.to_string();
+    if text.starts_with(UTF8_ERROR) {
+        UTF8_ERROR.to_string()
+    } else {
+        text
+    }
+}
+
+/// Send a text frame and record its size.
+async fn send_text(socket: &mut WebSocket, text: String) -> Result<(), axum::Error> {
+    let size = text.len();
+    socket.send(Message::Text(text.into())).await?;
+    trace_frame_sent("text", size);
+    Ok(())
+}
+
 /// Handle an individual WebSocket connection
 async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSocketState<H>) {
-    info!("WebSocket client connected");
-    trace_ws("socket:connected");
+    debug!("WebSocket client connected");
 
     let handler = match (state.handler_factory)() {
         Ok(handler) => handler,
         Err(err) => {
-            error!("Failed to create WebSocket handler: {}", err);
-            trace_ws("socket:handler-factory:error");
+            error!(error = %err, "Failed to create WebSocket handler");
             return;
         }
     };
 
     handler.on_connect().await;
-    trace_ws("socket:on_connect:done");
 
     while let Some(msg) = socket.recv().await {
         match msg {
             Ok(Message::Text(text)) => {
-                debug!("Received text message: {}", text);
-                trace_ws(&format!("recv:text len={}", text.len()));
+                trace_frame_received("text", text.len());
 
                 match serde_json::from_str::<Value>(&text) {
                     Ok(json_msg) => {
-                        trace_ws("recv:text:json-ok");
                         if let Some(validator) = &state.message_schema
                             && !validator.is_valid(&json_msg)
                         {
                             error!("Message validation failed");
-                            trace_ws("recv:text:validation-failed");
                             let error_response = serde_json::json!({
                                 "error": "Message validation failed"
                             });
                             if let Ok(error_text) = serde_json::to_string(&error_response) {
-                                trace_ws(&format!("send:validation-error len={}", error_text.len()));
-                                let _ = socket.send(Message::Text(error_text.into())).await;
+                                let _ = send_text(&mut socket, error_text).await;
                             }
                             continue;
                         }
 
                         if let Some(response) = handler.handle_message(json_msg).await {
-                            trace_ws("handler:response:some");
                             if let Some(validator) = &state.response_schema
                                 && !validator.is_valid(&response)
                             {
                                 error!("Response validation failed");
-                                trace_ws("send:response:validation-failed");
                                 continue;
                             }
 
                             let response_text = serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
-                            let response_len = response_text.len();
 
-                            if let Err(e) = socket.send(Message::Text(response_text.into())).await {
-                                error!("Failed to send response: {}", e);
-                                trace_ws("send:response:error");
+                            if let Err(e) = send_text(&mut socket, response_text).await {
+                                error!(error = loggable_socket_error(&e), "Failed to send response");
                                 break;
                             }
-                            trace_ws(&format!("send:response len={}", response_len));
-                        } else {
-                            trace_ws("handler:response:none");
                         }
                     }
                     Err(e) => {
-                        warn!("Failed to parse JSON message: {}", e);
-                        trace_ws("recv:text:json-error");
+                        warn!(
+                            json.error.line = e.line(),
+                            json.error.column = e.column(),
+                            "Failed to parse JSON message"
+                        );
                         let error_msg = serde_json::json!({
                             "type": "error",
                             "message": "Invalid JSON"
                         });
                         let error_text = serde_json::to_string(&error_msg).unwrap_or_else(|_| "{}".to_string());
-                        trace_ws(&format!("send:json-error len={}", error_text.len()));
-                        let _ = socket.send(Message::Text(error_text.into())).await;
+                        let _ = send_text(&mut socket, error_text).await;
                     }
                 }
             }
             Ok(Message::Binary(data)) => {
-                debug!("Received binary message: {} bytes", data.len());
-                trace_ws(&format!("recv:binary len={}", data.len()));
+                let size = data.len();
+                trace_frame_received("binary", size);
                 if let Err(e) = socket.send(Message::Binary(data)).await {
-                    error!("Failed to send binary response: {}", e);
-                    trace_ws("send:binary:error");
+                    error!(error = loggable_socket_error(&e), "Failed to send binary response");
                     break;
                 }
-                trace_ws("send:binary:ok");
+                trace_frame_sent("binary", size);
             }
             Ok(Message::Ping(data)) => {
-                debug!("Received ping");
-                trace_ws(&format!("recv:ping len={}", data.len()));
+                let size = data.len();
+                trace_frame_received("ping", size);
                 if let Err(e) = socket.send(Message::Pong(data)).await {
-                    error!("Failed to send pong: {}", e);
-                    trace_ws("send:pong:error");
+                    error!(error = loggable_socket_error(&e), "Failed to send pong");
                     break;
                 }
-                trace_ws("send:pong:ok");
+                trace_frame_sent("pong", size);
             }
-            Ok(Message::Pong(_)) => {
-                debug!("Received pong");
-                trace_ws("recv:pong");
+            Ok(Message::Pong(data)) => {
+                trace_frame_received("pong", data.len());
             }
             Ok(Message::Close(close_frame)) => {
                 let code: u16 = close_frame.as_ref().map(|f| f.code).unwrap_or(1005);
-                let reason = close_frame.as_ref().map(|f| f.reason.as_str()).unwrap_or("");
-                info!("Client closed connection: code={} reason={:?}", code, reason);
-                trace_ws(&format!("recv:close code={} reason={:?}", code, reason));
+                // The reason is text chosen by the peer, so only its length is recorded. ~keep
+                let reason_size = close_frame.as_ref().map(|f| f.reason.as_str().len()).unwrap_or(0);
+                debug!(
+                    websocket.close.code = code,
+                    websocket.close.reason_size = reason_size,
+                    "WebSocket client closed the connection"
+                );
                 break;
             }
             Err(e) => {
-                error!("WebSocket error: {}", e);
-                trace_ws(&format!("recv:error {}", e));
+                error!(error = loggable_socket_error(&e), "WebSocket error");
                 break;
             }
         }
     }
 
     handler.on_disconnect().await;
-    trace_ws("socket:on_disconnect:done");
-    info!("WebSocket client disconnected");
+    debug!("WebSocket client disconnected");
 }
 
 #[cfg(test)]
@@ -512,6 +535,18 @@ mod tests {
                 Some(Value::Object(resp))
             })
         }
+    }
+
+    #[test]
+    fn loggable_socket_error_drops_only_the_utf8_detail() {
+        let utf8 = axum::Error::new("UTF-8 encoding error: SENTINEL");
+        let capacity = axum::Error::new("Space limit exceeded: Message too long: 9 > 8");
+
+        assert_eq!(loggable_socket_error(&utf8), "UTF-8 encoding error");
+        assert_eq!(
+            loggable_socket_error(&capacity),
+            "Space limit exceeded: Message too long: 9 > 8"
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //! - README with setup instructions
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::Path;
 use std::path::PathBuf;
@@ -24,7 +25,7 @@ impl PythonScaffolder {
 
     /// Generate pyproject.toml content
     fn generate_pyproject_toml(project_name: &str, _package_name: &str) -> String {
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::PYTHON.package;
         format!(
             r#"[project]
 name = "{project_name}"
@@ -32,7 +33,7 @@ version = "0.1.0"
 description = "A Spikard application"
 requires-python = ">=3.11"
 dependencies = [
-    "spikard>={version}",
+    "{spikard}>={PACKAGE_VERSION}",
 ]
 
 [build-system]
@@ -51,8 +52,7 @@ dev = [
 
     /// Generate the main application module
     fn generate_app_module(_package_name: &str) -> String {
-        format!(
-            r#""""Main application module."""
+        r#""""Main application module."""
 from spikard import ServerConfig, Spikard
 
 app = Spikard()
@@ -60,13 +60,13 @@ app = Spikard()
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Health check endpoint."""
-    return {{"status": "ok"}}
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
     app.run(config=ServerConfig(host="127.0.0.1", port=8000))
 "#
-        )
+        .to_string()
     }
 
     /// Generate the __init__.py file for the package
@@ -236,9 +236,9 @@ impl ProjectScaffolder for PythonScaffolder {
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         let package_name = Self::to_package_name(project_name);
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "uv sync".to_string(),
-            format!("uv run python -m {}.app", package_name),
+            format!("uv run python -m {package_name}.app"),
         ]
     }
 }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn test_pyproject_contains_spikard() {
         let content = PythonScaffolder::generate_pyproject_toml("test-app", "test_app");
-        assert!(content.contains("spikard>="));
+        assert!(content.contains(&format!("{}>={PACKAGE_VERSION}", coordinates::PYTHON.package)));
         assert!(content.contains("pytest"));
         assert!(content.contains("pyrefly"));
         assert!(!content.contains("[tool.uv.sources]"));

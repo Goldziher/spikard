@@ -3,11 +3,11 @@
 Spikard bundles one public skill with six reference files for Claude Code, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins 1.0 and Copilot. The plugin calls the local MCP-enabled Spikard CLI; framework bindings alone do not install it. Pi installs the public skill and does not expose MCP.
 
 ```bash
-cargo install spikard-cli --version 0.17.2 --locked
+cargo install {{ package.cli }} --version {{ version }} --locked
 spikard mcp --help
 ```
 
-The default `mcp` Cargo feature provides stdio. HTTP transport requires `mcp-http`; plugins use stdio. The installed server exposes 13 tools including SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key or HTTP authentication is needed to run the local server.
+Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. The tools include SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key is needed, and stdio needs no authentication.
 
 ## Install from Git or a checkout
 

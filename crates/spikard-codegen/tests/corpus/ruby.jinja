@@ -1,0 +1,30 @@
+{% for text in comments %}
+{{ text | comment }}
+{% endfor %}
+{% for type in types %}
+{{ type.docs | docstring }}
+{% if type.is_enum %}
+module {{ type.name }}
+{% for member in type.members %}
+  {{ member.name }} = {{ member.wire | string_literal }}
+{% endfor %}
+end
+{% else %}
+class {{ type.name }}
+{% for member in type.members %}
+  {{ member.docs | docstring(2) }}
+{% for example in member.examples %}
+  {{ example | comment(2) }}
+{% endfor %}
+  member :{{ member.name }}, {{ member.wire | string_literal }}{% if member.default is not none %}, {{ member.default | string_literal }}{% endif %}
+
+{% endfor %}
+end
+{% endif %}
+{% endfor %}
+{% for operation in operations %}
+{{ operation.docs | docstring }}
+def {{ operation.name }}({% for parameter in operation.parameters %}{{ parameter.name }}{% if not loop.last %}, {% endif %}{% endfor %})
+  [{% for parameter in operation.parameters %}{{ parameter.wire | string_literal }}, {% endfor %}{{ operation.path | string_literal }}]
+end
+{% endfor %}

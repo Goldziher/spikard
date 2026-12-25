@@ -7,6 +7,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_query_only_schema"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -58,6 +65,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_query_and_mutation_schema"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -111,6 +125,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_full_schema_with_subscriptions"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -159,6 +180,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_introspection_enabled"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -211,6 +239,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_introspection_disabled"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -261,6 +296,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_complexity_limit_exceeded"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -313,6 +355,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_depth_limit_exceeded"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -364,6 +413,14 @@
       "topic": "graphql_schema",
       "stem": "graphql_error_response_format"
     },
+    "features": ["graphql"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -411,6 +468,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_custom_endpoint_configuration"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -463,6 +527,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_execution_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -514,6 +585,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_schema_build_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -561,6 +639,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_serialization_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -607,6 +692,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_authentication_error_variant"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -668,6 +760,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_authorization_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -724,6 +823,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_not_found_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -774,6 +880,13 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_rate_limit_error_variant"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -826,6 +939,13 @@
       "topic": "graphql_schema",
       "stem": "graphql_invalid_input_error_variant"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -868,5 +988,63 @@
       }
     },
     "tags": ["graphql_schema", "error", "invalid_input"]
+  },
+  {
+    "id": "negative_control_graphql_schema",
+    "description": "Negative control for graphql_schema: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "graphql_schema",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/graphql",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            }
+          },
+          "required": ["query"]
+        },
+        "middleware": {
+          "graphql": {
+            "enabled": true,
+            "schema_type": "query_only"
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "query": "{ user { id name } }"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "data": {
+            "user": {
+              "id": "1",
+              "name": "Test User"
+            }
+          }
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

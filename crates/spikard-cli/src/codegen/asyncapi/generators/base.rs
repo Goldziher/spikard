@@ -7,6 +7,7 @@
 ///
 /// Converts to lowercase, replaces non-alphanumeric characters with underscores,
 /// removes leading digits by prefixing with underscore, and cleans up duplicates.
+#[must_use]
 pub fn sanitize_identifier(name: &str) -> String {
     let mut ident: String = name
         .chars()
@@ -29,7 +30,7 @@ pub fn sanitize_identifier(name: &str) -> String {
         return "handler".to_string();
     }
 
-    if ident.chars().next().unwrap().is_ascii_digit() {
+    if ident.starts_with(|c: char| c.is_ascii_digit()) {
         ident.insert(0, '_');
     }
 

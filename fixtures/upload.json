@@ -7,6 +7,10 @@
       "topic": "upload",
       "stem": "upload_file_basic_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -26,20 +30,19 @@
         "method": "POST",
         "path": "/upload",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "test.txt",
-            "content": "Hello, World!"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.txt\"\r\n\r\nHello, World!\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "test.txt",
-          "size": 13
+          "file": {
+            "filename": "test.txt",
+            "size": 13,
+            "content": "Hello, World!",
+            "content_type": "application/octet-stream"
+          }
         }
       }
     },
@@ -52,6 +55,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_with_custom_content_type"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -72,22 +79,19 @@
         "method": "POST",
         "path": "/upload/typed",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "data.json",
-            "content_type": "application/json",
-            "content": "{\"key\": \"value\"}"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"data.json\"\r\nContent-Type: application/json\r\n\r\n{\"key\": \"value\"}\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "data.json",
-          "content_type": "application/json",
-          "size": 16
+          "file": {
+            "filename": "data.json",
+            "size": 16,
+            "content": "{\"key\": \"value\"}",
+            "content_type": "application/json"
+          }
         }
       }
     },
@@ -100,6 +104,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_with_gzip_content_encoding"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -120,21 +128,19 @@
         "method": "POST",
         "path": "/upload/compressed",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "data.gz",
-            "content_encoding": "gzip",
-            "content": "compressed data"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"data.gz\"\r\nContent-Encoding: gzip\r\n\r\ncompressed data\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "data.gz",
-          "content_encoding": "gzip"
+          "file": {
+            "filename": "data.gz",
+            "size": 15,
+            "content": "compressed data",
+            "content_type": "application/octet-stream"
+          }
         }
       }
     },
@@ -147,6 +153,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_multiple_files"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -167,26 +177,27 @@
         "method": "POST",
         "path": "/upload/multiple",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "files": [
-            {
-              "filename": "file1.txt",
-              "content": "Content 1"
-            },
-            {
-              "filename": "file2.txt",
-              "content": "Content 2"
-            }
-          ]
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file1.txt\"\r\n\r\nContent 1\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file2.txt\"\r\n\r\nContent 2\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "uploaded_files": 2,
-          "total_size": 18
+          "files": [
+            {
+              "filename": "file1.txt",
+              "size": 9,
+              "content": "Content 1",
+              "content_type": "application/octet-stream"
+            },
+            {
+              "filename": "file2.txt",
+              "size": 9,
+              "content": "Content 2",
+              "content_type": "application/octet-stream"
+            }
+          ]
         }
       }
     },
@@ -199,6 +210,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_as_bytes"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -219,21 +234,19 @@
         "method": "POST",
         "path": "/upload/bytes",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "binary.bin",
-            "content": "binary data"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"binary.bin\"\r\n\r\nbinary data\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "binary.bin",
-          "size": 11,
-          "as_bytes": true
+          "file": {
+            "filename": "binary.bin",
+            "size": 11,
+            "content": "binary data",
+            "content_type": "application/octet-stream"
+          }
         }
       }
     },
@@ -246,6 +259,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_read_to_string"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -266,21 +283,19 @@
         "method": "POST",
         "path": "/upload/string",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "text.txt",
-            "content": "Hello, World!"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"text.txt\"\r\n\r\nHello, World!\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "text.txt",
-          "content": "Hello, World!",
-          "as_string": true
+          "file": {
+            "filename": "text.txt",
+            "size": 13,
+            "content": "Hello, World!",
+            "content_type": "application/octet-stream"
+          }
         }
       }
     },
@@ -293,6 +308,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_with_form_fields"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -319,23 +338,21 @@
         "method": "POST",
         "path": "/upload/with-fields",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "document.pdf",
-            "content": "PDF content"
-          },
-          "description": "Important document",
-          "tags": ["important", "archive"]
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"document.pdf\"\r\n\r\nPDF content\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"description\"\r\n\r\nImportant document\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\nimportant\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\narchive\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "document.pdf",
+          "file": {
+            "filename": "document.pdf",
+            "size": 11,
+            "content": "PDF content",
+            "content_type": "application/octet-stream"
+          },
           "description": "Important document",
-          "tags_count": 2
+          "tags": ["important", "archive"]
         }
       }
     },
@@ -348,6 +365,10 @@
     "docs": {
       "topic": "upload",
       "stem": "upload_file_content_type_or_default"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -368,23 +389,70 @@
         "method": "POST",
         "path": "/upload/auto-type",
         "headers": {
-          "Content-Type": "multipart/form-data"
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
         },
-        "body": {
-          "file": {
-            "filename": "unknown.xyz",
-            "content": "Some content"
-          }
-        }
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"unknown.xyz\"\r\n\r\nSome content\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "unknown.xyz",
-          "content_type": "application/octet-stream"
+          "file": {
+            "filename": "unknown.xyz",
+            "size": 12,
+            "content": "Some content",
+            "content_type": "application/octet-stream"
+          }
         }
       }
     },
     "tags": ["upload", "content_type", "default"]
+  },
+  {
+    "id": "negative_control_upload",
+    "description": "Negative control for upload: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "upload",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/upload",
+        "method": "POST",
+        "parameters": {
+          "body": {
+            "type": "multipart/form-data",
+            "properties": {
+              "file": {
+                "type": "file"
+              }
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/upload",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.txt\"\r\n\r\nHello, World!\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "file": {
+            "filename": "test.txt",
+            "size": 13,
+            "content": "Hello, World!",
+            "content_type": "application/octet-stream"
+          }
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

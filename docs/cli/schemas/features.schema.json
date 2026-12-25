@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FeatureSummary",
+  "description": "What this version of Spikard supports.",
+  "type": "object",
+  "properties": {
+    "core": {
+      "description": "The Rust crate that every binding wraps",
+      "$ref": "#/$defs/LanguageSupport"
+    },
+    "documentation_url": {
+      "description": "Address of the documentation",
+      "type": "string"
+    },
+    "language_bindings": {
+      "description": "Every language binding",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LanguageSupport"
+      }
+    },
+    "version": {
+      "description": "Version of the CLI, and of the packages it refers to",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "core",
+    "language_bindings",
+    "documentation_url"
+  ],
+  "$defs": {
+    "GeneratedOutput": {
+      "description": "Generated artifact.",
+      "type": "string",
+      "enum": [
+        "handlers",
+        "fixtures",
+        "test-app",
+        "types",
+        "resolvers",
+        "schema",
+        "type-signatures",
+        "messages",
+        "services",
+        "routes",
+        "openapi-spec",
+        "sidecar"
+      ]
+    },
+    "InputSupport": {
+      "description": "What is generated from one kind of schema.",
+      "type": "object",
+      "properties": {
+        "input": {
+          "description": "Kind of schema",
+          "$ref": "#/$defs/SpecInput"
+        },
+        "outputs": {
+          "description": "Generated artifacts",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeneratedOutput"
+          }
+        }
+      },
+      "required": [
+        "input",
+        "outputs"
+      ]
+    },
+    "LanguageSupport": {
+      "description": "Package and tool support of one language.",
+      "type": "object",
+      "properties": {
+        "generates": {
+          "description": "What is generated for the language from each kind of schema; empty without a generator",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InputSupport"
+          }
+        },
+        "has_generator": {
+          "description": "Whether `spikard generate` supports the language",
+          "type": "boolean"
+        },
+        "has_scaffold": {
+          "description": "Whether `spikard init` supports the language",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Identifier of the language, as accepted by `--lang` if there is a generator or a scaffold",
+          "type": "string"
+        },
+        "install": {
+          "description": "How to install the package",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the language",
+          "type": "string"
+        },
+        "package": {
+          "description": "Package name in the registry",
+          "type": "string"
+        },
+        "registry": {
+          "description": "Registry that serves the package",
+          "type": "string"
+        },
+        "tier": {
+          "description": "Support tier of the binding for 1.0; absent for the Rust core",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SupportTier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "registry",
+        "package",
+        "install",
+        "has_generator",
+        "has_scaffold",
+        "generates"
+      ]
+    },
+    "SpecInput": {
+      "description": "Kind of schema that code is generated from.",
+      "type": "string",
+      "enum": [
+        "openapi",
+        "asyncapi",
+        "openrpc",
+        "graphql",
+        "protobuf",
+        "sql"
+      ]
+    },
+    "SupportTier": {
+      "description": "Support tier of a binding for 1.0 (ADR 0026).",
+      "type": "string",
+      "enum": [
+        "stable",
+        "preview",
+        "experimental"
+      ]
+    }
+  }
+}

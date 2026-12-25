@@ -71,7 +71,7 @@ fn codegen_engine_generates_rust_asyncapi_test_apps() {
         dto: None,
     };
 
-    let outcome = CodegenEngine::execute_validated(request).expect("engine run");
+    let outcome = CodegenEngine::execute(request).expect("engine run");
     let asset = match outcome {
         spikard_cli::codegen::CodegenOutcome::Files(mut files) => files.pop().expect("asset"),
         other @ spikard_cli::codegen::CodegenOutcome::InMemory(_) => panic!("expected files, got {other:?}"),
@@ -98,7 +98,7 @@ fn codegen_engine_generates_elixir_asyncapi_test_apps() {
         dto: None,
     };
 
-    let outcome = CodegenEngine::execute_validated(request).expect("engine run");
+    let outcome = CodegenEngine::execute(request).expect("engine run");
     let asset = match outcome {
         spikard_cli::codegen::CodegenOutcome::Files(mut files) => files.pop().expect("asset"),
         other @ spikard_cli::codegen::CodegenOutcome::InMemory(_) => panic!("expected files, got {other:?}"),

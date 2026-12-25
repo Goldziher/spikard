@@ -1,10 +1,9 @@
 //! Elixir `AsyncAPI` code generation.
 
+use crate::codegen::common::ensure_trailing_newline;
 use anyhow::{Result, bail};
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
@@ -83,8 +82,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
             if protocol == "websocket" { "WebSocket" } else { "SSE" }
         ));
         code.push_str(&format!(
-            "    Enum.each(AsyncApiFixtures.{}_fixtures(), &print_fixture/1)\n",
-            protocol
+            "    Enum.each(AsyncApiFixtures.{protocol}_fixtures(), &print_fixture/1)\n"
         ));
         code.push_str("    :ok\n");
         code.push_str("  end\n\n");
@@ -98,7 +96,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
         code.push_str("  end\n");
         code.push_str("end\n");
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_handler_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
@@ -163,7 +161,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
         }
         code.push_str("end\n");
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 }
 
@@ -366,8 +364,7 @@ fn generate_sse_handler(channel: &ChannelInfo) -> String {
         .message_definitions
         .iter()
         .find(|message| message.schema.is_some())
-        .map(|message| message.name.clone())
-        .unwrap_or_else(|| channel.name.clone());
+        .map_or_else(|| channel.name.clone(), |message| message.name.clone());
     let mut code = String::new();
     code.push_str(&format!("defmodule {producer_module} do\n"));
     code.push_str("  @moduledoc false\n");
@@ -400,6 +397,7 @@ fn generate_sse_handler(channel: &ChannelInfo) -> String {
     code
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     let mut code = String::new();
 
@@ -419,7 +417,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
 
     let required = required_field_names(schema);
     let mut fields = object_properties(schema);
-    fields.sort_by(|(left, _), (right, _)| left.cmp(right));
+    fields.sort_by_key(|(left, _)| *left);
 
     code.push_str(&format!("defmodule AsyncApiTypes.{module_name} do\n"));
     code.push_str("  @moduledoc false\n");
@@ -457,7 +455,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
             .collect::<Vec<_>>()
             .join(", "),
     );
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("  @type t :: %__MODULE__{\n");
     for (index, (field_name, field_schema)) in fields.iter().enumerate() {
         let suffix = if index + 1 == fields.len() { "" } else { "," };
@@ -569,10 +567,10 @@ fn schema_to_elixir_type(module_name: &str, field_name: &str, schema: &Value, re
             Some("number") => "float()".to_string(),
             Some("boolean") => "boolean()".to_string(),
             Some("array") => {
-                let item_type = schema
-                    .get("items")
-                    .map(|items| schema_to_array_item_type(module_name, field_name, items))
-                    .unwrap_or_else(|| "term()".to_string());
+                let item_type = schema.get("items").map_or_else(
+                    || "term()".to_string(),
+                    |items| schema_to_array_item_type(module_name, field_name, items),
+                );
                 format!("[{item_type}]")
             }
             Some("object") => {
@@ -664,10 +662,10 @@ fn schema_from_map_expr(module_name: &str, field_name: &str, schema: &Value, req
             }
         }
         Some("array") => {
-            let coercer = schema
-                .get("items")
-                .map(|items| array_item_coercer_expr(module_name, field_name, items))
-                .unwrap_or_else(|| "&Function.identity/1".to_string());
+            let coercer = schema.get("items").map_or_else(
+                || "&Function.identity/1".to_string(),
+                |items| array_item_coercer_expr(module_name, field_name, items),
+            );
             format!("{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_list(value, {coercer}) end)")
         }
         _ => format!("{accessor}(payload, \"{key}\", fn value -> {{:ok, value}} end)"),
@@ -839,8 +837,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {
@@ -862,44 +859,6 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_some_and(|properties| !properties.is_empty())
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }
 
 fn escape_string(value: &str) -> String {

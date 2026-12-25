@@ -3,15 +3,88 @@
 
 mod common;
 
-#[cfg(feature = "di")]
 mod di_builder_tests {
-    use spikard_core::di::ValueDependency;
-    use spikard_http::ServerConfig;
+    use spikard_core::di::{DependencyContainer, DependencyError, ResolvedDependencies, ValueDependency};
+    use spikard_http::{ConfigError, ServerConfig};
     use std::sync::Arc;
+
+    async fn resolve(container: &DependencyContainer, keys: &[&str]) -> ResolvedDependencies {
+        let keys: Vec<String> = keys.iter().map(|key| (*key).to_string()).collect();
+        let request = axum::http::Request::new(());
+        container
+            .resolve_for_handler(&keys, &request, &spikard_core::RequestData::default())
+            .await
+            .expect("dependencies should resolve")
+    }
+
+    #[tokio::test]
+    async fn cloned_builder_keeps_earlier_dependencies() {
+        let builder = ServerConfig::builder().provide_value("first", 1i32);
+        let snapshot = builder.clone();
+
+        let config = builder
+            .provide_value("second", 2i32)
+            .build()
+            .expect("config should build");
+        let container = config.di_container.expect("dependencies are registered");
+        assert_eq!(container.keys(), ["first", "second"]);
+
+        let resolved = resolve(&container, &["first", "second"]).await;
+        assert_eq!(resolved.get::<i32>("first").as_deref(), Some(&1));
+        assert_eq!(resolved.get::<i32>("second").as_deref(), Some(&2));
+
+        let snapshot = snapshot.build().expect("snapshot should build");
+        let container = snapshot.di_container.expect("dependencies are registered");
+        assert_eq!(container.keys(), ["first"]);
+    }
+
+    #[test]
+    fn duplicate_key_is_a_build_error() {
+        let with_key = || ServerConfig::builder().provide_value("taken", 1i32);
+        let builders = [
+            ("provide_value", with_key().provide_value("taken", 2i32)),
+            (
+                "provide_factory",
+                with_key().provide_factory("taken", |_resolved| async { Ok(2i32) }),
+            ),
+            (
+                "provide",
+                with_key().provide(Arc::new(ValueDependency::new("taken", 2i32))),
+            ),
+        ];
+
+        for (method, builder) in builders {
+            let error = builder.build().expect_err(method);
+
+            assert_eq!(error.to_string(), "Duplicate dependency key: taken", "{method}");
+            assert!(
+                matches!(&error, ConfigError::Dependency(DependencyError::DuplicateKey { key }) if key == "taken"),
+                "{method}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn build_returns_the_first_registration_error() {
+        let error = ServerConfig::builder()
+            .provide_value("a", 1i32)
+            .provide_value("b", 1i32)
+            .provide_value("b", 2i32)
+            .provide_value("a", 2i32)
+            .clone()
+            .build()
+            .expect_err("two keys are registered twice");
+
+        assert_eq!(error.to_string(), "Duplicate dependency key: b");
+    }
 
     #[test]
     fn test_builder_basic() {
-        let config = ServerConfig::builder().port(3000).host("0.0.0.0").build();
+        let config = ServerConfig::builder()
+            .port(3000)
+            .host("0.0.0.0")
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 3000);
         assert_eq!(config.host, "0.0.0.0");
@@ -21,7 +94,8 @@ mod di_builder_tests {
     fn test_provide_value() {
         let config = ServerConfig::builder()
             .provide_value("test", "value".to_string())
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
         let container = config.di_container.unwrap();
@@ -35,7 +109,8 @@ mod di_builder_tests {
             .provide_value("val1", 1)
             .provide_value("val2", 2)
             .provide_value("val3", "three".to_string())
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -44,7 +119,8 @@ mod di_builder_tests {
     fn test_provide_factory() {
         let config = ServerConfig::builder()
             .provide_factory("counter", |_resolved| async { Ok(42) })
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -54,7 +130,8 @@ mod di_builder_tests {
         let config = ServerConfig::builder()
             .provide_value("base_value", 10)
             .provide_factory("computed", |_resolved| async { Ok(100) })
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -63,7 +140,10 @@ mod di_builder_tests {
     fn test_provide_custom_dependency() {
         let dep = ValueDependency::new("custom", "value".to_string());
 
-        let config = ServerConfig::builder().provide(Arc::new(dep)).build();
+        let config = ServerConfig::builder()
+            .provide(Arc::new(dep))
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -76,7 +156,8 @@ mod di_builder_tests {
             .enable_request_id(false)
             .provide_value("app_name", "TestApp".to_string())
             .provide_value("version", "1.0.0".to_string())
-            .build();
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 8080);
         assert_eq!(config.host, "localhost");
@@ -101,7 +182,8 @@ mod di_builder_tests {
             .shutdown_timeout(30)
             .background_tasks(BackgroundTaskConfig::default())
             .provide_value("config_value", "test".to_string())
-            .build();
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 9000);
         assert_eq!(config.host, "127.0.0.1");
@@ -127,14 +209,19 @@ mod di_builder_tests {
                     Ok(mult * 21)
                 }
             })
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
 
     #[test]
     fn test_builder_without_di() {
-        let config = ServerConfig::builder().port(3000).host("localhost").build();
+        let config = ServerConfig::builder()
+            .port(3000)
+            .host("localhost")
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 3000);
         assert_eq!(config.host, "localhost");
@@ -147,7 +234,8 @@ mod di_builder_tests {
             .provide_factory("factory1", |_resolved| async { Ok(1) })
             .provide_factory("factory2", |_resolved| async { Ok(2) })
             .provide_factory("factory3", |_resolved| async { Ok(3) })
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -159,7 +247,8 @@ mod di_builder_tests {
             .provide_factory("dynamic1", |_resolved| async { Ok("computed1".to_string()) })
             .provide_value("static2", 42)
             .provide_factory("dynamic2", |_resolved| async { Ok(100) })
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -171,7 +260,8 @@ mod di_builder_tests {
             .provide_value("number", 42)
             .provide_value("bool", true)
             .provide_value("vec", vec![1, 2, 3])
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
     }
@@ -179,7 +269,7 @@ mod di_builder_tests {
     #[test]
     fn test_builder_default() {
         let builder = ServerConfig::builder();
-        let config = builder.build();
+        let config = builder.build().expect("config should build");
 
         assert_eq!(config.port, 8000);
         assert_eq!(config.host, "127.0.0.1");
@@ -197,7 +287,8 @@ mod di_builder_tests {
             .port(9999)
             .enable_request_id(false)
             .max_body_size(None)
-            .build();
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 9999);
         assert!(!config.enable_request_id);
@@ -210,23 +301,11 @@ mod di_builder_tests {
 
         let config = ServerConfig::builder()
             .provide_value("shared", shared_value.clone())
-            .build();
+            .build()
+            .expect("config should build");
 
         assert!(config.di_container.is_some());
         assert_eq!(*shared_value, "shared");
-    }
-}
-
-#[cfg(not(feature = "di"))]
-mod no_di_tests {
-    use spikard_http::ServerConfig;
-
-    #[test]
-    fn test_builder_without_di_feature() {
-        let config = ServerConfig::builder().port(3000).host("localhost").build();
-
-        assert_eq!(config.port, 3000);
-        assert_eq!(config.host, "localhost");
     }
 }
 
@@ -255,7 +334,6 @@ mod common_handler_tests {
             cookies: Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/test".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }
@@ -319,7 +397,7 @@ mod runtime_builder_tests {
 
     #[test]
     fn build_server_runtime_uses_current_thread_for_single_worker() {
-        let config = ServerConfig::builder().workers(1).build();
+        let config = ServerConfig::builder().workers(1).build().expect("config should build");
         let runtime = build_server_runtime(&config).expect("runtime should build");
 
         assert_eq!(runtime.handle().runtime_flavor(), RuntimeFlavor::CurrentThread);
@@ -327,7 +405,7 @@ mod runtime_builder_tests {
 
     #[test]
     fn build_server_runtime_uses_multi_thread_for_multiple_workers() {
-        let config = ServerConfig::builder().workers(4).build();
+        let config = ServerConfig::builder().workers(4).build().expect("config should build");
         let runtime = build_server_runtime(&config).expect("runtime should build");
 
         assert_eq!(runtime.handle().runtime_flavor(), RuntimeFlavor::MultiThread);

@@ -4,6 +4,7 @@
 //! and extracting structured data for code generation, including messages, services,
 //! enums, and field definitions.
 
+use crate::workspace::Workspace;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -177,22 +178,36 @@ impl ProtoType {
 ///
 /// # Returns
 /// Parsed `ProtobufSchema` or error (rejects proto2 syntax)
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema(path: &Path) -> Result<ProtobufSchema> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read proto file: {}", path.display()))?;
 
     parse_proto_schema_string(&content).with_context(|| format!("Failed to parse proto schema from {}", path.display()))
 }
 
-/// Parse a Protobuf schema from a .proto file and recursively merge import dependencies.
+/// Parse a Protobuf schema and its imports, and refuse an import outside the root of `workspace`.
 ///
-/// Imported files are resolved relative to the source file first and then against
-/// any additional include paths supplied by the caller.
-pub fn parse_proto_schema_with_includes(path: &Path, include_paths: &[PathBuf]) -> Result<ProtobufSchema> {
+/// # Errors
+///
+/// Returns an error if the schema or an import cannot be read, is not valid, uses an unsupported
+/// construct or leaves the workspace.
+pub fn parse_proto_schema_in_workspace(
+    path: &Path,
+    include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
+) -> Result<ProtobufSchema> {
     let mut visited = HashSet::new();
-    parse_proto_schema_recursive(path, include_paths, &mut visited)
+    parse_proto_schema_recursive(path, include_paths, workspace, &mut visited)
 }
 
 /// Parse a Protobuf schema from a string
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be read, is not valid, or uses an unsupported construct.
 pub fn parse_proto_schema_string(content: &str) -> Result<ProtobufSchema> {
     let mut schema = ProtobufSchema {
         package: None,
@@ -227,6 +242,7 @@ pub fn parse_proto_schema_string(content: &str) -> Result<ProtobufSchema> {
 fn parse_proto_schema_recursive(
     path: &Path,
     include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
     visited: &mut HashSet<PathBuf>,
 ) -> Result<ProtobufSchema> {
     let visit_key = canonical_or_original(path);
@@ -247,26 +263,40 @@ fn parse_proto_schema_recursive(
         .with_context(|| format!("Failed to parse proto schema from {}", path.display()))?;
 
     for import in schema.imports.clone() {
-        let Some(import_path) = resolve_import_path(path, &import, include_paths) else {
+        let Some(import_path) = resolve_import_path(path, &import, include_paths, workspace)? else {
             continue;
         };
-        let imported_schema = parse_proto_schema_recursive(&import_path, include_paths, visited)?;
+        let imported_schema = parse_proto_schema_recursive(&import_path, include_paths, workspace, visited)?;
         merge_schema(&mut schema, imported_schema)?;
     }
 
     Ok(schema)
 }
 
-fn resolve_import_path(path: &Path, import: &str, include_paths: &[PathBuf]) -> Option<PathBuf> {
-    let mut relative_candidates = path
+fn resolve_import_path(
+    path: &Path,
+    import: &str,
+    include_paths: &[PathBuf],
+    workspace: Option<&Workspace>,
+) -> Result<Option<PathBuf>> {
+    let candidates = path
         .parent()
         .into_iter()
         .map(|parent| parent.join(import))
         .chain(include_paths.iter().map(|include| include.join(import)));
 
-    relative_candidates
-        .find(|candidate| candidate.is_file())
-        .map(|candidate| canonical_or_original(&candidate))
+    for candidate in candidates {
+        let candidate = match workspace {
+            Some(workspace) => workspace
+                .confine(&candidate)
+                .with_context(|| format!("Refused the import \"{import}\" of {}", path.display()))?,
+            None => candidate,
+        };
+        if candidate.is_file() {
+            return Ok(Some(canonical_or_original(&candidate)));
+        }
+    }
+    Ok(None)
 }
 
 fn canonical_or_original(path: &Path) -> PathBuf {
@@ -332,12 +362,13 @@ fn extract_imports(content: &str) -> Vec<String> {
     let mut imports = Vec::new();
     for line in content.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("import ") && trimmed.contains('"') {
-            if let Some(quote_start) = trimmed.find('"') {
-                let remaining = &trimmed[quote_start + 1..];
-                if let Some(quote_end) = remaining.find('"') {
-                    imports.push(remaining[..quote_end].to_string());
-                }
+        if trimmed.starts_with("import ")
+            && trimmed.contains('"')
+            && let Some(quote_start) = trimmed.find('"')
+        {
+            let remaining = &trimmed[quote_start + 1..];
+            if let Some(quote_end) = remaining.find('"') {
+                imports.push(remaining[..quote_end].to_string());
             }
         }
     }
@@ -434,10 +465,11 @@ fn parse_message_block(lines: &[&str], start: usize, description: Option<String>
     let index = start + 1;
     let (inline_fields, depth) = header_inline_body(header);
     for field_line in &inline_fields {
-        if !field_line.starts_with("message ") && !field_line.starts_with("enum ") {
-            if let Some(field) = parse_field(field_line, None)? {
-                message.fields.push(field);
-            }
+        if !field_line.starts_with("message ")
+            && !field_line.starts_with("enum ")
+            && let Some(field) = parse_field(field_line, None)?
+        {
+            message.fields.push(field);
         }
     }
     if depth == 0 {
@@ -464,10 +496,13 @@ fn parse_message_block(lines: &[&str], start: usize, description: Option<String>
         let opens = trimmed.matches('{').count();
         let closes = trimmed.matches('}').count();
 
-        if depth == 1 && !trimmed.is_empty() && !trimmed.starts_with("message ") && !trimmed.starts_with("enum ") {
-            if let Some(field) = parse_field(trimmed, take_comment(&mut pending_comment))? {
-                message.fields.push(field);
-            }
+        if depth == 1
+            && !trimmed.is_empty()
+            && !trimmed.starts_with("message ")
+            && !trimmed.starts_with("enum ")
+            && let Some(field) = parse_field(trimmed, take_comment(&mut pending_comment))?
+        {
+            message.fields.push(field);
         }
 
         depth += opens;
@@ -496,10 +531,10 @@ fn parse_enum_block(lines: &[&str], start: usize, description: Option<String>) -
     let index = start + 1;
     let (inline_values, depth) = header_inline_body(header);
     for value_line in &inline_values {
-        if value_line.contains('=') {
-            if let Some(value) = parse_enum_value(value_line, None)? {
-                enum_def.values.push(value);
-            }
+        if value_line.contains('=')
+            && let Some(value) = parse_enum_value(value_line, None)?
+        {
+            enum_def.values.push(value);
         }
     }
     if depth == 0 {
@@ -526,10 +561,12 @@ fn parse_enum_block(lines: &[&str], start: usize, description: Option<String>) -
         let opens = trimmed.matches('{').count();
         let closes = trimmed.matches('}').count();
 
-        if depth == 1 && trimmed.contains('=') && trimmed.ends_with(';') {
-            if let Some(value) = parse_enum_value(trimmed, take_comment(&mut pending_comment))? {
-                enum_def.values.push(value);
-            }
+        if depth == 1
+            && trimmed.contains('=')
+            && trimmed.ends_with(';')
+            && let Some(value) = parse_enum_value(trimmed, take_comment(&mut pending_comment))?
+        {
+            enum_def.values.push(value);
         }
 
         depth += opens;
@@ -578,10 +615,11 @@ fn parse_service_block(lines: &[&str], start: usize, description: Option<String>
         let opens = trimmed.matches('{').count();
         let closes = trimmed.matches('}').count();
 
-        if depth == 1 && trimmed.starts_with("rpc ") {
-            if let Some(method) = parse_rpc_method(trimmed, take_comment(&mut pending_comment))? {
-                service.methods.push(method);
-            }
+        if depth == 1
+            && trimmed.starts_with("rpc ")
+            && let Some(method) = parse_rpc_method(trimmed, take_comment(&mut pending_comment))?
+        {
+            service.methods.push(method);
         }
 
         depth += opens;
@@ -700,11 +738,10 @@ fn parse_streaming_type(declaration: &str) -> (bool, String) {
 }
 
 fn extract_block_name(header: &str, keyword: &str) -> Option<String> {
-    header
-        .strip_prefix(keyword)?
-        .trim()
+    let declaration = header.strip_prefix(keyword)?.trim();
+    declaration
         .strip_suffix('{')
-        .unwrap_or_else(|| header.strip_prefix(keyword).unwrap().trim())
+        .unwrap_or(declaration)
         .split_whitespace()
         .next()
         .map(std::string::ToString::to_string)
@@ -794,7 +831,7 @@ package example;
     }
 
     #[test]
-    fn test_parse_proto_schema_with_includes_merges_imported_messages() {
+    fn test_parse_proto_schema_in_workspace_merges_imported_messages() {
         let temp_dir = tempdir().expect("temp dir");
         let shared_dir = temp_dir.path().join("common");
         fs::create_dir_all(&shared_dir).expect("create include dir");
@@ -829,7 +866,7 @@ message UsesShared {
         )
         .expect("write root proto");
 
-        let schema = parse_proto_schema_with_includes(&root_proto, &[temp_dir.path().to_path_buf()])
+        let schema = parse_proto_schema_in_workspace(&root_proto, &[temp_dir.path().to_path_buf()], None)
             .expect("schema should resolve imports");
 
         assert!(schema.messages.contains_key("UsesShared"));

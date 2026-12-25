@@ -2,10 +2,9 @@
 
 Configure the server in code with `ServerConfig`.
 
-!!! warning "Python, Ruby and PHP ignore the server configuration"
-    `run()` in the Python, Ruby and PHP packages starts the server with default settings on
-    `127.0.0.1:8000`. The `SPIKARD_SERVER_PORT` environment variable changes the port.
-    Set [per-route options](middleware.md) in those languages.
+!!! warning "Some options have no effect yet"
+    `workers`, `shutdown_timeout` and `grpc` are accepted but not used. PHP serves one request at a time and
+    rejects `workers` above 1.
 
 ## Basic ServerConfig
 
@@ -66,8 +65,9 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 ## Server Settings
 
-- `host` / `port` – network binding for the HTTP server
-- `request_timeout` / `shutdown_timeout` – tune timeouts for your workload
+- `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
+  does not start.
+- `request_timeout` – stop requests that take too long
 - `max_body_size` – prevent memory exhaustion from large uploads
 
 ## Middleware Defaults
@@ -82,59 +82,8 @@ Spikard does not check HTTP responses against their schema. See [Validation Flow
 
 ## TLS and HTTP/2 (via Reverse Proxy)
 
-Spikard listens on plain HTTP. Use a reverse proxy for TLS termination:
-
-=== "nginx"
-
-    ```nginx
-    upstream spikard_backend {
-        server 127.0.0.1:8080;
-    }
-
-    server {
-        listen 443 ssl http2;
-        server_name api.example.com;
-
-        ssl_certificate /etc/ssl/certs/api.example.com.crt;
-        ssl_certificate_key /etc/ssl/private/api.example.com.key;
-        ssl_protocols TLSv1.2 TLSv1.3;
-        ssl_ciphers HIGH:!aNULL:!MD5;
-
-        location / {
-            proxy_pass http://spikard_backend;
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-        }
-    }
-    ```
-
-=== "Caddy"
-
-    ```caddyfile
-    api.example.com {
-        reverse_proxy localhost:8080
-    }
-    ```
-
-=== "Traefik"
-
-    ```yaml
-    # docker-compose.yml
-    services:
-      traefik:
-        image: traefik:v3.7
-        command:
-          - --entrypoints.websecure.address=:443
-          - --certificatesresolvers.myresolver.acme.tlschallenge=true
-        ports:
-          - "443:443"
-        labels:
-          - "traefik.http.routers.api.rule=Host(`api.example.com`)"
-          - "traefik.http.routers.api.tls.certresolver=myresolver"
-          - "traefik.http.services.api.loadbalancer.server.port=8080"
-    ```
+Spikard serves plain HTTP and has no TLS option. A reverse proxy or a load balancer terminates TLS. See
+[TLS](deployment.md#tls) for proxy examples and [Bind address](deployment.md#bind-address) for containers.
 
 ## Verify It Works
 

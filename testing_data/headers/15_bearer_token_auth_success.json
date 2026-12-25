@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "token": "valid_token_123"
+      "Authorization": "Bearer valid_token_123"
     }
   },
   "notes": "Bearer token extracted from Authorization header",

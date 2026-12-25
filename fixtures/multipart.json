@@ -7,6 +7,10 @@
       "topic": "multipart",
       "stem": "simple_file_upload"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/",
@@ -26,7 +30,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"test\"; filename=\"test.txt\"\r\nContent-Type: text/plain\r\n\r\n<file content>\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -49,6 +56,10 @@
       "topic": "multipart",
       "stem": "form_data_without_files"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/",
@@ -66,7 +77,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"some\"\r\n\r\ndata\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -83,6 +97,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "multiple_file_uploads"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -107,7 +125,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"test1\"; filename=\"test1.txt\"\r\nContent-Type: text/plain\r\n\r\n<file1 content>\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"test2\"; filename=\"test2.txt\"\r\nContent-Type: text/plain\r\n\r\n<file2 content>\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -135,6 +156,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "mixed_files_and_form_data"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -164,7 +189,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"upload.txt\"\r\nContent-Type: text/plain\r\n\r\nfile data here\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\ntestuser\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"age\"\r\n\r\n25\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"active\"\r\n\r\ntrue\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -190,6 +218,11 @@
       "topic": "multipart",
       "stem": "file_upload_with_custom_headers"
     },
+    "features": ["multipart_part_headers"],
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/",
@@ -209,7 +242,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"test2\"; filename=\"test2.txt\"\r\nContent-Type: text/plain\r\nX-Custom: f2\r\n\r\n<file2 content>\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -237,6 +273,10 @@
       "topic": "multipart",
       "stem": "file_upload_without_filename"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/",
@@ -256,7 +296,10 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data"
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"test1\"\r\n\r\n<file1 content>\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -273,6 +316,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "multiple_values_for_same_field_name"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -335,6 +382,10 @@
       "topic": "multipart",
       "stem": "optional_file_upload_missing"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/files/optional",
@@ -353,9 +404,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "file": null
-        }
+        "body": {}
       }
     }
   },
@@ -366,6 +415,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "optional_file_upload_provided"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -392,9 +445,12 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "optional.txt",
-          "content_type": "text/plain",
-          "size": 21
+          "file": {
+            "filename": "optional.txt",
+            "size": 26,
+            "content": "optional file content here",
+            "content_type": "text/plain"
+          }
         }
       }
     }
@@ -406,6 +462,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "file_list_upload_array_of_files"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -435,8 +495,20 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filenames": ["file1.txt", "file2.txt"],
-          "total_size": 35
+          "files": [
+            {
+              "filename": "file1.txt",
+              "size": 15,
+              "content": "first file here",
+              "content_type": "text/plain"
+            },
+            {
+              "filename": "file2.txt",
+              "size": 24,
+              "content": "second file content here",
+              "content_type": "text/plain"
+            }
+          ]
         }
       }
     }
@@ -448,6 +520,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "empty_file_upload"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -474,8 +550,12 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "empty.txt",
-          "size": 0
+          "file": {
+            "filename": "empty.txt",
+            "size": 0,
+            "content": "",
+            "content_type": "text/plain"
+          }
         }
       }
     }
@@ -487,6 +567,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "image_file_upload"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -513,9 +597,12 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "photo.jpg",
-          "content_type": "image/jpeg",
-          "size": 22
+          "image": {
+            "filename": "photo.jpg",
+            "size": 29,
+            "content": "JPEG placeholder content here",
+            "content_type": "image/jpeg"
+          }
         }
       }
     }
@@ -527,6 +614,10 @@
     "docs": {
       "topic": "multipart",
       "stem": "pdf_file_upload"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -553,9 +644,12 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "filename": "report.pdf",
-          "content_type": "application/pdf",
-          "size": 16
+          "document": {
+            "filename": "report.pdf",
+            "size": 20,
+            "content": "PDF placeholder here",
+            "content_type": "application/pdf"
+          }
         }
       }
     }
@@ -567,6 +661,13 @@
     "docs": {
       "topic": "multipart",
       "stem": "file_size_validation_too_large"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -604,6 +705,13 @@
     "docs": {
       "topic": "multipart",
       "stem": "content_type_validation_invalid_type"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -667,6 +775,13 @@
       "topic": "multipart",
       "stem": "required_file_upload_missing"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/files/required",
@@ -716,6 +831,11 @@
       "topic": "multipart",
       "stem": "17_file_magic_number_png_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -748,6 +868,11 @@
       "topic": "multipart",
       "stem": "18_file_magic_number_jpeg_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -779,6 +904,13 @@
     "docs": {
       "topic": "multipart",
       "stem": "19_file_mime_spoofing_png_as_jpeg"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -830,6 +962,13 @@
       "topic": "multipart",
       "stem": "20_file_mime_spoofing_jpeg_as_png"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -880,6 +1019,11 @@
       "topic": "multipart",
       "stem": "21_file_pdf_magic_number_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/upload",
@@ -911,6 +1055,13 @@
     "docs": {
       "topic": "multipart",
       "stem": "22_file_empty_buffer"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -950,5 +1101,54 @@
       }
     },
     "tags": ["multipart", "file", "empty", "edge_case", "validation", "error"]
+  },
+  {
+    "id": "negative_control_multipart",
+    "description": "Negative control for multipart: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "multipart",
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "http": {
+      "handler": {
+        "route": "/",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "test": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "additionalProperties": false,
+          "required": ["test"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/",
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"test\"; filename=\"test.txt\"\r\nContent-Type: text/plain\r\n\r\n<file content>\r\n--alef-boundary--\r\n",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "test": {
+            "filename": "test.txt",
+            "size": 14,
+            "content": "<file content>",
+            "content_type": "text/plain"
+          }
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

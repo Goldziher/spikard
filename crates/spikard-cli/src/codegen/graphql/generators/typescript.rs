@@ -142,6 +142,7 @@ impl TypeScriptGenerator {
 }
 
 impl GraphQLGenerator for TypeScriptGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 
@@ -436,10 +437,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
         let header = formatter.format_header(&metadata);
         sections.push(Section::Header(header));
 
-        let imports = vec![Import::with_items(
-            "@graphql-tools/schema",
-            vec!["makeExecutableSchema"],
-        )];
+        let imports = vec![Import::with_items("@graphql-tools/schema", &["makeExecutableSchema"])];
         let imports_str = formatter.format_imports(&imports);
         sections.push(Section::Imports(imports_str));
 

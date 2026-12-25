@@ -6,7 +6,7 @@ helpers, validation, and an MCP server.
 ## Install
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 ```
 
 ## Top-Level Commands
@@ -16,9 +16,17 @@ spikard init <name> --lang <language> [--dir <parent>]
 spikard generate <target> ...
 spikard testing asyncapi <target> ...
 spikard validate-asyncapi <schema>
+spikard doctor [--dir <project>] [--lang <language>]
 spikard features
 spikard mcp
 ```
+
+Every command takes two global options:
+
+| Option | Meaning |
+|---|---|
+| `--format text` or `--format json` | Print text for people (default), or the JSON document that the MCP tool returns. A failure is a JSON document too. |
+| `--root <directory>` | Project root. Relative paths start here and paths outside are refused. Default: the closest directory with a `spikard.toml`, else the working directory. |
 
 ## Init
 
@@ -59,6 +67,19 @@ spikard generate protobuf user.proto --lang rust --output ./src/generated.rs
 spikard generate php-dto --output ./src/Generated
 ```
 
+Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
+stderr.
+
+### Existing files
+
+`init`, `generate` and `testing` plan every file before the first write:
+
+- A file that Spikard generated is replaced.
+- A file that Spikard created for you to edit stays as it is, with a warning.
+- Any other file is a conflict. The run stops with exit code 5 and writes nothing.
+
+`--dry-run` prints the plan and writes nothing. `--force` replaces all of these files.
+
 ## AsyncAPI Testing Helpers
 
 ```bash
@@ -74,19 +95,57 @@ spikard validate-asyncapi chat.asyncapi.yaml
 spikard features
 ```
 
+## Doctor
+
+`doctor` finds the language tools of a project and runs its type checks, linters and builds. It is the only
+command that runs language toolchains. It prefers the tools of the project (`node_modules/.bin`,
+`vendor/bin`, `.venv`) to those on `PATH`.
+
+```bash
+spikard doctor --dir ./my_api
+spikard doctor --lang python --format json
+```
+
 ## MCP
 
 Start the MCP server over stdio:
 
 ```bash
-spikard mcp
+spikard mcp --root ./my_api
 ```
 
-With HTTP transport:
+With HTTP transport, at `http://127.0.0.1:3001/mcp`:
 
 ```bash
-cargo run -p spikard-cli --features mcp-http -- mcp --transport http --host 127.0.0.1 --port 3001
+export SPIKARD_MCP_TOKEN="$(openssl rand -hex 32)"
+spikard mcp --transport http --port 3001 --root ./my_api
 ```
+
+Every HTTP request needs `Authorization: Bearer <token>`. Without `SPIKARD_MCP_TOKEN`, the server generates a
+token for the run and prints it to stderr. `mcp` does not fall back to the working directory as its project
+root. See [MCP Server](../mcp.md) for the root, the token and `--allow-non-loopback`.
+
+## Exit Codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Internal error, such as a failed write |
+| 2 | Usage error, or a path outside the project root |
+| 3 | Invalid input: a schema is missing or not valid |
+| 4 | Stale output. Reserved for `generate --check`, which does not exist yet; no command returns it today |
+| 5 | Write conflict: files that Spikard did not generate would be overwritten |
+| 6 | `doctor` found a failing check, or could run none |
+
+Diagnostics go to stderr. `RUST_LOG` sets their level.
+
+## Changes from 0.17
+
+- Exit codes tell failures apart, as listed above.
+- Existing files that Spikard did not generate need `--force`.
+- Paths outside the project root are refused. Pass a wider `--root` to reach them.
+- `generate` no longer runs language toolchains. Run `spikard doctor` for the checks.
+- `mcp` needs a project root, and its HTTP transport needs a token.
 
 ## Runtime Note
 

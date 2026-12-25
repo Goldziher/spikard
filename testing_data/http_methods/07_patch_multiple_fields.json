@@ -47,7 +47,6 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "id": 1,
       "name": "Updated Name",
       "price": 89.99,
       "in_stock": false

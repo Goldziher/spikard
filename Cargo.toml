@@ -16,6 +16,7 @@ members = [
     "crates/spikard-py",
     "crates/spikard-wasm",
     "packages/swift/rust",
+    "tools/benchmark-harness",
 ]
 exclude = [
     "crates/spikard-php",
@@ -48,6 +49,7 @@ base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"
 clap_mangen = "0.3"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 http = "1.6"
 jsonschema = { version = "0.67", default-features = false }
@@ -102,6 +104,10 @@ pedantic = { level = "deny", priority = 0 }
 nursery = { level = "deny", priority = 0 }
 # Pedantic since Rust 1.99; its fix, `assert_eq!(v, [] as [T; 0])`, reads worse than `assert!(v.is_empty())`.
 assert_is_empty = { level = "allow", priority = 1 }
+# Library code reports through `tracing`; a binary's user-facing output goes through one module that expects the lint.
+dbg_macro = { level = "deny", priority = 1 }
+print_stderr = { level = "deny", priority = 1 }
+print_stdout = { level = "deny", priority = 1 }
 # Pedantic since Rust 1.99; an async trait impl that never awaits is the trait's contract, not dead async.
 unused_async_trait_impl = { level = "allow", priority = 1 }
 

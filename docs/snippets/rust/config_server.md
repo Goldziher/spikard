@@ -10,7 +10,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .port(8080)
         .request_timeout(Some(60))
         .max_body_size(Some(5 * 1024 * 1024))
-        .build();
+        .build()?;
 
     let mut app = App::new().config(config);
 

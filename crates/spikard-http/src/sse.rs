@@ -11,7 +11,7 @@ use axum::{
 };
 use futures_util::stream;
 use std::{convert::Infallible, sync::Arc, time::Duration};
-use tracing::{debug, error, info};
+use tracing::{debug, error};
 
 /// SSE event producer trait
 ///
@@ -55,11 +55,11 @@ use tracing::{debug, error, info};
 ///     }
 ///
 ///     async fn on_connect(&self) {
-///         println!("Client connected");
+///         tracing::debug!("client connected");
 ///     }
 ///
 ///     async fn on_disconnect(&self) {
-///         println!("Client disconnected");
+///         tracing::debug!("client disconnected");
 ///     }
 /// }
 /// ```
@@ -362,7 +362,7 @@ impl<P: SseEventProducer + 'static> SseState<P> {
 /// // eventSource.onmessage = (e) => console.log(e.data);
 /// ```
 pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseState<P>>) -> impl IntoResponse {
-    info!("SSE client connected");
+    debug!("SSE client connected");
 
     state.producer.on_connect().await;
 
@@ -371,7 +371,7 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
     let stream = stream::unfold((producer, event_schema), |(producer, event_schema)| async move {
         match producer.next_event().await {
             Some(sse_event) => {
-                debug!("Sending SSE event: {:?}", sse_event.event_type);
+                debug!(event_type = ?sse_event.event_type, "Sending SSE event");
 
                 if let Some(validator) = &event_schema
                     && !validator.is_valid(&sse_event.data)
@@ -387,7 +387,7 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
                 Some((Ok::<_, Infallible>(event), (producer, event_schema)))
             }
             None => {
-                info!("SSE stream ended");
+                debug!("SSE stream ended");
                 producer.on_disconnect().await;
                 None
             }

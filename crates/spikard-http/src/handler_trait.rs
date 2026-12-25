@@ -99,7 +99,6 @@ pub struct RequestData {
     /// Request path, including any path prefix (e.g. `"/api/users/42"`).
     pub path: String,
     /// Resolved dependencies for this request (populated by DependencyInjectingHandler)
-    #[cfg(feature = "di")]
     pub dependencies: Option<std::sync::Arc<spikard_core::di::ResolvedDependencies>>,
 }
 
@@ -109,12 +108,7 @@ impl Serialize for RequestData {
         S: serde::Serializer,
     {
         use serde::ser::SerializeStruct;
-        #[cfg(feature = "di")]
-        let field_count = 11;
-        #[cfg(not(feature = "di"))]
-        let field_count = 10;
-
-        let mut state = serializer.serialize_struct("RequestData", field_count)?;
+        let mut state = serializer.serialize_struct("RequestData", 11)?;
         state.serialize_field("path_params", &*self.path_params)?;
         state.serialize_field("query_params", &*self.query_params)?;
         state.serialize_field("validated_params", &self.validated_params.as_deref())?;
@@ -125,11 +119,7 @@ impl Serialize for RequestData {
         state.serialize_field("cookies", &*self.cookies)?;
         state.serialize_field("method", &self.method)?;
         state.serialize_field("path", &self.path)?;
-
-        #[cfg(feature = "di")]
-        {
-            state.serialize_field("has_dependencies", &self.dependencies.is_some())?;
-        }
+        state.serialize_field("has_dependencies", &self.dependencies.is_some())?;
 
         state.end()
     }
@@ -153,7 +143,6 @@ impl<'de> Deserialize<'de> for RequestData {
             Cookies,
             Method,
             Path,
-            #[cfg(feature = "di")]
             HasDependencies,
         }
 
@@ -214,7 +203,6 @@ impl<'de> Deserialize<'de> for RequestData {
                         Field::Path => {
                             path = Some(map.next_value()?);
                         }
-                        #[cfg(feature = "di")]
                         Field::HasDependencies => {
                             let _: bool = map.next_value()?;
                         }
@@ -233,13 +221,11 @@ impl<'de> Deserialize<'de> for RequestData {
                     cookies: cookies.ok_or_else(|| serde::de::Error::missing_field("cookies"))?,
                     method: method.ok_or_else(|| serde::de::Error::missing_field("method"))?,
                     path: path.ok_or_else(|| serde::de::Error::missing_field("path"))?,
-                    #[cfg(feature = "di")]
                     dependencies: None,
                 })
             }
         }
 
-        #[cfg(feature = "di")]
         const FIELDS: &[&str] = &[
             "path_params",
             "query_params",
@@ -252,20 +238,6 @@ impl<'de> Deserialize<'de> for RequestData {
             "method",
             "path",
             "has_dependencies",
-        ];
-
-        #[cfg(not(feature = "di"))]
-        const FIELDS: &[&str] = &[
-            "path_params",
-            "query_params",
-            "validated_params",
-            "raw_query_params",
-            "body",
-            "raw_body",
-            "headers",
-            "cookies",
-            "method",
-            "path",
         ];
 
         deserializer.deserialize_struct("RequestData", FIELDS, RequestDataVisitor)
@@ -418,7 +390,6 @@ mod tests {
             cookies: std::sync::Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }
@@ -645,7 +616,6 @@ mod tests {
             cookies: std::sync::Arc::new(cookies),
             method: "POST".to_string(),
             path: "/api/users".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -787,7 +757,6 @@ mod tests {
             }),
             method: "PUT".to_string(),
             path: "/blog/posts/999".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -837,7 +806,6 @@ mod tests {
             cookies: std::sync::Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -875,8 +843,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "di")]
-    fn test_request_data_serialization_with_di_feature_no_dependencies() {
+    fn test_request_data_serialization_without_dependencies() {
         let data = minimal_request_data();
 
         let json = serde_json::to_value(&data).expect("serialization failed");

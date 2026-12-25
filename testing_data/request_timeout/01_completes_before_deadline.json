@@ -7,8 +7,7 @@
     "method": "GET",
     "middleware": {
       "request_timeout": {
-        "seconds": 2,
-        "sleep_ms": 100
+        "seconds": 2
       }
     }
   },

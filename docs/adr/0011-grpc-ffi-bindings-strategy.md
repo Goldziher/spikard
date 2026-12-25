@@ -1,7 +1,8 @@
 ---
-status: accepted
+status: superseded
 date: 2025-12-31
 decision-makers: ["Project maintainers"]
+superseded-by: "0037"
 ---
 
 # gRPC FFI Bindings Strategy

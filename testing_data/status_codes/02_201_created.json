@@ -33,7 +33,6 @@
   "expected_response": {
     "status_code": 201,
     "body": {
-      "id": 1,
       "name": "New Item"
     }
   },

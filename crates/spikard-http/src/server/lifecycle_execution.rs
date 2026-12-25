@@ -168,7 +168,6 @@ mod tests {
             cookies: std::sync::Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }

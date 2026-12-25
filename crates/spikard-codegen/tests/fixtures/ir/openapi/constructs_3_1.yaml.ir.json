@@ -1,0 +1,312 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.1.1"
+    },
+    "info": {
+      "title": "Payments API",
+      "version": "1.0.0"
+    },
+    "types": {
+      "PaymentKind": {
+        "name": "PaymentKind",
+        "origin": "component",
+        "pointer": "/components/schemas/PaymentKind",
+        "shape": {
+          "kind": "alias",
+          "target": {
+            "type": "literal",
+            "value": "card"
+          }
+        }
+      },
+      "Party": {
+        "name": "Party",
+        "origin": "component",
+        "pointer": "/components/schemas/Party",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "PaymentStatus": {
+        "name": "PaymentStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Payment/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "pending",
+            "settled"
+          ]
+        }
+      },
+      "PaymentReference": {
+        "name": "PaymentReference",
+        "origin": "inline",
+        "pointer": "/components/schemas/Payment/properties/reference",
+        "shape": {
+          "kind": "union",
+          "matching": "any",
+          "variants": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "Payment": {
+        "name": "Payment",
+        "origin": "component",
+        "pointer": "/components/schemas/Payment",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "PaymentKind"
+              }
+            },
+            {
+              "name": "amount",
+              "required": true,
+              "schema": {
+                "type": "number",
+                "constraints": {
+                  "exclusive_minimum": 0
+                }
+              }
+            },
+            {
+              "name": "currency",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "docs": {
+                  "examples": [
+                    "EUR"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "note",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 140
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "PaymentStatus",
+                "nullable": true
+              }
+            },
+            {
+              "name": "reference",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "PaymentReference"
+              }
+            },
+            {
+              "name": "settledAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            },
+            {
+              "name": "payer",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Party",
+                "docs": {
+                  "description": "Who pays"
+                }
+              }
+            },
+            {
+              "name": "agent",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Party",
+                "nullable": true
+              }
+            },
+            {
+              "name": "payee",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Party",
+                "docs": {
+                  "description": "Who is paid"
+                }
+              }
+            },
+            {
+              "name": "receipt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Problem": {
+        "name": "Problem",
+        "origin": "inline",
+        "pointer": "/components/responses/Problem/content/application~1problem+json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "createPayment",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/payments"
+        },
+        "pointer": "/paths/~1payments/post",
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1payments/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "Payment"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created"
+          }
+        ]
+      },
+      {
+        "id": "getPayment",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/payments/{paymentId}"
+        },
+        "pointer": "/paths/~1payments~1{paymentId}/get",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "The payment",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1payments~1{paymentId}/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Payment"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "No such payment",
+            "content": [
+              {
+                "content_type": "application/problem+json",
+                "pointer": "/components/responses/Problem/content/application~1problem+json",
+                "schema": {
+                  "type": "named",
+                  "name": "Problem"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Goldziher/spikard/fixtures/schema.json",
+  "title": "spikard fixture file",
+  "description": "Constrains the fixture keys that spikard adds to alef's fixture format. `behaviour` tells the harness what the handler does; `expected_response` is read by the test assertion only. Mirrors `Behaviour` and `Feature` in crates/spikard-e2e-http/src/behaviour.rs.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/fixture"
+  },
+  "$defs": {
+    "fixture": {
+      "type": "object",
+      "properties": {
+        "behaviour": {
+          "$ref": "#/$defs/behaviour"
+        },
+        "features": {
+          "description": "Framework features the fixture needs beyond its `handler` block.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "background_tasks",
+              "dependency_injection",
+              "graphql",
+              "grpc",
+              "jsonrpc",
+              "lifecycle_hooks",
+              "multipart_part_headers",
+              "openapi",
+              "openrpc",
+              "server_config",
+              "static_files",
+              "streaming",
+              "websocket"
+            ]
+          }
+        },
+        "http": {
+          "type": ["object", "null"],
+          "properties": {
+            "handler": {
+              "type": "object",
+              "properties": {
+                "middleware": {
+                  "$ref": "#/$defs/middleware"
+                }
+              }
+            }
+          }
+        }
+      },
+      "dependentRequired": {
+        "http": ["behaviour"],
+        "behaviour": ["http"]
+      }
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 599
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "behaviour": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": ["echo", "fixed", "raise", "sleep", "stream", "record_hook", "read_dependency"]
+        }
+      },
+      "oneOf": [
+        {
+          "description": "Return one part of the validated input as the response body.",
+          "required": ["from"],
+          "properties": {
+            "kind": {
+              "const": "echo"
+            },
+            "from": {
+              "enum": ["body", "params", "path_params", "query_params", "headers", "cookies"]
+            },
+            "status": {
+              "$ref": "#/$defs/status"
+            },
+            "headers": {
+              "$ref": "#/$defs/headers"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Return a value that does not depend on the request.",
+          "properties": {
+            "kind": {
+              "const": "fixed"
+            },
+            "status": {
+              "$ref": "#/$defs/status"
+            },
+            "headers": {
+              "$ref": "#/$defs/headers"
+            },
+            "body": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Raise an error with the language's own error mechanism.",
+          "required": ["error", "message"],
+          "properties": {
+            "kind": {
+              "const": "raise"
+            },
+            "error": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Wait, then answer like `fixed`.",
+          "required": ["ms"],
+          "properties": {
+            "kind": {
+              "const": "sleep"
+            },
+            "ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "status": {
+              "$ref": "#/$defs/status"
+            },
+            "headers": {
+              "$ref": "#/$defs/headers"
+            },
+            "body": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Emit the chunks one by one through the binding's streaming response.",
+          "required": ["content_type", "chunks"],
+          "properties": {
+            "kind": {
+              "const": "stream"
+            },
+            "content_type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "chunks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Answer with what the named hooks recorded on the request.",
+          "required": ["hooks"],
+          "properties": {
+            "kind": {
+              "const": "record_hook"
+            },
+            "hooks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Answer with the values the framework injected under the named keys.",
+          "required": ["keys"],
+          "properties": {
+            "kind": {
+              "const": "read_dependency"
+            },
+            "keys": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "middleware": {
+      "description": "Per-route middleware the harness applies. Mirrors `MIDDLEWARE` in crates/spikard-e2e-http/src/middleware.rs.",
+      "type": ["object", "null"],
+      "properties": {
+        "api_key_auth": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {},
+            "keys": {},
+            "header_name": {}
+          },
+          "additionalProperties": false
+        },
+        "authorization": {
+          "type": ["object", "null"],
+          "properties": {
+            "required_role": {},
+            "required_roles": {},
+            "required_scopes": {},
+            "required_permissions": {},
+            "require_all": {}
+          },
+          "additionalProperties": false
+        },
+        "background_tasks": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {},
+            "max_concurrent_tasks": {},
+            "drain_timeout_secs": {}
+          },
+          "additionalProperties": false
+        },
+        "body_limit": {
+          "type": ["object", "null"],
+          "properties": {
+            "max_bytes": {}
+          },
+          "additionalProperties": false,
+          "required": ["max_bytes"]
+        },
+        "compression": {
+          "type": ["object", "null"],
+          "properties": {
+            "gzip": {},
+            "brotli": {},
+            "min_size": {},
+            "quality": {}
+          },
+          "additionalProperties": false
+        },
+        "cors": {
+          "type": ["object", "null"],
+          "properties": {
+            "allowed_origins": {},
+            "allowed_methods": {},
+            "allowed_headers": {},
+            "expose_headers": {},
+            "max_age": {},
+            "allow_credentials": {}
+          },
+          "additionalProperties": false
+        },
+        "graphql": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {},
+            "schema": {},
+            "response_data": {},
+            "introspection": {},
+            "max_complexity": {},
+            "max_depth": {},
+            "field_errors": {},
+            "schema_type": {},
+            "complexity_limit": {},
+            "depth_limit": {},
+            "endpoint": {}
+          },
+          "additionalProperties": false
+        },
+        "jwt_auth": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {},
+            "algorithm": {},
+            "secret": {},
+            "public_key": {},
+            "audience": {},
+            "issuer": {},
+            "leeway": {}
+          },
+          "additionalProperties": false
+        },
+        "lifecycle_hooks": {
+          "type": ["object", "null"],
+          "properties": {
+            "on_request": {},
+            "pre_validation": {},
+            "pre_handler": {},
+            "on_response": {},
+            "on_error": {}
+          },
+          "additionalProperties": false
+        },
+        "openrpc": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {},
+            "spec": {}
+          },
+          "additionalProperties": false
+        },
+        "rate_limit": {
+          "type": ["object", "null"],
+          "properties": {
+            "per_second": {},
+            "burst": {},
+            "ip_based": {},
+            "warmup_requests": {
+              "description": "Drives the test client only."
+            },
+            "warmup_expect_status": {
+              "description": "Drives the test client only."
+            },
+            "sleep_ms_between": {
+              "description": "Drives the test client only."
+            }
+          },
+          "additionalProperties": false
+        },
+        "request_id": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {}
+          },
+          "additionalProperties": false,
+          "required": ["enabled"]
+        },
+        "request_timeout": {
+          "type": ["object", "null"],
+          "properties": {
+            "seconds": {}
+          },
+          "additionalProperties": false,
+          "required": ["seconds"]
+        },
+        "static_files": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "properties": {
+              "route_prefix": {},
+              "files": {},
+              "index_file": {},
+              "cache_control": {}
+            },
+            "additionalProperties": false
+          }
+        },
+        "websocket": {
+          "type": ["object", "null"],
+          "properties": {
+            "enabled": {}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

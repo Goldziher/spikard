@@ -7,6 +7,13 @@
       "topic": "request_id",
       "stem": "request_id_is_generated_when_not_provided"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "generated"
+      }
+    },
     "http": {
       "handler": {
         "route": "/request-id/generated",
@@ -27,7 +34,7 @@
           "status": "generated"
         },
         "headers": {
-          "x-request-id": "a4c20a2c-3b1f-4e2d-8b1d-3c9a1f2e4d5a"
+          "x-request-id": "<<uuid>>"
         }
       }
     },
@@ -41,10 +48,23 @@
       "topic": "request_id",
       "stem": "request_id_header_is_preserved"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "preserved",
+        "echo": "trace-123"
+      }
+    },
     "http": {
       "handler": {
         "route": "/request-id/preserved",
-        "method": "GET"
+        "method": "GET",
+        "middleware": {
+          "request_id": {
+            "enabled": true
+          }
+        }
       },
       "request": {
         "method": "GET",
@@ -74,6 +94,13 @@
       "topic": "request_id",
       "stem": "request_id_middleware_can_be_disabled"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "no-request-id"
+      }
+    },
     "http": {
       "handler": {
         "route": "/request-id/disabled",
@@ -96,9 +123,49 @@
         "body": {
           "status": "no-request-id"
         },
-        "headers": {}
+        "headers": {
+          "x-request-id": "<<absent>>"
+        }
       }
     },
     "tags": ["request_id", "disabled"]
+  },
+  {
+    "id": "negative_control_request_id",
+    "description": "Negative control for request_id: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "request_id",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "generated"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/request-id/generated",
+        "method": "GET",
+        "middleware": {
+          "request_id": {
+            "enabled": true
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/request-id/generated"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "status": "generated"
+        },
+        "headers": {
+          "x-request-id": "<<uuid>>",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

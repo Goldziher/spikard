@@ -46,7 +46,13 @@
     }
   },
   "expected_response": {
-    "status_code": 201
+    "status_code": 201,
+    "body": {
+      "product": {
+        "name": "Widget",
+        "price": 9.99
+      }
+    }
   },
   "tags": ["json_bodies", "schema_ref", "definitions", "composition", "validation", "success"]
 }

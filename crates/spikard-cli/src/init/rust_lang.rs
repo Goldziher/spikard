@@ -4,8 +4,12 @@
 //! Creates both library and binary targets with integration tests.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
+
+/// Minimum Rust version of the generated project: the one the `spikard` crate itself requires.
+const RUST_VERSION: &str = env!("CARGO_PKG_RUST_VERSION");
 
 /// Rust project scaffolder
 pub struct RustScaffolder;
@@ -49,7 +53,7 @@ impl ProjectScaffolder for RustScaffolder {
 
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "cargo test".to_string(),
             "cargo run".to_string(),
         ]
@@ -75,20 +79,21 @@ impl RustScaffolder {
     }
 
     fn generate_cargo_toml(&self, kebab_name: &str) -> String {
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::RUST.package;
         format!(
             r#"[package]
 name = "{kebab_name}"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "{RUST_VERSION}"
 authors = ["Your Name <you@example.com>"]
 license = "MIT"
 description = "A Spikard-powered HTTP application"
 repository = "https://github.com/yourusername/{kebab_name}"
 
 [dependencies]
-spikard-http = "{version}"
+{spikard} = "{PACKAGE_VERSION}"
+axum = "0.8"
 tokio = {{ version = "1", features = ["full"] }}
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
@@ -105,9 +110,10 @@ tracing-subscriber = "0.3"
 //!
 //! This is the binary target for running the Spikard HTTP server.
 
+use axum::Json;
+use axum::response::IntoResponse;
 use serde_json::json;
-use spikard_http::{Handler, Route, RouteMetadata, SchemaRegistry, Server, ServerConfig, StaticResponseHandler};
-use std::sync::Arc;
+use spikard::{App, RequestContext, ServerConfig, get};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -116,36 +122,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    // Register a health route (GET /) with a static response.
-    let route_metadata: RouteMetadata = serde_json::from_value(json!({
-        "method": "GET",
-        "path": "/",
-        "handler_name": "health",
-        "is_async": false
-    }))?;
-    let registry = SchemaRegistry::new();
-    let route = Route::from_metadata(route_metadata.clone(), &registry).map_err(std::io::Error::other)?;
-    let handler = Arc::new(StaticResponseHandler::from_parts(
-        200,
-        "{\"status\":\"healthy\",\"message\":\"Server is running\"}",
-        Some("application/json"),
-        vec![],
-    )) as Arc<dyn Handler>;
-
     // Create server configuration
     let config = ServerConfig::builder()
         .host("127.0.0.1")
         .port(8000)
         .enable_http_trace(true)
-        .build();
+        .build()?;
 
-    let app = Server::with_handlers_and_metadata(config.clone(), vec![(route, handler)], vec![route_metadata])
-        .map_err(std::io::Error::other)?;
+    let mut app = App::new().config(config);
 
-    println!("Server starting on http://127.0.0.1:8000");
-    println!("Press Ctrl+C to stop");
+    // Register a health route (GET /)
+    app.route(
+        get("/").handler_name("health"),
+        |_ctx: RequestContext| async move {
+            Ok(Json(json!({
+                "status": "healthy",
+                "message": "Server is running"
+            }))
+            .into_response())
+        },
+    )?;
 
-    Server::run_with_config(app, config).await?;
+    tracing::info!("Server starting on http://127.0.0.1:8000");
+    tracing::info!("Press Ctrl+C to stop");
+
+    app.run().await?;
 
     Ok(())
 }
@@ -238,7 +239,7 @@ A Rust HTTP server powered by Spikard.
 
 ## Requirements
 
-- Rust 1.75+
+- Rust {RUST_VERSION}+
 
 ## Getting Started
 
@@ -331,7 +332,8 @@ mod tests {
 
         assert!(content.contains("name = \"my-project\""));
         assert!(content.contains("edition = \"2024\""));
-        assert!(content.contains("spikard-http"));
+        assert!(content.contains(&format!("\n{} = \"{PACKAGE_VERSION}\"\n", coordinates::RUST.package)));
+        assert!(!content.contains("spikard-http"));
         assert!(content.contains("tokio"));
     }
 
@@ -342,7 +344,8 @@ mod tests {
 
         assert!(content.contains("#[tokio::main]"));
         assert!(content.contains("async fn main()"));
-        assert!(content.contains("Server::with_handlers_and_metadata"));
+        assert!(content.contains("App::new()"));
+        assert!(content.contains("use spikard::"));
         assert!(content.contains("127.0.0.1"));
         assert!(content.contains("8000"));
     }

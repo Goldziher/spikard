@@ -78,6 +78,7 @@ impl Formatter for PythonFormatter {
         header
     }
 
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     fn format_imports(&self, imports: &[Import]) -> String {
         if imports.is_empty() {
             return String::new();
@@ -454,8 +455,8 @@ mod tests {
     fn test_format_imports_grouped_and_sorted() {
         let formatter = PythonFormatter::new();
         let imports = vec![
-            Import::with_items("typing", vec!["List", "Dict"]),
-            Import::with_items("__future__", vec!["annotations"]),
+            Import::with_items("typing", &["List", "Dict"]),
+            Import::with_items("__future__", &["annotations"]),
             Import::new("msgspec"),
             Import::new("graphql"),
         ];
@@ -481,7 +482,7 @@ mod tests {
     #[test]
     fn test_format_imports_with_items() {
         let formatter = PythonFormatter::new();
-        let imports = vec![Import::with_items("typing", vec!["Optional", "Union"])];
+        let imports = vec![Import::with_items("typing", &["Optional", "Union"])];
 
         let output = formatter.format_imports(&imports);
         assert_eq!(output.trim(), "from typing import Optional, Union");

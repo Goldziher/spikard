@@ -5,14 +5,17 @@
 //!
 //! Pure Rust HTTP server with language-agnostic handler trait.
 //! Language bindings (Python, Node, WASM) implement the Handler trait.
+//!
+//! # Cargo features
+//!
+//! This crate declares no Cargo features. The server, gRPC, SSE, WebSocket, background task and
+//! testing modules are left out only when the target is `wasm32`.
 
 pub mod asyncapi;
 pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod background;
-pub mod bindings;
 pub mod cors;
-#[cfg(feature = "di")]
 pub mod di_handler;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod grpc;
@@ -34,6 +37,7 @@ pub mod testing;
 pub mod websocket;
 
 use serde::{Deserialize, Serialize};
+use spikard_core::di::{Dependency, DependencyContainer, DependencyError, FactoryDependency, ValueDependency};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::runtime::Runtime;
 
@@ -47,7 +51,6 @@ pub use asyncapi::{
 pub use auth::{Claims, api_key_auth_middleware, authorization_middleware, jwt_auth_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
-#[cfg(feature = "di")]
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use grpc::GrpcConfig;
@@ -180,8 +183,7 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
-    /// Dependency injection container (requires 'di' feature)
-    #[cfg(feature = "di")]
+    /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
     pub di_container: Option<std::sync::Arc<spikard_core::di::DependencyContainer>>,
@@ -213,7 +215,6 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
-            #[cfg(feature = "di")]
             di_container: None,
         }
     }
@@ -230,10 +231,50 @@ impl ServerConfig {
     /// let config = ServerConfig::builder()
     ///     .port(3000)
     ///     .host("0.0.0.0")
-    ///     .build();
+    ///     .build()?;
     /// ```
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
+    }
+}
+
+/// An invalid setting, reported by [`ServerConfigBuilder::build`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ConfigError {
+    /// A dependency could not be registered, for example because its key is already taken.
+    Dependency(DependencyError),
+    /// A setting has a value that the server cannot use.
+    InvalidValue {
+        /// Path of the setting, for example `server.port`
+        field: String,
+        /// Why the value is rejected
+        reason: String,
+    },
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Dependency(error) => std::fmt::Display::fmt(error, f),
+            Self::InvalidValue { field, reason } => write!(f, "{field}: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            // ~keep Display already prints the dependency error, so only its own cause follows.
+            Self::Dependency(error) => std::error::Error::source(error),
+            Self::InvalidValue { .. } => None,
+        }
+    }
+}
+
+impl From<DependencyError> for ConfigError {
+    fn from(error: DependencyError) -> Self {
+        Self::Dependency(error)
     }
 }
 
@@ -246,8 +287,6 @@ impl ServerConfig {
 /// The builder provides methods to register dependencies that will be injected into handlers:
 ///
 /// ```ignorerust
-/// # #[cfg(feature = "di")]
-/// # {
 /// use spikard_http::ServerConfig;
 /// use std::sync::Arc;
 ///
@@ -255,26 +294,30 @@ impl ServerConfig {
 ///     .port(3000)
 ///     .provide_value("app_name", "MyApp".to_string())
 ///     .provide_value("max_connections", 100)
-///     .build();
-/// # }
+///     .build()?;
 /// ```
 ///
 /// For factory dependencies that create values on-demand:
 ///
 /// ```ignorerust
-/// # #[cfg(feature = "di")]
-/// # {
 /// use spikard_http::ServerConfig;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
-///     .build();
-/// # }
+///     .build()?;
 /// ```
+///
+/// The `provide*` methods do not fail. The builder keeps the first registration error, such as a
+/// duplicate key, and [`build`](Self::build) returns it.
+///
+/// A clone of the builder is independent: it starts with the dependencies registered so far, and
+/// later calls on one copy do not change the other.
 #[derive(Debug, Clone, Default)]
 pub struct ServerConfigBuilder {
     config: ServerConfig,
+    dependencies: DependencyContainer,
+    dependency_error: Option<DependencyError>,
 }
 
 impl ServerConfigBuilder {
@@ -425,40 +468,19 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     ///
     /// let config = ServerConfig::builder()
     ///     .provide_value("app_name", "MyApp".to_string())
     ///     .provide_value("version", "1.0.0".to_string())
     ///     .provide_value("max_connections", 100)
-    ///     .build();
-    /// # }
+    ///     .build()?;
     /// ```
-    #[cfg(feature = "di")]
-    pub fn provide_value<T: Clone + Send + Sync + 'static>(mut self, key: impl Into<String>, value: T) -> Self {
-        use spikard_core::di::{DependencyContainer, ValueDependency};
-        use std::sync::Arc;
-
-        let key_str = key.into();
-
-        let container = if let Some(container) = self.config.di_container.take() {
-            Arc::try_unwrap(container).unwrap_or_else(|_arc| DependencyContainer::new())
-        } else {
-            DependencyContainer::new()
-        };
-
-        let mut container = container;
-
-        let dep = ValueDependency::new(key_str.clone(), value);
-
-        container
-            .register(key_str, Arc::new(dep))
-            .expect("Failed to register dependency");
-
-        self.config.di_container = Some(Arc::new(container));
-        self
+    #[must_use]
+    pub fn provide_value<T: Clone + Send + Sync + 'static>(self, key: impl Into<String>, value: T) -> Self {
+        let key = key.into();
+        let dependency = ValueDependency::new(key.clone(), value);
+        self.register(key, std::sync::Arc::new(dependency))
     }
 
     /// Register a factory dependency (like Litestar Provide)
@@ -480,8 +502,6 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     /// use std::sync::Arc;
     ///
@@ -492,10 +512,9 @@ impl ServerConfigBuilder {
     ///         // Create database pool...
     ///         Ok(format!("Pool: {}", url))
     ///     })
-    ///     .build();
-    /// # }
+    ///     .build()?;
     /// ```
-    #[cfg(feature = "di")]
+    #[must_use]
     pub fn provide_factory<F, Fut, T>(mut self, key: impl Into<String>, factory: F) -> Self
     where
         F: Fn(&spikard_core::di::ResolvedDependencies) -> Fut + Send + Sync + Clone + 'static,
@@ -503,27 +522,15 @@ impl ServerConfigBuilder {
         T: Send + Sync + 'static,
     {
         use futures::future::BoxFuture;
-        use spikard_core::di::{DependencyContainer, DependencyError, FactoryDependency};
         use std::sync::Arc;
 
-        let key_str = key.into();
+        let key = key.into();
 
-        let container = if let Some(container) = self.config.di_container.take() {
-            Arc::try_unwrap(container).unwrap_or_else(|_| DependencyContainer::new())
-        } else {
-            DependencyContainer::new()
-        };
-
-        let mut container = container;
-
-        let factory_clone = factory.clone();
-
-        let dep = FactoryDependency::builder(key_str.clone())
+        let dependency = FactoryDependency::builder(key.clone())
             .factory(
                 move |_req: &axum::http::Request<()>,
                       _data: &spikard_core::RequestData,
                       resolved: &spikard_core::di::ResolvedDependencies| {
-                    let factory = factory_clone.clone();
                     let factory_result = factory(resolved);
                     Box::pin(async move {
                         let result = factory_result
@@ -534,15 +541,15 @@ impl ServerConfigBuilder {
                         as BoxFuture<'static, Result<Arc<dyn std::any::Any + Send + Sync>, DependencyError>>
                 },
             )
-            .build()
-            .expect("Factory dependency must have a configured factory function");
+            .build();
 
-        container
-            .register(key_str, Arc::new(dep))
-            .expect("Failed to register dependency");
-
-        self.config.di_container = Some(Arc::new(container));
-        self
+        match dependency {
+            Ok(dependency) => self.register(key, Arc::new(dependency)),
+            Err(error) => {
+                self.keep_first_error(error);
+                self
+            }
+        }
     }
 
     /// Register a dependency with full control (advanced API)
@@ -554,8 +561,6 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     /// use spikard_core::di::ValueDependency;
     /// use std::sync::Arc;
@@ -564,35 +569,43 @@ impl ServerConfigBuilder {
     ///
     /// let config = ServerConfig::builder()
     ///     .provide(Arc::new(dep))
-    ///     .build();
-    /// # }
+    ///     .build()?;
     /// ```
-    #[cfg(feature = "di")]
-    pub fn provide(mut self, dependency: std::sync::Arc<dyn spikard_core::di::Dependency>) -> Self {
-        use spikard_core::di::DependencyContainer;
-        use std::sync::Arc;
-
+    #[must_use]
+    pub fn provide(self, dependency: std::sync::Arc<dyn Dependency>) -> Self {
         let key = dependency.key().to_string();
+        self.register(key, dependency)
+    }
 
-        let container = if let Some(container) = self.config.di_container.take() {
-            Arc::try_unwrap(container).unwrap_or_else(|_| DependencyContainer::new())
-        } else {
-            DependencyContainer::new()
-        };
-
-        let mut container = container;
-
-        container
-            .register(key, dependency)
-            .expect("Failed to register dependency");
-
-        self.config.di_container = Some(Arc::new(container));
+    fn register(mut self, key: String, dependency: std::sync::Arc<dyn Dependency>) -> Self {
+        if let Err(error) = self.dependencies.register(key, dependency).map(|_| ()) {
+            self.keep_first_error(error);
+        }
         self
     }
 
+    fn keep_first_error(&mut self, error: DependencyError) {
+        if self.dependency_error.is_none() {
+            self.dependency_error = Some(error);
+        }
+    }
+
     /// Build the ServerConfig
-    pub fn build(self) -> ServerConfig {
-        self.config
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Dependency`] with the first error of the `provide*` calls, for
+    /// example [`DependencyError::DuplicateKey`].
+    pub fn build(self) -> Result<ServerConfig, ConfigError> {
+        if let Some(error) = self.dependency_error {
+            return Err(error.into());
+        }
+
+        let mut config = self.config;
+        if !self.dependencies.is_empty() {
+            config.di_container = Some(std::sync::Arc::new(self.dependencies));
+        }
+        Ok(config)
     }
 }
 

@@ -12,37 +12,12 @@
 use alef::GeneratedFile;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
-use alef::e2e::fixture::{FixtureGroup, HttpMiddleware};
+use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
 use minijinja::{Environment, context};
-use serde_json::json;
 use std::path::PathBuf;
 
-/// Build the `middleware` value embedded in each harness fixture.
-///
-/// The Go harness only consumes `cors` (to register an OPTIONS preflight
-/// handler); it reads the raw `allow_origins`/`allow_methods`/`allow_headers`/
-/// `max_age` keys directly, so — unlike the Python harness — the keys are NOT
-/// renamed to the `allowed_*` `CorsConfig.from_json()` form.
-fn build_middleware_value(middleware: Option<&HttpMiddleware>) -> serde_json::Value {
-    let Some(mw) = middleware else {
-        return serde_json::Value::Null;
-    };
-    let Some(cors) = &mw.cors else {
-        return serde_json::Value::Null;
-    };
-    let mut cors_map = serde_json::Map::new();
-    cors_map.insert("allow_origins".to_string(), json!(cors.allow_origins));
-    cors_map.insert("allow_methods".to_string(), json!(cors.allow_methods));
-    cors_map.insert("allow_headers".to_string(), json!(cors.allow_headers));
-    if !cors.expose_headers.is_empty() {
-        cors_map.insert("expose_headers".to_string(), json!(cors.expose_headers));
-    }
-    if let Some(max_age) = cors.max_age {
-        cors_map.insert("max_age".to_string(), json!(max_age));
-    }
-    json!({ "cors": cors_map })
-}
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the Go HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -73,37 +48,11 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 
 /// Render the server-pattern `cmd/harness/main.go` that spawns the SUT HTTP server.
 ///
-/// Ported verbatim from alef's `go.rs::render_harness_main`.
+/// `routes` comes from [`crate::harness::routes`].
 #[must_use]
-fn render_harness_main(_e2e_config: &E2eConfig, groups: &[FixtureGroup], go_module_path: &str) -> String {
-    let mut fixtures_map = serde_json::Map::new();
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_none() {
-                continue;
-            }
-            let http_data = fixture.http.as_ref().unwrap();
-            let fixture_json = serde_json::json!({
-                "http": {
-                    "handler": {
-                        "route": &http_data.handler.route,
-                        "method": &http_data.handler.method,
-                        "body_schema": http_data.handler.body_schema.clone(),
-                        "middleware": build_middleware_value(http_data.handler.middleware.as_ref()),
-                    },
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-    let fixtures_json_obj = serde_json::Value::Object(fixtures_map);
-    let fixtures_json_str = serde_json::to_string(&fixtures_json_obj).unwrap_or_default();
-    let fixtures_json = fixtures_json_str.replace('\\', "\\\\").replace('"', "\\\"");
+fn render_harness_main(_e2e_config: &E2eConfig, routes: &[HarnessRoute], go_module_path: &str) -> String {
+    // JSON never holds a raw newline, so escaping `\` and `"` makes a valid Go string literal. ~keep
+    let routes_json = routes_json(routes).replace('\\', "\\\\").replace('"', "\\\"");
 
     let mut env = Environment::new();
     let harness_template = include_str!("../../templates/go/harness_main.go.jinja");
@@ -123,7 +72,7 @@ fn render_harness_main(_e2e_config: &E2eConfig, groups: &[FixtureGroup], go_modu
             run_method => "Run",
             start_background_method => "StartBackground",
             port => 8012,
-            fixtures_json => fixtures_json,
+            routes_json => routes_json,
         })
         .unwrap_or_default();
 
@@ -150,6 +99,7 @@ pub fn emit(
         return Ok(vec![]);
     }
 
+    let routes = crate::harness::routes("go", groups, e2e_config)?;
     let call = &e2e_config.call;
     let overrides = call.overrides.get("go");
     let configured_go_module_path = config.go.as_ref().and_then(|go| go.module.as_ref()).cloned();
@@ -163,7 +113,7 @@ pub fn emit(
 
     Ok(vec![GeneratedFile {
         path: output_base.join("cmd").join("harness").join("main.go"),
-        content: render_harness_main(e2e_config, groups, &module_path),
+        content: render_harness_main(e2e_config, &routes, &module_path),
         generated_header: true,
     }])
 }
@@ -183,7 +133,7 @@ mod tests {
         let main_go = render_harness_main(&config, &[], "github.com/Goldziher/spikard/packages/go");
 
         assert!(
-            main_go.contains("\t\"syscall\"\n\n\tgo_ \"github.com/Goldziher/spikard/packages/go\"\n)"),
+            main_go.contains("\t\"time\"\n\n\tgo_ \"github.com/Goldziher/spikard/packages/go\"\n)"),
             "binding import must follow the standard library group after one blank line:\n{main_go}"
         );
     }

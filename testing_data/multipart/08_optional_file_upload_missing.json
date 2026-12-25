@@ -23,9 +23,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "file": null
-    }
+    "body": {}
   },
   "notes": "Optional file parameter returns null when not provided"
 }

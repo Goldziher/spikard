@@ -18,10 +18,15 @@
 use alef::{E2eConfig, EnumDef, Extension, FixtureGroup, GeneratedFile, ResolvedCrateConfig, TypeDef};
 use anyhow::Result;
 
+pub mod behaviour;
+pub mod capability;
 #[allow(dead_code)]
 pub mod driver;
+pub mod error;
+pub mod harness;
 #[allow(dead_code)]
 pub mod lang;
+pub mod middleware;
 #[allow(dead_code)]
 pub mod streaming;
 
@@ -56,13 +61,13 @@ impl Extension for E2eHttpExtension {
             "go" => lang::go::emit(groups, e2e_config, config),
             "java" => lang::java::emit(groups, e2e_config, config),
             "node" => emit_node(groups, e2e_config),
-            "python" => emit_python(groups, e2e_config, config),
+            "python" => emit_python(groups, e2e_config),
             "php" => lang::php::emit(groups, e2e_config, config),
             "ruby" => lang::ruby::emit(groups, e2e_config, config),
             "elixir" => lang::elixir::emit(groups, e2e_config, config),
             "swift" => lang::swift::emit(groups, e2e_config, config),
-            "wasm" => lang::wasm::emit(groups, e2e_config, config),
-            _ => Ok(vec![]),
+            other if capability::Gaps::load()?.is_contract_suite(other) => Ok(vec![]),
+            other => Err(error::HarnessError::UnknownLanguage(other.to_owned()).into()),
         }
     }
 }
@@ -70,11 +75,7 @@ impl Extension for E2eHttpExtension {
 /// Emit Python's server-pattern files: `app_harness.py` (SUT-as-server) and
 /// the server-pattern `conftest.py` that spawns it. Gated identically to
 /// alef's prior emission: HTTP fixtures present and a harness import configured.
-fn emit_python(
-    groups: &[FixtureGroup],
-    e2e_config: &E2eConfig,
-    config: &ResolvedCrateConfig,
-) -> Result<Vec<GeneratedFile>> {
+fn emit_python(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<GeneratedFile>> {
     use std::path::PathBuf;
 
     let has_http = groups.iter().flat_map(|g| g.fixtures.iter()).any(|f| f.http.is_some());
@@ -82,11 +83,12 @@ fn emit_python(
         return Ok(vec![]);
     }
 
+    let routes = harness::routes("python", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("python");
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.py"),
-            content: lang::python::render_app_harness(e2e_config, groups, config),
+            content: lang::python::render_app_harness(e2e_config, &routes),
             generated_header: true,
         },
         GeneratedFile {
@@ -108,11 +110,12 @@ fn emit_node(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gene
         return Ok(vec![]);
     }
 
+    let routes = harness::routes("node", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("node");
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.mjs"),
-            content: lang::node::render_app_harness(e2e_config, groups),
+            content: lang::node::render_app_harness(e2e_config, &routes),
             generated_header: true,
         },
         GeneratedFile {

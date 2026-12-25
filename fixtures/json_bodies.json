@@ -7,6 +7,10 @@
       "topic": "json_bodies",
       "stem": "simple_json_object_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -62,6 +66,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "required_field_missing_validation_error"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -124,6 +135,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "field_type_validation_invalid_type"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -188,6 +206,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "nested_object_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -255,6 +277,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "array_of_objects_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -341,6 +367,10 @@
       "topic": "json_bodies",
       "stem": "optional_fields_omitted"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -374,9 +404,7 @@
         "status_code": 200,
         "body": {
           "name": "Foo",
-          "price": 35.4,
-          "description": null,
-          "tax": null
+          "price": 35.4
         }
       }
     }
@@ -388,6 +416,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "string_min_length_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -449,6 +484,13 @@
       "topic": "json_bodies",
       "stem": "string_max_length_validation_fail"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/validated",
@@ -509,6 +551,10 @@
       "topic": "json_bodies",
       "stem": "empty_json_object"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/optional-all",
@@ -529,12 +575,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "name": null,
-          "description": null,
-          "price": null,
-          "tax": null
-        }
+        "body": {}
       }
     }
   },
@@ -545,6 +586,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "empty_array_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -607,6 +655,13 @@
       "topic": "json_bodies",
       "stem": "numeric_ge_validation_fail"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/validated",
@@ -667,6 +722,10 @@
       "topic": "json_bodies",
       "stem": "numeric_le_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/validated",
@@ -712,6 +771,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "boolean_field_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -763,6 +826,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "null_value_for_optional_field"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -819,6 +886,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "string_pattern_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -880,6 +954,10 @@
       "topic": "json_bodies",
       "stem": "string_pattern_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/validated",
@@ -926,6 +1004,10 @@
       "topic": "json_bodies",
       "stem": "date_field_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/events/",
@@ -971,6 +1053,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "datetime_field_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -1019,6 +1105,10 @@
       "topic": "json_bodies",
       "stem": "uuid_field_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1065,6 +1155,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "uuid_field_invalid_format"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1123,6 +1220,10 @@
       "topic": "json_bodies",
       "stem": "enum_field_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1168,6 +1269,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "enum_field_invalid_value"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1229,6 +1337,10 @@
       "topic": "json_bodies",
       "stem": "body_with_query_parameters"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -1271,10 +1383,62 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "item": {
-            "name": "Item",
-            "price": 42.0
+          "name": "Item",
+          "price": 42.0
+        }
+      }
+    }
+  },
+  {
+    "id": "query_parameters_with_body",
+    "description": "Tests that query parameters are read when the request also has a JSON body",
+    "category": "json_bodies",
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "price": {
+              "type": "number"
+            }
           },
+          "additionalProperties": false,
+          "required": ["name", "price"]
+        },
+        "parameters": {
+          "query": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/items/?limit=10",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "query_params": {
+          "limit": 10
+        },
+        "body": {
+          "name": "Item",
+          "price": 42.0
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
           "limit": 10
         }
       }
@@ -1287,6 +1451,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "patch_partial_update_2"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -1322,9 +1490,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "name": "Original Item",
-          "price": 45.0,
-          "description": "Original description"
+          "price": 45.0
         }
       }
     }
@@ -1336,6 +1502,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "deeply_nested_objects"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -1435,11 +1605,15 @@
   },
   {
     "id": "extra_fields_ignored_no_additionalproperties",
-    "description": "Tests that extra fields not in model are ignored",
+    "description": "Tests that validation accepts fields the schema does not declare and passes them to the handler",
     "category": "json_bodies",
     "docs": {
       "topic": "json_bodies",
       "stem": "extra_fields_ignored_no_additionalproperties"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -1453,16 +1627,9 @@
             },
             "price": {
               "type": "number"
-            },
-            "extra_field": {
-              "type": "string"
-            },
-            "another_extra": {
-              "type": "integer"
             }
           },
-          "additionalProperties": false,
-          "required": ["name", "price", "extra_field", "another_extra"]
+          "required": ["name", "price"]
         }
       },
       "request": {
@@ -1482,7 +1649,9 @@
         "status_code": 200,
         "body": {
           "name": "Item",
-          "price": 42.0
+          "price": 42.0,
+          "extra_field": "this should be ignored",
+          "another_extra": 123
         }
       }
     }
@@ -1494,6 +1663,10 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "array_of_primitive_values"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -1552,6 +1725,11 @@
       "topic": "json_bodies",
       "stem": "29_nested_object_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/users",
@@ -1588,7 +1766,13 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "profile": {
+            "name": "John Doe",
+            "email": "john@example.com"
+          }
+        }
       }
     },
     "tags": ["json_bodies", "nested", "object", "validation", "success"]
@@ -1600,6 +1784,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "30_nested_object_missing_field"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1665,6 +1856,11 @@
       "topic": "json_bodies",
       "stem": "31_nullable_property_null_value"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/users",
@@ -1691,7 +1887,11 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "name": "Test User",
+          "description": null
+        }
       }
     },
     "tags": ["json_bodies", "nullable", "validation", "success"]
@@ -1703,6 +1903,11 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "32_schema_ref_definitions"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -1744,7 +1949,13 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "product": {
+            "name": "Widget",
+            "price": 9.99
+          }
+        }
       }
     },
     "tags": ["json_bodies", "schema_ref", "definitions", "composition", "validation", "success"]
@@ -1756,6 +1967,11 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "33_allof_schema_composition"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -1794,7 +2010,11 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "name": "Product",
+          "price": 29.99
+        }
       }
     },
     "tags": ["json_bodies", "allOf", "composition", "validation", "success"]
@@ -1806,6 +2026,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "34_additional_properties_false"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1870,6 +2097,11 @@
       "topic": "json_bodies",
       "stem": "35_oneof_schema_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/payment",
@@ -1907,7 +2139,10 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "credit_card": "1234567812345678"
+        }
       }
     },
     "tags": ["json_bodies", "oneOf", "composition", "validation", "success"]
@@ -1919,6 +2154,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "36_oneof_schema_multiple_match_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1988,6 +2230,13 @@
       "topic": "json_bodies",
       "stem": "37_oneof_schema_no_match_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/payment",
@@ -2054,6 +2303,11 @@
       "topic": "json_bodies",
       "stem": "38_anyof_schema_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/contact",
@@ -2085,7 +2339,11 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "name": "John Doe",
+          "email": "john@example.com"
+        }
       }
     },
     "tags": ["json_bodies", "anyOf", "composition", "validation", "success"]
@@ -2097,6 +2355,11 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "39_anyof_schema_multiple_match_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
     },
     "http": {
       "handler": {
@@ -2137,7 +2400,12 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "name": "John Doe",
+          "email": "john@example.com",
+          "phone": "+1-555-0100"
+        }
       }
     },
     "tags": ["json_bodies", "anyOf", "composition", "validation", "success"]
@@ -2149,6 +2417,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "40_anyof_schema_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2216,6 +2491,11 @@
       "topic": "json_bodies",
       "stem": "41_not_schema_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/users",
@@ -2241,7 +2521,10 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "username": "john_doe"
+        }
       }
     },
     "tags": ["json_bodies", "not", "composition", "validation", "success"]
@@ -2253,6 +2536,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "42_not_schema_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2306,6 +2596,11 @@
       "topic": "json_bodies",
       "stem": "43_const_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/api/v1/data",
@@ -2333,7 +2628,11 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "version": "1.0",
+          "data": "test"
+        }
       }
     },
     "tags": ["json_bodies", "const", "validation", "success"]
@@ -2345,6 +2644,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "44_const_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2400,6 +2706,11 @@
       "topic": "json_bodies",
       "stem": "45_minproperties_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/config",
@@ -2418,7 +2729,11 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "host": "localhost",
+          "port": 8080
+        }
       }
     },
     "tags": ["json_bodies", "minProperties", "validation", "success"]
@@ -2430,6 +2745,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "46_minproperties_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2476,6 +2798,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "47_maxproperties_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2529,6 +2858,11 @@
       "topic": "json_bodies",
       "stem": "48_dependencies_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/billing",
@@ -2561,7 +2895,12 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "name": "John Doe",
+          "credit_card": "1234567812345678",
+          "billing_address": "123 Main St"
+        }
       }
     },
     "tags": ["json_bodies", "dependencies", "validation", "success"]
@@ -2573,6 +2912,13 @@
     "docs": {
       "topic": "json_bodies",
       "stem": "49_dependencies_validation_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -2635,6 +2981,11 @@
       "topic": "json_bodies",
       "stem": "50_deep_nesting_4_levels"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body",
+      "status": 201
+    },
     "http": {
       "handler": {
         "route": "/data",
@@ -2689,9 +3040,89 @@
         }
       },
       "expected_response": {
-        "status_code": 201
+        "status_code": 201,
+        "body": {
+          "user": {
+            "profile": {
+              "contact": {
+                "address": {
+                  "street": "123 Main St"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "tags": ["json_bodies", "nested", "deep_nesting", "validation", "success"]
+  },
+  {
+    "id": "negative_control_json_bodies",
+    "description": "Negative control for json_bodies: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "json_bodies",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "price": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": ["description", "price", "name"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/items/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "description": "A very nice Item",
+          "price": 35.4
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": ["body", "name"],
+              "msg": "Field required",
+              "input": {
+                "description": "A very nice Item",
+                "price": 35.4
+              }
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

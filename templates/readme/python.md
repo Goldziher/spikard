@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -20,6 +21,7 @@
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
+{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 
@@ -36,24 +38,17 @@
 pip install spikard
 ```
 
-**System requirements:** Python 3.11+. Pre-built wheels for Linux (x86_64, aarch64), macOS (arm64, x86_64), Windows (x86_64).
+**System requirements:** Python {{ facts.minimum.python }}+. The [support matrix]({{ docs_url }}/reference/support-matrix/) lists the platforms and test results.
 
 ## Quick example
 
-{{ 'quickstart_routes.md' | include_snippet('python') }}
+{{ snippets.quickstart | include_snippet(language) }}
 
 ## Async/await support
 
 Handlers are native async functions integrated with asyncio — full concurrency with async libraries:
 
 {{ 'run_app.md' | include_snippet('python') }}
-
-<details>
-<summary><strong>Route definition</strong></summary>
-
-{{ 'hello_route.md' | include_snippet('python') }}
-
-</details>
 
 <details>
 <summary><strong>Request handling</strong></summary>

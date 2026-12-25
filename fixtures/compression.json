@@ -7,6 +7,14 @@
       "topic": "compression",
       "stem": "compression_gzip_applied"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Compressed payload",
+        "payload": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
     "http": {
       "handler": {
         "route": "/compression/gzip",
@@ -49,6 +57,14 @@
       "topic": "compression",
       "stem": "compression_payload_below_min_size_is_not_compressed"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Small payload",
+        "payload": "tiny"
+      }
+    },
     "http": {
       "handler": {
         "route": "/compression/skip",
@@ -89,6 +105,14 @@
     "docs": {
       "topic": "compression",
       "stem": "compression_brotli_only"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Brotli compressed payload",
+        "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
     },
     "http": {
       "handler": {
@@ -132,6 +156,14 @@
       "topic": "compression",
       "stem": "compression_quality_level_9"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "High quality compression",
+        "payload": "x"
+      }
+    },
     "http": {
       "handler": {
         "route": "/compression/high_quality",
@@ -173,6 +205,13 @@
       "topic": "compression",
       "stem": "compression_min_size_threshold_exact_boundary"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Exact size payload that is exactly 100 bytes or more to test boundary"
+      }
+    },
     "http": {
       "handler": {
         "route": "/compression/boundary",
@@ -204,5 +243,52 @@
       }
     },
     "tags": ["compression", "gzip", "min_size", "boundary"]
+  },
+  {
+    "id": "negative_control_compression",
+    "description": "Negative control for compression: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "compression",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Compressed payload",
+        "payload": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/compression/gzip",
+        "method": "GET",
+        "middleware": {
+          "compression": {
+            "gzip": true,
+            "brotli": false,
+            "min_size": 0,
+            "quality": 4
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/compression/gzip",
+        "headers": {
+          "Accept-Encoding": "gzip"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Compressed payload",
+          "payload": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "headers": {
+          "content-encoding": "gzip",
+          "vary": "accept-encoding",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

@@ -1,0 +1,610 @@
+{
+  "$schema": "./schema.json",
+  "version": 1,
+  "routes": [
+    {
+      "id": "plain-text",
+      "method": "GET",
+      "path": "/plain-text",
+      "handler": { "respond": { "text": "Hello, ${query.n}" } }
+    },
+    {
+      "id": "json",
+      "method": "GET",
+      "path": "/json",
+      "handler": {
+        "respond": {
+          "json": {
+            "user": "user-${query.n}",
+            "message": "Hello, World!",
+            "active": true,
+            "score": 98.5,
+            "manager": null,
+            "tags": ["alpha", "beta", "gamma"],
+            "address": { "street": "1 Main Street", "city": "Springfield", "zip": "12345" }
+          }
+        }
+      }
+    },
+    {
+      "id": "echo",
+      "method": "POST",
+      "path": "/echo",
+      "handler": { "respond": { "json": "${body}" } }
+    },
+    {
+      "id": "path-int",
+      "method": "GET",
+      "path": "/path/int/{id:int}",
+      "handler": { "respond": { "json": { "id": "${params.id}" } } }
+    },
+    {
+      "id": "path-uuid",
+      "method": "GET",
+      "path": "/path/uuid/{id:uuid}",
+      "handler": { "respond": { "json": { "id": "${params.id}" } } }
+    },
+    {
+      "id": "query-3",
+      "method": "GET",
+      "path": "/query/3",
+      "parameter_schema": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "integer", "minimum": 0, "source": "query" },
+          "search": { "type": "string", "minLength": 1, "source": "query" },
+          "active": { "type": "boolean", "source": "query" }
+        },
+        "required": ["page", "search", "active"]
+      },
+      "handler": { "respond": { "json": "${params}" } }
+    },
+    {
+      "id": "query-15",
+      "method": "GET",
+      "path": "/query/15",
+      "parameter_schema": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "integer", "minimum": 0, "source": "query" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "source": "query" },
+          "search": { "type": "string", "minLength": 1, "source": "query" },
+          "category": { "type": "string", "enum": ["books", "music", "games"], "source": "query" },
+          "sort": { "type": "string", "enum": ["name", "price"], "source": "query" },
+          "order": { "type": "string", "enum": ["asc", "desc"], "source": "query" },
+          "price_min": { "type": "number", "minimum": 0, "source": "query" },
+          "price_max": { "type": "number", "minimum": 0, "source": "query" },
+          "rating": { "type": "integer", "minimum": 0, "maximum": 5, "source": "query" },
+          "in_stock": { "type": "boolean", "source": "query" },
+          "featured": { "type": "boolean", "source": "query" },
+          "brand": { "type": "string", "minLength": 1, "source": "query" },
+          "color": { "type": "string", "minLength": 1, "source": "query" },
+          "session": { "type": "string", "format": "uuid", "source": "query" },
+          "since": { "type": "string", "format": "date", "source": "query" }
+        },
+        "required": [
+          "page",
+          "limit",
+          "search",
+          "category",
+          "sort",
+          "order",
+          "price_min",
+          "price_max",
+          "rating",
+          "in_stock",
+          "featured",
+          "brand",
+          "color",
+          "session",
+          "since"
+        ]
+      },
+      "handler": { "respond": { "json": "${params}" } }
+    },
+    {
+      "id": "validated",
+      "method": "POST",
+      "path": "/validated",
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "minimum": 0 },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "sku": { "type": "string", "pattern": "^SKU-[0-9]+-[0-9]+$" },
+                "quantity": { "type": "integer", "minimum": 1 },
+                "price": { "type": "number", "minimum": 0 },
+                "in_stock": { "type": "boolean" }
+              },
+              "required": ["sku", "quantity", "price", "in_stock"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["id", "items"],
+        "additionalProperties": false
+      },
+      "handler": { "respond": { "json": "${body}" } }
+    },
+    {
+      "id": "form",
+      "method": "POST",
+      "path": "/form",
+      "handler": { "respond": { "json": "${body}" } }
+    },
+    {
+      "id": "multipart",
+      "method": "POST",
+      "path": "/multipart",
+      "handler": {
+        "respond": {
+          "json": {
+            "title": "${body.title}",
+            "filename": "${body.file.filename}",
+            "size": "${body.file.size}"
+          }
+        }
+      }
+    },
+    {
+      "id": "upload",
+      "method": "POST",
+      "path": "/upload",
+      "handler": { "respond": { "json": { "size": "${raw_body.size}" } } }
+    },
+    {
+      "id": "middleware",
+      "method": "GET",
+      "path": "/middleware",
+      "request_id": { "enabled": true },
+      "jwt_auth": { "secret": "spikard-benchmark-only-hs256-secret", "algorithm": "HS256" },
+      "compression": { "gzip": true, "brotli": false, "min_size": 256, "quality": 6 },
+      "handler": {
+        "respond": {
+          "json": {
+            "user": "user-${query.n}",
+            "roles": ["reader", "editor", "reviewer", "publisher", "administrator"],
+            "biography": "Writes about web servers, request pipelines, middleware and the cost of each layer.",
+            "projects": [
+              { "name": "alpha", "status": "active", "description": "The first project of this user." },
+              { "name": "beta", "status": "active", "description": "The second project of this user." },
+              { "name": "gamma", "status": "archived", "description": "The third project of this user." }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "wait-5ms",
+      "method": "GET",
+      "path": "/wait/5",
+      "handler": { "wait_ms": 5, "respond": { "text": "waited, ${query.n}" } }
+    },
+    {
+      "id": "wait-50ms",
+      "method": "GET",
+      "path": "/wait/50",
+      "handler": { "wait_ms": 50, "respond": { "text": "waited, ${query.n}" } }
+    }
+  ],
+  "workloads": [
+    {
+      "id": "plain-text",
+      "description": "The smallest request and response.",
+      "route": "plain-text",
+      "category": "raw",
+      "connections": [64],
+      "request": { "target": "/plain-text?n=${n}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "text/plain" } },
+        "body": { "text": "Hello, ${n}" }
+      }
+    },
+    {
+      "id": "json-serialize",
+      "description": "Serialize an object the handler builds.",
+      "route": "json",
+      "category": "raw",
+      "connections": [64],
+      "request": { "target": "/json?n=${n}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": {
+          "json": {
+            "user": "user-${n}",
+            "message": "Hello, World!",
+            "active": true,
+            "score": 98.5,
+            "manager": null,
+            "tags": ["alpha", "beta", "gamma"],
+            "address": { "street": "1 Main Street", "city": "Springfield", "zip": "12345" }
+          }
+        }
+      }
+    },
+    {
+      "id": "json-echo-1kb",
+      "description": "Parse a 1 KB JSON body and serialize it again, without a schema.",
+      "route": "echo",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 1024 } },
+      "request": { "target": "/echo", "body": { "json": { "id": "${n}", "items": "${items}" } } },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${n}", "items": "${items}" } }
+      }
+    },
+    {
+      "id": "json-echo-100kb",
+      "description": "Parse a 100 KB JSON body and serialize it again, without a schema.",
+      "route": "echo",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 102400 } },
+      "request": { "target": "/echo", "body": { "json": { "id": "${n}", "items": "${items}" } } },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${n}", "items": "${items}" } }
+      }
+    },
+    {
+      "id": "path-int",
+      "description": "One integer path parameter.",
+      "route": "path-int",
+      "category": "validated",
+      "connections": [64],
+      "request": { "target": "/path/int/${n}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${n}" } }
+      },
+      "checks": [
+        {
+          "name": "rejects a value that is not an integer",
+          "request": { "target": "/path/int/not-an-integer" },
+          "response": { "status": 422 }
+        }
+      ]
+    },
+    {
+      "id": "path-uuid",
+      "description": "One UUID path parameter.",
+      "route": "path-uuid",
+      "category": "validated",
+      "connections": [64],
+      "request": { "target": "/path/uuid/${uuid}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${uuid}" } }
+      },
+      "checks": [
+        {
+          "name": "rejects a value that is not a UUID",
+          "request": { "target": "/path/uuid/not-a-uuid" },
+          "response": { "status": 422 }
+        }
+      ]
+    },
+    {
+      "id": "query-3",
+      "description": "Three typed query parameters.",
+      "route": "query-3",
+      "category": "validated",
+      "connections": [64],
+      "request": { "target": "/query/3?page=${n}&search=term%20${n}&active=true" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "page": "${n}", "search": "term ${n}", "active": true } }
+      },
+      "checks": [
+        {
+          "name": "rejects a value of the wrong type",
+          "request": { "target": "/query/3?page=first&search=term&active=true" },
+          "response": { "status": 422 }
+        }
+      ]
+    },
+    {
+      "id": "query-15",
+      "description": "Fifteen typed query parameters.",
+      "route": "query-15",
+      "category": "validated",
+      "connections": [64],
+      "request": {
+        "target": "/query/15?page=${n}&limit=20&search=term%20${n}&category=books&sort=price&order=desc&price_min=1.5&price_max=99.5&rating=4&in_stock=true&featured=false&brand=brand-${n}&color=blue&session=${uuid}&since=2026-01-31"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": {
+          "json": {
+            "page": "${n}",
+            "limit": 20,
+            "search": "term ${n}",
+            "category": "books",
+            "sort": "price",
+            "order": "desc",
+            "price_min": 1.5,
+            "price_max": 99.5,
+            "rating": 4,
+            "in_stock": true,
+            "featured": false,
+            "brand": "brand-${n}",
+            "color": "blue",
+            "session": "${uuid}",
+            "since": "2026-01-31"
+          }
+        }
+      },
+      "checks": [
+        {
+          "name": "rejects a value above its maximum",
+          "request": {
+            "target": "/query/15?page=1&limit=101&search=term&category=books&sort=price&order=desc&price_min=1.5&price_max=99.5&rating=4&in_stock=true&featured=false&brand=brand&color=blue&session=${uuid}&since=2026-01-31"
+          },
+          "response": { "status": 422 }
+        }
+      ]
+    },
+    {
+      "id": "validated-1kb-valid",
+      "description": "The body of json-echo-1kb, checked against a schema first.",
+      "route": "validated",
+      "category": "validated",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 1024 } },
+      "request": { "target": "/validated", "body": { "json": { "id": "${n}", "items": "${items}" } } },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${n}", "items": "${items}" } }
+      }
+    },
+    {
+      "id": "validated-1kb-invalid",
+      "description": "A 1 KB body with one field of the wrong type.",
+      "route": "validated",
+      "category": "validated",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 1024 } },
+      "request": { "target": "/validated", "body": { "json": { "id": "invalid-${n}", "items": "${items}" } } },
+      "response": {
+        "status": 422,
+        "headers": { "content-type": { "starts_with": "application/" } },
+        "body": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string" },
+              "title": { "type": "string" },
+              "status": { "const": 422 },
+              "errors": { "type": "array", "minItems": 1, "maxItems": 1 }
+            },
+            "required": ["type", "title", "status", "errors"]
+          }
+        }
+      }
+    },
+    {
+      "id": "validated-100kb-valid",
+      "description": "The body of json-echo-100kb, checked against a schema first.",
+      "route": "validated",
+      "category": "validated",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 102400 } },
+      "request": { "target": "/validated", "body": { "json": { "id": "${n}", "items": "${items}" } } },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "id": "${n}", "items": "${items}" } }
+      }
+    },
+    {
+      "id": "validated-100kb-invalid",
+      "description": "A 100 KB body with one field of the wrong type.",
+      "route": "validated",
+      "category": "validated",
+      "connections": [64],
+      "variables": { "items": { "type": "items", "min_bytes": 102400 } },
+      "request": { "target": "/validated", "body": { "json": { "id": "invalid-${n}", "items": "${items}" } } },
+      "response": {
+        "status": 422,
+        "headers": { "content-type": { "starts_with": "application/" } },
+        "body": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string" },
+              "title": { "type": "string" },
+              "status": { "const": 422 },
+              "errors": { "type": "array", "minItems": 1, "maxItems": 1 }
+            },
+            "required": ["type", "title", "status", "errors"]
+          }
+        }
+      }
+    },
+    {
+      "id": "form-urlencoded",
+      "description": "A URL-encoded form with five fields.",
+      "route": "form",
+      "category": "raw",
+      "connections": [64],
+      "request": {
+        "target": "/form",
+        "body": {
+          "form": {
+            "name": "Ada Lovelace ${n}",
+            "email": "ada+${n}@example.com",
+            "city": "London",
+            "topic": "engines & numbers",
+            "comment": "Request number ${n} of this run."
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": {
+          "json": {
+            "name": "Ada Lovelace ${n}",
+            "email": "ada+${n}@example.com",
+            "city": "London",
+            "topic": "engines & numbers",
+            "comment": "Request number ${n} of this run."
+          }
+        }
+      }
+    },
+    {
+      "id": "multipart-1kb",
+      "description": "A multipart form with a text field and a 1 KB binary file.",
+      "route": "multipart",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "file": { "type": "bytes", "length": 1024 } },
+      "request": {
+        "target": "/multipart",
+        "body": {
+          "multipart": {
+            "fields": { "title": "title-${n}" },
+            "file": {
+              "name": "file",
+              "filename": "upload-${n}.bin",
+              "content_type": "application/octet-stream",
+              "content": "file"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "title": "title-${n}", "filename": "upload-${n}.bin", "size": 1024 } }
+      }
+    },
+    {
+      "id": "multipart-1mb",
+      "description": "A multipart form with a text field and a 1 MB binary file.",
+      "route": "multipart",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "file": { "type": "bytes", "length": 1048576 } },
+      "request": {
+        "target": "/multipart",
+        "body": {
+          "multipart": {
+            "fields": { "title": "title-${n}" },
+            "file": {
+              "name": "file",
+              "filename": "upload-${n}.bin",
+              "content_type": "application/octet-stream",
+              "content": "file"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "title": "title-${n}", "filename": "upload-${n}.bin", "size": 1048576 } }
+      }
+    },
+    {
+      "id": "upload-1mb",
+      "description": "A 1 MB binary body the handler receives as it was sent.",
+      "route": "upload",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "payload": { "type": "bytes", "length": 1048576 } },
+      "request": { "target": "/upload", "body": { "bytes": "payload" } },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "application/json" } },
+        "body": { "json": { "size": 1048576 } }
+      }
+    },
+    {
+      "id": "middleware",
+      "description": "Request id, JWT authentication and gzip compression on one route.",
+      "route": "middleware",
+      "category": "raw",
+      "connections": [64],
+      "variables": { "token": { "type": "jwt" } },
+      "request": {
+        "target": "/middleware?n=${n}",
+        "headers": {
+          "accept-encoding": "gzip",
+          "authorization": "Bearer ${token}",
+          "x-request-id": "${uuid}"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": { "starts_with": "application/json" },
+          "content-encoding": { "equals": "gzip" },
+          "x-request-id": { "equals": "${uuid}" }
+        },
+        "body": {
+          "json": {
+            "user": "user-${n}",
+            "roles": ["reader", "editor", "reviewer", "publisher", "administrator"],
+            "biography": "Writes about web servers, request pipelines, middleware and the cost of each layer.",
+            "projects": [
+              { "name": "alpha", "status": "active", "description": "The first project of this user." },
+              { "name": "beta", "status": "active", "description": "The second project of this user." },
+              { "name": "gamma", "status": "archived", "description": "The third project of this user." }
+            ]
+          }
+        }
+      },
+      "checks": [
+        {
+          "name": "rejects a request without a token",
+          "request": { "target": "/middleware?n=${n}" },
+          "response": { "status": 401 }
+        }
+      ]
+    },
+    {
+      "id": "wait-5ms",
+      "description": "The handler waits 5 ms without blocking a thread, as for a database.",
+      "route": "wait-5ms",
+      "category": "raw",
+      "connections": [64, 512, 4096],
+      "request": { "target": "/wait/5?n=${n}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "text/plain" } },
+        "body": { "text": "waited, ${n}" }
+      }
+    },
+    {
+      "id": "wait-50ms",
+      "description": "The handler waits 50 ms without blocking a thread, as for a remote service.",
+      "route": "wait-50ms",
+      "category": "raw",
+      "connections": [64, 512, 4096],
+      "request": { "target": "/wait/50?n=${n}" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": { "starts_with": "text/plain" } },
+        "body": { "text": "waited, ${n}" }
+      }
+    }
+  ]
+}

@@ -36,9 +36,12 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "filename": "optional.txt",
-      "content_type": "text/plain",
-      "size": 21
+      "file": {
+        "filename": "optional.txt",
+        "size": 26,
+        "content": "optional file content here",
+        "content_type": "text/plain"
+      }
     }
   },
   "notes": "Optional file parameter processes file when provided"

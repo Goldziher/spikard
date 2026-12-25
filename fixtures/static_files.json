@@ -7,6 +7,13 @@
       "topic": "static_files",
       "stem": "static_file_server_returns_text_file"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/public/hello.txt",
@@ -49,6 +56,13 @@
       "topic": "static_files",
       "stem": "static_server_returns_index_html_for_directory"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/app",
@@ -85,5 +99,51 @@
       }
     },
     "tags": ["static_files", "index", "middleware"]
+  },
+  {
+    "id": "negative_control_static_files",
+    "description": "Negative control for static_files: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "static_files",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/public/hello.txt",
+        "method": "GET",
+        "middleware": {
+          "static_files": [
+            {
+              "route_prefix": "/public",
+              "cache_control": "public, max-age=60",
+              "files": [
+                {
+                  "path": "hello.txt",
+                  "content": "Hello from static storage"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/public/hello.txt"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": "Hello from static storage",
+        "headers": {
+          "content-type": "text/plain",
+          "cache-control": "public, max-age=60",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

@@ -1,11 +1,10 @@
 //! Elixir `OpenRPC` code generation.
 
+use crate::codegen::common::ensure_trailing_newline;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use crate::codegen::openrpc::spec_parser::{OpenRpcSpec, resolve_schema, schema_ref_name};
 
@@ -15,6 +14,7 @@ use super::OpenRpcGenerator;
 pub struct ElixirOpenRpcGenerator;
 
 impl OpenRpcGenerator for ElixirOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
         let module_name = root_module_name(spec);
@@ -208,7 +208,7 @@ end
 "#,
         );
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn language_name(&self) -> &'static str {
@@ -296,7 +296,14 @@ fn schema_uses_component_ref(schema: &Value) -> bool {
 }
 
 fn json_key_typespec(name: &str) -> String {
-    format!(":\"{}\"", escape_string(name))
+    let is_plain_atom = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    // The Elixir compiler warns about quotes that an atom does not need.
+    if is_plain_atom {
+        format!(":{name}")
+    } else {
+        format!(":\"{}\"", escape_string(name))
+    }
 }
 
 fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_prefix: Option<&str>) -> String {
@@ -304,10 +311,7 @@ fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_pr
 
     let base = if let Some(reference_name) = schema_ref_name(schema) {
         let type_name = component_type_name(reference_name);
-        match ref_prefix {
-            Some(prefix) => format!("{prefix}.{type_name}()"),
-            None => format!("{type_name}()"),
-        }
+        ref_prefix.map_or_else(|| format!("{type_name}()"), |prefix| format!("{prefix}.{type_name}()"))
     } else if let Some(enum_values) = resolved.get("enum").and_then(Value::as_array) {
         if enum_values.is_empty() {
             "String.t()".to_string()
@@ -326,10 +330,10 @@ fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_pr
             Some("number") => "float()".to_string(),
             Some("boolean") => "boolean()".to_string(),
             Some("array") => {
-                let item_type = resolved
-                    .get("items")
-                    .map(|item| schema_to_typespec(spec, item, false, ref_prefix))
-                    .unwrap_or_else(|| "term()".to_string());
+                let item_type = resolved.get("items").map_or_else(
+                    || "term()".to_string(),
+                    |item| schema_to_typespec(spec, item, false, ref_prefix),
+                );
                 format!("[{item_type}]")
             }
             Some("object") => object_typespec(spec, resolved, ref_prefix),
@@ -352,14 +356,13 @@ fn object_typespec(spec: &OpenRpcSpec, schema: &Value, ref_prefix: Option<&str>)
     let required_names = schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|values| {
+        .map_or_default(|values| {
             values
                 .iter()
                 .filter_map(Value::as_str)
                 .map(ToOwned::to_owned)
                 .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        });
 
     let fields = properties
         .iter()
@@ -405,8 +408,7 @@ fn placeholder_from_schema(spec: &OpenRpcSpec, schema: &Value) -> Value {
             let items = resolved
                 .get("items")
                 .map(|item| placeholder_from_schema(spec, item))
-                .map(|value| vec![value])
-                .unwrap_or_default();
+                .map_or_default(|value| vec![value]);
             Value::Array(items)
         }
         Some("object") => {
@@ -462,44 +464,6 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
             }
         }
     }
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }
 
 fn escape_string(value: &str) -> String {

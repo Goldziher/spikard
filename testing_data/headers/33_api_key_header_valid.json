@@ -28,7 +28,10 @@
     }
   },
   "expected_response": {
-    "status_code": 200
+    "status_code": 200,
+    "body": {
+      "X-API-Key": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+    }
   },
   "tags": ["headers", "api_key", "security", "validation", "success"]
 }

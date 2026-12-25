@@ -8,11 +8,11 @@ routing, middleware and validation, and Python runs your handlers.
 ```text
 Your handlers
     |
-packages/python/spikard/app.py            App: reads type hints, builds schemas, adapts handlers
+packages/python/spikard/app.py            App: reads type hints, builds schemas, starts the server
     |
-packages/python/spikard/service.py        low-level App: collects routes, starts the server
+packages/python/spikard/service.py        low-level App: collects routes
     |
-crates/spikard-py/src/service.rs          PyO3 bridge: calls Python from Rust
+crates/spikard-py/src/service_configured.rs  PyO3 bridge: calls Python from Rust
     |
 crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 ```
@@ -24,6 +24,16 @@ crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 1. Reads the type hints of the handler, and decides which argument comes from the path, query, headers, cookies or body
 2. Builds JSON Schemas for the parameters and the body, which the Rust core uses to validate requests
 3. Wraps the handler in an adapter, a plain function that takes one request dictionary and returns a response dictionary
+
+## Server configuration
+
+`App.run()` sends the `ServerConfig` to Rust as JSON and leaves out every field that is `None`, so the Rust default
+applies to it. The low-level `App` in `spikard.service` starts the server with the default configuration.
+
+- A value of the wrong type or out of range raises a `ValueError` with the name of the field.
+- A configuration that the server cannot be built with, or cannot listen on, raises a `RuntimeError`. `host` must be an
+  IP address: `localhost` raises this error.
+- `App.into_router()` also raises a `RuntimeError` when `background_tasks.enabled` is set.
 
 ## Request flow
 
@@ -70,7 +80,7 @@ the response. The adapter then converts the body to the annotated type, for exam
 - **Low-level application**: `packages/python/spikard/service.py`
 - **Parameter markers** (`Body`, `Query`, `Path`, `Header`, `Cookie`): `packages/python/spikard/params.py`
 - **Configuration classes**: `packages/python/spikard/options.py`
-- **Rust bridge**: `crates/spikard-py/src/service.rs`
+- **Rust bridge**: `crates/spikard-py/src/service_configured.rs`
 
 The binding has no dependency injection API. See [Dependency Injection](../guides/dependency-injection.md) for the Rust
 API.

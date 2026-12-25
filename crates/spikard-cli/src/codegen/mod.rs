@@ -13,7 +13,7 @@ mod php;
 mod php_dto;
 mod protobuf;
 mod python;
-pub mod quality;
+mod rendered;
 mod ruby;
 mod rust;
 mod schema_index;
@@ -22,13 +22,15 @@ pub mod ts_schema;
 mod typescript;
 
 pub use asyncapi::{
-    Protocol, detect_primary_protocol, generate_fixtures, generate_nodejs_handler_app, generate_nodejs_test_app,
-    generate_php_handler_app, generate_python_handler_app, generate_python_test_app, generate_ruby_handler_app,
-    generate_ruby_test_app, generate_rust_handler_app, parse_asyncapi_schema,
+    Protocol, detect_primary_protocol, generate_nodejs_handler_app, generate_nodejs_test_app, generate_php_handler_app,
+    generate_python_handler_app, generate_python_test_app, generate_ruby_handler_app, generate_ruby_test_app,
+    generate_rust_handler_app, parse_asyncapi_schema,
 };
 pub use base::OpenApiGenerator;
 pub use elixir::ElixirGenerator;
-pub use engine::{CodegenEngine, CodegenOutcome, CodegenRequest, CodegenTargetKind, GeneratedAsset, SchemaKind};
+pub use engine::{
+    CodegenEngine, CodegenOutcome, CodegenRequest, CodegenTargetKind, GeneratedAsset, Rendered, SchemaKind,
+};
 pub use formatters::{Formatter, HeaderMetadata, Import, PythonFormatter, RubyFormatter, Section, TypeScriptFormatter};
 pub use graphql::{
     GraphQLArgument, GraphQLDirective, GraphQLEnumValue, GraphQLField, GraphQLInputField, GraphQLSchema, GraphQLType,
@@ -52,6 +54,7 @@ pub use protobuf::{
     generate_typescript_protobuf, parse_proto_schema, parse_proto_schema_string,
 };
 pub use python::PythonGenerator;
+pub use rendered::{FileOwner, RenderedFile};
 pub use ruby::RubyGenerator;
 pub use rust::RustGenerator;
 pub use schema_index::SchemaRegistry;
@@ -127,6 +130,10 @@ pub enum ElixirDtoStyle {
 }
 
 /// Generate server code from an `OpenAPI` schema file
+///
+/// # Errors
+///
+/// Returns an error if the schema cannot be parsed or the generator does not support it.
 pub fn generate_from_openapi(schema_path: &Path, target_lang: TargetLanguage, dto: &DtoConfig) -> Result<String> {
     let spec = parse_openapi_schema(schema_path)?;
 

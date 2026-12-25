@@ -7,6 +7,10 @@
       "topic": "http_methods",
       "stem": "put_complete_resource_replacement"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -74,6 +78,10 @@
       "topic": "http_methods",
       "stem": "put_create_resource_if_doesn_t_exist"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -131,6 +139,10 @@
       "topic": "http_methods",
       "stem": "put_idempotent_operation"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -187,6 +199,13 @@
     "docs": {
       "topic": "http_methods",
       "stem": "put_validation_error"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -269,6 +288,13 @@
       "topic": "http_methods",
       "stem": "put_missing_required_field"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -337,6 +363,10 @@
       "topic": "http_methods",
       "stem": "patch_partial_update"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -371,10 +401,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "id": 1,
-          "name": "Existing Item",
-          "price": 79.99,
-          "in_stock": true
+          "price": 79.99
         }
       }
     }
@@ -386,6 +413,10 @@
     "docs": {
       "topic": "http_methods",
       "stem": "patch_update_multiple_fields"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
     },
     "http": {
       "handler": {
@@ -429,7 +460,6 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "id": 1,
           "name": "Updated Name",
           "price": 89.99,
           "in_stock": false
@@ -444,6 +474,11 @@
     "docs": {
       "topic": "http_methods",
       "stem": "delete_remove_resource"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {}
     },
     "http": {
       "handler": {
@@ -474,6 +509,15 @@
     "docs": {
       "topic": "http_methods",
       "stem": "delete_with_response_body"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Deleted Item",
+        "message": "Item deleted successfully"
+      }
     },
     "http": {
       "handler": {
@@ -509,6 +553,11 @@
       "topic": "http_methods",
       "stem": "delete_resource_not_found"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {}
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -539,6 +588,14 @@
       "topic": "http_methods",
       "stem": "head_get_metadata_without_body"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Content-Length": "85"
+      }
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -563,5 +620,80 @@
         }
       }
     }
+  },
+  {
+    "id": "negative_control_http_methods",
+    "description": "Negative control for http_methods: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "http_methods",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/{id}",
+        "method": "PUT",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "price": {
+              "type": "string"
+            }
+          },
+          "required": ["price"]
+        },
+        "parameters": {
+          "path": {
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "path": "/items/1",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1,
+          "name": "Item Name"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": ["body", "price"],
+              "msg": "Field required",
+              "input": {
+                "id": 1,
+                "name": "Item Name"
+              }
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

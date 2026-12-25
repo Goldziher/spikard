@@ -1,0 +1,37 @@
+<?php
+{% for text in comments %}
+{{ text | comment }}
+{% endfor %}
+
+namespace Generated;
+
+{% for type in types %}
+{{ type.docs | docstring }}
+{% if type.is_enum %}
+enum {{ type.name }}: string
+{
+{% for member in type.members %}
+    case {{ member.name }} = {{ member.wire | string_literal }};
+{% endfor %}
+}
+{% else %}
+class {{ type.name }}
+{
+{% for member in type.members %}
+    {{ member.docs | docstring(4) }}
+{% for example in member.examples %}
+    {{ example | comment(4) }}
+{% endfor %}
+    #[Member({{ member.wire | string_literal }})]
+    public string ${{ member.name }}{% if member.default is not none %} = {{ member.default | string_literal }}{% endif %};
+{% endfor %}
+}
+{% endif %}
+{% endfor %}
+{% for operation in operations %}
+{{ operation.docs | docstring }}
+function {{ operation.name }}({% for parameter in operation.parameters %}${{ parameter.name }}, {% endfor %})
+{
+    return [{% for parameter in operation.parameters %}{{ parameter.wire | string_literal }}, {% endfor %}{{ operation.path | string_literal }}];
+}
+{% endfor %}

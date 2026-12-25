@@ -1,0 +1,26 @@
+//! Criterion benchmarks for the request path of the HTTP crate.
+//!
+//! Requests are driven through the router `Server::with_handlers` builds, in process and without
+//! sockets, because the functions under test are private to the crate. A timing in `extract` or
+//! `parse` therefore includes routing and the handler call; `extract/none/0` is that fixed cost.
+//!
+//! No route is static: those are answered before routing. Every request is different, because a form
+//! body seen among the last 256 is answered from a cache. Every benchmark asserts its result before it
+//! is timed. Run them with `mise run bench:micro`, which also checks that none went missing.
+
+mod extract;
+mod parse;
+mod router;
+mod serialize;
+mod support;
+
+use criterion::{criterion_group, criterion_main};
+
+criterion_group!(
+    hot_paths,
+    router::benches,
+    extract::benches,
+    parse::benches,
+    serialize::benches
+);
+criterion_main!(hot_paths);

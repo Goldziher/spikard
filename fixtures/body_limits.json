@@ -7,6 +7,10 @@
       "topic": "body_limits",
       "stem": "body_under_limit_succeeds"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
     "http": {
       "handler": {
         "route": "/body-limit/under",
@@ -37,7 +41,6 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "accepted": true,
           "note": "small"
         }
       }
@@ -51,6 +54,13 @@
     "docs": {
       "topic": "body_limits",
       "stem": "body_over_limit_returns_413"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -84,5 +94,52 @@
       }
     },
     "tags": ["body_limit", "middleware", "payload_too_large"]
+  },
+  {
+    "id": "negative_control_body_limits",
+    "description": "Negative control for body_limits: the handler answers 200, so only the framework can produce the 413; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "body_limits",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/body-limit/over",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": ["note"],
+          "additionalProperties": false
+        },
+        "middleware": {
+          "body_limit": {
+            "max_bytes": 64
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/body-limit/over",
+        "body": {
+          "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "expected_response": {
+        "status_code": 413,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

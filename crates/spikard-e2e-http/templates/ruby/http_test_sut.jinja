@@ -28,7 +28,7 @@
       require 'net/http'
       require 'uri'
       require 'json'
-      base_url = ENV.fetch('SUT_URL', 'http://127.0.0.1:8000')
+      base_url = ENV.fetch('SUT_URL')
       uri = URI.parse("#{base_url}{{ path }}")
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == 'https'

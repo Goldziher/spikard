@@ -118,11 +118,11 @@ impl Extension for HttpExtension {
     /// bindings pass — cannot reach it. This scaffold hook rewrites the CJS wrapper
     /// to also spread the ergonomic `app.cjs` exports (shadowing the low-level
     /// `App`), appends the type re-export to `index.d.ts`, and adds the zod runtime
-    /// dependencies to `package.json`. Every rewrite is idempotent.
+    /// dependencies to `package.json`. Every Node rewrite is idempotent.
     ///
     /// # Errors
     ///
-    /// Never fails; always returns `Ok(())`.
+    /// Returns an error if the scaffolded Elixir `mix.exs` has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -143,7 +143,10 @@ impl Extension for HttpExtension {
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
-            Language::Elixir => emit::rustler::wire_nif_source_lint_scope(files),
+            Language::Elixir => {
+                emit::rustler::wire_nif_source_lint_scope(files);
+                emit::rustler::compile_lib_only(files)?;
+            }
             _ => {}
         }
         Ok(())
@@ -165,14 +168,23 @@ impl Extension for HttpExtension {
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
     ///
-    /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo.
+    /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
+    /// [`emit::service_api`].
+    ///
+    /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
+    /// functions `App.php` calls; see [`emit::php::transform`].
+    ///
+    /// For Elixir, also pass the server configuration to the native app; see
+    /// [`emit::rustler::transform`].
+    ///
+    /// The JNI route makes no change.
     ///
     /// # Errors
     ///
-    /// Returns an error if alef's Kotlin Android mapper has a form the rewrite does not recognize.
+    /// Returns an error if alef output has a form a rewrite does not recognize.
     fn transform_emitted_files(
         &self,
-        _api: &ApiSurface,
+        api: &ApiSurface,
         _cfg: &ExtensionConfig,
         language: Language,
         files: &mut Vec<GeneratedFile>,
@@ -184,7 +196,11 @@ impl Extension for HttpExtension {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
             }
-            Language::Php => emit::php::wire_config_m4(files),
+            Language::Python => emit::pyo3::transform(api, files)?,
+            Language::Ruby => emit::magnus::transform(api, files)?,
+            Language::Php => emit::php::transform(files)?,
+            Language::Elixir => emit::rustler::transform(api, files)?,
+            Language::Jni => emit::jni::transform(files)?,
             _ => {}
         }
         Ok(())

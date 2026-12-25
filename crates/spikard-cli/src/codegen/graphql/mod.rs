@@ -68,7 +68,7 @@ use anyhow::Result;
 ///
 /// Generate all Python code for a simple query:
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   hello: String!
 ///   user(id: ID!): User
@@ -79,10 +79,9 @@ use anyhow::Result;
 ///   name: String!
 ///   email: String
 /// }
-/// "#;
+/// ";
 ///
 /// let code = generate_python_graphql(schema, "all")?;
-/// println!("{}", code);
 /// ```
 ///
 /// Generate only type definitions:
@@ -96,6 +95,10 @@ use anyhow::Result;
 /// let code = generate_python_graphql(schema, "resolvers")?;
 /// // Contains: async def resolve_* functions with type hints
 /// ```
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_python_graphql(schema: &str, target: &str) -> Result<String> {
     use generators::GraphQLGenerator;
     use generators::python::PythonGenerator;
@@ -127,6 +130,10 @@ pub fn generate_python_graphql(schema: &str, target: &str) -> Result<String> {
 /// # Returns
 ///
 /// Generated TypeScript code as a string, or an error if parsing/generation fails
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_graphql(schema: &str, target: &str) -> Result<String> {
     use generators::GraphQLGenerator;
     use generators::typescript::TypeScriptGenerator;
@@ -158,6 +165,10 @@ pub fn generate_typescript_graphql(schema: &str, target: &str) -> Result<String>
 /// # Returns
 ///
 /// Generated Rust code as a string, or an error if parsing/generation fails
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_rust_graphql(schema: &str, target: &str) -> Result<String> {
     let parsed_schema = parse_graphql_sdl_string(schema)?;
 
@@ -194,13 +205,12 @@ pub fn generate_rust_graphql(schema: &str, target: &str) -> Result<String> {
 ///
 /// Generate all Ruby code:
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   hello: String!
 /// }
-/// "#;
+/// ";
 /// let code = generate_ruby_graphql(schema, "all")?;
-/// println!("{}", code);
 /// ```
 ///
 /// Generate RBS type signatures:
@@ -208,6 +218,10 @@ pub fn generate_rust_graphql(schema: &str, target: &str) -> Result<String> {
 /// let rbs = generate_ruby_graphql(schema, "rbs")?;
 /// // Output is RBS syntax compatible with Steep type checker
 /// ```
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_ruby_graphql(schema: &str, target: &str) -> Result<String> {
     use generators::GraphQLGenerator;
     use generators::ruby::RubyGenerator;
@@ -251,7 +265,7 @@ pub fn generate_ruby_graphql(schema: &str, target: &str) -> Result<String> {
 /// # Examples
 ///
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   user(id: ID!): User
 /// }
@@ -259,10 +273,13 @@ pub fn generate_ruby_graphql(schema: &str, target: &str) -> Result<String> {
 ///   id: ID!
 ///   name: String!
 /// }
-/// "#;
+/// ";
 /// let code = generate_php_graphql(schema, "all")?;
-/// println!("{}", code);
 /// ```
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_php_graphql(schema: &str, target: &str) -> Result<String> {
     use generators::GraphQLGenerator;
     use generators::php::PhpGenerator;
@@ -284,6 +301,10 @@ pub fn generate_php_graphql(schema: &str, target: &str) -> Result<String> {
 ///
 /// Parses GraphQL SDL and emits `Spikard.Router`-based scaffolding with typed
 /// schema modules, resolver stubs, and an embedded SDL definition.
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_elixir_graphql(schema: &str, target: &str) -> Result<String> {
     use generators::GraphQLGenerator;
     use generators::elixir::ElixirGenerator;

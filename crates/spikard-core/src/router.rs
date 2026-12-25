@@ -90,7 +90,6 @@ pub struct Route {
     /// Used by middleware to validate Content-Type headers
     pub expects_json_body: bool,
     /// List of dependency keys this handler requires (for DI)
-    #[cfg(feature = "di")]
     pub handler_dependencies: Vec<String>,
     /// Optional JSON-RPC method information
     /// When present, this route can be exposed as a JSON-RPC method
@@ -130,7 +129,6 @@ impl Default for Route {
             is_async: true,
             cors: None,
             expects_json_body: false,
-            #[cfg(feature = "di")]
             handler_dependencies: Vec::new(),
             jsonrpc_method: None,
             compression: None,
@@ -219,7 +217,6 @@ impl Route {
             is_async: metadata.is_async,
             cors: metadata.cors,
             expects_json_body,
-            #[cfg(feature = "di")]
             handler_dependencies: metadata.handler_dependencies.unwrap_or_default(),
             jsonrpc_method,
             compression: metadata.compression,
@@ -338,7 +335,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 
@@ -383,7 +379,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 
@@ -426,7 +421,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 
@@ -453,7 +447,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 
@@ -542,7 +535,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 
@@ -626,7 +618,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         };
 

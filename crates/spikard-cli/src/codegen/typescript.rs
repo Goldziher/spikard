@@ -1,6 +1,7 @@
 //! TypeScript code generation from `OpenAPI` schemas
 
 use super::NodeDtoStyle;
+use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -20,6 +21,11 @@ impl TypeScriptGenerator {
         Self { spec, dto }
     }
 
+    /// Render the TypeScript server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no TypeScript counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
 
@@ -100,7 +106,7 @@ import {{ z }} from "zod";
                     let zod_type = match prop_schema_ref {
                         ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             let ref_schema = format!("{}Schema", ref_name.to_pascal_case());
                             if is_required {
                                 ref_schema
@@ -134,7 +140,7 @@ import {{ z }} from "zod";
     fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 ref_name.to_pascal_case()
             }
             ReferenceOr::Item(schema) => Self::schema_to_typescript_type(schema, false),
@@ -145,7 +151,7 @@ import {{ z }} from "zod";
     fn extract_typescript_type_from_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 ref_name.to_pascal_case()
             }
             ReferenceOr::Item(schema) => Self::schema_to_typescript_type(schema, false),
@@ -162,7 +168,7 @@ import {{ z }} from "zod";
                     .map(|schema_ref| self.extract_typescript_type_from_ref(schema_ref))
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(ref_name.to_pascal_case())
             }
         })
@@ -189,7 +195,7 @@ import {{ z }} from "zod";
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return ref_name.to_pascal_case();
                 }
             }
@@ -198,6 +204,7 @@ import {{ z }} from "zod";
         "Record<string, unknown>".to_string()
     }
 
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     fn schema_to_zod_type(schema: &Schema, optional: bool) -> String {
         let mut base_type = match &schema.schema_kind {
             SchemaKind::Type(Type::String(string_type)) => {
@@ -207,9 +214,7 @@ import {{ z }} from "zod";
                     .flatten()
                     .map(|value| format!("{value:?}"))
                     .collect::<Vec<_>>();
-                if !enum_values.is_empty() {
-                    format!("z.enum([{}])", enum_values.join(", "))
-                } else {
+                if enum_values.is_empty() {
                     match &string_type.format {
                         VariantOrUnknownOrEmpty::Item(StringFormat::Date) => "z.string()".to_string(),
                         VariantOrUnknownOrEmpty::Item(StringFormat::DateTime) => "z.string().datetime()".to_string(),
@@ -219,6 +224,8 @@ import {{ z }} from "zod";
                         VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid" => "z.string().uuid()".to_string(),
                         _ => "z.string()".to_string(),
                     }
+                } else {
+                    format!("z.enum([{}])", enum_values.join(", "))
                 }
             }
             SchemaKind::Type(Type::Number(_)) => "z.number()".to_string(),
@@ -228,7 +235,7 @@ import {{ z }} from "zod";
                 let item_type = match &arr.items {
                     Some(ReferenceOr::Item(item_schema)) => Self::schema_to_zod_type(item_schema, false),
                     Some(ReferenceOr::Reference { reference }) => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         format!("{}Schema", ref_name.to_pascal_case())
                     }
                     None => "z.record(z.string(), z.unknown())".to_string(),
@@ -246,7 +253,7 @@ import {{ z }} from "zod";
                         let zod_type = match prop_schema_ref {
                             ReferenceOr::Item(prop_schema) => Self::schema_to_zod_type(prop_schema, !is_required),
                             ReferenceOr::Reference { reference } => {
-                                let ref_name = reference.split('/').next_back().unwrap();
+                                let ref_name = reference_name(reference);
                                 let ref_schema = format!("{}Schema", ref_name.to_pascal_case());
                                 if is_required {
                                     ref_schema
@@ -267,7 +274,7 @@ import {{ z }} from "zod";
                     .map(|schema_ref| match schema_ref {
                         ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             format!("{}Schema", ref_name.to_pascal_case())
                         }
                     })
@@ -280,7 +287,7 @@ import {{ z }} from "zod";
                     .map(|schema_ref| match schema_ref {
                         ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             format!("{}Schema", ref_name.to_pascal_case())
                         }
                     })
@@ -293,7 +300,7 @@ import {{ z }} from "zod";
                     .map(|schema_ref| match schema_ref {
                         ReferenceOr::Item(item_schema) => Self::schema_to_zod_type(item_schema, false),
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             format!("{}Schema", ref_name.to_pascal_case())
                         }
                     })
@@ -340,7 +347,7 @@ import {{ z }} from "zod";
                 let item_type = match &arr.items {
                     Some(ReferenceOr::Item(item_schema)) => Self::schema_to_typescript_type(item_schema, false),
                     Some(ReferenceOr::Reference { reference }) => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                     None => "Record<string, unknown>".to_string(),
@@ -364,7 +371,7 @@ import {{ z }} from "zod";
                             let prop_type = match prop_schema_ref {
                                 ReferenceOr::Item(prop_schema) => Self::schema_to_typescript_type(prop_schema, false),
                                 ReferenceOr::Reference { reference } => {
-                                    let ref_name = reference.split('/').next_back().unwrap();
+                                    let ref_name = reference_name(reference);
                                     ref_name.to_pascal_case()
                                 }
                             };
@@ -380,7 +387,7 @@ import {{ z }} from "zod";
                 .map(|schema_ref| match schema_ref {
                     ReferenceOr::Item(item_schema) => Self::schema_to_typescript_type(item_schema, false),
                     ReferenceOr::Reference { reference } => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                 })
@@ -391,7 +398,7 @@ import {{ z }} from "zod";
                 .map(|schema_ref| match schema_ref {
                     ReferenceOr::Item(item_schema) => Self::schema_to_typescript_type(item_schema, false),
                     ReferenceOr::Reference { reference } => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                 })
@@ -452,17 +459,16 @@ import {{ z }} from "zod";
         output.push_str(&format!(" * Route: {} {}\n", method.to_uppercase(), path));
         output.push_str(" */\n");
 
-        let func_name = operation
-            .operation_id
-            .as_ref()
-            .map(|id| id.to_snake_case())
-            .unwrap_or_else(|| {
+        let func_name = operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}_{}",
                     method,
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
-            });
+            },
+            |id| id.to_snake_case(),
+        );
 
         let mut path_params = Vec::new();
         let mut query_params = Vec::new();
@@ -541,7 +547,7 @@ import {{ z }} from "zod";
             ParameterSchemaOrContent::Schema(schema_ref) => match schema_ref {
                 ReferenceOr::Item(schema) => Self::schema_to_typescript_type(schema, false),
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     ref_name.to_pascal_case()
                 }
             },
@@ -607,7 +613,7 @@ fn topological_sort_schemas(schemas: &HashMap<String, Schema>) -> Vec<String> {
         for dep in deps {
             if schemas.contains_key(&dep) {
                 graph.entry(dep).or_default().push(schema_name.clone());
-                *in_degree.get_mut(schema_name).unwrap() += 1;
+                *in_degree.entry(schema_name.clone()).or_default() += 1;
             }
         }
     }
@@ -625,10 +631,11 @@ fn topological_sort_schemas(schemas: &HashMap<String, Schema>) -> Vec<String> {
 
         if let Some(neighbors) = graph.get(&node) {
             for neighbor in neighbors {
-                let deg = in_degree.get_mut(neighbor).unwrap();
-                *deg -= 1;
-                if *deg == 0 {
-                    queue.push_back(neighbor.clone());
+                if let Some(degree) = in_degree.get_mut(neighbor) {
+                    *degree -= 1;
+                    if *degree == 0 {
+                        queue.push_back(neighbor.clone());
+                    }
                 }
             }
         }

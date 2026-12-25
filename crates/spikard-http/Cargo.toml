@@ -28,14 +28,6 @@ ignored = [
     "utoipa-swagger-ui",
 ]
 
-[features]
-default = []
-di = ["spikard-core/di"]
-# Marker feature: actual gating is by target_arch = "wasm32" in source.
-# Declare this feature so spikard-wasm and CI can use --features wasm as the
-# documented entry-point for the wasm32-unknown-unknown build.
-wasm = []
-
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["multipart", "ws"] }
@@ -50,7 +42,6 @@ tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
 tower_governor = { workspace = true }
-tracing-subscriber.workspace = true
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of
@@ -115,8 +106,15 @@ uuid = "1.30"
 
 [dev-dependencies]
 chrono = "0.4"
+criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
 tempfile = "3.27"
+tracing-subscriber.workspace = true
+
+[[bench]]
+name = "http_hot_paths"
+path = "benches/http_hot_paths/main.rs"
+harness = false
 
 [lints]
 workspace = true

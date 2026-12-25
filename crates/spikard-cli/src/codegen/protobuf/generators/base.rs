@@ -20,6 +20,8 @@ use crate::codegen::protobuf::spec_parser::ProtoType;
 /// assert_eq!(map_proto_type_to_language(&ProtoType::String, "python", false, true), "list[str]");
 /// ```
 #[allow(dead_code)]
+#[must_use]
+#[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
 pub fn map_proto_type_to_language(
     proto_type: &ProtoType,
     language: &str,
@@ -148,6 +150,7 @@ pub fn map_proto_type_to_language(
 /// Converts field names from protobuf (`snake_case`) to appropriate language conventions.
 /// For Python, preserves `snake_case`. For other languages, applies appropriate casing.
 #[allow(dead_code)]
+#[must_use]
 pub fn sanitize_identifier(name: &str, language: &str) -> String {
     let mut ident: String = name
         .chars()
@@ -167,7 +170,7 @@ pub fn sanitize_identifier(name: &str, language: &str) -> String {
 
     if ident.is_empty() {
         ident = "field".to_string();
-    } else if ident.chars().next().unwrap().is_ascii_digit() {
+    } else if ident.starts_with(|c: char| c.is_ascii_digit()) {
         ident = format!("_{ident}");
     }
 
@@ -182,6 +185,7 @@ pub fn sanitize_identifier(name: &str, language: &str) -> String {
 }
 
 /// Convert string to camelCase
+#[must_use]
 pub fn to_camel_case(s: &str) -> String {
     let parts: Vec<&str> = s.split('_').collect();
     if parts.is_empty() {
@@ -201,6 +205,7 @@ pub fn to_camel_case(s: &str) -> String {
 }
 
 /// Convert string to `PascalCase`
+#[must_use]
 pub fn to_pascal_case(s: &str) -> String {
     s.split('_')
         .map(|part| {
@@ -219,6 +224,7 @@ pub fn to_pascal_case(s: &str) -> String {
 /// * `description` - The description text
 /// * `language` - Target language
 #[allow(dead_code)]
+#[must_use]
 pub fn generate_field_docs(description: &str, language: &str) -> String {
     match language {
         "python" => format!("    \"\"\"{description}\"\"\""),
@@ -232,6 +238,7 @@ pub fn generate_field_docs(description: &str, language: &str) -> String {
 
 /// Escape a string for use in generated code
 #[allow(dead_code)]
+#[must_use]
 pub fn escape_string(s: &str, for_language: &str) -> String {
     match for_language {
         "php" => s
@@ -251,6 +258,7 @@ pub fn escape_string(s: &str, for_language: &str) -> String {
 
 /// Indent code by a specified number of spaces
 #[allow(dead_code)]
+#[must_use]
 pub fn indent(code: &str, spaces: usize) -> String {
     let indent_str = " ".repeat(spaces);
     code.lines()
@@ -279,6 +287,7 @@ pub enum CommentStyle {
 /// * `comment_style` - The comment style to use
 /// * `additional_lines` - Additional language-specific header lines (e.g., shebang, `frozen_string_literal`)
 #[allow(dead_code)]
+#[must_use]
 pub fn generate_file_header(comment_style: CommentStyle, additional_lines: &[&str]) -> String {
     let mut header = String::new();
 
@@ -306,6 +315,7 @@ pub fn generate_file_header(comment_style: CommentStyle, additional_lines: &[&st
 
 /// Generate package comment
 #[allow(dead_code)]
+#[must_use]
 pub fn generate_package_comment(package: Option<&String>, comment_marker: &str) -> String {
     if let Some(pkg) = package {
         format!("\n{comment_marker} Package: {pkg}\n\n")

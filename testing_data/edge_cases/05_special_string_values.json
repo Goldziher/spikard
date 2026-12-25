@@ -70,7 +70,7 @@
       "tabs_newlines": "line1\n\tline2\r\nline3",
       "quotes": "He said \"hello\" and 'goodbye'",
       "backslashes": "C:\\\\Users\\\\Path",
-      "unicode_escapes": "Hello",
+      "unicode_escapes": "\\u0048\\u0065\\u006c\\u006c\\u006f",
       "special_chars": "!@#$%^&*()_+-=[]{}|;':\",./<>?"
     }
   },

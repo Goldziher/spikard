@@ -70,7 +70,7 @@ service UserService {
 ### Installation
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 ```
 
 ### Generate Code

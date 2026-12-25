@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "content_type": "application/json"
+      "Content-Type": "application/json"
     }
   },
   "notes": "Standard Content-Type header for JSON requests",

@@ -1,6 +1,12 @@
 use openapiv3::{OpenAPI, ReferenceOr, Schema};
 use std::collections::HashMap;
 
+/// Last segment of a JSON pointer reference: `User` for `#/components/schemas/User`.
+#[must_use]
+pub fn reference_name(reference: &str) -> &str {
+    reference.rsplit_once('/').map_or(reference, |(_, name)| name)
+}
+
 /// Simple registry that lets generators resolve `$ref` identifiers to concrete schemas.
 #[derive(Debug, Default, Clone)]
 pub struct SchemaRegistry {

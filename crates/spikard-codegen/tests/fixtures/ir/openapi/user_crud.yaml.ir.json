@@ -1,0 +1,1744 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.0.3"
+    },
+    "info": {
+      "title": "User Management API",
+      "version": "2.0.0",
+      "docs": {
+        "description": "Comprehensive user management API with authentication, authorization, and audit logging"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      },
+      "license": {
+        "name": "Apache 2.0"
+      }
+    },
+    "servers": [
+      {
+        "url": "https://api.example.com/v2",
+        "description": "Production server"
+      },
+      {
+        "url": "http://localhost:8080/v2",
+        "description": "Development server"
+      }
+    ],
+    "tags": [
+      {
+        "name": "users",
+        "docs": {
+          "description": "User management operations"
+        }
+      },
+      {
+        "name": "profiles",
+        "docs": {
+          "description": "User profile operations"
+        }
+      },
+      {
+        "name": "auth",
+        "docs": {
+          "description": "Authentication and authorization"
+        }
+      }
+    ],
+    "types": {
+      "UserRole": {
+        "name": "UserRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "UserStatus": {
+        "name": "UserStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "User": {
+        "name": "User",
+        "origin": "component",
+        "pointer": "/components/schemas/User",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "docs": {
+                  "description": "Unique user identifier"
+                }
+              }
+            },
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email",
+                "docs": {
+                  "description": "User email address"
+                }
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                },
+                "docs": {
+                  "description": "User full name"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "UserRole",
+                "docs": {
+                  "description": "User role"
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "UserStatus",
+                "default": "active",
+                "docs": {
+                  "description": "Account status"
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                },
+                "docs": {
+                  "description": "Phone number"
+                }
+              }
+            },
+            {
+              "name": "emailVerified",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false,
+                "docs": {
+                  "description": "Email verification status"
+                }
+              }
+            },
+            {
+              "name": "lastLoginAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                },
+                "docs": {
+                  "description": "Additional user metadata"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfileSocialLinks": {
+        "name": "UserProfileSocialLinks",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/socialLinks",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "twitter",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "linkedin",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "github",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfilePreferencesPrivacyLevel": {
+        "name": "UserProfilePreferencesPrivacyLevel",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences/properties/privacyLevel",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "friends",
+            "private"
+          ]
+        }
+      },
+      "UserProfilePreferencesTheme": {
+        "name": "UserProfilePreferencesTheme",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences/properties/theme",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        }
+      },
+      "UserProfilePreferences": {
+        "name": "UserProfilePreferences",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "emailNotifications",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            {
+              "name": "privacyLevel",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferencesPrivacyLevel",
+                "default": "private"
+              }
+            },
+            {
+              "name": "theme",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferencesTheme",
+                "default": "auto"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfile": {
+        "name": "UserProfile",
+        "origin": "component",
+        "pointer": "/components/schemas/UserProfile",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "userId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "bio",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 500
+                }
+              }
+            },
+            {
+              "name": "avatar",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "location",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "birthDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "socialLinks",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfileSocialLinks"
+              }
+            },
+            {
+              "name": "preferences",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferences"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreateUserInputRole": {
+        "name": "CreateUserInputRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreateUserInput/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "CreateUserInput": {
+        "name": "CreateUserInput",
+        "origin": "component",
+        "pointer": "/components/schemas/CreateUserInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "password",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "password",
+                "constraints": {
+                  "min_length": 8
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "CreateUserInputRole",
+                "default": "user"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateUserInputRole": {
+        "name": "UpdateUserInputRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateUserInput/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "UpdateUserInputStatus": {
+        "name": "UpdateUserInputStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateUserInput/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "UpdateUserInput": {
+        "name": "UpdateUserInput",
+        "origin": "component",
+        "pointer": "/components/schemas/UpdateUserInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "name",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateUserInputRole"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateUserInputStatus"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInputSocialLinks": {
+        "name": "UpdateProfileInputSocialLinks",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/socialLinks",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "twitter",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "linkedin",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "github",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInputPreferencesPrivacyLevel": {
+        "name": "UpdateProfileInputPreferencesPrivacyLevel",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences/properties/privacyLevel",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "friends",
+            "private"
+          ]
+        }
+      },
+      "UpdateProfileInputPreferencesTheme": {
+        "name": "UpdateProfileInputPreferencesTheme",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences/properties/theme",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        }
+      },
+      "UpdateProfileInputPreferences": {
+        "name": "UpdateProfileInputPreferences",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "emailNotifications",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "privacyLevel",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferencesPrivacyLevel"
+              }
+            },
+            {
+              "name": "theme",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferencesTheme"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInput": {
+        "name": "UpdateProfileInput",
+        "origin": "component",
+        "pointer": "/components/schemas/UpdateProfileInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "bio",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 500
+                }
+              }
+            },
+            {
+              "name": "avatar",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "location",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "birthDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "socialLinks",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputSocialLinks"
+              }
+            },
+            {
+              "name": "preferences",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferences"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "AuthTokenTokenType": {
+        "name": "AuthTokenTokenType",
+        "origin": "inline",
+        "pointer": "/components/schemas/AuthToken/properties/tokenType",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "Bearer"
+          ]
+        }
+      },
+      "AuthToken": {
+        "name": "AuthToken",
+        "origin": "component",
+        "pointer": "/components/schemas/AuthToken",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "accessToken",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "docs": {
+                  "description": "JWT access token"
+                }
+              }
+            },
+            {
+              "name": "tokenType",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "AuthTokenTokenType",
+                "default": "Bearer"
+              }
+            },
+            {
+              "name": "expiresIn",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "docs": {
+                  "description": "Token expiration time in seconds"
+                }
+              }
+            },
+            {
+              "name": "refreshToken",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "docs": {
+                  "description": "Refresh token for obtaining new access tokens"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Pagination": {
+        "name": "Pagination",
+        "origin": "component",
+        "pointer": "/components/schemas/Pagination",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "page",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "pageSize",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "total",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "totalPages",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ValidationError": {
+        "name": "ValidationError",
+        "origin": "component",
+        "pointer": "/components/schemas/ValidationError",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "error",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "code",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "fields",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ListUsersRole": {
+        "name": "ListUsersRole",
+        "origin": "inline",
+        "pointer": "/paths/~1users/get/parameters/2/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "ListUsersStatus": {
+        "name": "ListUsersStatus",
+        "origin": "inline",
+        "pointer": "/paths/~1users/get/parameters/3/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "ListUsersSortBy": {
+        "name": "ListUsersSortBy",
+        "origin": "inline",
+        "pointer": "/paths/~1users/get/parameters/4/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "createdAt",
+            "name",
+            "email"
+          ]
+        }
+      },
+      "ListUsersResponse200": {
+        "name": "ListUsersResponse200",
+        "origin": "inline",
+        "pointer": "/paths/~1users/get/responses/200/content/application~1json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            },
+            {
+              "name": "pagination",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Pagination"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "LoginRequest": {
+        "name": "LoginRequest",
+        "origin": "inline",
+        "pointer": "/paths/~1auth~1login/post/requestBody/content/application~1json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "password",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "password"
+              }
+            },
+            {
+              "name": "rememberMe",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "security_schemes": {
+      "BearerAuth": {
+        "kind": "http_bearer",
+        "format": "JWT",
+        "description": "JWT token for authentication"
+      },
+      "ApiKeyAuth": {
+        "kind": "api_key",
+        "location": "header",
+        "name": "X-API-Key",
+        "description": "API key for server-to-server authentication"
+      }
+    },
+    "operations": [
+      {
+        "id": "listUsers",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/users"
+        },
+        "pointer": "/paths/~1users/get",
+        "docs": {
+          "summary": "List all users",
+          "description": "Retrieve a paginated list of all users with optional filtering"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "constraints": {
+                "minimum": 1
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          },
+          {
+            "name": "pageSize",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "constraints": {
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          },
+          {
+            "name": "role",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListUsersRole"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "Filter by user role"
+            }
+          },
+          {
+            "name": "status",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListUsersStatus"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          },
+          {
+            "name": "sortBy",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListUsersSortBy",
+              "default": "createdAt"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Users list retrieved successfully",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "ListUsersResponse200"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 401
+            },
+            "description": "Unauthorized"
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 403
+            },
+            "description": "Forbidden"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createUser",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/users"
+        },
+        "pointer": "/paths/~1users/post",
+        "docs": {
+          "summary": "Create a new user",
+          "description": "Register a new user account with validation"
+        },
+        "tags": [
+          "users"
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1users/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "CreateUserInput"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "User created successfully",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 400
+            },
+            "description": "Invalid user data",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users/post/responses/400/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "ValidationError"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 409
+            },
+            "description": "Email already exists"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "getUserById",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/users/{userId}"
+        },
+        "pointer": "/paths/~1users~1{userId}/get",
+        "docs": {
+          "summary": "Get user by ID"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "User found",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "User not found"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "updateUser",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "PUT",
+          "path": "/users/{userId}"
+        },
+        "pointer": "/paths/~1users~1{userId}/put",
+        "docs": {
+          "summary": "Update user details"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1users~1{userId}/put/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "UpdateUserInput"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "User updated",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}/put/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 400
+            },
+            "description": "Invalid update data"
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "User not found"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "deleteUser",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "DELETE",
+          "path": "/users/{userId}"
+        },
+        "pointer": "/paths/~1users~1{userId}/delete",
+        "docs": {
+          "summary": "Delete user"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 204
+            },
+            "description": "User deleted successfully"
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "User not found"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "getUserProfile",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/users/{userId}/profile"
+        },
+        "pointer": "/paths/~1users~1{userId}~1profile/get",
+        "docs": {
+          "summary": "Get user profile"
+        },
+        "tags": [
+          "profiles"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Profile retrieved",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}~1profile/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "UserProfile"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "updateUserProfile",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "PATCH",
+          "path": "/users/{userId}/profile"
+        },
+        "pointer": "/paths/~1users~1{userId}~1profile/patch",
+        "docs": {
+          "summary": "Update user profile"
+        },
+        "tags": [
+          "profiles"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1users~1{userId}~1profile/patch/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInput"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Profile updated",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}~1profile/patch/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "UserProfile"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/auth/login"
+        },
+        "pointer": "/paths/~1auth~1login/post",
+        "docs": {
+          "summary": "User login"
+        },
+        "tags": [
+          "auth"
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1auth~1login/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "LoginRequest"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Login successful",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1auth~1login/post/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "AuthToken"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 401
+            },
+            "description": "Invalid credentials"
+          }
+        ]
+      },
+      {
+        "id": "logout",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/auth/logout"
+        },
+        "pointer": "/paths/~1auth~1logout/post",
+        "docs": {
+          "summary": "User logout"
+        },
+        "tags": [
+          "auth"
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 204
+            },
+            "description": "Logout successful"
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

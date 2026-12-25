@@ -22,6 +22,7 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
             }
         }
 
+        code.push_str("use std::io::Write;\n\n");
         code.push_str("#[allow(dead_code)]\n");
         code.push_str("#[tokio::main]\n");
         code.push_str("async fn main() -> Result<(), Box<dyn std::error::Error>> {\n");
@@ -33,9 +34,10 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         }
 
         code.push_str("\".to_string());\n\n");
-        code.push_str("    println!(\"Connecting to {}\", uri);\n");
+        code.push_str("    let mut stdout = std::io::stdout();\n");
+        code.push_str("    writeln!(stdout, \"Connecting to {uri}\")?;\n");
         code.push_str(&format!(
-            "    println!(\"Testing {} endpoints...\");\n",
+            "    writeln!(stdout, \"Testing {} endpoints...\")?;\n",
             if protocol == "websocket" { "WebSocket" } else { "SSE" }
         ));
         code.push_str("    Ok(())\n");
@@ -234,7 +236,7 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_rust_type(type_name, field_name, field_schema, is_required);
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !is_required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -264,16 +266,16 @@ fn schema_to_rust_type(parent_name: &str, field_name: &str, schema: &Value, requ
         Some("number") => "f64".to_string(),
         Some("boolean") => "bool".to_string(),
         Some("array") => {
-            let item_type = schema
-                .get("items")
-                .map(|items| {
+            let item_type = schema.get("items").map_or_else(
+                || "Value".to_string(),
+                |items| {
                     if schema_has_named_object_shape(items) {
                         format!("{parent_name}{}Item", field_name.to_pascal_case())
                     } else {
                         schema_to_rust_type(parent_name, field_name, items, true)
                     }
-                })
-                .unwrap_or_else(|| "Value".to_string());
+                },
+            );
             format!("Vec<{item_type}>")
         }
         Some("object") => {
@@ -297,8 +299,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

@@ -1,6 +1,7 @@
 //! Rust code generation from `OpenAPI` schemas
 
 use super::RustDtoStyle;
+use super::schema_index::reference_name;
 use crate::codegen::common::{TargetLanguage, sanitize_identifier_snake_case};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
@@ -28,6 +29,11 @@ impl RustGenerator {
         Self { spec, style }
     }
 
+    /// Render the Rust server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no Rust counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
         match self.style {
@@ -113,9 +119,7 @@ use spikard::{{{}}};
                         output.push_str(&self.generate_model_struct(name, schema)?);
                         output.push('\n');
                     }
-                    ReferenceOr::Reference { .. } => {
-                        continue;
-                    }
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -274,7 +278,7 @@ use spikard::{{{}}};
                         self.inline_field_type(struct_name, prop_name, prop_schema, *is_required)
                     }
                     ReferenceOr::Reference { reference } => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         let base_type = ref_name.to_pascal_case();
                         if *is_required {
                             base_type
@@ -336,7 +340,7 @@ use spikard::{{{}}};
     fn extract_type_from_schema_ref(&self, schema_ref: &ReferenceOr<Schema>) -> String {
         match schema_ref {
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 ref_name.to_pascal_case()
             }
             ReferenceOr::Item(schema) => Self::schema_to_rust_type(schema, false),
@@ -355,7 +359,7 @@ use spikard::{{{}}};
                 })
             }),
             ReferenceOr::Reference { reference } => {
-                let ref_name = reference.split('/').next_back().unwrap();
+                let ref_name = reference_name(reference);
                 Some(ref_name.to_pascal_case())
             }
         })
@@ -387,7 +391,7 @@ use spikard::{{{}}};
                     }
                 }
                 ReferenceOr::Reference { reference } => {
-                    let ref_name = reference.split('/').next_back().unwrap();
+                    let ref_name = reference_name(reference);
                     return Some(ref_name.to_pascal_case());
                 }
             }
@@ -439,7 +443,7 @@ use spikard::{{{}}};
         }
     }
 
-    fn schema_needs_named_inline_type(schema: &Schema) -> bool {
+    const fn schema_needs_named_inline_type(schema: &Schema) -> bool {
         matches!(
             schema.schema_kind,
             SchemaKind::Type(Type::Object(_))
@@ -460,7 +464,7 @@ use spikard::{{{}}};
                 for (index, variant) in one_of.iter().enumerate() {
                     let (variant_name, variant_type) = match variant {
                         ReferenceOr::Reference { reference } => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             (ref_name.to_pascal_case(), ref_name.to_pascal_case())
                         }
                         ReferenceOr::Item(item_schema) => (
@@ -497,7 +501,7 @@ use spikard::{{{}}};
                 let item_type = match &arr.items {
                     Some(ReferenceOr::Item(item_schema)) => Self::schema_to_rust_type(item_schema, false),
                     Some(ReferenceOr::Reference { reference }) => {
-                        let ref_name = reference.split('/').next_back().unwrap();
+                        let ref_name = reference_name(reference);
                         ref_name.to_pascal_case()
                     }
                     None => "serde_json::Value".to_string(),
@@ -578,10 +582,10 @@ use spikard::{{{}}};
 
         let mut builder = format!("{builder_fn}(\"{escaped_path}\")");
         builder.push_str(&format!(".handler_name(\"{handler_name}\")"));
-        if let Some(ref req_ty) = request_type {
+        if let Some(req_ty) = &request_type {
             builder.push_str(&format!(".request_body::<{req_ty}>()"));
         }
-        if let Some(ref resp_ty) = response_type {
+        if let Some(resp_ty) = &response_type {
             builder.push_str(&format!(".response_body::<{resp_ty}>()"));
         }
         registrations.push_str(&format!("    app.route({builder}, {handler_name})?;\n"));

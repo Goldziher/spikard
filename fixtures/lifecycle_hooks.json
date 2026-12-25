@@ -7,6 +7,10 @@
       "topic": "lifecycle_hooks",
       "stem": "onrequest_request_logging"
     },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["request_logger", "request_id_generator"]
+    },
     "http": {
       "handler": {
         "route": "/api/test-on-request",
@@ -50,6 +54,10 @@
     "docs": {
       "topic": "lifecycle_hooks",
       "stem": "prevalidation_rate_limiting"
+    },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["rate_limiter"]
     },
     "http": {
       "handler": {
@@ -105,6 +113,13 @@
     "docs": {
       "topic": "lifecycle_hooks",
       "stem": "prevalidation_rate_limit_exceeded_short_circuit"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -164,6 +179,10 @@
       "topic": "lifecycle_hooks",
       "stem": "prehandler_authentication_success"
     },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["authenticator"]
+    },
     "http": {
       "handler": {
         "route": "/api/protected-resource",
@@ -204,6 +223,13 @@
       "topic": "lifecycle_hooks",
       "stem": "prehandler_authentication_failed_short_circuit"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/protected-resource-fail",
@@ -242,6 +268,10 @@
     "docs": {
       "topic": "lifecycle_hooks",
       "stem": "prehandler_authorization_check"
+    },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["authenticator", "authorizer"]
     },
     "http": {
       "handler": {
@@ -287,6 +317,13 @@
       "topic": "lifecycle_hooks",
       "stem": "prehandler_authorization_forbidden_short_circuit"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/admin-only-forbidden",
@@ -330,6 +367,13 @@
       "topic": "lifecycle_hooks",
       "stem": "onresponse_security_headers"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Response with security headers"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api/test-security-headers",
@@ -370,6 +414,13 @@
     "docs": {
       "topic": "lifecycle_hooks",
       "stem": "onresponse_response_timing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Response with timing info"
+      }
     },
     "http": {
       "handler": {
@@ -415,6 +466,11 @@
       "topic": "lifecycle_hooks",
       "stem": "onerror_error_logging"
     },
+    "behaviour": {
+      "kind": "raise",
+      "error": "RuntimeError",
+      "message": "handler failure for the on_error hook"
+    },
     "http": {
       "handler": {
         "route": "/api/test-error",
@@ -458,6 +514,20 @@
     "docs": {
       "topic": "lifecycle_hooks",
       "stem": "multiple_hooks_all_phases"
+    },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": [
+        "request_logger",
+        "request_id_generator",
+        "rate_limiter",
+        "authenticator",
+        "authorizer",
+        "security_headers",
+        "response_timer",
+        "audit_logger",
+        "error_logger"
+      ]
     },
     "http": {
       "handler": {
@@ -567,6 +637,10 @@
       "topic": "lifecycle_hooks",
       "stem": "hook_execution_order"
     },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["first_hook", "second_hook", "third_hook"]
+    },
     "http": {
       "handler": {
         "route": "/api/test-hook-order",
@@ -605,5 +679,51 @@
         }
       }
     }
+  },
+  {
+    "id": "negative_control_lifecycle_hooks",
+    "description": "Negative control for lifecycle_hooks: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "lifecycle_hooks",
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["request_logger", "request_id_generator"]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/test-on-request",
+        "method": "GET",
+        "middleware": {
+          "lifecycle_hooks": {
+            "on_request": [
+              {
+                "name": "request_logger",
+                "handler": "log_request"
+              },
+              {
+                "name": "request_id_generator",
+                "handler": "add_request_id"
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/test-on-request"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "onRequest hooks executed",
+          "request_logged": true,
+          "has_request_id": true
+        },
+        "headers": {
+          "X-Request-ID": ".*",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

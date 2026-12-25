@@ -1,7 +1,9 @@
+#[path = "support/quality.rs"]
+mod quality;
+
 use openapiv3::OpenAPI;
-use spikard_cli::codegen::{
-    DtoConfig, PhpDtoStyle, PhpGenerator, TargetLanguage, generate_from_openapi, quality::QualityValidator,
-};
+use quality::QualityValidator;
+use spikard_cli::codegen::{DtoConfig, PhpDtoStyle, PhpGenerator, TargetLanguage, generate_from_openapi};
 use std::fs;
 use std::path::Path;
 

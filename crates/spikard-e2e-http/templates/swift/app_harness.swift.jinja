@@ -1,12 +1,12 @@
 {#- Swift app harness for server-pattern e2e tests
 
    This harness executable is spawned as a subprocess by the test suite's
-   setUp() and runs the SUT app, registering handlers per fixture. It loads
-   all fixtures, creates handlers that return expected responses, and serves
-   on a configured port.
+   setUp() and runs the SUT app, registering one route per fixture. Each handler
+   does what the fixture's `behaviour` says; everything else in a response must
+   come from the framework.
 
    Context variables (passed from Swift codegen):
-   - fixtures_json: raw JSON string with all fixtures (auto-serialized)
+   - routes_json_chunks: raw string literals that join to a JSON array of routes (see harness.rs)
    - host: binding host (e.g., "127.0.0.1")
    - port: binding port (e.g., 8009)
 #}
@@ -17,117 +17,145 @@ import FoundationNetworking
 #endif
 
 {{ imports }}
+import RustBridge
 
-// Load fixtures from the JSON payload.
-// The fixtures dict contains per-fixture data with handler route, method, body_schema, etc.
-// Split JSON across multiple raw string literals (safe delimiters computed in Rust).
-let _FIXTURES_JSON: String = [
-{%- for chunk in fixtures_json_chunks %}
+// One fixture's route. Schemas and config objects are JSON text.
+struct Route: Decodable {
+    let id: String
+    let method: String
+    let route: String
+    let request_schema_json: String?
+    let params_schema_json: String?
+    let file_params_json: String?
+    let middleware: Middleware
+    let behaviour: Behaviour
+}
+
+struct Middleware: Decodable {
+    let cors: String?
+    let compression: String?
+    let rate_limit: String?
+    let jwt_auth: String?
+    let api_key_auth: String?
+    let authorization: String?
+    let body_limit: UInt?
+    let request_timeout: UInt64?
+    let request_id: Bool?
+}
+
+struct Behaviour: Decodable {
+    let kind: String
+    let from: String?
+    let status: Int?
+    let headers: [String: String]?
+    let body_json: String?
+    let ms: UInt32?
+}
+
+struct HarnessError: Error {
+    let message: String
+}
+
+// JSON text of the array of routes, split across raw string literals.
+let routesJSON: String = [
+{%- for chunk in routes_json_chunks %}
     {{ chunk }},
 {%- endfor %}
 ].joined()
 
-guard let _fixturesData = _FIXTURES_JSON.data(using: .utf8),
-      let _fixtures = try? JSONSerialization.jsonObject(with: _fixturesData) as? [String: [String: Any]] else {
-    print("Failed to parse fixtures JSON")
-    exit(1)
+// Build the framework's response shape. `body` is JSON text and is spliced in verbatim, because
+// `JSONSerialization` turns whole-number doubles such as `5.0` into integers. ~keep
+func respond(_ behaviour: Behaviour, _ body: String) -> String {
+    let headers = (try? JSONEncoder().encode(behaviour.headers ?? [:])).flatMap { String(data: $0, encoding: .utf8) }
+    return "{\"status_code\":\(behaviour.status ?? 200),\"{{ response_body_field }}\":\(body),\"headers\":\(headers ?? "{}")}"
 }
 
-// Create the app.
+// One field of the request, as JSON text.
+func field(_ name: String, of request: String) -> String {
+    guard let object = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any],
+          let value = object[name],
+          let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
+        return "null"
+    }
+    return String(data: data, encoding: .utf8) ?? "null"
+}
+
+func makeHandler(_ behaviour: Behaviour) throws -> (String) -> String {
+    switch behaviour.kind {
+    case "echo":
+        guard let from = behaviour.from else { throw HarnessError(message: "echo without a source") }
+        return { request in respond(behaviour, field(from, of: request)) }
+    case "fixed":
+        return { _ in respond(behaviour, behaviour.body_json ?? "null") }
+    case "sleep":
+        return { _ in
+            Thread.sleep(forTimeInterval: Double(behaviour.ms ?? 0) / 1000)
+            return respond(behaviour, behaviour.body_json ?? "null")
+        }
+    // "raise" has no case: the handler type `(String) -> String` cannot throw. ~keep
+    default:
+        throw HarnessError(message: "unsupported behaviour \(behaviour.kind)")
+    }
+}
+
+func build(_ route: Route) throws -> RustBridge.RouteBuilder {
+    // The core spells methods in PascalCase.
+    let method = try RustBridge.methodFromJson("\"\(route.method.capitalized)\"")
+    var builder = RustBridge.routeBuilderNew(method, "/fixtures/\(route.id)\(route.route)")
+    if let schema = route.request_schema_json {
+        builder = RustBridge.routeBuilderRequestSchemaJson(builder, schema)
+    }
+    if let schema = route.params_schema_json {
+        builder = RustBridge.routeBuilderParamsSchemaJson(builder, schema)
+    }
+    if let schema = route.file_params_json {
+        builder = RustBridge.routeBuilderFileParamsJson(builder, schema)
+    }
+    let middleware = route.middleware
+    if let json = middleware.cors {
+        builder = RustBridge.routeBuilderCors(builder, try RustBridge.corsConfigFromJson(json))
+    }
+    if let json = middleware.compression {
+        builder = RustBridge.routeBuilderCompression(builder, try RustBridge.compressionConfigFromJson(json))
+    }
+    if let json = middleware.rate_limit {
+        builder = RustBridge.routeBuilderRateLimit(builder, try RustBridge.rateLimitConfigFromJson(json))
+    }
+    if let json = middleware.jwt_auth {
+        builder = RustBridge.routeBuilderJwtAuth(builder, try RustBridge.jwtAuthConfigFromJson(json))
+    }
+    if let json = middleware.api_key_auth {
+        builder = RustBridge.routeBuilderApiKeyAuth(builder, try RustBridge.apiKeyAuthConfigFromJson(json))
+    }
+    if let json = middleware.authorization {
+        builder = RustBridge.routeBuilderAuthorization(builder, try RustBridge.authorizationConfigFromJson(json))
+    }
+    if let bytes = middleware.body_limit {
+        builder = RustBridge.routeBuilderBodyLimit(builder, bytes)
+    }
+    if let seconds = middleware.request_timeout {
+        builder = RustBridge.routeBuilderRequestTimeout(builder, seconds)
+    }
+    if let enabled = middleware.request_id {
+        builder = RustBridge.routeBuilderRequestId(builder, enabled)
+    }
+    return builder
+}
+
 let app = {{ app_class }}()
+var failures: [String] = []
 
-// Register a handler for each fixture using convenience methods.
-for (fixtureId, fixtureDict) in _fixtures {
-    guard let http = fixtureDict["http"] as? [String: Any] else {
-        continue
-    }
-
-    guard let handler = http["handler"] as? [String: Any] else {
-        continue
-    }
-
-    let route = handler["route"] as? String ?? "/"
-    let methodStr = (handler["method"] as? String ?? "GET").lowercased()
-    let expected = http["expected_response"] as? [String: Any] ?? [:]
-    let middleware = handler["middleware"] as? [String: Any]
-    let corsConfigDict = middleware?["cors"] as? [String: Any]
-    let compressionConfigDict = middleware?["compression"] as? [String: Any]
-
-    // Decode the fixture's cors/compression config (if any) into the real Spikard types and
-    // hand them to the route registration call below so the Rust core's actual CORS/compression
-    // middleware runs — mirrors `route_builder.cors(...)`/`.compression(...)` in the other
-    // bindings. This replaces harness-side preflight/compression emulation entirely. ~keep
-    var corsConfig: CorsConfig?
-    if let corsConfigDict = corsConfigDict,
-       let corsData = try? JSONSerialization.data(withJSONObject: corsConfigDict, options: []) {
-        corsConfig = try? JSONDecoder().decode(CorsConfig.self, from: corsData)
-    }
-    var compressionConfig: CompressionConfig?
-    if let compressionConfigDict = compressionConfigDict,
-       let compressionData = try? JSONSerialization.data(withJSONObject: compressionConfigDict, options: []) {
-        compressionConfig = try? JSONDecoder().decode(CompressionConfig.self, from: compressionData)
-    }
-
-    // Extract expected response values.
-    let expectedStatus = expected["status_code"] as? Int ?? 200
-    // Pre-formatted JSON text for the body (see swift.rs::render_app_harness), spliced verbatim
-    // into the response envelope below instead of going through `JSONSerialization`, which
-    // collapses whole-number `Double`s (e.g. `5.0`) to integers on decode. ~keep
-    let expectedBodyJSON = expected["body_json"] as? String ?? "null"
-    var expectedHeaders = expected["headers"] as? [String: String] ?? [:]
-    // Fixtures declare the body/headers the *decompressed* response should have;
-    // the harness itself never compresses the body. A fixture-declared
-    // Content-Encoding must always be dropped here: URLSession transparently
-    // decodes any response that claims one, and hangs/fails the request outright
-    // when handed a body that (truthfully) isn't actually encoded that way. This
-    // applies to any fixture (not just ones with explicit compression middleware —
-    // e.g. server_config's "compression enabled globally" fixture has none).
-    for key in expectedHeaders.keys where key.lowercased() == "content-encoding" {
-        expectedHeaders.removeValue(forKey: key)
-    }
-    // When compression middleware is actually wired below, the real compression
-    // layer sets Content-Encoding/Vary on the genuine response; a fixture-declared
-    // Vary here would just be a stale echo racing the real header. Drop it so the
-    // assertion exercises the real value instead of a fabricated one. ~keep
-    if compressionConfig != nil {
-        for key in expectedHeaders.keys where key.lowercased() == "vary" {
-            expectedHeaders.removeValue(forKey: key)
-        }
-    }
-
-    let fullRoute = "/fixtures/\(fixtureId)\(route)"
-
-    // Build the response envelope once. `expectedBodyJSON` is spliced in verbatim (already valid
-    // JSON text) rather than passed through `JSONSerialization`, which would re-encode it and
-    // lose float formatting. Only `headers` goes through `JSONSerialization`, which is safe
-    // since it is a flat `[String: String]` with no numeric values.
-    let expectedHeadersData = (try? JSONSerialization.data(withJSONObject: expectedHeaders, options: [])) ?? Data("{}".utf8)
-    let expectedHeadersJSON = String(data: expectedHeadersData, encoding: .utf8) ?? "{}"
-    let responseEnvelope = "{\"status_code\":\(expectedStatus),\"{{ response_body_field }}\":\(expectedBodyJSON),\"headers\":\(expectedHeadersJSON)}"
-
-    // Create handler that returns the expected response.
-    let handler_fn: (String) -> String = { _ in responseEnvelope }
-
-    // Register the route with the handler using the convenience method for the HTTP verb,
-    // forwarding the decoded cors/compression config so the Rust core's real middleware
-    // enforces it. The core auto-generates a real OPTIONS preflight handler for any route
-    // that carries a `cors` config and has no explicit OPTIONS handler of its own (see
-    // `spikard-http/src/server/mod.rs`), so no harness-side preflight emulation is needed. ~keep
+for route in try JSONDecoder().decode([Route].self, from: Data(routesJSON.utf8)) {
     do {
-        switch methodStr {
-        case "get":     try app.get(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "post":    try app.post(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "put":     try app.put(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "patch":   try app.patch(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "delete":  try app.delete(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "head":    try app.head(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        case "options": try app.options(handler_fn, path: fullRoute, cors: corsConfig, compression: compressionConfig)
-        default: continue
-        }
+        try app.route(try makeHandler(route.behaviour), builder: try build(route))
     } catch {
-        print("Failed to register route \(fullRoute): \(error)")
-        continue
+        failures.append("cannot register \(route.id): \(error)\n")
     }
+}
+// The binding is expected to drive every route here, so a missing one must not look like a failed test.
+if !failures.isEmpty {
+    FileHandle.standardError.write(Data(failures.joined().utf8))
+    exit(1)
 }
 
 // Configure and start the server.

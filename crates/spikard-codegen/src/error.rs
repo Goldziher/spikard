@@ -1,7 +1,10 @@
 //! Error types for code generation
 
 use std::io;
+
 use thiserror::Error;
+
+use crate::frontend::Diagnostic;
 
 /// Result type for codegen operations
 pub type Result<T> = std::result::Result<T, CodegenError>;
@@ -15,18 +18,37 @@ pub enum CodegenError {
     #[error("JSON error: {0}")]
     JsonError(#[from] serde_json::Error),
 
-    #[error("Serialization error: {0}")]
-    SerializationError(String),
-
-    #[error("Invalid fixture: {0}")]
-    InvalidFixture(String),
-
     #[error("Invalid schema: {0}")]
     InvalidSchema(String),
+
+    #[error("Spec is neither valid JSON nor valid YAML: {0}")]
+    SpecSyntax(String),
+
+    #[error("Unsupported spec version: {0}")]
+    UnsupportedSpecVersion(String),
+
+    #[error("Invalid spec at #{pointer}: {message}")]
+    InvalidSpec {
+        /// JSON Pointer to the invalid value.
+        pointer: String,
+        message: String,
+    },
+
+    /// The document is valid, but the generated code would not be faithful to it.
+    #[error("The spec uses constructs that are not fully supported:{}", describe(.0))]
+    UnsupportedConstructs(Vec<Diagnostic>),
 
     #[error("Invalid SQL annotation at line {line}: {message}")]
     InvalidSqlAnnotation { line: usize, message: String },
 
     #[error("Unsupported SQL command for HTTP: {command} cannot be mapped to an HTTP route")]
     UnsupportedSqlCommand { command: String },
+}
+
+fn describe(diagnostics: &[Diagnostic]) -> String {
+    diagnostics.iter().fold(String::new(), |mut text, diagnostic| {
+        text.push_str("\n- ");
+        text.push_str(&diagnostic.to_string());
+        text
+    })
 }

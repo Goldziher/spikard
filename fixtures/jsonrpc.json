@@ -7,6 +7,12 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_single_call_success"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": 8
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -65,6 +71,12 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_call_with_positional_params"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": 28
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -119,6 +131,12 @@
     "docs": {
       "topic": "jsonrpc",
       "stem": "jsonrpc_error_response"
+    },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "raise",
+      "error": "InvalidRequest",
+      "message": "Division by zero"
     },
     "http": {
       "handler": {
@@ -182,6 +200,14 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_batch_request"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -237,6 +263,14 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_method_not_found"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -290,6 +324,14 @@
     "docs": {
       "topic": "jsonrpc",
       "stem": "jsonrpc_invalid_params"
+    },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -351,6 +393,14 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_notification_no_id"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -398,6 +448,17 @@
     "docs": {
       "topic": "jsonrpc",
       "stem": "jsonrpc_method_parameter_validation"
+    },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 123,
+        "name": "John Doe",
+        "email": "john@example.com",
+        "updated": true
+      }
     },
     "http": {
       "handler": {
@@ -464,6 +525,12 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_config_custom_endpoint_path"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": "ok"
+    },
     "http": {
       "handler": {
         "route": "/api/rpc",
@@ -519,6 +586,12 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_config_batch_disabled"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "raise",
+      "error": "InvalidRequest",
+      "message": "invalid request"
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -568,6 +641,14 @@
     "docs": {
       "topic": "jsonrpc",
       "stem": "jsonrpc_config_max_batch_size"
+    },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -631,6 +712,16 @@
     "docs": {
       "topic": "jsonrpc",
       "stem": "jsonrpc_method_with_params_schema"
+    },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Alice",
+        "age": 30
+      }
     },
     "http": {
       "handler": {
@@ -704,6 +795,16 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_method_with_result_schema"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "John",
+        "email": "john@example.com"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -762,6 +863,12 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_deprecated_method_flag"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": "deprecated"
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -818,6 +925,14 @@
       "topic": "jsonrpc",
       "stem": "jsonrpc_notification_no_response"
     },
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -858,5 +973,306 @@
       }
     },
     "tags": ["jsonrpc", "notification"]
+  },
+  {
+    "id": "negative_control_jsonrpc",
+    "description": "Negative control for jsonrpc: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "jsonrpc",
+    "features": ["jsonrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": 8
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            },
+            "id": {
+              "type": ["integer", "string"]
+            }
+          },
+          "required": ["jsonrpc", "method", "id"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "add",
+          "params": {
+            "a": 5,
+            "b": 3
+          },
+          "id": 1
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": 8,
+          "id": 1
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
+  },
+  {
+    "id": "jsonrpc_echo_named_params",
+    "description": "Tests that a method receives its named params",
+    "category": "jsonrpc",
+    "features": [
+      "jsonrpc"
+    ],
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_echo_named_params"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            },
+            "id": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "method",
+            "params",
+            "id"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "echo",
+          "params": {
+            "minuend": 42,
+            "subtrahend": 23
+          },
+          "id": 1
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": {
+            "minuend": 42,
+            "subtrahend": 23
+          },
+          "id": 1
+        }
+      }
+    },
+    "tags": [
+      "jsonrpc",
+      "params",
+      "named"
+    ]
+  },
+  {
+    "id": "jsonrpc_echo_positional_params",
+    "description": "Tests that a method receives its positional params in order",
+    "category": "jsonrpc",
+    "features": [
+      "jsonrpc"
+    ],
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_echo_positional_params"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            },
+            "params": {
+              "type": "array"
+            },
+            "id": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "method",
+            "params",
+            "id"
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "echo",
+          "params": [
+            23,
+            42
+          ],
+          "id": 2
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": [
+            23,
+            42
+          ],
+          "id": 2
+        }
+      }
+    },
+    "tags": [
+      "jsonrpc",
+      "params",
+      "positional"
+    ]
+  },
+  {
+    "id": "jsonrpc_echo_batch_params",
+    "description": "Tests that each batch item receives its own params",
+    "category": "jsonrpc",
+    "features": [
+      "jsonrpc"
+    ],
+    "behaviour": {
+      "kind": "echo",
+      "from": "body"
+    },
+    "docs": {
+      "topic": "jsonrpc",
+      "stem": "jsonrpc_echo_batch_params"
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "array"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "method": "echo",
+            "params": {
+              "minuend": 42,
+              "subtrahend": 23
+            },
+            "id": 1
+          },
+          {
+            "jsonrpc": "2.0",
+            "method": "echo",
+            "params": [
+              10,
+              4
+            ],
+            "id": 2
+          }
+        ]
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "result": {
+              "minuend": 42,
+              "subtrahend": 23
+            },
+            "id": 1
+          },
+          {
+            "jsonrpc": "2.0",
+            "result": [
+              10,
+              4
+            ],
+            "id": 2
+          }
+        ]
+      }
+    },
+    "tags": [
+      "jsonrpc",
+      "batch",
+      "params"
+    ]
   }
 ]

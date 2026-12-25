@@ -10,7 +10,7 @@ What works today is code generation: write a `.proto` file and generate typed me
 ## 1. Install the tools
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 ```
 
 ## 2. Write a .proto file

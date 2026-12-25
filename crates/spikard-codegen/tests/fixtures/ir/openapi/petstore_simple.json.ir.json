@@ -1,0 +1,1066 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.0.3"
+    },
+    "info": {
+      "title": "Petstore Simple API",
+      "version": "1.0.0",
+      "docs": {
+        "description": "A simple petstore API demonstrating basic CRUD operations with User and Pet types"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      },
+      "license": {
+        "name": "MIT"
+      }
+    },
+    "servers": [
+      {
+        "url": "https://api.example.com/v1",
+        "description": "Production server"
+      },
+      {
+        "url": "http://localhost:8080/v1",
+        "description": "Development server"
+      }
+    ],
+    "types": {
+      "PetSpecies": {
+        "name": "PetSpecies",
+        "origin": "inline",
+        "pointer": "/components/schemas/Pet/properties/species",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "dog",
+            "cat",
+            "bird",
+            "rabbit",
+            "hamster"
+          ]
+        }
+      },
+      "PetStatus": {
+        "name": "PetStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Pet/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "available",
+            "adopted",
+            "reserved"
+          ]
+        }
+      },
+      "Pet": {
+        "name": "Pet",
+        "origin": "component",
+        "pointer": "/components/schemas/Pet",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "docs": {
+                  "description": "Unique pet identifier"
+                }
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 100
+                },
+                "docs": {
+                  "description": "Pet name"
+                }
+              }
+            },
+            {
+              "name": "species",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "PetSpecies",
+                "docs": {
+                  "description": "Type of pet"
+                }
+              }
+            },
+            {
+              "name": "breed",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "docs": {
+                  "description": "Pet breed"
+                }
+              }
+            },
+            {
+              "name": "age",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true,
+                "constraints": {
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "docs": {
+                  "description": "Age in years"
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "PetStatus",
+                "docs": {
+                  "description": "Availability status"
+                }
+              }
+            },
+            {
+              "name": "owner",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "User",
+                "nullable": true,
+                "docs": {
+                  "description": "Pet owner details"
+                }
+              }
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "docs": {
+                  "description": "Tags for categorizing pets"
+                }
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "description": "Creation timestamp"
+                }
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "description": "Last update timestamp"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserRole": {
+        "name": "UserRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "user",
+            "guest"
+          ]
+        }
+      },
+      "User": {
+        "name": "User",
+        "origin": "component",
+        "pointer": "/components/schemas/User",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "docs": {
+                  "description": "Unique user identifier"
+                }
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                },
+                "docs": {
+                  "description": "User full name"
+                }
+              }
+            },
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email",
+                "docs": {
+                  "description": "User email address"
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                },
+                "docs": {
+                  "description": "Phone number"
+                }
+              }
+            },
+            {
+              "name": "isActive",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true,
+                "docs": {
+                  "description": "Account status"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserRole",
+                "default": "user",
+                "docs": {
+                  "description": "User role"
+                }
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreatePetRequestSpecies": {
+        "name": "CreatePetRequestSpecies",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreatePetRequest/properties/species",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "dog",
+            "cat",
+            "bird",
+            "rabbit",
+            "hamster"
+          ]
+        }
+      },
+      "CreatePetRequestStatus": {
+        "name": "CreatePetRequestStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreatePetRequest/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "available",
+            "adopted",
+            "reserved"
+          ]
+        }
+      },
+      "CreatePetRequest": {
+        "name": "CreatePetRequest",
+        "origin": "component",
+        "pointer": "/components/schemas/CreatePetRequest",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 100
+                }
+              }
+            },
+            {
+              "name": "species",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "CreatePetRequestSpecies"
+              }
+            },
+            {
+              "name": "breed",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "age",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true,
+                "constraints": {
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "CreatePetRequestStatus"
+              }
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdatePetRequestStatus": {
+        "name": "UpdatePetRequestStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdatePetRequest/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "available",
+            "adopted",
+            "reserved"
+          ]
+        }
+      },
+      "UpdatePetRequest": {
+        "name": "UpdatePetRequest",
+        "origin": "component",
+        "pointer": "/components/schemas/UpdatePetRequest",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "name",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 100
+                }
+              }
+            },
+            {
+              "name": "breed",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "age",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true,
+                "constraints": {
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdatePetRequestStatus"
+              }
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreateUserRequestRole": {
+        "name": "CreateUserRequestRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreateUserRequest/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "user",
+            "guest"
+          ]
+        }
+      },
+      "CreateUserRequest": {
+        "name": "CreateUserRequest",
+        "origin": "component",
+        "pointer": "/components/schemas/CreateUserRequest",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "CreateUserRequestRole",
+                "default": "user"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ListPetsStatus": {
+        "name": "ListPetsStatus",
+        "origin": "inline",
+        "pointer": "/paths/~1pets/get/parameters/1/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "available",
+            "adopted",
+            "reserved"
+          ]
+        }
+      },
+      "ListPetsResponse200": {
+        "name": "ListPetsResponse200",
+        "origin": "inline",
+        "pointer": "/paths/~1pets/get/responses/200/content/application~1json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Pet"
+                }
+              }
+            },
+            {
+              "name": "total",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "ListUsersResponse200": {
+        "name": "ListUsersResponse200",
+        "origin": "inline",
+        "pointer": "/paths/~1users/get/responses/200/content/application~1json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "listPets",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/pets"
+        },
+        "pointer": "/paths/~1pets/get",
+        "docs": {
+          "summary": "List all pets",
+          "description": "Retrieve a list of all pets in the store"
+        },
+        "tags": [
+          "pets"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "constraints": {
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "Maximum number of results to return"
+            }
+          },
+          {
+            "name": "status",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListPetsStatus"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "Filter by pet status"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "List of pets",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1pets/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "ListPetsResponse200"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createPet",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/pets"
+        },
+        "pointer": "/paths/~1pets/post",
+        "docs": {
+          "summary": "Create a pet",
+          "description": "Add a new pet to the store"
+        },
+        "tags": [
+          "pets"
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1pets/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "CreatePetRequest"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Pet created successfully",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1pets/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Pet"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 400
+            },
+            "description": "Invalid pet data"
+          }
+        ]
+      },
+      {
+        "id": "getPetById",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/pets/{petId}"
+        },
+        "pointer": "/paths/~1pets~1{petId}/get",
+        "docs": {
+          "summary": "Get pet by ID",
+          "description": "Retrieve details of a specific pet"
+        },
+        "tags": [
+          "pets"
+        ],
+        "parameters": [
+          {
+            "name": "petId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Unique pet identifier"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Pet details",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1pets~1{petId}/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Pet"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "Pet not found"
+          }
+        ]
+      },
+      {
+        "id": "updatePet",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "PUT",
+          "path": "/pets/{petId}"
+        },
+        "pointer": "/paths/~1pets~1{petId}/put",
+        "docs": {
+          "summary": "Update pet",
+          "description": "Update an existing pet"
+        },
+        "tags": [
+          "pets"
+        ],
+        "parameters": [
+          {
+            "name": "petId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1pets~1{petId}/put/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "UpdatePetRequest"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Pet updated",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1pets~1{petId}/put/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Pet"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "deletePet",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "DELETE",
+          "path": "/pets/{petId}"
+        },
+        "pointer": "/paths/~1pets~1{petId}/delete",
+        "docs": {
+          "summary": "Delete pet",
+          "description": "Remove a pet from the store"
+        },
+        "tags": [
+          "pets"
+        ],
+        "parameters": [
+          {
+            "name": "petId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 204
+            },
+            "description": "Pet deleted successfully"
+          },
+          {
+            "condition": {
+              "on": "status",
+              "code": 404
+            },
+            "description": "Pet not found"
+          }
+        ]
+      },
+      {
+        "id": "listUsers",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/users"
+        },
+        "pointer": "/paths/~1users/get",
+        "docs": {
+          "summary": "List all users"
+        },
+        "tags": [
+          "users"
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "List of users",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "ListUsersResponse200"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createUser",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/users"
+        },
+        "pointer": "/paths/~1users/post",
+        "docs": {
+          "summary": "Create a user"
+        },
+        "tags": [
+          "users"
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1users/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "CreateUserRequest"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "User created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "getUserById",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/users/{userId}"
+        },
+        "pointer": "/paths/~1users~1{userId}/get",
+        "docs": {
+          "summary": "Get user by ID"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "User details",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Pet/properties/owner",
+      "message": "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"
+    }
+  ]
+}

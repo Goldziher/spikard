@@ -72,6 +72,7 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
         if channels.is_empty() {
             bail!("AsyncAPI spec does not define any channels");
@@ -131,7 +132,7 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                     code.push_str("  def parse_message(message)\n");
                     code.push_str("    payload = AsyncApiTypes::Assertions.deep_symbolize(message)\n");
                     code.push_str("    raise ArgumentError, 'Expected Hash payload' unless payload.is_a?(Hash)\n");
-                    code.push_str("\n");
+                    code.push('\n');
                     match channel.message_definitions.as_slice() {
                         [] => {
                             code.push_str("    payload\n");
@@ -212,37 +213,37 @@ fn generate_ruby_assertions() -> String {
     code.push_str("    def expect_string(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected string for #{key}\" unless value.is_a?(String)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_integer(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected integer for #{key}\" unless value.is_a?(Integer)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_float(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected number for #{key}\" unless value.is_a?(Numeric)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value.to_f\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_boolean(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected boolean for #{key}\" unless [true, false].include?(value)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_hash(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected object for #{key}\" unless value.is_a?(Hash)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_array(payload, key)\n");
     code.push_str("      value = payload[key]\n");
     code.push_str("      raise ArgumentError, \"Expected array for #{key}\" unless value.is_a?(Array)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n\n");
     code.push_str("    def map_object_array(payload, key, klass)\n");
@@ -250,7 +251,7 @@ fn generate_ruby_assertions() -> String {
     code.push_str("    end\n\n");
     code.push_str("    def map_optional_object_array(payload, key, klass)\n");
     code.push_str("      return nil unless payload.key?(key)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      map_object_array(payload, key, klass)\n");
     code.push_str("    end\n\n");
     code.push_str("    def expect_date(payload, key)\n");
@@ -262,7 +263,7 @@ fn generate_ruby_assertions() -> String {
     code.push_str("    def expect_string_enum(payload, key, allowed)\n");
     code.push_str("      value = expect_string(payload, key)\n");
     code.push_str("      raise ArgumentError, \"Unexpected value for #{key}\" unless allowed.include?(value)\n");
-    code.push_str("\n");
+    code.push('\n');
     code.push_str("      value\n");
     code.push_str("    end\n");
     code.push_str("  end\n\n");
@@ -425,9 +426,7 @@ fn schema_to_ruby_value_expr(parent_name: &str, field_name: &str, schema: &Value
         }
     };
 
-    if required {
-        inner
-    } else if inner.starts_with("Assertions.map_optional_object_array") {
+    if required || inner.starts_with("Assertions.map_optional_object_array") {
         inner
     } else if inner.contains('\n') || inner.len() > 70 {
         format!("if payload.key?(:{field_name})\n          {inner}\n        end")
@@ -460,7 +459,7 @@ fn schema_to_ruby_example_expr(class_name: &str, field_name: &str, schema: &Valu
                 && schema_has_named_object_shape(items)
             {
                 let item_class = format!("{class_name}{}Item", field_name.to_pascal_case());
-                return format!("[{}.example]", item_class);
+                return format!("[{item_class}.example]");
             }
             "[]".to_string()
         }
@@ -540,8 +539,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

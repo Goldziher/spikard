@@ -170,21 +170,20 @@ pub async fn handle_jsonrpc(
 
 /// Helper function to create RequestData from JSON-RPC HTTP context
 ///
-/// Creates a minimal RequestData with headers and path info extracted from the HTTP request.
-/// Query parameters are extracted from the URI.
+/// Creates a minimal RequestData with the headers and path of the HTTP request. The body is null
+/// here: the router sets it to the `params` of each call.
 fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &axum::http::Uri) -> RequestData {
     RequestData {
         path_params: Arc::new(HashMap::new()),
         query_params: Arc::new(serde_json::json!({})),
         validated_params: None,
         raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::json!({})),
+        body: Arc::new(serde_json::Value::Null),
         raw_body: None,
         headers: Arc::new(extract_headers(headers)),
         cookies: Arc::new(HashMap::new()),
         method: "POST".to_string(),
         path: uri.path().to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     }
 }

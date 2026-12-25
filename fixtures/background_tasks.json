@@ -7,6 +7,15 @@
       "topic": "background_tasks",
       "stem": "background_task_custom_max_concurrent"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "body": {
+        "task_id": "task-001",
+        "status": "queued"
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/process",
@@ -60,6 +69,14 @@
       "topic": "background_tasks",
       "stem": "background_task_custom_timeout"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/slow-task",
@@ -107,6 +124,14 @@
       "topic": "background_tasks",
       "stem": "background_task_error_handling"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "body": {
+        "status": "queued"
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/may-fail",
@@ -153,6 +178,15 @@
       "topic": "background_tasks",
       "stem": "background_task_cancellation"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "task_id": "task-001",
+        "cancelled": true
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/cancel/{task_id}",
@@ -186,6 +220,15 @@
     "docs": {
       "topic": "background_tasks",
       "stem": "background_task_multiple_concurrent"
+    },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "body": {
+        "queued": 3,
+        "status": "all_queued"
+      }
     },
     "http": {
       "handler": {
@@ -245,5 +288,66 @@
       }
     },
     "tags": ["background_tasks", "async", "batch"]
+  },
+  {
+    "id": "negative_control_background_tasks",
+    "description": "Negative control for background_tasks: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "background_tasks",
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "body": {
+        "task_id": "task-001",
+        "status": "queued"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/background/process",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "task_id": {
+              "type": "string"
+            },
+            "data": {
+              "type": "string"
+            }
+          },
+          "required": ["task_id", "data"],
+          "additionalProperties": false
+        },
+        "middleware": {
+          "background_tasks": {
+            "enabled": true,
+            "max_concurrent_tasks": 5
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/background/process",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "task_id": "task-001",
+          "data": "process this"
+        }
+      },
+      "expected_response": {
+        "status_code": 202,
+        "body": {
+          "task_id": "task-001",
+          "status": "queued"
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

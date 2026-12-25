@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spikard benchmark result",
+  "description": "The results of one benchmark run on one host. Raise schema_version with every change to this file.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "run": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "started_at": { "description": "Seconds since the Unix epoch.", "type": "integer", "minimum": 0 },
+        "spikard_sha": { "$ref": "#/$defs/sha" },
+        "suite_sha": {
+          "description": "The commit of the comparison suite, if the harness ran from that repository.",
+          "oneOf": [{ "$ref": "#/$defs/sha" }, { "type": "null" }]
+        },
+        "url": {
+          "description": "The workflow run that produced the file.",
+          "type": ["string", "null"],
+          "pattern": "^https://"
+        }
+      },
+      "required": ["id", "started_at", "spikard_sha", "suite_sha", "url"],
+      "additionalProperties": false
+    },
+    "host": { "$ref": "#/$defs/host" },
+    "noise_floor": {
+      "description": "The largest relative differences between two sets of runs of the same app on this host. A difference that is not larger is a tie. Null until it was measured; every verdict is null then.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "run_id": { "type": "string", "minLength": 1 },
+            "host": { "$ref": "#/$defs/host" },
+            "pairs": { "type": "integer", "minimum": 1 },
+            "requests_per_second": { "type": "number", "minimum": 0 },
+            "latency_us": { "$ref": "#/$defs/percentiles" }
+          },
+          "required": ["run_id", "host", "pairs", "requests_per_second", "latency_us"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "results": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/result" } }
+  },
+  "required": ["schema_version", "run", "host", "noise_floor", "results"],
+  "additionalProperties": false,
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "host": {
+      "type": "object",
+      "properties": {
+        "cpu_model": { "type": "string", "minLength": 1 },
+        "logical_cores": { "type": "integer", "minimum": 1 },
+        "memory_bytes": { "type": "integer", "minimum": 1 },
+        "kernel": { "type": "string", "minLength": 1 }
+      },
+      "required": ["cpu_model", "logical_cores", "memory_bytes", "kernel"],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "workload": { "type": "string", "minLength": 1 },
+        "category": {
+          "description": "Whether the route checks its input. Results of the two are never in one table.",
+          "enum": ["raw", "validated"]
+        },
+        "app": { "$ref": "#/$defs/app" },
+        "load": { "$ref": "#/$defs/load" },
+        "samples": {
+          "description": "Every run, the invalid ones included.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/sample" }
+        },
+        "summary": {
+          "description": "The valid runs taken together, or null if there were fewer than five.",
+          "oneOf": [{ "$ref": "#/$defs/summary" }, { "type": "null" }]
+        },
+        "overhead": {
+          "description": "The app compared with the Rust app from the same run on the same host. Null for the Rust app itself, and if either has no summary.",
+          "oneOf": [{ "$ref": "#/$defs/comparison" }, { "type": "null" }]
+        }
+      },
+      "required": ["workload", "category", "app", "load", "samples", "summary", "overhead"],
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "framework": { "type": "string", "minLength": 1 },
+        "language": { "type": "string", "minLength": 1 },
+        "workers": { "type": "integer", "minimum": 1 },
+        "tool_versions": {
+          "description": "Versions by tool.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "image_digests": {
+          "description": "Digests by image name; empty if the app did not run in a container.",
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+        },
+        "startup_ms": {
+          "description": "From starting the process to its first response.",
+          "type": "number",
+          "minimum": 0
+        },
+        "cold_import_ms": {
+          "description": "Null for a language that does not import modules when it starts.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "package_bytes": { "type": "integer", "minimum": 1 },
+        "container_bytes": {
+          "description": "Null if the app did not run in a container.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "framework",
+        "language",
+        "workers",
+        "tool_versions",
+        "image_digests",
+        "startup_ms",
+        "cold_import_ms",
+        "package_bytes",
+        "container_bytes"
+      ],
+      "additionalProperties": false
+    },
+    "load": {
+      "oneOf": [
+        {
+          "description": "Each connection sends its next request when it has the response to the last one.",
+          "type": "object",
+          "properties": { "mode": { "const": "closed_loop" }, "concurrency": { "type": "integer", "minimum": 1 } },
+          "required": ["mode", "concurrency"],
+          "additionalProperties": false
+        },
+        {
+          "description": "Requests are sent at a fixed rate per second, whether or not earlier ones were answered.",
+          "type": "object",
+          "properties": {
+            "mode": { "const": "fixed_rate" },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "rate": { "type": "number", "exclusiveMinimum": 0 }
+          },
+          "required": ["mode", "concurrency", "rate"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sample": {
+      "description": "One run. A single unexpected response makes it invalid.",
+      "type": "object",
+      "properties": {
+        "valid": { "type": "boolean" },
+        "duration_seconds": { "type": "number", "minimum": 0 },
+        "request_count": { "type": "integer", "minimum": 0 },
+        "error_count": { "type": "integer", "minimum": 0 },
+        "unexpected": {
+          "description": "The errors by description.",
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "requests_per_second": { "type": "number", "minimum": 0 },
+        "latency_us": { "$ref": "#/$defs/percentiles" },
+        "cpu_seconds_per_1000_requests": { "type": "number", "minimum": 0 },
+        "peak_memory_bytes": { "type": "integer", "minimum": 0 }
+      },
+      "required": [
+        "valid",
+        "duration_seconds",
+        "request_count",
+        "error_count",
+        "unexpected",
+        "requests_per_second",
+        "latency_us",
+        "cpu_seconds_per_1000_requests",
+        "peak_memory_bytes"
+      ],
+      "additionalProperties": false,
+      "if": { "properties": { "error_count": { "const": 0 }, "request_count": { "minimum": 1 } } },
+      "then": { "properties": { "valid": { "const": true } } },
+      "else": { "properties": { "valid": { "const": false } } }
+    },
+    "percentiles": {
+      "type": "object",
+      "properties": {
+        "p50": { "type": "number", "minimum": 0 },
+        "p90": { "type": "number", "minimum": 0 },
+        "p99": { "type": "number", "minimum": 0 },
+        "p99_9": { "type": "number", "minimum": 0 }
+      },
+      "required": ["p50", "p90", "p99", "p99_9"],
+      "additionalProperties": false
+    },
+    "spread": {
+      "type": "object",
+      "properties": {
+        "median": { "type": "number", "minimum": 0 },
+        "min": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "minimum": 0 }
+      },
+      "required": ["median", "min", "max"],
+      "additionalProperties": false
+    },
+    "ratio": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "description": "The median divided by that of the baseline.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "verdict": {
+          "description": "Whether the difference is larger than the noise floor. Null if there is no noise floor.",
+          "enum": ["tie", "higher", "lower", null]
+        }
+      },
+      "required": ["ratio", "verdict"],
+      "additionalProperties": false
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "requests_per_second": { "$ref": "#/$defs/ratio" },
+        "latency_us": {
+          "type": "object",
+          "properties": {
+            "p50": { "$ref": "#/$defs/ratio" },
+            "p90": { "$ref": "#/$defs/ratio" },
+            "p99": { "$ref": "#/$defs/ratio" },
+            "p99_9": { "$ref": "#/$defs/ratio" }
+          },
+          "required": ["p50", "p90", "p99", "p99_9"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["requests_per_second", "latency_us"],
+      "additionalProperties": false
+    },
+    "positive_spread": {
+      "allOf": [{ "$ref": "#/$defs/spread" }, { "properties": { "min": { "exclusiveMinimum": 0 } } }]
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "runs": { "description": "The number of valid runs.", "type": "integer", "minimum": 5 },
+        "requests_per_second": { "$ref": "#/$defs/positive_spread" },
+        "latency_us": {
+          "type": "object",
+          "properties": {
+            "p50": { "$ref": "#/$defs/positive_spread" },
+            "p90": { "$ref": "#/$defs/positive_spread" },
+            "p99": { "$ref": "#/$defs/positive_spread" },
+            "p99_9": { "$ref": "#/$defs/positive_spread" }
+          },
+          "required": ["p50", "p90", "p99", "p99_9"],
+          "additionalProperties": false
+        },
+        "cpu_seconds_per_1000_requests": { "$ref": "#/$defs/spread" },
+        "peak_memory_bytes": { "$ref": "#/$defs/spread" }
+      },
+      "required": ["runs", "requests_per_second", "latency_us", "cpu_seconds_per_1000_requests", "peak_memory_bytes"],
+      "additionalProperties": false
+    }
+  }
+}

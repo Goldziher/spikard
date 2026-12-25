@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DoctorReport",
+  "description": "Report over all inspected languages.",
+  "type": "object",
+  "properties": {
+    "languages": {
+      "description": "One entry per inspected language",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LanguageReport"
+      }
+    },
+    "project_dir": {
+      "description": "Project root that was checked",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_dir",
+    "languages"
+  ],
+  "$defs": {
+    "CheckReport": {
+      "description": "One toolchain check and its result.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "Command line of the check, relative to the project root",
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "The tool ran and succeeded",
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "passed"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "description": "The tool ran and reported problems, or could not be started",
+          "type": "object",
+          "properties": {
+            "output": {
+              "description": "Output of the tool",
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "required": [
+            "status",
+            "output"
+          ]
+        },
+        {
+          "description": "The check did not run",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why it did not run",
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "const": "not_run"
+            }
+          },
+          "required": [
+            "status",
+            "reason"
+          ]
+        }
+      ],
+      "required": [
+        "command"
+      ]
+    },
+    "Language": {
+      "description": "A language that the CLI scaffolds projects and generates code for.",
+      "type": "string",
+      "enum": [
+        "python",
+        "typescript",
+        "rust",
+        "ruby",
+        "php",
+        "elixir"
+      ]
+    },
+    "LanguageReport": {
+      "description": "Tools and checks of one language.",
+      "type": "object",
+      "properties": {
+        "checks": {
+          "description": "Checks of this language",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckReport"
+          }
+        },
+        "language": {
+          "description": "Language that was checked",
+          "$ref": "#/$defs/Language"
+        },
+        "tools": {
+          "description": "Tools the doctor looked for",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolStatus"
+          }
+        }
+      },
+      "required": [
+        "language",
+        "tools",
+        "checks"
+      ]
+    },
+    "ToolStatus": {
+      "description": "A tool the doctor looked for.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Executable name",
+          "type": "string"
+        },
+        "path": {
+          "description": "Where it was found, or `None` if it is not available",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ]
+    }
+  }
+}

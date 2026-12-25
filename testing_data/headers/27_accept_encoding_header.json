@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "accept_encoding": "gzip, deflate, br"
+      "Accept-Encoding": "gzip, deflate, br"
     }
   },
   "notes": "Accept-Encoding for compression (gzip, deflate, brotli)",

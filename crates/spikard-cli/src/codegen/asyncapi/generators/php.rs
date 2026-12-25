@@ -125,6 +125,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
         if channels.is_empty() {
             bail!("AsyncAPI spec does not define any channels");
@@ -363,6 +364,7 @@ fn camel_identifier(name: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn generate_php_asyncapi_assertions() -> String {
     let mut code = String::new();
     code.push_str("/**\n");
@@ -625,7 +627,7 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
 fn schema_to_php_native_type(parent_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
     let base = match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
-            Some("date") | Some("date-time") => "DateTimeImmutable".to_string(),
+            Some("date" | "date-time") => "DateTimeImmutable".to_string(),
             _ => "string".to_string(),
         },
         Some("integer") => "int".to_string(),
@@ -652,23 +654,23 @@ fn schema_to_php_native_type(parent_name: &str, field_name: &str, schema: &Value
 fn schema_to_php_doc_type(parent_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
     let base = match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
-            Some("date") | Some("date-time") => "DateTimeImmutable".to_string(),
+            Some("date" | "date-time") => "DateTimeImmutable".to_string(),
             _ => "string".to_string(),
         },
         Some("integer") => "int".to_string(),
         Some("number") => "float".to_string(),
         Some("boolean") => "bool".to_string(),
         Some("array") => {
-            let item_type = schema
-                .get("items")
-                .map(|items| {
+            let item_type = schema.get("items").map_or_else(
+                || "mixed".to_string(),
+                |items| {
                     if schema_has_named_object_shape(items) {
                         format!("{parent_name}{}Item", field_name.to_pascal_case())
                     } else {
                         schema_to_php_doc_type(parent_name, field_name, items, true)
                     }
-                })
-                .unwrap_or_else(|| "mixed".to_string());
+                },
+            );
             format!("list<{item_type}>")
         }
         Some("object") => {
@@ -708,7 +710,7 @@ fn schema_to_php_value_expr(parent_name: &str, field_name: &str, schema: &Value,
     } else {
         match schema.get("type").and_then(Value::as_str) {
             Some("string") => match schema.get("format").and_then(Value::as_str) {
-                Some("date") | Some("date-time") => format!("self::expectDateTime($payload, '{field_name}')"),
+                Some("date" | "date-time") => format!("self::expectDateTime($payload, '{field_name}')"),
                 _ => format!("self::expectString($payload, '{field_name}')"),
             },
             Some("integer") => format!("self::expectInt($payload, '{field_name}')"),
@@ -813,7 +815,7 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
                 && schema_has_named_object_shape(items)
             {
                 let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
-                return format!("[{}::example()]", item_class);
+                return format!("[{item_class}::example()]");
             }
             "[]".to_string()
         }
@@ -842,8 +844,7 @@ fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
     schema
         .get("properties")
         .and_then(Value::as_object)
-        .map(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
-        .unwrap_or_default()
+        .map_or_default(|properties| properties.iter().map(|(key, value)| (key.as_str(), value)).collect())
 }
 
 fn required_field_names(schema: &Value) -> Vec<String> {

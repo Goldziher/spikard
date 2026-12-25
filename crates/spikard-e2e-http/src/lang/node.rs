@@ -1,27 +1,12 @@
-//! TypeScript/Node HTTP e2e test generation (verbatim copy from alef core).
+//! Node HTTP e2e generation: the server-pattern `app_harness.mjs` and the `globalSetup.ts` that spawns it.
 //!
-//! This module is a staged, verbatim copy of alef's TypeScript HTTP-producing
-//! code: the server-pattern `app_harness.mjs` renderer and the per-fixture HTTP
-//! `it(...)` test-case renderer. Generic TypeScript scaffolding (package.json,
-//! tsconfig, vitest config, global setup, and the non-HTTP `render_test_file`
-//! dispatcher) is intentionally NOT copied — only the HTTP slice lives here.
-//!
-//! Sources (alef `src/e2e/codegen/typescript/`):
-//! - `config.rs::render_app_harness`
-//! - `test_file/http.rs::{render_http_test_case, synthesize_multipart_body_from_schema}`
-//! - `json.rs::{json_to_js, json_to_js_multiline}` (the JSON-literal helpers the
-//!   HTTP path consumes)
-//!
-//! Nothing in this crate calls these yet — `emit_e2e` still returns empty. The
-//! module is `#[allow(dead_code)]` until cutover.
-#![allow(dead_code)]
+//! alef renders the test files themselves and the rest of the project.
 
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
-use alef::e2e::escape::sanitize_ident;
-use alef::e2e::escape::{escape_js, expand_fixture_templates};
-use alef::e2e::fixture::{Fixture, FixtureGroup};
 use minijinja::{Environment, context};
+
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the TypeScript HTTP templates.
 ///
@@ -41,16 +26,6 @@ fn make_env() -> Environment<'static> {
     env.add_template_owned(
         "typescript/app_harness.mjs.jinja".to_owned(),
         include_str!("../../templates/typescript/app_harness.mjs.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "typescript/http_test.jinja".to_owned(),
-        include_str!("../../templates/typescript/http_test.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "typescript/http_test_skip_101.jinja".to_owned(),
-        include_str!("../../templates/typescript/http_test_skip_101.jinja").to_owned(),
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
@@ -83,173 +58,30 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Convert a `serde_json::Value` to a JavaScript literal string.
-fn json_to_js(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::String(s) => {
-            let expanded = expand_fixture_templates(s);
-            format!("\"{}\"", escape_js(&expanded))
-        }
-        serde_json::Value::Bool(b) => b.to_string(),
-        serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64()
-                && !(-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&i)
-            {
-                return format!("Number(\"{i}\")");
-            }
-            if let Some(u) = n.as_u64()
-                && u > 9_007_199_254_740_991
-            {
-                return format!("Number(\"{u}\")");
-            }
-            n.to_string()
-        }
-        serde_json::Value::Null => "null".to_string(),
-        serde_json::Value::Array(arr) => {
-            let items: Vec<String> = arr.iter().map(json_to_js).collect();
-            format!("[{}]", items.join(", "))
-        }
-        serde_json::Value::Object(map) => {
-            let entries: Vec<String> = map
-                .iter()
-                .map(|(k, v)| {
-                    let key = if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-                        && !k.starts_with(|c: char| c.is_ascii_digit())
-                    {
-                        k.clone()
-                    } else {
-                        format!("\"{}\"", escape_js(k))
-                    };
-                    format!("{key}: {}", json_to_js(v))
-                })
-                .collect();
-            format!("{{ {} }}", entries.join(", "))
-        }
-    }
-}
-
-/// Convert a `serde_json::Value` to an indented multi-line JavaScript literal.
+/// Render the `app_harness.mjs` that spawns the SUT HTTP server.
 ///
-/// Top-level objects are always expanded to multi-line form with trailing commas
-/// so that formatters (e.g. oxfmt) leave the output unchanged. Scalar values and
-/// arrays are emitted inline. Nested objects are also expanded to multi-line.
-///
-/// The `indent` parameter controls the base indentation in spaces for all but
-/// the outermost `{`/`}`. Pass 4 for a top-level `expect(data).toEqual({...})`
-/// inside a two-space-indented test body.
-fn json_to_js_multiline(value: &serde_json::Value, indent: usize) -> String {
-    match value {
-        serde_json::Value::Object(map) => {
-            if map.is_empty() {
-                return "{}".to_string();
-            }
-            let pad = " ".repeat(indent);
-            let inner_pad = " ".repeat(indent + 2);
-            let entries: Vec<String> = map
-                .iter()
-                .map(|(k, v)| {
-                    let key = if k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-                        && !k.starts_with(|c: char| c.is_ascii_digit())
-                    {
-                        k.clone()
-                    } else {
-                        format!("\"{}\"", escape_js(k))
-                    };
-                    format!("{inner_pad}{key}: {},", json_to_js_multiline(v, indent + 2))
-                })
-                .collect();
-            format!("{{\n{}\n{pad}}}", entries.join("\n"))
-        }
-        other => json_to_js(other),
-    }
-}
-
+/// `routes` comes from [`crate::harness::routes`].
 #[must_use]
-pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> String {
-    let mut fixtures_map = serde_json::Map::new();
-
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_none() {
-                continue;
-            }
-            let http_data = &fixture.http.as_ref().unwrap();
-            let mut handler_obj = serde_json::json!({
-                "route": &http_data.handler.route,
-                "method": &http_data.handler.method,
-                "body_schema": http_data.handler.body_schema.clone(),
-            });
-            if let Some(middleware) = &http_data.handler.middleware
-                && let Ok(middleware_json) = serde_json::to_value(middleware)
-                && let serde_json::Value::Object(ref obj) = handler_obj
-            {
-                let mut handler_map = obj.clone();
-                handler_map.insert("middleware".to_string(), middleware_json);
-                handler_obj = serde_json::Value::Object(handler_map);
-            }
-            let mut request_obj = serde_json::json!({
-                "path": &http_data.request.path,
-            });
-            if let Some(ct) = &http_data.request.content_type
-                && let serde_json::Value::Object(ref obj) = request_obj
-            {
-                let mut request_map = obj.clone();
-                request_map.insert("content_type".to_string(), serde_json::Value::String(ct.clone()));
-                request_obj = serde_json::Value::Object(request_map);
-            }
-            let fixture_json = serde_json::json!({
-                "http": {
-                    "handler": handler_obj,
-                    "request": request_obj,
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-
-    let fixtures_json = serde_json::to_string(&fixtures_map).unwrap_or_default();
+pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute]) -> String {
     let host = &e2e_config.harness.host;
     let port = e2e_config.harness.port;
     let header = hash::header(CommentStyle::DoubleSlash);
 
-    let imports = e2e_config.harness.imports_for_lang("node");
+    let import_name = e2e_config
+        .harness
+        .imports_for_lang("node")
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| "app".to_owned());
     let app_class = e2e_config.harness.app_class_for_lang("node");
     let method_enum = &e2e_config.harness.method_enum;
     let run_method = e2e_config.harness.run_method_for_lang("node");
-    let register_method = "registerRoute".to_string();
-
-    let constructor_method = if imports.iter().any(|imp| imp.contains("/node") || imp.contains("wasm")) {
-        ".new()"
-    } else {
-        "new"
-    };
-
-    let route_builder_constructor_method = if imports.iter().any(|imp| imp.contains("/node")) {
-        ".new"
-    } else {
-        "new"
-    };
-
     let route_builder_class = e2e_config.harness.route_builder.as_deref().unwrap_or("RouteBuilder");
-
-    let factory_lang = if imports.iter().any(|imp| imp.contains("/node")) {
-        "node"
-    } else if imports.iter().any(|imp| imp.contains("wasm")) {
-        "wasm"
-    } else {
-        "typescript"
-    };
-    let server_config_factory = e2e_config.harness.server_config_factory_for_lang(factory_lang);
+    let server_config_factory = e2e_config.harness.server_config_factory_for_lang("node");
     let server_config_factory_import = e2e_config
         .harness
-        .server_config_factory_import_for_lang(factory_lang)
+        .server_config_factory_import_for_lang("node")
         .unwrap_or_else(|| "ServerConfig".to_string());
-    let import_style = e2e_config.harness.import_style_for_lang(factory_lang);
 
     let env = make_env();
     render(
@@ -260,286 +92,14 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> St
             host => host,
             port => port,
             response_body_field => e2e_config.harness.response_body_field.as_str(),
-            fixtures_json => fixtures_json,
-            imports => imports,
+            routes_json => routes_json(routes),
+            import_name => import_name,
             app_class => app_class.as_deref().unwrap_or("App"),
             method_enum => method_enum.as_deref().unwrap_or("Method"),
             route_builder_class => route_builder_class,
-            route_builder_constructor_method => route_builder_constructor_method,
             run_method => run_method.as_deref().unwrap_or("run"),
-            register_route_method => register_method.as_str(),
-            constructor_method => constructor_method,
             server_config_factory => server_config_factory,
             server_config_factory_import => server_config_factory_import,
-            import_style => import_style,
         },
     )
-}
-
-pub fn render_http_test_case(out: &mut String, fixture: &Fixture) {
-    let Some(http) = &fixture.http else {
-        return;
-    };
-
-    let test_name = sanitize_ident(&fixture.id);
-    let description = fixture.description.replace('\\', "\\\\").replace('"', "\\\"");
-
-    if http.expected_response.status_code == 101 {
-        return;
-    }
-
-    let method = http.request.method.to_uppercase();
-
-    let content_type_lower = http
-        .request
-        .headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .map_or_else(
-            || {
-                http.request
-                    .content_type
-                    .as_ref()
-                    .map(|ct| ct.to_ascii_lowercase())
-                    .unwrap_or_default()
-            },
-            |(_, v)| v.to_ascii_lowercase(),
-        );
-    let is_form_body = content_type_lower
-        .split(';')
-        .next()
-        .map(str::trim)
-        .is_some_and(|t| t.eq_ignore_ascii_case("application/x-www-form-urlencoded"));
-    let is_multipart = content_type_lower
-        .split(';')
-        .next()
-        .map(str::trim)
-        .is_some_and(|t| t.eq_ignore_ascii_case("multipart/form-data"));
-
-    let effective_body = if is_multipart && http.request.body.is_none() && http.handler.body_schema.is_some() {
-        Some(synthesize_multipart_body_from_schema(&http.handler.body_schema))
-    } else {
-        http.request.body.clone()
-    };
-
-    let has_body = effective_body.is_some();
-    let has_content_type = !content_type_lower.is_empty();
-    let needs_json_content_type = has_body && !is_form_body && !is_multipart && !has_content_type;
-
-    // True only when the effective body is a raw string: either the fixture
-    // declared a pre-encoded string body, or `synthesize_multipart_body_from_schema`
-    // ran (it always returns `Value::String`). When `body_schema` is absent,
-    // `effective_body` falls back to the fixture's raw JSON body, so this is
-    // false — matching the Python generator, which in that case forwards the
-    // fixture's own Content-Type header verbatim instead of synthesizing a
-    // boundary. A synthesized `multipart/form-data; boundary=...` header on a
-    // body that isn't real multipart-encoded bytes makes the server's
-    // multipart parser reject the request with 400 before the handler runs. ~keep
-    let body_is_string = effective_body
-        .as_ref()
-        .is_some_and(|b| matches!(b, serde_json::Value::String(_)));
-    let needs_multipart_boundary = is_multipart && body_is_string;
-
-    let has_headers = !http.request.headers.is_empty() || needs_json_content_type || needs_multipart_boundary;
-
-    let body_entry: Option<String> = effective_body.as_ref().map(|body| {
-        let js_body = json_to_js(body);
-
-        if (is_form_body || is_multipart) && body_is_string {
-            format!("body: Buffer.from({js_body}, 'utf-8')")
-        } else {
-            format!("body: JSON.stringify({js_body})")
-        }
-    });
-
-    let fetch_init: String = if has_headers || body_entry.is_some() {
-        let mut lines: Vec<String> = Vec::new();
-        lines.push(format!("      method: \"{method}\","));
-        lines.push("      redirect: \"manual\",".to_string());
-        if has_headers {
-            let mut header_lines: Vec<String> = http
-                .request
-                .headers
-                .iter()
-                .filter(|(k, _)| !(needs_multipart_boundary && k.eq_ignore_ascii_case("content-type")))
-                .map(|(k, v)| {
-                    let expanded_v = expand_fixture_templates(v);
-                    format!("        \"{}\": \"{}\",", escape_js(k), escape_js(&expanded_v))
-                })
-                .collect();
-            if needs_json_content_type {
-                header_lines.push("        \"Content-Type\": \"application/json\",".to_string());
-            }
-            if needs_multipart_boundary {
-                header_lines
-                    .push("        \"Content-Type\": \"multipart/form-data; boundary=alef-boundary\",".to_string());
-            }
-            lines.push("      headers: {".to_string());
-            lines.extend(header_lines);
-            lines.push("      },".to_string());
-        }
-        if let Some(body) = body_entry {
-            lines.push(format!("      {body},"));
-        }
-        format!("{{\n{}\n    }}", lines.join("\n"))
-    } else {
-        format!("{{ method: \"{method}\", redirect: \"manual\" }}")
-    };
-
-    let init_str = fetch_init;
-    let path = format!("/fixtures/{}{}", fixture.id, http.request.path);
-
-    let status = http.expected_response.status_code;
-
-    let (has_text_body, text_body) = if let Some(expected_body) = &http.expected_response.body {
-        if expected_body.is_null() || expected_body.is_string() && expected_body.as_str() == Some("") {
-            (false, String::new())
-        } else if let serde_json::Value::String(s) = expected_body {
-            (true, escape_js(s))
-        } else {
-            (false, String::new())
-        }
-    } else {
-        (false, String::new())
-    };
-
-    let (has_json_body, json_val) = if let Some(expected_body) = &http.expected_response.body {
-        if expected_body.is_null() || expected_body.is_string() && expected_body.as_str() == Some("") {
-            (false, String::new())
-        } else if let serde_json::Value::String(_) = expected_body {
-            (false, String::new())
-        } else {
-            (true, json_to_js_multiline(expected_body, 4))
-        }
-    } else {
-        (false, String::new())
-    };
-
-    let (has_partial_body, partial_body_checks) = if let Some(partial) = &http.expected_response.body_partial {
-        if let Some(obj) = partial.as_object() {
-            let checks: Vec<minijinja::Value> = obj
-                .iter()
-                .map(|(key, val)| {
-                    minijinja::context! {
-                        key => escape_js(key),
-                        js_val => json_to_js(val),
-                    }
-                })
-                .collect();
-            (true, checks)
-        } else {
-            (false, Vec::new())
-        }
-    } else {
-        (false, Vec::new())
-    };
-
-    let mut header_assertions: Vec<minijinja::Value> = Vec::new();
-    for (header_name, header_value) in &http.expected_response.headers {
-        let lower_name = header_name.to_lowercase();
-        if lower_name == "content-encoding" {
-            continue;
-        }
-        let escaped_name = escape_js(&lower_name);
-        let (assertion_type, value) = match header_value.as_str() {
-            "<<present>>" => ("present", String::new()),
-            "<<absent>>" => ("absent", String::new()),
-            "<<uuid>>" => ("uuid", String::new()),
-            exact => ("exact", escape_js(exact)),
-        };
-        header_assertions.push(minijinja::context! {
-            name => escaped_name,
-            assertion_type => assertion_type,
-            value => value,
-        });
-    }
-
-    let body_has_content = matches!(&http.expected_response.body, Some(v)
-        if !(v.is_null() || (v.is_string() && v.as_str() == Some(""))));
-    let (has_validation_errors, validation_errors) =
-        if let Some(validation_errors) = &http.expected_response.validation_errors {
-            if !validation_errors.is_empty() && !body_has_content {
-                let errors: Vec<minijinja::Value> = validation_errors
-                    .iter()
-                    .map(|ve| {
-                        let loc_js: Vec<String> = ve.loc.iter().map(|s| format!("\"{}\"", escape_js(s))).collect();
-                        let loc_str = loc_js.join(", ");
-                        let expanded_msg = expand_fixture_templates(&ve.msg);
-                        let escaped_msg = escape_js(&expanded_msg);
-                        minijinja::context! {
-                            loc_js => loc_str,
-                            escaped_msg => escaped_msg,
-                        }
-                    })
-                    .collect();
-                (true, errors)
-            } else {
-                (false, Vec::new())
-            }
-        } else {
-            (false, Vec::new())
-        };
-
-    let ctx = minijinja::context! {
-        test_name => test_name,
-        description => description,
-        method => method,
-        init_str => init_str,
-        path => path,
-        expected_status => status,
-        has_text_body => has_text_body,
-        text_body => text_body,
-        has_json_body => has_json_body,
-        json_val => json_val,
-        has_partial_body => has_partial_body,
-        partial_body_checks => partial_body_checks,
-        header_assertions => header_assertions,
-        has_validation_errors => has_validation_errors,
-        validation_errors => validation_errors,
-        is_multipart => is_multipart,
-    };
-    let env = make_env();
-    let rendered = render(&env, "typescript/http_test.jinja", ctx);
-    out.push_str(&rendered);
-}
-
-/// Synthesize a minimal multipart/form-data body from a JSON schema.
-/// RFC 2388 requires boundaries to be prefixed with CRLF and the final boundary
-/// to end with CRLF followed by `--` (i.e., `\r\n--boundary--\r\n`).
-fn synthesize_multipart_body_from_schema(schema: &Option<serde_json::Value>) -> serde_json::Value {
-    let Some(schema_val) = schema else {
-        return serde_json::Value::String(String::new());
-    };
-
-    let mut body = String::new();
-    let boundary = "alef-boundary";
-
-    if let Some(props) = schema_val.get("properties").and_then(|p| p.as_object()) {
-        for (key, prop_schema) in props {
-            let is_binary = prop_schema
-                .get("format")
-                .and_then(|f| f.as_str())
-                .is_some_and(|f| f == "binary");
-
-            body.push_str(&format!("--{boundary}\r\n"));
-
-            if is_binary {
-                body.push_str(&format!(
-                    "Content-Disposition: form-data; name=\"{}\"; filename=\"{}.txt\"\r\nContent-Type: text/plain\r\n\r\n<file content>",
-                    escape_js(key),
-                    escape_js(key)
-                ));
-            } else {
-                body.push_str(&format!(
-                    "Content-Disposition: form-data; name=\"{}\"\r\n\r\ntest_value",
-                    escape_js(key)
-                ));
-            }
-
-            body.push_str("\r\n");
-        }
-    }
-
-    body.push_str(&format!("--{boundary}--\r\n"));
-    serde_json::Value::String(body)
 }

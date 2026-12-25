@@ -29,10 +29,8 @@
 //! };
 //!
 //! let response = InitEngine::execute(request)?;
-//! println!("Created {} files", response.files_created.len());
-//! for step in response.next_steps {
-//!     println!("  - {}", step);
-//! }
+//! assert!(!response.files_created.is_empty());
+//! assert!(!response.next_steps.is_empty());
 //! # Ok::<(), anyhow::Error>(())
 //! ```
 
@@ -46,7 +44,7 @@ pub mod scaffolder;
 pub mod typescript;
 
 pub use elixir::ElixirScaffolder;
-pub use engine::{InitEngine, InitError, InitRequest, InitResponse};
+pub use engine::{InitEngine, InitError, InitPlan, InitRequest, InitResponse};
 pub use php::PhpScaffolder;
 pub use python::PythonScaffolder;
 pub use ruby::RubyScaffolder;

@@ -16,7 +16,9 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": [1, 2]
+    "body": {
+      "device_ids": [1, 2]
+    }
   },
   "notes": "Multiple values with same key: ?device_ids=1&device_ids=2",
   "handler": {

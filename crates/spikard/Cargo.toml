@@ -22,10 +22,6 @@ ignored = ["anyhow"]
 name = "spikard"
 path = "src/lib.rs"
 
-[features]
-default = ["di"]
-di = ["spikard-http/di", "spikard-core/di"]
-
 [dependencies]
 anyhow = "1.0"
 async-graphql = "7"
@@ -36,14 +32,16 @@ bytes = "1.12"
 schemars = { version = "1.2", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true
-spikard-core = { workspace = true, optional = true }
+spikard-core = { workspace = true }
 spikard-graphql = { workspace = true }
 spikard-http = { workspace = true }
 thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

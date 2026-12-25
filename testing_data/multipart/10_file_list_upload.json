@@ -45,8 +45,20 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "filenames": ["file1.txt", "file2.txt"],
-      "total_size": 35
+      "files": [
+        {
+          "filename": "file1.txt",
+          "size": 15,
+          "content": "first file here",
+          "content_type": "text/plain"
+        },
+        {
+          "filename": "file2.txt",
+          "size": 24,
+          "content": "second file content here",
+          "content_type": "text/plain"
+        }
+      ]
     }
   },
   "notes": "Multiple files with same field name treated as array"

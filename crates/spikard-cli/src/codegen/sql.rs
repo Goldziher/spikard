@@ -1,9 +1,9 @@
 //! Glue between the CLI and `spikard_codegen::sql`.
 //!
 //! Reads schema DDL + annotated query files from disk, runs scythe's parser
-//! and analyzer, builds the handler set via `spikard_codegen::sql`, and writes
+//! and analyzer, builds the handler set via `spikard_codegen::sql`, and renders
 //! `handlers.json` (route list), `openapi.json` (the spec), and
-//! `spikard-sql.json` (sidecar) to the output directory.
+//! `spikard-sql.json` (sidecar) for the output directory.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,14 +16,8 @@ use scythe_core::parser::parse_query_with_dialect;
 use spikard_codegen::sql::{BuildOptions, DecimalMode, LanguageBackend, OpenApiInfo, build_handler_set};
 
 use super::TargetLanguage;
-use super::engine::GeneratedAsset;
-
-/// Output of [`generate_from_sql_dir`] — the three artifacts always written
-/// to the output directory.
-#[derive(Debug)]
-pub struct SqlCodegenOutput {
-    pub assets: Vec<GeneratedAsset>,
-}
+use super::rendered::RenderedFile;
+use crate::workspace::Workspace;
 
 #[derive(Debug, Clone)]
 pub struct SqlCodegenConfig {
@@ -39,9 +33,16 @@ pub struct SqlCodegenConfig {
     pub api_version: String,
 }
 
-pub fn generate_from_sql_dir(config: SqlCodegenConfig) -> Result<SqlCodegenOutput> {
+/// Render the routes, the sidecar and, if requested, the `OpenAPI` spec.
+///
+/// With a workspace, a query file that links to a file outside its root is refused.
+///
+/// # Errors
+///
+/// Returns an error if the schema or the queries cannot be read or analysed.
+pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> Result<Vec<RenderedFile>> {
     let catalog = load_catalog(&config.schema_paths, &config.dialect)?;
-    let queries = load_queries(&config.queries_dir, &config.dialect, &catalog)?;
+    let queries = load_queries(&config.queries_dir, &config.dialect, &catalog, workspace)?;
     if queries.is_empty() {
         bail!(
             "No queries found in {}. Add at least one .sql file with `-- @name`, `-- @returns`, and `-- @http` annotations.",
@@ -60,39 +61,32 @@ pub fn generate_from_sql_dir(config: SqlCodegenConfig) -> Result<SqlCodegenOutpu
     let set = build_handler_set(&catalog, &queries, &info, &opts, &backends)
         .context("Failed to build handler set from SQL annotations")?;
 
-    fs::create_dir_all(&config.output_dir)
-        .with_context(|| format!("Failed to create output directory {}", config.output_dir.display()))?;
-
-    let mut assets = Vec::new();
-
-    let routes_path = config.output_dir.join("handlers.json");
-    let routes_json = serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?;
-    fs::write(&routes_path, &routes_json).with_context(|| format!("Failed to write {}", routes_path.display()))?;
-    assets.push(GeneratedAsset {
-        path: routes_path,
-        description: "SQL-derived route metadata".to_string(),
-    });
-
+    // Neither the route list, an array, nor the spec, which is to stay free of extensions, has a place
+    // for a marker, so the sidecar carries it for all three.
     let sidecar_path = config.output_dir.join("spikard-sql.json");
-    let sidecar_json = serde_json::to_string_pretty(&set.sidecar).context("Failed to serialize sidecar")?;
-    fs::write(&sidecar_path, &sidecar_json).with_context(|| format!("Failed to write {}", sidecar_path.display()))?;
-    assets.push(GeneratedAsset {
-        path: sidecar_path,
-        description: "Per-language SQL→handler sidecar".to_string(),
-    });
-
+    let sidecar = serde_json::to_string_pretty(&set.sidecar).context("Failed to serialize sidecar")?;
+    let mut files = vec![
+        RenderedFile::covered_by(
+            config.output_dir.join("handlers.json"),
+            "SQL-derived route metadata".to_string(),
+            serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
+            sidecar_path.clone(),
+        ),
+        RenderedFile::json_object(
+            sidecar_path.clone(),
+            "Per-language sidecar from SQL queries to handlers".to_string(),
+            &sidecar,
+        ),
+    ];
     if config.emit_openapi {
-        let openapi_path = config.output_dir.join("openapi.json");
-        let openapi_json = serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?;
-        fs::write(&openapi_path, &openapi_json)
-            .with_context(|| format!("Failed to write {}", openapi_path.display()))?;
-        assets.push(GeneratedAsset {
-            path: openapi_path,
-            description: "OpenAPI 3.1 spec derived from SQL annotations".to_string(),
-        });
+        files.push(RenderedFile::covered_by(
+            config.output_dir.join("openapi.json"),
+            "OpenAPI 3.1 spec derived from SQL annotations".to_string(),
+            serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
+            sidecar_path,
+        ));
     }
-
-    Ok(SqlCodegenOutput { assets })
+    Ok(files)
 }
 
 fn load_catalog(schema_paths: &[PathBuf], dialect: &SqlDialect) -> Result<Catalog> {
@@ -115,16 +109,21 @@ fn load_catalog(schema_paths: &[PathBuf], dialect: &SqlDialect) -> Result<Catalo
         bail!("No schema DDL found at the configured paths");
     }
     let refs: Vec<&str> = ddl_strings.iter().map(String::as_str).collect();
-    Catalog::from_ddl_with_dialect(&refs, dialect).map_err(|e| anyhow!("Failed to build catalog: {}", e))
+    Catalog::from_ddl_with_dialect(&refs, dialect).map_err(|e| anyhow!("Failed to build catalog: {e}"))
 }
 
-fn load_queries(queries_dir: &Path, dialect: &SqlDialect, catalog: &Catalog) -> Result<Vec<AnalyzedQuery>> {
+fn load_queries(
+    queries_dir: &Path,
+    dialect: &SqlDialect,
+    catalog: &Catalog,
+    workspace: Option<&Workspace>,
+) -> Result<Vec<AnalyzedQuery>> {
     let mut entries: Vec<PathBuf> = if queries_dir.is_file() {
         vec![queries_dir.to_path_buf()]
     } else {
         fs::read_dir(queries_dir)
             .with_context(|| format!("Failed to read queries dir {}", queries_dir.display()))?
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| e.path().is_file() && has_sql_extension(&e.path()))
             .map(|e| e.path())
             .collect()
@@ -133,6 +132,7 @@ fn load_queries(queries_dir: &Path, dialect: &SqlDialect, catalog: &Catalog) -> 
 
     let mut out = Vec::new();
     for path in entries {
+        let path = workspace.map_or_else(|| Ok(path.clone()), |workspace| workspace.confine(&path))?;
         let body = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
         for chunk in split_queries(&body) {
             if chunk.trim().is_empty() {
@@ -177,9 +177,7 @@ fn split_queries(body: &str) -> Vec<&str> {
 
 fn has_sql_extension(p: &Path) -> bool {
     p.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("sql"))
-        .unwrap_or(false)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("sql"))
 }
 
 fn language_backend(lang: TargetLanguage) -> LanguageBackend<'static> {
@@ -282,7 +280,7 @@ fn python_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "Any",
     };
     if nullable {
-        format!("{} | None", base)
+        format!("{base} | None")
     } else {
         base.to_string()
     }
@@ -306,7 +304,7 @@ fn typescript_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "unknown",
     };
     if nullable {
-        format!("{} | null", base)
+        format!("{base} | null")
     } else {
         base.to_string()
     }
@@ -339,7 +337,7 @@ fn rust_lang_type(neutral: &str, nullable: bool) -> String {
 }
 
 fn wrap_nullable_rust(t: String, nullable: bool) -> String {
-    if nullable { format!("Option<{}>", t) } else { t }
+    if nullable { format!("Option<{t}>") } else { t }
 }
 
 fn ruby_lang_type(neutral: &str, nullable: bool) -> String {
@@ -363,11 +361,7 @@ fn ruby_lang_type(neutral: &str, nullable: bool) -> String {
         "json" => "Hash",
         _ => "Object",
     };
-    if nullable {
-        format!("{}?", base)
-    } else {
-        base.to_string()
-    }
+    if nullable { format!("{base}?") } else { base.to_string() }
 }
 
 fn php_lang_type(neutral: &str, nullable: bool) -> String {
@@ -380,11 +374,7 @@ fn php_lang_type(neutral: &str, nullable: bool) -> String {
         "json" => "mixed",
         _ => "mixed",
     };
-    if nullable {
-        format!("?{}", base)
-    } else {
-        base.to_string()
-    }
+    if nullable { format!("?{base}") } else { base.to_string() }
 }
 
 fn elixir_lang_type(neutral: &str, nullable: bool) -> String {
@@ -405,7 +395,7 @@ fn elixir_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "any()",
     };
     if nullable {
-        format!("{} | nil", base)
+        format!("{base} | nil")
     } else {
         base.to_string()
     }
@@ -451,7 +441,7 @@ mod tests {
             "-- @name GetUser\n-- @returns :one\n-- @http GET /users/{id}\nSELECT id, email FROM users WHERE id = $1;",
         );
         let output_dir = dir.path().join("out");
-        let output = generate_from_sql_dir(SqlCodegenConfig {
+        let config = SqlCodegenConfig {
             schema_paths: vec![schema_path],
             queries_dir,
             output_dir: output_dir.clone(),
@@ -462,9 +452,12 @@ mod tests {
             emit_openapi: true,
             api_title: "Demo".into(),
             api_version: "0.1.0".into(),
-        })
-        .unwrap();
-        assert_eq!(output.assets.len(), 3);
+        };
+        let files = render_sql(&config, None).unwrap();
+        assert_eq!(files.len(), 3);
+        for file in files {
+            file.write().unwrap();
+        }
         assert!(output_dir.join("handlers.json").exists());
         assert!(output_dir.join("openapi.json").exists());
         assert!(output_dir.join("spikard-sql.json").exists());

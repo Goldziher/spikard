@@ -1,6 +1,7 @@
 //! PHP code generation from `OpenAPI` schemas
 
 use super::PhpDtoStyle;
+use super::schema_index::reference_name;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -22,6 +23,10 @@ impl PhpGenerator {
 
     /// Generate complete PHP code from `OpenAPI` spec
     /// Returns the complete PHP file as a string
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
         match self.style {
@@ -69,9 +74,7 @@ impl PhpGenerator {
                             &mut output,
                         )?;
                     }
-                    ReferenceOr::Reference { .. } => {
-                        continue;
-                    }
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -86,7 +89,7 @@ impl PhpGenerator {
     fn generate_model_class(&self, class_name: &str, schema: &Schema) -> Result<String> {
         let mut output = String::new();
 
-        self.append_php_doc(&mut output, &schema.schema_data.description, &class_name);
+        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), class_name);
 
         output.push_str(&format!("readonly class {class_name}\n{{\n"));
 
@@ -111,7 +114,7 @@ impl PhpGenerator {
     fn generate_enum_class(&self, enum_name: &str, schema: &Schema) -> Result<String> {
         let mut output = String::new();
 
-        self.append_php_doc(&mut output, &schema.schema_data.description, enum_name);
+        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), enum_name);
         output.push_str(&format!("enum {enum_name}: string\n{{\n"));
 
         let SchemaKind::Type(Type::String(string_type)) = &schema.schema_kind else {
@@ -334,7 +337,7 @@ impl PhpGenerator {
     }
 
     /// Append `PHPDoc` comment block to output
-    fn append_php_doc(&self, output: &mut String, description: &Option<String>, class_name: &str) {
+    fn append_php_doc(&self, output: &mut String, description: Option<&str>, class_name: &str) {
         output.push_str("/**\n");
         if let Some(desc) = description {
             let escaped = Self::escape_php_string(desc);
@@ -450,7 +453,7 @@ impl PhpGenerator {
 
     /// Extract the last component of a JSON reference path
     fn extract_ref_name(&self, reference: &str) -> String {
-        reference.split('/').next_back().unwrap_or("UnknownType").to_string()
+        reference_name(reference).to_string()
     }
 
     fn resolve_schema_reference<'a>(&'a self, reference: &str) -> Option<&'a Schema> {
@@ -641,9 +644,7 @@ impl PhpGenerator {
 
     fn parameter_enum_name(&self, operation_id: Option<&str>, parameter_name: &str, schema: &Schema) -> Option<String> {
         Self::is_enum_schema(schema).then(|| {
-            let operation_prefix = operation_id
-                .map(str::to_pascal_case)
-                .unwrap_or_else(|| "Operation".to_string());
+            let operation_prefix = operation_id.map_or_else(|| "Operation".to_string(), str::to_pascal_case);
             format!("{operation_prefix}{}", parameter_name.to_pascal_case())
         })
     }
@@ -695,7 +696,7 @@ impl PhpGenerator {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty())
     }
 
-    fn is_enum_schema(schema: &Schema) -> bool {
+    const fn is_enum_schema(schema: &Schema) -> bool {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::String(string_type)) if !string_type.enumeration.is_empty())
     }
 
@@ -940,6 +941,7 @@ impl PhpGenerator {
 
     /// Generate `PHPDoc` type annotation for arrays
     #[allow(dead_code)]
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     fn schema_to_phpdoc_type(
         &self,
         parent_class_name: Option<&str>,
@@ -1009,7 +1011,7 @@ impl PhpGenerator {
                                 .as_deref(),
                         ),
                         Some(ReferenceOr::Reference { reference }) => {
-                            let ref_name = reference.split('/').next_back().unwrap();
+                            let ref_name = reference_name(reference);
                             ref_name.to_pascal_case()
                         }
                         None => "mixed".to_string(),
@@ -1040,7 +1042,7 @@ impl PhpGenerator {
                                             None,
                                         ),
                                         ReferenceOr::Reference { reference } => {
-                                            let ref_name = reference.split('/').next_back().unwrap();
+                                            let ref_name = reference_name(reference);
                                             let mut base = ref_name.to_pascal_case();
                                             if !is_required {
                                                 base.push_str("|null");
@@ -1182,7 +1184,7 @@ impl PhpGenerator {
             &method_name,
             &path_params,
             &query_params,
-            &body_type,
+            body_type.as_deref(),
             &return_type,
         );
         self.append_function_body(&mut output);
@@ -1192,17 +1194,16 @@ impl PhpGenerator {
 
     /// Extract handler method name from operation ID or generate from path/method
     fn extract_handler_method_name(&self, operation: &Operation, method: &str, path: &str) -> String {
-        operation
-            .operation_id
-            .as_ref()
-            .map(|id| Self::to_camel_case(id))
-            .unwrap_or_else(|| {
+        operation.operation_id.as_ref().map_or_else(
+            || {
                 Self::to_camel_case(&format!(
                     "{}_{}",
                     method.to_lowercase(),
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 ))
-            })
+            },
+            |id| Self::to_camel_case(id),
+        )
     }
 
     /// Extract and document handler parameters from operation
@@ -1226,7 +1227,7 @@ impl PhpGenerator {
         let body_doc_type = self.extract_request_body_doc_type(operation);
         let return_doc_type = self.extract_response_doc_type(operation);
 
-        self.append_parameter_docs(output, &body_doc_type, &return_doc_type);
+        self.append_parameter_docs(output, body_doc_type.as_deref(), &return_doc_type);
 
         Ok((path_params, query_params, body_type, return_type))
     }
@@ -1329,7 +1330,7 @@ impl PhpGenerator {
     }
 
     /// Append parameter documentation to `PHPDoc`
-    fn append_parameter_docs(&self, output: &mut String, body_doc_type: &Option<String>, return_doc_type: &str) {
+    fn append_parameter_docs(&self, output: &mut String, body_doc_type: Option<&str>, return_doc_type: &str) {
         if let Some(body_type_name) = body_doc_type {
             output.push_str(&format!("     * @param {body_type_name} $body\n"));
         }
@@ -1362,7 +1363,7 @@ impl PhpGenerator {
         method_name: &str,
         path_params: &[(String, String)],
         query_params: &[(String, String, bool)],
-        body_type: &Option<String>,
+        body_type: Option<&str>,
         return_type: &str,
     ) {
         output.push_str(&format!("    public function {method_name}("));

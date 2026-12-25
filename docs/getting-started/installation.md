@@ -1,63 +1,59 @@
 # Installation
 
-Spikard ships a Rust core plus 14 language bindings. Install only what you need; every binding shares the same runtime behavior.
+Spikard ships a Rust core plus 14 language bindings. Install only what you need.
+The [support matrix](../reference/support-matrix.md) shows the tier, oldest runtime version and platforms of each binding,
+and the fixtures its test suite passes.
 
 ## Install by binding
 
 === "Python"
 
     ```bash
-    pip install spikard
+    pip install {{ package.python }}
     ```
-
-    Requires Python ≥ 3.11. Wheels ship for CPython 3.11–3.13 on Linux (amd64, arm64), macOS (amd64, arm64), and Windows.
 
 === "TypeScript / Node"
 
     ```bash
-    pnpm add @spikard/node
+    pnpm add {{ package.node }}
     ```
-
-    Requires Node ≥ 22. Prebuilt binaries available for Linux, macOS, and Windows.
 
 === "Ruby"
 
     ```bash
-    gem install spikard
+    gem install {{ package.ruby }}
     ```
 
-    Requires Ruby ≥ 3.3. Precompiled gems available; source builds require Rust.
+    A platform without a precompiled gem builds the extension from source, which requires Rust.
 
 === "PHP"
 
     ```bash
-    composer require goldziher/spikard
+    composer require {{ package.php }}
     ```
 
-    Requires PHP ≥ 8.3. For CI or non-interactive Composer runs:
+    For CI or non-interactive Composer runs:
 
     ```bash
-    composer config allow-plugins.goldziher/spikard true
-    composer require goldziher/spikard
+    composer config allow-plugins.{{ package.php }} true
+    composer require {{ package.php }}
     ```
 
 === "Elixir"
 
     Add to your `mix.exs` dependencies:
 
-    ```elixir
-    {:spikard, "~> 0.18"}
+    ```elixir title="mix.exs"
+    {:{{ package.elixir }}, "~> {{ version_minor }}"}
     ```
 
-    Requires Elixir ≥ 1.17, OTP ≥ 25. Precompiled NIFs available; source builds require Rust.
+    A platform without a precompiled NIF builds it from source, which requires Rust.
 
 === "Go"
 
     ```bash
-    go get github.com/Goldziher/spikard
+    go get {{ package.go }}
     ```
-
-    Requires Go ≥ 1.27.
 
 === "Java"
 
@@ -67,29 +63,23 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     <dependency>
         <groupId>dev.spikard</groupId>
         <artifactId>spikard</artifactId>
-        <version>0.18.0</version>
+        <version>{{ version }}</version>
     </dependency>
     ```
-
-    Requires Java ≥ 25.
 
 === "C#"
 
     ```bash
-    dotnet add package Spikard
+    dotnet add package {{ package.csharp }}
     ```
-
-    Requires .NET 10 or later.
 
 === "Kotlin"
 
     Add to `build.gradle.kts`:
 
-    ```kotlin
-    implementation("dev.spikard:spikard:0.18.0")
+    ```kotlin title="build.gradle.kts"
+    implementation("{{ package.kotlin }}:{{ version }}")
     ```
-
-    Requires Kotlin ≥ 1.8.
 
 === "Dart"
 
@@ -97,30 +87,24 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
     ```yaml
     dependencies:
-      spikard: ^0.18.0
+      {{ package.dart }}: ^{{ version }}
     ```
-
-    Requires Dart ≥ 3.13.
 
 === "Swift"
 
     Add to `Package.swift`:
 
-    ```swift
-    .package(url: "https://github.com/Goldziher/spikard.git", from: "0.18.0")
+    ```swift title="Package.swift"
+    .package(url: "https://github.com/Goldziher/spikard.git", from: "{{ version }}")
     ```
-
-    Requires Swift ≥ 6.2.
 
 === "Zig"
 
     Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
 
     ```bash
-    zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v0.18.0/spikard-zig-v0.18.0.tar.gz
+    zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
     ```
-
-    Requires Zig 0.17 or later.
 
 === "C"
 
@@ -134,7 +118,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 === "WebAssembly"
 
     ```bash
-    pnpm add @spikard/node-wasm
+    pnpm add {{ package.wasm }}
     ```
 
     WASM provides client-side type stubs and serialization helpers for talking to a remote Spikard server. No server-side runtime.
@@ -142,17 +126,22 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 === "Rust"
 
     ```bash
-    cargo add spikard
+    cargo add {{ package.rust }}
     ```
 
-    Requires Rust ≥ 1.99.
+    Requires Rust ≥ {{ minimum.rust }}.
+
+## Before you expose a service
+
+The server listens on `127.0.0.1:8000` and serves plain HTTP. See [Deployment](../guides/deployment.md#bind-address) for
+the bind address in containers, TLS and a security checklist.
 
 ## CLI
 
 Install the CLI for code generation and schema validation:
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 ```
 
 ## Local repo setup

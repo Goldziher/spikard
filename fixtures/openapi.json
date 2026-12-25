@@ -7,6 +7,14 @@
       "topic": "openapi",
       "stem": "openapi_basic_spec_generation"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/openapi.json",
@@ -39,6 +47,14 @@
       "topic": "openapi",
       "stem": "openapi_swagger_ui_path"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/docs",
@@ -65,6 +81,14 @@
       "topic": "openapi",
       "stem": "openapi_redoc_path"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/redoc",
@@ -90,6 +114,14 @@
     "docs": {
       "topic": "openapi",
       "stem": "openapi_json_endpoint_path"
+    },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -119,6 +151,14 @@
     "docs": {
       "topic": "openapi",
       "stem": "openapi_contact_information"
+    },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -151,6 +191,14 @@
       "topic": "openapi",
       "stem": "openapi_license_information"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/openapi.json",
@@ -180,6 +228,14 @@
     "docs": {
       "topic": "openapi",
       "stem": "openapi_servers_configuration"
+    },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -214,6 +270,14 @@
       "topic": "openapi",
       "stem": "openapi_security_schemes_definition"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/openapi.json",
@@ -247,6 +311,14 @@
       "topic": "openapi",
       "stem": "openapi_enabled_flag_true"
     },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/openapi.json",
@@ -266,12 +338,20 @@
     "tags": ["openapi", "enabled"]
   },
   {
-    "id": "openapi_disabled_returns_404",
-    "description": "Tests OpenAPI returns 404 when explicitly disabled",
+    "id": "openapi_disabled_leaves_the_path_to_the_app",
+    "description": "Tests that OpenAPI serves no document at its path when explicitly disabled",
     "category": "openapi",
     "docs": {
       "topic": "openapi",
-      "stem": "openapi_disabled_returns_404"
+      "stem": "openapi_disabled_leaves_the_path_to_the_app"
+    },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -283,9 +363,49 @@
         "path": "/openapi.json"
       },
       "expected_response": {
-        "status_code": 404
+        "status_code": 200,
+        "body": {
+          "handler": "reached"
+        }
       }
     },
     "tags": ["openapi", "disabled"]
+  },
+  {
+    "id": "negative_control_openapi",
+    "description": "Negative control for openapi: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "openapi",
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/openapi.json",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/openapi.json"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "x-replayed-expectation": "<<absent>>"
+        },
+        "body": {
+          "openapi": "3.0.0",
+          "info": {
+            "title": "API"
+          }
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

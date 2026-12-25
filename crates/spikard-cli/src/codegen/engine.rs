@@ -1,3 +1,4 @@
+use super::asyncapi::render_fixtures;
 use super::asyncapi::{Protocol, parse_asyncapi_schema};
 use super::asyncapi::{
     generate_elixir_handler_app, generate_elixir_test_app, generate_nodejs_handler_app, generate_nodejs_test_app,
@@ -19,16 +20,16 @@ use super::openrpc::{
     generate_rust_handler_app as generate_openrpc_rust_handler,
     generate_typescript_handler_app as generate_openrpc_typescript_handler, parse_openrpc_schema,
 };
-use super::quality::QualityValidator;
-use super::sql::{SqlCodegenConfig, generate_from_sql_dir};
-use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_fixtures};
+use super::rendered::RenderedFile;
+use super::sql::{SqlCodegenConfig, render_sql};
+use super::{DtoConfig, TargetLanguage, detect_primary_protocol};
 use crate::codegen::generate_from_openapi;
+use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
 use heck::ToKebabCase;
 use scythe_core::dialect::SqlDialect;
 use spikard_codegen::sql::DecimalMode;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Code generation schema families supported by the CLI
@@ -74,7 +75,7 @@ pub enum CodegenTargetKind {
         target: String,
         include_paths: Vec<PathBuf>,
     },
-    /// Generate routes + OpenAPI + sidecar from annotated SQL queries
+    /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries
     SqlHandlers {
         schema_paths: Vec<PathBuf>,
         output: PathBuf,
@@ -123,70 +124,99 @@ pub enum CodegenOutcome {
     Files(Vec<GeneratedAsset>),
 }
 
+/// Output of the generators before anything is written
+#[derive(Debug, Clone)]
+pub enum Rendered {
+    /// Generated code that no file was requested for
+    Inline(String),
+    /// Files to write
+    Files(Vec<RenderedFile>),
+}
+
 /// Code generation runtime orchestrating schema parsing and artifact generation
 pub struct CodegenEngine;
 
 impl CodegenEngine {
+    /// Render the requested artifacts and write them, whatever is at their paths.
+    ///
+    /// The operations of the CLI and the MCP server do not use this: they check the rendered files
+    /// against the project first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if rendering fails or an output file cannot be written.
+    #[allow(clippy::needless_pass_by_value, reason = "a request is made for one run")]
     pub fn execute(request: CodegenRequest) -> Result<CodegenOutcome> {
-        Self::execute_impl(request, false)
+        match Self::render(&request, None)? {
+            Rendered::Inline(code) => Ok(CodegenOutcome::InMemory(code)),
+            Rendered::Files(files) => files
+                .into_iter()
+                .map(RenderedFile::write)
+                .collect::<Result<_>>()
+                .map(CodegenOutcome::Files),
+        }
     }
 
-    pub fn execute_validated(request: CodegenRequest) -> Result<CodegenOutcome> {
-        Self::execute_impl(request, true)
-    }
-
-    fn execute_impl(request: CodegenRequest, validate: bool) -> Result<CodegenOutcome> {
+    /// Render the requested artifacts without writing anything.
+    ///
+    /// This parses the schema and renders the code. It never starts an external process:
+    /// `spikard doctor` runs the language toolchains. With a workspace, files that a schema refers
+    /// to are refused if they are outside its root.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema cannot be read or parsed, or if the schema kind does not
+    /// support the requested target.
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
+    pub fn render(request: &CodegenRequest, workspace: Option<&Workspace>) -> Result<Rendered> {
         match (&request.schema_kind, &request.target) {
             (SchemaKind::OpenApi, CodegenTargetKind::Server { language, output }) => {
                 let dto = request.dto.clone().unwrap_or_default();
                 let code = generate_from_openapi(&request.schema_path, *language, &dto)?;
-                if validate {
-                    Self::validate_generated_code(*language, &code)?;
-                }
 
                 if let Some(path) = output {
-                    Ok(CodegenOutcome::Files(vec![Self::write_asset(
-                        path,
+                    Ok(Rendered::Files(vec![RenderedFile::generated(
+                        path.clone(),
                         format!("{} server handlers", language_name(*language)),
+                        *language,
                         &code,
-                    )?]))
+                    )]))
                 } else {
-                    Ok(CodegenOutcome::InMemory(code))
+                    Ok(Rendered::Inline(code))
                 }
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncFixtures { output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for fixture generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
-                let paths = Self::generate_asyncapi_fixtures(&spec, protocol, output)?;
-                Ok(CodegenOutcome::Files(paths))
+                Ok(Rendered::Files(render_fixtures(&spec, output, protocol)?))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncTestApp { language, output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for test app generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
-                let asset = Self::generate_asyncapi_app(&spec, protocol, *language, output, validate)?;
-                Ok(CodegenOutcome::Files(vec![asset]))
+                let asset = Self::generate_asyncapi_app(&spec, protocol, *language, output)?;
+                Ok(Rendered::Files(vec![asset]))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncHandlers { language, output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for handler generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
-                let asset = Self::generate_asyncapi_handler(&spec, protocol, *language, output, validate)?;
-                Ok(CodegenOutcome::Files(vec![asset]))
+                let asset = Self::generate_asyncapi_handler(&spec, protocol, *language, output)?;
+                Ok(Rendered::Files(vec![asset]))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncAll { output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for all-assets generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
-                let assets = Self::generate_asyncapi_bundle(&spec, protocol, output, validate)?;
-                Ok(CodegenOutcome::Files(assets))
+                let assets = Self::generate_asyncapi_bundle(&spec, protocol, output)?;
+                Ok(Rendered::Files(assets))
             }
             (SchemaKind::OpenRpc, CodegenTargetKind::JsonRpcHandlers { language, output }) => {
                 let spec = parse_openrpc_schema(&request.schema_path)
                     .context("Failed to parse OpenRPC schema for handler generation")?;
-                let asset = Self::generate_openrpc_handler(&spec, *language, output, validate)?;
-                Ok(CodegenOutcome::Files(vec![asset]))
+                let asset = Self::generate_openrpc_handler(&spec, *language, output)?;
+                Ok(Rendered::Files(vec![asset]))
             }
             (
                 SchemaKind::GraphQL,
@@ -196,9 +226,8 @@ impl CodegenEngine {
                     target,
                 },
             ) => {
-                let assets = Self::generate_graphql_code(&request.schema_path, *language, output, target, validate)
-                    .context("Failed to generate code from GraphQL schema")?;
-                Ok(CodegenOutcome::Files(assets))
+                let assets = Self::generate_graphql_code(&request.schema_path, *language, output, target)?;
+                Ok(Rendered::Files(assets))
             }
             (
                 SchemaKind::Protobuf,
@@ -209,7 +238,8 @@ impl CodegenEngine {
                     include_paths,
                 },
             ) => {
-                let schema = super::protobuf::parse_proto_schema_with_includes(&request.schema_path, include_paths)?;
+                let schema =
+                    super::protobuf::parse_proto_schema_in_workspace(&request.schema_path, include_paths, workspace)?;
 
                 let proto_target = match target.as_str() {
                     "all" => super::protobuf::generators::ProtobufTarget::All,
@@ -228,15 +258,13 @@ impl CodegenEngine {
                     TargetLanguage::Rust => super::protobuf::generate_rust_protobuf(&schema, &proto_target)?,
                     TargetLanguage::Elixir => super::protobuf::generate_elixir_protobuf(&schema, &proto_target)?,
                 };
-                if validate {
-                    Self::validate_generated_code(*language, &code)?;
-                }
 
-                Ok(CodegenOutcome::Files(vec![Self::write_asset(
-                    output,
+                Ok(Rendered::Files(vec![RenderedFile::generated(
+                    output.clone(),
                     format!("{} Protobuf code", language_name(*language)),
+                    *language,
                     &code,
-                )?]))
+                )]))
             }
             (
                 SchemaKind::Sql,
@@ -264,8 +292,7 @@ impl CodegenEngine {
                     api_title: api_title.clone(),
                     api_version: api_version.clone(),
                 };
-                let output = generate_from_sql_dir(config).context("Failed to generate handlers from annotated SQL")?;
-                Ok(CodegenOutcome::Files(output.assets))
+                Ok(Rendered::Files(render_sql(&config, workspace)?))
             }
             _ => bail!(
                 "Unsupported schema/target combination: {:?} -> {:?}",
@@ -275,29 +302,12 @@ impl CodegenEngine {
         }
     }
 
-    fn generate_asyncapi_fixtures(
-        spec: &AsyncApiV3Spec,
-        protocol: Protocol,
-        output: &Path,
-    ) -> Result<Vec<GeneratedAsset>> {
-        let fixture_paths = generate_fixtures(spec, output, protocol)?;
-
-        Ok(fixture_paths
-            .into_iter()
-            .map(|path| GeneratedAsset {
-                description: format!("{} fixture", protocol.as_str()),
-                path,
-            })
-            .collect())
-    }
-
     fn generate_asyncapi_app(
         spec: &AsyncApiV3Spec,
         protocol: Protocol,
         language: TargetLanguage,
         output: &Path,
-        validate: bool,
-    ) -> Result<GeneratedAsset> {
+    ) -> Result<RenderedFile> {
         let code = match language {
             TargetLanguage::Python => generate_python_test_app(spec, protocol)?,
             TargetLanguage::TypeScript => generate_nodejs_test_app(spec, protocol)?,
@@ -306,11 +316,13 @@ impl CodegenEngine {
             TargetLanguage::Php => generate_php_test_app(spec, protocol)?,
             TargetLanguage::Elixir => generate_elixir_test_app(spec, protocol)?,
         };
-        if validate {
-            Self::validate_generated_code(language, &code)?;
-        }
 
-        Self::write_asset(output, format!("{} AsyncAPI test app", language_name(language)), code)
+        Ok(RenderedFile::generated(
+            output.to_path_buf(),
+            format!("{} AsyncAPI test app", language_name(language)),
+            language,
+            &code,
+        ))
     }
 
     fn generate_asyncapi_handler(
@@ -318,8 +330,7 @@ impl CodegenEngine {
         protocol: Protocol,
         language: TargetLanguage,
         output: &Path,
-        validate: bool,
-    ) -> Result<GeneratedAsset> {
+    ) -> Result<RenderedFile> {
         let code = match language {
             TargetLanguage::Python => generate_python_handler_app(spec, protocol)?,
             TargetLanguage::TypeScript => generate_nodejs_handler_app(spec, protocol)?,
@@ -328,26 +339,22 @@ impl CodegenEngine {
             TargetLanguage::Php => generate_php_handler_app(spec, protocol)?,
             TargetLanguage::Elixir => generate_elixir_handler_app(spec, protocol)?,
         };
-        if validate {
-            Self::validate_generated_code(language, &code)?;
-        }
 
-        Self::write_asset(output, format!("{} AsyncAPI handler", language_name(language)), code)
+        Ok(RenderedFile::skeleton(
+            output.to_path_buf(),
+            format!("{} AsyncAPI handler", language_name(language)),
+            language,
+            &code,
+        ))
     }
 
-    fn generate_asyncapi_bundle(
-        spec: &AsyncApiV3Spec,
-        protocol: Protocol,
-        output: &Path,
-        validate: bool,
-    ) -> Result<Vec<GeneratedAsset>> {
+    fn generate_asyncapi_bundle(spec: &AsyncApiV3Spec, protocol: Protocol, output: &Path) -> Result<Vec<RenderedFile>> {
         let mut assets = Vec::new();
 
         let fixtures_dir = output.join("testing_data");
-        assets.extend(Self::generate_asyncapi_fixtures(spec, protocol, &fixtures_dir)?);
+        assets.extend(render_fixtures(spec, &fixtures_dir, protocol)?);
 
         let app_dir = output.join("apps");
-        fs::create_dir_all(&app_dir).with_context(|| format!("Failed to create {}", app_dir.display()))?;
         let base_name = spec.info.title.to_kebab_case();
 
         let python_asset = Self::generate_asyncapi_app(
@@ -355,7 +362,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::Python,
             &app_dir.join(format!("{base_name}-asyncapi.py")),
-            validate,
         )?;
         assets.push(python_asset);
 
@@ -364,7 +370,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::TypeScript,
             &app_dir.join(format!("{base_name}-asyncapi.ts")),
-            validate,
         )?;
         assets.push(node_asset);
 
@@ -373,7 +378,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::Rust,
             &app_dir.join(format!("{base_name}-asyncapi.rs")),
-            validate,
         )?;
         assets.push(rust_asset);
 
@@ -382,7 +386,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::Ruby,
             &app_dir.join(format!("{base_name}-asyncapi.rb")),
-            validate,
         )?;
         assets.push(ruby_asset);
 
@@ -391,7 +394,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::Php,
             &app_dir.join(format!("{base_name}-asyncapi.php")),
-            validate,
         )?;
         assets.push(php_asset);
 
@@ -400,7 +402,6 @@ impl CodegenEngine {
             protocol,
             TargetLanguage::Elixir,
             &app_dir.join(format!("{base_name}-asyncapi.ex")),
-            validate,
         )?;
         assets.push(elixir_asset);
 
@@ -411,8 +412,7 @@ impl CodegenEngine {
         spec: &super::openrpc::spec_parser::OpenRpcSpec,
         language: TargetLanguage,
         output: &Path,
-        validate: bool,
-    ) -> Result<GeneratedAsset> {
+    ) -> Result<RenderedFile> {
         let code = match language {
             TargetLanguage::Python => generate_openrpc_python_handler(spec)?,
             TargetLanguage::TypeScript => generate_openrpc_typescript_handler(spec)?,
@@ -421,11 +421,13 @@ impl CodegenEngine {
             TargetLanguage::Php => generate_openrpc_php_handler(spec)?,
             TargetLanguage::Elixir => generate_openrpc_elixir_handler(spec)?,
         };
-        if validate {
-            Self::validate_generated_code(language, &code)?;
-        }
 
-        Self::write_asset(output, format!("{} JSON-RPC handlers", language_name(language)), code)
+        Ok(RenderedFile::skeleton(
+            output.to_path_buf(),
+            format!("{} JSON-RPC handlers", language_name(language)),
+            language,
+            &code,
+        ))
     }
 
     fn generate_graphql_code(
@@ -433,8 +435,7 @@ impl CodegenEngine {
         language: TargetLanguage,
         output: &Path,
         target: &str,
-        validate: bool,
-    ) -> Result<Vec<GeneratedAsset>> {
+    ) -> Result<Vec<RenderedFile>> {
         let parsed_schema =
             parse_graphql_schema(schema_path).with_context(|| format!("Failed to parse {}", schema_path.display()))?;
 
@@ -501,15 +502,13 @@ impl CodegenEngine {
                 }
             }
         };
-        if validate {
-            Self::validate_generated_code(language, &code)?;
-        }
 
-        let mut assets = vec![Self::write_asset(
-            output,
+        let mut assets = vec![RenderedFile::generated(
+            output.to_path_buf(),
             format!("{} GraphQL code", language_name(language)),
+            language,
             &code,
-        )?];
+        )];
 
         if language == TargetLanguage::Ruby && (target == "all" || target == "types" || target == "schema") {
             let generator = RubyGenerator;
@@ -517,45 +516,15 @@ impl CodegenEngine {
 
             let rbs_output = output.with_extension("rbs");
 
-            assets.push(Self::write_asset(
-                &rbs_output,
+            assets.push(RenderedFile::generated(
+                rbs_output,
                 format!("{} GraphQL RBS types", language_name(language)),
+                language,
                 &rbs_code,
-            )?);
+            ));
         }
 
         Ok(assets)
-    }
-
-    fn validate_generated_code(language: TargetLanguage, code: &str) -> Result<()> {
-        let report = QualityValidator::new(language)
-            .validate_all(code)
-            .map_err(|err| anyhow::anyhow!("Failed to run quality validation: {err}"))?;
-
-        if report.is_valid() {
-            return Ok(());
-        }
-
-        bail!(
-            "{} generated code failed quality validation:\n{}",
-            language_name(language),
-            report
-        );
-    }
-
-    fn write_asset(path: &Path, description: impl Into<String>, content: impl AsRef<[u8]>) -> Result<GeneratedAsset> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
-        }
-
-        fs::write(path, content).with_context(|| format!("Failed to write {}", path.display()))?;
-
-        Ok(GeneratedAsset {
-            path: path.to_path_buf(),
-            description: description.into(),
-        })
     }
 }
 
@@ -638,7 +607,19 @@ impl std::fmt::Debug for CodegenTargetKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quality::QualityValidator;
+    use std::fs;
     use tempfile::tempdir;
+
+    fn assert_rust_passes_quality_gates(code: &str) {
+        let report = QualityValidator::new(TargetLanguage::Rust)
+            .validate_all(code)
+            .expect("rust quality validation should run");
+        assert!(
+            report.is_valid(),
+            "generated Rust code should validate cleanly: {report}"
+        );
+    }
 
     fn write_minimal_openapi_schema(path: &Path) {
         let spec = r#"
@@ -822,7 +803,7 @@ message TestMessage {
     }
 
     #[test]
-    fn validates_generated_rust_protobuf_before_writing() {
+    fn generated_rust_protobuf_passes_quality_validation() {
         let dir = tempdir().unwrap();
         let schema_path = dir.path().join("service.proto");
         fs::write(
@@ -844,7 +825,7 @@ service UserService {
         .unwrap();
 
         let output_path = dir.path().join("generated.rs");
-        let outcome = CodegenEngine::execute_validated(CodegenRequest {
+        let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::Protobuf,
             target: CodegenTargetKind::Protobuf {
@@ -861,24 +842,22 @@ service UserService {
             CodegenOutcome::Files(assets) => {
                 assert_eq!(assets.len(), 1);
                 assert_eq!(assets[0].path, output_path);
-                assert!(
-                    fs::read_to_string(&assets[0].path)
-                        .unwrap()
-                        .contains("pub trait UserService")
-                );
+                let contents = fs::read_to_string(&assets[0].path).unwrap();
+                assert!(contents.contains("pub trait UserService"));
+                assert_rust_passes_quality_gates(&contents);
             }
             other => panic!("expected file output, got {other:?}"),
         }
     }
 
     #[test]
-    fn validates_generated_rust_openrpc_before_writing() {
+    fn generated_rust_openrpc_passes_quality_validation() {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/user-api.openrpc.json");
         let output_path = dir.path().join("openrpc.rs");
 
-        let outcome = CodegenEngine::execute_validated(CodegenRequest {
+        let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::OpenRpc,
             target: CodegenTargetKind::JsonRpcHandlers {
@@ -896,19 +875,20 @@ service UserService {
                 let contents = fs::read_to_string(&assets[0].path).unwrap();
                 assert!(contents.contains("pub async fn handle_jsonrpc_call"));
                 assert!(contents.contains("pub fn register_jsonrpc_route"));
+                assert_rust_passes_quality_gates(&contents);
             }
             other => panic!("expected file output, got {other:?}"),
         }
     }
 
     #[test]
-    fn validates_generated_rust_asyncapi_before_writing() {
+    fn generated_rust_asyncapi_passes_quality_validation() {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/chat-service.asyncapi.yaml");
         let output_path = dir.path().join("asyncapi.rs");
 
-        let outcome = CodegenEngine::execute_validated(CodegenRequest {
+        let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncHandlers {
@@ -926,19 +906,20 @@ service UserService {
                 let contents = fs::read_to_string(&assets[0].path).unwrap();
                 assert!(contents.contains("pub fn register_asyncapi_routes"));
                 assert!(contents.contains("pub fn build_app() -> App"));
+                assert_rust_passes_quality_gates(&contents);
             }
             other => panic!("expected file output, got {other:?}"),
         }
     }
 
     #[test]
-    fn validates_generated_rust_openapi_before_writing() {
+    fn generated_rust_openapi_passes_quality_validation() {
         let dir = tempdir().unwrap();
         let schema_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../testing_data/schemas/todo-api.openapi.yaml");
         let output_path = dir.path().join("openapi.rs");
 
-        let outcome = CodegenEngine::execute_validated(CodegenRequest {
+        let outcome = CodegenEngine::execute(CodegenRequest {
             schema_path,
             schema_kind: SchemaKind::OpenApi,
             target: CodegenTargetKind::Server {
@@ -956,6 +937,7 @@ service UserService {
                 let contents = fs::read_to_string(&assets[0].path).unwrap();
                 assert!(contents.contains("pub fn build_app() -> Result<App, AppError>"));
                 assert!(contents.contains("pub struct AuthErrorResponse"));
+                assert_rust_passes_quality_gates(&contents);
             }
             other => panic!("expected file output, got {other:?}"),
         }

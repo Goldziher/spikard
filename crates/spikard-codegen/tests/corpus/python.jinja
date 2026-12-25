@@ -1,0 +1,24 @@
+{% for text in comments %}
+{{ text | comment }}
+{% endfor %}
+{% for type in types %}
+class {{ type.name }}{% if type.is_enum %}(Enum){% endif %}:
+    {{ type.docs | docstring(4) }}
+{% for member in type.members %}
+    {{ member.docs | comment(4) }}
+{% for example in member.examples %}
+    {{ example | comment(4) }}
+{% endfor %}
+{% if type.is_enum %}
+    {{ member.name }} = {{ member.wire | string_literal }}
+{% else %}
+    {{ member.name }}: Annotated[str, {{ member.wire | string_literal }}]{% if member.default is not none %} = {{ member.default | string_literal }}{% endif %}
+
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% for operation in operations %}
+def {{ operation.name }}({% for parameter in operation.parameters %}{{ parameter.name }}, {% endfor %}):
+    {{ operation.docs | docstring(4) }}
+    return [{% for parameter in operation.parameters %}{{ parameter.wire | string_literal }}, {% endfor %}{{ operation.path | string_literal }}]
+{% endfor %}

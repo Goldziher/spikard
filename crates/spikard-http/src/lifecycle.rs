@@ -566,11 +566,9 @@ mod tests {
     async fn test_pre_validation_short_circuit_stops_subsequent_hooks() {
         let hooks = LifecycleHooks::builder()
             .on_request(request_hook("on_request", |req| async move {
-                println!("on_request executed");
                 Ok(HookResult::Continue(req))
             }))
             .pre_validation(request_hook("pre_validation_abort", |_req| async move {
-                println!("pre_validation executed - short circuiting");
                 let response = Response::builder()
                     .status(StatusCode::BAD_REQUEST)
                     .body(Body::from("Validation failed"))
@@ -578,7 +576,6 @@ mod tests {
                 Ok(HookResult::ShortCircuit(response))
             }))
             .pre_handler(request_hook("pre_handler", |req| async move {
-                println!("pre_handler executed - should NOT happen");
                 Ok(HookResult::Continue(req))
             }))
             .build();

@@ -10,8 +10,11 @@
 //! Tests the full GraphQL schema parsing and code generation pipeline across
 //! all supported languages (Rust, Python, TypeScript, Ruby, PHP).
 
+#[path = "support/quality.rs"]
+mod quality;
+
 use anyhow::Result;
-use spikard_cli::codegen::quality::QualityValidator;
+use quality::QualityValidator;
 use spikard_cli::codegen::{
     TargetLanguage, TypeKind, generate_elixir_graphql, generate_php_graphql, generate_python_graphql,
     generate_ruby_graphql, generate_rust_graphql, generate_typescript_graphql, parse_graphql_sdl_string,

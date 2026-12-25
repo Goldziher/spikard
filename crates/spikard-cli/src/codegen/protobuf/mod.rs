@@ -8,7 +8,7 @@ pub mod spec_parser;
 
 pub use spec_parser::{
     EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, parse_proto_schema,
-    parse_proto_schema_string, parse_proto_schema_with_includes,
+    parse_proto_schema_in_workspace, parse_proto_schema_string,
 };
 
 pub use generators::{ProtobufGenerator, ProtobufTarget};
@@ -31,6 +31,10 @@ use anyhow::Result;
 /// # Returns
 ///
 /// Generated Python code as a `String`, or an `anyhow::Error` if generation fails.
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_python_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::python::PythonProtobufGenerator;
@@ -59,6 +63,10 @@ pub fn generate_python_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget
 /// # Returns
 ///
 /// Generated TypeScript code as a string, or an error if generation fails
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::typescript::TypeScriptProtobufGenerator;
@@ -86,6 +94,10 @@ pub fn generate_typescript_protobuf(schema: &ProtobufSchema, target: &ProtobufTa
 /// # Returns
 ///
 /// Generated Ruby code as a string, or an error if generation fails
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_ruby_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::ruby::RubyProtobufGenerator;
@@ -115,6 +127,10 @@ pub fn generate_ruby_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) 
 /// # Returns
 ///
 /// Generated PHP code as a string, or an error if generation fails
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_php_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::php::PhpProtobufGenerator;
@@ -129,6 +145,10 @@ pub fn generate_php_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -
 }
 
 /// Generate Rust Protobuf code from a schema
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_rust_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::rust_lang::RustProtobufGenerator;
@@ -143,6 +163,10 @@ pub fn generate_rust_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) 
 }
 
 /// Generate Elixir Protobuf code from a schema.
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_elixir_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget) -> Result<String> {
     use generators::ProtobufGenerator;
     use generators::elixir::ElixirProtobufGenerator;
@@ -159,7 +183,7 @@ pub fn generate_elixir_protobuf(schema: &ProtobufSchema, target: &ProtobufTarget
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::{TargetLanguage, quality::QualityValidator};
+    use crate::{codegen::TargetLanguage, quality::QualityValidator};
     use std::path::Path;
 
     #[test]

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GenerationResult",
+  "description": "Result of a generation.",
+  "type": "object",
+  "properties": {
+    "dry_run": {
+      "description": "Whether this is only the plan and nothing was written",
+      "type": "boolean"
+    },
+    "files": {
+      "description": "Every file of the run, sorted by path",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileReport"
+      }
+    },
+    "inline_code": {
+      "description": "Generated code, if no output file was requested",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "warnings": {
+      "description": "What to check although the run succeeded, such as files that were left as they are",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "dry_run",
+    "files",
+    "warnings"
+  ],
+  "$defs": {
+    "FileAction": {
+      "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+      "type": "string",
+      "enum": [
+        "create",
+        "overwrite-generated",
+        "skip-user-owned",
+        "conflict",
+        "overwrite-forced"
+      ]
+    },
+    "FileReport": {
+      "description": "One file of a run or of its plan.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "What happened to the file or, in a dry run, what would happen",
+          "$ref": "#/$defs/FileAction"
+        },
+        "description": {
+          "description": "What the file is",
+          "type": "string"
+        },
+        "path": {
+          "description": "Absolute path of the file",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "action",
+        "description"
+      ]
+    }
+  }
+}

@@ -7,6 +7,14 @@
       "topic": "rate_limit",
       "stem": "rate_limit_below_threshold_succeeds"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "request": "under-limit"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rate-limit/basic",
@@ -40,6 +48,13 @@
       "topic": "rate_limit",
       "stem": "rate_limit_exceeded_returns_429"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rate-limit/exceeded",
@@ -71,6 +86,13 @@
     "docs": {
       "topic": "rate_limit",
       "stem": "rate_limit_per_second_setting_10_requests"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
     },
     "http": {
       "handler": {
@@ -104,6 +126,13 @@
       "topic": "rate_limit",
       "stem": "rate_limit_burst_setting_allows_spike"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rate-limit/burst",
@@ -136,6 +165,13 @@
       "topic": "rate_limit",
       "stem": "rate_limit_ip_based_tracking"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rate-limit/ip-based",
@@ -163,5 +199,43 @@
       }
     },
     "tags": ["rate_limit", "ip_based", "per_ip", "middleware"]
+  },
+  {
+    "id": "negative_control_rate_limit",
+    "description": "Negative control for rate_limit: the handler answers 200, so only the framework can produce the 429; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "rate_limit",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/rate-limit/exceeded",
+        "method": "GET",
+        "middleware": {
+          "rate_limit": {
+            "per_second": 1,
+            "burst": 1,
+            "warmup_requests": 1,
+            "warmup_expect_status": 200,
+            "sleep_ms_between": 0
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/rate-limit/exceeded"
+      },
+      "expected_response": {
+        "status_code": 429,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

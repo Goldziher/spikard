@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ErrorDocument",
+  "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "description": "The failure",
+      "$ref": "#/$defs/ErrorReport"
+    }
+  },
+  "required": [
+    "error"
+  ],
+  "$defs": {
+    "ErrorCode": {
+      "description": "Kind of a failure. The names are part of the output format and do not change.",
+      "type": "string",
+      "enum": [
+        "usage_error",
+        "path_outside_root",
+        "path_unresolvable",
+        "no_project_root",
+        "input_not_found",
+        "invalid_input",
+        "write_conflict",
+        "internal_error"
+      ]
+    },
+    "ErrorLocation": {
+      "description": "Place in a file that an error refers to.",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "Column in the line, starting at 1, if the parser reported one",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "line": {
+          "description": "Line in the file, starting at 1, if the parser reported one",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "path": {
+          "description": "File or directory",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "column"
+      ]
+    },
+    "ErrorReport": {
+      "description": "A failure, in the form that an agent can act on.",
+      "type": "object",
+      "properties": {
+        "causes": {
+          "description": "Why it failed, from the direct cause to the root cause",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "code": {
+          "description": "Kind of the failure",
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "hint": {
+          "description": "What to do about it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "location": {
+          "description": "Where the failure is, if it is in a file",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "description": "What failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "causes",
+        "location",
+        "hint"
+      ]
+    }
+  }
+}

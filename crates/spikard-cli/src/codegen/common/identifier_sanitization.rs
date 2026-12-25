@@ -374,7 +374,7 @@ pub fn sanitize_identifier(name: &str, language: TargetLanguage) -> String {
         return "field".to_string();
     }
 
-    if ident.chars().next().unwrap().is_ascii_digit() {
+    if ident.starts_with(|c: char| c.is_ascii_digit()) {
         ident.insert(0, '_');
     }
 
@@ -428,10 +428,10 @@ pub fn sanitize_identifier_snake_case(name: &str, language: TargetLanguage) -> S
     for (i, c) in name.chars().enumerate() {
         if c.is_uppercase() && i > 0 && !prev_was_upper {
             result.push('_');
-            result.push(c.to_lowercase().next().unwrap());
+            result.extend(c.to_lowercase().next());
             prev_was_upper = true;
         } else if c.is_uppercase() {
-            result.push(c.to_lowercase().next().unwrap());
+            result.extend(c.to_lowercase().next());
             prev_was_upper = true;
         } else {
             result.push(c);

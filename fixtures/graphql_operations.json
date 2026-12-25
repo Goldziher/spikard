@@ -7,6 +7,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_simple_query"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -39,9 +46,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "data": {
-            "hello": "world"
-          }
+          "data": { "hello": "world" }
         }
       }
     },
@@ -54,6 +59,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_query_with_variables"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -88,12 +100,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "data": {
-            "user": {
-              "id": "user-42",
-              "name": "Alice"
-            }
-          }
+          "data": { "user": { "id": "user-42", "name": "Alice" } }
         }
       }
     },
@@ -106,6 +113,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_query_nested_fields"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -172,6 +186,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_mutation_create_object"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -212,11 +233,7 @@
         "status_code": 200,
         "body": {
           "data": {
-            "createUser": {
-              "id": "new-user-id",
-              "name": "Carol",
-              "email": "carol@example.com"
-            }
+            "createUser": { "id": "new-user-id", "name": "Carol", "email": "carol@example.com" }
           }
         }
       }
@@ -230,6 +247,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_subscription_declaration"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -283,6 +307,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_introspection_query"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -297,6 +328,7 @@
         "middleware": {
           "graphql": {
             "enabled": true,
+            "introspection": true,
             "schema": "type Query { hello: String! }",
             "response_data": { "hello": "world" }
           }
@@ -332,6 +364,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_invalid_syntax_rejected"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -381,6 +420,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_ops_complexity_limit_exceeded"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -432,6 +478,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_ops_depth_limit_exceeded"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -482,6 +535,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_field_level_error_partial_data"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -513,10 +573,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "data": {
-            "user": null,
-            "status": "ok"
-          },
+          "data": { "user": null, "status": "ok" },
           "errors": [
             {
               "message": "User not found",
@@ -536,6 +593,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_multi_operation_with_operation_name"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -586,6 +650,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_undefined_field_error"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -627,5 +698,57 @@
       }
     },
     "tags": ["graphql_operations", "error", "validation", "undefined_field"]
+  },
+  {
+    "id": "negative_control_graphql_operations",
+    "description": "Negative control for graphql_operations: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "graphql_operations",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/graphql",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string" },
+            "variables": { "type": "object" },
+            "operationName": { "type": "string" }
+          },
+          "required": ["query"]
+        },
+        "middleware": {
+          "graphql": {
+            "enabled": true,
+            "schema": "type Query { hello: String! }",
+            "response_data": { "hello": "world" }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "query": "{ hello }"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "data": { "hello": "world" }
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

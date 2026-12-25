@@ -218,7 +218,6 @@ pub struct RouteMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_param_name: Option<String>,
     /// List of dependency keys this handler requires (for DI)
-    #[cfg(feature = "di")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handler_dependencies: Option<Vec<String>>,
     /// JSON-RPC method metadata (if this route is exposed as a JSON-RPC method)
@@ -248,7 +247,6 @@ impl Default for RouteMetadata {
             is_async: true,
             cors: None,
             body_param_name: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
@@ -278,7 +276,10 @@ pub struct CompressionConfig {
     /// Minimum response size to compress (bytes)
     #[serde(default = "default_compression_min_size")]
     pub min_size: usize,
-    /// Compression quality (0-11 for brotli, 0-9 for gzip)
+    /// Compression quality (0-11 for brotli, 0-9 for gzip).
+    ///
+    /// The server does not read this value yet; it compresses at the default level of each
+    /// encoding.
     #[serde(default = "default_compression_quality")]
     pub quality: u32,
 }
@@ -797,7 +798,6 @@ mod tests {
             is_async: true,
             cors: None,
             body_param_name: None,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,

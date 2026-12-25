@@ -1,7 +1,8 @@
 ---
-status: accepted
+status: superseded
 date: 2024-12-28
 decision-makers: ["Project maintainers"]
+superseded-by: "0032"
 ---
 
 # Code Generation Architecture

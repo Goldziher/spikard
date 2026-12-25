@@ -2,24 +2,25 @@
 //!
 //! This module owns the server-pattern files for spikard's Java e2e suite:
 //! - `HarnessMain.java` — spawns the SUT as an HTTP server via the binding
-//! - `FixtureLoader.java` — loads fixture JSON files from classpath resources
+//! - `harness_routes.json` — the routes the harness registers, as a classpath resource
 //! - `*Test.java` — per-category JUnit 5 test files with server-pattern `@BeforeAll`/`@AfterAll` harness spawn
 //!
 //! The shared client-pattern files (pom.xml, project scaffold, mock-server listener, test method bodies)
 //! stay generic in alef. Only the server-pattern slice (harness spawn and per-test fixture loading) lives here.
 //!
-//! For now, this module emits HarnessMain.java and FixtureLoader.java only. Test file generation
+//! For now, this module emits HarnessMain.java and harness_routes.json only. Test file generation
 //! with full @BeforeAll/@AfterAll harness spawn blocks remains in alef; after full port completion
 //! and alef updates to skip Java test emission, this module will handle full test file generation.
 
 use alef::GeneratedFile;
 use alef::ResolvedCrateConfig;
-use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
 use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
 use minijinja::{Environment, context};
 use std::path::PathBuf;
+
+use crate::harness::routes_json;
 
 /// Build the private template environment holding the Java HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -50,18 +51,11 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 
 /// Render HarnessMain.java for server-pattern e2e tests.
 ///
-/// This harness loads fixtures from classpath resources, registers handlers via
+/// This harness loads its routes from a classpath resource, registers them via
 /// the app binding, and serves on a port read from SUT_URL env var or the
 /// configured default. Tests hit the real SUT at /fixtures/<fixture_id>{path}.
-///
-/// Ported verbatim from alef's `java/project.rs::render_harness_main`.
 #[must_use]
-fn render_harness_main(
-    e2e_config: &E2eConfig,
-    groups: &[FixtureGroup],
-    java_group_id: &str,
-    binding_pkg: &str,
-) -> String {
+fn render_harness_main(e2e_config: &E2eConfig, java_group_id: &str, binding_pkg: &str) -> String {
     let host = &e2e_config.harness.host;
     let port = e2e_config.harness.port;
     let app_class_owned = e2e_config.harness.app_class_for_lang("java");
@@ -79,15 +73,6 @@ fn render_harness_main(
     };
     let body_field = &e2e_config.harness.response_body_field;
 
-    let mut fixture_ids: Vec<String> = Vec::new();
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_some() {
-                fixture_ids.push(fixture.id.clone());
-            }
-        }
-    }
-
     let default_harness_port = E2eConfig::default().harness.port;
 
     let ctx = context! {
@@ -100,77 +85,9 @@ fn render_harness_main(
         host => host,
         port => port,
         default_port => default_harness_port,
-        fixture_ids => fixture_ids,
     };
 
     render(&make_env(), "java/harness_main.jinja", ctx)
-}
-
-/// Render FixtureLoader.java helper that loads fixture JSON files from classpath.
-///
-/// This avoids inlining all fixtures as Java string literals, which would exceed
-/// Java's 65535-byte limit for large fixture sets. Fixtures are stored as individual
-/// JSON files in src/test/resources/fixtures/ and loaded at test runtime.
-///
-/// Ported verbatim from alef's `java/project.rs::render_fixture_loader`.
-#[must_use]
-fn render_fixture_loader(java_group_id: &str) -> String {
-    let header = hash::header(CommentStyle::DoubleSlash);
-    let mut out = header;
-    out.push_str(&format!("package {java_group_id}.e2e;\n\n"));
-    out.push_str("import com.fasterxml.jackson.databind.JsonNode;\n");
-    out.push_str("import com.fasterxml.jackson.databind.ObjectMapper;\n");
-    out.push_str("import java.io.IOException;\n");
-    out.push_str("import java.io.InputStream;\n");
-    out.push_str("import java.util.HashMap;\n");
-    out.push_str("import java.util.Map;\n");
-    out.push('\n');
-    out.push_str("/**\n");
-    out.push_str(" * Helper class for loading fixture JSON files from classpath.\n");
-    out.push_str(" *\n");
-    out.push_str(" * Fixtures are stored as individual JSON files in src/test/resources/fixtures/\n");
-    out.push_str(" * to avoid exceeding Java's 65KB string literal limit.\n");
-    out.push_str(" */\n");
-    out.push_str("public class FixtureLoader {\n");
-    out.push_str("    private static final ObjectMapper MAPPER = new ObjectMapper();\n");
-    out.push('\n');
-    out.push_str("    /**\n");
-    out.push_str("     * Load a single fixture by ID from classpath resources.\n");
-    out.push_str("     *\n");
-    out.push_str("     * @param fixtureId the fixture identifier (e.g., \"smoke_basic\")\n");
-    out.push_str("     * @return the parsed fixture as a JsonNode, or null if not found\n");
-    out.push_str("     */\n");
-    out.push_str("    public static JsonNode loadFixture(String fixtureId) {\n");
-    out.push_str("        String resourcePath = \"/fixtures/\" + fixtureId + \".json\";\n");
-    out.push_str("        try (InputStream is = FixtureLoader.class.getResourceAsStream(resourcePath)) {\n");
-    out.push_str("            if (is == null) {\n");
-    out.push_str("                System.err.println(\"Fixture not found: \" + fixtureId);\n");
-    out.push_str("                return null;\n");
-    out.push_str("            }\n");
-    out.push_str("            return MAPPER.readTree(is);\n");
-    out.push_str("        } catch (IOException e) {\n");
-    out.push_str(
-        "            System.err.println(\"Failed to load fixture \" + fixtureId + \": \" + e.getMessage());\n",
-    );
-    out.push_str("            e.printStackTrace();\n");
-    out.push_str("            return null;\n");
-    out.push_str("        }\n");
-    out.push_str("    }\n");
-    out.push('\n');
-    out.push_str("    /**\n");
-    out.push_str("     * Load all fixtures from the classpath resources directory.\n");
-    out.push_str("     *\n");
-    out.push_str("     * @return a map of fixture IDs to parsed fixture JsonNodes\n");
-    out.push_str("     */\n");
-    out.push_str("    public static Map<String, JsonNode> loadAllFixtures() {\n");
-    out.push_str("        Map<String, JsonNode> fixtures = new HashMap<>();\n");
-    out.push_str("        // Note: Loading all fixtures requires iterating the classpath.\n");
-    out.push_str("        // For typical e2e test suites, only the fixtures needed by the\n");
-    out.push_str("        // specific test class should be loaded via loadFixture(id).\n");
-    out.push_str("        return fixtures;\n");
-    out.push_str("    }\n");
-    out.push_str("}\n");
-    out
 }
 
 /// Emit Java's server-pattern files.
@@ -180,7 +97,7 @@ fn render_fixture_loader(java_group_id: &str) -> String {
 ///
 /// Files produced:
 /// - `e2e/java/src/test/java/{package}/e2e/HarnessMain.java`
-/// - `e2e/java/src/test/java/{package}/e2e/FixtureLoader.java`
+/// - `e2e/java/src/test/resources/harness_routes.json`
 ///
 /// For this initial port, Java test file generation is left to alef. After alef is
 /// updated to skip Java test emission when spikard-e2e-http is present, this module
@@ -195,6 +112,7 @@ pub fn emit(
         return Ok(vec![]);
     }
 
+    let routes = crate::harness::routes("java", groups, e2e_config)?;
     let java_group_id = config.java_group_id();
     let binding_pkg = config.java_package();
 
@@ -208,13 +126,17 @@ pub fn emit(
     let files: Vec<GeneratedFile> = vec![
         GeneratedFile {
             path: test_base.join("HarnessMain.java"),
-            content: render_harness_main(e2e_config, groups, &java_group_id, &binding_pkg),
+            content: render_harness_main(e2e_config, &java_group_id, &binding_pkg),
             generated_header: true,
         },
         GeneratedFile {
-            path: test_base.join("FixtureLoader.java"),
-            content: render_fixture_loader(&java_group_id),
-            generated_header: true,
+            path: output_base
+                .join("src")
+                .join("test")
+                .join("resources")
+                .join("harness_routes.json"),
+            content: format!("{}\n", routes_json(&routes)),
+            generated_header: false,
         },
     ];
 

@@ -5,6 +5,11 @@
 //! Routes, DTO schemas, and advanced transports (WebSocket/SSE) are all backed
 //! by the shared `spikard-http` runtime, ensuring identical validation and
 //! middleware behaviour across languages.
+//!
+//! # Cargo features
+//!
+//! This crate declares no Cargo features. Every item, dependency injection included, is always
+//! compiled.
 
 mod graphql_schemas;
 pub mod upload;
@@ -22,7 +27,6 @@ use axum::http::StatusCode;
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-#[cfg(feature = "di")]
 use spikard_core::di;
 pub use spikard_graphql::{
     DynamicSchemaConfig, FieldErrorSpec, FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig,
@@ -32,8 +36,8 @@ pub use spikard_graphql::{
 use spikard_http::server::Server;
 pub use spikard_http::{
     ApiKeyAuthConfig, ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata,
-    BackgroundTaskConfig, CompressionConfig, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig, JwtConfig,
-    LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
+    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig,
+    JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
     OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata, ServerConfig, SseEvent,
     StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
@@ -491,6 +495,10 @@ impl App {
 
     /// Run the HTTP server using the configured routes.
     ///
+    /// Emits one `info` event, `server started`, with the bound address, the port and
+    /// `route_count`. An attached Axum router counts as one route. The application installs the
+    /// `tracing` subscriber; without one the event is discarded.
+    ///
     /// # Errors
     ///
     /// Returns an error if server construction or execution fails.
@@ -502,12 +510,13 @@ impl App {
             attached_routers,
             ..
         } = self;
+        let route_count = routes.len() + attached_routers.len();
         let mut router =
             Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
         for extra in attached_routers {
             router = router.merge(extra);
         }
-        Server::run_with_config(router, config)
+        Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
@@ -542,7 +551,6 @@ pub struct RouteBuilder {
     jsonrpc_method: Option<JsonRpcMethodInfo>,
     openrpc_spec: Option<serde_json::Value>,
     is_async: bool,
-    #[cfg(feature = "di")]
     handler_dependencies: Option<Vec<String>>,
 }
 
@@ -573,7 +581,6 @@ impl RouteBuilder {
             jsonrpc_method: None,
             openrpc_spec: None,
             is_async: true,
-            #[cfg(feature = "di")]
             handler_dependencies: None,
         }
     }
@@ -732,7 +739,6 @@ impl RouteBuilder {
     }
 
     /// Declare the dependency keys that must be resolved before this handler runs.
-    #[cfg(feature = "di")]
     #[must_use]
     pub fn handler_dependencies(mut self, dependencies: Vec<String>) -> Self {
         self.handler_dependencies = Some(dependencies);
@@ -742,60 +748,30 @@ impl RouteBuilder {
     fn into_metadata(self) -> RouteMetadata {
         let jsonrpc_method = self.jsonrpc_method.and_then(|info| serde_json::to_value(info).ok());
 
-        #[cfg(feature = "di")]
-        {
-            RouteMetadata {
-                method: self.method.to_string(),
-                path: self.path,
-                handler_name: self.handler_name,
-                request_schema: self.request_schema,
-                response_schema: self.response_schema,
-                parameter_schema: self.parameter_schema,
-                file_params: self.file_params,
-                is_async: self.is_async,
-                cors: self.cors,
-                compression: self.compression,
-                body_limit: self.body_limit,
-                request_timeout_secs: self.request_timeout_secs,
-                rate_limit: self.rate_limit,
-                request_id: self.request_id.map(RequestIdConfig::from),
-                jwt_auth: self.jwt_auth,
-                api_key_auth: self.api_key_auth,
-                authorization: self.authorization,
-                lifecycle_hooks: self.lifecycle_hooks,
-                body_param_name: None,
-                handler_dependencies: self.handler_dependencies,
-                jsonrpc_method,
-                openrpc_spec: self.openrpc_spec,
-                static_response: None,
-            }
-        }
-        #[cfg(not(feature = "di"))]
-        {
-            RouteMetadata {
-                method: self.method.to_string(),
-                path: self.path,
-                handler_name: self.handler_name,
-                request_schema: self.request_schema,
-                response_schema: self.response_schema,
-                parameter_schema: self.parameter_schema,
-                file_params: self.file_params,
-                is_async: self.is_async,
-                cors: self.cors,
-                compression: self.compression,
-                body_limit: self.body_limit,
-                request_timeout_secs: self.request_timeout_secs,
-                rate_limit: self.rate_limit,
-                request_id: self.request_id.map(RequestIdConfig::from),
-                jwt_auth: self.jwt_auth,
-                api_key_auth: self.api_key_auth,
-                authorization: self.authorization,
-                lifecycle_hooks: self.lifecycle_hooks,
-                body_param_name: None,
-                jsonrpc_method,
-                openrpc_spec: self.openrpc_spec,
-                static_response: None,
-            }
+        RouteMetadata {
+            method: self.method.to_string(),
+            path: self.path,
+            handler_name: self.handler_name,
+            request_schema: self.request_schema,
+            response_schema: self.response_schema,
+            parameter_schema: self.parameter_schema,
+            file_params: self.file_params,
+            is_async: self.is_async,
+            cors: self.cors,
+            compression: self.compression,
+            body_limit: self.body_limit,
+            request_timeout_secs: self.request_timeout_secs,
+            rate_limit: self.rate_limit,
+            request_id: self.request_id.map(RequestIdConfig::from),
+            jwt_auth: self.jwt_auth,
+            api_key_auth: self.api_key_auth,
+            authorization: self.authorization,
+            lifecycle_hooks: self.lifecycle_hooks,
+            body_param_name: None,
+            handler_dependencies: self.handler_dependencies,
+            jsonrpc_method,
+            openrpc_spec: self.openrpc_spec,
+            static_response: None,
         }
     }
 }
@@ -871,7 +847,7 @@ fn schema_for<T: JsonSchema>() -> serde_json::Value {
     match serde_json::to_value(root) {
         Ok(value) => value.get("schema").cloned().unwrap_or(value),
         Err(e) => {
-            eprintln!("warning: failed to serialize schema: {e}, returning null");
+            tracing::error!(error = %e, "failed to serialize a JSON schema; using null");
             serde_json::Value::Null
         }
     }
@@ -1018,8 +994,7 @@ impl RequestContext {
         &self.data.body
     }
 
-    /// Borrow resolved dependencies for this request (if DI is enabled).
-    #[cfg(feature = "di")]
+    /// Borrow the dependencies resolved for this request, if the route declares any.
     #[must_use]
     pub fn dependencies(&self) -> Option<Arc<di::ResolvedDependencies>> {
         self.data.dependencies.as_ref().map(Arc::clone)
@@ -1296,7 +1271,6 @@ mod tests {
             path_params: std::sync::Arc::new(path_params),
             body: std::sync::Arc::new(serde_json::Value::Null),
             raw_body: None,
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 

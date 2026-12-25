@@ -8,7 +8,14 @@
   },
   "handler": {
     "route": "/api/form",
-    "method": "POST"
+    "method": "POST",
+    "middleware": {
+      "cors": {
+        "allowed_origins": ["https://app.example.com"],
+        "allowed_methods": ["POST"],
+        "allowed_headers": ["Content-Type"]
+      }
+    }
   },
   "request": {
     "method": "POST",

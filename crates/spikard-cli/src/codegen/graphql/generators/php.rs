@@ -310,6 +310,7 @@ impl GraphQLGenerator for PhpGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 
@@ -553,6 +554,7 @@ impl GraphQLGenerator for PhpGenerator {
         Ok(code)
     }
 
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = String::new();
 

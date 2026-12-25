@@ -1,0 +1,294 @@
+openapi: 3.1.0
+info:
+  title: Reference API
+  summary: Exercises every construct the codegen representation carries
+  description: |
+    Each operation covers constructs the other files here do not use.
+    Descriptions may span lines.
+  version: 1.2.0
+  termsOfService: https://api.example.com/terms
+  contact:
+    name: API Support
+    url: https://api.example.com/support
+  license:
+    name: MIT
+    identifier: MIT
+externalDocs:
+  url: https://docs.example.com
+  description: Handbook
+servers:
+  - url: https://{region}.example.com/v1
+    description: Regional server
+    variables:
+      region:
+        default: eu
+        enum: [eu, us]
+        description: Deployment region
+security:
+  - BearerAuth: []
+tags:
+  - name: shipments
+    description: Shipment operations
+    externalDocs:
+      url: https://docs.example.com/shipments
+paths:
+  /shipments:
+    summary: Shipment collection
+    parameters:
+      - $ref: "#/components/parameters/TraceId"
+    get:
+      operationId: listShipments
+      tags: [shipments]
+      parameters:
+        - name: state
+          in: query
+          description: Filter by state
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/ShipmentState"
+          examples:
+            open:
+              value: [created, in_transit]
+        - name: filter
+          in: query
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  weightAbove: { type: number, exclusiveMinimum: 0 }
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: A page of shipments
+          headers:
+            X-Total-Count:
+              description: Number of matches
+              required: true
+              schema: { type: integer, minimum: 0 }
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shipment"
+            text/csv:
+              schema: { type: string }
+        4XX:
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createShipment
+      tags: [shipments]
+      security:
+        - BearerAuth: []
+          ApiKeyAuth: []
+        - OAuth: [shipments:write]
+      requestBody:
+        $ref: "#/components/requestBodies/NewShipment"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+  /shipments/{shipmentId}/label:
+    parameters:
+      - name: shipmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    head:
+      description: Whether a label exists
+      security: []
+      responses:
+        "204":
+          description: It exists
+    put:
+      operationId: uploadLabel
+      deprecated: true
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          description: Overrides the shared parameter
+          schema: { type: string, format: uuid }
+        - name: session
+          in: cookie
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, contentMediaType: application/octet-stream }
+                notes:
+                  type: array
+                  items: { type: string }
+            encoding:
+              file:
+                contentType: application/pdf, image/png
+              notes:
+                style: form
+                explode: true
+      responses:
+        "204":
+          description: Stored
+      security:
+        - {}
+        - BearerAuth: []
+components:
+  parameters:
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      schema: { type: string, maxLength: 64 }
+    PageSize:
+      name: page-size
+      in: query
+      schema:
+        type: integer
+        enum: [10, 50, 100]
+        default: 10
+  requestBodies:
+    NewShipment:
+      description: The shipment to create
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/NewShipment"
+          example:
+            weight: 1.5
+            address: { city: Oslo, country: "NO" }
+  responses:
+    Problem:
+      description: An RFC 9457 problem
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title]
+            properties:
+              type: { type: string, format: uri-reference, default: "about:blank" }
+              title: { type: string }
+              status: { type: integer, minimum: 100, maximum: 599 }
+            additionalProperties: true
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: Bearer
+      bearerFormat: JWT
+    ApiKeyAuth:
+      type: apiKey
+      in: query
+      name: api_key
+      description: Partner key
+    OAuth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.example.com/authorize
+          tokenUrl: https://auth.example.com/token
+          scopes:
+            shipments:write: Create shipments
+            shipments:read: Read shipments
+    Sso:
+      type: openIdConnect
+      openIdConnectUrl: https://auth.example.com/.well-known/openid-configuration
+    ClientCertificate:
+      type: mutualTLS
+  schemas:
+    ShipmentState:
+      type: string
+      enum: [created, in_transit, delivered]
+      default: created
+    Address:
+      type: object
+      required: [city, country]
+      additionalProperties: false
+      properties:
+        city: { type: string, minLength: 1 }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+    NewShipment:
+      type: object
+      description: What a client sends to create a shipment
+      required: [weight, address]
+      properties:
+        weight: { type: number, exclusiveMinimum: 0, maximum: 1000 }
+        address:
+          $ref: "#/components/schemas/Address"
+          description: Where to deliver
+        reference: { type: [string, "null"], maxLength: 32 }
+        priority: { type: [string, integer] }
+        callbackAddress:
+          oneOf:
+            - $ref: "#/components/schemas/Address"
+            - type: "null"
+    Shipment:
+      description: A stored shipment
+      allOf:
+        - $ref: "#/components/schemas/Resource"
+        - $ref: "#/components/schemas/NewShipment"
+        - type: object
+          required: [state, reference]
+          properties:
+            state:
+              $ref: "#/components/schemas/ShipmentState"
+            events:
+              type: array
+              uniqueItems: true
+              items:
+                $ref: "#/components/schemas/Event"
+            dimensions:
+              type: object
+              properties:
+                length: { type: number }
+                width: { type: number }
+    Resource:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        createdAt: { type: string, format: date-time, examples: ["2026-01-01T00:00:00Z"] }
+    Event:
+      oneOf:
+        - $ref: "#/components/schemas/ScanEvent"
+        - $ref: "#/components/schemas/DelayEvent"
+      discriminator:
+        propertyName: kind
+        mapping:
+          scan: "#/components/schemas/ScanEvent"
+    ScanEvent:
+      type: object
+      required: [kind, location]
+      properties:
+        kind: { const: scan }
+        location: { type: string }
+    DelayEvent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string }
+        reason:
+          anyOf:
+            - type: string
+              enum: [weather, customs, null]
+            - type: object
+              properties:
+                code: { type: integer, format: int32 }
+        previous:
+          $ref: "#/components/schemas/Event"
+    Labels:
+      type: object
+      additionalProperties: { type: string }
+    Tag:
+      $ref: "#/components/schemas/ShipmentState"

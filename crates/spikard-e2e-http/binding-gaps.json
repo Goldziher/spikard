@@ -1,0 +1,224 @@
+{
+  "contract_suites": {
+    "brew": "The suite checks the command-line tool; it has no HTTP harness.",
+    "csharp": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
+    "dart": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated Dart tests take `MOCK_SERVER_URL` first, so `app_harness.dart` is not started.",
+    "kotlin": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
+    "kotlin_android": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
+    "php": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated PHP tests read `MOCK_SERVER_URL` only, and `app_harness.php` has no routes because the extension cannot serve.",
+    "rust": "alef generates the Rust suite with in-process handlers; it has no harness.",
+    "wasm": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
+    "zig": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework."
+  },
+  "gaps": [
+    {
+      "capability": "background_tasks",
+      "categories": ["background", "background_tasks", "server_config"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes a background-task registration API; `ServerConfig.background_tasks` alone schedules nothing."
+    },
+    {
+      "capability": "dependency_injection",
+      "categories": ["di"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes dependency registration."
+    },
+    {
+      "capability": "file_params",
+      "categories": ["content_types", "multipart"],
+      "bindings": ["python"],
+      "reason": "`App.add_route` derives the route from the handler's signature and has no option for multipart file rules."
+    },
+    {
+      "capability": "file_params",
+      "categories": ["content_types", "multipart"],
+      "bindings": ["java"],
+      "reason": "`RouteBuilder.fileParamsJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
+    },
+    {
+      "capability": "graphql_config",
+      "categories": ["graphql_schema"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes GraphQL configuration beyond an SDL document and its data."
+    },
+    {
+      "capability": "graphql_sdl",
+      "categories": ["graphql_operations"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes it on the `App` that serves requests: the native `App` of node and PHP has `registerGraphqlSdlRoute` but does not serve."
+    },
+    {
+      "capability": "grpc",
+      "categories": ["grpc", "server_config"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes gRPC service registration."
+    },
+    {
+      "capability": "handler_error",
+      "categories": ["grpc", "jsonrpc", "lifecycle_hooks", "problem_details", "response"],
+      "bindings": ["swift"],
+      "reason": "The handler type is `(String) -> String`, which cannot throw."
+    },
+    {
+      "capability": "jsonrpc",
+      "categories": ["jsonrpc"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "The JSON-RPC endpoint needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
+    },
+    {
+      "capability": "lifecycle_hooks",
+      "categories": ["di", "lifecycle_hooks"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes hook registration."
+    },
+    {
+      "capability": "multipart_part_headers",
+      "categories": ["multipart"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "The core's multipart parser returns the name, size, content and media type of a file, and drops the headers of its part."
+    },
+    {
+      "capability": "openapi",
+      "categories": ["openapi", "server_config"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "The OpenAPI documents need `ServerConfig.openapi`, which a harness that serves every fixture from one app cannot set per fixture."
+    },
+    {
+      "capability": "openrpc",
+      "categories": ["openrpc"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "The JSON-RPC endpoint behind an OpenRPC document needs `ServerConfig.jsonrpc`, which a harness that serves every fixture from one app cannot set per fixture."
+    },
+    {
+      "capability": "param_constraints",
+      "categories": ["cookies", "headers", "path_params", "query_params", "validation_errors"],
+      "bindings": ["python"],
+      "reason": "`App.add_route` derives parameter schemas from types only: `Query(schema=...)` and its siblings are ignored, and `Annotated` constraints need the undeclared `annotated_types` package."
+    },
+    {
+      "capability": "params_schema",
+      "categories": [
+        "auth",
+        "background_tasks",
+        "content_types",
+        "cookies",
+        "cors",
+        "edge_cases",
+        "graphql_schema",
+        "headers",
+        "http_methods",
+        "json_bodies",
+        "path_params",
+        "problem_details",
+        "query_params",
+        "server_config",
+        "status_codes",
+        "validation_errors"
+      ],
+      "bindings": ["java"],
+      "reason": "`RouteBuilder.paramsSchemaJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
+    },
+    {
+      "capability": "request_schema",
+      "categories": [
+        "background",
+        "background_tasks",
+        "body_limits",
+        "content_types",
+        "cookies",
+        "edge_cases",
+        "graphql_operations",
+        "graphql_schema",
+        "grpc",
+        "headers",
+        "http_methods",
+        "json_bodies",
+        "jsonrpc",
+        "lifecycle_hooks",
+        "multipart",
+        "openrpc",
+        "problem_details",
+        "response",
+        "server_config",
+        "status_codes",
+        "url_encoded",
+        "validation_errors"
+      ],
+      "bindings": ["java"],
+      "reason": "`RouteBuilder.requestSchemaJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
+    },
+    {
+      "capability": "serve_http",
+      "categories": [
+        "auth",
+        "background",
+        "background_tasks",
+        "body_limits",
+        "compression",
+        "content_types",
+        "cookies",
+        "cors",
+        "di",
+        "edge_cases",
+        "graphql_operations",
+        "graphql_schema",
+        "grpc",
+        "headers",
+        "http_methods",
+        "json_bodies",
+        "jsonrpc",
+        "lifecycle_hooks",
+        "multipart",
+        "openapi",
+        "openrpc",
+        "path_params",
+        "problem_details",
+        "query_params",
+        "rate_limit",
+        "request_id",
+        "request_timeout",
+        "response",
+        "server_config",
+        "sse",
+        "static_files",
+        "status_codes",
+        "streaming",
+        "upload",
+        "url_encoded",
+        "validation_errors"
+      ],
+      "bindings": ["php"],
+      "reason": "The extension registers no function that runs a server: `App.php` calls `app_run`, and the native `App` has neither a constructor nor `route`. No PHP route is registered until it does."
+    },
+    {
+      "capability": "server_config",
+      "categories": ["server_config"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "The fixture describes server-wide settings; the harness serves every fixture from one app."
+    },
+    {
+      "capability": "static_files",
+      "categories": ["server_config", "static_files"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "Static files need `ServerConfig.static_files`, which a harness that serves every fixture from one app cannot set per fixture."
+    },
+    {
+      "capability": "streaming",
+      "categories": ["sse", "streaming"],
+      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
+      "reason": "No binding exposes streaming responses or server-sent events."
+    },
+    {
+      "capability": "validated_params",
+      "categories": ["cookies", "edge_cases", "headers", "json_bodies", "path_params", "query_params"],
+      "bindings": ["elixir"],
+      "reason": "`Spikard.Conn` does not carry `validated_params`."
+    },
+    {
+      "capability": "websocket",
+      "categories": ["websocket"],
+      "bindings": ["elixir", "go", "node", "python"],
+      "reason": "No binding exposes WebSocket registration. The fixtures are skipped for the other bindings."
+    }
+  ]
+}

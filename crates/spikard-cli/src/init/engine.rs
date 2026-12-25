@@ -4,12 +4,10 @@
 //! initialization workflow: request validation, scaffolder selection,
 //! file creation, and user guidance generation.
 
-use crate::codegen::TargetLanguage;
+use crate::codegen::{RenderedFile, TargetLanguage};
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use thiserror::Error;
-
-use super::scaffolder::ScaffoldedFile;
 
 /// Errors that can occur during project initialization.
 ///
@@ -84,10 +82,8 @@ pub struct InitRequest {
 ///
 /// ```ignore
 /// let response = InitEngine::execute(request)?;
-/// println!("Created {} files", response.files_created.len());
-/// for step in &response.next_steps {
-///     println!("  → {}", step);
-/// }
+/// assert!(!response.files_created.is_empty());
+/// assert!(!response.next_steps.is_empty());
 /// ```
 #[derive(Debug, Clone, serde::Serialize)]
 #[cfg_attr(
@@ -99,6 +95,15 @@ pub struct InitResponse {
     /// Absolute paths to all files that were created
     pub files_created: Vec<PathBuf>,
     /// Next steps to guide the user (e.g., "cd `my_api`", "pip install", etc.)
+    pub next_steps: Vec<String>,
+}
+
+/// Files of a new project that are not written yet, and what the user does next.
+#[derive(Debug, Clone)]
+pub struct InitPlan {
+    /// Files of the project
+    pub files: Vec<RenderedFile>,
+    /// Next steps to guide the user
     pub next_steps: Vec<String>,
 }
 
@@ -140,15 +145,8 @@ pub struct InitResponse {
 ///     schema_path: None,
 /// };
 ///
-/// match InitEngine::execute(request) {
-///     Ok(response) => {
-///         println!("Successfully created {} files", response.files_created.len());
-///         for step in response.next_steps {
-///             println!("  → {}", step);
-///         }
-///     }
-///     Err(e) => eprintln!("Initialization failed: {}", e),
-/// }
+/// let response = InitEngine::execute(request)?;
+/// assert!(!response.files_created.is_empty());
 /// ```
 pub struct InitEngine;
 
@@ -194,39 +192,47 @@ impl InitEngine {
     /// let response = InitEngine::execute(request)?;
     /// # Ok::<(), anyhow::Error>(())
     /// ```
+    #[allow(clippy::needless_pass_by_value, reason = "a request is made for one run")]
     pub fn execute(request: InitRequest) -> Result<InitResponse> {
         Self::validate_request(&request).context("Project initialization request validation failed")?;
+        let plan = Self::plan(&request)?;
 
-        let scaffolder = Self::get_scaffolder(request.language);
-
-        let files = scaffolder
-            .scaffold(&request.project_dir, &request.project_name)
-            .context("Failed to scaffold project files")?;
-
-        std::fs::create_dir_all(&request.project_dir).context(format!(
-            "Failed to create project directory: {}",
-            request.project_dir.display()
-        ))?;
-
-        let mut files_created = Vec::new();
-        for file in files {
-            let full_path = request.project_dir.join(&file.path);
-
-            if let Some(parent) = full_path.parent() {
-                std::fs::create_dir_all(parent).context(format!("Failed to create directory: {}", parent.display()))?;
-            }
-
-            std::fs::write(&full_path, &file.content)
-                .context(format!("Failed to write file: {}", full_path.display()))?;
-
-            files_created.push(full_path);
+        let mut files_created = Vec::with_capacity(plan.files.len());
+        for file in plan.files {
+            files_created.push(file.write()?.path);
         }
-
-        let next_steps = scaffolder.next_steps(&request.project_name);
-
         Ok(InitResponse {
             files_created,
-            next_steps,
+            next_steps: plan.next_steps,
+        })
+    }
+
+    /// Render the files of a new project without writing anything.
+    ///
+    /// The project directory may exist: the caller compares the files with what is there.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the project name is not valid for the language or a file cannot be rendered.
+    pub fn plan(request: &InitRequest) -> Result<InitPlan> {
+        Self::validate_project_name(&request.project_name, request.language)?;
+
+        let scaffolder = Self::get_scaffolder(request.language);
+        let files = scaffolder
+            .scaffold(&request.project_dir, &request.project_name)
+            .context("Failed to scaffold project files")?
+            .into_iter()
+            .map(|file| {
+                RenderedFile::scaffolded(
+                    request.project_dir.join(&file.path),
+                    "Project file".to_string(),
+                    file.content,
+                )
+            })
+            .collect();
+        Ok(InitPlan {
+            files,
+            next_steps: scaffolder.next_steps(&request.project_name),
         })
     }
 
@@ -300,6 +306,11 @@ impl InitEngine {
     /// # Returns
     ///
     /// Returns `Ok(())` if the name is valid, otherwise returns a descriptive error.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error that names the rule the project name breaks.
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     pub fn validate_project_name(project_name: &str, language: TargetLanguage) -> Result<()> {
         if project_name.is_empty() {
             bail!(InitError::InvalidProjectName {
@@ -411,47 +422,6 @@ impl InitEngine {
         }
 
         Ok(())
-    }
-
-    /// Create project directory and write all scaffolded files to disk.
-    ///
-    /// This is an internal helper method that will be used once language-specific
-    /// scaffolders are implemented.
-    ///
-    /// # Arguments
-    ///
-    /// - `project_dir`: The root directory to create
-    /// - `files`: The scaffolded files to write
-    ///
-    /// # Returns
-    ///
-    /// Returns a vector of absolute paths to the created files on success.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if directory creation or file writing fails.
-    #[allow(dead_code)]
-    fn write_files(project_dir: &std::path::Path, files: Vec<ScaffoldedFile>) -> Result<Vec<PathBuf>> {
-        std::fs::create_dir_all(project_dir).context("Failed to create project directory")?;
-
-        let mut created_files = Vec::new();
-
-        for file in files {
-            let full_path = project_dir.join(&file.path);
-
-            if let Some(parent) = full_path.parent()
-                && !parent.exists()
-            {
-                std::fs::create_dir_all(parent).context(format!("Failed to create directory: {}", parent.display()))?;
-            }
-
-            std::fs::write(&full_path, &file.content)
-                .context(format!("Failed to write file: {}", full_path.display()))?;
-
-            created_files.push(full_path);
-        }
-
-        Ok(created_files)
     }
 }
 

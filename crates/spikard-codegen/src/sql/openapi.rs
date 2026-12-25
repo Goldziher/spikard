@@ -1,10 +1,9 @@
 //! Emit an OpenAPI 3.1 document from a slice of [`SqlRoute`].
 //!
-//! The spec is built as a raw `serde_json::Value` rather than reusing
-//! `crate::openapi::OpenApiSpec` because the existing struct is a subset that
-//! lacks several 3.1 idioms we need (array-typed `type`, `oneOf` for
-//! nullability, `enum`). Emitting as `Value` keeps this module decoupled and
-//! the output round-trips through any OpenAPI 3.1 consumer.
+//! The spec is built as a raw `serde_json::Value`, so it can use every 3.1
+//! idiom (array-typed `type`, `oneOf` for nullability, `enum`) and the output
+//! round-trips through any OpenAPI 3.1 consumer, including
+//! [`crate::frontend::openapi`].
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -259,7 +258,7 @@ mod tests {
     use super::*;
     use crate::sql::neutral_to_json_schema::BuildOptions;
     use crate::sql::route::route_from_query;
-    use scythe_core::analyzer::{AnalyzedColumn, AnalyzedParam, AnalyzedQuery};
+    use scythe_core::analyzer::{AnalyzedColumn, AnalyzedParam, AnalyzedQuery, EnumInfo};
     use scythe_core::catalog::Catalog;
     use scythe_core::parser::{CustomAnnotation, QueryCommand};
 
@@ -394,6 +393,79 @@ mod tests {
         assert_eq!(spec["openapi"], "3.1.0");
         assert_eq!(spec["info"]["title"], "test");
         assert_eq!(spec["info"]["version"], "0.1.0");
+    }
+
+    #[test]
+    fn emitted_document_parses_without_diagnostics() {
+        let routes = build_two_routes();
+        let spec = openapi_from_routes(&routes, &OpenApiInfo::new("test", "0.1.0"));
+        let parsed = crate::frontend::openapi::parse(&spec.to_string()).unwrap();
+        let mut ids: Vec<_> = parsed
+            .api
+            .operations
+            .iter()
+            .map(|operation| operation.id.as_str())
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["CreateUser", "GetUser"]);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    }
+
+    /// `generate sql` writes nullability as `oneOf [T, null]`, which only an `OpenAPI` 3.1 reader
+    /// understands.
+    #[test]
+    fn emitted_nullability_enums_and_optional_rows_reach_the_representation() {
+        use crate::ir::{EnumBase, Shape, Type};
+
+        let mut query = get_user_query();
+        query.command = QueryCommand::Opt;
+        query.enums = vec![EnumInfo {
+            sql_name: "role".into(),
+            values: vec!["admin".into(), "member".into()],
+        }];
+        for (name, neutral_type, nullable) in [
+            ("role", "enum::role", false),
+            ("nickname", "string", true),
+            ("last_ip", "inet", true),
+        ] {
+            query.columns.push(AnalyzedColumn {
+                name: name.into(),
+                neutral_type: neutral_type.into(),
+                nullable,
+                ..Default::default()
+            });
+        }
+        let route = route_from_query(&query, &empty_catalog(), &BuildOptions::default())
+            .unwrap()
+            .unwrap();
+        let spec = openapi_from_routes(&[route], &OpenApiInfo::new("t", "1"));
+        let parsed = crate::frontend::openapi::parse(&spec.to_string())
+            .unwrap()
+            .strict()
+            .unwrap();
+
+        let row = parsed.api.operations[0].responses[0].content[0]
+            .schema
+            .as_ref()
+            .unwrap();
+        assert!(row.facets.nullable, "an optional row may be null");
+        let Shape::Struct { fields, .. } = &parsed.api.types[row.type_name().unwrap()].shape else {
+            panic!("the row is not a struct");
+        };
+        let field = |name: &str| &fields.iter().find(|field| field.name == name).unwrap().schema;
+        assert!(!field("email").facets.nullable);
+        assert!(field("nickname").facets.nullable);
+        assert_eq!(field("nickname").ty, Type::String { format: None });
+        assert!(field("last_ip").facets.nullable);
+        let shape = |name: &str| &parsed.api.types[field(name).type_name().unwrap()].shape;
+        assert!(matches!(shape("last_ip"), Shape::Union { variants, .. } if variants.len() == 2));
+        assert_eq!(
+            shape("role"),
+            &Shape::Enum {
+                base: EnumBase::String,
+                values: vec![json!("admin"), json!("member")]
+            }
+        );
     }
 
     #[test]

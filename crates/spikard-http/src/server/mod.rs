@@ -32,7 +32,6 @@ use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
 
 /// Type alias for route handler pairs
@@ -47,7 +46,6 @@ struct GrpcMiddlewareState {
 /// Extract required dependencies from route metadata
 ///
 /// Placeholder implementation until routes can declare dependencies via metadata.
-#[cfg(feature = "di")]
 fn extract_handler_dependencies(route: &crate::Route) -> Vec<String> {
     route.handler_dependencies.clone()
 }
@@ -63,84 +61,42 @@ fn looks_like_json(body: &str) -> bool {
 }
 
 fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
-    #[cfg(feature = "di")]
-    {
-        crate::RouteMetadata {
-            method: route.method.to_string(),
-            path: route.path.clone(),
-            handler_name: route.handler_name.clone(),
-            request_schema: route
-                .request_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            response_schema: route
-                .response_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            parameter_schema: route
-                .parameter_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            file_params: route.file_params.clone(),
-            is_async: route.is_async,
-            cors: route.cors.clone(),
-            body_param_name: route.expects_json_body.then(|| "body".to_string()),
-            handler_dependencies: Some(route.handler_dependencies.clone()),
-            jsonrpc_method: route
-                .jsonrpc_method
-                .as_ref()
-                .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
-            static_response: None,
-            compression: route.compression.clone(),
-            body_limit: route.body_limit,
-            request_timeout_secs: route.request_timeout_secs,
-            rate_limit: route.rate_limit.clone(),
-            request_id: route.request_id,
-            jwt_auth: route.jwt_auth.clone(),
-            api_key_auth: route.api_key_auth.clone(),
-            authorization: route.authorization.clone(),
-            lifecycle_hooks: route.lifecycle_hooks.clone(),
-            openrpc_spec: route.openrpc_spec.clone(),
-        }
-    }
-    #[cfg(not(feature = "di"))]
-    {
-        crate::RouteMetadata {
-            method: route.method.to_string(),
-            path: route.path.clone(),
-            handler_name: route.handler_name.clone(),
-            request_schema: route
-                .request_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            response_schema: route
-                .response_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            parameter_schema: route
-                .parameter_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            file_params: route.file_params.clone(),
-            is_async: route.is_async,
-            cors: route.cors.clone(),
-            body_param_name: route.expects_json_body.then(|| "body".to_string()),
-            jsonrpc_method: route
-                .jsonrpc_method
-                .as_ref()
-                .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
-            static_response: None,
-            compression: route.compression.clone(),
-            body_limit: route.body_limit,
-            request_timeout_secs: route.request_timeout_secs,
-            rate_limit: route.rate_limit.clone(),
-            request_id: route.request_id,
-            jwt_auth: route.jwt_auth.clone(),
-            api_key_auth: route.api_key_auth.clone(),
-            authorization: route.authorization.clone(),
-            lifecycle_hooks: route.lifecycle_hooks.clone(),
-            openrpc_spec: route.openrpc_spec.clone(),
-        }
+    crate::RouteMetadata {
+        method: route.method.to_string(),
+        path: route.path.clone(),
+        handler_name: route.handler_name.clone(),
+        request_schema: route
+            .request_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        response_schema: route
+            .response_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        parameter_schema: route
+            .parameter_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        file_params: route.file_params.clone(),
+        is_async: route.is_async,
+        cors: route.cors.clone(),
+        body_param_name: route.expects_json_body.then(|| "body".to_string()),
+        handler_dependencies: Some(route.handler_dependencies.clone()),
+        jsonrpc_method: route
+            .jsonrpc_method
+            .as_ref()
+            .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
+        static_response: None,
+        compression: route.compression.clone(),
+        body_limit: route.body_limit,
+        request_timeout_secs: route.request_timeout_secs,
+        rate_limit: route.rate_limit.clone(),
+        request_id: route.request_id,
+        jwt_auth: route.jwt_auth.clone(),
+        api_key_auth: route.api_key_auth.clone(),
+        authorization: route.authorization.clone(),
+        lifecycle_hooks: route.lifecycle_hooks.clone(),
+        openrpc_spec: route.openrpc_spec.clone(),
     }
 }
 
@@ -733,17 +689,7 @@ fn route_supplied_openrpc_spec(routes: &[RouteHandlerPair]) -> Result<Option<ser
     Ok(supplied.map(|(_, spec)| spec.clone()))
 }
 
-/// Build an Axum router from routes and foreign handlers
-#[cfg(not(feature = "di"))]
-pub fn build_router_with_handlers(
-    routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-    hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> Result<AxumRouter, String> {
-    build_router_with_handlers_inner(routes, hooks, None, true)
-}
-
 /// Build an Axum router from routes and foreign handlers with optional DI container
-#[cfg(feature = "di")]
 pub fn build_router_with_handlers(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
@@ -755,8 +701,7 @@ pub fn build_router_with_handlers(
 fn build_router_with_handlers_inner(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-    #[cfg(feature = "di")] di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
-    #[cfg(not(feature = "di"))] _di_container: Option<()>,
+    di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
     enable_http_trace: bool,
 ) -> Result<AxumRouter, String> {
     let mut app = AxumRouter::new();
@@ -781,7 +726,6 @@ fn build_router_with_handlers_inner(
         type RouteEntry = (crate::Route, Arc<dyn Handler>, Option<crate::StaticResponse>);
         let mut handlers_by_method: HashMap<crate::Method, RouteEntry> = HashMap::new();
         for (route, handler) in route_handlers {
-            #[cfg(feature = "di")]
             let handler = if let Some(ref container) = di_container {
                 let required_deps = extract_handler_dependencies(&route);
                 if !required_deps.is_empty() {
@@ -853,11 +797,11 @@ fn build_router_with_handlers_inner(
                     Some(existing) => existing.merge(method_router),
                 });
 
-                tracing::info!(
-                    "Registered static route: {} {} (status {})",
-                    route.method.as_str(),
-                    path,
-                    resp_status,
+                tracing::debug!(
+                    method = route.method.as_str(),
+                    route = %path,
+                    status = resp_status,
+                    "Registered static route"
                 );
                 continue;
             }
@@ -1098,7 +1042,7 @@ fn build_router_with_handlers_inner(
                 Some(existing) => existing.merge(method_router),
             });
 
-            tracing::info!("Registered route: {} {}", route.method.as_str(), path);
+            tracing::debug!(method = route.method.as_str(), route = %path, "Registered route");
         }
 
         if let Some(ref cors_cfg) = cors_config
@@ -1114,7 +1058,7 @@ fn build_router_with_handlers_inner(
                 Some(existing) => existing.merge(options_router),
             });
 
-            tracing::info!("Auto-generated OPTIONS handler for CORS preflight: {}", path);
+            tracing::debug!(method = "OPTIONS", route = %path, "Generated CORS preflight handler");
         }
 
         if let Some(router) = combined_router {
@@ -1167,15 +1111,6 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
 ) -> Result<AxumRouter, String> {
-    #[cfg(all(feature = "di", debug_assertions))]
-    if let Some(di_container) = config.di_container.as_ref() {
-        eprintln!(
-            "[spikard-di] build_router: di_container has keys: {:?}",
-            di_container.keys()
-        );
-    } else {
-        eprintln!("[spikard-di] build_router: di_container is None");
-    }
     let hooks = config.lifecycle_hooks.clone();
 
     let jsonrpc_registry = if let Some(ref jsonrpc_config) = config.jsonrpc {
@@ -1209,18 +1144,19 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
 
                     if let Err(e) = registry.register(&method_name, Arc::clone(handler), metadata) {
                         tracing::warn!(
-                            "Failed to register JSON-RPC method '{}' for route {}: {}",
-                            method_name,
-                            route.path,
-                            e
+                            rpc.method = %method_name,
+                            method = route.method.as_str(),
+                            route = %route.path,
+                            error = %e,
+                            "Failed to register JSON-RPC method"
                         );
                     } else {
                         tracing::debug!(
-                            "Registered JSON-RPC method '{}' for route {} {} (handler: {})",
-                            method_name,
-                            route.method,
-                            route.path,
-                            route.handler_name
+                            rpc.method = %method_name,
+                            method = route.method.as_str(),
+                            route = %route.path,
+                            handler = %route.handler_name,
+                            "Registered JSON-RPC method"
                         );
                     }
                 }
@@ -1243,11 +1179,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         );
     }
 
-    #[cfg(feature = "di")]
     let mut app =
         build_router_with_handlers_inner(routes, hooks, config.di_container.clone(), config.enable_http_trace)?;
-    #[cfg(not(feature = "di"))]
-    let mut app = build_router_with_handlers_inner(routes, hooks, None, config.enable_http_trace)?;
 
     if let (Some(grpc_config), Some(registry)) = (config.grpc.clone(), grpc_registry)
         && !registry.is_empty()
@@ -1357,10 +1290,10 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
 
         app = app.nest_service(&static_config.route_prefix, static_router);
 
-        tracing::info!(
-            "Serving static files from '{}' at '{}'",
-            static_config.directory,
-            static_config.route_prefix
+        tracing::debug!(
+            directory = %static_config.directory,
+            route = %static_config.route_prefix,
+            "Serving static files"
         );
     }
 
@@ -1421,7 +1354,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let redoc_path = openapi_config.redoc_path.clone();
         app = app.route(&redoc_path, get(move || async move { Html(redoc_html) }));
 
-        tracing::info!("OpenAPI documentation enabled at {}", openapi_json_path);
+        tracing::debug!(route = %openapi_json_path, "OpenAPI documentation enabled");
     }
 
     if let Some(ref asyncapi_config) = config.asyncapi
@@ -1437,7 +1370,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             .route("/asyncapi/validate", post(handle_asyncapi_validate))
             .route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
 
-        tracing::info!("AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json");
+        tracing::debug!(
+            "AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json"
+        );
     }
 
     if let Some(ref jsonrpc_config) = config.jsonrpc
@@ -1464,12 +1399,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         };
         app = app.route("/openrpc.json", get(move || async move { Json(openrpc_spec) }));
 
-        tracing::info!("JSON-RPC endpoint enabled at {}", endpoint_path);
-        if derived_from_routes {
-            tracing::info!("OpenRPC documentation enabled at /openrpc.json (derived from registered methods)");
-        } else {
-            tracing::info!("OpenRPC documentation enabled at /openrpc.json (route-supplied spec document)");
-        }
+        tracing::debug!(route = %endpoint_path, "JSON-RPC endpoint enabled");
+        tracing::debug!(
+            route = "/openrpc.json",
+            derived_from_routes,
+            "OpenRPC documentation enabled"
+        );
     }
 
     // Added last so it wraps every route registered above: `Router::layer` only applies to routes
@@ -1503,7 +1438,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             },
         ));
 
-        tracing::info!(
+        tracing::debug!(
             max_queue_size = config.background_tasks.max_queue_size,
             max_concurrent_tasks = config.background_tasks.max_concurrent_tasks,
             "Background task executor started; handlers receive a BackgroundHandle request extension"
@@ -1542,9 +1477,35 @@ impl Server {
 
     /// Run the server with the Axum router and config
     ///
+    /// Emits one `info` event, `server started`, once the listener is bound, with the fields
+    /// `server.address` and `server.port`. An Axum router does not expose how many routes it
+    /// holds; use [`Server::run_with_route_count`] to put `route_count` on that event.
+    ///
+    /// The server only emits `tracing` events. Installing a subscriber is the application's job.
+    ///
     /// Coverage: Production-only, tested via integration tests
     #[cfg(not(tarpaulin_include))]
     pub async fn run_with_config(app: AxumRouter, config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
+        Self::serve(app, config, None).await
+    }
+
+    /// Run the server like [`Server::run_with_config`] and report `route_count` in the
+    /// `server started` event.
+    #[cfg(not(tarpaulin_include))]
+    pub async fn run_with_route_count(
+        app: AxumRouter,
+        config: ServerConfig,
+        route_count: usize,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        Self::serve(app, config, Some(route_count)).await
+    }
+
+    #[cfg(not(tarpaulin_include))]
+    async fn serve(
+        app: AxumRouter,
+        config: ServerConfig,
+        route_count: Option<usize>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
         // ~keep that injects a port) can bind a runtime-chosen port without an explicit
         // ~keep config call. Falls back to the configured port (default 8000).
@@ -1556,7 +1517,14 @@ impl Server {
         let socket_addr: SocketAddr = addr.parse()?;
         let listener = TcpListener::bind(socket_addr).await?;
 
-        tracing::info!("Listening on http://{}", socket_addr);
+        let local_addr = listener.local_addr()?;
+
+        tracing::info!(
+            server.address = %local_addr.ip(),
+            server.port = local_addr.port(),
+            route_count,
+            "server started"
+        );
 
         if config.graceful_shutdown {
             axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
@@ -1567,22 +1535,6 @@ impl Server {
         }
 
         Ok(())
-    }
-
-    /// Initialize logging
-    ///
-    /// This function is idempotent - calling it multiple times is safe.
-    /// It uses `try_init()` instead of `init()` to avoid panics when the
-    /// global subscriber has already been set (e.g., by a language runtime
-    /// or a previous call).
-    pub fn init_logging() {
-        let _ = tracing_subscriber::registry()
-            .with(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "spikard=info,tower_http=info".into()),
-            )
-            .with(tracing_subscriber::fmt::layer())
-            .try_init();
     }
 }
 
@@ -1628,7 +1580,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: vec![],
         }
     }
@@ -1663,7 +1614,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: vec![],
         }
     }
@@ -1867,26 +1817,21 @@ mod tests {
 
     #[test]
     fn test_server_config_builder_pattern() {
-        let config = ServerConfig::builder().port(9000).host("0.0.0.0".to_string()).build();
+        let config = ServerConfig::builder()
+            .port(9000)
+            .host("0.0.0.0".to_string())
+            .build()
+            .expect("config should build");
 
         assert_eq!(config.port, 9000);
         assert_eq!(config.host, "0.0.0.0");
     }
 
-    #[cfg(feature = "di")]
     fn build_router_for_tests(
         routes: Vec<(crate::Route, Arc<dyn Handler>)>,
         hooks: Option<Arc<crate::LifecycleHooks>>,
     ) -> Result<AxumRouter, String> {
         build_router_with_handlers(routes, hooks, None)
-    }
-
-    #[cfg(not(feature = "di"))]
-    fn build_router_for_tests(
-        routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-        hooks: Option<Arc<crate::LifecycleHooks>>,
-    ) -> Result<AxumRouter, String> {
-        build_router_with_handlers(routes, hooks)
     }
 
     #[test]

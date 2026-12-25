@@ -7,6 +7,12 @@
       "topic": "openrpc",
       "stem": "openrpc_method_handler_basic"
     },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": 15
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -34,10 +40,7 @@
                     { "name": "a", "required": true, "schema": { "type": "integer" } },
                     { "name": "b", "required": true, "schema": { "type": "integer" } }
                   ],
-                  "result": {
-                    "name": "sum",
-                    "schema": { "type": "integer" }
-                  }
+                  "result": { "name": "sum", "schema": { "type": "integer" } }
                 }
               ]
             }
@@ -73,6 +76,14 @@
     "docs": {
       "topic": "openrpc",
       "stem": "openrpc_param_validation_wrong_type"
+    },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -139,6 +150,14 @@
     "docs": {
       "topic": "openrpc",
       "stem": "openrpc_param_validation_missing_required"
+    },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -221,6 +240,12 @@
       "topic": "openrpc",
       "stem": "openrpc_multi_method_spec"
     },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": "hello world"
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -289,13 +314,19 @@
       "topic": "openrpc",
       "stem": "openrpc_batch_request_all_valid"
     },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
         "method": "POST",
-        "body_schema": {
-          "type": "array"
-        },
+        "body_schema": { "type": "array" },
         "middleware": {
           "openrpc": {
             "enabled": true,
@@ -343,13 +374,19 @@
       "topic": "openrpc",
       "stem": "openrpc_batch_mixed_valid_invalid"
     },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
         "method": "POST",
-        "body_schema": {
-          "type": "array"
-        },
+        "body_schema": { "type": "array" },
         "middleware": {
           "openrpc": {
             "enabled": true,
@@ -396,6 +433,15 @@
     "docs": {
       "topic": "openrpc",
       "stem": "openrpc_method_namespacing"
+    },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "username": "alice"
+      }
     },
     "http": {
       "handler": {
@@ -472,6 +518,15 @@
     "docs": {
       "topic": "openrpc",
       "stem": "openrpc_optional_param_omitted"
+    },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "items": [],
+        "total": 0
+      }
     },
     "http": {
       "handler": {
@@ -553,6 +608,14 @@
       "topic": "openrpc",
       "stem": "openrpc_error_mapping_per_spec"
     },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/rpc",
@@ -603,10 +666,7 @@
         "status_code": 200,
         "body": {
           "jsonrpc": "2.0",
-          "error": {
-            "code": -32000,
-            "message": "Resource not found"
-          },
+          "error": { "code": -32000, "message": "Resource not found" },
           "id": 7
         }
       }
@@ -620,6 +680,12 @@
     "docs": {
       "topic": "openrpc",
       "stem": "openrpc_param_schema_ref_resolution"
+    },
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": true
     },
     "http": {
       "handler": {
@@ -701,5 +767,74 @@
       }
     },
     "tags": ["openrpc", "schema_ref", "components", "resolution"]
+  },
+  {
+    "id": "negative_control_openrpc",
+    "description": "Negative control for openrpc: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "openrpc",
+    "features": ["openrpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": 15
+    },
+    "http": {
+      "handler": {
+        "route": "/rpc",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "jsonrpc": { "type": "string" },
+            "method": { "type": "string" },
+            "params": { "type": "object" },
+            "id": { "type": ["integer", "string"] }
+          },
+          "required": ["jsonrpc", "method", "id"]
+        },
+        "middleware": {
+          "openrpc": {
+            "enabled": true,
+            "spec": {
+              "openrpc": "1.3.2",
+              "info": { "title": "Math API", "version": "1.0.0" },
+              "methods": [
+                {
+                  "name": "add",
+                  "params": [
+                    { "name": "a", "required": true, "schema": { "type": "integer" } },
+                    { "name": "b", "required": true, "schema": { "type": "integer" } }
+                  ],
+                  "result": { "name": "sum", "schema": { "type": "integer" } }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/rpc",
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "add",
+          "params": { "a": 10, "b": 5 },
+          "id": 1
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "jsonrpc": "2.0",
+          "result": 15,
+          "id": 1
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

@@ -33,7 +33,11 @@
     }
   },
   "expected_response": {
-    "status_code": 201
+    "status_code": 201,
+    "body": {
+      "version": "1.0",
+      "data": "test"
+    }
   },
   "tags": ["json_bodies", "const", "validation", "success"]
 }

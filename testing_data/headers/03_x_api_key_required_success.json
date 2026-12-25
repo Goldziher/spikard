@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "username": "secret"
+      "key": "secret"
     }
   },
   "handler": {

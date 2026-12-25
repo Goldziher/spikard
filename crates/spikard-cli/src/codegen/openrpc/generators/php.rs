@@ -11,6 +11,7 @@ use super::OpenRpcGenerator;
 pub struct PhpOpenRpcGenerator;
 
 impl OpenRpcGenerator for PhpOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
 
@@ -230,7 +231,7 @@ fn schema_to_php_native_type(schema: &Value, optional: bool) -> String {
         Some("integer") => "int",
         Some("number") => "float",
         Some("boolean") => "bool",
-        Some("array") | Some("object") => "array",
+        Some("array" | "object") => "array",
         Some("null") => "null",
         _ => "mixed",
     };
@@ -252,8 +253,7 @@ fn schema_to_phpdoc_type(schema: &Value, optional: bool) -> String {
         Some("array") => {
             let item_type = resolved
                 .get("items")
-                .map(|item| schema_to_phpdoc_type(item, false))
-                .unwrap_or_else(|| "mixed".to_string());
+                .map_or_else(|| "mixed".to_string(), |item| schema_to_phpdoc_type(item, false));
             format!("list<{item_type}>")
         }
         Some("object") => object_shape_doc_type(resolved),
@@ -268,7 +268,7 @@ fn schema_to_phpdoc_type(schema: &Value, optional: bool) -> String {
     }
 }
 
-fn resolve_schema<'a>(schema: &'a Value) -> &'a Value {
+const fn resolve_schema(schema: &Value) -> &Value {
     schema
 }
 
@@ -284,8 +284,7 @@ fn object_shape_doc_type(schema: &Value) -> String {
     let required: Vec<&str> = schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|values| required_names(values))
-        .unwrap_or_default();
+        .map_or_default(|values| required_names(values));
 
     let mut entries = Vec::new();
     for (name, property_schema) in properties {

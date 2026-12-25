@@ -1,116 +1,39 @@
+# The only coverage configuration. The Linux test leg of .github/workflows/ci-rust.yaml uploads one report,
+# which holds the core crates only; scripts/ci/python/rust_coverage.py names the other crates and why they are out.
+# ~keep
 codecov:
-  require_ci_to_pass: yes
-  notify:
-    wait_for_ci: yes
+  require_ci_to_pass: true
 
 coverage:
   precision: 2
   round: down
-  range: "70...100"
-
   status:
+    # The threshold is the measured coverage of the base commit, so it rises with each merge. The tolerance absorbs
+    # tests whose covered lines depend on timing. ~keep
     project:
       default:
-        target: 80%
-        threshold: 2%
-        if_ci_failed: error
-
+        target: auto
+        threshold: 0.5%
+    # Shown on the pull request, and never blocks it. ~keep
     patch:
       default:
-        target: 80%
-        threshold: 5%
-
-flags:
-  rust-core:
-    paths:
-      - crates/spikard/
-      - crates/spikard-core/
-      - crates/spikard-http/
-      - crates/spikard-bindings-shared/
-    target: 80%
-    threshold: 2%
-
-  rust-cli:
-    paths:
-      - crates/spikard-cli/
-    target: 75%
-    threshold: 3%
-
-  rust-graphql:
-    paths:
-      - crates/spikard-graphql/
-    target: 80%
-    threshold: 2%
-
-  python:
-    paths:
-      - packages/python/spikard/
-    target: 80%
-    threshold: 2%
-
-  node:
-    paths:
-      - crates/spikard-node/
-    target: 80%
-    threshold: 2%
-
-  ruby:
-    paths:
-      - packages/ruby/lib/
-    target: 80%
-    threshold: 2%
-
-  php:
-    paths:
-      - packages/php/src/
-    target: 80%
-    threshold: 2%
-
-ignore:
-  - "**/*_test.rs"
-  - "**/*_spec.rs"
-  - "**/tests/**"
-  - "**/*.spec.ts"
-  - "**/*.test.ts"
-  - "**/spec/**"
-
-  - "crates/spikard-py/src/**"
-  - "crates/spikard-node/src/**"
-  - "crates/spikard-rb/src/**"
-  - "crates/spikard-php/src/**"
-
-  - "**/generated/**"
-  - "**/target/**"
-  - "**/dist/**"
-  - "**/build/**"
-
-  - "**/examples/**"
-  - "**/tools/**"
-  - "**/.github/**"
-  - "**/scripts/**"
-  - "**/benches/**"
-
-  - "**/vendor/**"
-  - "**/node_modules/**"
-  - "**/.gems/**"
-
-  - "**/src/main.rs"
-  - "**/src/bin/**"
-
-  - "**/version.rb"
-  - "**/version.py"
-
-  - "packages/python/spikard/_internal.py"
-  - "packages/python/spikard/background.py"
-  - "packages/python/spikard/routing.py"
-  - "packages/python/spikard/schema.py"
-  - "packages/python/spikard/sse.py"
-  - "packages/python/spikard/testing.py"
-  - "packages/python/spikard/websocket.py"
+        informational: true
 
 comment:
-  layout: "header, diff, flags, components"
-  behavior: default
-  require_changes: false
-  require_base: no
-  require_head: yes
+  layout: "header, diff, components"
+  require_changes: true
+
+component_management:
+  individual_components:
+    - component_id: spikard
+      paths: ["crates/spikard/**"]
+    - component_id: spikard-cli
+      paths: ["crates/spikard-cli/**"]
+    - component_id: spikard-codegen
+      paths: ["crates/spikard-codegen/**"]
+    - component_id: spikard-core
+      paths: ["crates/spikard-core/**"]
+    - component_id: spikard-graphql
+      paths: ["crates/spikard-graphql/**"]
+    - component_id: spikard-http
+      paths: ["crates/spikard-http/**"]

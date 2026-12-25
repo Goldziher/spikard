@@ -19,15 +19,17 @@ pub use spec_parser::{
     detect_primary_protocol, extract_message_schemas, parse_asyncapi_schema, resolve_message_from_ref,
 };
 
+use super::rendered::RenderedFile;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Generate fixture files from message schemas
+/// Render one JSON fixture below `output_dir` for each message type
 ///
-/// Creates JSON fixture files in the output directory for each message type
-pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Protocol) -> Result<Vec<PathBuf>> {
+/// # Errors
+///
+/// Returns an error if a message schema cannot be resolved or serialized.
+pub fn render_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Protocol) -> Result<Vec<RenderedFile>> {
     let schemas = extract_message_schemas(spec)?;
     let (message_channels, alias_map) = collect_message_channels(spec);
     let message_operations = collect_message_operations(spec, &alias_map);
@@ -45,13 +47,9 @@ pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Pro
     };
 
     let target_dir = output_dir.join(subdir);
-    fs::create_dir_all(&target_dir).with_context(|| format!("Failed to create directory: {}", target_dir.display()))?;
-
-    let mut generated_paths = Vec::new();
+    let mut fixtures = Vec::new();
 
     for (message_name, definition) in &schemas {
-        let fixture_path = target_dir.join(format!("{message_name}.json"));
-
         let channel = message_channels.get(message_name).cloned();
         let operations = message_operations
             .get(message_name)
@@ -68,7 +66,7 @@ pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Pro
             .collect::<Vec<_>>();
         let fixture = serde_json::json!({
             "name": message_name,
-            "description": format!("Test fixture for {} message", message_name),
+            "description": format!("Test fixture for {message_name} message"),
             "protocol": protocol.as_str(),
             "channel": channel,
             "schema": definition.schema,
@@ -78,17 +76,21 @@ pub fn generate_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Pro
 
         let fixture_json = serde_json::to_string_pretty(&fixture).context("Failed to serialize fixture to JSON")?;
 
-        fs::write(&fixture_path, fixture_json)
-            .with_context(|| format!("Failed to write fixture: {}", fixture_path.display()))?;
-
-        println!("  Generated: {}", fixture_path.display());
-        generated_paths.push(fixture_path);
+        fixtures.push(RenderedFile::json_object(
+            target_dir.join(format!("{message_name}.json")),
+            format!("{} fixture", protocol.as_str()),
+            &fixture_json,
+        ));
     }
 
-    Ok(generated_paths)
+    Ok(fixtures)
 }
 
 /// Extract channel information from `AsyncAPI` spec for code generation
+///
+/// # Errors
+///
+/// Returns an error if a referenced message or schema cannot be resolved.
 pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
     use asyncapiv3::spec::common::Either;
 
@@ -108,7 +110,7 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
                     .map(|(message_name, message_ref_or)| {
                         let inline_key = format!("{slug}_{message_name}");
                         let schema_name = match message_ref_or {
-                            Either::Right(_) => inline_key.clone(),
+                            Either::Right(_) => inline_key,
                             Either::Left(reference) => alias_map
                                 .get(&inline_key)
                                 .cloned()
@@ -126,7 +128,7 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
                     .collect();
                 let raw_path = channel.address.clone().unwrap_or_else(|| channel_path.clone());
                 let normalized_path = if raw_path.starts_with('/') {
-                    raw_path.clone()
+                    raw_path
                 } else {
                     format!("/{raw_path}")
                 };
@@ -149,6 +151,10 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
 }
 
 /// Generate Python test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_python_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -162,6 +168,10 @@ pub fn generate_python_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Re
 }
 
 /// Generate Node.js test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_nodejs_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -175,6 +185,10 @@ pub fn generate_nodejs_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Re
 }
 
 /// Generate Ruby test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_ruby_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -188,6 +202,10 @@ pub fn generate_ruby_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Resu
 }
 
 /// Generate PHP test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_php_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -201,6 +219,10 @@ pub fn generate_php_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Resul
 }
 
 /// Generate Rust test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_rust_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -214,6 +236,10 @@ pub fn generate_rust_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Resu
 }
 
 /// Generate Elixir test application from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_elixir_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -227,6 +253,10 @@ pub fn generate_elixir_test_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Re
 }
 
 /// Generate Python handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_python_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -240,6 +270,10 @@ pub fn generate_python_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) ->
 }
 
 /// Generate Node.js handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_nodejs_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -253,6 +287,10 @@ pub fn generate_nodejs_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) ->
 }
 
 /// Generate Ruby handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_ruby_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -266,6 +304,10 @@ pub fn generate_ruby_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> R
 }
 
 /// Generate Rust handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_rust_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -279,6 +321,10 @@ pub fn generate_rust_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> R
 }
 
 /// Generate PHP handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_php_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {
@@ -292,6 +338,10 @@ pub fn generate_php_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Re
 }
 
 /// Generate Elixir handler scaffolding from `AsyncAPI` spec
+///
+/// # Errors
+///
+/// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_elixir_handler_app(spec: &AsyncApiV3Spec, protocol: Protocol) -> Result<String> {
     let channels = extract_channel_info(spec)?;
     let protocol_str = match protocol {

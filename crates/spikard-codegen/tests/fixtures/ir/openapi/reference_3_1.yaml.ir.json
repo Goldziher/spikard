@@ -1,0 +1,1096 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.1.0"
+    },
+    "info": {
+      "title": "Reference API",
+      "version": "1.2.0",
+      "docs": {
+        "summary": "Exercises every construct the codegen representation carries",
+        "description": "Each operation covers constructs the other files here do not use.\nDescriptions may span lines.\n",
+        "external_docs": {
+          "url": "https://docs.example.com",
+          "description": "Handbook"
+        }
+      },
+      "terms_of_service": "https://api.example.com/terms",
+      "contact": {
+        "name": "API Support",
+        "url": "https://api.example.com/support"
+      },
+      "license": {
+        "name": "MIT",
+        "identifier": "MIT"
+      }
+    },
+    "servers": [
+      {
+        "url": "https://{region}.example.com/v1",
+        "description": "Regional server",
+        "variables": [
+          {
+            "name": "region",
+            "default": "eu",
+            "allowed": [
+              "eu",
+              "us"
+            ],
+            "description": "Deployment region"
+          }
+        ]
+      }
+    ],
+    "tags": [
+      {
+        "name": "shipments",
+        "docs": {
+          "description": "Shipment operations",
+          "external_docs": {
+            "url": "https://docs.example.com/shipments"
+          }
+        }
+      }
+    ],
+    "types": {
+      "ShipmentState": {
+        "name": "ShipmentState",
+        "origin": "component",
+        "pointer": "/components/schemas/ShipmentState",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "created",
+            "in_transit",
+            "delivered"
+          ]
+        },
+        "default": "created"
+      },
+      "Address": {
+        "name": "Address",
+        "origin": "component",
+        "pointer": "/components/schemas/Address",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "city",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1
+                }
+              }
+            },
+            {
+              "name": "country",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "pattern": "^[A-Z]{2}$"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "forbidden"
+          }
+        }
+      },
+      "NewShipmentPriority": {
+        "name": "NewShipmentPriority",
+        "origin": "inline",
+        "pointer": "/components/schemas/NewShipment/properties/priority",
+        "shape": {
+          "kind": "union",
+          "matching": "any",
+          "variants": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "NewShipment": {
+        "name": "NewShipment",
+        "origin": "component",
+        "pointer": "/components/schemas/NewShipment",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "weight",
+              "required": true,
+              "schema": {
+                "type": "number",
+                "constraints": {
+                  "maximum": 1000,
+                  "exclusive_minimum": 0
+                }
+              }
+            },
+            {
+              "name": "address",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Address",
+                "docs": {
+                  "description": "Where to deliver"
+                }
+              }
+            },
+            {
+              "name": "reference",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 32
+                }
+              }
+            },
+            {
+              "name": "priority",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NewShipmentPriority"
+              }
+            },
+            {
+              "name": "callbackAddress",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Address",
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        },
+        "docs": {
+          "description": "What a client sends to create a shipment"
+        }
+      },
+      "ShipmentDimensions": {
+        "name": "ShipmentDimensions",
+        "origin": "inline",
+        "pointer": "/components/schemas/Shipment/allOf/2/properties/dimensions",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "length",
+              "required": false,
+              "schema": {
+                "type": "number"
+              }
+            },
+            {
+              "name": "width",
+              "required": false,
+              "schema": {
+                "type": "number"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Shipment": {
+        "name": "Shipment",
+        "origin": "component",
+        "pointer": "/components/schemas/Shipment",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "read_only": true
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "examples": [
+                    "2026-01-01T00:00:00Z"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "weight",
+              "required": true,
+              "schema": {
+                "type": "number",
+                "constraints": {
+                  "maximum": 1000,
+                  "exclusive_minimum": 0
+                }
+              }
+            },
+            {
+              "name": "address",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "Address",
+                "docs": {
+                  "description": "Where to deliver"
+                }
+              }
+            },
+            {
+              "name": "reference",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 32
+                }
+              }
+            },
+            {
+              "name": "priority",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NewShipmentPriority"
+              }
+            },
+            {
+              "name": "callbackAddress",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Address",
+                "nullable": true
+              }
+            },
+            {
+              "name": "state",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "ShipmentState"
+              }
+            },
+            {
+              "name": "events",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "Event"
+                },
+                "constraints": {
+                  "unique_items": true
+                }
+              }
+            },
+            {
+              "name": "dimensions",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "ShipmentDimensions"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          },
+          "parents": [
+            "Resource",
+            "NewShipment"
+          ]
+        },
+        "docs": {
+          "description": "A stored shipment"
+        }
+      },
+      "Resource": {
+        "name": "Resource",
+        "origin": "component",
+        "pointer": "/components/schemas/Resource",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "read_only": true
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "examples": [
+                    "2026-01-01T00:00:00Z"
+                  ]
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Event": {
+        "name": "Event",
+        "origin": "component",
+        "pointer": "/components/schemas/Event",
+        "shape": {
+          "kind": "union",
+          "matching": "one",
+          "variants": [
+            {
+              "type": "named",
+              "name": "ScanEvent"
+            },
+            {
+              "type": "named",
+              "name": "DelayEvent"
+            }
+          ],
+          "discriminator": {
+            "property": "kind",
+            "mapping": [
+              {
+                "value": "scan",
+                "type_name": "ScanEvent"
+              },
+              {
+                "value": "DelayEvent",
+                "type_name": "DelayEvent"
+              }
+            ]
+          }
+        }
+      },
+      "ScanEvent": {
+        "name": "ScanEvent",
+        "origin": "component",
+        "pointer": "/components/schemas/ScanEvent",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "type": "literal",
+                "value": "scan"
+              }
+            },
+            {
+              "name": "location",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "DelayEventReasonVariant1": {
+        "name": "DelayEventReasonVariant1",
+        "origin": "inline",
+        "pointer": "/components/schemas/DelayEvent/properties/reason/anyOf/0",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "weather",
+            "customs"
+          ]
+        }
+      },
+      "DelayEventReasonVariant2": {
+        "name": "DelayEventReasonVariant2",
+        "origin": "inline",
+        "pointer": "/components/schemas/DelayEvent/properties/reason/anyOf/1",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "code",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "DelayEventReason": {
+        "name": "DelayEventReason",
+        "origin": "inline",
+        "pointer": "/components/schemas/DelayEvent/properties/reason",
+        "shape": {
+          "kind": "union",
+          "matching": "any",
+          "variants": [
+            {
+              "type": "named",
+              "name": "DelayEventReasonVariant1",
+              "nullable": true
+            },
+            {
+              "type": "named",
+              "name": "DelayEventReasonVariant2"
+            }
+          ]
+        }
+      },
+      "DelayEvent": {
+        "name": "DelayEvent",
+        "origin": "component",
+        "pointer": "/components/schemas/DelayEvent",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "reason",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "DelayEventReason"
+              }
+            },
+            {
+              "name": "previous",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Event"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Labels": {
+        "name": "Labels",
+        "origin": "component",
+        "pointer": "/components/schemas/Labels",
+        "shape": {
+          "kind": "alias",
+          "target": {
+            "type": "map",
+            "values": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Tag": {
+        "name": "Tag",
+        "origin": "component",
+        "pointer": "/components/schemas/Tag",
+        "shape": {
+          "kind": "alias",
+          "target": {
+            "type": "named",
+            "name": "ShipmentState"
+          }
+        }
+      },
+      "ListShipmentsFilter": {
+        "name": "ListShipmentsFilter",
+        "origin": "inline",
+        "pointer": "/paths/~1shipments/get/parameters/1/content/application~1json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "weightAbove",
+              "required": false,
+              "schema": {
+                "type": "number",
+                "constraints": {
+                  "exclusive_minimum": 0
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "PageSize": {
+        "name": "PageSize",
+        "origin": "inline",
+        "pointer": "/components/parameters/PageSize/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "integer",
+          "values": [
+            10,
+            50,
+            100
+          ]
+        }
+      },
+      "Problem": {
+        "name": "Problem",
+        "origin": "inline",
+        "pointer": "/components/responses/Problem/content/application~1problem+json/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uri-reference",
+                "default": "about:blank"
+              }
+            },
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "constraints": {
+                  "minimum": 100,
+                  "maximum": 599
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "allowed"
+          }
+        }
+      },
+      "UploadLabelRequest": {
+        "name": "UploadLabelRequest",
+        "origin": "inline",
+        "pointer": "/paths/~1shipments~1{shipmentId}~1label/put/requestBody/content/multipart~1form-data/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "file",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            {
+              "name": "notes",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "security_schemes": {
+      "BearerAuth": {
+        "kind": "http_bearer",
+        "format": "JWT"
+      },
+      "ApiKeyAuth": {
+        "kind": "api_key",
+        "location": "query",
+        "name": "api_key",
+        "description": "Partner key"
+      },
+      "OAuth": {
+        "kind": "oauth2",
+        "flows": [
+          {
+            "name": "authorizationCode",
+            "authorization_url": "https://auth.example.com/authorize",
+            "token_url": "https://auth.example.com/token",
+            "scopes": [
+              "shipments:write",
+              "shipments:read"
+            ]
+          }
+        ]
+      },
+      "Sso": {
+        "kind": "open_id_connect",
+        "url": "https://auth.example.com/.well-known/openid-configuration"
+      },
+      "ClientCertificate": {
+        "kind": "mutual_tls"
+      }
+    },
+    "operations": [
+      {
+        "id": "listShipments",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/shipments"
+        },
+        "pointer": "/paths/~1shipments/get",
+        "docs": {
+          "summary": "Shipment collection"
+        },
+        "tags": [
+          "shipments"
+        ],
+        "parameters": [
+          {
+            "name": "X-Trace-Id",
+            "location": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "constraints": {
+                "max_length": 64
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          },
+          {
+            "name": "state",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "named",
+                "name": "ShipmentState"
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": false
+            },
+            "docs": {
+              "description": "Filter by state",
+              "examples": [
+                [
+                  "created",
+                  "in_transit"
+                ]
+              ]
+            }
+          },
+          {
+            "name": "filter",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "ListShipmentsFilter"
+            },
+            "encoding": {
+              "as": "content",
+              "content_type": "application/json"
+            }
+          },
+          {
+            "name": "page-size",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "PageSize",
+              "default": 10
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "A page of shipments",
+            "headers": [
+              {
+                "name": "X-Total-Count",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "constraints": {
+                    "minimum": 0
+                  }
+                },
+                "docs": {
+                  "description": "Number of matches"
+                }
+              }
+            ],
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1shipments/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "named",
+                    "name": "Shipment"
+                  }
+                }
+              },
+              {
+                "content_type": "text/csv",
+                "pointer": "/paths/~1shipments/get/responses/200/content/text~1csv",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "status_class",
+              "class": 4
+            },
+            "description": "An RFC 9457 problem",
+            "content": [
+              {
+                "content_type": "application/problem+json",
+                "pointer": "/components/responses/Problem/content/application~1problem+json",
+                "schema": {
+                  "type": "named",
+                  "name": "Problem"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "default"
+            },
+            "description": "An RFC 9457 problem",
+            "content": [
+              {
+                "content_type": "application/problem+json",
+                "pointer": "/components/responses/Problem/content/application~1problem+json",
+                "schema": {
+                  "type": "named",
+                  "name": "Problem"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "createShipment",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/shipments"
+        },
+        "pointer": "/paths/~1shipments/post",
+        "docs": {
+          "summary": "Shipment collection"
+        },
+        "tags": [
+          "shipments"
+        ],
+        "parameters": [
+          {
+            "name": "X-Trace-Id",
+            "location": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "constraints": {
+                "max_length": 64
+              }
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "description": "The shipment to create",
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/components/requestBodies/NewShipment/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "NewShipment"
+              },
+              "docs": {
+                "examples": [
+                  {
+                    "address": {
+                      "city": "Oslo",
+                      "country": "NO"
+                    },
+                    "weight": 1.5
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Created",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1shipments/post/responses/201/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Shipment"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              },
+              {
+                "scheme": "ApiKeyAuth"
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "OAuth",
+                "scopes": [
+                  "shipments:write"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "HeadShipmentsShipmentIdLabel",
+        "declared_id": false,
+        "binding": {
+          "protocol": "http",
+          "method": "HEAD",
+          "path": "/shipments/{shipmentId}/label"
+        },
+        "pointer": "/paths/~1shipments~1{shipmentId}~1label/head",
+        "docs": {
+          "description": "Whether a label exists"
+        },
+        "parameters": [
+          {
+            "name": "shipmentId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 204
+            },
+            "description": "It exists"
+          }
+        ]
+      },
+      {
+        "id": "uploadLabel",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "PUT",
+          "path": "/shipments/{shipmentId}/label"
+        },
+        "pointer": "/paths/~1shipments~1{shipmentId}~1label/put",
+        "docs": {
+          "deprecated": true
+        },
+        "parameters": [
+          {
+            "name": "shipmentId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Overrides the shared parameter"
+            }
+          },
+          {
+            "name": "session",
+            "location": "cookie",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "multipart/form-data",
+              "pointer": "/paths/~1shipments~1{shipmentId}~1label/put/requestBody/content/multipart~1form-data",
+              "schema": {
+                "type": "named",
+                "name": "UploadLabelRequest"
+              },
+              "parts": [
+                {
+                  "field": "file",
+                  "content_type": "application/pdf, image/png"
+                },
+                {
+                  "field": "notes",
+                  "style": "form",
+                  "explode": true
+                }
+              ]
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 204
+            },
+            "description": "Stored"
+          }
+        ],
+        "security": [
+          {
+            "schemes": []
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "BearerAuth"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

@@ -14,6 +14,7 @@ use super::OpenRpcGenerator;
 pub struct RustOpenRpcGenerator;
 
 impl OpenRpcGenerator for RustOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
 
@@ -187,7 +188,7 @@ fn generate_named_schema(code: &mut String, spec: &OpenRpcSpec, type_name: &str,
             let field_type =
                 json_schema_to_rust_type_in_context(spec, field_schema, required, Some(type_name), Some(field_name));
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -261,7 +262,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(field_name),
             );
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -397,20 +398,19 @@ fn json_schema_to_rust_type_in_context(
         Some("number") => "f64".to_string(),
         Some("boolean") => "bool".to_string(),
         Some("array") => {
-            let item_type = resolved
-                .get("items")
-                .map(|items| {
-                    if let (Some(parent_name), Some(field_name)) = (parent_name, field_name) {
-                        if schema_ref_name(items).is_none()
-                            && schema_has_named_object_shape(resolve_schema(spec, items))
-                        {
-                            return format!("{parent_name}{}Item", field_name.to_pascal_case());
-                        }
+            let item_type = resolved.get("items").map_or_else(
+                || "Value".to_string(),
+                |items| {
+                    if let (Some(parent_name), Some(field_name)) = (parent_name, field_name)
+                        && schema_ref_name(items).is_none()
+                        && schema_has_named_object_shape(resolve_schema(spec, items))
+                    {
+                        return format!("{parent_name}{}Item", field_name.to_pascal_case());
                     }
 
                     json_schema_to_rust_type_in_context(spec, items, true, None, None)
-                })
-                .unwrap_or_else(|| "Value".to_string());
+                },
+            );
             format!("Vec<{item_type}>")
         }
         Some("object") => {

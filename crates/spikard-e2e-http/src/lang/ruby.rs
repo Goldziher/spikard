@@ -25,13 +25,15 @@ use alef::ResolvedCrateConfig;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
 use alef::e2e::escape::{escape_ruby_single, ruby_string_literal, sanitize_filename, sanitize_ident};
-use alef::e2e::fixture::{Fixture, FixtureGroup, HttpMiddleware};
+use alef::e2e::fixture::{Fixture, FixtureGroup};
 use anyhow::Result;
 use heck::ToUpperCamelCase;
 use minijinja::{Environment, context};
 use std::collections::BTreeMap;
 use std::fmt::Write as FmtWrite;
 use std::path::PathBuf;
+
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the Ruby HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -113,79 +115,12 @@ fn http_method_class(method: &str) -> String {
     }
 }
 
-/// Convert the fixture's `HttpMiddleware` into a `serde_json::Value` suitable
-/// for embedding in the harness fixture JSON.
-///
-/// CORS `allow_*` → `allowed_*` to match `CorsConfig.from_json()`.
-fn build_middleware_value(middleware: &Option<HttpMiddleware>) -> serde_json::Value {
-    let Some(mw) = middleware else {
-        return serde_json::Value::Null;
-    };
-
-    let mut map = serde_json::Map::new();
-
-    if let Some(cors) = &mw.cors {
-        let mut cors_map = serde_json::Map::new();
-        cors_map.insert("allowed_origins".to_string(), serde_json::json!(cors.allow_origins));
-        cors_map.insert("allowed_methods".to_string(), serde_json::json!(cors.allow_methods));
-        cors_map.insert("allowed_headers".to_string(), serde_json::json!(cors.allow_headers));
-        if !cors.expose_headers.is_empty() {
-            cors_map.insert("expose_headers".to_string(), serde_json::json!(cors.expose_headers));
-        }
-        if let Some(max_age) = cors.max_age {
-            cors_map.insert("max_age".to_string(), serde_json::json!(max_age));
-        }
-        if cors.allow_credentials {
-            cors_map.insert("allow_credentials".to_string(), serde_json::json!(true));
-        }
-        map.insert("cors".to_string(), serde_json::Value::Object(cors_map));
-    }
-
-    if map.is_empty() {
-        serde_json::Value::Null
-    } else {
-        serde_json::Value::Object(map)
-    }
-}
-
 /// Render the server-pattern `app_harness.rb` that spawns the SUT HTTP server.
 ///
-/// Ported verbatim from alef's `ruby/project.rs::render_app_harness`.
+/// `routes` comes from [`crate::harness::routes`].
 #[must_use]
-pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> String {
-    let mut fixtures_map = serde_json::Map::new();
-
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_none() {
-                continue;
-            }
-            let http_data = fixture.http.as_ref().unwrap();
-            let middleware_value = build_middleware_value(&http_data.handler.middleware);
-            let fixture_json = serde_json::json!({
-                "http": {
-                    "handler": {
-                        "route": &http_data.handler.route,
-                        "method": &http_data.handler.method,
-                        "body_schema": http_data.handler.body_schema.clone(),
-                        "middleware": middleware_value,
-                    },
-                    "request": {
-                        "path": &http_data.request.path,
-                    },
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-
-    let fixtures_json_raw = serde_json::to_string(&fixtures_map).unwrap_or_default();
-    let fixtures_json = ruby_string_literal(&fixtures_json_raw);
+pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute]) -> String {
+    let routes_json = ruby_string_literal(&routes_json(routes));
 
     let imports = e2e_config
         .harness
@@ -206,11 +141,6 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> St
     } else {
         String::new()
     };
-
-    let register_route_method = e2e_config
-        .harness
-        .register_method_idiomatic("ruby")
-        .unwrap_or_else(|| "register_route".to_string());
 
     let body_schema_setter = &e2e_config.harness.body_schema_setter;
     let method_enum = &e2e_config.harness.method_enum;
@@ -252,12 +182,11 @@ pub fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup]) -> St
             server_config_class => derived_server_config_class.as_str(),
             route_builder_schema_setter => body_schema_setter.as_deref().unwrap_or("request_schema_json"),
             method_enum_module => method_enum_module,
-            register_route_method => register_route_method.as_str(),
             run_method => run_method_str.as_str(),
             response_body_field => e2e_config.harness.response_body_field.as_str(),
             host => host,
             port => port,
-            fixtures_json => fixtures_json,
+            routes_json => routes_json,
         },
     )
 }
@@ -317,7 +246,7 @@ RSpec.configure do |config|
     end
 
     # Allocate a free ephemeral port and hand it to the harness via
-    # SPIKARD_SERVER_PORT (honored by the core server) so parallel suites and
+    # SPIKARD_SERVER_PORT (read by the harness) so parallel suites and
     # leftover processes never collide on a fixed port.
     probe = TCPServer.new('{harness_host}', 0)
     harness_port = probe.addr[1]
@@ -546,7 +475,12 @@ fn render_http_example_sut(out: &mut String, fixture: &Fixture, env: &Environmen
         let value = &http.expected_response.headers[&name];
         header_assertions.push(context! {
             name => name,
-            assertion_type => "eq",
+            assertion_type => match value.as_str() {
+                "<<present>>" => "present",
+                "<<absent>>" => "absent",
+                "<<uuid>>" => "uuid",
+                _ => "eq",
+            },
             value => value,
         });
     }
@@ -657,7 +591,6 @@ fn render_spec_file_server(
             category => category,
             requires => requires,
             has_array_contains => false,
-            has_http => has_http,
             examples => examples,
             header => header,
         },
@@ -683,6 +616,7 @@ pub fn emit(
         return Ok(vec![]);
     }
 
+    let routes = crate::harness::routes("ruby", groups, e2e_config)?;
     let base = PathBuf::from(e2e_config.effective_output()).join("ruby");
     let spec_base = base.join("spec");
 
@@ -690,7 +624,7 @@ pub fn emit(
 
     files.push(GeneratedFile {
         path: base.join("app_harness.rb"),
-        content: render_app_harness(e2e_config, groups),
+        content: render_app_harness(e2e_config, &routes),
         generated_header: true,
     });
 

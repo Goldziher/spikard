@@ -11,13 +11,12 @@
 
 use super::GraphQLGenerator;
 use crate::codegen::common::case_conversion::to_snake_case;
+use crate::codegen::common::ensure_trailing_newline;
 use crate::codegen::graphql::sdl::SdlBuilder;
 use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind};
 use anyhow::Result;
 use heck::ToPascalCase;
 use std::collections::HashSet;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct ElixirGenerator;
@@ -30,25 +29,25 @@ impl GraphQLGenerator for ElixirGenerator {
         code.push_str(&render_resolvers(schema));
         code.push('\n');
         code.push_str(&render_schema_module(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_types(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_resolvers(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_schema_definition(&self, schema: &GraphQLSchema) -> Result<String> {
         let mut code = header();
         code.push_str(&render_schema_module(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 }
 
@@ -60,10 +59,11 @@ fn header() -> String {
     code
 }
 
-fn root_module_name() -> &'static str {
+const fn root_module_name() -> &'static str {
     "GeneratedGraphQL"
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn render_types(schema: &GraphQLSchema) -> String {
     let root = root_module_name();
     let mut code = String::new();
@@ -76,12 +76,12 @@ fn render_types(schema: &GraphQLSchema) -> String {
         match type_def.kind {
             TypeKind::Scalar => {
                 code.push_str(&format!(
-                    r#"defmodule {root}.Scalars.{module_name} do
+                    r"defmodule {root}.Scalars.{module_name} do
   @moduledoc false
   @type t :: String.t()
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -98,12 +98,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Enums.{module_name} do
+                    r"defmodule {root}.Enums.{module_name} do
   @moduledoc false
   @type t :: {union}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -120,12 +120,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Unions.{module_name} do
+                    r"defmodule {root}.Unions.{module_name} do
   @moduledoc false
   @type t :: {union}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -154,12 +154,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Types.{module_name} do
+                    r"defmodule {root}.Types.{module_name} do
   @moduledoc false
   @type t :: {body}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -193,12 +193,12 @@ end
                 };
 
                 code.push_str(&format!(
-                    r#"defmodule {root}.Inputs.{module_name} do
+                    r"defmodule {root}.Inputs.{module_name} do
   @moduledoc false
   @type t :: {body}
 end
 
-"#,
+",
                     module_name = module_name(type_name)
                 ));
             }
@@ -285,6 +285,7 @@ fn render_root_resolver_module(
     code
 }
 
+#[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
 fn render_schema_module(schema: &GraphQLSchema) -> String {
     let root = root_module_name();
     let sdl = escape_pipe_delimiter(&SdlBuilder::new(schema).build());
@@ -740,14 +741,12 @@ fn placeholder_value(
     indent_level: usize,
     visited: &mut HashSet<String>,
 ) -> String {
-    let base = if is_list {
+    if is_list {
         let item = placeholder_value(schema, type_name, false, indent_level + 1, visited);
         format!("[{item}]")
     } else {
         placeholder_scalar_or_object(schema, type_name, indent_level, visited)
-    };
-
-    base
+    }
 }
 
 fn placeholder_scalar_or_object(
@@ -767,13 +766,11 @@ fn placeholder_scalar_or_object(
                 TypeKind::Enum => type_def
                     .enum_values
                     .first()
-                    .map_or(":unknown".to_string(), |value| format!(":{}", value.name)),
-                TypeKind::Union => type_def
-                    .possible_types
-                    .first()
-                    .map_or("%{}".to_string(), |possible_type| {
-                        placeholder_scalar_or_object(schema, possible_type, indent_level, visited)
-                    }),
+                    .map_or_else(|| ":unknown".to_string(), |value| format!(":{}", value.name)),
+                TypeKind::Union => type_def.possible_types.first().map_or_else(
+                    || "%{}".to_string(),
+                    |possible_type| placeholder_scalar_or_object(schema, possible_type, indent_level, visited),
+                ),
                 TypeKind::Object | TypeKind::Interface => {
                     if !visited.insert(custom.to_string()) {
                         return "%{}".to_string();
@@ -837,42 +834,4 @@ fn placeholder_scalar_or_object(
 
 fn escape_pipe_delimiter(value: &str) -> String {
     value.replace('|', "\\|")
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }
