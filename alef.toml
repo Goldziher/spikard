@@ -616,6 +616,12 @@ response_adapter = "spikard::handler_result_from_response"
 
 # NOTE: lifecycle_hooks, websocket_routes, sse_routes, and error_types sections
 
+[crates.verify]
+# ~keep alef's Node backend writes service.ts to crates/spikard-node and a second copy to this path, and no
+# option turns the copy off. No package contains the copy, so it is gitignored. Remove this once alef stops
+# writing it.
+ignore_ephemeral = ["packages/node/@spikard/node/service.ts"]
+
 [crates.output]
 python = "crates/spikard-py/src/"
 node = "crates/spikard-node/src/"
