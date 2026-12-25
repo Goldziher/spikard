@@ -30,22 +30,41 @@ CASES = """\
 """
 
 
+FUNCTION = re.compile(
+    r"^(?P<attributes>(?:[ \t]*#\[.*\]\n)*)[ \t]*(?:pub(?:\([^)]*\))? )?(?:async )?fn (?P<name>\w+)", re.MULTILINE
+)
+
+
 def cargo_tests(path: Path, source: Path | None = None) -> set[str]:
     """The tests of a file that run cargo on generated Rust code, named as nextest does.
 
     A unit test has its module path in front, which `source`, the directory of the crate root, makes known.
     """
-    runs_cargo = r"QualityValidator::new\(TargetLanguage::Rust\)|_passes\(\s*TargetLanguage::Rust"
-    head, *tests = re.split(r"#\[(?:tokio::)?test\b[^\]]*\]", path.read_text(encoding="utf-8"))
-    # The helpers stand above the first test, and a test that calls one runs cargo too. ~keep
-    functions = re.split(r"\bfn (?=\w+\s*[(<])", head)[1:]
-    helpers = [re.match(r"\w+", function)[0] for function in functions if re.search(runs_cargo, function)]
-    pattern = re.compile("|".join([runs_cargo, *(rf"\b{helper}\(" for helper in helpers)]))
+    # The generated code and the tests for it stand in raw strings, with functions of their own. ~keep
+    text = re.sub(r'\br(#+)".*?"\1', "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+    found = list(FUNCTION.finditer(text))
+    ends = [*(match.start() for match in found), len(text)][1:]
+    bodies = {match["name"]: text[match.end() : end] for match, end in zip(found, ends, strict=False)}
+    for name, body in bodies.items():
+        for variable, language in re.findall(r"let (\w+) = (TargetLanguage::\w+);", body):
+            bodies[name] = re.sub(rf"\b{variable}\b", language, bodies[name])
+    # A helper validates Rust whoever calls it, or the language that its caller names. ~keep
+    rust: set[str] = set()
+    any_language = {"QualityValidator::new"}
+    while True:
+        known = len(rust) + len(any_language)
+        by_language = rf"\b(?:{'|'.join(any_language)})\(\s*"
+        always = re.compile("|".join([rf"{by_language}TargetLanguage::Rust\b", *(rf"\b{name}\(" for name in rust)]))
+        rust |= {name for name, body in bodies.items() if always.search(body)}
+        any_language |= {name for name, body in bodies.items() if re.search(rf"{by_language}[a-z]", body)}
+        if len(rust) + len(any_language) == known:
+            break
     modules: list[str] = []
     if source:
         modules = [part for part in path.relative_to(source).with_suffix("").parts if part not in {"mod", "lib"}]
-        modules += re.findall(r"^mod (\w+) \{", head, re.MULTILINE)
-    return {"::".join([*modules, re.search(r"fn (\w+)", test)[1]]) for test in tests if pattern.search(test)}
+        modules += re.findall(r"^mod (\w+) \{", text, re.MULTILINE)
+    tests = {match["name"] for match in found if re.search(r"\btest\b", match["attributes"])}
+    return {"::".join([*modules, name]) for name in tests & (rust | any_language)}
 
 
 class RustTestsTests(unittest.TestCase):
@@ -129,6 +148,67 @@ class RustTestsTests(unittest.TestCase):
         task = re.findall(r"mise run (\S+)`", errors)
         assert task == ["rust:nextest:install"]
         assert task[0] in tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+
+
+CARGO_TESTS = """\
+fn check(language: TargetLanguage) {
+    QualityValidator::new(language).validate_all("");
+}
+
+#[test]
+fn a_named_language() {
+    check(
+        TargetLanguage::Rust,
+    );
+}
+
+#[test]
+fn another_language() {
+    check(TargetLanguage::Ruby);
+}
+
+#[test]
+fn another_language_in_a_variable() {
+    let language = TargetLanguage::Python;
+    check(language);
+}
+
+#[test]
+#[ignore = "slow"]
+fn every_language() {
+    for language in LANGUAGES {
+        check(language);
+    }
+}
+
+#[tokio::test]
+async fn through_a_later_helper() {
+    helper();
+}
+
+fn helper() {
+    QualityValidator::new(TargetLanguage::Rust).validate_all(r##"
+#[test]
+fn in_generated_code() {}
+"##);
+}
+"""
+
+
+class CargoTestsTests(unittest.TestCase):
+    """Find the tests that run cargo in the text of a file."""
+
+    def test_helpers_are_followed_and_raw_strings_are_not_read(self) -> None:
+        """A unit test carries its module path."""
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "engine").mkdir()
+            integration, unit = source / "engine.rs", source / "engine/mod.rs"
+            integration.write_text(CARGO_TESTS, encoding="utf-8")
+            unit.write_text(f"mod tests {{\n{CARGO_TESTS}}}\n", encoding="utf-8")
+            expected = {"a_named_language", "every_language", "through_a_later_helper"}
+            assert cargo_tests(integration) == expected
+            assert cargo_tests(unit, source) == {f"engine::tests::{name}" for name in expected}
 
 
 class NextestConfigTests(unittest.TestCase):
