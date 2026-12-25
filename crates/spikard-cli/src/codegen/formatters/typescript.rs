@@ -12,6 +12,7 @@
 //! - **Spacing**: Single blank line between top-level declarations
 
 use super::{Formatter, HeaderMetadata, Import, Section};
+use spikard_codegen::escape::typescript;
 use std::collections::BTreeMap;
 
 /// TypeScript code formatter implementing language-specific conventions
@@ -51,11 +52,6 @@ impl TypeScriptFormatter {
     /// Determine if an import source is external (npm package).
     fn is_external_import(source: &str) -> bool {
         !source.starts_with('.') && !source.starts_with('/')
-    }
-
-    /// Escape `JSDoc` delimiters in content.
-    fn escape_jsdoc_content(content: &str) -> String {
-        content.replace("*/", "*&#47;").replace("/*", "&#47;*")
     }
 }
 
@@ -195,30 +191,10 @@ impl Formatter for TypeScriptFormatter {
     }
 
     fn format_docstring(&self, content: &str) -> String {
-        let escaped = Self::escape_jsdoc_content(content);
-        let lines: Vec<&str> = escaped.lines().collect();
-
-        if lines.is_empty() {
+        if content.is_empty() {
             return String::new();
         }
-
-        let mut result = String::new();
-
-        if lines.len() == 1 {
-            result.push_str(&format!("/** {} */", lines[0]));
-        } else {
-            result.push_str("/**\n");
-            for line in lines {
-                if line.trim().is_empty() {
-                    result.push_str(" *\n");
-                } else {
-                    result.push_str(&format!(" * {line}\n"));
-                }
-            }
-            result.push_str(" */");
-        }
-
-        result
+        typescript::docstring(content, 0).to_string()
     }
 
     fn merge_sections(&self, sections: &[Section]) -> String {
@@ -361,7 +337,7 @@ mod tests {
         let formatter = TypeScriptFormatter::new();
         let content = "This has */ and /* in it";
         let doc = formatter.format_docstring(content);
-        assert!(doc.contains("&#47;"));
+        assert_eq!(doc, "/** This has *\\/ and /* in it */");
     }
 
     #[test]

@@ -105,7 +105,7 @@ impl<'a> SdlBuilder<'a> {
         for directive in &self.schema.directives {
             if let Some(desc) = &directive.description {
                 result.push_str("\"\"\"");
-                result.push_str(desc);
+                result.push_str(&block_string(desc));
                 result.push_str("\"\"\"\n");
             }
 
@@ -203,7 +203,7 @@ impl<'a> SdlBuilder<'a> {
 
             if let Some(desc) = &type_def.description {
                 result.push_str("\"\"\"");
-                result.push_str(desc);
+                result.push_str(&block_string(desc));
                 result.push_str("\"\"\"\n");
             }
 
@@ -283,7 +283,7 @@ impl<'a> SdlBuilder<'a> {
         for value in values {
             if let Some(desc) = &value.description {
                 result.push_str("  \"\"\"");
-                result.push_str(desc);
+                result.push_str(&block_string(desc));
                 result.push_str("\"\"\"\n");
             }
 
@@ -339,7 +339,7 @@ impl<'a> SdlBuilder<'a> {
         for field in fields {
             if let Some(desc) = &field.description {
                 result.push_str("  \"\"\"");
-                result.push_str(desc);
+                result.push_str(&block_string(desc));
                 result.push_str("\"\"\"\n");
             }
 
@@ -410,7 +410,7 @@ impl<'a> SdlBuilder<'a> {
 
         if let Some(desc) = &field.description {
             result.push_str("  \"\"\"");
-            result.push_str(desc);
+            result.push_str(&block_string(desc));
             result.push_str("\"\"\"\n");
         }
 
@@ -504,6 +504,11 @@ impl<'a> SdlBuilder<'a> {
 
         result
     }
+}
+
+/// `text` as the content of a GraphQL block string.
+fn block_string(text: &str) -> String {
+    text.replace("\"\"\"", "\\\"\"\"")
 }
 
 #[cfg(test)]
