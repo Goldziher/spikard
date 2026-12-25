@@ -6,7 +6,6 @@ dev = [
   "jsonschema>=4.26.0",
   "maturin>=1.13.1",
   "msgspec>=0.21.1",
-  "orjson>=3.11.8",
   "pydantic>=2.13.3",
   "pyjwt>=2.12.1",
   "pyrefly>=1.1.1",

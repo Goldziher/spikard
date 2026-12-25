@@ -3,9 +3,15 @@ packages:
   - "e2e/node"
 allowBuilds:
   esbuild: true
-minimumReleaseAgeExclude:
-  - "@spikard/node-darwin-arm64@0.17.1"
-  - "@spikard/node-linux-arm64-gnu@0.17.1"
-  - "@spikard/node-linux-x64-gnu@0.17.1"
-  - "@spikard/node-win32-arm64-msvc@0.17.1"
-  - "@spikard/node-win32-x64-msvc@0.17.1"
+# ~keep @spikard/node pins its platform packages to the workspace version, which npm has only after a
+# ~keep release publishes it. pnpm 12 fails an install whose optional dependency has no matching version.
+# ~keep The workspace builds the binding locally and never loads these packages, so drop them here; the
+# ~keep manifest that publish.yaml packs keeps them. The list matches `napi.targets` in crates/spikard-node.
+overrides:
+  "@spikard/node-darwin-arm64": "-"
+  "@spikard/node-linux-arm64-gnu": "-"
+  "@spikard/node-linux-arm64-musl": "-"
+  "@spikard/node-linux-x64-gnu": "-"
+  "@spikard/node-linux-x64-musl": "-"
+  "@spikard/node-win32-arm64-msvc": "-"
+  "@spikard/node-win32-x64-msvc": "-"

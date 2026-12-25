@@ -1,4 +1,10 @@
-# ---------------------------------------------------------------------------
+# HTTP contracts for the spikard-alef extension. crates/spikard-alef-ext/src/config.rs reads
+# this file from the repository root during generation; it is separate from alef.toml because
+# alef rejects unknown sections. The CI path filters watch it.
+#
+# Only error_types produces output: packages/ruby/lib/spikard/errors.rb and
+# packages/elixir/lib/errors.ex. Regenerate the bindings after editing it. lifecycle_hooks,
+# websocket_routes and sse_routes are parsed, but no emitter generates code from them.
 
 [[lifecycle_hooks]]
 name = "on_request"
