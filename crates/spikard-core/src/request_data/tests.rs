@@ -284,6 +284,30 @@ fn the_wire_body_is_null_when_the_body_is_not_json() {
 }
 
 #[test]
+fn the_wire_body_is_parsed_without_a_content_type() {
+    for (body, expected) in [(r#"{"a":1}"#, json!({"a": 1})), ("not json", Value::Null)] {
+        let request = RequestData::builder(Method::POST, Uri::from_static("/"))
+            .body(Bytes::from_static(body.as_bytes()))
+            .build();
+
+        assert_eq!(serde_json::to_value(&request).unwrap()["body"], expected);
+    }
+}
+
+#[test]
+fn cleared_claims_stay_in_an_earlier_clone() {
+    let mut request = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .claims(Arc::new(Claims::new("user", 1)))
+        .build();
+    let before = request.clone();
+
+    request.clear_claims();
+
+    assert_eq!(request.claims(), None);
+    assert_eq!(before.claims().map(|claims| claims.sub.as_str()), Some("user"));
+}
+
+#[test]
 fn the_wire_form_round_trips() {
     let raw = HashMap::from([("tags".to_string(), vec!["rust".to_string(), "http".to_string()])]);
     let request = RequestData::builder(Method::DELETE, Uri::from_static("/api/items/123"))

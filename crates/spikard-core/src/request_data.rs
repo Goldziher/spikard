@@ -45,7 +45,8 @@ fn parsed_json(value: Value) -> JsonCache {
 ///
 /// `Serialize` writes the JSON object that the generated bindings read. `headers` has one string for each name:
 /// repeated headers are joined with `, ` (`cookie` with `; `), and bytes that are not UTF-8 are replaced.
-/// `headers_multi` lists every value. `body` is `null` when the body is empty or is not JSON.
+/// `headers_multi` lists every value. `body` is what [`json`](Self::json) returns, so a body without a content type
+/// is parsed, and `null` when that is an error.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct RequestData {
@@ -232,8 +233,9 @@ impl RequestData {
 
     /// The body as JSON
     ///
-    /// The body is parsed once, on first use, and clones share the result. An empty body is `null`. For a
-    /// url-encoded or multipart request this is the JSON form of the fields, once the server has parsed them.
+    /// The body is parsed once, on first use, and clones share the result. An empty body is `null`. A body
+    /// without a content type is parsed as JSON. For a url-encoded or multipart request this is the JSON form of
+    /// the fields, once the server has parsed them.
     ///
     /// # Errors
     ///
@@ -375,6 +377,11 @@ impl RequestData {
 
     pub fn set_claims(&mut self, claims: Arc<Claims>) {
         self.claims = Some(claims);
+    }
+
+    /// Remove the claims, for a handler that does not read them.
+    pub fn clear_claims(&mut self) {
+        self.claims = None;
     }
 
     pub fn set_request_id(&mut self, id: impl Into<Arc<str>>) {
