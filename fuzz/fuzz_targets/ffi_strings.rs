@@ -20,9 +20,17 @@ type FromString = unsafe extern "C" fn(*const c_char) -> u64;
 type ToJson = unsafe extern "C" fn(u64) -> *mut c_char;
 type Apply = unsafe extern "C" fn(u64, *const c_char) -> u64;
 type Free = unsafe extern "C" fn(u64);
-type Callback = extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
-type FreeResponse = extern "C" fn(*mut c_char);
-type AddRoute = extern "C" fn(u64, Callback, FreeResponse, *mut c_void, *const c_char) -> i32;
+type Callback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
+type FreeResponse = unsafe extern "C" fn(*mut c_char);
+type FreeContext = unsafe extern "C" fn(*mut c_void);
+type AddRoute = unsafe extern "C" fn(
+    u64,
+    Option<Callback>,
+    Option<FreeResponse>,
+    *mut c_void,
+    Option<FreeContext>,
+    *const c_char,
+) -> i32;
 
 /// How an entry point is called with the input string.
 enum Entry {
@@ -147,7 +155,8 @@ fn app_routes(path: *const c_char) {
     ];
     let app = spikard_app_new();
     for add_route in ADD_ROUTE {
-        add_route(app, no_response, keep_response, null_mut(), path);
+        // SAFETY: `path` is NUL-terminated, the callbacks do not unwind, and there is no context to free.
+        unsafe { add_route(app, Some(no_response), Some(keep_response), null_mut(), None, path) };
     }
     spikard_app_free(app);
 }

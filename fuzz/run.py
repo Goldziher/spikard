@@ -34,6 +34,8 @@ FFI_TARGET = FUZZ / "fuzz_targets/ffi_strings.rs"
 PLANT_BYTE = b"~"
 PLANT_MESSAGE = "planted bug:"
 EXTERN_FUNCTION = re.compile(r'extern "C" fn (spikard_\w+)\((.*?)\)(?: -> [^{,]+)? \{', re.DOTALL)
+# The parameters of a callback belong to the callback, not to the entry point that takes it. ~keep
+CALLBACK_PARAMETERS = re.compile(r'extern "C" fn\([^()]*\)')
 STRING_PARAMETER = re.compile(r"\w+: \*const (?:std::ffi::)?c_char")
 EXECUTED = re.compile(r"stat::number_of_executed_units:\s*(\d+)")
 LOG_TAIL_LINES = 60
@@ -63,7 +65,9 @@ def ffi_errors() -> list[str]:
     """One error for each string-taking C ABI entry point that the ffi_strings target does not call."""
     source = "".join(path.read_text(encoding="utf-8") for path in sorted(FFI_SOURCES.glob("*.rs")))
     entry_points = sorted(
-        name for name, parameters in EXTERN_FUNCTION.findall(source) if STRING_PARAMETER.search(parameters)
+        name
+        for name, parameters in EXTERN_FUNCTION.findall(source)
+        if STRING_PARAMETER.search(CALLBACK_PARAMETERS.sub("", parameters))
     )
     called = set(re.findall(r"spikard_\w+", FFI_TARGET.read_text(encoding="utf-8")))
     print(f"ffi_strings: {len(entry_points)} C ABI entry points take a string")
