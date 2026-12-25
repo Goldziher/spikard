@@ -12,6 +12,9 @@ pub struct Stream {
     /// The address template, such as `/chat/{room}`.
     pub address: String,
     pub transport: StreamTransport,
+    /// Names of the [`Server`](super::Server)s that offer the channel. Empty means all of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub servers: Vec<String>,
     /// JSON Pointer to the channel in the source document.
     pub pointer: String,
     #[serde(skip_serializing_if = "Docs::is_empty")]
