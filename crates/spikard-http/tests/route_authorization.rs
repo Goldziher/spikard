@@ -152,3 +152,31 @@ async fn route_without_authorization_config_ignores_roles() {
          never asked for it"
     );
 }
+
+/// `public_routes` turns off the authentication of the server, but the rule needs the claims of its token.
+#[tokio::test]
+async fn a_public_route_with_authorization_reads_the_token_of_the_server() {
+    let config = ServerConfig {
+        jwt_auth: Some(jwt_config()),
+        public_routes: vec!["/authz-only".to_string()],
+        ..ServerConfig::default()
+    };
+    let router = build_router_with_handlers_and_config(
+        vec![(authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>)],
+        config,
+        Vec::new(),
+    )
+    .expect("router");
+    let server = problems::server(router);
+
+    let anonymous = server.get("/authz-only").await;
+    assert_eq!(anonymous.status_code(), StatusCode::UNAUTHORIZED);
+    for (role, status) in [("user", StatusCode::FORBIDDEN), ("admin", StatusCode::OK)] {
+        let token = token_with_roles(vec![role.to_string()]);
+        let response = server
+            .get("/authz-only")
+            .add_header("authorization", format!("Bearer {token}"))
+            .await;
+        assert_eq!(response.status_code(), status, "{role}");
+    }
+}

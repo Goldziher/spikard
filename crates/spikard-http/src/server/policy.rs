@@ -21,7 +21,8 @@ use std::time::Duration;
 /// The settings of one route, after the settings of the server have filled the gaps.
 pub(crate) struct RoutePolicy {
     pub(crate) family: RouteFamily,
-    /// Whether `ServerConfig::public_routes` lists the route. `jwt` and `api_key` already take it into account.
+    /// Whether `ServerConfig::public_routes` lists the route. `jwt` and `api_key` already take it into account: the
+    /// route does not get the ones of the server, except for the `jwt` that its own `authorization` reads the claims of.
     pub(crate) public: bool,
     pub(crate) cors: Option<Arc<CorsConfig>>,
     pub(crate) request_id: bool,
@@ -153,6 +154,10 @@ impl PolicyResolver {
         }
         if let Some(config) = &route.rate_limit {
             policy.rate_limit = Some(Arc::new(RateLimiter::from_config(&field("rate_limit"), config)?));
+        }
+        if policy.authorization.is_some() {
+            // ~keep A public route loses the token check of the server, and without claims nothing would be authorized.
+            policy.jwt.clone_from(&self.jwt);
         }
         if let Some(config) = &route.jwt_auth {
             policy.jwt = Some(Arc::new(JwtVerifier::from_config(&field("jwt_auth"), config)?));
@@ -337,7 +342,7 @@ mod tests {
     use super::super::route_table::{Endpoint, NewRoute};
     use super::*;
     use crate::lifecycle::{HookOutcome, request_hook};
-    use crate::{ApiKeyConfig, RateLimitConfig, RequestIdConfig};
+    use crate::{ApiKeyConfig, JwtConfig, RateLimitConfig, RequestIdConfig};
     use axum::http::HeaderValue;
     use axum::routing::MethodRouter;
 
@@ -491,8 +496,29 @@ mod tests {
         assert!(resolve(&mut resolver, &route("/other")).api_key.is_some());
         let own = resolve(&mut resolver, &own);
         assert!(own.public);
+        assert!(own.jwt.is_none());
         assert!(own.api_key.is_some());
         assert!(resolver.check_public_routes().is_ok());
+    }
+
+    #[test]
+    fn a_public_route_with_authorization_keeps_the_token_check_of_the_server() {
+        let config = ServerConfig {
+            jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
+            public_routes: vec!["/admin".to_string(), "/health".to_string()],
+            ..protected()
+        };
+        let mut resolver = resolver(&config);
+        let admin = Route {
+            authorization: Some(AuthorizationConfig::default()),
+            ..route("/admin")
+        };
+
+        let admin = resolve(&mut resolver, &admin);
+
+        assert!(admin.jwt.is_some());
+        assert!(admin.api_key.is_none());
+        assert!(resolve(&mut resolver, &route("/health")).jwt.is_none());
     }
 
     #[test]
