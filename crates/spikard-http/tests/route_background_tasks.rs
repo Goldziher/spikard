@@ -4,6 +4,9 @@
 //! `background_event_logging_second_payload`): POST an event, get 202 back immediately, and see
 //! the event recorded by a job that ran after the response was produced.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -160,7 +163,7 @@ async fn await_events(events: &EventLog, expected: usize) -> Vec<String> {
 #[tokio::test]
 async fn handler_enqueues_a_background_job_that_runs_after_the_response() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(true, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(true, Arc::clone(&events)).expect("router"));
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 
@@ -179,7 +182,7 @@ async fn handler_enqueues_a_background_job_that_runs_after_the_response() {
 #[tokio::test]
 async fn background_jobs_from_successive_requests_all_execute() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(true, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(true, Arc::clone(&events)).expect("router"));
 
     for event in ["alpha", "beta"] {
         let response = server.post("/background/events").json(&json!({"event": event})).await;
@@ -196,7 +199,7 @@ async fn background_jobs_from_successive_requests_all_execute() {
 #[tokio::test]
 async fn no_background_handle_reaches_handlers_when_background_tasks_are_disabled() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(false, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(false, Arc::clone(&events)).expect("router"));
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 
@@ -245,7 +248,7 @@ async fn queue_overflow_is_reported_to_the_handler_rather_than_dropped() {
         Vec::new(),
     )
     .expect("router");
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 

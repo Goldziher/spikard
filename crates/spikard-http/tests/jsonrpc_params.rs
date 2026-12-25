@@ -110,7 +110,7 @@ fn rpc_server() -> axum_test::TestServer {
         ..Default::default()
     };
     let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router");
-    axum_test::TestServer::new(router)
+    common::problems::server(router)
 }
 
 async fn call_rpc(request: &Value) -> Value {

@@ -6,6 +6,9 @@
 //! `ServerConfig` has no server-global CORS field (CORS is per-route by design), so there is no
 //! interaction with a global layer to worry about here, unlike `body_limit`/`timeout`.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{CorsConfig, Handler, HandlerResult, RequestData, Route, ServerConfig};
@@ -77,7 +80,7 @@ fn build_router() -> axum::Router {
 
 #[tokio::test]
 async fn allowed_origin_gets_cors_headers_on_simple_request() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/cors-simple")
@@ -94,7 +97,7 @@ async fn allowed_origin_gets_cors_headers_on_simple_request() {
 
 #[tokio::test]
 async fn disallowed_origin_is_rejected_with_403_on_simple_request() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/cors-simple")
@@ -102,11 +105,12 @@ async fn disallowed_origin_is_rejected_with_403_on_simple_request() {
         .await;
 
     assert_eq!(response.status_code(), StatusCode::FORBIDDEN);
+    assert_eq!(response.json::<serde_json::Value>()["code"], "origin_not_allowed");
 }
 
 #[tokio::test]
 async fn route_without_cors_config_is_unaffected_by_origin() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/plain-simple")

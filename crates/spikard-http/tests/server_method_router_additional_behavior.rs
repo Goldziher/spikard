@@ -1,3 +1,6 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -70,7 +73,7 @@ fn route(method: Method, path: &str, handler_name: &str) -> Route {
 }
 
 async fn json_response(router: axum::Router, request: Request<Body>) -> serde_json::Value {
-    let response = router.oneshot(request).await.expect("response");
+    let response = problems::checked(router).oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = response.into_body().collect().await.expect("collect body").to_bytes();
     serde_json::from_slice(&bytes).expect("json")
@@ -147,7 +150,7 @@ async fn head_with_path_params_hits_handler() {
         .body(Body::empty())
         .expect("request");
 
-    let response = router.oneshot(request).await.expect("response");
+    let response = problems::checked(router).oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers().get("content-type").and_then(|h| h.to_str().ok()),
@@ -222,7 +225,7 @@ async fn request_timeout_returns_408() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -264,7 +267,7 @@ async fn trailing_slash_on_registered_route_returns_200() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -296,7 +299,7 @@ async fn static_files_cache_control_header_is_set_when_configured() {
 
     let router = build_router_with_handlers_and_config(Vec::new(), config, Vec::new()).expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")

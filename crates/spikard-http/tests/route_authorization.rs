@@ -2,6 +2,9 @@
 //! against the `Claims` populated by JWT auth. Authorization is layered to run *after* JWT auth
 //! (see `server/mod.rs`'s per-route middleware ordering), so these tests combine both.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -123,7 +126,7 @@ fn token_with_roles(roles: Vec<String>) -> String {
 
 #[tokio::test]
 async fn route_with_required_role_rejects_caller_missing_it() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/admin")
         .add_header(
@@ -136,7 +139,7 @@ async fn route_with_required_role_rejects_caller_missing_it() {
 
 #[tokio::test]
 async fn route_with_required_role_accepts_caller_with_it() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/admin")
         .add_header(
@@ -149,7 +152,7 @@ async fn route_with_required_role_accepts_caller_with_it() {
 
 #[tokio::test]
 async fn route_with_authorization_but_no_claims_fails_closed() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server.get("/authz-only").await;
     assert_eq!(
         response.status_code(),
@@ -161,7 +164,7 @@ async fn route_with_authorization_but_no_claims_fails_closed() {
 
 #[tokio::test]
 async fn route_without_authorization_config_ignores_roles() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/jwt-only")
         .add_header("authorization", format!("Bearer {}", token_with_roles(vec![])))

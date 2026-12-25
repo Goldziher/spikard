@@ -1,6 +1,9 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, RequestData, Route, ServerConfig};
+use spikard_http::{CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -76,7 +79,7 @@ async fn body_under_limit_succeeds_with_route_override() {
     let router = build_router_with_handlers_and_config(vec![(route, Arc::new(AcceptHandler))], config, Vec::new())
         .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server
         .post("/body-limit")
@@ -94,7 +97,7 @@ async fn body_over_limit_returns_413_with_route_override() {
     let router = build_router_with_handlers_and_config(vec![(route, Arc::new(AcceptHandler))], config, Vec::new())
         .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let oversized_note = "x".repeat(200);
     let response = server
@@ -106,11 +109,12 @@ async fn body_over_limit_returns_413_with_route_override() {
     assert_eq!(response.status_code(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(
         response.header("content-type").to_str().unwrap(),
-        "application/problem+json"
+        CONTENT_TYPE_PROBLEM_JSON
     );
 
     let body: serde_json::Value = response.json();
     assert_eq!(body["status"], 413);
+    assert_eq!(body["code"], "payload_too_large");
 }
 
 #[tokio::test]
@@ -123,7 +127,7 @@ async fn fast_handler_completes_before_route_timeout() {
     let router =
         build_router_with_handlers_and_config(vec![(route, Arc::new(handler))], config, Vec::new()).expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/timeout").await;
 
@@ -143,11 +147,12 @@ async fn slow_handler_exceeds_route_timeout_returns_408() {
     let router =
         build_router_with_handlers_and_config(vec![(route, Arc::new(handler))], config, Vec::new()).expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/timeout").await;
 
     assert_eq!(response.status_code(), StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(response.json::<serde_json::Value>()["code"], "request_timeout");
 }
 
 #[tokio::test]
@@ -160,7 +165,7 @@ async fn route_level_body_limit_overrides_looser_server_global_limit() {
     let router = build_router_with_handlers_and_config(vec![(route, Arc::new(AcceptHandler))], config, Vec::new())
         .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let oversized_note = "x".repeat(200);
     let response = server
@@ -185,9 +190,10 @@ async fn route_level_timeout_overrides_unset_server_global_timeout() {
     let router =
         build_router_with_handlers_and_config(vec![(route, Arc::new(handler))], config, Vec::new()).expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/timeout").await;
 
     assert_eq!(response.status_code(), StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(response.json::<serde_json::Value>()["code"], "request_timeout");
 }

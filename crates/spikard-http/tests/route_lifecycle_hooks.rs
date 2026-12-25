@@ -4,6 +4,9 @@
 //! effect on a route unless that route names it — the old behavior threaded the same registered
 //! hook set into every route unconditionally, which is exactly the bug this covers.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::{HeaderValue, StatusCode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
@@ -81,7 +84,7 @@ async fn route_naming_registered_hook_gets_its_effect() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
     let response = server.get("/with-hook").await;
 
     assert_eq!(response.status_code(), StatusCode::OK);
@@ -104,7 +107,7 @@ async fn route_without_lifecycle_hooks_config_does_not_run_registered_hook() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
     let response = server.get("/without-hook").await;
 
     assert_eq!(response.status_code(), StatusCode::OK);

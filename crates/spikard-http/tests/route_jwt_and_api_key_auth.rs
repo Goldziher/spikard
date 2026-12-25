@@ -3,6 +3,9 @@
 //! `api_key_auth` is configured in these tests, so a 401 can only come from the per-route layer,
 //! and — critically — a route with no auth config in the same router must stay open.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -111,14 +114,14 @@ fn valid_token() -> String {
 
 #[tokio::test]
 async fn jwt_route_rejects_missing_token() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server.get("/jwt-protected").await;
     assert_eq!(response.status_code(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
 async fn jwt_route_accepts_valid_token() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/jwt-protected")
         .add_header("authorization", format!("Bearer {}", valid_token()))
@@ -128,14 +131,14 @@ async fn jwt_route_accepts_valid_token() {
 
 #[tokio::test]
 async fn api_key_route_rejects_missing_key() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server.get("/api-key-protected").await;
     assert_eq!(response.status_code(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
 async fn api_key_route_accepts_valid_key() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/api-key-protected")
         .add_header("x-api-key", "valid-key")
@@ -145,7 +148,7 @@ async fn api_key_route_accepts_valid_key() {
 
 #[tokio::test]
 async fn api_key_route_rejects_invalid_key() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/api-key-protected")
         .add_header("x-api-key", "wrong-key")
@@ -155,7 +158,7 @@ async fn api_key_route_rejects_invalid_key() {
 
 #[tokio::test]
 async fn route_without_auth_config_stays_open_alongside_protected_routes() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server.get("/open").await;
     assert_eq!(
         response.status_code(),

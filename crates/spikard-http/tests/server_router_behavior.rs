@@ -1,3 +1,6 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use http_body_util::BodyExt;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
@@ -57,7 +60,7 @@ async fn post_route_with_path_params_extracts_raw_body_and_path_params() {
     let path = ["/items/", "{", "id:int", "}"].concat();
     let app = build_app(vec![(route(&path, Method::Post), handler)]);
 
-    let response = app
+    let response = problems::checked(app)
         .oneshot(
             axum::http::Request::builder()
                 .method("POST")
@@ -86,7 +89,7 @@ async fn get_route_without_body_does_not_set_raw_body() {
 
     let app = build_app(vec![(route("/health", Method::Get), handler)]);
 
-    let response = app
+    let response = problems::checked(app)
         .oneshot(
             axum::http::Request::builder()
                 .method("GET")

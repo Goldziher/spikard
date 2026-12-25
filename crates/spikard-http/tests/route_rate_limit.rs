@@ -7,6 +7,9 @@
 //! bucket is what makes the burst limit deterministic here regardless of how the test client
 //! is wired up.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, RateLimitConfig, RequestData, Route, ServerConfig};
@@ -69,22 +72,24 @@ fn build_router() -> axum::Router {
 
 #[tokio::test]
 async fn route_with_rate_limit_returns_429_with_retry_after_once_burst_is_exhausted() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let first = server.get("/limited").await;
     assert_eq!(first.status_code(), StatusCode::OK);
 
     let second = server.get("/limited").await;
     assert_eq!(second.status_code(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(
-        second.contains_header("retry-after"),
-        "a 429 from the per-route governor layer must carry Retry-After"
+    assert_eq!(
+        second.header("retry-after"),
+        "1",
+        "a 429 from the per-route governor layer must say when the next request is admitted"
     );
+    assert_eq!(second.json::<serde_json::Value>()["code"], "rate_limited");
 }
 
 #[tokio::test]
 async fn route_without_rate_limit_config_is_never_limited() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     for _ in 0..10 {
         let response = server.get("/unlimited").await;

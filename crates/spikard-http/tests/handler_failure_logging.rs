@@ -4,6 +4,8 @@
 
 #[path = "common/log_capture.rs"]
 mod log_capture;
+#[path = "common/problems.rs"]
+mod problems;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -37,7 +39,7 @@ fn server(route: Route, config: ServerConfig, error: fn() -> Error) -> axum_test
     LazyLock::force(&LOGS);
     let handler: Arc<dyn Handler> = Arc::new(FailingHandler(error));
     let router = build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("router");
-    axum_test::TestServer::new(router)
+    problems::server(router)
 }
 
 /// The error events that have `text` in one of their fields.

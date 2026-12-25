@@ -3,6 +3,9 @@
 //! is configured in these tests, so any `content-encoding` header observed can only have come
 //! from the per-route layer — proving it is genuinely per-route, not accidentally global.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{CompressionConfig, Handler, HandlerResult, RequestData, Route, ServerConfig};
@@ -65,7 +68,7 @@ async fn route_with_compression_config_gets_content_encoding() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/compressed").add_header("accept-encoding", "gzip").await;
 
@@ -90,7 +93,7 @@ async fn route_without_compression_config_gets_no_content_encoding() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/plain").add_header("accept-encoding", "gzip").await;
 

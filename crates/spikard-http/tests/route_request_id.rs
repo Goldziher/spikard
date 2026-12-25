@@ -3,6 +3,9 @@
 //! is off. `ServerConfig::default()` has `enable_request_id: false`, so any `x-request-id` header
 //! observed in these tests can only have come from the per-route layer.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, RequestData, RequestIdConfig, Route, ServerConfig};
@@ -64,7 +67,7 @@ fn build_router() -> axum::Router {
 
 #[tokio::test]
 async fn route_with_request_id_enabled_gets_header_despite_disabled_server_global() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server.get("/with-id").await;
 
@@ -79,7 +82,7 @@ async fn route_with_request_id_enabled_gets_header_despite_disabled_server_globa
 
 #[tokio::test]
 async fn route_without_request_id_config_gets_no_header() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server.get("/without-id").await;
 

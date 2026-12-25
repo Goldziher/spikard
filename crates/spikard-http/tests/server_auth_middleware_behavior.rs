@@ -1,3 +1,6 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -90,7 +93,7 @@ async fn jwt_auth_layer_rejects_missing_authorization() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -127,7 +130,7 @@ async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -140,6 +143,7 @@ async fn jwt_auth_layer_reports_an_empty_secret_as_a_configuration_error() {
         .expect("response");
 
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(problems::read_problem(response).await.code, "configuration_error");
 }
 
 #[tokio::test]
@@ -184,7 +188,7 @@ async fn jwt_auth_layer_accepts_valid_bearer_token() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -241,7 +245,7 @@ async fn jwt_auth_layer_exposes_claims_to_handler() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -279,7 +283,7 @@ async fn api_key_auth_layer_rejects_missing_key() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -313,7 +317,7 @@ async fn api_key_auth_layer_accepts_valid_key_from_header() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -348,7 +352,7 @@ async fn api_key_auth_layer_accepts_valid_key_from_query_param() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")

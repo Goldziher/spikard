@@ -4,6 +4,9 @@
 //! `fixtures/openrpc.json` -> `http.handler.middleware.openrpc.spec`, and the spec below is the
 //! `openrpc_method_handler_basic` payload verbatim.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -81,7 +84,7 @@ fn build_router(routes: Vec<Route>) -> Result<axum::Router, String> {
 }
 
 async fn fetch_openrpc_document(routes: Vec<Route>) -> Value {
-    let server = axum_test::TestServer::new(build_router(routes).expect("router"));
+    let server = problems::server(build_router(routes).expect("router"));
 
     let response = server.get("/openrpc.json").await;
     assert_eq!(response.status_code(), StatusCode::OK);

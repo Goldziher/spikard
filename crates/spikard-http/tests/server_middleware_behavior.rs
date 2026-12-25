@@ -1,3 +1,6 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use http_body_util::BodyExt;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
@@ -52,7 +55,7 @@ async fn server_applies_request_id_and_gzip_compression_when_configured() {
     let handler: Arc<dyn Handler> = Arc::new(LargeJsonHandler);
     let app = Server::with_handlers(config, vec![(route("/data"), handler)]).unwrap();
 
-    let response = app
+    let response = problems::checked(app)
         .oneshot(
             axum::http::Request::builder()
                 .method("GET")

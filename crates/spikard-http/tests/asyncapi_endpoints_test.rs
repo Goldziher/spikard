@@ -5,6 +5,9 @@
 //! - POST /asyncapi/validate — valid payload → {"valid":true}; bad payload → {"valid":false, "errors":[…]}
 //! - GET  /asyncapi.json    — registered spec → 200; unregistered → 404
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -16,7 +19,7 @@ fn build_server_with_asyncapi(spec: Option<Value>) -> axum_test::TestServer {
         ..ServerConfig::default()
     };
     let router = build_router_with_handlers_and_config(vec![], config, vec![]).expect("router built");
-    axum_test::TestServer::new(router)
+    problems::server(router)
 }
 
 fn minimal_valid_spec() -> Value {
@@ -310,7 +313,7 @@ async fn get_asyncapi_json_using_with_asyncapi_spec_builder_method() {
         .build()
         .expect("config should build");
     let router = build_router_with_handlers_and_config(vec![], config, vec![]).expect("router built");
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/asyncapi.json").await;
 
