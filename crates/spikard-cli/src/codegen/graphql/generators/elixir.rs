@@ -59,6 +59,173 @@ fn header() -> String {
     code
 }
 
+/// Finds the operation and its root field in a GraphQL document, and binds the arguments of the field.
+/// Ends with the specification of `dispatch`.
+const OPERATION_PARSER: &str = r##"  def execute(query, variables, operation_name, request) do
+    variables = Map.new(variables, fn {name, value} -> {to_string(name), value} end)
+
+    with {:ok, operations} <- parse_operations(tokenize(query)),
+         {:ok, {kind, _name, header, selection}} <- select_operation(operations, operation_name),
+         :ok <- check_header(header),
+         {:ok, {response_key, field_name, arguments}} <- parse_root_field(selection, variables),
+         {:ok, data} <- dispatch(kind, field_name, arguments, request) do
+      {:ok, %{response_key => Map.get(data, field_name)}}
+    end
+  end
+
+  # A string is one token, so its text is never read as a name.
+  @spec tokenize(String.t()) :: [String.t()]
+  defp tokenize(query) do
+    ~r/"""(?:[^"\\]|\\"""|\\|"(?!""))*+"""|"(?:\\.|[^"\\\r\n])*+"|#[^\r\n]*|\.{3}|[_A-Za-z][_0-9A-Za-z]*|[^\s,\x{FEFF}]/u
+    |> Regex.scan(query)
+    |> List.flatten()
+    |> Enum.reject(&String.starts_with?(&1, "#"))
+  end
+
+  @spec parse_operations([String.t()]) :: {:ok, [operation()]} | {:error, graphql_error()}
+  defp parse_operations([]), do: {:ok, []}
+
+  defp parse_operations(tokens) do
+    with {:ok, header, rest} <- take_header(tokens, []),
+         {:ok, selection, rest} <- take_group(rest),
+         {:ok, parsed} <- parse_operation(header, selection),
+         {:ok, operations} <- parse_operations(rest) do
+      {:ok, parsed ++ operations}
+    end
+  end
+
+  @spec parse_operation([String.t()], [String.t()]) :: {:ok, [operation()]} | {:error, graphql_error()}
+  defp parse_operation([], selection), do: {:ok, [{:query, nil, [], selection}]}
+
+  defp parse_operation([kind | header], selection) when kind in ["query", "mutation", "subscription"] do
+    {:ok, [{String.to_existing_atom(kind), name(header), header, selection}]}
+  end
+
+  defp parse_operation(["fragment" | _header], _selection), do: {:ok, []}
+  defp parse_operation(_header, _selection), do: {:error, invalid_document_error()}
+
+  @spec name([String.t()]) :: String.t() | nil
+  defp name([token | _rest]), do: if(token =~ ~r/\A[_A-Za-z]/, do: token)
+  defp name([]), do: nil
+
+  # The tokens before the selection of a definition. A default value in them can have braces too.
+  @spec take_header([String.t()], [String.t()]) :: {:ok, [String.t()], [String.t()]} | {:error, graphql_error()}
+  defp take_header([], _header), do: {:error, invalid_document_error()}
+  defp take_header(["{" | _rest] = tokens, header), do: {:ok, Enum.reverse(header), tokens}
+
+  defp take_header(["(" | _rest] = tokens, header) do
+    with {:ok, group, rest} <- take_group(tokens) do
+      take_header(rest, Enum.reverse(["(" | group], header))
+    end
+  end
+
+  defp take_header([token | rest], header), do: take_header(rest, [token | header])
+
+  # The tokens inside the bracket that the tokens start with, and those after it.
+  @spec take_group([String.t()]) :: {:ok, [String.t()], [String.t()]} | {:error, graphql_error()}
+  defp take_group([_bracket | tokens]), do: take_group(tokens, 1, [])
+
+  @spec take_group([String.t()], pos_integer(), [String.t()]) ::
+          {:ok, [String.t()], [String.t()]} | {:error, graphql_error()}
+  defp take_group([], _depth, _group), do: {:error, invalid_document_error()}
+  defp take_group([token | rest], 1, group) when token in [")", "]", "}"], do: {:ok, Enum.reverse(group), rest}
+
+  defp take_group([token | rest], depth, group) do
+    depth =
+      cond do
+        token in ["(", "[", "{"] -> depth + 1
+        token in [")", "]", "}"] -> depth - 1
+        true -> depth
+      end
+
+    take_group(rest, depth, [token | group])
+  end
+
+  @spec select_operation([operation()], String.t() | nil) :: {:ok, operation()} | {:error, graphql_error()}
+  defp select_operation([operation], nil), do: {:ok, operation}
+
+  defp select_operation(operations, operation_name) do
+    case Enum.filter(operations, fn {_kind, name, _header, _selection} -> name == operation_name end) do
+      [{_kind, name, _header, _selection} = operation] when is_binary(name) -> {:ok, operation}
+      _ -> {:error, resolver_error("The operation name must select one operation of the GraphQL document")}
+    end
+  end
+
+  @spec check_header([String.t()]) :: :ok | {:error, graphql_error()}
+  defp check_header(header) do
+    cond do
+      "@" in header -> {:error, unsupported_error("a directive on an operation")}
+      "=" in header -> {:error, unsupported_error("a default value for a variable")}
+      true -> :ok
+    end
+  end
+
+  @spec parse_root_field([String.t()], map()) ::
+          {:ok, {String.t(), String.t(), map()}} | {:error, graphql_error()}
+  defp parse_root_field(["..." | _rest], _variables), do: {:error, unsupported_error("a fragment at the root")}
+
+  defp parse_root_field([response_key, ":", field_name | rest], variables) do
+    parse_root_field(response_key, field_name, rest, variables)
+  end
+
+  defp parse_root_field([field_name | rest], variables) do
+    parse_root_field(field_name, field_name, rest, variables)
+  end
+
+  defp parse_root_field([], _variables), do: {:error, invalid_document_error()}
+
+  @spec parse_root_field(String.t(), String.t(), [String.t()], map()) ::
+          {:ok, {String.t(), String.t(), map()}} | {:error, graphql_error()}
+  defp parse_root_field(response_key, field_name, rest, variables) do
+    with {:ok, arguments, rest} <- parse_arguments(rest, variables),
+         :ok <- check_end(rest) do
+      {:ok, {response_key, field_name, arguments}}
+    end
+  end
+
+  @spec check_end([String.t()]) :: :ok | {:error, graphql_error()}
+  defp check_end([]), do: :ok
+  defp check_end(["@" | _rest]), do: {:error, unsupported_error("a directive on a root field")}
+
+  defp check_end(["{" | _rest] = tokens) do
+    case take_group(tokens) do
+      {:ok, _selection, []} -> :ok
+      {:ok, _selection, _rest} -> {:error, unsupported_error("more than one root field")}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp check_end(_tokens), do: {:error, unsupported_error("more than one root field")}
+
+  @spec parse_arguments([String.t()], map()) :: {:ok, map(), [String.t()]} | {:error, graphql_error()}
+  defp parse_arguments(["(" | _rest] = tokens, variables) do
+    with {:ok, group, rest} <- take_group(tokens),
+         {:ok, arguments} <- bind_arguments(group, variables, %{}) do
+      {:ok, arguments, rest}
+    end
+  end
+
+  defp parse_arguments(tokens, _variables), do: {:ok, %{}, tokens}
+
+  # A variable without a value leaves its argument out.
+  @spec bind_arguments([String.t()], map(), map()) :: {:ok, map()} | {:error, graphql_error()}
+  defp bind_arguments([], _variables, arguments), do: {:ok, arguments}
+
+  defp bind_arguments([argument, ":", "$", variable | rest], variables, arguments) do
+    case Map.fetch(variables, variable) do
+      {:ok, value} -> bind_arguments(rest, variables, Map.put(arguments, argument, value))
+      :error -> bind_arguments(rest, variables, arguments)
+    end
+  end
+
+  defp bind_arguments(_tokens, _variables, _arguments) do
+    {:error, unsupported_error("an argument that is not a variable")}
+  end
+
+  @spec dispatch(operation_kind(), String.t(), map(), Request.t()) ::
+          {:ok, graphql_response()} | {:error, graphql_error()}
+"##;
+
 const fn root_module_name() -> &'static str {
     "GeneratedGraphQL"
 }
@@ -297,8 +464,10 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
   GraphQL router scaffolding generated from SDL.
 
   This module accepts standard GraphQL-over-HTTP request payloads and dispatches
-  the root field to generated resolver modules. Generated scaffolding prefers
-  request variables for arguments and keeps SDL embedded for downstream tooling.
+  the root field to generated resolver modules. It answers with an error for what
+  it does not support: more than one root field, a fragment or a directive at the
+  root, an argument that is not a variable, and a default value for a variable.
+  The selection of the root field is not applied to the result of the resolver.
   """
 
   use Spikard.Router
@@ -311,12 +480,11 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
 
   @sdl """
 {sdl}  """
-  @query_fields {query_fields}
-  @mutation_fields {mutation_fields}
-  @subscription_fields {subscription_fields}
 
   @type graphql_error :: %{{required(String.t()) => term()}}
   @type graphql_response :: %{{required(String.t()) => term()}}
+  @type operation_kind :: :query | :mutation | :subscription
+  @typep operation :: {{operation_kind(), String.t() | nil, [String.t()], [String.t()]}}
 
   @spec sdl() :: String.t()
   def sdl, do: @sdl
@@ -343,44 +511,11 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
 
   @spec execute(String.t(), map(), String.t() | nil, Request.t()) ::
           {{:ok, graphql_response()}} | {{:error, graphql_error()}}
-  def execute(query, variables, operation_name, request) do
-    with {{:ok, operation_kind}} <- detect_operation_kind(query),
-         {{:ok, field_name}} <- detect_root_field(operation_kind, query, operation_name) do
-      dispatch(operation_kind, field_name, variables, request)
-    end
-  end
-
-  @spec detect_operation_kind(String.t()) :: {{:ok, :query | :mutation | :subscription}}
-  defp detect_operation_kind(query) do
-    normalized = String.trim_leading(query)
-
-    cond do
-      String.starts_with?(normalized, "mutation") -> {{:ok, :mutation}}
-      String.starts_with?(normalized, "subscription") -> {{:ok, :subscription}}
-      true -> {{:ok, :query}}
-    end
-  end
-
-  @spec detect_root_field(:query | :mutation | :subscription, String.t(), String.t() | nil) ::
-          {{:ok, String.t()}} | {{:error, graphql_error()}}
-  defp detect_root_field(kind, query, operation_name) do
-    fields = root_fields(kind)
-
-    case prefer_operation_name(fields, operation_name) || scan_query_for_field(fields, query) do
-      nil -> {{:error, unknown_operation_error(kind)}}
-      field_name -> {{:ok, field_name}}
-    end
-  end
-
-  @spec dispatch(:query | :mutation | :subscription, String.t(), map(), Request.t()) ::
-          {{:ok, graphql_response()}} | {{:error, graphql_error()}}
 "#,
-        query_fields = render_string_list(&schema.queries),
-        mutation_fields = render_string_list(&schema.mutations),
-        subscription_fields = render_string_list(&schema.subscriptions)
     ));
+    code.push_str(OPERATION_PARSER);
 
-    code.push_str("  defp dispatch(kind, field_name, variables, request) do\n");
+    code.push_str("  defp dispatch(kind, field_name, arguments, request) do\n");
     code.push_str("    case {kind, field_name} do\n");
 
     for field in &schema.queries {
@@ -399,43 +534,15 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
     end
   end
 
-  @spec root_fields(:query | :mutation | :subscription) :: [String.t()]
-  defp root_fields(:query), do: @query_fields
-  defp root_fields(:mutation), do: @mutation_fields
-  defp root_fields(:subscription), do: @subscription_fields
-
-  @spec prefer_operation_name([String.t()], String.t() | nil) :: String.t() | nil
-  defp prefer_operation_name(fields, operation_name) when is_binary(operation_name) do
-    Enum.find(fields, &(&1 == operation_name))
-  end
-
-  defp prefer_operation_name(_fields, _operation_name), do: nil
-
-  @spec scan_query_for_field([String.t()], String.t()) :: String.t() | nil
-  defp scan_query_for_field(fields, query) do
-    Enum.find(fields, fn field_name ->
-      String.match?(query, ~r/\b#{Regex.escape(field_name)}\b/u)
-    end)
-  end
-
   @spec normalize_variables(term()) :: map()
   defp normalize_variables(variables) when is_map(variables), do: variables
   defp normalize_variables(_variables), do: %{}
 
   @spec normalize_args(map(), [String.t()]) :: map()
-  defp normalize_args(variables, keys) do
-    Enum.reduce(keys, %{}, fn key, acc ->
-      cond do
-        Map.has_key?(variables, key) ->
-          Map.put(acc, String.to_atom(key), Map.get(variables, key))
-
-        Map.has_key?(variables, String.to_atom(key)) ->
-          Map.put(acc, String.to_atom(key), Map.get(variables, String.to_atom(key)))
-
-        true ->
-          acc
-      end
-    end)
+  defp normalize_args(arguments, names) do
+    for name <- names, Map.has_key?(arguments, name), into: %{} do
+      {String.to_atom(name), Map.fetch!(arguments, name)}
+    end
   end
 
   @spec invalid_request_error() :: graphql_error()
@@ -443,7 +550,15 @@ fn render_schema_module(schema: &GraphQLSchema) -> String {
     %{"message" => "Invalid GraphQL request payload"}
   end
 
-  @spec unknown_operation_error(:query | :mutation | :subscription) :: graphql_error()
+  @spec invalid_document_error() :: graphql_error()
+  defp invalid_document_error, do: %{"message" => "Invalid GraphQL document"}
+
+  @spec unsupported_error(String.t()) :: graphql_error()
+  defp unsupported_error(construct) do
+    %{"message" => "The generated GraphQL router does not support #{construct}"}
+  end
+
+  @spec unknown_operation_error(operation_kind()) :: graphql_error()
   defp unknown_operation_error(kind) do
     %{"message" => "Unable to resolve #{kind} root field from GraphQL document"}
   end
@@ -480,29 +595,16 @@ end
 fn dispatch_clause(operation_kind: &str, module_suffix: &str, field: &GraphQLField) -> String {
     let function_name = function_name(&field.name);
     let field_name = &field.name;
-    let arg_keys = if field.arguments.is_empty() {
-        "[]".to_string()
-    } else {
-        field
-            .arguments
-            .iter()
-            .map(|argument| format!("\"{}\"", argument.name))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let arg_keys = field
+        .arguments
+        .iter()
+        .map(|argument| format!("\"{}\"", argument.name))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     format!(
-        "      {{:{operation_kind}, \"{field_name}\"}} ->\n        args = normalize_args(variables, [{arg_keys}])\n        normalize_resolver_result(\"{field_name}\", Resolvers.{module_suffix}.{function_name}(args, request))\n",
+        "      {{:{operation_kind}, \"{field_name}\"}} ->\n        args = normalize_args(arguments, [{arg_keys}])\n        normalize_resolver_result(\"{field_name}\", Resolvers.{module_suffix}.{function_name}(args, request))\n",
     )
-}
-
-fn render_string_list(fields: &[GraphQLField]) -> String {
-    let names = fields
-        .iter()
-        .map(|field| format!("\"{}\"", field.name))
-        .collect::<Vec<_>>();
-
-    format!("[{}]", names.join(", "))
 }
 
 fn function_name(name: &str) -> String {
