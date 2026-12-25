@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -347,6 +348,24 @@ class AbiTests(unittest.TestCase):
         assert self.abi(f"raise SystemExit('{rejection}')") == 0
         assert self.abi(f"print('{rejection}')") == 1
         assert self.abi("raise SystemExit('segmentation fault')") == 1
+        assert self.abi(f"raise SystemExit('{rejection}; {gate.OTHER_ABI_CALL}spikard_app_new')") == 1
+
+    @unittest.skipUnless(shutil.which("cc"), "no C compiler")
+    def test_a_call_of_the_built_library_is_named(self) -> None:
+        """A call of the built library is named, and its version can be read."""
+        header = (self.root / gate.HEADER).read_text(encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CC": str(shutil.which("cc"))}):
+            library = gate.write_other_library(self.root, header, 8)
+        load = f"import ctypes; library = ctypes.CDLL({str(library)!r}); "
+        version = subprocess.run(
+            [sys.executable, "-c", f"{load}raise SystemExit(library.spikard_abi_version())"], check=False
+        )
+        assert version.returncode == 8
+        call = subprocess.run(
+            [sys.executable, "-c", f"{load}library.spikard_app_new()"], stderr=subprocess.PIPE, check=False
+        )
+        assert call.returncode != 0
+        assert f"{gate.OTHER_ABI_CALL}spikard_app_new".encode() in call.stderr
 
     def test_the_program_gets_the_library(self) -> None:
         """The program gets the library."""
@@ -364,7 +383,7 @@ class AbiTests(unittest.TestCase):
         gate.write_other_library(self.root, header, 8)
         source = (self.root / "other.c").read_text(encoding="utf-8")
         assert "uint32_t spikard_abi_version(void) { return 8; }" in source
-        assert "void spikard_app_new(void) { abort(); }" in source
+        assert 'void spikard_app_new(void) { refuse("spikard_app_new"); }' in source
         assert source.count("spikard_abi_version") == 1
 
     def test_a_check_without_a_version_or_a_program_is_an_error(self) -> None:

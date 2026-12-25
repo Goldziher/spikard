@@ -51,6 +51,7 @@ JAVA_FUNCTION = re.compile(
 )
 CSHARP_FUNCTION = re.compile(r"\bextern\s+\w+\s+(?P<name>spikard_\w+)\s*\((?P<parameters>[^;]*)\)\s*;")
 ABI_FUNCTION = "spikard_abi_version"
+OTHER_ABI_CALL = "called the library with another ABI version: "
 ABI_VERSION = re.compile(r"^#define SPIKARD_ABI_VERSION (\d+)$", re.MULTILINE)
 SMOKE_RESULT = re.compile(r"^(\d+) checks, 0 failures$", re.MULTILINE)
 
@@ -297,12 +298,17 @@ def run_smoke(root: Path, library_dir: Path, include_dir: Path) -> int:
 
 
 def write_other_library(directory: Path, header: str, version: int) -> Path:
-    """Build a library that has the names of the header and reports an ABI version."""
+    """Build a library that has the names of the header and reports an ABI version.
+
+    Every other function names itself and aborts, because a binding must check the version first.
+    """
     names = sorted({function.name for function in parse_functions(header)} - {ABI_FUNCTION})
     source = directory / "other.c"
-    stubs = "".join(f"void {name}(void) {{ abort(); }}\n" for name in names)
+    stubs = "".join(f'void {name}(void) {{ refuse("{name}"); }}\n' for name in names)
     source.write_text(
-        f"#include <stdint.h>\n#include <stdlib.h>\nuint32_t {ABI_FUNCTION}(void) {{ return {version}; }}\n{stubs}",
+        "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
+        f'static void refuse(const char *name) {{ fprintf(stderr, "{OTHER_ABI_CALL}%s\\n", name); abort(); }}\n'
+        f"uint32_t {ABI_FUNCTION}(void) {{ return {version}; }}\n{stubs}",
         encoding="utf-8",
     )
     library = directory / f"lib{LIBRARY}{'.dylib' if sys.platform == 'darwin' else '.so'}"
@@ -313,7 +319,10 @@ def write_other_library(directory: Path, header: str, version: int) -> Path:
 
 
 def check_abi(root: Path, command: list[str]) -> int:
-    """Run a program with a library of another ABI version and return 0 when the program names both versions."""
+    """Run a program with a library of another ABI version and return the exit status.
+
+    The program must fail with a message that names both versions, and call no other function.
+    """
     header = (root / HEADER).read_text(encoding="utf-8")
     declared = ABI_VERSION.search(header)
     if not declared or not command:
@@ -340,11 +349,14 @@ def check_abi(root: Path, command: list[str]) -> int:
             check=False,
         )
     message = f"has ABI version {other}, but this binding needs ABI version {binding}"
-    if result.returncode != 0 and message in " ".join(result.stdout.split()):
+    called = OTHER_ABI_CALL in result.stdout
+    if result.returncode != 0 and not called and message in " ".join(result.stdout.split()):
         print(f"rejected the library with ABI version {other}")
         return 0
     print(result.stdout, end="")
     print(f"status {result.returncode}; expected a failure with the text: {message}")
+    if called:
+        print("the program used the library in spite of its ABI version")
     return 1
 
 
