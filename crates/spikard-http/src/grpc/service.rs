@@ -27,11 +27,16 @@ const RESERVED_HEADERS: [&str; 6] = [
 ];
 
 /// Whether the content type is the one of gRPC, with or without the format of the messages.
+///
+/// gRPC-Web is another protocol, although its content type starts with the same text.
 pub fn is_grpc(headers: &HeaderMap) -> bool {
     headers
         .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with(GRPC_CONTENT_TYPE))
+        .and_then(|value| value.as_bytes().split_at_checked(GRPC_CONTENT_TYPE.len()))
+        .is_some_and(|(essence, rest)| {
+            essence.eq_ignore_ascii_case(GRPC_CONTENT_TYPE.as_bytes())
+                && matches!(rest.trim_ascii_start().first(), None | Some(b'+' | b';'))
+        })
 }
 
 /// Answer with the metadata as headers, then the messages, then the status as trailers.
@@ -135,6 +140,28 @@ mod tests {
     use super::*;
     use crate::grpc::streaming::single_message_stream;
     use http_body_util::BodyExt;
+
+    #[test]
+    fn only_the_content_type_of_grpc_is_a_grpc_call() {
+        for (value, expected) in [
+            ("application/grpc", true),
+            ("application/grpc+proto", true),
+            ("application/grpc; charset=utf-8", true),
+            ("application/grpc ;v=1", true),
+            ("Application/GRPC+Proto", true),
+            ("application/grpc-web", false),
+            ("application/grpc-web+proto", false),
+            ("application/grpc-web-text", false),
+            ("application/grpcfoo", false),
+            ("application/grp", false),
+            ("application/json", false),
+        ] {
+            let headers = HeaderMap::from_iter([(CONTENT_TYPE, HeaderValue::from_static(value))]);
+
+            assert_eq!(is_grpc(&headers), expected, "{value}");
+        }
+        assert!(!is_grpc(&HeaderMap::new()));
+    }
 
     #[test]
     fn a_path_has_a_service_and_a_method() {
