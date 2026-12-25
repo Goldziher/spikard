@@ -22,6 +22,8 @@ pub struct Usage {
     pub cpu_time: Duration,
     /// The highest amount at any time. It includes the page cache and socket buffers of the group.
     pub peak_memory_bytes: u64,
+    /// The amount at this moment, of the same kinds of memory.
+    pub memory_bytes: u64,
 }
 
 /// Creates a group for each app.
@@ -105,9 +107,11 @@ impl Group for AppCgroup {
     fn usage(&self) -> Result<Usage, Error> {
         let statistics = read(&self.path.join("cpu.stat"))?;
         let peak = read(&self.path.join("memory.peak"))?;
-        parse_usage(&statistics, &peak).ok_or_else(|| {
+        let current = read(&self.path.join("memory.current"))?;
+        parse_usage(&statistics, &peak, &current).ok_or_else(|| {
             Error::Cgroup(format!(
-                "cannot read the usage of {}: cpu.stat is {statistics:?}, memory.peak is {peak:?}",
+                "cannot read the usage of {}: cpu.stat is {statistics:?}, memory.peak is {peak:?}, \
+                 memory.current is {current:?}",
                 self.path.display()
             ))
         })
@@ -133,7 +137,7 @@ fn own_group(groups: &str) -> Option<&str> {
     groups.lines().find_map(|line| line.strip_prefix("0::"))
 }
 
-fn parse_usage(cpu_statistics: &str, peak_memory: &str) -> Option<Usage> {
+fn parse_usage(cpu_statistics: &str, peak_memory: &str, memory: &str) -> Option<Usage> {
     let cpu_time = cpu_statistics
         .lines()
         .find_map(|line| line.strip_prefix("usage_usec "))?
@@ -142,6 +146,7 @@ fn parse_usage(cpu_statistics: &str, peak_memory: &str) -> Option<Usage> {
     Some(Usage {
         cpu_time: Duration::from_micros(cpu_time),
         peak_memory_bytes: peak_memory.trim().parse().ok()?,
+        memory_bytes: memory.trim().parse().ok()?,
     })
 }
 
@@ -169,20 +174,22 @@ mod tests {
     }
 
     #[test]
-    fn should_read_the_total_cpu_time_and_the_peak() {
+    fn should_read_the_total_cpu_time_and_the_memory() {
         let statistics = "usage_usec 2500000\nuser_usec 2000000\nsystem_usec 500000\n";
         assert_eq!(
-            parse_usage(statistics, "33554432\n"),
+            parse_usage(statistics, "33554432\n", "16777216\n"),
             Some(Usage {
                 cpu_time: Duration::from_millis(2_500),
                 peak_memory_bytes: 33_554_432,
+                memory_bytes: 16_777_216,
             })
         );
     }
 
     #[test]
     fn should_not_report_zero_for_missing_accounting() {
-        assert_eq!(parse_usage("user_usec 1\n", "1\n"), None);
-        assert_eq!(parse_usage("usage_usec 1\n", ""), None);
+        assert_eq!(parse_usage("user_usec 1\n", "1\n", "1\n"), None);
+        assert_eq!(parse_usage("usage_usec 1\n", "", "1\n"), None);
+        assert_eq!(parse_usage("usage_usec 1\n", "1\n", ""), None);
     }
 }

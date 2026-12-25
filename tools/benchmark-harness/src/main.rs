@@ -1,4 +1,10 @@
-//! `mise run bench:overhead` and `mise run bench:profile`.
+//! `mise run bench:overhead` and `mise run bench:profile`, and the stream workloads.
+
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the results and errors of a command are for the terminal"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -9,7 +15,7 @@ use benchmark_harness::cgroup::DelegatedCgroup;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
-use benchmark_harness::{Error, overhead, process, profile};
+use benchmark_harness::{Error, overhead, process, profile, stream};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -23,6 +29,8 @@ struct Cli {
 enum Command {
     /// Compare the Python, TypeScript and Ruby apps with the Rust app
     Overhead(OverheadArguments),
+    /// Run the SSE, WebSocket and JSON-RPC workloads against the apps that serve them
+    Streams(StreamArguments),
     /// Record a flamegraph of one app during a workload
     Profile(ProfileArguments),
     /// Print the noise floor from the result files of two runs of the same apps
@@ -65,6 +73,25 @@ struct OverheadArguments {
 }
 
 #[derive(Args)]
+struct StreamArguments {
+    /// The file that lists the benchmark apps; it may lack an app for some languages
+    #[arg(long, default_value = "tools/benchmark-harness/stream-apps.json")]
+    apps: PathBuf,
+    /// Run only this workload; may be repeated
+    #[arg(long = "workload")]
+    workloads: Vec<String>,
+    /// How often each workload is run, each time against a new process of the app
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(5..))]
+    runs: u8,
+    /// How many seconds a WebSocket or JSON-RPC run takes
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..))]
+    duration: u64,
+    /// The directory to make the directory of this run in
+    #[arg(long, default_value = "benchmark-results/streams")]
+    output: PathBuf,
+}
+
+#[derive(Args)]
 struct ProfileArguments {
     #[command(flatten)]
     common: CommonArguments,
@@ -100,6 +127,7 @@ impl From<LanguageArgument> for Language {
 async fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Overhead(arguments) => compare(arguments).await,
+        Command::Streams(arguments) => run_streams(arguments).await,
         Command::Profile(arguments) => record(arguments).await,
         Command::NoiseFloor { files } => print_noise_floor(&files),
     };
@@ -139,6 +167,39 @@ async fn compare(arguments: OverheadArguments) -> Result<ExitCode, Error> {
     println!("{} apps ran. Results: {}", files.len(), options.output.display());
 
     let incomplete = overhead::incomplete(&files);
+    if incomplete.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    eprintln!("error: fewer than five valid runs:\n{}", incomplete.join("\n"));
+    Ok(ExitCode::FAILURE)
+}
+
+async fn run_streams(arguments: StreamArguments) -> Result<ExitCode, Error> {
+    let apps = AppSet::read_available(&arguments.apps)?;
+    let origin = overhead::Origin {
+        run: Run::current(Path::new("."))?,
+        host: HostInfo::detect()?,
+        noise_floor: None,
+    };
+    let options = stream::Options {
+        workloads: arguments.workloads,
+        runs: arguments.runs.into(),
+        duration: Duration::from_secs(arguments.duration),
+        output: create(&arguments.output.join(&origin.run.id))?,
+    };
+    process::raise_open_file_limit()?;
+    let groups = DelegatedCgroup::enter()?;
+
+    let file = stream::run(&apps, &options, &groups, &origin).await?;
+    println!("{}", stream::table(&file));
+    println!(
+        "{} results, {} not supported: {}",
+        file.results.len(),
+        file.not_supported.len(),
+        options.output.display()
+    );
+
+    let incomplete = stream::incomplete(&file);
     if incomplete.is_empty() {
         return Ok(ExitCode::SUCCESS);
     }

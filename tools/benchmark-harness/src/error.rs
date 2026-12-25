@@ -50,6 +50,9 @@ pub enum Error {
     #[error("the apps do not answer as expected, no load was generated:\n{}", .0.join("\n"))]
     AppsRejected(Vec<String>),
 
+    #[error("not supported: {0}")]
+    NotSupported(&'static str),
+
     #[error("there is no workload '{0}'")]
     UnknownWorkload(String),
 

@@ -6,8 +6,11 @@ use std::time::Duration;
 
 use benchmark_harness::Error;
 use benchmark_harness::host::HostInfo;
-use benchmark_harness::results::{App, Load, Measurement, ResultFile, Run, SCHEMA_VERSION, Sample, WorkloadResult};
+use benchmark_harness::results::{
+    App, Load, Measurement, NotSupported, ResultFile, Run, SCHEMA_VERSION, Sample, WorkloadResult,
+};
 use benchmark_harness::statistics::{NoiseFloor, Percentiles, Ratio, Spread};
+use benchmark_harness::stream::metrics::{DriverUsage, Protocol, StreamMetrics};
 use benchmark_harness::workload::Category;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -17,7 +20,10 @@ const SCHEMA: &str = include_str!("../../schema/result.schema.json");
 /// The digest of the schema in each version, ignoring its formatting. When the schema changes, raise
 /// `SCHEMA_VERSION` and the `const` in the schema and add a line; never change a line of a version that
 /// has been used.
-const SCHEMA_DIGESTS: [(u32, &str); 1] = [(1, "c240ab57a6d3c44d5fbaaa80a735d9538cc730e226465d1bc48bb82619fe63a4")];
+const SCHEMA_DIGESTS: [(u32, &str); 2] = [
+    (1, "c240ab57a6d3c44d5fbaaa80a735d9538cc730e226465d1bc48bb82619fe63a4"),
+    (2, "6524a699e879cd9bb0d1b7f192b01fafa380625312b16ff186f8edd263239ed0"),
+];
 
 fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
     Sample::new(Measurement {
@@ -85,7 +91,29 @@ fn file(results: Vec<WorkloadResult>) -> ResultFile {
     ResultFile::new(run, host(), Some(noise_floor), results)
 }
 
-/// Both kinds of load, a run without a summary, and optional fields that are absent.
+/// A run over event streams, with every optional field present or absent.
+fn stream_sample(complete: bool) -> Sample {
+    let percentiles = Percentiles {
+        p50: 1.0,
+        p90: 2.0,
+        p99: 3.0,
+        p99_9: 4.5,
+    };
+    Sample {
+        stream: Some(StreamMetrics {
+            protocol: Protocol::Sse,
+            message_count: 50_000,
+            messages_per_second: 10_000.0,
+            inter_event_jitter_us: complete.then_some(percentiles),
+            memory_per_connection_bytes: 20_480.5,
+            disconnect_cleanup_ms: complete.then_some(12.5),
+            driver: DriverUsage::new(Duration::from_secs(1), Duration::from_secs(5), 4),
+        }),
+        ..sample(1_000, &[])
+    }
+}
+
+/// Every kind of load, a run without a summary, and optional fields that are absent.
 fn complete_file() -> ResultFile {
     let valid = vec![sample(1_000, &[]); 5];
     let mut native = result(
@@ -102,7 +130,25 @@ fn complete_file() -> ResultFile {
     let mut compared = result(Category::Raw, Load::ClosedLoop { concurrency: 64 }, valid);
     compared.compare_with(&compared.clone(), None);
     assert!(compared.overhead.is_some());
-    file(vec![compared, native])
+    let load = Load::EventStreams {
+        concurrency: 1_000,
+        events: 50,
+        interval_ms: 100,
+        event_bytes: 64,
+        slow_consumers: 0,
+    };
+    let streams = [true, false].map(|complete| result(Category::Raw, load, vec![stream_sample(complete); 5]));
+    let mut file = file([compared, native].into_iter().chain(streams).collect());
+    file.not_supported = vec![not_supported()];
+    file
+}
+
+fn not_supported() -> NotSupported {
+    NotSupported {
+        workload: "mcp-tools-call".to_string(),
+        language: "rust".to_string(),
+        reason: "there is no MCP server".to_string(),
+    }
 }
 
 #[test]
@@ -250,8 +296,33 @@ fn should_compare_with_the_rust_app_of_the_same_run() {
 }
 
 #[test]
-fn should_not_mix_categories_in_a_table() {
+fn should_summarize_what_only_streams_have() {
     let file = complete_file();
+    let summary = |index: usize| file.results[index].summary.as_ref().expect("five valid runs");
+    assert_eq!(summary(0).stream, None);
+    let stream = summary(2).stream.as_ref().expect("a summary of streams");
+    assert!((stream.memory_per_connection_bytes.median - 20_480.5).abs() < 1e-9);
+    assert!((stream.driver_utilization.median - 0.05).abs() < 1e-9);
+    assert_eq!(stream.disconnect_cleanup_ms.map(|spread| spread.max), Some(12.5));
+    let stream = summary(3).stream.as_ref().expect("a summary of streams");
+    assert_eq!(
+        (stream.disconnect_cleanup_ms, stream.inter_event_jitter_us),
+        (None, None)
+    );
+}
+
+#[test]
+fn should_accept_a_file_without_results_only_if_it_says_why() {
+    let mut empty = file(Vec::new());
+    assert!(ResultFile::parse(&serde_json::to_string(&empty).expect("JSON")).is_err());
+    empty.not_supported = vec![not_supported()];
+    assert!(ResultFile::parse(&serde_json::to_string(&empty).expect("JSON")).is_ok());
+}
+
+#[test]
+fn should_not_mix_categories_in_a_table() {
+    let mut file = complete_file();
+    file.results.truncate(2);
     let tables = file.tables();
     assert_eq!(
         tables.keys().copied().collect::<Vec<_>>(),

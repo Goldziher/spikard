@@ -102,6 +102,7 @@ fn arguments(
             option("-q", rate.to_string().into());
             concurrency
         }
+        Load::EventStreams { .. } => return Err(Error::NotSupported("oha cannot read event streams")),
     };
     option("-c", concurrency.to_string().into());
     option("-z", format!("{}ms", duration.as_millis()).into());

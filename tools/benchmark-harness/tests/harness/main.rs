@@ -8,4 +8,6 @@ mod gate;
 mod interpreter;
 mod overhead;
 mod results;
+mod stream;
+mod streamer;
 mod workloads;

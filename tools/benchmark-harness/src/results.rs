@@ -9,11 +9,12 @@ use serde_json::Value;
 
 use crate::host::{self, HostInfo};
 use crate::statistics::{Comparison, NoiseFloor, Percentiles, Summary, to_f64};
+use crate::stream::metrics::StreamMetrics;
 use crate::workload::Category;
 use crate::{Error, schema};
 
 /// The version of the result schema. Raise it with every change to `schema/result.schema.json`.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 const DOCUMENT: &str = "the result file";
 const SCHEMA: &str = include_str!("../schema/result.schema.json");
@@ -28,6 +29,17 @@ pub struct ResultFile {
     /// `None` until it was measured on this host. No verdict is given without it.
     pub noise_floor: Option<NoiseFloor>,
     pub results: Vec<WorkloadResult>,
+    /// The workloads that were asked for but could not be run.
+    pub not_supported: Vec<NotSupported>,
+}
+
+/// A workload without a result, because the app or the harness lacks something.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotSupported {
+    pub workload: String,
+    pub language: String,
+    pub reason: String,
 }
 
 /// Where and when the numbers were produced.
@@ -88,6 +100,30 @@ pub enum Load {
     ClosedLoop { concurrency: u32 },
     /// Requests are sent at a fixed rate, whether or not earlier ones were answered.
     FixedRate { concurrency: u32, rate: f64 },
+    /// Each connection reads one stream of events, and all streams begin at the same moment.
+    EventStreams {
+        concurrency: u32,
+        /// How many events each client reads.
+        events: u64,
+        /// How long the app waits before each event but the first.
+        interval_ms: u64,
+        /// The length of the text in each event.
+        event_bytes: u64,
+        /// How many of the clients stop reading for a while.
+        slow_consumers: u32,
+    },
+}
+
+impl Load {
+    /// The number of concurrent connections.
+    #[must_use]
+    pub const fn concurrency(&self) -> u32 {
+        match self {
+            Self::ClosedLoop { concurrency }
+            | Self::FixedRate { concurrency, .. }
+            | Self::EventStreams { concurrency, .. } => *concurrency,
+        }
+    }
 }
 
 /// What a load generator observed in one run.
@@ -118,6 +154,8 @@ pub struct Sample {
     pub latency_us: Percentiles<f64>,
     pub cpu_seconds_per_1000_requests: f64,
     pub peak_memory_bytes: u64,
+    /// `None` for the HTTP workloads.
+    pub stream: Option<StreamMetrics>,
 }
 
 impl Run {
@@ -165,6 +203,7 @@ impl Sample {
             latency_us: measurement.latency_us,
             cpu_seconds_per_1000_requests: per(measurement.cpu_time.as_secs_f64() * 1_000.0, requests),
             peak_memory_bytes: measurement.peak_memory_bytes,
+            stream: None,
         }
     }
 }
@@ -205,6 +244,7 @@ impl ResultFile {
             host,
             noise_floor,
             results,
+            not_supported: Vec::new(),
         }
     }
 

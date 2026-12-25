@@ -78,6 +78,7 @@ impl Group for FakeGroup {
         Ok(Usage {
             cpu_time: Duration::from_millis(self.readings.fetch_add(1, Ordering::Relaxed)),
             peak_memory_bytes: PEAK_MEMORY_BYTES,
+            memory_bytes: PEAK_MEMORY_BYTES,
         })
     }
 

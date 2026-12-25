@@ -52,6 +52,8 @@ The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The gener
   on a route without parameters to validate.
 - `cold_import` prints how many milliseconds it took to import spikard in a new process. It is `null` for
   Rust.
+- `protocols` lists what the app serves for the stream workloads: `sse`, `websocket`, `json_rpc`. It may be
+  left out.
 
 `examples/reference_app.rs` is an app that reads the workload file when it starts. The tests use it.
 
@@ -86,6 +88,53 @@ with one run that is not recorded, and measured five times.
 CPU time and peak memory come from a cgroup of the app's own. The peak is that since the app was started,
 and includes page cache and socket buffers.
 
+## Stream workloads
+
+oha cannot drive event streams, WebSockets or batches of JSON-RPC calls, so the harness has a driver of its own.
+
+```sh
+cargo build --release --package benchmark-harness --examples
+cargo build --release --package benchmark-harness
+systemd-run --user --scope --property=Delegate=yes \
+  cargo run --release --package benchmark-harness -- streams --workload sse-1000
+```
+
+`streams` reads `stream-apps.json`, or `--apps FILE` in the same format, and writes one file for all apps,
+`benchmark-results/streams/<run id>/streams.json`. The list may lack a language. It has only the Rust app
+today, `examples/stream_app.rs`: the bindings do not expose SSE producers or WebSocket handlers.
+
+| Workload | Load | Latency |
+| --- | --- | --- |
+| `sse-100`, `sse-1000`, `sse-10000` | So many streams that begin at once, with 50 events each, one every 100 ms | To the first event |
+| `sse-slow-consumer` | 100 streams of 16 KB events. 10 of the clients stop reading for 3 seconds | To the first event |
+| `sse-disconnect` | 1,000 endless streams whose clients leave after 5 events | To the first event |
+| `websocket-echo-1`, `websocket-echo-64` | So many sockets that send again after each echo | Round trip |
+| `websocket-echo-1000-paced` | 1,000 sockets, 10,000 messages per second in all | Round trip, from when the message was due |
+| `json-rpc-64`, `json-rpc-batch-64` | 64 connections with one call, or a batch of 50, in each request | To the whole answer |
+| `mcp-tools-list`, `mcp-tools-call` | None. Spikard does not serve MCP, so these are listed as not supported | |
+
+- The driver compares every event, echo and result with the expected one. A missing, repeated, misplaced or
+  wrong message makes the run invalid. Before each run it sends the same messages over three connections, and
+  a wrong answer there stops the whole command.
+- The driver records its own CPU time. A run in which it used 80% or more of what its threads could use is
+  invalid, because the numbers may be those of the driver. The driver and the app share the host.
+- An app is started anew for each run. The memory for each connection is the highest memory of the app during
+  the run less that before the first connection, divided by the number of connections. It includes the
+  buffers of the sockets.
+- The jitter is how far the time between two events was from the interval, whichever side caused it.
+- `disconnect_cleanup_ms` is the time from when the clients left until the app counts no open stream.
+- A workload an app does not serve is in `not_supported` with the reason, never left out.
+- No verdict is given on the ratios between apps, because the noise floor is that of the HTTP workloads.
+
+An app serves these endpoints:
+
+- `GET /streams/sse?stream=S&events=N&interval_ms=M&bytes=B` streams `N` events with the data
+  `{"stream": S, "sequence": 0, "text": "xx..."}`. The sequence counts up from 0, the text is `B` times `x`,
+  and the app waits `M` milliseconds before each event but the first. Then it ends the stream.
+- `GET /streams/sse/open` answers with the number of streams it has not ended, as JSON.
+- `/streams/websocket` returns each JSON message unchanged.
+- `POST /rpc` has the JSON-RPC method `echo`, which returns its parameters.
+
 ## Results
 
 `schema/result.schema.json` describes a result file. `ResultFile::write` checks the file against it first,
@@ -94,6 +143,9 @@ in the schema and `SCHEMA_VERSION`, and add the digest to `tests/harness/results
 
 One unexpected or missing response makes a run invalid. Invalid runs stay in the file, but the summary is the median,
 minimum and maximum of the valid ones, and there is none for fewer than five.
+
+Version 2 of the schema added `not_supported`, the load `event_streams`, and `stream` in samples and
+summaries, which is `null` for the HTTP workloads. For SSE a request is a stream.
 
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
 
