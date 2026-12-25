@@ -167,6 +167,29 @@ proptest! {
     }
 
     #[test]
+    fn number_parameter_accepts_exactly_the_finite_numbers(
+        (source, location) in any_source(),
+        text in prop_oneof![
+            any::<f64>().prop_map(|n| n.to_string()),
+            prop::sample::select(vec!["nan", "-NaN", "inf", "-inf", "infinity", "1e999", "-1e999"])
+                .prop_map(str::to_string),
+            ANY_TEXT,
+        ],
+    ) {
+        let number = text.parse::<f64>().ok().filter(|number| number.is_finite());
+        match (validate_parameter(json!({"type": "number"}), source, &text), number) {
+            (Ok(params), Some(number)) => prop_assert_eq!(params, json!({"value": number})),
+            (Err(error), None) => {
+                prop_assert_eq!(error.errors.len(), 1);
+                prop_assert_eq!(&error.errors[0].error_type, "float_parsing");
+                prop_assert_eq!(&error.errors[0].loc, &[location, "value"]);
+                prop_assert_eq!(&error.errors[0].input, &json!(text));
+            }
+            (result, _) => prop_assert!(false, "wrong verdict for {:?}: {:?}", text, result),
+        }
+    }
+
+    #[test]
     fn string_parameter_keeps_its_text((source, _) in any_source(), text in ANY_TEXT) {
         let params = validate_parameter(json!({"type": "string"}), source, &text);
         prop_assert_eq!(params.map_err(|error| error.errors.len()), Ok(json!({"value": text})));

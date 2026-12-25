@@ -154,7 +154,8 @@ fn decode_value(raw: &str, parse_numbers: bool) -> Value {
         let json_float = normalized.as_ref().parse::<f64>();
         return match (json_integer, json_float, json_boolean, json_null) {
             (Ok(json_integer), _, _, _) => Value::from(json_integer),
-            (_, Ok(json_float), _, _) => Value::from(json_float),
+            // JSON has no NaN or infinity, so `nan`, `inf` and `1e999` stay text.
+            (_, Ok(json_float), _, _) if json_float.is_finite() => Value::from(json_float),
             (_, _, Ok(json_boolean), _) => Value::from(json_boolean),
             (_, _, _, Ok(true)) => Value::Null,
             _ => Value::from(normalized.as_ref()),
@@ -285,6 +286,17 @@ mod tests {
     fn parse_query_string_to_json_parses_numbers() {
         assert_eq!(parse_query_string_to_json(b"a=1", true), json!({"a": 1}));
         assert_eq!(parse_query_string_to_json(b"a=1.1", true), json!({"a": 1.1}));
+    }
+
+    #[test]
+    fn parse_query_string_to_json_keeps_non_finite_numbers_as_text() {
+        for text in ["nan", "NaN", "inf", "-inf", "infinity", "1e999", "-1e999"] {
+            assert_eq!(
+                parse_query_string_to_json(format!("a={text}").as_bytes(), true),
+                json!({ "a": text })
+            );
+        }
+        assert_eq!(parse_query_string_to_json(b"a=1e308", true), json!({"a": 1e308}));
     }
 
     #[test]

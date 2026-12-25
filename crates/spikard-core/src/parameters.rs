@@ -574,10 +574,12 @@ impl ParameterValidator {
                 .parse::<i64>()
                 .map(|i| json!(i))
                 .map_err(|e| format!("Invalid integer: {e}")),
-            Some("number") => value
-                .parse::<f64>()
-                .map(|f| json!(f))
-                .map_err(|e| format!("Invalid number: {e}")),
+            Some("number") => match value.parse::<f64>() {
+                Ok(number) if number.is_finite() => Ok(json!(number)),
+                // JSON has no NaN or infinity; `json!` would turn them into null.
+                Ok(_) => Err("Invalid number: not finite".to_string()),
+                Err(e) => Err(format!("Invalid number: {e}")),
+            },
             Some("boolean") => {
                 if value.is_empty() {
                     return Ok(json!(false));
