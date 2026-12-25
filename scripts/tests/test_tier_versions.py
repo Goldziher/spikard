@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import tempfile
+import tomllib
 import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,8 +16,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci/release"))
+sys.path.insert(0, str(ROOT / "crates/spikard-cli/scripts"))
 
 import changelog  # noqa: E402
+import generate_coordinates  # noqa: E402
 import platforms  # noqa: E402
 import release_manifest  # noqa: E402
 import tier_versions  # noqa: E402
@@ -216,6 +219,25 @@ class TierVersionTests(unittest.TestCase):
             assert message in accepted
         files = release_manifest.package_files(platforms.load(ROOT), "1.0.0")
         assert {"spikard-1.0.0.crate", "spikard-graphql-0.100.0.crate"} <= set(files)
+
+    def test_the_table_of_the_cli_has_the_tiers_of_alef_toml(self) -> None:
+        """The committed table is current, and a promotion in alef.toml alone changes it."""
+        with generate_coordinates.ALEF_TOML.open("rb") as source:
+            crate = tomllib.load(source)["crates"][0]
+        committed = generate_coordinates.TABLE.read_text(encoding="utf-8")
+        assert generate_coordinates.render(crate) == committed
+        languages = crate["readme"]["languages"]
+        for tier, variant in ((1, "Stable"), (2, "Preview"), (3, "Experimental")):
+            languages["go"]["tier"] = tier
+            entry = generate_coordinates.render(crate).split("pub const GO:")[1].split("};")[0]
+            assert f"tier: Some(SupportTier::{variant})," in entry
+        for tier in (None, 4):
+            languages["go"]["tier"] = tier
+            try:
+                accepted = generate_coordinates.render(crate)
+            except SystemExit as error:
+                accepted = str(error)
+            assert accepted == f"alef.toml has no tier 1, 2 or 3 for go, but {tier}"
 
     def test_a_binding_without_a_manifest_cannot_be_written(self) -> None:
         """The reason is part of the message."""
