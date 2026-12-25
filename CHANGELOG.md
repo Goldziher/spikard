@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 
 ### Fixed
@@ -20,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 
 ## [0.18.0] - 2026-12-24

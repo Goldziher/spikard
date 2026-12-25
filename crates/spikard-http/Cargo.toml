@@ -28,14 +28,6 @@ ignored = [
     "utoipa-swagger-ui",
 ]
 
-[features]
-default = []
-di = ["spikard-core/di"]
-# Marker feature: actual gating is by target_arch = "wasm32" in source.
-# Declare this feature so spikard-wasm and CI can use --features wasm as the
-# documented entry-point for the wasm32-unknown-unknown build.
-wasm = []
-
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { workspace = true, features = ["multipart", "ws"] }

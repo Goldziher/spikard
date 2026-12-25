@@ -1,7 +1,7 @@
 # Dependency Injection
 
-The Rust crate resolves the dependencies that a route declares before its handler runs. The `di` Cargo
-feature, on by default, turns this on. The language bindings have no dependency injection API.
+The Rust crate resolves the dependencies that a route declares before its handler runs. It is always
+compiled in; no Cargo feature is needed. The language bindings have no dependency injection API.
 
 ## Core Concepts
 

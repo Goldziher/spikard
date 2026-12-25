@@ -1,5 +1,3 @@
-#![cfg(feature = "di")]
-
 use http::Request;
 use spikard_core::RequestData;
 use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};

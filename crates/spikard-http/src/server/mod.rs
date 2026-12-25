@@ -47,7 +47,6 @@ struct GrpcMiddlewareState {
 /// Extract required dependencies from route metadata
 ///
 /// Placeholder implementation until routes can declare dependencies via metadata.
-#[cfg(feature = "di")]
 fn extract_handler_dependencies(route: &crate::Route) -> Vec<String> {
     route.handler_dependencies.clone()
 }
@@ -63,84 +62,42 @@ fn looks_like_json(body: &str) -> bool {
 }
 
 fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
-    #[cfg(feature = "di")]
-    {
-        crate::RouteMetadata {
-            method: route.method.to_string(),
-            path: route.path.clone(),
-            handler_name: route.handler_name.clone(),
-            request_schema: route
-                .request_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            response_schema: route
-                .response_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            parameter_schema: route
-                .parameter_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            file_params: route.file_params.clone(),
-            is_async: route.is_async,
-            cors: route.cors.clone(),
-            body_param_name: route.expects_json_body.then(|| "body".to_string()),
-            handler_dependencies: Some(route.handler_dependencies.clone()),
-            jsonrpc_method: route
-                .jsonrpc_method
-                .as_ref()
-                .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
-            static_response: None,
-            compression: route.compression.clone(),
-            body_limit: route.body_limit,
-            request_timeout_secs: route.request_timeout_secs,
-            rate_limit: route.rate_limit.clone(),
-            request_id: route.request_id,
-            jwt_auth: route.jwt_auth.clone(),
-            api_key_auth: route.api_key_auth.clone(),
-            authorization: route.authorization.clone(),
-            lifecycle_hooks: route.lifecycle_hooks.clone(),
-            openrpc_spec: route.openrpc_spec.clone(),
-        }
-    }
-    #[cfg(not(feature = "di"))]
-    {
-        crate::RouteMetadata {
-            method: route.method.to_string(),
-            path: route.path.clone(),
-            handler_name: route.handler_name.clone(),
-            request_schema: route
-                .request_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            response_schema: route
-                .response_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            parameter_schema: route
-                .parameter_validator
-                .as_ref()
-                .map(|validator| validator.schema().clone()),
-            file_params: route.file_params.clone(),
-            is_async: route.is_async,
-            cors: route.cors.clone(),
-            body_param_name: route.expects_json_body.then(|| "body".to_string()),
-            jsonrpc_method: route
-                .jsonrpc_method
-                .as_ref()
-                .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
-            static_response: None,
-            compression: route.compression.clone(),
-            body_limit: route.body_limit,
-            request_timeout_secs: route.request_timeout_secs,
-            rate_limit: route.rate_limit.clone(),
-            request_id: route.request_id,
-            jwt_auth: route.jwt_auth.clone(),
-            api_key_auth: route.api_key_auth.clone(),
-            authorization: route.authorization.clone(),
-            lifecycle_hooks: route.lifecycle_hooks.clone(),
-            openrpc_spec: route.openrpc_spec.clone(),
-        }
+    crate::RouteMetadata {
+        method: route.method.to_string(),
+        path: route.path.clone(),
+        handler_name: route.handler_name.clone(),
+        request_schema: route
+            .request_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        response_schema: route
+            .response_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        parameter_schema: route
+            .parameter_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone()),
+        file_params: route.file_params.clone(),
+        is_async: route.is_async,
+        cors: route.cors.clone(),
+        body_param_name: route.expects_json_body.then(|| "body".to_string()),
+        handler_dependencies: Some(route.handler_dependencies.clone()),
+        jsonrpc_method: route
+            .jsonrpc_method
+            .as_ref()
+            .map(|info| serde_json::to_value(info).unwrap_or(serde_json::json!(null))),
+        static_response: None,
+        compression: route.compression.clone(),
+        body_limit: route.body_limit,
+        request_timeout_secs: route.request_timeout_secs,
+        rate_limit: route.rate_limit.clone(),
+        request_id: route.request_id,
+        jwt_auth: route.jwt_auth.clone(),
+        api_key_auth: route.api_key_auth.clone(),
+        authorization: route.authorization.clone(),
+        lifecycle_hooks: route.lifecycle_hooks.clone(),
+        openrpc_spec: route.openrpc_spec.clone(),
     }
 }
 
@@ -733,17 +690,7 @@ fn route_supplied_openrpc_spec(routes: &[RouteHandlerPair]) -> Result<Option<ser
     Ok(supplied.map(|(_, spec)| spec.clone()))
 }
 
-/// Build an Axum router from routes and foreign handlers
-#[cfg(not(feature = "di"))]
-pub fn build_router_with_handlers(
-    routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-    hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> Result<AxumRouter, String> {
-    build_router_with_handlers_inner(routes, hooks, None, true)
-}
-
 /// Build an Axum router from routes and foreign handlers with optional DI container
-#[cfg(feature = "di")]
 pub fn build_router_with_handlers(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
@@ -755,8 +702,7 @@ pub fn build_router_with_handlers(
 fn build_router_with_handlers_inner(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-    #[cfg(feature = "di")] di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
-    #[cfg(not(feature = "di"))] _di_container: Option<()>,
+    di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
     enable_http_trace: bool,
 ) -> Result<AxumRouter, String> {
     let mut app = AxumRouter::new();
@@ -781,7 +727,6 @@ fn build_router_with_handlers_inner(
         type RouteEntry = (crate::Route, Arc<dyn Handler>, Option<crate::StaticResponse>);
         let mut handlers_by_method: HashMap<crate::Method, RouteEntry> = HashMap::new();
         for (route, handler) in route_handlers {
-            #[cfg(feature = "di")]
             let handler = if let Some(ref container) = di_container {
                 let required_deps = extract_handler_dependencies(&route);
                 if !required_deps.is_empty() {
@@ -1167,7 +1112,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
 ) -> Result<AxumRouter, String> {
-    #[cfg(all(feature = "di", debug_assertions))]
+    #[cfg(debug_assertions)]
     if let Some(di_container) = config.di_container.as_ref() {
         eprintln!(
             "[spikard-di] build_router: di_container has keys: {:?}",
@@ -1243,11 +1188,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         );
     }
 
-    #[cfg(feature = "di")]
     let mut app =
         build_router_with_handlers_inner(routes, hooks, config.di_container.clone(), config.enable_http_trace)?;
-    #[cfg(not(feature = "di"))]
-    let mut app = build_router_with_handlers_inner(routes, hooks, None, config.enable_http_trace)?;
 
     if let (Some(grpc_config), Some(registry)) = (config.grpc.clone(), grpc_registry)
         && !registry.is_empty()
@@ -1628,7 +1570,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: vec![],
         }
     }
@@ -1663,7 +1604,6 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
-            #[cfg(feature = "di")]
             handler_dependencies: vec![],
         }
     }
@@ -1873,20 +1813,11 @@ mod tests {
         assert_eq!(config.host, "0.0.0.0");
     }
 
-    #[cfg(feature = "di")]
     fn build_router_for_tests(
         routes: Vec<(crate::Route, Arc<dyn Handler>)>,
         hooks: Option<Arc<crate::LifecycleHooks>>,
     ) -> Result<AxumRouter, String> {
         build_router_with_handlers(routes, hooks, None)
-    }
-
-    #[cfg(not(feature = "di"))]
-    fn build_router_for_tests(
-        routes: Vec<(crate::Route, Arc<dyn Handler>)>,
-        hooks: Option<Arc<crate::LifecycleHooks>>,
-    ) -> Result<AxumRouter, String> {
-        build_router_with_handlers(routes, hooks)
     }
 
     #[test]

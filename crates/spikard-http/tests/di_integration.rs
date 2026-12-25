@@ -4,8 +4,6 @@
 //! These tests verify that the DI system integrates correctly with the HTTP handler pipeline.
 //! More complex DI features (factories, dependencies, cleanup) are tested in unit tests.
 
-#![cfg(feature = "di")]
-
 mod common;
 
 use axum::body::Body;
@@ -82,7 +80,6 @@ async fn test_di_value_injection() {
         cookies: Arc::new(HashMap::new()),
         method: "GET".to_string(),
         path: "/".to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     };
 
@@ -124,7 +121,6 @@ async fn test_di_missing_dependency_error() {
         cookies: Arc::new(HashMap::new()),
         method: "GET".to_string(),
         path: "/".to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     };
 
@@ -171,7 +167,6 @@ async fn test_di_multiple_value_dependencies() {
         cookies: Arc::new(HashMap::new()),
         method: "GET".to_string(),
         path: "/".to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     };
 
