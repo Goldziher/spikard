@@ -360,8 +360,21 @@ fn python_openapi_generation_uses_server_config_startup() -> Result<()> {
         "expected ServerConfig import in generated startup"
     );
     assert!(
-        code.contains("app.run(config=ServerConfig(host=\"0.0.0.0\", port=8000))"),
+        code.contains("app.run(config=ServerConfig(host=os.environ.get(\"HOST\", \"127.0.0.1\"), port=8000))"),
         "expected ServerConfig-based startup in generated python app"
+    );
+    Ok(())
+}
+
+#[test]
+fn ruby_openapi_server_listens_on_loopback_unless_host_is_set() -> Result<()> {
+    let dir = tempdir()?;
+    let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+    assert!(
+        code.contains("API.run!(host: ENV.fetch('HOST', '127.0.0.1'), port: 4567)"),
+        "expected the server to read HOST: {code}"
     );
     Ok(())
 }

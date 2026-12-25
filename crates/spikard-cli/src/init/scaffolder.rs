@@ -6,6 +6,11 @@
 
 use std::path::PathBuf;
 
+/// What the documents of every project say about the address of its server. The scaffolded code reads the
+/// same variable.
+pub(super) const BIND_ADDRESS_NOTE: &str = "The server accepts connections from this machine only. Set `HOST=0.0.0.0` to \
+     listen on every interface, as a container needs.";
+
 /// A file that will be created as part of project scaffolding.
 ///
 /// # Fields

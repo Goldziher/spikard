@@ -132,7 +132,9 @@ end
         let module_name = Self::module_name(project_name);
 
         format!(
-            r#"{{:ok, _server}} = {module_name}.start(port: 4000, host: "127.0.0.1")
+            r#"# The server accepts connections from this machine only, unless HOST names another address.
+host = System.get_env("HOST", "127.0.0.1")
+{{:ok, _server}} = {module_name}.start(port: 4000, host: host)
 Process.sleep(:infinity)
 "#
         )

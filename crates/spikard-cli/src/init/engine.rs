@@ -4,7 +4,7 @@
 //! initialization workflow: request validation, scaffolder selection,
 //! file creation, and user guidance generation.
 
-use super::scaffolder::ScaffoldedFile;
+use super::scaffolder::{BIND_ADDRESS_NOTE, ScaffoldedFile};
 use crate::codegen::{RenderedFile, TargetLanguage};
 use crate::coordinates::{self, PackageCoordinate};
 use crate::transaction::{self, NewFile, TransactionError};
@@ -215,6 +215,8 @@ An HTTP service in {language}, built with Spikard.
 | Run the tests | `{test}` |
 | Check the schema | `spikard validate {kind} {path}` |
 | Generate the code again | `spikard generate` |
+
+{BIND_ADDRESS_NOTE}
 
 ## Generated code
 

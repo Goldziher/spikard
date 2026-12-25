@@ -1124,9 +1124,13 @@ import msgspec
         r#"
 # Run the application
 if __name__ == "__main__":
+    import os
+
     from spikard.config import ServerConfig
 
-    app.run(config=ServerConfig(host="0.0.0.0", port=8000))
+    # The server accepts connections from this machine only, unless HOST names another address.
+    # In a container, set HOST=0.0.0.0 to listen on every interface.
+    app.run(config=ServerConfig(host=os.environ.get("HOST", "127.0.0.1"), port=8000))
 "#
         .to_string()
     }
