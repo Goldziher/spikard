@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import enum
 import inspect
 import json
 import re
@@ -448,12 +447,9 @@ def _native_config(value: Any) -> Any:
 
 
 def _native_field(value: Any) -> Any:
-    """Convert one dataclass field value: an enum member, or a list of nested config dataclasses."""
+    """Convert one dataclass field value, descending into lists of nested config dataclasses."""
     if isinstance(value, list):
         return [_native_config(item) for item in value]
-    if isinstance(value, enum.Enum):
-        native_type = getattr(_native, type(value).__name__, None)
-        return value if native_type is None else native_type(value.value)
     return _native_config(value)
 
 
