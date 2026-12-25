@@ -72,7 +72,6 @@ futures-util = "0.3"
 http-body = "1.1"
 http-body-util = "0.1"
 jsonwebtoken.workspace = true
-lazy_static = "1.5"
 mime = "0.3"
 multer.workspace = true
 regex = "1"
