@@ -131,3 +131,26 @@ mise run bench:instructions -- --base /path/to/base
   does not look like a regression.
 - To accept a regression, give the bench its own `threshold` in `gate.json` in the pull request that causes
   it, and remove it in the next one.
+
+## Binding conversion benches
+
+`bindings/` measures the handler bridge of a binding without a network: a request into the host language and
+the response back, for bodies of 1 KB and 100 KB with 5 and 50 headers. The same handler written in Rust is
+measured next to it, and the difference is the cost of the bridge.
+
+```sh
+mise run bench:binding:python
+mise run bench:binding:node -- --smoke   # call everything once
+```
+
+- `bindings/conversion` defines the cases, the checks and the criterion loop.
+- `bindings/python` and `bindings/node` compile the generated sources of the binding as a library, and export
+  its bridge from an extension module. They need the dependencies of the generated crate; the script tests
+  compare the two manifests.
+- criterion runs inside the host process, because the Node-API exists only there. `packages/python/benches`
+  and `crates/spikard-node/benches` hold the handlers and time the same calls from the host.
+- Before it is timed, every handler must return the body it was given and the length of the raw body. A debug
+  build is refused. A run in which one of the 8 benches of either side is missing fails.
+
+To add Ruby, add an extension crate like the other two, a handler and a host bench in its package, and an
+entry in `BINDINGS` in `bindings/run.py`.

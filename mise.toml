@@ -506,14 +506,23 @@ description = "Test the benchmark harness, the workload file and the result sche
 run = "cargo test --locked --release --package benchmark-harness"
 
 [tasks."bench:scripts:test"]
-description = "Test the scripts behind bench:instructions (no cargo, no valgrind)"
+description = "Test the scripts behind bench:instructions and bench:binding:* (no cargo, no valgrind)"
 run = [
   "python3 tools/benchmark-harness/tests/scripts/test_gate.py",
+  "python3 tools/benchmark-harness/tests/scripts/test_run_binding.py",
 ]
 
 [tasks."bench:instructions"]
 description = "Compare the instruction counts of the gated benches with another checkout (needs valgrind; arguments after -- : --base DIRECTORY [--summary FILE])"
 run = "python3 tools/benchmark-harness/instructions/gate.py"
+
+[tasks."bench:binding:python"]
+description = "Benchmark the request and response conversion of the Python binding (arguments after -- : [--smoke] [--table FILE])"
+run = "uv run --no-project --with pytest==9.2.0 --with pytest-benchmark==5.3.1 python tools/benchmark-harness/bindings/run.py python"
+
+[tasks."bench:binding:node"]
+description = "Benchmark the request and response conversion of the Node binding (needs pnpm install; arguments after -- : [--smoke] [--table FILE])"
+run = "python3 tools/benchmark-harness/bindings/run.py node"
 
 [tasks."bench:overhead"]
 description = "Compare the benchmark app of each Tier 1 binding with the Rust app (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS] [--noise-floor FILE])"
