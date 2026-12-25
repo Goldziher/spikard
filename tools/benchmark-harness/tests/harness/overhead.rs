@@ -13,7 +13,7 @@ use benchmark_harness::Error;
 use benchmark_harness::apps::{AppSet, Language};
 use benchmark_harness::cgroup::{Group, Groups, Usage};
 use benchmark_harness::host::HostInfo;
-use benchmark_harness::overhead::{self, Options, Origin};
+use benchmark_harness::overhead::{self, IncompletePolicy, Options, Origin};
 use benchmark_harness::process::RunningApp;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
@@ -212,6 +212,38 @@ async fn should_write_a_result_file_for_each_of_the_four_apps() {
     let raw = tables.find("### Raw").expect("a table of raw workloads");
     let validated = tables.find("### Validated").expect("a table of validated workloads");
     assert!(raw < tables.find("plain-text").expect("a row") && validated < tables.find("path-int").expect("a row"));
+}
+
+#[tokio::test]
+async fn should_accept_incomplete_results_only_when_asked_and_if_every_app_has_a_complete_one() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let groups = FakeGroups::new();
+    let apps = apps(directory.path(), None);
+    let mut files = compare(&apps, &["plain-text", "path-int"], directory.path(), &groups)
+        .await
+        .expect("four correct apps");
+    let none: Vec<String> = Vec::new();
+    assert_eq!(
+        overhead::accept(&files, IncompletePolicy::Refuse).expect("all are complete"),
+        none
+    );
+
+    let expected = ["ruby: plain-text with 64 connections: {}"];
+    files.get_mut(&Language::Ruby).expect("the Ruby app").results[0].summary = None;
+    match overhead::accept(&files, IncompletePolicy::Refuse) {
+        Err(Error::Incomplete(results)) => assert_eq!(results, expected),
+        other => panic!("expected incomplete results, got {other:?}"),
+    }
+    assert_eq!(
+        overhead::accept(&files, IncompletePolicy::Accept).expect("one result of the app is complete"),
+        expected
+    );
+
+    files.get_mut(&Language::Ruby).expect("the Ruby app").results[1].summary = None;
+    match overhead::accept(&files, IncompletePolicy::Accept) {
+        Err(Error::Incomplete(results)) => assert_eq!(results.len(), 2, "{results:?}"),
+        other => panic!("expected an app without a result, got {other:?}"),
+    }
 }
 
 #[tokio::test]

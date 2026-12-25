@@ -69,6 +69,11 @@ path = "error-handling/main.rs"
 test = false
 
 [[bin]]
+name = "openapi"
+path = "openapi/main.rs"
+test = false
+
+[[bin]]
 name = "testing"
 path = "testing/main.rs"
 test = false

@@ -6,7 +6,8 @@ Usage:
     python3 scripts/ci/python/docs_support_matrix.py [--root PATH] check
 
 `collect` reads the e2e reports that suite_counts.py kept (see docs_support_results.py) and writes RESULTS. The docs
-build shows them, and shows "no result" for a suite without one.
+build shows them, and shows "no result" for a suite without one. It also shows MUTATION, the report of
+mutation_check.py, when that file is there. A category whose tests pass without its feature has no green result.
 
 `check` fails when the declared tier of a binding is higher than the matrix shows: a member of the tier's feature set
 is not exported, or a fixture category in it has no green result from a suite that drives the binding (ADR 0026, 0034).
@@ -36,12 +37,15 @@ from pathlib import Path
 
 import docs_facts
 import docs_support_results
+import mutation_check
 from docs_facts import FactError
 from docs_support_results import normal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFINITION = "scripts/ci/python/docs_support_matrix.toml"
 RESULTS = "target/support-results.json"
+MUTATION = "target/mutation-check.json"
+MUTATION_STATUSES = (mutation_check.RED, mutation_check.GREEN, mutation_check.NOT_APPLICABLE, mutation_check.ERROR)
 FIXTURES = "fixtures"
 SKIPS = f"{FIXTURES}/skips.toml"
 GAPS = "crates/spikard-e2e-http/binding-gaps.json"
@@ -75,6 +79,8 @@ HEADING_RE = re.compile(r"^#### (?:SPIKARD)?(\w+)$")
 METHOD_RE = re.compile(r"^###### (?:static )?(\w+)\(")
 FIELD_RE = re.compile(r"^\| `(\w+)\??`")
 
+# The entries of `bindings` in platforms.toml that alef.toml names differently. ~keep
+NATIVE_LANGUAGES = {"node": "typescript", "c-ffi": "ffi"}
 # What a reader calls each kind of registry in platforms.toml. ~keep
 CHANNELS = {
     "pypi": "PyPI",
@@ -124,6 +130,13 @@ class Matrix:
     gaps: list[dict]
     results: dict
     untested: dict[tuple[str, str], int] = field(default_factory=dict)
+    mutation: dict = field(default_factory=dict)
+    """The report of the mutation check: its commit, its date, and `status` by language and category."""
+
+    def mutated(self, binding: Binding, category: str) -> str:
+        """What the tests of a category did when the feature was removed from the harness."""
+        language = binding.suite.language if binding.suite else ""
+        return self.mutation.get("status", {}).get((language, category), "no result")
 
     def exported(self, binding: Binding, feature: dict) -> list[str]:
         """The members of a feature that a binding exports."""
@@ -149,6 +162,8 @@ class Matrix:
             return f"{failed} failed"
         if not result["complete"]:
             return "no result"
+        if self.mutated(binding, category) == mutation_check.GREEN:
+            return "passes without the feature"
         return "pass" if tested == total else f"pass ({tested} of {total})"
 
 
@@ -212,6 +227,24 @@ def untested_counts(skips: list[dict], fixtures: dict[str, list[str]]) -> dict[t
     return dict(counts)
 
 
+def load_mutation(root: Path) -> dict:
+    """The report of the mutation check, or nothing when the build has none."""
+    path = root / MUTATION
+    if not path.is_file():
+        return {}
+    report = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        status = {(row["language"], row["category"]): row["status"] for row in report["rows"]}
+        commit, date = report["commit"], report["date"]
+    except (KeyError, TypeError) as error:
+        raise FactError(f"{MUTATION}: is not a report of mutation_check.py") from error
+    if unknown := sorted(set(status.values()) - set(MUTATION_STATUSES)):
+        raise FactError(f"{MUTATION}: unknown status {', '.join(unknown)}")
+    if not status:
+        raise FactError(f"{MUTATION}: lists no category")
+    return {"commit": commit, "date": date, "status": status}
+
+
 def load(root: Path) -> Matrix:
     """Read every source."""
     definition = tomllib.loads(docs_facts.read(root, DEFINITION))
@@ -220,7 +253,7 @@ def load(root: Path) -> Matrix:
     fixtures = load_fixtures(root)
     tiers = docs_facts.language_tiers(root)
     if differ := tiers.keys() ^ definition["bindings"].keys():
-        raise FactError(f"{DEFINITION} and {docs_facts.TIERS} do not both list {', '.join(sorted(differ))}")
+        raise FactError(f"{DEFINITION} and {docs_facts.ALEF} do not both list {', '.join(sorted(differ))}")
     bindings = []
     for key, entry in definition["bindings"].items():
         suite = None
@@ -238,6 +271,7 @@ def load(root: Path) -> Matrix:
         gaps["gaps"],
         results,
         untested_counts(skips, fixtures),
+        load_mutation(root),
     )
 
 
@@ -323,12 +357,15 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
         raise FactError(f"{docs_facts.PLATFORMS}: has no `languages`, which the support matrix lists")
     facts = docs_facts.load(root)
     tag_versioned = docs_facts.tag_versioned(root)
+    tiers = docs_facts.language_tiers(root)
     rows = []
     for binding in matrix.bindings:
         entry = data["languages"].get(binding.key)
         if entry is None:
             raise FactError(f"{docs_facts.PLATFORMS}: `languages` has no {binding.key}")
-        built = data["bindings"].get(entry.get("natives", ""))
+        natives = entry.get("natives", "")
+        built = data["bindings"].get(natives)
+        native_tier = tiers.get(NATIVE_LANGUAGES.get(natives, natives), binding.tier)
         if not built and "platforms" not in entry:
             raise FactError(f"{docs_facts.PLATFORMS}: `languages.{binding.key}` names neither natives nor platforms")
         rows.append(
@@ -336,7 +373,7 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
                 binding.label,
                 str(binding.tier),
                 runtime_cell(binding.key, entry["runtime"], facts),
-                ", ".join(entry["platforms"] if "platforms" in entry else target_labels(data["targets"], built)),
+                ", ".join(entry.get("platforms") or target_labels(data["targets"], built, native_tier)),
                 install_channel(root, entry, data["registries"], binding.key),
                 entry["codegen"],
                 published_version(binding.key, binding.tier, tag_versioned),
@@ -346,11 +383,11 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
     return table([*header, "Published version from 1.0.0"], rows)
 
 
-def target_labels(targets: dict, built: dict) -> list[str]:
+def target_labels(targets: dict, built: dict, tier: int) -> list[str]:
     """The platforms a binding is built for: the rule of binding_targets in scripts/ci/release/platforms.py."""
     labels = []
     for triple, target in targets.items():
-        default = target["support"] == "required" if built["tier"] == TIER_1 else target["primary"]
+        default = target["support"] == "required" if tier == TIER_1 else target["primary"]
         if triple in built.get("extra", []) or (default and triple not in built.get("unsupported", {})):
             labels.append(target["label"])
     return labels
@@ -388,6 +425,21 @@ def tests_table(matrix: Matrix, tier: int) -> str:
             link = f"[{category}]({REPOSITORY}/blob/main/{FIXTURES}/{category}.json)"
             rows.append([link, feature["name"], str(len(matrix.fixtures[category])), *cells])
     return table(["Fixture category", "Feature", "Fixtures", *(binding.label for binding in bindings)], rows)
+
+
+def mutation_table(matrix: Matrix) -> str:
+    """What the mutation check found for every category of the suites that drive their binding."""
+    if not matrix.mutation:
+        return "This build has no results of the mutation check."
+    bindings = [binding for binding in matrix.bindings if binding.suite and not binding.suite.contract]
+    rows = [
+        [f"`{category}`", *(matrix.mutated(binding, category) for binding in bindings)]
+        for feature in matrix.features
+        for category in feature["categories"]
+    ]
+    run = f"commit {commit_link(matrix.mutation['commit'])} of {matrix.mutation['date']}"
+    header = ["Fixture category", *(binding.label for binding in bindings)]
+    return f"These results are those of {run}.\n\n{table(header, rows)}"
 
 
 def suite_names(matrix: Matrix, languages: list[str]) -> str:
@@ -441,6 +493,7 @@ def variables(root: Path) -> dict[str, str]:
     values = {
         "support.source": source_line(root, matrix),
         "support.bindings": bindings_table(root, matrix),
+        "support.mutation": mutation_table(matrix),
         "support.gaps": gaps_table(matrix),
         "support.skips": skips_table(matrix),
     }

@@ -88,8 +88,17 @@ fn visit_problems<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Value, &'a st
             {
                 visit(value, type_uri);
             }
-            for member in members.values() {
-                visit_problems(member, visit);
+            for (name, member) in members {
+                match member {
+                    // ~keep The `extensions` of a GraphQL error are not a problem document. Their type is checked by
+                    // `crates/spikard-graphql/tests/error_pages.rs`.
+                    Value::Object(extensions) if name == "extensions" => {
+                        for extension in extensions.values() {
+                            visit_problems(extension, visit);
+                        }
+                    }
+                    _ => visit_problems(member, visit),
+                }
             }
         }
         Value::Array(items) => {
@@ -167,15 +176,13 @@ fn the_registry_follows_the_status_mapping() {
 
 #[test]
 fn every_problem_in_the_fixtures_matches_the_registry() {
-    let graphql = repository_dir("testing_data").join("graphql");
     for tree in ["fixtures", "testing_data"] {
         let mut files = Vec::new();
         json_files(&repository_dir(tree), &mut files);
 
         let mut examined = 0;
         let mut wrong = Vec::new();
-        // ~keep GraphQL puts its own type URIs in the `extensions` of an error.
-        for file in files.iter().filter(|file| !file.starts_with(&graphql)) {
+        for file in &files {
             let text = fs::read_to_string(file).expect("a fixture file is readable");
             // ~keep testing_data holds a few documents that are invalid on purpose.
             let Ok(document) = serde_json::from_str::<Value>(&text) else {

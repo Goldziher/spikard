@@ -3,6 +3,9 @@
 //! `docs/errors.md` lists the codes between two markers, and every code has a page under `docs/errors/` at the
 //! address of its type URI. Both are rendered from [`ProblemCode::iter`]. After a change of the registry, add the
 //! code to [`REFERENCE`] and run this test with `SPIKARD_UPDATE_DOCS=1` to write the files.
+//!
+//! `crates/spikard-graphql/tests/error_pages.rs` does the same for the type URIs that only GraphQL errors have. The
+//! first line of a page names the test that owns it.
 
 use spikard_core::{ProblemCode, ProblemDetails, ProblemFieldError};
 use std::collections::BTreeSet;
@@ -13,6 +16,9 @@ use std::path::{Path, PathBuf};
 const UPDATE_DOCS: &str = "SPIKARD_UPDATE_DOCS";
 const BEGIN: &str = "<!-- BEGIN GENERATED PROBLEM CODES -->\n";
 const END: &str = "<!-- END GENERATED PROBLEM CODES -->";
+/// The first line of a page that `spikard-graphql` renders and checks.
+const GRAPHQL_PAGE: &str =
+    "<!-- Generated from GraphQLError by crates/spikard-graphql/tests/error_pages.rs. Do not edit. -->\n";
 
 /// What the registry does not say about a code.
 struct Reference {
@@ -290,13 +296,12 @@ fn the_reference_has_no_page_or_text_for_an_unknown_code() {
     let slugs: BTreeSet<String> = ProblemCode::iter().map(|code| format!("{}.md", code.slug())).collect();
     let pages: BTreeSet<String> = fs::read_dir(repository_path("../../docs/errors"))
         .expect("docs/errors is readable")
-        .map(|entry| {
-            entry
-                .expect("readable entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
+        .map(|entry| entry.expect("readable entry"))
+        .filter(|entry| {
+            let text = fs::read_to_string(entry.path()).expect("a page is readable");
+            !text.starts_with(GRAPHQL_PAGE)
         })
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(pages, slugs);
 

@@ -38,9 +38,9 @@ module Routes
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 
   # The application with a route for every operation. Fails when a handler is missing.
@@ -49,25 +49,21 @@ module Routes
     raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
 
     app = Spikard::App.new
-    app.get("/shipments") do
-      answer(api_handlers.list_shipments, 200)
+    app.get("/shipments", middleware: { jwt_auth: security.bearer_auth }) do
+      answer(200, api_handlers.list_shipments)
     end
-    app.post("/shipments", body: NewShipment) do |body|
-      answer(api_handlers.create_shipment(body), 201)
+    app.post("/shipments", body: NewShipment, middleware: { jwt_auth: security.bearer_auth }) do |body, request|
+      refusal = refusal(api_handlers.authorize_api_key_auth(request, []))
+      next refusal if refusal
+
+      answer(201, api_handlers.create_shipment(body))
     end
     app.head("/shipments/{shipment_id}/label") do |shipment_id:|
-      answer(api_handlers.head_shipments_shipment_id_label(shipment_id: shipment_id), 204)
+      answer(204, api_handlers.head_shipments_shipment_id_label(shipment_id: shipment_id))
     end
     app.put("/shipments/{shipment_id}/label") do |shipment_id:|
-      answer(api_handlers.upload_label(shipment_id: shipment_id), 204)
+      answer(204, api_handlers.upload_label(shipment_id: shipment_id))
     end
     app
-  end
-
-  # `result` with the documented status, unless the handler gave the hash of a complete answer.
-  def answer(result, status)
-    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-    result = { status_code: status, content: result, headers: {} } unless is_complete
-    result.merge(content: Types.plain(result[:content]))
   end
 end

@@ -1,0 +1,46 @@
+# frozen_string_literal: true
+
+# Template branches 1.0.0
+
+require_relative "routes"
+
+# Implement the operations here.
+module Handlers
+  module_function
+
+  # Store a reading
+  #
+  # The documented status is 200.
+  def store_reading(_body, id:, day:, ratio:, verbose:, draft:)
+    raise NotImplementedError, "storeReading"
+  end
+
+  # The documented status is 200.
+  def store_raw_reading(_body, id:)
+    raise NotImplementedError, "storeRawReading"
+  end
+
+  # The documented status is 200.
+  def list_marks
+    raise NotImplementedError, "listMarks"
+  end
+
+  # The documented status is 200.
+  def add_marks(_body)
+    raise NotImplementedError, "addMarks"
+  end
+
+  # The documented status is 200.
+  def replace_marks(_body)
+    raise NotImplementedError, "replaceMarks"
+  end
+
+  # The documented status is 200.
+  def reset_marks(_body)
+    raise NotImplementedError, "resetMarks"
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

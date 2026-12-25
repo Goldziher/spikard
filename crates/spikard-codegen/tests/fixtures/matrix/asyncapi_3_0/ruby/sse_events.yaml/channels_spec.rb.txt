@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+# Server-Sent Events Notification API 1.0.0
+
+require "json"
+require "spikard"
+require_relative "handlers"
+
+# One example for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the example fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+RSpec.describe Routes do
+  around do |example|
+    Spikard::TestClient.from_app(APP) do |client|
+      @client = client
+      example.run
+    end
+  end
+
+  it "exchanges a message on /user/{userId}/notifications" do
+    event = @client.sse("/user/00000000-0000-4000-8000-000000000001/notifications").first
+    expect(JSON.parse(event.data)).not_to be_nil
+  end
+
+  it "exchanges a message on /system/events" do
+    event = @client.sse("/system/events").first
+    expect(JSON.parse(event.data)).not_to be_nil
+  end
+
+  it "exchanges a message on /analytics/{accountId}/events" do
+    event = @client.sse("/analytics/00000000-0000-4000-8000-000000000001/events").first
+    expect(JSON.parse(event.data)).not_to be_nil
+  end
+
+  it "exchanges a message on /orders/{orderId}/status" do
+    event = @client.sse("/orders/00000000-0000-4000-8000-000000000001/status").first
+    expect(JSON.parse(event.data)).not_to be_nil
+  end
+
+  it "exchanges a message on /status/feed" do
+    event = @client.sse("/status/feed").first
+    expect(JSON.parse(event.data)).not_to be_nil
+  end
+end

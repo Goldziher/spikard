@@ -41,6 +41,7 @@ tracing.workspace = true
 async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+# tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
 
 [lints]

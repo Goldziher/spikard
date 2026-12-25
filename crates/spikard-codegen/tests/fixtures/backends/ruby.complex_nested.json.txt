@@ -9,6 +9,16 @@ require "spikard"
 
 module Types
   include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
 end
 
 OrganizationType = Types::String.enum("startup", "enterprise", "nonprofit", "educational", "personal")
@@ -260,34 +270,34 @@ module Handlers
   end
 end
 
-# The answers with another status than 200.
+# The answers with the documented status.
 module Answers
   module_function
 
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 end
 
 APP = Spikard::App.new
 APP.get("/organizations") do
-  Handlers.list_organizations
+  Answers.answer(200, Handlers.list_organizations)
 end
 APP.post("/organizations", body: CreateOrganizationInput) do |body|
   Answers.answer(201, Handlers.create_organization(body))
 end
 APP.get("/organizations/{org_id}") do |org_id:|
-  Handlers.get_organization(org_id: org_id)
+  Answers.answer(200, Handlers.get_organization(org_id: org_id))
 end
 APP.get("/organizations/{org_id}/projects") do |org_id:|
-  Handlers.list_projects(org_id: org_id)
+  Answers.answer(200, Handlers.list_projects(org_id: org_id))
 end
 APP.get("/projects/{project_id}/tasks") do |project_id:|
-  Handlers.list_tasks(project_id: project_id)
+  Answers.answer(200, Handlers.list_tasks(project_id: project_id))
 end
 APP.post("/projects/{project_id}/tasks", body: CreateTaskInput) do |body, project_id:|
   Answers.answer(201, Handlers.create_task(body, project_id: project_id))

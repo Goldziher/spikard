@@ -1,0 +1,41 @@
+// WebSocket Chat API 1.0.0
+
+// One test for every channel. It connects to the application and exchanges one message. Where the
+// application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
+
+import { TestClient } from "@spikard/node";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { app } from "./handlers.js";
+
+/** The type of the problem that the runtime answers with if a message does not fit the schema of its channel. */
+const REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error";
+
+let client: TestClient;
+
+beforeAll(async () => {
+  client = await TestClient.fromApp(app);
+});
+
+afterAll(() => client.close());
+
+test("/chat/{roomId}", async () => {
+  const socket = await client.websocket("/chat/00000000-0000-4000-8000-000000000001");
+  await socket.sendText("{\"content\":\"string\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"sender\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"online\",\"username\":\"string\"},\"timestamp\":\"2026-01-01T00:00:00Z\"}");
+  expect(await socket.receiveText()).not.toContain(REFUSAL);
+  await socket.close();
+});
+
+test("/notifications/{userId}", async () => {
+  const socket = await client.websocket("/notifications/00000000-0000-4000-8000-000000000001");
+  await socket.sendText("{\"id\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"message\"}");
+  expect(await socket.receiveText()).not.toContain(REFUSAL);
+  await socket.close();
+});
+
+test("/presence", async () => {
+  const socket = await client.websocket("/presence");
+  await socket.sendText("{\"status\":\"online\",\"userId\":\"00000000-0000-4000-8000-000000000001\"}");
+  expect(await socket.receiveText()).not.toContain(REFUSAL);
+  await socket.close();
+});

@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+# User Management API 2.0.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every operation. The handlers have to define all of them.
+  OPERATIONS = [:list_users, :create_user, :get_user_by_id, :update_user, :delete_user, :get_user_profile, :update_user_profile, :login, :logout].freeze
+
+  # What the runtime needs to check credentials: how to verify tokens, and the keys that are accepted.
+  Security = Struct.new(:bearer_auth, keyword_init: true) do
+    # Keeps the secrets out of logs.
+    def inspect
+      "#<Security>"
+    end
+    alias_method :to_s, :inspect
+  end
+
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
+  end
+
+  # The application with a route for every operation. Fails when a handler is missing.
+  def create_app(api_handlers, security)
+    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.get("/users", middleware: { jwt_auth: security.bearer_auth }) do
+      answer(200, api_handlers.list_users)
+    end
+    app.post("/users", body: CreateUserInput, middleware: { jwt_auth: security.bearer_auth }) do |body|
+      answer(201, api_handlers.create_user(body))
+    end
+    app.get("/users/{user_id}", middleware: { jwt_auth: security.bearer_auth }) do |user_id:|
+      answer(200, api_handlers.get_user_by_id(user_id: user_id))
+    end
+    app.put("/users/{user_id}", body: UpdateUserInput, middleware: { jwt_auth: security.bearer_auth }) do |body, user_id:|
+      answer(200, api_handlers.update_user(body, user_id: user_id))
+    end
+    app.delete("/users/{user_id}", middleware: { jwt_auth: security.bearer_auth }) do |user_id:|
+      answer(204, api_handlers.delete_user(user_id: user_id))
+    end
+    app.get("/users/{user_id}/profile", middleware: { jwt_auth: security.bearer_auth }) do |user_id:|
+      answer(200, api_handlers.get_user_profile(user_id: user_id))
+    end
+    app.patch("/users/{user_id}/profile", body: UpdateProfileInput, middleware: { jwt_auth: security.bearer_auth }) do |body, user_id:|
+      answer(200, api_handlers.update_user_profile(body, user_id: user_id))
+    end
+    app.post("/auth/login", body: LoginRequest) do |body|
+      answer(200, api_handlers.login(body))
+    end
+    app.post("/auth/logout", middleware: { jwt_auth: security.bearer_auth }) do
+      answer(204, api_handlers.logout)
+    end
+    app
+  end
+end

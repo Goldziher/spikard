@@ -1,0 +1,45 @@
+// Simple Calculator RPC API 1.0.0
+
+use super::models;
+use super::routes::{Handlers, JsonRpcError};
+
+/// Implement the methods here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn calculator_add(&self, _params: models::CalculatorAddParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.add"))
+    }
+
+    async fn calculator_subtract(&self, _params: models::CalculatorSubtractParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.subtract"))
+    }
+
+    async fn calculator_multiply(&self, _params: models::CalculatorMultiplyParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.multiply"))
+    }
+
+    async fn calculator_divide(&self, _params: models::CalculatorDivideParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.divide"))
+    }
+
+    async fn calculator_power(&self, _params: models::CalculatorPowerParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.power"))
+    }
+
+    async fn calculator_sqrt(&self, _params: models::CalculatorSqrtParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.sqrt"))
+    }
+
+    async fn calculator_abs(&self, _params: models::CalculatorAbsParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.abs"))
+    }
+
+    async fn calculator_round(&self, _params: models::CalculatorRoundParams) -> Result<f64, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.round"))
+    }
+
+    async fn calculator_batch(&self, _params: models::CalculatorBatchParams) -> Result<Vec<f64>, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("calculator.batch"))
+    }
+}

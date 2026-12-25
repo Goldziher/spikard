@@ -102,6 +102,8 @@ mise run test:bindings      # Package tests of the bindings
 mise run test:all           # Rust core and bindings
 ```
 
+`mise run test` runs the tests with [cargo-nextest](https://nexte.st) and fails when a test that cargo lists did not run. `mise run setup` installs nextest; `mise run rust:nextest:install` installs only that.
+
 The first two need the PHP, Elixir, Ruby and Node.js tools listed under [Prerequisites](#prerequisites). To test the core crates with only Rust installed, run:
 
 ```bash
@@ -154,7 +156,7 @@ mise run rust:api:check     # What CI runs
 
 Read the diff: it is the API change you are asking for. CI compares the snapshots on Linux, so take them on Linux if another platform gives a different result.
 
-Public signatures may name types only from the standard library, `http`, `bytes`, `serde`, `serde_json`, `tower` and the Spikard crates. `foreign-paths.baseline` lists the violations that existed when the rule was added. It can only shrink: `rust:api:snapshot` removes the entries you fix and fails on a new one, so wrap the foreign type instead of adding a line. Errors as `String`, `#[doc(hidden)]` outside a `__private` module, items that all features remove and items from a Spikard crate without a snapshot are reported, but do not fail yet. The last group includes the `spikard-graphql` types that `spikard` re-exports: CI does not see a change to their fields or signatures, so check it by hand.
+Public signatures may name types only from the standard library, `http`, `bytes`, `serde`, `serde_json`, `tower` and the Spikard crates. `foreign-paths.baseline` lists the violations that existed when the rule was added. It can only shrink: `rust:api:snapshot` removes the entries you fix and fails on a new one, so wrap the foreign type instead of adding a line. A Cargo feature may only add items: the check fails when all features remove or change an item of the default features. Errors as `String`, `#[doc(hidden)]` outside a `__private` module and items from a Spikard crate without a snapshot are reported, but do not fail yet. The last group includes the `spikard-graphql` types that `spikard` re-exports: CI does not see a change to their fields or signatures, so check it by hand.
 
 `mise run rust:semver` compares the three crates with their last published release. The comparison is not with the base branch: while `main` has breaking changes that are not released yet, every pull request that triggers the job fails without the `breaking-change` label, even if it breaks nothing itself. Before 1.0.0, add the label and rerun the failed job. From 1.0.0 on, the label has no effect: a breaking change needs a new major version.
 
@@ -169,6 +171,12 @@ mise run codegen:snapshots
 The tests need Python, Ruby, Node.js, PHP and Elixir. If you do not have them, take the artifact `codegen-snapshots` of the failed job "Rust test (ubuntu-latest)": delete the directories that it holds, then unpack it into the root of the repository.
 
 Read the diff: it is the change that users see in their generated code.
+
+### Minimum supported Rust version
+
+The published crates build on Rust 1.99, the `rust-version` in the root `Cargo.toml`. `rust-toolchain.toml` pins a newer toolchain for development, so your build can pass with an API that 1.99 does not have. CI runs `mise run rust:check:msrv` on every pull request that changes a crate. To run it yourself, install the toolchain with `rustup toolchain install 1.99 --profile minimal`.
+
+From 1.0.0 the minimum rises only in a minor release, and never to a toolchain less than six months old. [ADR 0027](docs/adr/0027-freeze-the-public-api-surface-under-a-stability-policy.md) sets this policy and the version for 1.0.0.
 
 ## Generated and hand-written files
 
@@ -185,7 +193,7 @@ Most of the files in this repository are generated. An edit to one is lost at th
 | `skills/`, and `plugin/` except its `README.md` | `plugin/.ai-rulez/` | `mise run plugin:generate` |
 | `AGENTS.md`, `CLAUDE.md` (not committed) | `.ai-rulez/` | `npx -y ai-rulez@latest generate` |
 
-`mise run alef:generate` runs `alef all --clean`, which also formats the output, and then builds the Dart bridge crate. It warns about a formatter that is not installed and skips it; after you install that formatter, run `mise run alef:format`. Commit the source and the regenerated output together. `mise run alef:verify` tells you whether the output is current.
+`mise run alef:generate` runs `alef all --clean`, which also formats the output, then `mise run alef:replace`, which applies the text replacements of `alef.toml` and formats the Elixir suites again (it needs `mix`), and then builds the Dart bridge crate. It warns about a formatter that is not installed and skips it; after you install that formatter, run `mise run alef:format`. Commit the source and the regenerated output together. `mise run alef:verify` tells you whether the output is current.
 
 If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
 

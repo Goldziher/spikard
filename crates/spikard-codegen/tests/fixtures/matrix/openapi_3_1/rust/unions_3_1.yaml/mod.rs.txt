@@ -1,0 +1,10 @@
+// Shelter API 1.0.0
+
+pub mod client;
+pub mod handlers;
+pub mod models;
+pub mod routes;
+#[cfg(test)]
+mod tests;
+
+pub use routes::{Handlers, NotImplemented, build_app};

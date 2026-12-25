@@ -1,0 +1,47 @@
+# User Management RPC API 2.0.0
+
+defmodule UserManagementRpcApiJsonRpc.Handlers do
+  @moduledoc "Implement the methods here."
+
+  @behaviour UserManagementRpcApiJsonRpc
+
+  @impl true
+  def users_list(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.list")
+  end
+
+  @impl true
+  def users_get_by_id(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.getById")
+  end
+
+  @impl true
+  def users_create(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.create")
+  end
+
+  @impl true
+  def users_update(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.update")
+  end
+
+  @impl true
+  def users_delete(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.delete")
+  end
+
+  @impl true
+  def users_update_profile(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.updateProfile")
+  end
+
+  @impl true
+  def users_change_password(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.changePassword")
+  end
+
+  @impl true
+  def users_send_verification_email(_params) do
+    UserManagementRpcApiJsonRpc.not_implemented("users.sendVerificationEmail")
+  end
+end

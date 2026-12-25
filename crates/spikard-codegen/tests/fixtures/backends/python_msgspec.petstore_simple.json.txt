@@ -145,7 +145,7 @@ async def create_pet(
 
     Add a new pet to the store
     """
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError("createPet")
 
 
@@ -185,7 +185,7 @@ async def delete_pet(
 
     Remove a pet from the store
     """
-    # The documented status is 204.
+    # The documented status is 204: `return _answer(204, value)`.
     raise NotImplementedError("deletePet")
 
 
@@ -201,7 +201,7 @@ async def create_user(
     body: CreateUserRequest,
 ) -> User:
     """Create a user"""
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError("createUser")
 
 

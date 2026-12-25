@@ -2,9 +2,11 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -62,11 +64,9 @@ support = "required"
 primary = false
 
 [bindings.python]
-tier = 1
 runtimes = ["3.11", "3.12"]
 
 [bindings.c-ffi]
-tier = 2
 runtimes = []
 
 [languages.python]
@@ -76,7 +76,6 @@ registry = "pypi"
 codegen = "guaranteed"
 
 [languages.typescript]
-tier = 1
 runtime = "Node"
 platforms = ["any"]
 registry = "npm"
@@ -155,6 +154,7 @@ app = ["crates/spikard-ffi/include/spikard.h"]
     "fixtures/schema.json": "{}",
     SUPPORT_PAGE: "# Support matrix\n\n{{ support.source }}\n\n{{ support.bindings }}\n\n{{ support.exports.1 }}\n\n"
     "{{ support.exports.2 }}\n\n{{ support.tests.1 }}\n\n{{ support.tests.2 }}\n\n{{ support.gaps }}\n\n"
+    "{{ support.mutation }}\n\n"
     "{{ support.skips }}\n",
 }
 # The complete programs, one for each Tier 1 language, and the navigation that llms.txt is written from. ~keep
@@ -162,6 +162,14 @@ PROGRAMS = {
     "examples/python/hello-world/app.py": '"""A route."""\n\n# region: app\napp = App()\napp.run()\n# endregion\n',
     "examples/typescript/hello-world/app.ts": "// region: app\nconst app = new App();\nawait app.run();\n// endregion\n",
 }
+# The agent skill shows a program for each topic and language, and every region needs a page. ~keep
+SKILL = "plugin/.ai-rulez/skills/spikard/references"
+SKILL_LANGUAGES = {"python": ("py", "#"), "typescript": ("ts", "//"), "ruby": ("rb", "#"), "rust": ("rs", "//")}
+SKILL_REGIONS = [
+    f"{language}/{topic}/app"
+    for language in SKILL_LANGUAGES
+    for topic in ("hello-world", "validation", "auth", "error-handling", "testing")
+]
 ZENSICAL = """
 [project]
 site_name = "Test"
@@ -180,6 +188,14 @@ SITE_PAGES = {
     '=== "Python"\n\n    --8<-- "snippets/python/hello-world/app.md"\n\n=== "TypeScript"\n\n'
     '    --8<-- "snippets/typescript/hello-world/app.md"\n',
 }
+# One type from the registry, and one that another crate writes as text. ~keep
+PROBLEMS = {
+    "crates/spikard-core/src/problem_code.rs": 'pub const PROBLEM_BASE_URI: &str = "https://example.com/test/errors/";\n'
+    'problem_codes! {\n    NotFound {\n        code: "not_found",\n        slug: "not-found",\n    },\n}\n',
+    "crates/spikard-graphql/src/error.rs": 'const TYPE: &str = "https://example.com/test/errors/json-error";\n',
+    "docs/errors/not-found.md": "# Not found\n",
+    "docs/errors/json-error.md": "# JSON error\n",
+}
 STUB = """#!{python}
 import pathlib, sys
 docs = pathlib.Path("docs")
@@ -190,6 +206,11 @@ for page in docs.rglob("*.md"):
     (site / "index.html").write_text(page.read_text())
 print("stub", *sys.argv[1:])
 """
+
+
+def marked(region: str, code: str = "stale") -> str:
+    """A block of the skill with the marker of its region."""
+    return f"<!-- example: {region} -->\n\n```{region.partition('/')[0]}\n{code}\n```\n"
 
 
 def cargo(version: str) -> str:
@@ -209,7 +230,7 @@ class DocsTree(unittest.TestCase):
         self.write("CHANGELOG.md", "# Changelog\n\n## [0.18.0]\n\n## [0.17.2]\n")
         self.write("platforms.toml", PLATFORMS)
         self.write("zensical.toml", ZENSICAL)
-        for name, text in (MANIFESTS | SUPPORT | PROGRAMS | SITE_PAGES).items():
+        for name, text in (MANIFESTS | SUPPORT | PROGRAMS | SITE_PAGES | PROBLEMS).items():
             self.write(name, text)
         self.write(
             "alef.toml",
@@ -222,8 +243,8 @@ class DocsTree(unittest.TestCase):
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write(
             "templates/readme/partials/tier.md.jinja",
-            '{% if language in ["python", "typescript"] %}\n>\n> **Binding tier 1.**\n'
-            '{% elif language == "ffi" %}\n>\n> **Binding tier 2: preview.**\n{% endif %}\n',
+            "{% if tier == 1 %}\n>\n> **Binding tier 1.**\n"
+            "{% elif tier == 2 %}\n>\n> **Binding tier 2: preview.**\n{% endif %}\n",
         )
         self.write(
             "templates/readme/root.md",
@@ -240,10 +261,24 @@ class DocsTree(unittest.TestCase):
             INSTALL,
             'Requires Python {{ minimum.python }}.\n\n```toml\nspikard = "{{ version }}"\n```\n\n{{ tier.1 }}\n',
         )
+        self.write_skill()
         assert self.run_docs("render")[0] == 0
         for language in ("python", "typescript"):
             program = self.read(f"docs/snippets/{language}/hello-world/app.md")
             self.write(f"packages/{language}/README.md", f"# Package\n\n{program}")
+
+    def write_skill(self) -> None:
+        """Write the programs of the agent skill, a page that shows them, and a skill whose blocks are stale."""
+        for region in SKILL_REGIONS:
+            language = region.split("/")[0]
+            suffix, comment = SKILL_LANGUAGES[language]
+            program = f"examples/{region}.{suffix}"
+            if program not in PROGRAMS:
+                self.write(program, f"{comment} region: app\n{region}\n{comment} endregion\n")
+        self.write("docs/guides/examples.md", "\n".join(f'--8<-- "snippets/{region}.md"\n' for region in SKILL_REGIONS))
+        for language in SKILL_LANGUAGES:
+            blocks = [marked(region) for region in SKILL_REGIONS if region.startswith(f"{language}/")]
+            self.write(f"{SKILL}/{language}.md", "\n".join([f"# {language}\n", *blocks, "The end.\n"]))
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the tree."""
@@ -277,12 +312,115 @@ class DocsTree(unittest.TestCase):
         )
         return result.returncode, result.stdout + result.stderr
 
+    def stub_zensical(self) -> str:
+        """Install a `zensical` that writes one HTML file for each page, and return its directory."""
+        self.write("tools/zensical", STUB.format(python=sys.executable))
+        (self.root / "tools/zensical").chmod(0o755)
+        return str(self.root / "tools")
+
     def assert_reported(self, message: str) -> None:
         """The check fails and names the problem, and nothing else."""
         status, output = self.run_docs("check")
         assert status == 1, output
         assert message in output, output
         assert "\n1 problems\n" in output, output
+
+
+class SkillTests(DocsTree):
+    """Give the agent skill a program that is not a region."""
+
+    PAGE = f"{SKILL}/python.md"
+
+    def assert_blocked(self, message: str) -> None:
+        """The check reports the problem, and `render` refuses it and leaves the page as it is."""
+        self.assert_reported(message)
+        before = self.read(self.PAGE)
+        status, output = self.run_docs("render")
+        assert status == 1, output
+        assert message in output, output
+        assert self.read(self.PAGE) == before
+
+    def test_render_fills_the_programs(self) -> None:
+        """`render` replaced every stale block and nothing else."""
+        page = self.read(self.PAGE)
+        assert "```python\npython/validation/app\n```\n" in page
+        assert "stale" not in page
+        assert page.startswith("# python\n")
+        assert page.endswith("The end.\n")
+        assert "skill    20 programs in 4 pages" in self.run_docs("check")[1]
+
+    def test_edited_program_fails_until_rendered(self) -> None:
+        """A program typed over the region is reported."""
+        self.replace(self.PAGE, "python/auth/app\n```", "typed()\n```")
+        self.assert_reported(f"{self.PAGE}: differs from examples/; run `mise run docs:render`")
+        assert self.run_docs("render")[0] == 0
+        assert self.run_docs("check")[0] == 0
+
+    def test_program_without_a_marker_fails(self) -> None:
+        """No CI job runs a typed program."""
+        self.append(self.PAGE, "\n```python\ntyped()\n```\n")
+        self.assert_blocked("python block without an example marker")
+
+    def test_program_whose_region_does_not_exist_fails(self) -> None:
+        """A wrong name is reported and does not empty the block."""
+        self.append(self.PAGE, "\n" + marked("python/hello-world/other"))
+        self.assert_blocked("examples/ has no region python/hello-world/other")
+
+    def test_marker_without_a_block_fails(self) -> None:
+        """A marker at the end of the page, or above other text, fills nothing."""
+        text = self.read(self.PAGE)
+        for end in ("", "\nText.\n"):
+            self.write(self.PAGE, f"{text}\n<!-- example: python/auth/app -->\n{end}")
+            self.assert_blocked("the marker needs an empty line and a code block below it")
+
+    def test_misspelled_marker_fails(self) -> None:
+        """An unknown marker would leave its block without a check."""
+        self.append(self.PAGE, "\n<!-- example python/auth/app -->\n")
+        self.assert_blocked("not a valid example marker")
+
+    def test_missing_topic_fails(self) -> None:
+        """Every language shows a route, validation, authentication, errors and tests."""
+        self.replace(self.PAGE, marked("python/testing/app", "python/testing/app"), "")
+        self.assert_blocked("no example python/testing")
+
+    def test_missing_skill_fails(self) -> None:
+        """Finding no page is not a pass."""
+        for language in SKILL_LANGUAGES:
+            (self.root / SKILL / f"{language}.md").unlink()
+        status, output = self.run_docs("check")
+        assert status == 1, output
+        assert output.count("skills/spikard: no example ") == len(SKILL_REGIONS), output
+
+
+class PluginClientTests(unittest.TestCase):
+    """Compare what the README and the plugin guide say about the coding agents that can install the plugin."""
+
+    def clients(self, page: str) -> tuple[list[str], list[str]]:
+        """The agents with an install command and those without one, which each page lists in one line."""
+        text = (ROOT / page).read_text(encoding="utf-8")
+        found = []
+        for start in ("Install it in ", "Only manifests, without an install command: "):
+            lines = [line.partition(start)[2] for line in text.splitlines() if start in line]
+            assert len(lines) == 1, f"{page}: {len(lines)} lines with {start!r}"
+            names = lines[0].partition(". ")[0].rstrip(".").replace(" and ", ", ")
+            found.append(names.split(", "))
+        return found[0], found[1]
+
+    def test_every_page_names_the_same_clients(self) -> None:
+        """The template, the README and the guide agree, and the guide has a section for each agent."""
+        guide = "docs/guides/agent-plugins.md"
+        installable, others = self.clients(guide)
+        assert self.clients("templates/readme/root.md") == (installable, others)
+        assert self.clients("README.md") == (installable, others)
+        text = (ROOT / guide).read_text(encoding="utf-8")
+        assert re.findall(r"^### (.+)$", text, re.MULTILINE) == installable
+        assert not set(installable) & set(others)
+        assert len(installable) + len(others) == len(self.runtimes()), "a runtime of the plugin is missing"
+
+    def runtimes(self) -> list[str]:
+        """The clients that ai-rulez generates the plugin for."""
+        config = (ROOT / "plugin/.ai-rulez/config.plugins.toml").read_text(encoding="utf-8")
+        return tomllib.loads(config)["plugin"]["runtimes"]
 
 
 class DocsBuildTests(DocsTree):
@@ -292,9 +430,9 @@ class DocsBuildTests(DocsTree):
         """The check passes, and says how much it looked at."""
         status, output = self.run_docs("check")
         assert status == 0, output
-        assert "regions  3 extracted from 3 example files" in output
-        assert "pages    11 checked" in output
-        assert "3 from a region, 2 shell, configuration or output" in output
+        assert "regions  21 extracted from 21 example files" in output
+        assert "pages    32 checked" in output
+        assert "21 from a region, 2 shell, configuration or output" in output
 
     def test_region_is_extracted_without_its_indentation(self) -> None:
         """The snippet and the README hold the code of the region, without the markers."""
@@ -380,7 +518,7 @@ class DocsBuildTests(DocsTree):
 
     def test_examples_can_reuse_a_name(self) -> None:
         """Each example directory has its own names."""
-        self.write("examples/python/auth/app.py", "# region: hello_route\nauth()\n# endregion\n")
+        self.write("examples/python/auth/key.py", "# region: hello_route\nauth()\n# endregion\n")
         assert self.run_docs("render")[0] == 0
         assert self.read("docs/snippets/python/auth/hello_route.md") == "```python\nauth()\n```\n"
         assert "app = App()" in self.read(SNIPPET)
@@ -399,8 +537,8 @@ class DocsBuildTests(DocsTree):
 
     def test_no_region_and_no_variable_is_an_error(self) -> None:
         """A check that found nothing to check does not pass."""
-        for name in (APP, *PROGRAMS):
-            self.write(name, "print()\n")
+        for path in self.root.glob("examples/**/*.*"):
+            path.write_text("print()\n", encoding="utf-8")
         status, output = self.run_docs("check")
         assert status == NOTHING_CHECKED, output
         assert "found no region to check" in output
@@ -498,18 +636,10 @@ class DocsBuildTests(DocsTree):
         assert "ls 0.18.0" in self.read(f"target/docs-site/{GUIDE}")
 
     def test_files_that_disagree_fail(self) -> None:
-        """The release tables, the manifests, the tier notice and alef.toml state the same values."""
+        """The release tables, the manifests and alef.toml state the same values."""
         cases = (
             ("platforms.toml", 'runtimes = ["3.11", ', "runtimes = [", "python starts at 3.12"),
-            (
-                "platforms.toml",
-                "[bindings.python]\ntier = 1",
-                "[bindings.python]\ntier = 2",
-                "python is tier 1, but platforms.toml says 2",
-            ),
             ("alef.toml", 'package_name = "spikard"\n', 'package_name = "other"\n', "README names other, not spikard"),
-            ("alef.toml", "tier = 2", "tier = 3", "ffi is tier 2, but alef.toml says 3"),
-            ("alef.toml", "tier = 2\n", "", "alef.toml: the ffi README has no `tier`"),
             ("README.md", "<badge>", "<other>", "README.md: out of date"),
             (FACTS, "3.11", "3.10", f"{FACTS}: out of date"),
         )
@@ -521,9 +651,10 @@ class DocsBuildTests(DocsTree):
                 self.write(name, before)
 
     def test_missing_source_fails(self) -> None:
-        """Without the release tables or a manifest value there are no facts."""
+        """Without the release tables, a tier or a manifest value there are no facts."""
         for name, old, message in (
             ("platforms.toml", 'otp = "25"\n', "`languages.elixir` states no minimum `otp`"),
+            ("alef.toml", "tier = 2\n", "alef.toml: no `tier` for ffi"),
             ("scripts/ci/release/tier_versions.py", '"ffi", "php"', "TAG_VERSIONED must name languages"),
         ):
             before = self.read(name)
@@ -543,15 +674,13 @@ class DocsBuildTests(DocsTree):
 
     def test_build_puts_a_new_version_on_every_page(self) -> None:
         """A version bump changes the built pages without an edit to them."""
-        tools = self.root / "tools"
-        self.write("tools/zensical", STUB.format(python=sys.executable))
-        (tools / "zensical").chmod(0o755)
+        tools = self.stub_zensical()
         self.append(GUIDE, '\n--8<-- "CHANGELOG.md"\n')
         page = self.read(INSTALL)
         for version in ("0.18.0", "0.19.0-rc.1"):
             with self.subTest(version=version):
                 self.write("Cargo.toml", cargo(version))
-                status, output = self.run_docs("build", "--strict", path=str(tools))
+                status, output = self.run_docs("build", "--strict", path=tools)
                 assert status == 0, output
                 assert "stub build --clean --strict" in output
                 built = self.read("site/getting-started/installation/index.html")
@@ -569,6 +698,38 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("build")
         assert status == 1, output
         assert not (self.root / "site").exists()
+
+
+class ProblemPageTests(DocsTree):
+    """The build of a site without the page of a problem type."""
+
+    def test_build_needs_a_page_for_every_problem_type(self) -> None:
+        """A type URI is an address of the site, also when it is not in the registry or not under the site."""
+        tools = self.stub_zensical()
+        status, output = self.run_docs("build", path=tools)
+        assert status == 0, output
+        assert "problems 2 type URIs compared" in output
+        for slug in ("not-found", "json-error"):
+            with self.subTest(slug=slug):
+                page = self.root / f"docs/errors/{slug}.md"
+                text = page.read_text(encoding="utf-8")
+                page.unlink()
+                status, output = self.run_docs("build", path=tools)
+                assert status == 1, output
+                assert f"https://example.com/test/errors/{slug}: the site has no page" in output
+                assert output.count("the site has no page") == 1, output
+                page.write_text(text, encoding="utf-8")
+        self.replace("zensical.toml", "https://example.com/test", "https://example.com/moved")
+        status, output = self.run_docs("build", path=tools)
+        assert status == 1, output
+        assert output.count("the site has no page") == len(("not-found", "json-error")), output
+
+    def test_build_fails_without_a_problem_type_to_check(self) -> None:
+        """A registry that the pattern no longer matches is an error, not a pass."""
+        self.replace("crates/spikard-core/src/problem_code.rs", "slug:", "path:")
+        status, output = self.run_docs("build", path=self.stub_zensical())
+        assert status == 1, output
+        assert "found no type URI of a problem to check" in output
 
 
 class SnippetCheckTests(DocsTree):

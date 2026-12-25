@@ -65,12 +65,13 @@ def workspace_version() -> str:
 
 @contextlib.contextmanager
 def checkout(app: str) -> Iterator[Path]:
-    """A directory with the pinned file of one generated app."""
+    """A directory with the pinned files of one generated app."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        name = f"test_apps/{app}/{pin_test_app.PINS[app].file}"
-        (root / name).parent.mkdir(parents=True)
-        (root / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
+        (root / "test_apps" / app).mkdir(parents=True)
+        for entry in pin_test_app.entries(app):
+            name = f"test_apps/{app}/{entry.file}"
+            (root / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
         yield root
 
 

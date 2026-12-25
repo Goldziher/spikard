@@ -1,0 +1,33 @@
+// Server-Sent Events Notification API 1.0.0
+
+import { App, type SseContext, type SseEventInput } from "@spikard/node";
+
+/** What the application needs: one method for every channel. */
+export interface Handlers {
+  /** Real-time notifications for a specific user */
+  // The application sends the message notificationEvent, a models.NotificationEvent.
+  userNotifications(stream: SseContext): AsyncIterable<SseEventInput>;
+  /** System-wide events like deployments, maintenance, alerts */
+  // The application sends the message systemEvent, a models.SystemEvent.
+  systemEvents(stream: SseContext): AsyncIterable<SseEventInput>;
+  /** Real-time analytics and usage events */
+  // The application sends the message analyticsEvent, a models.AnalyticsEvent.
+  analyticsEvents(stream: SseContext): AsyncIterable<SseEventInput>;
+  /** Real-time order status updates */
+  // The application sends the message orderStatusEvent, a models.OrderStatusEvent.
+  orderUpdates(stream: SseContext): AsyncIterable<SseEventInput>;
+  /** Service status and health feed */
+  // The application sends the message statusUpdate, a models.StatusUpdate.
+  statusPage(stream: SseContext): AsyncIterable<SseEventInput>;
+}
+
+/** The application with a route for every channel. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.sse("/user/{userId}/notifications", (stream) => handlers.userNotifications(stream));
+  app.sse("/system/events", (stream) => handlers.systemEvents(stream));
+  app.sse("/analytics/{accountId}/events", (stream) => handlers.analyticsEvents(stream));
+  app.sse("/orders/{orderId}/status", (stream) => handlers.orderUpdates(stream));
+  app.sse("/status/feed", (stream) => handlers.statusPage(stream));
+  return app;
+}

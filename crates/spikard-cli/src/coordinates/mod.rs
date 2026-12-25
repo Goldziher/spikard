@@ -127,6 +127,28 @@ mod tests {
     }
 
     #[test]
+    fn table_has_the_tiers_of_alef_toml() {
+        let alef = alef_crate();
+        let languages = &alef["readme"]["languages"];
+        for coordinate in &BINDINGS {
+            let expected = match languages[coordinate.id].get("tier").and_then(Value::as_integer) {
+                Some(1) => SupportTier::Stable,
+                Some(2) => SupportTier::Preview,
+                Some(3) => SupportTier::Experimental,
+                other => panic!("alef.toml has the tier {other:?} for {}", coordinate.id),
+            };
+            assert_eq!(
+                coordinate.tier,
+                Some(expected),
+                "{} differs from alef.toml; run crates/spikard-cli/scripts/generate_coordinates.py",
+                coordinate.id
+            );
+        }
+        assert_eq!(RUST.tier, None);
+        assert!(languages["rust"].get("tier").is_none());
+    }
+
+    #[test]
     fn install_instructions_have_no_open_placeholder() {
         for coordinate in BINDINGS.iter().chain([&RUST]) {
             let instruction = coordinate.install_instruction();

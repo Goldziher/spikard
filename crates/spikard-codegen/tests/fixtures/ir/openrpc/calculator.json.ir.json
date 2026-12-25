@@ -1,0 +1,767 @@
+{
+  "api": {
+    "source": {
+      "format": "openrpc",
+      "version": "1.3.2"
+    },
+    "info": {
+      "title": "Simple Calculator RPC API",
+      "version": "1.0.0",
+      "docs": {
+        "description": "A simple JSON-RPC 2.0 API for basic arithmetic operations demonstrating scalar types and error handling"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      }
+    },
+    "servers": [
+      {
+        "name": "Production",
+        "url": "https://rpc.example.com/v1"
+      },
+      {
+        "name": "Development",
+        "url": "http://localhost:8080/v1"
+      }
+    ],
+    "tags": [
+      {
+        "name": "calculator"
+      }
+    ],
+    "types": {
+      "CalculatorBatchOperationsItemOp": {
+        "name": "CalculatorBatchOperationsItemOp",
+        "origin": "inline",
+        "pointer": "/methods/8/params/0/schema/items/properties/op",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "add",
+            "subtract",
+            "multiply",
+            "divide"
+          ]
+        }
+      },
+      "CalculatorBatchOperationsItem": {
+        "name": "CalculatorBatchOperationsItem",
+        "origin": "inline",
+        "pointer": "/methods/8/params/0/schema/items",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "op",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "CalculatorBatchOperationsItemOp"
+              }
+            },
+            {
+              "name": "a",
+              "required": true,
+              "schema": {
+                "type": "number"
+              }
+            },
+            {
+              "name": "b",
+              "required": true,
+              "schema": {
+                "type": "number"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "calculator.add",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.add",
+          "params": "either"
+        },
+        "pointer": "/methods/0",
+        "docs": {
+          "description": "Add two numbers together"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "a",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "First number",
+              "examples": [
+                5,
+                2.5
+              ]
+            }
+          },
+          {
+            "name": "b",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Second number",
+              "examples": [
+                3,
+                1.5
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "sum"
+            },
+            "description": "Sum of the two numbers",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/0/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    8,
+                    4.0
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.subtract",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.subtract",
+          "params": "either"
+        },
+        "pointer": "/methods/1",
+        "docs": {
+          "description": "Subtract one number from another"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "a",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Minuend (number to subtract from)",
+              "examples": [
+                10
+              ]
+            }
+          },
+          {
+            "name": "b",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Subtrahend (number to subtract)",
+              "examples": [
+                3
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "difference"
+            },
+            "description": "Difference of the two numbers",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/1/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    7
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.multiply",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.multiply",
+          "params": "either"
+        },
+        "pointer": "/methods/2",
+        "docs": {
+          "description": "Multiply two numbers together"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "a",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "First number",
+              "examples": [
+                4
+              ]
+            }
+          },
+          {
+            "name": "b",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Second number",
+              "examples": [
+                5
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "product"
+            },
+            "description": "Product of the two numbers",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/2/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    20
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.divide",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.divide",
+          "params": "either"
+        },
+        "pointer": "/methods/3",
+        "docs": {
+          "description": "Divide one number by another"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "a",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Dividend (number to divide)",
+              "examples": [
+                20
+              ]
+            }
+          },
+          {
+            "name": "b",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "constraints": {
+                "exclusive_minimum": 0
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Divisor (number to divide by)",
+              "examples": [
+                4
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "quotient"
+            },
+            "description": "Result of division",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/3/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    5.0
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32001,
+              "message": "Division by zero"
+            },
+            "description": "The divisor cannot be zero"
+          }
+        ]
+      },
+      {
+        "id": "calculator.power",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.power",
+          "params": "either"
+        },
+        "pointer": "/methods/4",
+        "docs": {
+          "description": "Raise a number to a power"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "base",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Base number",
+              "examples": [
+                2
+              ]
+            }
+          },
+          {
+            "name": "exponent",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Power to raise base to",
+              "examples": [
+                3
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Base raised to the power of exponent",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/4/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    8
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.sqrt",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.sqrt",
+          "params": "either"
+        },
+        "pointer": "/methods/5",
+        "docs": {
+          "description": "Calculate the square root of a number"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "x",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "constraints": {
+                "minimum": 0
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Number to find square root of",
+              "examples": [
+                16
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Square root of x",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/5/result",
+                "schema": {
+                  "type": "number",
+                  "constraints": {
+                    "minimum": 0
+                  }
+                },
+                "docs": {
+                  "examples": [
+                    4.0
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.abs",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.abs",
+          "params": "either"
+        },
+        "pointer": "/methods/6",
+        "docs": {
+          "description": "Get the absolute value of a number"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "x",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Number to get absolute value of",
+              "examples": [
+                -42
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Absolute value of x",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/6/result",
+                "schema": {
+                  "type": "number",
+                  "constraints": {
+                    "minimum": 0
+                  }
+                },
+                "docs": {
+                  "examples": [
+                    42
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.round",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.round",
+          "params": "either"
+        },
+        "pointer": "/methods/7",
+        "docs": {
+          "description": "Round a number to a specified number of decimal places"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Number to round",
+              "examples": [
+                3.7,
+                3.14159
+              ]
+            }
+          },
+          {
+            "name": "decimals",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "constraints": {
+                "minimum": 0
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Number of decimal places",
+              "examples": [
+                0,
+                2
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Rounded number",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/7/result",
+                "schema": {
+                  "type": "number"
+                },
+                "docs": {
+                  "examples": [
+                    4,
+                    3.14
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "calculator.batch",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "calculator.batch",
+          "params": "either"
+        },
+        "pointer": "/methods/8",
+        "docs": {
+          "description": "Perform multiple operations in a single batch request"
+        },
+        "tags": [
+          "calculator"
+        ],
+        "parameters": [
+          {
+            "name": "operations",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "named",
+                "name": "CalculatorBatchOperationsItem"
+              },
+              "constraints": {
+                "min_items": 1
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Array of operations to perform",
+              "examples": [
+                [
+                  {
+                    "a": 5,
+                    "b": 3,
+                    "op": "add"
+                  },
+                  {
+                    "a": 4,
+                    "b": 2,
+                    "op": "multiply"
+                  }
+                ]
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "results"
+            },
+            "description": "Array of operation results",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/8/result",
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "docs": {
+                  "examples": [
+                    [
+                      8,
+                      8
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

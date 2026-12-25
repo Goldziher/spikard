@@ -1,0 +1,58 @@
+# Simple Calculator RPC API 1.0.0
+
+from __future__ import annotations
+
+
+from . import models
+from .routes import Handlers, JsonRpcError, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the methods here."""
+
+    async def calculator_add(self, params: models.CalculatorAddParams) -> float:
+        """Add two numbers together"""
+        raise JsonRpcError.not_implemented("calculator.add")
+
+    async def calculator_subtract(self, params: models.CalculatorSubtractParams) -> float:
+        """Subtract one number from another"""
+        raise JsonRpcError.not_implemented("calculator.subtract")
+
+    async def calculator_multiply(self, params: models.CalculatorMultiplyParams) -> float:
+        """Multiply two numbers together"""
+        raise JsonRpcError.not_implemented("calculator.multiply")
+
+    async def calculator_divide(self, params: models.CalculatorDivideParams) -> float:
+        """Divide one number by another
+
+        Errors:
+
+        - `-32001`: Division by zero. The divisor cannot be zero
+        """
+        raise JsonRpcError.not_implemented("calculator.divide")
+
+    async def calculator_power(self, params: models.CalculatorPowerParams) -> float:
+        """Raise a number to a power"""
+        raise JsonRpcError.not_implemented("calculator.power")
+
+    async def calculator_sqrt(self, params: models.CalculatorSqrtParams) -> float:
+        """Calculate the square root of a number"""
+        raise JsonRpcError.not_implemented("calculator.sqrt")
+
+    async def calculator_abs(self, params: models.CalculatorAbsParams) -> float:
+        """Get the absolute value of a number"""
+        raise JsonRpcError.not_implemented("calculator.abs")
+
+    async def calculator_round(self, params: models.CalculatorRoundParams) -> float:
+        """Round a number to a specified number of decimal places"""
+        raise JsonRpcError.not_implemented("calculator.round")
+
+    async def calculator_batch(self, params: models.CalculatorBatchParams) -> list[float]:
+        """Perform multiple operations in a single batch request"""
+        raise JsonRpcError.not_implemented("calculator.batch")
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

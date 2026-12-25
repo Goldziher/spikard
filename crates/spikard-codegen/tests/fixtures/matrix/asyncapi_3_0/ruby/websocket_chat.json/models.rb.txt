@@ -1,0 +1,109 @@
+# frozen_string_literal: true
+
+# WebSocket Chat API 1.0.0
+
+require "dry-struct"
+require "dry-types"
+
+module Types
+  include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+end
+
+UserStatus = Types::String.enum("online", "away", "offline")
+
+class User < Dry::Struct
+  # Unique user identifier
+  attribute :id, Types::String
+  # User display name
+  attribute :username, Types::String.constrained(max_size: 100, min_size: 1)
+  # User avatar URL
+  attribute? :avatar, Types::String.optional
+  # Current user status
+  attribute :status, ::UserStatus
+  attribute? :lastSeen, Types::JSON::DateTime.optional
+end
+
+MessageType = Types::String.enum("text", "image", "file", "link")
+
+class MessageMetadata < Dry::Struct
+  attribute? :imageUrl, Types::String.optional
+  attribute? :fileName, Types::String.optional
+  attribute? :fileSize, Types::Integer.optional
+  attribute? :linkTitle, Types::String.optional
+  attribute? :linkDescription, Types::String.optional
+end
+
+class Message < Dry::Struct
+  attribute :id, Types::String
+  # Message text content
+  attribute :content, Types::String.constrained(max_size: 4000)
+  attribute :sender, ::User
+  attribute? :roomId, Types::String
+  # Default: `"text"`.
+  attribute? :type, ::MessageType
+  attribute? :metadata, ::MessageMetadata
+  # User IDs mentioned in message
+  attribute? :mentions, Types::Array.of(Types::String)
+  # Emoji reactions and users who added them
+  attribute? :reactions, Types::Hash.map(Types::Coercible::String, Types::Array.of(Types::String))
+  # Default: `false`.
+  attribute? :isEdited, Types::Bool
+  attribute? :editedAt, Types::JSON::DateTime.optional
+  attribute? :deletedAt, Types::JSON::DateTime.optional
+  attribute :timestamp, Types::JSON::DateTime
+end
+
+NotificationType = Types::String.enum("message", "mention", "friend_request", "system")
+
+class Notification < Dry::Struct
+  attribute :id, Types::String
+  attribute :type, ::NotificationType
+  attribute? :title, Types::String
+  attribute? :body, Types::String
+  attribute? :data, Types::Hash.map(Types::Coercible::String, Types::Any)
+  # Default: `false`.
+  attribute? :isRead, Types::Bool
+  attribute :timestamp, Types::JSON::DateTime
+end
+
+PresenceUpdateStatus = Types::String.enum("online", "away", "offline")
+
+class PresenceUpdate < Dry::Struct
+  attribute :userId, Types::String
+  attribute :status, ::PresenceUpdateStatus
+  attribute? :lastActivity, Types::JSON::DateTime
+end
+
+class UserJoined < Dry::Struct
+  attribute :user, ::User
+  attribute? :roomId, Types::String
+  attribute :timestamp, Types::JSON::DateTime
+end
+
+class UserLeft < Dry::Struct
+  attribute :userId, Types::String
+  attribute? :roomId, Types::String
+  attribute :timestamp, Types::JSON::DateTime
+end
+
+class TypingStarted < Dry::Struct
+  attribute :userId, Types::String
+  attribute :roomId, Types::String
+  attribute :timestamp, Types::JSON::DateTime
+end
+
+class TypingStopped < Dry::Struct
+  attribute :userId, Types::String
+  attribute :roomId, Types::String
+  attribute :timestamp, Types::JSON::DateTime
+end

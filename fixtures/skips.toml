@@ -240,6 +240,12 @@ how = "omitted"
 reason = "alef serves the files with a plain tower-http ServeDir instead of the framework; crates/spikard-http/tests/static_files_confinement.rs runs these fixtures."
 
 [[skip]]
+fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
+languages = ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"]
+how = "omitted"
+reason = "The harness cannot serve static files (binding-gaps.json), and an unknown path answers the same 404, so the test would pass without the feature."
+
+[[skip]]
 fixtures = ["20_content_length_mismatch"]
 languages = ["php"]
 how = "omitted"

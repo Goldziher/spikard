@@ -1,0 +1,37 @@
+// Template branches 1.0.0
+
+import { createApp, type Handlers, NotImplementedError } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+  // Reads the cookie session.
+  // Reads the cookie theme.
+  // The documented status is 200.
+  /** Store a reading */
+  async storeReading(_request) {
+    throw new NotImplementedError("storeReading");
+  },
+  // The documented status is 200.
+  async storeRawReading(_request) {
+    throw new NotImplementedError("storeRawReading");
+  },
+  // The documented status is 200.
+  async listMarks(_request) {
+    throw new NotImplementedError("listMarks");
+  },
+  // The documented status is 200.
+  async addMarks(_request) {
+    throw new NotImplementedError("addMarks");
+  },
+  // The documented status is 200.
+  async replaceMarks(_request) {
+    throw new NotImplementedError("replaceMarks");
+  },
+  // The documented status is 200.
+  async resetMarks(_request) {
+    throw new NotImplementedError("resetMarks");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

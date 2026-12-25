@@ -11,7 +11,7 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 {% include 'partials/badges.html.jinja' %}
 
-[Install](#installation) · [Why spikard](#why-spikard) · [Comparison](https://goldziher.github.io/spikard/comparison/) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://goldziher.github.io/spikard)
+[First example](#from-a-specification-to-a-handler) · [Install](#installation) · [Why spikard](#why-spikard) · [Comparison](https://goldziher.github.io/spikard/comparison/) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://goldziher.github.io/spikard)
 
 </div>
 
@@ -39,13 +39,35 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 No tier is in force before 1.0.0. See [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
 
+## From a specification to a handler
+
+An OpenAPI document describes the service:
+
+{{ 'openapi/spec.md' | include_snippet('python') }}
+
+One command turns it into models, routes, a client, tests and a file for your handlers:
+
+```bash
+spikard generate openapi openapi.yaml --lang python --dto msgspec --output api
+```
+
+`api/handlers.py` is yours. The generator writes it once and never overwrites it:
+
+{{ 'openapi/handlers.md' | include_snippet('python') }}
+
+Write the body of `create_order`, then start the service with `python -m api.handlers`. A request that does not match the
+document gets a `422` response before your handler runs. The finished project, with its tests, is in
+[examples/python/openapi](examples/python/openapi); the other examples hold the same service in
+[TypeScript](examples/typescript/openapi), [Ruby](examples/ruby/openapi) and [Rust](examples/rust/openapi). In Ruby, a value
+outside a limit such as `minimum` gets a `500` response for now.
+
 ## Why spikard
 
 | Capability | Details |
 |---|---|
 | **Validated routes** | HTTP routing with validation of path, query, header and body values in the Rust core. |
 | **Polyglot bindings** | A Rust core with 14 bindings: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, WASM, and C FFI. |
-| **Schema codegen** | Types and handler stubs from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, OpenRPC and Protobuf, in six languages. Some [generated code needs manual changes](https://goldziher.github.io/spikard/guides/code-generation/) before it runs. |
+| **Schema codegen** | Types and handler stubs from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, OpenRPC and Protobuf, in six languages. From OpenAPI, Rust, Python, TypeScript and Ruby also get the routes, a client and tests. Some [generated code needs manual changes](https://goldziher.github.io/spikard/guides/code-generation/) before it runs. |
 | **SQL to HTTP codegen** | Annotate SQL queries with `@http GET /path`, `@http_auth bearer:jwt`, and emit route metadata and OpenAPI specs. |
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
@@ -119,7 +141,10 @@ See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the fu
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+The Spikard plugin gives a coding agent the `skills/spikard` skill, which shows how to build, test and generate a service, and a connection to the MCP server of the installed `spikard` command.
+
+- Install it in Claude Code, OpenCode, Pi and Hermes. The [installation guide](docs/guides/agent-plugins.md) has the commands, and says which of them are tested. Pi gets the skill only.
+- Only manifests, without an install command: Codex, Cursor, Gemini, Kimi, Factory, Copilot and Agent Plugins.
 
 ## SQL to HTTP
 
@@ -159,7 +184,7 @@ Bindings are generated from the Rust API surface via [alef](https://github.com/x
 <details>
 <summary><strong>Specification support</strong></summary>
 
-- **OpenAPI 3.0** — Route definitions to specs, parameter validators, Swagger/ReDoc UI
+- **OpenAPI 3.0 and 3.1** — Types and handler stubs from a document; for Rust, Python, TypeScript and Ruby also routes, a client and tests. The Rust server publishes a 3.1 document with Swagger UI and ReDoc pages
 - **GraphQL SDL** — Types and resolver stubs. Serving a schema is a Rust-only preview in `spikard-graphql`
 - **Protobuf** — Message types and service stubs. No package can serve a gRPC method yet
 - **AsyncAPI 3.0** — Handler stubs, test fixtures and test apps for WebSocket and SSE channels

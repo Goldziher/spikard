@@ -13,6 +13,9 @@ python3 scripts/ci/python/docs_build.py render
 # individual sub-commands: hand-ordering `docs` before `generate --clean` lets the clean wipe
 # docs/reference/ after it is written. `all` runs them in dependency order.
 "${alef[@]}" all --clean
+# ~keep `all` renders the e2e tests again without the text_replacements of alef.toml; this task applies them and formats
+# ~keep the result.
+mise run alef:replace
 # ~keep The cbindgen header (crates/spikard-ffi/include/spikard.h) is emitted by spikard-ffi's
 # build.rs, not by `alef all`; build it so the header stays fresh.
 cargo build -p spikard-ffi

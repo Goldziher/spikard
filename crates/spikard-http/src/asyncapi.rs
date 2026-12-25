@@ -13,7 +13,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use spikard_core::SchemaValidator;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -85,6 +85,40 @@ pub struct ParseResult {
     pub messages: Vec<ParsedMessage>,
 }
 
+/// The document without the examples of its messages, which nothing here reads.
+///
+/// `asyncapiv3` rejects a document with an example payload that is not an object, but AsyncAPI
+/// allows any JSON value.
+fn without_message_examples(spec: &Value) -> Value {
+    let mut document = spec.clone();
+    let mut messages = Vec::new();
+    messages_mut(&mut document, &mut messages);
+    for message in messages {
+        if let Some(message) = message.as_object_mut() {
+            message.remove("examples");
+        }
+    }
+    document
+}
+
+/// The messages and message traits that `holder`, a document, a channel or its components, defines.
+fn messages_mut<'a>(holder: &'a mut Value, messages: &mut Vec<&'a mut Value>) {
+    for (key, value) in holder.as_object_mut().into_iter().flatten() {
+        match key.as_str() {
+            "messages" | "messageTraits" => {
+                messages.extend(value.as_object_mut().into_iter().flat_map(Map::values_mut));
+            }
+            "channels" => {
+                for channel in value.as_object_mut().into_iter().flat_map(Map::values_mut) {
+                    messages_mut(channel, messages);
+                }
+            }
+            "components" => messages_mut(value, messages),
+            _ => {}
+        }
+    }
+}
+
 /// Parse an AsyncAPI 3.0 spec from a JSON [`Value`] and return structured data.
 ///
 /// # Errors
@@ -101,8 +135,8 @@ pub fn parse_asyncapi_value(spec: &Value) -> Result<ParseResult, String> {
         return Err("missing required field: asyncapi".to_string());
     }
 
-    let raw: AsyncApiSpec =
-        serde_json::from_value(spec.clone()).map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
+    let raw: AsyncApiSpec = serde_json::from_value(without_message_examples(spec))
+        .map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
 
     let AsyncApiSpec::V3_0_0(v3) = raw;
 
@@ -270,8 +304,8 @@ pub fn validate_message(
     use asyncapiv3::spec::AsyncApiSpec;
     use asyncapiv3::spec::common::Either;
 
-    let raw: AsyncApiSpec =
-        serde_json::from_value(spec.clone()).map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
+    let raw: AsyncApiSpec = serde_json::from_value(without_message_examples(spec))
+        .map_err(|e| format!("Failed to parse AsyncAPI spec: {e}"))?;
     let AsyncApiSpec::V3_0_0(v3) = raw;
 
     let spec_doc = serde_json::to_value(&v3).map_err(|e| format!("Failed to serialize spec: {e}"))?;
@@ -473,6 +507,14 @@ mod tests {
             },
             "components": {}
         })
+    }
+
+    #[test]
+    fn an_example_payload_can_be_any_json_value() {
+        let mut spec = chat_api_spec();
+        spec["channels"]["chat"]["messages"]["ChatMessage"]["examples"] = serde_json::json!([{ "payload": [1, 2] }]);
+        let result = parse_asyncapi_value(&spec).expect("valid spec should parse");
+        assert_eq!(result.messages.len(), 1);
     }
 
     #[test]

@@ -4,6 +4,13 @@
   "description": "Result of a generation.",
   "type": "object",
   "properties": {
+    "diff": {
+      "description": "The answer to `diff`: what a run would change, for `patch -p1` in the project root. Empty if a run\nwould change nothing.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "dry_run": {
       "description": "Whether this is only the plan and nothing was written",
       "type": "boolean"
@@ -19,6 +26,13 @@
       "description": "Generated code, if no output file was requested",
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "up_to_date": {
+      "description": "`true` after a successful `check`: a run would change no file",
+      "type": [
+        "boolean",
         "null"
       ]
     },

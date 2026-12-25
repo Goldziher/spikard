@@ -1,0 +1,126 @@
+# Server-Sent Events Notification API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+
+
+@dataclass(kw_only=True, slots=True)
+class User:
+    id: UUID
+    email: str
+    name: str
+
+
+@dataclass(kw_only=True, slots=True)
+class Event:
+    id: UUID
+    type: str
+    timestamp: dt.datetime
+    source: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Notification:
+    id: UUID
+    title: str
+    message: str | None = None
+    type: NotificationType
+    category: NotificationCategory | None = None
+    # Default: `"medium"`.
+    priority: NotificationPriority | None = None
+    actionUrl: str | None = None
+    # Default: `false`.
+    isRead: bool | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class SystemStatus:
+    status: SystemStatusStatus | None = None
+    component: str | None = None
+    message: str | None = None
+    affectedServices: list[str] | None = None
+    # Duration in minutes
+    estimatedDuration: int | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class OrderItemsItem:
+    id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Order:
+    id: UUID
+    status: OrderStatus
+    items: list[OrderItemsItem] | None = None
+    estimatedDelivery: dt.date | None = None
+    trackingNumber: str | None = None
+    carrier: str | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class AnalyticsData:
+    userId: UUID | None = None
+    event: str | None = None
+    properties: dict[str, Any] | None = None
+    timestamp: dt.datetime | None = None
+    sessionId: UUID | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class NotificationEvent:
+    type: Literal["notification"] | None = None
+    data: Notification | None = None
+    user: User | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class SystemEvent:
+    type: Literal["system_event"] | None = None
+    eventId: UUID | None = None
+    severity: SystemEventSeverity | None = None
+    status: SystemStatus | None = None
+    timestamp: dt.datetime | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class AnalyticsEvent:
+    type: Literal["analytics_event"] | None = None
+    data: AnalyticsData | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class OrderStatusEvent:
+    type: Literal["order_status"] | None = None
+    order: Order | None = None
+    previousStatus: str | None = None
+    timestamp: dt.datetime | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class StatusUpdate:
+    type: Literal["status_update"] | None = None
+    updates: list[SystemStatus] | None = None
+    timestamp: dt.datetime | None = None
+
+
+NotificationType: TypeAlias = Literal["info", "warning", "error", "success"]
+NotificationCategory: TypeAlias = Literal["account", "security", "billing", "system", "message"]
+NotificationPriority: TypeAlias = Literal["low", "medium", "high", "critical"]
+SystemStatusStatus: TypeAlias = Literal["operational", "degraded", "partial_outage", "major_outage"]
+OrderStatus: TypeAlias = Literal["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+SystemEventSeverity: TypeAlias = Literal["info", "warning", "critical"]

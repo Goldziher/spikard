@@ -255,7 +255,7 @@ async def create_organization(
     body: CreateOrganizationInput,
 ) -> Organization:
     """Create organization"""
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError("createOrganization")
 
 
@@ -298,7 +298,7 @@ async def create_task(
     project_id: UUID,
 ) -> Task:
     """Create task"""
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError("createTask")
 
 

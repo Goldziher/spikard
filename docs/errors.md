@@ -73,6 +73,26 @@ A registered code always has the same status, title and type. Some codes are reg
 
 <!-- END GENERATED PROBLEM CODES -->
 
+## GraphQL errors
+
+GraphQL is a preview in the Rust crates only. An error about a GraphQL document is not a problem document. It is an entry of `errors` in a GraphQL response with the HTTP status `200`, and its `extensions` can hold a `code`, a `status` and a `type`. These types exist only there:
+
+<!-- BEGIN GENERATED GRAPHQL ERRORS -->
+
+| Code | Meaning |
+| --- | --- |
+| [`GRAPHQL_PARSE_ERROR`](errors/graphql-parse-error.md) | The text of the GraphQL document is not valid GraphQL syntax. |
+| [`JSON_ERROR`](errors/json-error.md) | A JSON value inside a GraphQL operation cannot be read. |
+| [`GRAPHQL_VALIDATION_FAILED`](errors/graphql-validation-error.md) | The GraphQL document is not valid, for example because it is empty. |
+| [`GRAPHQL_EXECUTION_ERROR`](errors/graphql-execution-error.md) | The GraphQL operation failed while it was executed. |
+| [`GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED`](errors/complexity-limit-exceeded.md) | The GraphQL operation selects more than the complexity limit of the schema allows. No resolver ran. |
+| [`GRAPHQL_DEPTH_LIMIT_EXCEEDED`](errors/depth-limit-exceeded.md) | The selections of the GraphQL operation are nested deeper than the depth limit of the schema allows. No resolver ran. |
+| [`GRAPHQL_INTROSPECTION_DISABLED`](errors/introspection-disabled.md) | The GraphQL operation selects `__schema` or `__type`, and the schema has introspection turned off. |
+
+<!-- END GENERATED GRAPHQL ERRORS -->
+
+A `type` that is also in the list of problem codes has the same meaning, but `code` is in upper case and `status` is the HTTP status of the GraphQL response.
+
 ## Send a problem from a handler
 
 A Rust handler fails with a `ProblemDetails`. A handler in another language returns the document as a response and sets the status and the content type itself; there is no exception class for problems yet.

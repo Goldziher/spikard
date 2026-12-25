@@ -1,0 +1,17 @@
+// No operations 1.0.0
+
+use spikard::{App, AppError};
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(_handlers: impl Handlers) -> Result<App, AppError> {
+    let app = App::new();
+    Ok(app)
+}

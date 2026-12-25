@@ -1,0 +1,23 @@
+// Inputs only 1.0.0
+
+use spikard::{App, AppError, HandlerResult, RequestContext};
+
+use super::routes::{Handlers, NotImplemented, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn add_event(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("addEvent").into())
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

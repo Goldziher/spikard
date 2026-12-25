@@ -1,0 +1,124 @@
+# User Management API 2.0.0
+
+from __future__ import annotations
+
+import os
+from typing import (
+    Annotated,
+)
+from uuid import UUID
+
+import msgspec
+from spikard import JwtConfig, JwtKeySource
+
+from . import models
+from .routes import Handlers, Security, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def list_users(
+        self,
+        *,
+        page: Annotated[int, msgspec.Meta(ge=1)] | None,
+        pageSize: Annotated[int, msgspec.Meta(le=100, ge=1)] | None,
+        role: models.ListUsersRole | None,
+        status: models.ListUsersStatus | None,
+        sortBy: models.ListUsersSortBy | None,
+    ) -> models.ListUsersResponse200:
+        """List all users
+
+        Retrieve a paginated list of all users with optional filtering
+        """
+        # The documented status is 200.
+        raise NotImplementedError("listUsers")
+
+    async def create_user(
+        self,
+        body: models.CreateUserInput,
+    ) -> models.User:
+        """Create a new user
+
+        Register a new user account with validation
+        """
+        # The documented status is 201.
+        raise NotImplementedError("createUser")
+
+    async def get_user_by_id(
+        self,
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        """Get user by ID"""
+        # The documented status is 200.
+        raise NotImplementedError("getUserById")
+
+    async def update_user(
+        self,
+        body: models.UpdateUserInput,
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        """Update user details"""
+        # The documented status is 200.
+        raise NotImplementedError("updateUser")
+
+    async def delete_user(
+        self,
+        *,
+        user_id: UUID,
+    ) -> None:
+        """Delete user"""
+        # The documented status is 204.
+        raise NotImplementedError("deleteUser")
+
+    async def get_user_profile(
+        self,
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        """Get user profile"""
+        # The documented status is 200.
+        raise NotImplementedError("getUserProfile")
+
+    async def update_user_profile(
+        self,
+        body: models.UpdateProfileInput,
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        """Update user profile"""
+        # The documented status is 200.
+        raise NotImplementedError("updateUserProfile")
+
+    async def login(
+        self,
+        body: models.LoginRequest,
+    ) -> models.AuthToken:
+        """User login"""
+        # The documented status is 200.
+        raise NotImplementedError("login")
+
+    async def logout(self) -> None:
+        """User logout"""
+        # The documented status is 204.
+        raise NotImplementedError("logout")
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtConfig(key=JwtKeySource.secret(_required("BEARER_AUTH_JWT_SECRET"))),
+)
+
+
+app = create_app(ApiHandlers(), security)
+
+if __name__ == "__main__":
+    app.run()

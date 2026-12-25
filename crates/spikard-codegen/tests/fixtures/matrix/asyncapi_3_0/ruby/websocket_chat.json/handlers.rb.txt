@@ -1,0 +1,51 @@
+# frozen_string_literal: true
+
+# WebSocket Chat API 1.0.0
+
+require_relative "routes"
+
+# Implement the channels here.
+module Handlers
+  module_function
+
+  # Chat room for real-time messaging
+  #
+  # Serve the socket of a client on `/chat/{roomId}`.
+  # A client sends the message messageReceived, a Message.
+  # A client sends the message userJoined, a UserJoined.
+  # A client sends the message userLeft, a UserLeft.
+  # A client sends the message messageSent, a Message.
+  # A client sends the message typingStarted, a TypingStarted.
+  # A client sends the message typingStopped, a TypingStopped.
+  # The application sends the message messageReceived, a Message.
+  # The application sends the message userJoined, a UserJoined.
+  # The application sends the message userLeft, a UserLeft.
+  # The application sends the message messageSent, a Message.
+  # The application sends the message typingStarted, a TypingStarted.
+  # The application sends the message typingStopped, a TypingStopped.
+  def chat(_socket)
+    raise NotImplementedError
+  end
+
+  # User notifications channel
+  #
+  # Serve the socket of a client on `/notifications/{userId}`.
+  # A client sends the message notificationReceived, a Notification.
+  # The application sends the message notificationReceived, a Notification.
+  def notifications(_socket)
+    raise NotImplementedError
+  end
+
+  # User presence updates
+  #
+  # Serve the socket of a client on `/presence`.
+  # A client sends the message presenceUpdate, a PresenceUpdate.
+  # The application sends the message presenceUpdate, a PresenceUpdate.
+  def presence(_socket)
+    raise NotImplementedError
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

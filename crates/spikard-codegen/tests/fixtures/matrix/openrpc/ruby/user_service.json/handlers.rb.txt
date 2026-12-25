@@ -1,0 +1,75 @@
+# frozen_string_literal: true
+
+# User Management RPC API 2.0.0
+
+require_relative "routes"
+
+# Implement the methods here.
+module Handlers
+  module_function
+
+  # Retrieve a paginated list of all users
+  def users_list(_params)
+    raise Routes::JsonRpcError.not_implemented("users.list")
+  end
+
+  # Retrieve a specific user by their unique identifier
+  #
+  # Errors:
+  #
+  # - `-32001`: User not found. The specified user does not exist
+  def users_get_by_id(_params)
+    raise Routes::JsonRpcError.not_implemented("users.getById")
+  end
+
+  # Create a new user account
+  #
+  # Errors:
+  #
+  # - `-32002`: Email already exists. A user with this email address already exists
+  # - `-32003`: Validation error. The provided user data is invalid
+  def users_create(_params)
+    raise Routes::JsonRpcError.not_implemented("users.create")
+  end
+
+  # Update an existing user's details
+  #
+  # Errors:
+  #
+  # - `-32001`: User not found. The user to update does not exist
+  def users_update(_params)
+    raise Routes::JsonRpcError.not_implemented("users.update")
+  end
+
+  # Delete a user account
+  #
+  # Errors:
+  #
+  # - `-32001`: User not found. The user to delete does not exist
+  def users_delete(_params)
+    raise Routes::JsonRpcError.not_implemented("users.delete")
+  end
+
+  # Update user's profile information
+  def users_update_profile(_params)
+    raise Routes::JsonRpcError.not_implemented("users.updateProfile")
+  end
+
+  # Change user's password
+  #
+  # Errors:
+  #
+  # - `-32004`: Invalid current password. The current password provided is incorrect
+  def users_change_password(_params)
+    raise Routes::JsonRpcError.not_implemented("users.changePassword")
+  end
+
+  # Send email verification to user
+  def users_send_verification_email(_params)
+    raise Routes::JsonRpcError.not_implemented("users.sendVerificationEmail")
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

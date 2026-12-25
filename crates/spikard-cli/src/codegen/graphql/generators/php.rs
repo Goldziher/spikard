@@ -5,18 +5,269 @@
 //! strict types, full type hints, and `PHPDoc` annotations compliant with PSR-12.
 
 use super::GraphQLGenerator;
-use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind};
-use anyhow::Result;
-use spikard_codegen::escape::{IdentifierKind, php};
+use crate::codegen::graphql::spec_parser::{
+    GraphQLArgument, GraphQLField, GraphQLInputField, GraphQLSchema, GraphQLType, TypeKind,
+};
+use anyhow::{Result, anyhow, bail};
+use graphql_parser::schema::{Definition, TypeDefinition, Value, parse_schema};
+use spikard_codegen::escape::{IdentifierKind, Language, Scope, php};
+use std::collections::{BTreeMap, BTreeSet};
+
+const BUILT_IN_SCALARS: [&str; 5] = ["String", "Int", "Float", "Boolean", "ID"];
+/// The directives that every version of webonyx/graphql-php brings along. `specifiedBy` and `oneOf`
+/// are not among them.
+const BUILT_IN_DIRECTIVES: [&str; 3] = ["skip", "include", "deprecated"];
+/// The type of an object of which `PHPDoc` cannot say more.
+const ANY_OBJECT: &str = "array<string, mixed>";
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct PhpGenerator;
+
+/// The classes of the types. Every type has one instance, which `TypeRegistry` creates on first use.
+struct Classes {
+    by_type: BTreeMap<String, String>,
+}
+
+impl Classes {
+    fn new(schema: &GraphQLSchema) -> Self {
+        // The names that the generated file imports or declares besides the types.
+        let mut taken: BTreeSet<String> = ["type", "typeregistry"].map(str::to_owned).into();
+        let mut by_type = BTreeMap::new();
+        let mut claim = |name: &str, suffix: &str| {
+            let class = format!("{name}{suffix}");
+            let mut candidate = class.clone();
+            let mut number = 2;
+            // PHP ignores the case of a class name, and `UserInput` can be an object beside the input `User`.
+            while !taken.insert(candidate.to_ascii_lowercase()) {
+                candidate = format!("{class}{number}");
+                number += 1;
+            }
+            by_type.insert(name.to_owned(), candidate);
+        };
+        for (name, fields) in root_types(schema) {
+            if !fields.is_empty() {
+                claim(name, "Type");
+            }
+        }
+        for (name, definition) in declared_types(schema) {
+            match definition.kind {
+                TypeKind::InputObject => claim(name, "InputType"),
+                TypeKind::Union => claim(name, "UnionType"),
+                _ => claim(name, "Type"),
+            }
+        }
+        Self { by_type }
+    }
+
+    /// The class for a type name. The fallback only serves schemas that `ensure_declared` refuses.
+    fn class(&self, name: &str) -> String {
+        self.by_type
+            .get(name)
+            .map_or_else(|| format!("{name}Type"), String::clone)
+    }
+
+    /// The expression for the instance of a type.
+    fn instance(&self, name: &str) -> String {
+        format!("TypeRegistry::{}()", accessor(&self.class(name)))
+    }
+}
+
+/// `UserType` as `userType`.
+fn accessor(class: &str) -> String {
+    let mut characters = class.chars();
+    characters.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_ascii_lowercase(), characters.as_str())
+    })
+}
+
+fn root_types(schema: &GraphQLSchema) -> [(&'static str, &[GraphQLField]); 3] {
+    [
+        ("Query", &schema.queries),
+        ("Mutation", &schema.mutations),
+        ("Subscription", &schema.subscriptions),
+    ]
+}
+
+fn declared_types(schema: &GraphQLSchema) -> impl Iterator<Item = (&String, &GraphQLType)> {
+    schema
+        .types
+        .iter()
+        .filter(|(name, _)| !BUILT_IN_SCALARS.contains(&name.as_str()))
+}
+
+/// Refuse a schema that uses a type without declaring it.
+fn ensure_declared(schema: &GraphQLSchema) -> Result<()> {
+    let is_declared = |name: &str| {
+        BUILT_IN_SCALARS.contains(&name)
+            || schema.types.contains_key(name)
+            || root_types(schema)
+                .iter()
+                .any(|(root, fields)| *root == name && !fields.is_empty())
+    };
+    let types = schema.types.values();
+    let fields = types
+        .clone()
+        .flat_map(|definition| &definition.fields)
+        .chain(root_types(schema).into_iter().flat_map(|(_, fields)| fields));
+    let arguments = fields
+        .clone()
+        .flat_map(|field| &field.arguments)
+        .chain(schema.directives.iter().flat_map(|directive| &directive.arguments));
+    let names = fields
+        .map(|field| &field.type_name)
+        .chain(arguments.map(|argument| &argument.type_name))
+        .chain(
+            types
+                .clone()
+                .flat_map(|definition| &definition.input_fields)
+                .map(|field| &field.type_name),
+        )
+        .chain(types.flat_map(|definition| definition.possible_types.iter().chain(&definition.interfaces)));
+    for name in names {
+        if !is_declared(name) {
+            bail!("The GraphQL schema uses the type `{name}` and does not declare it");
+        }
+    }
+    Ok(())
+}
+
+/// The interfaces that the type `name` implements. A root type is not among the types of the schema,
+/// so only the interface tells.
+fn interfaces_setting(name: &str, schema: &GraphQLSchema, classes: &Classes) -> Option<Setting> {
+    let declared = schema.types.get(name).map(|definition| &definition.interfaces);
+    let interfaces: Vec<_> = declared_types(schema)
+        .filter(|(_, other)| other.kind == TypeKind::Interface)
+        .filter(|(interface, definition)| {
+            definition.possible_types.iter().any(|object| object == name)
+                || declared.is_some_and(|declared| declared.contains(interface))
+        })
+        .map(|(interface, _)| classes.instance(interface))
+        .collect();
+    (!interfaces.is_empty()).then(|| Setting {
+        key: "interfaces",
+        value: array(&interfaces, true),
+    })
+}
+
+/// The method of the resolver class for each of `fields`. PHP ignores the case of a method name.
+fn resolver_methods(fields: &[GraphQLField]) -> Vec<String> {
+    let mut names = Scope::new(Language::Php);
+    fields
+        .iter()
+        .map(|field| names.claim(&field.name, IdentifierKind::Function).to_string())
+        .collect()
+}
+
+/// The entries `description` and `deprecationReason` of a type, a field, an argument or a value.
+fn documentation(description: Option<&String>, deprecation_reason: Option<&String>) -> Vec<String> {
+    [("description", description), ("deprecationReason", deprecation_reason)]
+        .into_iter()
+        .filter_map(|(key, text)| Some(format!("'{key}' => {}", php::string_literal(text?))))
+        .collect()
+}
+
+/// A default value, which the schema model keeps in GraphQL notation, as a PHP expression.
+fn default_value(literal: &str) -> Result<String> {
+    let source = format!("type Holder {{ field(argument: Int = {literal}): Int }}");
+    let document = parse_schema::<String>(&source)
+        .map_err(|error| anyhow!("The default value `{literal}` is not a GraphQL value: {error}"))?;
+    let value = document.definitions.iter().find_map(|definition| match definition {
+        Definition::TypeDefinition(TypeDefinition::Object(holder)) => {
+            holder.fields.first()?.arguments.first()?.default_value.as_ref()
+        }
+        _ => None,
+    });
+    php_value(value.ok_or_else(|| anyhow!("The default value `{literal}` is not a GraphQL value"))?)
+}
+
+fn php_value(value: &Value<'_, String>) -> Result<String> {
+    Ok(match value {
+        Value::Int(number) => number
+            .as_i64()
+            .ok_or_else(|| anyhow!("The default value {number:?} is too large"))?
+            .to_string(),
+        Value::Float(number) => format!("{number:?}"),
+        Value::String(text) => php::string_literal(text).to_string(),
+        Value::Boolean(flag) => flag.to_string(),
+        Value::Null => "null".to_owned(),
+        // The generated enum types use the name of a value as its value.
+        Value::Enum(name) => format!("'{name}'"),
+        Value::List(items) => {
+            let items = items.iter().map(php_value).collect::<Result<Vec<_>>>()?;
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(fields) => {
+            let fields = fields
+                .iter()
+                .map(|(name, value)| Ok(format!("'{name}' => {}", php_value(value)?)))
+                .collect::<Result<Vec<_>>>()?;
+            format!("[{}]", fields.join(", "))
+        }
+        Value::Variable(name) => bail!("The default value refers to the variable `{name}`"),
+    })
+}
+
+/// One element of the array that configures a type.
+struct Setting {
+    key: &'static str,
+    value: String,
+}
+
+/// A class for a type of the schema.
+fn type_class(comment: &str, class: &str, base: &str, setup: &str, settings: &[Setting]) -> String {
+    let settings: String = settings
+        .iter()
+        .map(|Setting { key, value }| format!("            '{key}' => {value},\n"))
+        .collect();
+    format!(
+        "/**\n * {comment}\n */\n\
+         final class {class} extends \\GraphQL\\Type\\Definition\\{base}\n{{\n    \
+         public function __construct()\n    {{\n{setup}        \
+         parent::__construct([\n{settings}        ]);\n    }}\n}}\n\n"
+    )
+}
+
+/// `entries` as an array, or as a function that returns it. With a function a type can refer to one
+/// that refers back.
+fn array(entries: &[String], is_lazy: bool) -> String {
+    let start = if is_lazy { "static fn (): array => " } else { "" };
+    let entries: String = entries
+        .iter()
+        .map(|entry| format!("                {entry},\n"))
+        .collect();
+    format!("{start}[\n{entries}            ]")
+}
+
+/// The settings that every type has.
+fn type_settings(name: &str, description: Option<&String>) -> Vec<Setting> {
+    let mut settings = vec![Setting {
+        key: "name",
+        value: format!("'{name}'"),
+    }];
+    settings.extend(description.map(|text| Setting {
+        key: "description",
+        value: php::string_literal(text).to_string(),
+    }));
+    settings
+}
+
+fn file_header(namespace: &str) -> String {
+    format!(
+        "<?php\n\
+         // DO NOT EDIT - Auto-generated by Spikard CLI\n\
+         //\n\
+         // This file was automatically generated from your GraphQL schema.\n\
+         // Any manual changes will be overwritten on the next generation.\n\n\
+         declare(strict_types=1);\n\n\
+         namespace {namespace};\n\n"
+    )
+}
 
 impl PhpGenerator {
     /// Map GraphQL scalar type to webonyx/graphql-php Type constant
     /// String → "`Type::string()`", Int → "`Type::int()`", Float → "`Type::float()`",
     /// Boolean → "`Type::boolean()`", ID → "`Type::id()`"
-    fn map_scalar_type(&self, gql_type: &str, schema: Option<&GraphQLSchema>) -> String {
+    fn map_scalar_type(&self, gql_type: &str, classes: Option<&Classes>) -> String {
         let base_type = gql_type.trim_matches(|c| c == '!' || c == '[' || c == ']');
 
         match base_type {
@@ -25,21 +276,10 @@ impl PhpGenerator {
             "Float" => "Type::float()".to_string(),
             "Boolean" => "Type::boolean()".to_string(),
             "ID" => "Type::id()".to_string(),
-            custom => {
-                if let Some(schema) = schema
-                    && let Some(type_def) = schema.types.get(custom)
-                {
-                    return match type_def.kind {
-                        TypeKind::Scalar => "Type::string()".to_string(),
-                        TypeKind::Enum => format!("new {custom}Type()"),
-                        TypeKind::InputObject => format!("new {custom}InputType()"),
-                        TypeKind::Union => format!("new {custom}UnionType()"),
-                        TypeKind::Object | TypeKind::Interface => format!("new {custom}Type()"),
-                        _ => "Type::string()".to_string(),
-                    };
-                }
-                format!("new {custom}Type()")
-            }
+            custom => classes.map_or_else(
+                || format!("TypeRegistry::{}()", accessor(&format!("{custom}Type"))),
+                |classes| classes.instance(custom),
+            ),
         }
     }
 
@@ -51,9 +291,9 @@ impl PhpGenerator {
         is_nullable: bool,
         is_list: bool,
         list_item_nullable: bool,
-        schema: Option<&GraphQLSchema>,
+        classes: Option<&Classes>,
     ) -> String {
-        let base = self.map_scalar_type(field_type, schema);
+        let base = self.map_scalar_type(field_type, classes);
 
         let with_list = if is_list {
             if list_item_nullable {
@@ -94,9 +334,212 @@ impl PhpGenerator {
         result
     }
 
+    fn argument_config(&self, argument: &GraphQLArgument, classes: &Classes) -> Result<String> {
+        let mut entries = vec![format!(
+            "'type' => {}",
+            self.map_type_with_nullability(
+                &argument.type_name,
+                argument.is_nullable,
+                argument.is_list,
+                argument.list_item_nullable,
+                Some(classes),
+            )
+        )];
+        entries.extend(documentation(argument.description.as_ref(), None));
+        if let Some(literal) = &argument.default_value {
+            entries.push(format!("'defaultValue' => {}", default_value(literal)?));
+        }
+        Ok(format!("'{}' => [{}]", argument.name, entries.join(", ")))
+    }
+
+    fn arguments_config(&self, arguments: &[GraphQLArgument], classes: &Classes) -> Result<String> {
+        let arguments = arguments
+            .iter()
+            .map(|argument| self.argument_config(argument, classes))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(format!("'args' => [{}]", arguments.join(", ")))
+    }
+
+    /// `resolver` is the method that gives the value. Without one the value comes from the parent.
+    fn field_config(&self, field: &GraphQLField, resolver: Option<&str>, classes: &Classes) -> Result<String> {
+        let mut entries = vec![format!(
+            "'type' => {}",
+            self.map_type_with_nullability(
+                &field.type_name,
+                field.is_nullable,
+                field.is_list,
+                field.list_item_nullable,
+                Some(classes),
+            )
+        )];
+        if !field.arguments.is_empty() {
+            entries.push(self.arguments_config(&field.arguments, classes)?);
+        }
+        entries.extend(documentation(
+            field.description.as_ref(),
+            field.deprecation_reason.as_ref(),
+        ));
+        entries.extend(resolver.map(|method| format!("'resolve' => [$resolver, '{method}']")));
+        Ok(format!("'{}' => [{}]", field.name, entries.join(", ")))
+    }
+
+    fn fields_setting(&self, fields: &[GraphQLField], classes: &Classes) -> Result<Setting> {
+        let fields = fields
+            .iter()
+            .map(|field| self.field_config(field, None, classes))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Setting {
+            key: "fields",
+            value: array(&fields, true),
+        })
+    }
+
+    fn input_field_config(&self, field: &GraphQLInputField, classes: &Classes) -> Result<String> {
+        let mut entries = vec![format!(
+            "'type' => {}",
+            self.map_type_with_nullability(
+                &field.type_name,
+                field.is_nullable,
+                field.is_list,
+                field.list_item_nullable,
+                Some(classes),
+            )
+        )];
+        entries.extend(documentation(field.description.as_ref(), None));
+        if let Some(literal) = &field.default_value {
+            entries.push(format!("'defaultValue' => {}", default_value(literal)?));
+        }
+        Ok(format!("'{}' => [{}]", field.name, entries.join(", ")))
+    }
+
+    fn declared_class(
+        &self,
+        name: &str,
+        definition: &GraphQLType,
+        schema: &GraphQLSchema,
+        classes: &Classes,
+    ) -> Result<String> {
+        let mut settings = type_settings(name, definition.description.as_ref());
+        let mut comment = name.to_owned();
+        let base = match definition.kind {
+            TypeKind::Object => {
+                settings.push(self.fields_setting(&definition.fields, classes)?);
+                settings.extend(interfaces_setting(name, schema, classes));
+                "ObjectType"
+            }
+            TypeKind::Interface => {
+                comment.push_str("\n *\n * The key `__typename` of a resolved value names its object type.");
+                settings.push(self.fields_setting(&definition.fields, classes)?);
+                settings.extend(interfaces_setting(name, schema, classes));
+                "InterfaceType"
+            }
+            TypeKind::Union => {
+                comment.push_str("\n *\n * The key `__typename` of a resolved value names its object type.");
+                let members: Vec<_> = definition
+                    .possible_types
+                    .iter()
+                    .map(|member| classes.instance(member))
+                    .collect();
+                settings.push(Setting {
+                    key: "types",
+                    value: array(&members, true),
+                });
+                "UnionType"
+            }
+            TypeKind::Enum => {
+                let values: Vec<_> = definition
+                    .enum_values
+                    .iter()
+                    .map(|value| {
+                        let mut entries = vec![format!("'value' => '{}'", value.name)];
+                        entries.extend(documentation(
+                            value.description.as_ref(),
+                            value.deprecation_reason.as_ref(),
+                        ));
+                        format!("'{}' => [{}]", value.name, entries.join(", "))
+                    })
+                    .collect();
+                settings.push(Setting {
+                    key: "values",
+                    value: array(&values, false),
+                });
+                "EnumType"
+            }
+            TypeKind::InputObject => {
+                let fields = definition
+                    .input_fields
+                    .iter()
+                    .map(|field| self.input_field_config(field, classes))
+                    .collect::<Result<Vec<_>>>()?;
+                settings.push(Setting {
+                    key: "fields",
+                    value: array(&fields, true),
+                });
+                "InputObjectType"
+            }
+            TypeKind::Scalar => {
+                comment.push_str("\n *\n * The schema does not say how its values look, so they pass unchanged.");
+                settings.push(Setting {
+                    key: "serialize",
+                    value: "static fn (mixed $value): mixed => $value".to_owned(),
+                });
+                "CustomScalarType"
+            }
+            TypeKind::List | TypeKind::NonNull => bail!("`{name}` is a wrapper and not a type that a schema declares"),
+        };
+        Ok(type_class(&comment, &classes.class(name), base, "", &settings))
+    }
+
+    fn root_class(
+        &self,
+        name: &str,
+        fields: &[GraphQLField],
+        schema: &GraphQLSchema,
+        classes: &Classes,
+    ) -> Result<String> {
+        let entries = fields
+            .iter()
+            .zip(resolver_methods(fields))
+            .map(|(field, method)| self.field_config(field, Some(&method), classes))
+            .collect::<Result<Vec<_>>>()?;
+        let mut settings = type_settings(name, None);
+        settings.push(Setting {
+            key: "fields",
+            value: array(&entries, true),
+        });
+        settings.extend(interfaces_setting(name, schema, classes));
+        Ok(type_class(
+            &format!("{name} type"),
+            &classes.class(name),
+            "ObjectType",
+            &format!("        $resolver = new \\GraphQL\\Resolvers\\{name}Resolver();\n"),
+            &settings,
+        ))
+    }
+
+    fn registry(&self, classes: &Classes) -> String {
+        let types: Vec<_> = classes
+            .by_type
+            .values()
+            .map(|class| {
+                let name = accessor(class);
+                format!(
+                    "    private static ?{class} ${name} = null;\n\n    \
+                     public static function {name}(): {class}\n    {{\n        \
+                     return self::${name} ??= new {class}();\n    }}\n"
+                )
+            })
+            .collect();
+        format!(
+            "/**\n * The one instance of every type. webonyx/graphql-php refuses a schema that has two for one name.\n */\n\
+             final class TypeRegistry\n{{\n{}}}\n",
+            types.join("\n")
+        )
+    }
+
     fn resolver_return_native_type(&self, field: &GraphQLField, schema: &GraphQLSchema) -> String {
         let base_type = if field.is_list {
-            "array".to_string()
+            "array"
         } else {
             self.php_native_base_type(&field.type_name, schema)
         };
@@ -104,62 +547,41 @@ impl PhpGenerator {
         if field.is_nullable && base_type != "mixed" {
             format!("?{base_type}")
         } else {
-            base_type
+            base_type.to_owned()
         }
     }
 
-    fn php_native_base_type(&self, type_name: &str, schema: &GraphQLSchema) -> String {
-        let mapped = match type_name {
+    fn php_native_base_type(&self, type_name: &str, schema: &GraphQLSchema) -> &'static str {
+        match type_name {
             "String" | "ID" => "string",
             "Int" => "int",
             "Float" => "float",
             "Boolean" => "bool",
-            custom => {
-                if let Some(type_def) = schema.types.get(custom) {
-                    match type_def.kind {
-                        TypeKind::Scalar => "string",
-                        TypeKind::Enum => "string",
-                        TypeKind::Object | TypeKind::InputObject | TypeKind::Interface | TypeKind::Union => "array",
-                        _ => "mixed",
-                    }
-                } else {
-                    "mixed"
-                }
-            }
-        };
-
-        if mapped == "array" {
-            "array".to_string()
-        } else {
-            mapped.to_string()
+            custom => match schema.types.get(custom).map(|definition| definition.kind) {
+                Some(TypeKind::Enum) => "string",
+                Some(TypeKind::Object | TypeKind::InputObject | TypeKind::Interface | TypeKind::Union) => "array",
+                _ => "mixed",
+            },
         }
     }
 
     fn resolver_arg_doc_type(&self, field: &GraphQLField, schema: &GraphQLSchema) -> String {
-        if field.arguments.is_empty() {
-            return "array{}".to_string();
-        }
-
-        let mut entries = Vec::new();
-        for argument in &field.arguments {
-            let arg_type = self.graphql_phpdoc_type(
+        let entries = field.arguments.iter().map(|argument| {
+            let doc_type = self.graphql_phpdoc_type(
                 &argument.type_name,
                 argument.is_nullable,
                 argument.is_list,
                 argument.list_item_nullable,
                 schema,
-                true,
+                &mut BTreeSet::new(),
             );
-            if argument.is_nullable {
-                entries.push(format!("{}?: {arg_type}", argument.name));
-            } else {
-                entries.push(format!("{}: {arg_type}", argument.name));
-            }
-        }
-
-        format!("array{{{}}}", entries.join(", "))
+            (argument.name.as_str(), argument.is_nullable, doc_type)
+        });
+        shape(entries)
     }
 
+    /// `expanded` has the types that the documentation already spells out. `PHPDoc` cannot name a
+    /// shape, so a type that comes again, for example within itself, becomes an array of anything.
     fn graphql_phpdoc_type(
         &self,
         type_name: &str,
@@ -167,115 +589,123 @@ impl PhpGenerator {
         is_list: bool,
         list_item_nullable: bool,
         schema: &GraphQLSchema,
-        prefer_input_shapes: bool,
+        expanded: &mut BTreeSet<String>,
     ) -> String {
-        let base_type = self.graphql_phpdoc_base_type(type_name, schema, prefer_input_shapes);
-        let wrapped = if is_list {
-            let item_type = if list_item_nullable {
-                format!("{base_type}|null")
+        let base_type = self.graphql_phpdoc_base_type(type_name, schema, expanded);
+        let or_null = |doc_type: String, is_nullable: bool| {
+            if is_nullable && doc_type != "mixed" {
+                format!("{doc_type}|null")
             } else {
-                base_type
-            };
-            format!("list<{item_type}>")
+                doc_type
+            }
+        };
+        let wrapped = if is_list {
+            format!("list<{}>", or_null(base_type, list_item_nullable))
         } else {
             base_type
         };
-
-        if is_nullable {
-            format!("{wrapped}|null")
-        } else {
-            wrapped
-        }
+        or_null(wrapped, is_nullable)
     }
 
-    fn graphql_phpdoc_base_type(&self, type_name: &str, schema: &GraphQLSchema, prefer_input_shapes: bool) -> String {
-        match type_name {
-            "String" | "ID" => "string".to_string(),
-            "Int" => "int".to_string(),
-            "Float" => "float".to_string(),
-            "Boolean" => "bool".to_string(),
-            custom => {
-                let Some(type_def) = schema.types.get(custom) else {
-                    return "mixed".to_string();
-                };
-
-                match type_def.kind {
-                    TypeKind::Scalar => "string".to_string(),
-                    TypeKind::Enum => "string".to_string(),
-                    TypeKind::Object | TypeKind::Interface => self.object_shape_doc_type(&type_def.fields, schema),
-                    TypeKind::InputObject if prefer_input_shapes => {
-                        self.input_shape_doc_type(&type_def.input_fields, schema)
-                    }
-                    TypeKind::InputObject => self.input_shape_doc_type(&type_def.input_fields, schema),
-                    TypeKind::Union => {
-                        let variants: Vec<String> = type_def
-                            .possible_types
-                            .iter()
-                            .map(|possible_type| {
-                                self.graphql_phpdoc_base_type(possible_type, schema, prefer_input_shapes)
-                            })
-                            .collect();
-                        if variants.is_empty() {
-                            "array<string, mixed>".to_string()
-                        } else {
-                            variants.join("|")
-                        }
-                    }
-                    _ => "mixed".to_string(),
+    fn graphql_phpdoc_base_type(
+        &self,
+        type_name: &str,
+        schema: &GraphQLSchema,
+        expanded: &mut BTreeSet<String>,
+    ) -> String {
+        let native = self.php_native_base_type(type_name, schema);
+        let Some(definition) = schema.types.get(type_name).filter(|_| native == "array") else {
+            return native.to_owned();
+        };
+        if !expanded.insert(type_name.to_owned()) {
+            return ANY_OBJECT.to_owned();
+        }
+        if definition.kind == TypeKind::Union {
+            let mut members: Vec<String> = Vec::new();
+            for member in &definition.possible_types {
+                let doc_type = self.graphql_phpdoc_base_type(member, schema, expanded);
+                if !members.contains(&doc_type) {
+                    members.push(doc_type);
                 }
             }
+            return if members.is_empty() {
+                ANY_OBJECT.to_owned()
+            } else {
+                members.join("|")
+            };
         }
-    }
-
-    fn object_shape_doc_type(&self, fields: &[GraphQLField], schema: &GraphQLSchema) -> String {
-        if fields.is_empty() {
-            return "array<string, mixed>".to_string();
-        }
-
-        let mut entries = Vec::new();
-        for field in fields {
-            let field_type = self.graphql_phpdoc_type(
+        let fields = definition.fields.iter().map(|field| {
+            (
+                field.name.as_str(),
                 &field.type_name,
                 field.is_nullable,
                 field.is_list,
                 field.list_item_nullable,
-                schema,
-                false,
-            );
-            if field.is_nullable {
-                entries.push(format!("{}?: {field_type}", field.name));
-            } else {
-                entries.push(format!("{}: {field_type}", field.name));
-            }
-        }
-
-        format!("array{{{}}}", entries.join(", "))
-    }
-
-    fn input_shape_doc_type(&self, fields: &[GraphQLInputField], schema: &GraphQLSchema) -> String {
-        if fields.is_empty() {
-            return "array<string, mixed>".to_string();
-        }
-
-        let mut entries = Vec::new();
-        for field in fields {
-            let field_type = self.graphql_phpdoc_type(
+            )
+        });
+        let input_fields = definition.input_fields.iter().map(|field| {
+            (
+                field.name.as_str(),
                 &field.type_name,
                 field.is_nullable,
                 field.is_list,
                 field.list_item_nullable,
-                schema,
-                true,
-            );
-            if field.is_nullable {
-                entries.push(format!("{}?: {field_type}", field.name));
-            } else {
-                entries.push(format!("{}: {field_type}", field.name));
-            }
+            )
+        });
+        let entries: Vec<_> = fields
+            .chain(input_fields)
+            .map(|(name, field_type, is_nullable, is_list, list_item_nullable)| {
+                let doc_type =
+                    self.graphql_phpdoc_type(field_type, is_nullable, is_list, list_item_nullable, schema, expanded);
+                (name, is_nullable, doc_type)
+            })
+            .collect();
+        if entries.is_empty() {
+            return ANY_OBJECT.to_owned();
         }
-
-        format!("array{{{}}}", entries.join(", "))
+        shape(entries.into_iter())
     }
+
+    fn resolver_class(&self, name: &str, fields: &[GraphQLField], schema: &GraphQLSchema) -> String {
+        let methods: Vec<_> = fields
+            .iter()
+            .zip(resolver_methods(fields))
+            .map(|(field, method)| {
+                let args_doc_type = self.resolver_arg_doc_type(field, schema);
+                let return_doc_type = self.graphql_phpdoc_type(
+                    &field.type_name,
+                    field.is_nullable,
+                    field.is_list,
+                    field.list_item_nullable,
+                    schema,
+                    &mut BTreeSet::new(),
+                );
+                let return_native_type = self.resolver_return_native_type(field, schema);
+                format!(
+                    "    /**\n     \
+                     * @param array<string, mixed>|object|null $root\n     \
+                     * @param {args_doc_type} $args\n     \
+                     * @return {return_doc_type}\n     \
+                     */\n    \
+                     public function {method}(object|array|null $root, array $args): {return_native_type}\n    {{\n        \
+                     throw new \\RuntimeException('Not implemented: {name}.{}');\n    }}\n\n",
+                    field.name
+                )
+            })
+            .collect();
+        format!(
+            "/**\n * {name} Resolver\n */\nfinal class {name}Resolver\n{{\n{}}}\n\n",
+            methods.concat()
+        )
+    }
+}
+
+/// An array shape for entries of a name, whether the entry can be missing, and a type.
+fn shape<'a>(entries: impl Iterator<Item = (&'a str, bool, String)>) -> String {
+    let entries: Vec<_> = entries
+        .map(|(name, is_optional, doc_type)| format!("{name}{}: {doc_type}", if is_optional { "?" } else { "" }))
+        .collect();
+    format!("array{{{}}}", entries.join(", "))
 }
 
 impl GraphQLGenerator for PhpGenerator {
@@ -309,417 +739,97 @@ impl GraphQLGenerator for PhpGenerator {
         Ok(code)
     }
 
-    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_types(&self, schema: &GraphQLSchema) -> Result<String> {
-        let mut code = String::new();
+        ensure_declared(schema)?;
+        let classes = Classes::new(schema);
+        let mut code = file_header("GraphQL\\Types");
+        // Only `Type`: a generated class can be called like any of the others, such as `EnumType`.
+        code.push_str("use GraphQL\\Type\\Definition\\Type;\n\n");
 
-        code.push_str("<?php\n");
-        code.push_str("// DO NOT EDIT - Auto-generated by Spikard CLI\n");
-        code.push_str("//\n");
-        code.push_str("// This file was automatically generated from your GraphQL schema.\n");
-        code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
-        code.push_str("declare(strict_types=1);\n\n");
-        code.push_str("namespace GraphQL\\Types;\n\n");
-        code.push_str(
-            "use GraphQL\\Type\\Definition\\{EnumType, InputObjectType, InterfaceType, ObjectType, Type, UnionType};\n\n",
-        );
-
-        for (type_name, type_def) in &schema.types {
-            if matches!(type_name.as_str(), "String" | "Int" | "Float" | "Boolean" | "ID") {
-                continue;
-            }
-
-            match type_def.kind {
-                TypeKind::Object => {
-                    code.push_str(&format!("/**\n * {type_name}\n */\n"));
-                    code.push_str(&format!("final class {type_name}Type extends ObjectType\n"));
-                    code.push_str("{\n");
-                    code.push_str("    public function __construct()\n");
-                    code.push_str("    {\n");
-                    code.push_str("        parent::__construct([\n");
-                    code.push_str(&format!("            'name' => '{type_name}',\n"));
-                    code.push_str("            'fields' => [\n");
-
-                    for field in &type_def.fields {
-                        code.push_str(&format!(
-                            "                '{}' => ['type' => {}],\n",
-                            field.name,
-                            self.map_type_with_nullability(
-                                &field.type_name,
-                                field.is_nullable,
-                                field.is_list,
-                                field.list_item_nullable,
-                                Some(schema)
-                            )
-                        ));
-                    }
-
-                    code.push_str("            ],\n");
-                    code.push_str("        ]);\n");
-                    code.push_str("    }\n");
-                    code.push_str("}\n\n");
-                }
-                TypeKind::Interface => {
-                    code.push_str(&format!("/**\n * {type_name}\n */\n"));
-                    code.push_str(&format!("final class {type_name}Type extends InterfaceType\n"));
-                    code.push_str("{\n");
-                    code.push_str("    public function __construct()\n");
-                    code.push_str("    {\n");
-                    code.push_str("        parent::__construct([\n");
-                    code.push_str(&format!("            'name' => '{type_name}',\n"));
-                    code.push_str("            'fields' => [\n");
-
-                    for field in &type_def.fields {
-                        code.push_str(&format!(
-                            "                '{}' => ['type' => {}],\n",
-                            field.name,
-                            self.map_type_with_nullability(
-                                &field.type_name,
-                                field.is_nullable,
-                                field.is_list,
-                                field.list_item_nullable,
-                                Some(schema)
-                            )
-                        ));
-                    }
-
-                    code.push_str("            ],\n");
-                    code.push_str("        ]);\n");
-                    code.push_str("    }\n");
-                    code.push_str("}\n\n");
-                }
-                TypeKind::Enum => {
-                    code.push_str(&format!("/**\n * {type_name}\n */\n"));
-                    code.push_str(&format!("final class {type_name}Type extends EnumType\n"));
-                    code.push_str("{\n");
-                    code.push_str("    public function __construct()\n");
-                    code.push_str("    {\n");
-                    code.push_str("        parent::__construct([\n");
-                    code.push_str(&format!("            'name' => '{type_name}',\n"));
-                    code.push_str("            'values' => [\n");
-                    for value in &type_def.enum_values {
-                        code.push_str(&format!(
-                            "                '{}' => ['value' => '{}'],\n",
-                            value.name, value.name
-                        ));
-                    }
-                    code.push_str("            ],\n");
-                    code.push_str("        ]);\n");
-                    code.push_str("    }\n");
-                    code.push_str("}\n\n");
-                }
-                TypeKind::InputObject => {
-                    code.push_str(&format!("/**\n * {type_name}\n */\n"));
-                    code.push_str(&format!("final class {type_name}InputType extends InputObjectType\n"));
-                    code.push_str("{\n");
-                    code.push_str("    public function __construct()\n");
-                    code.push_str("    {\n");
-                    code.push_str("        parent::__construct([\n");
-                    code.push_str(&format!("            'name' => '{type_name}',\n"));
-                    code.push_str("            'fields' => [\n");
-
-                    for field in &type_def.input_fields {
-                        code.push_str(&format!(
-                            "                '{}' => ['type' => {}],\n",
-                            field.name,
-                            self.map_type_with_nullability(
-                                &field.type_name,
-                                field.is_nullable,
-                                field.is_list,
-                                field.list_item_nullable,
-                                Some(schema)
-                            )
-                        ));
-                    }
-
-                    code.push_str("            ],\n");
-                    code.push_str("        ]);\n");
-                    code.push_str("    }\n");
-                    code.push_str("}\n\n");
-                }
-                TypeKind::Union => {
-                    code.push_str(&format!("/**\n * {type_name}\n */\n"));
-                    code.push_str(&format!("final class {type_name}UnionType extends UnionType\n"));
-                    code.push_str("{\n");
-                    code.push_str("    public function __construct()\n");
-                    code.push_str("    {\n");
-                    code.push_str("        parent::__construct([\n");
-                    code.push_str(&format!("            'name' => '{type_name}',\n"));
-                    code.push_str("            'types' => [\n");
-
-                    for possible_type in &type_def.possible_types {
-                        code.push_str(&format!("                new {possible_type}Type(),\n"));
-                    }
-
-                    code.push_str("            ],\n");
-                    code.push_str("        ]);\n");
-                    code.push_str("    }\n");
-                    code.push_str("}\n\n");
-                }
-                TypeKind::Scalar => {
-                    code.push_str(&format!("/**\n * Custom scalar type: {type_name}\n */\n"));
-                    code.push_str(&format!(
-                        "const {} = 'DateTime'; // Custom scalar placeholder\n\n",
-                        php::identifier(type_name, IdentifierKind::Constant)
-                    ));
-                }
-                _ => {}
+        for (name, definition) in declared_types(schema) {
+            code.push_str(&self.declared_class(name, definition, schema, &classes)?);
+        }
+        for (name, fields) in root_types(schema) {
+            if !fields.is_empty() {
+                code.push_str(&self.root_class(name, fields, schema, &classes)?);
             }
         }
-
-        if !schema.queries.is_empty() {
-            code.push_str("/**\n * Query type\n */\n");
-            code.push_str("final class QueryType extends ObjectType\n");
-            code.push_str("{\n");
-            code.push_str("    public function __construct()\n");
-            code.push_str("    {\n");
-            code.push_str("        parent::__construct([\n");
-            code.push_str("            'name' => 'Query',\n");
-            code.push_str("            'fields' => [\n");
-            for query in &schema.queries {
-                code.push_str(&format!(
-                    "                '{}' => ['type' => {}],\n",
-                    query.name,
-                    self.map_type_with_nullability(
-                        &query.type_name,
-                        query.is_nullable,
-                        query.is_list,
-                        query.list_item_nullable,
-                        Some(schema)
-                    )
-                ));
-            }
-            code.push_str("            ],\n");
-            code.push_str("        ]);\n");
-            code.push_str("    }\n");
-            code.push_str("}\n\n");
-        }
-
-        if !schema.mutations.is_empty() {
-            code.push_str("/**\n * Mutation type\n */\n");
-            code.push_str("final class MutationType extends ObjectType\n");
-            code.push_str("{\n");
-            code.push_str("    public function __construct()\n");
-            code.push_str("    {\n");
-            code.push_str("        parent::__construct([\n");
-            code.push_str("            'name' => 'Mutation',\n");
-            code.push_str("            'fields' => [\n");
-            for mutation in &schema.mutations {
-                code.push_str(&format!(
-                    "                '{}' => ['type' => {}],\n",
-                    mutation.name,
-                    self.map_type_with_nullability(
-                        &mutation.type_name,
-                        mutation.is_nullable,
-                        mutation.is_list,
-                        mutation.list_item_nullable,
-                        Some(schema)
-                    )
-                ));
-            }
-            code.push_str("            ],\n");
-            code.push_str("        ]);\n");
-            code.push_str("    }\n");
-            code.push_str("}\n\n");
-        }
-
-        if !schema.subscriptions.is_empty() {
-            code.push_str("/**\n * Subscription type\n */\n");
-            code.push_str("final class SubscriptionType extends ObjectType\n");
-            code.push_str("{\n");
-            code.push_str("    public function __construct()\n");
-            code.push_str("    {\n");
-            code.push_str("        parent::__construct([\n");
-            code.push_str("            'name' => 'Subscription',\n");
-            code.push_str("            'fields' => [\n");
-            for subscription in &schema.subscriptions {
-                code.push_str(&format!(
-                    "                '{}' => ['type' => {}],\n",
-                    subscription.name,
-                    self.map_type_with_nullability(
-                        &subscription.type_name,
-                        subscription.is_nullable,
-                        subscription.is_list,
-                        subscription.list_item_nullable,
-                        Some(schema)
-                    )
-                ));
-            }
-            code.push_str("            ],\n");
-            code.push_str("        ]);\n");
-            code.push_str("    }\n");
-            code.push_str("}\n\n");
-        }
+        code.push_str(&self.registry(&classes));
 
         Ok(code)
     }
 
-    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_resolvers(&self, schema: &GraphQLSchema) -> Result<String> {
-        let mut code = String::new();
-
-        code.push_str("<?php\n");
-        code.push_str("// DO NOT EDIT - Auto-generated by Spikard CLI\n");
-        code.push_str("//\n");
-        code.push_str("// This file was automatically generated from your GraphQL schema.\n");
-        code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
-        code.push_str("declare(strict_types=1);\n\n");
-        code.push_str("namespace GraphQL\\Resolvers;\n\n");
-
-        if !schema.queries.is_empty() {
-            code.push_str("/**\n * Query Resolver\n */\n");
-            code.push_str("final class QueryResolver\n");
-            code.push_str("{\n");
-
-            for field in &schema.queries {
-                let args_doc_type = self.resolver_arg_doc_type(field, schema);
-                let return_doc_type = self.graphql_phpdoc_type(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                    schema,
-                    false,
-                );
-                let return_native_type = self.resolver_return_native_type(field, schema);
-                code.push_str("    /**\n");
-                code.push_str("     * @param array<string, mixed>|object|null $root\n");
-                code.push_str(&format!("     * @param {args_doc_type} $args\n"));
-                code.push_str(&format!("     * @return {return_doc_type}\n"));
-                code.push_str("     */\n");
-                code.push_str(&format!(
-                    "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    php::identifier(&field.name, IdentifierKind::Function),
-                ));
-                code.push_str("    {\n");
-                code.push_str(&format!(
-                    "        throw new \\RuntimeException('Not implemented: Query.{}');\n",
-                    field.name
-                ));
-                code.push_str("    }\n\n");
+        let mut code = file_header("GraphQL\\Resolvers");
+        for (name, fields) in root_types(schema) {
+            if !fields.is_empty() {
+                code.push_str(&self.resolver_class(name, fields, schema));
             }
-
-            code.push_str("}\n\n");
-        }
-
-        if !schema.mutations.is_empty() {
-            code.push_str("/**\n * Mutation Resolver\n */\n");
-            code.push_str("final class MutationResolver\n");
-            code.push_str("{\n");
-
-            for field in &schema.mutations {
-                let args_doc_type = self.resolver_arg_doc_type(field, schema);
-                let return_doc_type = self.graphql_phpdoc_type(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                    schema,
-                    false,
-                );
-                let return_native_type = self.resolver_return_native_type(field, schema);
-                code.push_str("    /**\n");
-                code.push_str("     * @param array<string, mixed>|object|null $root\n");
-                code.push_str(&format!("     * @param {args_doc_type} $args\n"));
-                code.push_str(&format!("     * @return {return_doc_type}\n"));
-                code.push_str("     */\n");
-                code.push_str(&format!(
-                    "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    php::identifier(&field.name, IdentifierKind::Function),
-                ));
-                code.push_str("    {\n");
-                code.push_str(&format!(
-                    "        throw new \\RuntimeException('Not implemented: Mutation.{}');\n",
-                    field.name
-                ));
-                code.push_str("    }\n\n");
-            }
-
-            code.push_str("}\n\n");
-        }
-
-        if !schema.subscriptions.is_empty() {
-            code.push_str("/**\n * Subscription Resolver\n */\n");
-            code.push_str("final class SubscriptionResolver\n");
-            code.push_str("{\n");
-
-            for field in &schema.subscriptions {
-                let args_doc_type = self.resolver_arg_doc_type(field, schema);
-                let return_doc_type = self.graphql_phpdoc_type(
-                    &field.type_name,
-                    field.is_nullable,
-                    field.is_list,
-                    field.list_item_nullable,
-                    schema,
-                    false,
-                );
-                let return_native_type = self.resolver_return_native_type(field, schema);
-                code.push_str("    /**\n");
-                code.push_str("     * @param array<string, mixed>|object|null $root\n");
-                code.push_str(&format!("     * @param {args_doc_type} $args\n"));
-                code.push_str(&format!("     * @return {return_doc_type}\n"));
-                code.push_str("     */\n");
-                code.push_str(&format!(
-                    "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    php::identifier(&field.name, IdentifierKind::Function),
-                ));
-                code.push_str("    {\n");
-                code.push_str(&format!(
-                    "        throw new \\RuntimeException('Not implemented: Subscription.{}');\n",
-                    field.name
-                ));
-                code.push_str("    }\n\n");
-            }
-
-            code.push_str("}\n\n");
         }
 
         Ok(code)
     }
 
     fn generate_schema_definition(&self, schema: &GraphQLSchema) -> Result<String> {
-        let mut code = String::new();
-
-        code.push_str("<?php\n");
-        code.push_str("// DO NOT EDIT - Auto-generated by Spikard CLI\n");
-        code.push_str("//\n");
-        code.push_str("// This file was automatically generated from your GraphQL schema.\n");
-        code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
-        code.push_str("declare(strict_types=1);\n\n");
-        code.push_str("namespace GraphQL;\n\n");
-        code.push_str("use GraphQL\\Type\\Schema;\n");
-        code.push_str("use GraphQL\\Types\\{QueryType, MutationType, SubscriptionType};\n\n");
-        code.push_str("/**\n * GraphQL Schema Definition\n");
-        code.push_str(" * Auto-generated by Spikard CLI\n");
-        code.push_str(" *\n");
-        code.push_str(" * Builds and exposes the executable GraphQL schema\n");
-        code.push_str(" */\n");
-        code.push_str("final class AppSchema\n");
-        code.push_str("{\n");
-        code.push_str("    /**\n");
-        code.push_str("     * Build and return the GraphQL schema\n");
-        code.push_str("     *\n");
-        code.push_str("     * @return Schema\n");
-        code.push_str("     */\n");
-        code.push_str("    public static function build(): Schema\n");
-        code.push_str("    {\n");
-        code.push_str("        return new Schema([\n");
-
-        if !schema.queries.is_empty() {
-            code.push_str("            'query' => new QueryType(),\n");
+        let classes = Classes::new(schema);
+        let mut settings = String::new();
+        for (name, fields) in root_types(schema) {
+            if !fields.is_empty() {
+                settings.push_str(&format!(
+                    "            '{}' => {},\n",
+                    name.to_ascii_lowercase(),
+                    classes.instance(name)
+                ));
+            }
+        }
+        // webonyx/graphql-php does not find a type that only an interface leads to.
+        let types: Vec<_> = declared_types(schema).map(|(name, _)| classes.instance(name)).collect();
+        if !types.is_empty() {
+            settings.push_str(&format!("            'types' => {},\n", array(&types, false)));
+        }
+        let mut directives = Vec::new();
+        for directive in &schema.directives {
+            if BUILT_IN_DIRECTIVES.contains(&directive.name.as_str()) {
+                continue;
+            }
+            let mut entries = vec![format!("'name' => '{}'", directive.name)];
+            entries.extend(documentation(directive.description.as_ref(), None));
+            let locations: Vec<_> = directive
+                .locations
+                .iter()
+                .map(|location| php::string_literal(location).to_string())
+                .collect();
+            entries.push(format!("'locations' => [{}]", locations.join(", ")));
+            entries.push(self.arguments_config(&directive.arguments, &classes)?);
+            directives.push(format!(
+                "'{}' => new \\GraphQL\\Type\\Definition\\Directive([{}])",
+                directive.name,
+                entries.join(", ")
+            ));
+        }
+        if !directives.is_empty() {
+            // By name, so that a declared directive replaces one that a later version of the library has.
+            directives.insert(0, "...\\GraphQL\\GraphQL::getStandardDirectives()".to_owned());
+            settings.push_str(&format!(
+                "            'directives' => array_values({}),\n",
+                array(&directives, false)
+            ));
         }
 
-        if !schema.mutations.is_empty() {
-            code.push_str("            'mutation' => new MutationType(),\n");
+        let mut code = file_header("GraphQL");
+        if !directives.is_empty() {
+            code.push_str("use GraphQL\\Type\\Definition\\Type;\n");
         }
-
-        if !schema.subscriptions.is_empty() {
-            code.push_str("            'subscription' => new SubscriptionType(),\n");
-        }
-
-        code.push_str("        ]);\n");
-        code.push_str("    }\n");
-        code.push_str("}\n");
+        code.push_str(&format!(
+            "use GraphQL\\Type\\Schema;\n\
+             use GraphQL\\Types\\TypeRegistry;\n\n\
+             /**\n * GraphQL Schema Definition\n * Auto-generated by Spikard CLI\n *\n \
+             * Builds and exposes the executable GraphQL schema\n */\n\
+             final class AppSchema\n{{\n    \
+             /**\n     * Build and return the GraphQL schema\n     *\n     * @return Schema\n     */\n    \
+             public static function build(): Schema\n    {{\n        \
+             return new Schema([\n{settings}        ]);\n    }}\n}}\n"
+        ));
 
         Ok(code)
     }
@@ -871,6 +981,6 @@ mod tests {
         assert!(result.contains("namespace GraphQL;"));
         assert!(result.contains("class AppSchema"));
         assert!(result.contains("public static function build(): Schema"));
-        assert!(result.contains("'query' => new QueryType()"));
+        assert!(result.contains("'query' => TypeRegistry::queryType(),"));
     }
 }

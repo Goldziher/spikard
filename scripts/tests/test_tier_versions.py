@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import tempfile
+import tomllib
 import unittest
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,8 +16,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci/release"))
+sys.path.insert(0, str(ROOT / "crates/spikard-cli/scripts"))
 
 import changelog  # noqa: E402
+import generate_coordinates  # noqa: E402
 import platforms  # noqa: E402
 import release_manifest  # noqa: E402
 import tier_versions  # noqa: E402
@@ -161,12 +164,22 @@ class TierVersionTests(unittest.TestCase):
             assert code == 1
             assert message in output, output
 
-    def test_the_platform_matrix_must_agree(self) -> None:
-        """platforms.toml decides what is built, so its tier must be the same."""
-        self.edit("alef.toml", lambda text: text.replace("languages.php]\ntier = 2", "languages.php]\ntier = 1"))
+    def test_a_promotion_adds_the_platforms_of_tier_1(self) -> None:
+        """platforms.toml has no tier of its own, so the same line decides what is built."""
+        before = {target.triple for target in platforms.load(self.root).bindings["java"].targets}
+        self.edit("alef.toml", lambda text: text.replace("languages.java]\ntier = 2", "languages.java]\ntier = 1"))
+        java = platforms.load(self.root).bindings["java"]
+        assert java.tier == 1
+        added = {target.triple for target in java.targets} - before
+        assert added == {"x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"}
+
+    def test_a_second_tier_for_a_language_fails(self) -> None:
+        """A tier in platforms.toml could contradict the one in alef.toml."""
+        assert platforms.load(self.root).bindings["cli"].tier == 2
+        self.edit("platforms.toml", lambda text: text.replace("[bindings.go]\n", "[bindings.go]\ntier = 1\n"))
         code, output = self.run_script("check")
         assert code == 1
-        assert "platforms.toml has php in tier 2, alef.toml in tier 1" in output
+        assert "go has a tier in platforms.toml; alef.toml is the only place for it" in output
 
     def test_a_stale_manifest_or_crate_fails(self) -> None:
         """A manifest with another version is reported, and never overwritten."""
@@ -179,6 +192,52 @@ class TierVersionTests(unittest.TestCase):
         assert f"packages/zig/build.zig.zon has the version 0.1.0, expected {WORKSPACE}" in output
         assert "crates/spikard-core/Cargo.toml does not inherit" in output
         assert self.run_script("write", "zig")[0] == 1
+
+    def test_a_preview_crate_has_a_version_below_1_0(self) -> None:
+        """It never inherits the workspace version, which the check finds before 1.0.0 too."""
+        manifest = "crates/spikard-graphql/Cargo.toml"
+        self.edit(manifest, lambda text: text.replace(f'\nversion = "{WORKSPACE}"', "\nversion.workspace = true"))
+        code, output = self.run_script("check")
+        assert code == 1
+        assert f"{manifest} is a preview crate and must have the version {WORKSPACE} of its own" in output
+        crates = platforms.load(self.root).registries["crates"]
+        assert crates.version_of("spikard-graphql", "1.0.0") == "0.100.0"
+        assert crates.version_of("spikard", "1.0.0") == "1.0.0"
+        for version, expected in (
+            ("0.18.0", "0.18.0"),
+            ("0.19.0-rc.1", "0.19.0-rc.1"),
+            ("1.0.0-rc.1", "0.100.0-rc.1"),
+            ("1.2.3", "0.102.3"),
+            ("2.0.0", "0.200.0"),
+        ):
+            assert platforms.preview_version(version) == expected
+        for version, message in (("1.100.0", "the minor number must be below 100"), ("1.2", "must look like 1.2.3")):
+            try:
+                accepted = platforms.preview_version(version)
+            except platforms.PlatformError as error:
+                accepted = str(error)
+            assert message in accepted
+        files = release_manifest.package_files(platforms.load(ROOT), "1.0.0")
+        assert {"spikard-1.0.0.crate", "spikard-graphql-0.100.0.crate"} <= set(files)
+
+    def test_the_table_of_the_cli_has_the_tiers_of_alef_toml(self) -> None:
+        """The committed table is current, and a promotion in alef.toml alone changes it."""
+        with generate_coordinates.ALEF_TOML.open("rb") as source:
+            crate = tomllib.load(source)["crates"][0]
+        committed = generate_coordinates.TABLE.read_text(encoding="utf-8")
+        assert generate_coordinates.render(crate) == committed
+        languages = crate["readme"]["languages"]
+        for tier, variant in ((1, "Stable"), (2, "Preview"), (3, "Experimental")):
+            languages["go"]["tier"] = tier
+            entry = generate_coordinates.render(crate).split("pub const GO:")[1].split("};")[0]
+            assert f"tier: Some(SupportTier::{variant})," in entry
+        for tier in (None, 4):
+            languages["go"]["tier"] = tier
+            try:
+                accepted = generate_coordinates.render(crate)
+            except SystemExit as error:
+                accepted = str(error)
+            assert accepted == f"alef.toml has no tier 1, 2 or 3 for go, but {tier}"
 
     def test_a_binding_without_a_manifest_cannot_be_written(self) -> None:
         """The reason is part of the message."""

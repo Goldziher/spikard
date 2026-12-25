@@ -115,7 +115,7 @@ fn graphql_names_that_are_reserved_words_are_valid_identifiers() {
             TargetLanguage::Rust,
             &["pub self_: Option<String>", "pub r#type: Option<String>"],
         ),
-        (TargetLanguage::Ruby, &["def class_(end_:)"]),
+        (TargetLanguage::Ruby, &["def class_(end_: nil)"]),
         (TargetLanguage::Php, &["public function class_("]),
         (TargetLanguage::Elixir, &["def class(args"]),
     ];
@@ -139,14 +139,21 @@ fn protobuf_names_that_are_reserved_words_are_valid_identifiers() {
         (TargetLanguage::Python, &["class Option(_message.Message):"]),
         (
             TargetLanguage::TypeScript,
-            &["export interface Record_ {", "option: Option"],
+            &["export interface Record_ {", "option?: Option | null;"],
         ),
         (
             TargetLanguage::Rust,
-            &["pub struct Option_ {", "pub r#type: String", "Option_"],
+            &[
+                "pub struct Option_ {",
+                "pub r#type: String",
+                "pub option: Option<Option_>,",
+            ],
         ),
         (TargetLanguage::Ruby, &["class Option", "end_"]),
-        (TargetLanguage::Php, &["class List_ extends Message"]),
+        (
+            TargetLanguage::Php,
+            &[r"class List_ extends \Google\Protobuf\Internal\Message"],
+        ),
         (TargetLanguage::Elixir, &["end_:"]),
     ];
     for (language, expected) in cases {

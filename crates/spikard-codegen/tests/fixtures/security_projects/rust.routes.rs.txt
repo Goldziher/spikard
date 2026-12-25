@@ -3,9 +3,8 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
-use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
 
 use super::models;
 
@@ -78,19 +77,18 @@ pub trait Handlers: Send + Sync + 'static {
 /// What the runtime needs to check credentials.
 pub struct Security {
     /// How to verify the tokens of `bearerAuth`.
-    pub bearer_auth: spikard::JwtAuthConfig,
+    pub bearer_auth: spikard::JwtConfig,
     /// The keys that `apiKey` accepts.
     pub api_key: Vec<String>,
 }
 
-fn api_key(header_name: &str, keys: &[String]) -> Result<spikard::ApiKeyAuthConfig, AppError> {
-    serde_json::from_value(serde_json::json!({ "header_name": header_name, "keys": keys }))
-        .map_err(|error| AppError::Route(error.to_string()))
+fn api_key(header_name: &str, keys: &[String]) -> spikard::ApiKeyConfig {
+    spikard::ApiKeyConfig::from_keys(keys.iter().cloned()).with_header_name(header_name)
 }
 
 /// What a request can carry to prove who sends it.
 pub struct Credentials {
-    pub headers: std::collections::HashMap<String, String>,
+    pub headers: axum::http::HeaderMap,
     pub cookies: std::collections::HashMap<String, String>,
     pub query: std::collections::HashMap<String, Vec<String>>,
 }
@@ -106,25 +104,35 @@ impl Credentials {
 }
 
 /// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
-fn refusal(status: StatusCode) -> Option<HandlerResult> {
-    let (status, problem) = match status {
-        StatusCode::OK => return None,
-        StatusCode::FORBIDDEN => (
-            StatusCode::FORBIDDEN,
-            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
-        ),
-        _ => (
-            StatusCode::UNAUTHORIZED,
-            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
-        ),
-    };
-    Some(
-        Response::builder()
-            .status(status)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
-    )
+fn refusal(status: StatusCode) -> Option<HandlerError> {
+    match status {
+        StatusCode::OK => None,
+        StatusCode::FORBIDDEN => Some(HandlerError::HandlerStatus(StatusCode::FORBIDDEN)),
+        _ => Some(HandlerError::HandlerStatus(StatusCode::UNAUTHORIZED)),
+    }
+}
+
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerError {
+    fn from(error: NotImplemented) -> Self {
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
+    }
 }
 
 fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
@@ -186,7 +194,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Get, "/reports")
             .handler_name("reports")
             .response_body::<models::Reply>()
-            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -202,7 +210,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
             .request_body::<models::Reply>()
             .response_body::<models::Reply>()
             .jwt_auth(security.bearer_auth.clone())
-            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -227,7 +235,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
         RouteBuilder::new(Method::Get, "/either")
             .handler_name("either")
             .response_body::<models::Reply>()
-            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -250,7 +258,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_oauth(&*handlers, credentials, &["read", "write"]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     Handlers::with_oauth(&*handlers, context).await
                 }
@@ -269,12 +277,12 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_oidc(&*handlers, credentials, &["profile"]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_partner_key(&*handlers, credentials, &[]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     Handlers::with_oidc(&*handlers, context).await
                 }
@@ -293,7 +301,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_client_certificate(&*handlers, credentials, &[]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     Handlers::with_mtls(&*handlers, context).await
                 }
@@ -312,7 +320,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_basic_auth(&*handlers, credentials, &[]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     Handlers::with_basic(&*handlers, context).await
                 }

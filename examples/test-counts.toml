@@ -6,6 +6,7 @@ dependency-injection = 1
 error-handling = 3
 hello-world = 2
 lifecycle-hooks = 3
+openapi = 4
 sse = 1
 testing = 2
 validation = 3
@@ -15,6 +16,7 @@ websocket = 1
 auth = 5
 error-handling = 3
 hello-world = 2
+openapi = 4
 testing = 2
 validation = 3
 
@@ -22,6 +24,7 @@ validation = 3
 auth = 5
 error-handling = 3
 hello-world = 2
+openapi = 4
 testing = 2
 validation = 3
 
@@ -29,6 +32,7 @@ validation = 3
 auth = 5
 error-handling = 3
 hello-world = 2
+openapi = 4
 testing = 2
 validation = 3
 

@@ -37,7 +37,6 @@
       "enum": [
         "handlers",
         "fixtures",
-        "test-app",
         "types",
         "resolvers",
         "schema",

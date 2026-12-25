@@ -1,0 +1,26 @@
+# frozen_string_literal: true
+
+# WebSocket Chat API 1.0.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every channel. The handlers have to define all of them.
+  CHANNELS = [:chat, :notifications, :presence].freeze
+
+  module_function
+
+  # The application with a route for every channel. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = CHANNELS.reject { |channel| api_handlers.respond_to?(channel) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.websocket("/chat/{roomId}") { |socket| api_handlers.chat(socket) }
+    app.websocket("/notifications/{userId}") { |socket| api_handlers.notifications(socket) }
+    app.websocket("/presence") { |socket| api_handlers.presence(socket) }
+    app
+  end
+end

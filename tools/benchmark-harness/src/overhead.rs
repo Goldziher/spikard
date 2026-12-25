@@ -34,6 +34,14 @@ pub struct Options {
     pub output: PathBuf,
 }
 
+/// What to do when fewer than five runs of a result were valid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncompletePolicy {
+    Refuse,
+    /// Accept it, unless an app has no complete result at all.
+    Accept,
+}
+
 /// What every result file records about the run.
 #[derive(Debug, Clone)]
 pub struct Origin {
@@ -121,9 +129,25 @@ pub fn incomplete(files: &BTreeMap<Language, ResultFile>) -> Vec<String> {
             for (description, count) in result.samples.iter().flat_map(|sample| &sample.unexpected) {
                 *unexpected.entry(description).or_default() += count;
             }
-            format!("{language}: {}: {unexpected:?}", result.workload)
+            format!("{language}: {}: {unexpected:?}", result.description())
         })
         .collect()
+}
+
+/// Apply the policy and return the results that have no summary.
+///
+/// # Errors
+/// [`Error::Incomplete`] if the policy does not accept them.
+pub fn accept(files: &BTreeMap<Language, ResultFile>, policy: IncompletePolicy) -> Result<Vec<String>, Error> {
+    let incomplete = incomplete(files);
+    let every_app_has_a_result = files
+        .values()
+        .all(|file| file.results.iter().any(|result| result.summary.is_some()));
+    if incomplete.is_empty() || (policy == IncompletePolicy::Accept && every_app_has_a_result) {
+        Ok(incomplete)
+    } else {
+        Err(Error::Incomplete(incomplete))
+    }
 }
 
 /// The ratios to the Rust app as Markdown, one table for each category.

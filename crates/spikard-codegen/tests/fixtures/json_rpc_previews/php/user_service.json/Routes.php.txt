@@ -1,0 +1,264 @@
+<?php
+
+// User Management RPC API 2.0.0
+
+declare(strict_types=1);
+
+namespace JsonRpc;
+
+/** The error a method answers with. The caller receives all of it. */
+final class JsonRpcError extends \RuntimeException
+{
+    public function __construct(int $code, string $message, public readonly mixed $data = null)
+    {
+        parent::__construct($message, $code);
+    }
+
+    /** The error of a method without an implementation. */
+    public static function notImplemented(string $method): self
+    {
+        return new self(Routes::METHOD_NOT_FOUND, "Method not implemented: {$method}");
+    }
+}
+
+/**
+ * What the dispatcher needs: one method for every JSON-RPC method.
+ *
+ * Throw a JsonRpcError to answer with an error. The caller sees every other exception as an internal
+ * error, without its message.
+ */
+interface Handlers
+{
+    /** Retrieve a paginated list of all users */
+    public function usersList(array $params): mixed;
+
+    /**
+     * Retrieve a specific user by their unique identifier
+     *
+     * Errors:
+     *
+     * - `-32001`: User not found. The specified user does not exist
+     */
+    public function usersGetById(array $params): mixed;
+
+    /**
+     * Create a new user account
+     *
+     * Errors:
+     *
+     * - `-32002`: Email already exists. A user with this email address already exists
+     * - `-32003`: Validation error. The provided user data is invalid
+     */
+    public function usersCreate(array $params): mixed;
+
+    /**
+     * Update an existing user's details
+     *
+     * Errors:
+     *
+     * - `-32001`: User not found. The user to update does not exist
+     */
+    public function usersUpdate(array $params): mixed;
+
+    /**
+     * Delete a user account
+     *
+     * Errors:
+     *
+     * - `-32001`: User not found. The user to delete does not exist
+     */
+    public function usersDelete(array $params): mixed;
+
+    /** Update user's profile information */
+    public function usersUpdateProfile(array $params): mixed;
+
+    /**
+     * Change user's password
+     *
+     * Errors:
+     *
+     * - `-32004`: Invalid current password. The current password provided is incorrect
+     */
+    public function usersChangePassword(array $params): mixed;
+
+    /** Send email verification to user */
+    public function usersSendVerificationEmail(array $params): mixed;
+}
+
+/** Answers JSON-RPC calls with the handlers of the application. */
+final class Routes
+{
+    public const INVALID_REQUEST = -32600;
+    public const METHOD_NOT_FOUND = -32601;
+    public const INVALID_PARAMS = -32602;
+    public const INTERNAL_ERROR = -32603;
+
+    /**
+     * Answer a call or a batch of calls, decoded from JSON with associative arrays. Null means that
+     * there is nothing to answer.
+     */
+    public static function dispatch(Handlers $handlers, mixed $message): ?array
+    {
+        if (!is_array($message) || $message === [] || !array_is_list($message)) {
+            return self::answer($handlers, $message);
+        }
+        $answers = [];
+        foreach ($message as $call) {
+            $answer = self::answer($handlers, $call);
+            if ($answer !== null) {
+                $answers[] = $answer;
+            }
+        }
+        return $answers === [] ? null : $answers;
+    }
+
+    private static function answer(Handlers $handlers, mixed $message): ?array
+    {
+        $message = is_array($message) ? $message : [];
+        $id = $message['id'] ?? null;
+        $method = $message['method'] ?? null;
+        $known = $id === null || is_string($id) || is_int($id) || is_float($id);
+        if (!$known || ($message['jsonrpc'] ?? null) !== '2.0' || !is_string($method)) {
+            return self::failure($known ? $id : null, new JsonRpcError(self::INVALID_REQUEST, 'Invalid Request'));
+        }
+        try {
+            $params = array_key_exists('params', $message) ? $message['params'] : [];
+            $answer = ['jsonrpc' => '2.0', 'id' => $id, 'result' => self::call($handlers, $method, $params)];
+        } catch (JsonRpcError $error) {
+            $answer = self::failure($id, $error);
+        } catch (\Throwable $error) {
+            error_log("A JSON-RPC method failed: {$error}");
+            $answer = self::failure($id, new JsonRpcError(self::INTERNAL_ERROR, 'Internal error'));
+        }
+        // A call without an id is a notification.
+        return array_key_exists('id', $message) ? $answer : null;
+    }
+
+    private static function failure(string|int|float|null $id, JsonRpcError $reason): array
+    {
+        $error = ['code' => $reason->getCode(), 'message' => $reason->getMessage()];
+        if ($reason->data !== null) {
+            $error['data'] = $reason->data;
+        }
+        return ['jsonrpc' => '2.0', 'id' => $id, 'error' => $error];
+    }
+
+    private static function call(Handlers $handlers, string $method, mixed $params): mixed
+    {
+        switch ($method) {
+            case "users.list":
+                $params = self::named(
+                    $params,
+                    names: ["page", "pageSize", "role", "status"],
+                    required: [],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersList($params);
+            case "users.getById":
+                $params = self::named(
+                    $params,
+                    names: ["userId"],
+                    required: ["userId"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersGetById($params);
+            case "users.create":
+                $params = self::named(
+                    $params,
+                    names: ["user"],
+                    required: ["user"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersCreate($params);
+            case "users.update":
+                $params = self::named(
+                    $params,
+                    names: ["userId", "updates"],
+                    required: ["userId", "updates"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersUpdate($params);
+            case "users.delete":
+                $params = self::named(
+                    $params,
+                    names: ["userId", "reason"],
+                    required: ["userId"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersDelete($params);
+            case "users.updateProfile":
+                $params = self::named(
+                    $params,
+                    names: ["userId", "profile"],
+                    required: ["userId", "profile"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersUpdateProfile($params);
+            case "users.changePassword":
+                $params = self::named(
+                    $params,
+                    names: ["userId", "currentPassword", "newPassword"],
+                    required: ["userId", "currentPassword", "newPassword"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersChangePassword($params);
+            case "users.sendVerificationEmail":
+                $params = self::named(
+                    $params,
+                    names: ["userId"],
+                    required: ["userId"],
+                    byName: true,
+                    byPosition: true,
+                );
+                return $handlers->usersSendVerificationEmail($params);
+            default:
+                throw new JsonRpcError(self::METHOD_NOT_FOUND, 'Method not found');
+        }
+    }
+
+    /**
+     * The params by name.
+     *
+     * @param list<string> $names
+     * @param list<string> $required
+     */
+    private static function named(mixed $params, array $names, array $required, bool $byName, bool $byPosition): array
+    {
+        $structure = 'The method does not accept params of this structure';
+        if (!is_array($params)) {
+            throw self::invalidParams($structure);
+        }
+        if ($params !== [] && array_is_list($params)) {
+            if (!$byPosition || count($params) > count($names)) {
+                throw self::invalidParams($structure);
+            }
+            $params = array_combine(array_slice($names, 0, count($params)), $params);
+        } elseif ($params !== [] && !$byName) {
+            throw self::invalidParams($structure);
+        }
+        foreach ($required as $name) {
+            if (!array_key_exists($name, $params)) {
+                throw self::invalidParams("Missing: {$name}");
+            }
+        }
+        return $params;
+    }
+
+    /** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
+    private static function invalidParams(string $detail): JsonRpcError
+    {
+        return new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', [
+            'type' => 'https://goldziher.github.io/spikard/errors/validation-error',
+            'title' => 'Request Validation Failed',
+            'status' => 422,
+            'detail' => $detail,
+        ]);
+    }
+}

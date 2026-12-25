@@ -89,15 +89,20 @@ impl Generator {
             TargetLanguage::TypeScript => Backend::TypeScript,
             TargetLanguage::Ruby => Backend::Ruby,
             TargetLanguage::Php => {
-                let (spec, diagnostics) = preview(parsed)?;
-                return Ok(Self::Php(Box::new(PhpGenerator::new(spec, dto.php)), diagnostics));
+                let (spec, mut diagnostics) = preview(parsed)?;
+                let generator = PhpGenerator::new(spec, dto.php);
+                for diagnostic in generator.unsupported() {
+                    if !diagnostics.iter().any(|known| known.pointer == diagnostic.pointer) {
+                        diagnostics.push(diagnostic);
+                    }
+                }
+                return Ok(Self::Php(Box::new(generator), diagnostics));
             }
             TargetLanguage::Elixir => {
-                let (spec, diagnostics) = preview(parsed)?;
-                return Ok(Self::Elixir(
-                    Box::new(ElixirGenerator::new(spec, dto.elixir)),
-                    diagnostics,
-                ));
+                let (spec, mut diagnostics) = preview(parsed)?;
+                let generator = ElixirGenerator::new(spec, dto.elixir);
+                diagnostics.extend(generator.unsupported()?);
+                return Ok(Self::Elixir(Box::new(generator), diagnostics));
             }
         };
         Ok(Self::Backend(backend, Box::new(parsed)))

@@ -1,0 +1,52 @@
+// Simple Calculator RPC API 1.0.0
+
+import { createApp, type Handlers, JsonRpcError } from "./routes.js";
+
+/** Implement the methods here. */
+export const handlers: Handlers = {
+  /** Add two numbers together */
+  async calculatorAdd(_params) {
+    throw JsonRpcError.notImplemented("calculator.add");
+  },
+  /** Subtract one number from another */
+  async calculatorSubtract(_params) {
+    throw JsonRpcError.notImplemented("calculator.subtract");
+  },
+  /** Multiply two numbers together */
+  async calculatorMultiply(_params) {
+    throw JsonRpcError.notImplemented("calculator.multiply");
+  },
+  /**
+   * Divide one number by another
+   *
+   * Errors:
+   *
+   * - `-32001`: Division by zero. The divisor cannot be zero
+   */
+  async calculatorDivide(_params) {
+    throw JsonRpcError.notImplemented("calculator.divide");
+  },
+  /** Raise a number to a power */
+  async calculatorPower(_params) {
+    throw JsonRpcError.notImplemented("calculator.power");
+  },
+  /** Calculate the square root of a number */
+  async calculatorSqrt(_params) {
+    throw JsonRpcError.notImplemented("calculator.sqrt");
+  },
+  /** Get the absolute value of a number */
+  async calculatorAbs(_params) {
+    throw JsonRpcError.notImplemented("calculator.abs");
+  },
+  /** Round a number to a specified number of decimal places */
+  async calculatorRound(_params) {
+    throw JsonRpcError.notImplemented("calculator.round");
+  },
+  /** Perform multiple operations in a single batch request */
+  async calculatorBatch(_params) {
+    throw JsonRpcError.notImplemented("calculator.batch");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

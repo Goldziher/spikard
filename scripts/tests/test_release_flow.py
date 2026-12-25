@@ -70,7 +70,8 @@ class ReleaseFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / ".github/workflows"
             target.mkdir(parents=True)
-            for source in (*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.REHEARSAL):
+            others = (WORKFLOWS / check_release_flow.REHEARSAL, WORKFLOWS / check_release_flow.PLUGINS)
+            for source in (*WORKFLOWS.glob("publish*.yaml"), *others):
                 shutil.copy(source, target)
             before = (target / file).read_text(encoding="utf-8")
             after = edit(before)
@@ -117,6 +118,39 @@ class ReleaseFlowTests(unittest.TestCase):
     def test_a_build_outside_the_gate_fails(self) -> None:
         """A build job the gate does not wait for could fail without stopping the release."""
         self.assert_rejects("      - build-php\n", "", "job build-php is neither before nor after gate")
+
+    def test_a_homebrew_job_that_runs_for_a_candidate_fails(self) -> None:
+        """The tap has one formula, so a candidate in it reaches every user."""
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        names = [name for name, job in jobs.items() if job.get("if") == check_release_flow.STABLE_ONLY]
+        assert names == ["publish-homebrew-formula", "homebrew-bottles", "publish-homebrew-bottles"]
+        for name in names:
+            with self.subTest(job=name):
+
+                def edit(text: str, name: str = name) -> str:
+                    before, job, after = text.partition(f"\n  {name}:\n")
+                    return before + job + after.replace(check_release_flow.STABLE_ONLY, check_release_flow.PUSH_ONLY, 1)
+
+                code, errors = self.check(edit)
+                assert code == 1
+                assert f"job {name} gives Homebrew users a release candidate" in errors
+
+    def test_a_plugin_published_outside_the_release_environment_fails(self) -> None:
+        """Both registry jobs of the plugin workflow, with another environment and with none."""
+        file = check_release_flow.PLUGINS
+        for name in ("publish-plugin-opencode", "publish-plugin-hermes"):
+            for environment in ("    environment: pypi\n", ""):
+                with self.subTest(job=name, environment=environment):
+
+                    def edit(text: str, name: str = name, environment: str = environment) -> str:
+                        before, job, after = text.partition(f"\n  {name}:\n")
+                        return before + job + after.replace("    environment: release\n", environment, 1)
+
+                    code, errors = self.check(edit, file)
+                    assert code == 1
+                    assert f"job {name} publishes outside the `release` environment" in errors
+        code, errors = self.check(lambda text: text.replace("id-token: write", "id-token: none"), file)
+        assert (code, "found no publish job" in errors) == (1, True)
 
     def test_a_publish_job_that_ignores_failures_fails(self) -> None:
         """`!cancelled()` turns off the default that skips a job after a failure."""
@@ -353,7 +387,8 @@ class ReleasePlanTests(unittest.TestCase):
             lines = dict(line.split("=", 1) for line in output.splitlines())
             versions = json.loads(lines.pop("versions"))
             tags = {"npm_tag": "next", "npm_tag_wasm": "next"}
-            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **tags, "prerelease": "true"}
+            crate = {"preview_version": platforms.preview_version(VERSION)}
+            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **crate, **tags, "prerelease": "true"}
             assert versions == dict.fromkeys(tier_versions.LANGUAGES, VERSION)
 
     def test_a_rehearsal_needs_no_tag(self) -> None:

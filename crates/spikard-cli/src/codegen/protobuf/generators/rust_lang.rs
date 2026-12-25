@@ -3,10 +3,13 @@
 //! Generates Rust message structs, enums, and tonic-style service traits.
 
 use super::ProtobufGenerator;
-use super::base::map_proto_type_to_language;
-use crate::codegen::protobuf::schema::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use super::base::{has_presence, map_proto_type_to_language, service_message_types};
+use crate::codegen::protobuf::schema::{
+    EnumDef, FieldDef, FieldLabel, MessageDef, ProtoType, ProtobufSchema, ServiceDef,
+};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, rust};
+use std::collections::BTreeSet;
 
 /// Rust Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -20,7 +23,6 @@ impl ProtobufGenerator for RustProtobufGenerator {
         code.push_str("//\n");
         code.push_str("// This file was automatically generated from your Protobuf schema.\n");
         code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
-        code.push_str("use serde::{Deserialize, Serialize};\n\n");
 
         if let Some(package) = &schema.package {
             code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
@@ -36,7 +38,7 @@ impl ProtobufGenerator for RustProtobufGenerator {
         let mut messages: Vec<&MessageDef> = schema.messages.values().collect();
         messages.sort_by(|a, b| a.name.cmp(&b.name));
         for message in messages {
-            code.push_str(&self.generate_message(message));
+            code.push_str(&self.generate_message(schema, message));
             code.push('\n');
         }
 
@@ -50,8 +52,17 @@ impl ProtobufGenerator for RustProtobufGenerator {
         code.push_str("//\n");
         code.push_str("// This file was automatically generated from your Protobuf schema.\n");
         code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
-        code.push_str("use async_trait::async_trait;\n");
-        code.push_str("use tonic::{Request, Response, Status};\n\n");
+        let types = service_message_types(schema, type_identifier);
+        if !types.is_empty() {
+            let names = types.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            let names = if types.len() == 1 {
+                names
+            } else {
+                format!("{{{names}}}")
+            };
+            code.push_str("// Write the `messages` output to the module `messages` next to this one.\n");
+            code.push_str(&format!("use super::messages::{names};\n\n"));
+        }
 
         if let Some(package) = &schema.package {
             code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
@@ -82,17 +93,6 @@ impl ProtobufGenerator for RustProtobufGenerator {
         code.push_str("// This file was automatically generated from your Protobuf schema.\n");
         code.push_str("// Any manual changes will be overwritten on the next generation.\n\n");
 
-        if has_messages {
-            code.push_str("use serde::{Deserialize, Serialize};\n");
-        }
-        if has_services {
-            code.push_str("use async_trait::async_trait;\n");
-            code.push_str("use tonic::{Request, Response, Status};\n");
-        }
-        if has_messages || has_services {
-            code.push('\n');
-        }
-
         if let Some(package) = &schema.package {
             code.push_str(&format!("{}\n\n", rust::comment(&format!("Package: {package}"), 0)));
         }
@@ -110,7 +110,7 @@ impl ProtobufGenerator for RustProtobufGenerator {
             let mut messages: Vec<&MessageDef> = schema.messages.values().collect();
             messages.sort_by(|a, b| a.name.cmp(&b.name));
             for message in messages {
-                code.push_str(&self.generate_message(message));
+                code.push_str(&self.generate_message(schema, message));
                 code.push('\n');
             }
 
@@ -144,7 +144,7 @@ impl RustProtobufGenerator {
             code.push_str("/// Generated protobuf enum.\n");
         }
 
-        code.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]\n");
+        code.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]\n");
         code.push_str(&format!("pub enum {} {{\n", type_identifier(&enum_def.name)));
 
         if enum_def.values.is_empty() {
@@ -166,7 +166,7 @@ impl RustProtobufGenerator {
         code
     }
 
-    fn generate_message(&self, message: &MessageDef) -> String {
+    fn generate_message(&self, schema: &ProtobufSchema, message: &MessageDef) -> String {
         let mut code = String::new();
 
         if let Some(description) = &message.description {
@@ -175,7 +175,7 @@ impl RustProtobufGenerator {
             code.push_str("/// Generated protobuf message.\n");
         }
 
-        code.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
+        code.push_str("#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]\n");
         code.push_str(&format!("pub struct {} {{\n", type_identifier(&message.name)));
 
         for field in &message.fields {
@@ -183,12 +183,17 @@ impl RustProtobufGenerator {
                 code.push_str(&format!("    {}\n", rust::docstring(description, 4)));
             }
 
-            let field_type = map_proto_type_to_language(
-                &field.field_type,
-                "rust",
-                field.label == FieldLabel::Optional,
-                field.label == FieldLabel::Repeated,
-            );
+            let field_type = match singular_message(field) {
+                Some(name) if contains_message(schema, name, &message.name) => {
+                    format!("Option<Box<{}>>", type_identifier(name))
+                }
+                _ => map_proto_type_to_language(
+                    &field.field_type,
+                    "rust",
+                    has_presence(field),
+                    field.label == FieldLabel::Repeated,
+                ),
+            };
 
             code.push_str(&format!(
                 "    pub {}: {},\n",
@@ -210,7 +215,7 @@ impl RustProtobufGenerator {
             code.push_str("/// Generated protobuf service trait.\n");
         }
 
-        code.push_str("#[async_trait]\n");
+        code.push_str("#[async_trait::async_trait]\n");
         code.push_str(&format!(
             "pub trait {}: Send + Sync + 'static {{\n",
             type_identifier(&service.name)
@@ -227,7 +232,7 @@ impl RustProtobufGenerator {
 
             if method.output_streaming {
                 code.push_str(&format!(
-                    "    type {stream_type}: futures_core::Stream<Item = Result<{output_type}, Status>> + Send + 'static;\n"
+                    "    type {stream_type}: futures_core::Stream<Item = Result<{output_type}, tonic::Status>> + Send + 'static;\n"
                 ));
             }
 
@@ -244,7 +249,7 @@ impl RustProtobufGenerator {
             };
 
             code.push_str(&format!(
-                "    async fn {}(&self, request: Request<{}>) -> Result<Response<{}>, Status>;\n",
+                "    async fn {}(&self, request: tonic::Request<{}>) -> Result<tonic::Response<{}>, tonic::Status>;\n",
                 rust::identifier(&method.name, IdentifierKind::Function),
                 request_type,
                 response_type
@@ -258,14 +263,186 @@ impl RustProtobufGenerator {
 
 /// The name of a declared type. A qualified reference names its last segment.
 fn type_identifier(name: &str) -> String {
-    let local = name.rsplit('.').next().unwrap_or(name);
-    rust::identifier(local, IdentifierKind::Type).to_string()
+    rust::identifier(local_name(name), IdentifierKind::Type).to_string()
+}
+
+fn local_name(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+/// The message that `field` holds in the struct itself. A list or a map keeps its values elsewhere.
+fn singular_message(field: &FieldDef) -> Option<&str> {
+    match &field.field_type {
+        ProtoType::Message(name) if field.label != FieldLabel::Repeated => Some(local_name(name)),
+        _ => None,
+    }
+}
+
+/// Whether a value of the message `outer` can hold a value of the message `inner` in its struct.
+fn contains_message(schema: &ProtobufSchema, outer: &str, inner: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut open = vec![outer];
+    while let Some(name) = open.pop() {
+        if name == local_name(inner) {
+            return true;
+        }
+        if seen.insert(name) {
+            let messages = schema.messages.values();
+            open.extend(
+                messages
+                    .filter(|message| local_name(&message.name) == name)
+                    .flat_map(|message| &message.fields)
+                    .filter_map(singular_message),
+            );
+        }
+    }
+    false
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::schema::{FieldDef, MethodDef, ProtoType};
+    use crate::codegen::protobuf::schema::MethodDef;
+    use std::collections::BTreeMap;
+
+    fn field(name: &str, field_type: ProtoType, label: FieldLabel) -> FieldDef {
+        FieldDef {
+            name: name.to_string(),
+            number: 1,
+            field_type,
+            label,
+            oneof: None,
+            description: None,
+        }
+    }
+
+    fn message(name: &str, fields: Vec<FieldDef>) -> MessageDef {
+        MessageDef {
+            name: name.to_string(),
+            fields,
+            description: None,
+        }
+    }
+
+    /// The messages, and a service `Runner` with one method for each pair of an input and an output.
+    fn schema(messages: Vec<MessageDef>, methods: &[(&str, &str)]) -> ProtobufSchema {
+        let methods: Vec<_> = methods
+            .iter()
+            .enumerate()
+            .map(|(index, (input, output))| MethodDef {
+                name: format!("Run{index}"),
+                input_type: (*input).to_string(),
+                output_type: (*output).to_string(),
+                input_streaming: false,
+                output_streaming: true,
+                description: None,
+            })
+            .collect();
+        let service = ServiceDef {
+            name: "Runner".to_string(),
+            full_name: "example.Runner".to_string(),
+            methods,
+            description: None,
+        };
+        ProtobufSchema {
+            package: None,
+            messages: messages.into_iter().map(|def| (def.name.clone(), def)).collect(),
+            services: BTreeMap::from([("Runner".to_string(), service)]),
+            enums: BTreeMap::new(),
+            imports: vec![],
+            syntax: "proto3".to_string(),
+            description: None,
+        }
+    }
+
+    fn message_type(name: &str) -> ProtoType {
+        ProtoType::Message(name.to_string())
+    }
+
+    #[test]
+    fn a_message_field_can_be_absent() {
+        let person = message(
+            "Person",
+            vec![
+                field("address", message_type("example.Address"), FieldLabel::None),
+                field("others", message_type("Address"), FieldLabel::Repeated),
+                field("name", ProtoType::String, FieldLabel::None),
+            ],
+        );
+        let schema = schema(vec![person, message("Address", vec![])], &[]);
+        let code = RustProtobufGenerator.generate_messages(&schema).expect("messages");
+        for expected in [
+            "pub address: Option<Address>,",
+            "pub others: Vec<Address>,",
+            "pub name: String,",
+        ] {
+            assert!(code.contains(expected), "{expected} is missing:\n{code}");
+        }
+    }
+
+    #[test]
+    fn a_recursive_message_field_is_boxed() {
+        let tree = message(
+            "Tree",
+            vec![
+                field("left", message_type("Tree"), FieldLabel::None),
+                field("children", message_type("Tree"), FieldLabel::Repeated),
+                field("leaf", message_type("Leaf"), FieldLabel::Optional),
+                field("note", message_type("Note"), FieldLabel::None),
+            ],
+        );
+        let leaf = message(
+            "Leaf",
+            vec![field("tree", message_type("example.Tree"), FieldLabel::None)],
+        );
+        let schema = schema(vec![tree, leaf, message("Note", vec![])], &[]);
+        let code = RustProtobufGenerator.generate_messages(&schema).expect("messages");
+        for expected in [
+            "pub left: Option<Box<Tree>>,",
+            "pub children: Vec<Tree>,",
+            "pub leaf: Option<Box<Leaf>>,",
+            "pub note: Option<Note>,",
+            "pub tree: Option<Box<Tree>>,",
+        ] {
+            assert!(code.contains(expected), "{expected} is missing:\n{code}");
+        }
+    }
+
+    #[test]
+    fn no_import_can_clash_with_a_message() {
+        let names = ["Deserialize", "Request", "Response", "Serialize", "Status"];
+        let messages = names.iter().map(|name| message(name, vec![])).collect();
+        let schema = schema(messages, &[("Request", "Response"), ("Status", "Status")]);
+        let code = RustProtobufGenerator.generate_complete(&schema).expect("complete");
+        assert!(!code.contains("\nuse "), "{code}");
+        assert!(
+            code.contains(
+                "request: tonic::Request<Request>) -> Result<tonic::Response<Self::Run0Stream>, tonic::Status>;"
+            ),
+            "{code}"
+        );
+        assert!(code.contains("Stream<Item = Result<Status, tonic::Status>>"), "{code}");
+        assert!(
+            code.contains("serde::Serialize, serde::Deserialize)]\npub struct Serialize"),
+            "{code}"
+        );
+    }
+
+    #[test]
+    fn the_services_output_imports_its_messages() {
+        let services = |methods: &[(&str, &str)]| {
+            RustProtobufGenerator
+                .generate_services(&schema(vec![], methods))
+                .expect("services")
+        };
+        let code = services(&[("example.Request", "Reply"), ("Request", "Option")]);
+        assert!(
+            code.contains("\nuse super::messages::{Option_, Reply, Request};\n"),
+            "{code}"
+        );
+        assert!(services(&[("Ping", "Ping")]).contains("\nuse super::messages::Ping;\n"));
+        assert!(!services(&[]).contains("use super::"));
+    }
 
     #[test]
     fn test_generate_rust_message_struct() {
@@ -292,7 +469,7 @@ mod tests {
             description: Some("Represents a user".to_string()),
         };
 
-        let code = RustProtobufGenerator.generate_message(&message);
+        let code = RustProtobufGenerator.generate_message(&schema(vec![], &[]), &message);
         assert!(code.contains("pub struct User"));
         assert!(code.contains("pub id: String"));
         assert!(code.contains("pub tags: Vec<String>"));
@@ -329,6 +506,6 @@ mod tests {
         assert!(code.contains("pub trait UserService"));
         assert!(code.contains("async fn get_user"));
         assert!(code.contains("type ListUsersStream"));
-        assert!(code.contains("Response<Self::ListUsersStream>"));
+        assert!(code.contains("tonic::Response<Self::ListUsersStream>"));
     }
 }

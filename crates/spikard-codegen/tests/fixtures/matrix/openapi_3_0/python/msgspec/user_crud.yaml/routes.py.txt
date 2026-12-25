@@ -1,0 +1,236 @@
+# User Management API 2.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from typing import (
+    Annotated,
+    Protocol,
+    TypeVar,
+)
+from uuid import UUID
+
+import msgspec
+from spikard import App, JwtConfig, Query
+
+from . import models
+
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+    # How to verify the tokens of `BearerAuth`.
+    bearer_auth: JwtConfig
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def list_users(
+        self,
+        *,
+        page: Annotated[int, msgspec.Meta(ge=1)] | None,
+        pageSize: Annotated[int, msgspec.Meta(le=100, ge=1)] | None,
+        role: models.ListUsersRole | None,
+        status: models.ListUsersStatus | None,
+        sortBy: models.ListUsersSortBy | None,
+    ) -> models.ListUsersResponse200:
+        """List all users
+
+        Retrieve a paginated list of all users with optional filtering
+        """
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_user(
+        self,
+        body: models.CreateUserInput,
+    ) -> models.User:
+        """Create a new user
+
+        Register a new user account with validation
+        """
+        # The documented status is 201.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_user_by_id(
+        self,
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        """Get user by ID"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def update_user(
+        self,
+        body: models.UpdateUserInput,
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        """Update user details"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def delete_user(
+        self,
+        *,
+        user_id: UUID,
+    ) -> None:
+        """Delete user"""
+        # The documented status is 204.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_user_profile(
+        self,
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        """Get user profile"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def update_user_profile(
+        self,
+        body: models.UpdateProfileInput,
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        """Update user profile"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def login(
+        self,
+        body: models.LoginRequest,
+    ) -> models.AuthToken:
+        """User login"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def logout(self) -> None:
+        """User logout"""
+        # The documented status is 204.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers, security: Security) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.get("/users", middleware={"jwt_auth": security.bearer_auth})
+    async def list_users(
+        *,
+        page: Query[Annotated[int, msgspec.Meta(ge=1)] | None] = Query(default=None),
+        pageSize: Query[Annotated[int, msgspec.Meta(le=100, ge=1)] | None] = Query(default=None),
+        role: Query[models.ListUsersRole | None] = Query(default=None),
+        status: Query[models.ListUsersStatus | None] = Query(default=None),
+        sortBy: Query[models.ListUsersSortBy | None] = Query(default=None),
+    ) -> models.ListUsersResponse200:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.list_users(
+            page=page,  # type: ignore[arg-type]
+            pageSize=pageSize,  # type: ignore[arg-type]
+            role=role,  # type: ignore[arg-type]
+            status=status,  # type: ignore[arg-type]
+            sortBy=sortBy,  # type: ignore[arg-type]
+        )
+
+    @app.post("/users", middleware={"jwt_auth": security.bearer_auth})
+    async def create_user(
+        body: models.CreateUserInput,
+    ) -> models.User:
+        return _answer(201, await api_handlers.create_user(
+            body,
+        ))
+
+    @app.get("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
+    async def get_user_by_id(
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        return await api_handlers.get_user_by_id(
+            user_id=user_id,
+        )
+
+    @app.put("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
+    async def update_user(
+        body: models.UpdateUserInput,
+        *,
+        user_id: UUID,
+    ) -> models.User:
+        return await api_handlers.update_user(
+            body,
+            user_id=user_id,
+        )
+
+    @app.delete("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
+    async def delete_user(
+        *,
+        user_id: UUID,
+    ) -> None:
+        return _answer(204, await api_handlers.delete_user(
+            user_id=user_id,
+        ))
+
+    @app.get("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
+    async def get_user_profile(
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        return await api_handlers.get_user_profile(
+            user_id=user_id,
+        )
+
+    @app.patch("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
+    async def update_user_profile(
+        body: models.UpdateProfileInput,
+        *,
+        user_id: UUID,
+    ) -> models.UserProfile:
+        return await api_handlers.update_user_profile(
+            body,
+            user_id=user_id,
+        )
+
+    @app.post("/auth/login")
+    async def login(
+        body: models.LoginRequest,
+    ) -> models.AuthToken:
+        return await api_handlers.login(
+            body,
+        )
+
+    @app.post("/auth/logout", middleware={"jwt_auth": security.bearer_auth})
+    async def logout() -> None:
+        return _answer(204, await api_handlers.logout())
+
+    return app

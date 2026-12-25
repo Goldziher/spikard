@@ -1,0 +1,3 @@
+# `crates/spikard-cli/tests/openapi_examples.rs` compares these files with the output of the generator, byte for byte. ~keep
+[discovery]
+exclude = ["api/**"]

@@ -1,0 +1,10 @@
+// No operations 1.0.0
+
+import { createApp, type Handlers } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

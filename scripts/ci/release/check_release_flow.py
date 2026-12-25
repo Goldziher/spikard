@@ -14,7 +14,12 @@ For publish.yaml:
    fails. This is evaluated by failing each of those jobs in turn.
 6. A publish job reads only artifacts the gate examined, and every artifact lives long enough for a re-run. No other
    action uploads a `release-*` artifact, because its retention cannot be read here.
-7. The GitHub release waits for the verification of every registry before it.
+7. The GitHub release waits for the verification of every registry before it. The Homebrew jobs run for a stable version
+   only, because the tap has one formula.
+
+For plugin-artifacts.yaml, which a maintainer starts by hand:
+   Every job that publishes with an identity token runs in the `release` environment, as in rule 3. PyPI and npm match
+   the environment of the token against their trusted publisher.
 
 For release-rehearsal.yaml:
 8. It cannot publish. No job names a secret or an environment, calls another workflow, or holds a write permission other
@@ -44,7 +49,10 @@ RELEASE_JOB = "github-release"
 VERIFY_JOBS = ("verify-registries", "verify-release-dependent")
 ENVIRONMENT = "release"
 PUSH_ONLY = "${{ github.event_name == 'push' }}"
+# A release candidate skips these jobs, and a rehearsal does too. ~keep
+STABLE_ONLY = "${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}"
 EVENTS = {"push", "workflow_dispatch"}
+PLUGINS = "plugin-artifacts.yaml"
 REHEARSAL = "release-rehearsal.yaml"
 REHEARSAL_EVENTS = {"schedule", "workflow_dispatch"}
 # `actions` starts publish.yaml by hand, which never publishes; `issues` reports a failure. ~keep
@@ -91,7 +99,7 @@ def jobs_that_run(jobs: Jobs, event: str, failing: str | None = None) -> set[str
         """Whether a job keeps GitHub's default of running only after a success."""
         return not STATUS_FUNCTION.search(str(jobs[name].get("if", "")))
 
-    started = {name for name, job in jobs.items() if event == "push" or job.get("if") != PUSH_ONLY}
+    started = {name for name, job in jobs.items() if event == "push" or job.get("if") not in (PUSH_ONLY, STABLE_ONLY)}
     while blocked := {
         name
         for name in started
@@ -169,6 +177,11 @@ def check_order(path: str, jobs: Jobs) -> tuple[int, list[str]]:
     for failing in sorted(before | {GATE}):
         ran = publishing & jobs_that_run(jobs, "push", failing)
         errors += [f"{path}: job {name} runs although {failing} failed" for name in sorted(ran)]
+    errors += [
+        f"{path}: job {name} gives Homebrew users a release candidate"
+        for name, job in jobs.items()
+        if "homebrew-" in name and job.get("if") != STABLE_ONLY
+    ]
     if publishing - jobs_that_run(jobs, "push"):
         errors.append(f"{path}: a publish job does not run in a release")
     for name in sorted(set(VERIFY_JOBS) - set(needs_of(jobs[RELEASE_JOB]))):
@@ -243,6 +256,21 @@ def check_downloads(root: Path) -> tuple[int, list[str]]:
     return downloads, errors
 
 
+def check_plugins(root: Path) -> tuple[int, list[str]]:
+    """The environment of the jobs that publish a plugin package; their number comes first."""
+    path = f".github/workflows/{PLUGINS}"
+    if not (root / path).is_file():
+        return 0, [f"{path} does not exist"]
+    jobs = yaml.safe_load((root / path).read_text(encoding="utf-8"))["jobs"]
+    publishing = [name for name, job in jobs.items() if (job.get("permissions") or {}).get("id-token") == "write"]
+    errors = [
+        f"{path}: job {name} publishes outside the `{ENVIRONMENT}` environment"
+        for name in publishing
+        if jobs[name].get("environment") != ENVIRONMENT
+    ]
+    return len(publishing), errors or ([] if publishing else [f"{path}: found no publish job"])
+
+
 def check_rehearsal(root: Path) -> tuple[int, list[str]]:
     """Rule 8; the number of jobs comes first."""
     path = f".github/workflows/{REHEARSAL}"
@@ -292,11 +320,14 @@ def main(argv: list[str]) -> int:
             errors += problems
     rehearsal_jobs, problems = check_rehearsal(root)
     errors += problems
+    plugin_jobs, problems = check_plugins(root)
+    errors += problems
     downloads, problems = check_downloads(root)
     errors += problems
     print(
         f"examined {job_count} jobs in {len(files)} publish workflows, simulated {failures} failing jobs, "
-        f"checked {artifact_steps} artifact steps, {downloads} downloads and {rehearsal_jobs} rehearsal jobs, "
+        f"checked {artifact_steps} artifact steps, {downloads} downloads, {plugin_jobs} plugin publish jobs "
+        f"and {rehearsal_jobs} rehearsal jobs, "
         f"found {len(errors)} errors"
     )
     if not (job_count and failures and artifact_steps and downloads):

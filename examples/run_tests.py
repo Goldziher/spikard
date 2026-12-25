@@ -37,6 +37,7 @@ SUPPORT = {"__pycache__", "internal", "support", "test", "tests"}
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 WORD_START = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 TRX = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
+PYTHON_TESTS = re.compile(r"(?:^|\.)(?P<topic>[^.]+)\.(?:tests|api)\.")
 CARGO_PASS = re.compile(r"^test (?P<module>\w+)::\S+(?: - should panic)? \.\.\. ok$", re.MULTILINE)
 
 
@@ -85,14 +86,14 @@ def passed_junit(report: Path) -> list[str]:
 
 
 def count_pytest(_output: str, report: Path) -> Counter[str]:
-    """Count the passing tests per example directory in a pytest report."""
-    modules = [name.split(".") for name in passed_junit(report)]
-    return Counter(parts[parts.index("tests") - 1] for parts in modules if "tests" in parts[1:])
+    """Count the passing tests per example directory in a pytest report. `api` holds the tests of a generated project."""
+    modules = [PYTHON_TESTS.search(name) for name in passed_junit(report)]
+    return Counter(module["topic"] for module in modules if module)
 
 
 def count_vitest(_output: str, report: Path) -> Counter[str]:
     """Count the passing tests per example directory in a Vitest report, whose class names are file paths."""
-    return Counter(Path(name).parent.name for name in passed_junit(report))
+    return Counter(Path(name).parts[0] for name in passed_junit(report))
 
 
 def count_rspec(_output: str, report: Path) -> Counter[str]:
@@ -155,7 +156,7 @@ LANGUAGES = {
     "ruby": Language(
         command=(
             *("env", "BUNDLE_GEMFILE=examples/ruby/Gemfile", "bundle", "exec", "rspec"),
-            *("examples/ruby", "--pattern", "*/spec/*_spec.rb"),
+            *("examples/ruby", "--pattern", "*/spec/*_spec.rb,*/api/*_spec.rb"),
             *("--format", "documentation", "--format", "json", "--out", REPORT),
         ),
         entry_point="app.rb",

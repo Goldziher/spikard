@@ -1,0 +1,34 @@
+# frozen_string_literal: true
+
+# Inputs only 1.0.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every operation. The handlers have to define all of them.
+  OPERATIONS = [:add_event].freeze
+
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
+  end
+
+  # The application with a route for every operation. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.post("/events", body: Event) do |body|
+      answer(204, api_handlers.add_event(body))
+    end
+    app
+  end
+end

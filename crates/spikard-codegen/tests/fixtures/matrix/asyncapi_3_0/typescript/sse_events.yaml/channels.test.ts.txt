@@ -1,0 +1,57 @@
+// Server-Sent Events Notification API 1.0.0
+
+// One test for every channel. It connects to the application and exchanges one message. Where the
+// application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
+
+import { TestClient } from "@spikard/node";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { app } from "./handlers.js";
+
+let client: TestClient;
+
+beforeAll(async () => {
+  client = await TestClient.fromApp(app);
+});
+
+afterAll(() => client.close());
+
+test("/user/{userId}/notifications", async () => {
+  for await (const event of client.sse("/user/00000000-0000-4000-8000-000000000001/notifications")) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+});
+
+test("/system/events", async () => {
+  for await (const event of client.sse("/system/events")) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+});
+
+test("/analytics/{accountId}/events", async () => {
+  for await (const event of client.sse("/analytics/00000000-0000-4000-8000-000000000001/events")) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+});
+
+test("/orders/{orderId}/status", async () => {
+  for await (const event of client.sse("/orders/00000000-0000-4000-8000-000000000001/status")) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+});
+
+test("/status/feed", async () => {
+  for await (const event of client.sse("/status/feed")) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+});

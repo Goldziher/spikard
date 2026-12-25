@@ -1,0 +1,9 @@
+// WebSocket Chat API 1.0.0
+
+pub mod handlers;
+pub mod models;
+pub mod routes;
+#[cfg(test)]
+mod tests;
+
+pub use routes::{Handlers, build_app};

@@ -1,0 +1,85 @@
+// Payments API 1.0.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+    /// The documented status is 201.
+    fn create_payment(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `paymentId`, from the path
+    ///
+    /// The documented status is 200.
+    fn get_payment(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+}
+
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerError {
+    fn from(error: NotImplemented) -> Self {
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
+    }
+}
+
+fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Post, "/payments")
+            .handler_name("createPayment")
+            .request_body::<models::Payment>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::create_payment(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/payments/{paymentId}")
+            .handler_name("getPayment")
+            .params_schema_json(parameter_schema("{\"properties\":{\"paymentId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"paymentId\"],\"type\":\"object\"}")?)
+            .response_body::<models::Payment>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::get_payment(&*handlers, context).await }
+            }
+        },
+    )?;
+    Ok(app)
+}

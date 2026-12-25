@@ -1,0 +1,279 @@
+// User Management RPC API 2.0.0
+
+import { App } from "@spikard/node";
+import type { z } from "zod";
+import * as models from "./models.js";
+
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
+
+/** The error a method answers with. The caller receives all of it. */
+export class JsonRpcError extends Error {
+  readonly code: number;
+  readonly data: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = "JsonRpcError";
+    this.code = code;
+    this.data = data;
+  }
+
+  /** The error of a method without an implementation. */
+  static notImplemented(method: string): JsonRpcError {
+    return new JsonRpcError(METHOD_NOT_FOUND, `Method not implemented: ${method}`);
+  }
+}
+
+/**
+ * What the application needs: one method for every JSON-RPC method.
+ *
+ * Throw a `JsonRpcError` to answer with an error. The caller sees every other error as an internal
+ * error, without its message.
+ */
+export interface Handlers {
+  /** Retrieve a paginated list of all users */
+  usersList(params: models.UsersListParams): Promise<models.UsersListResult>;
+  /**
+   * Retrieve a specific user by their unique identifier
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The specified user does not exist
+   */
+  usersGetById(params: models.UsersGetByIdParams): Promise<models.User>;
+  /**
+   * Create a new user account
+   *
+   * Errors:
+   *
+   * - `-32002`: Email already exists. A user with this email address already exists
+   * - `-32003`: Validation error. The provided user data is invalid
+   */
+  usersCreate(params: models.UsersCreateParams): Promise<models.User>;
+  /**
+   * Update an existing user's details
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The user to update does not exist
+   */
+  usersUpdate(params: models.UsersUpdateParams): Promise<models.User>;
+  /**
+   * Delete a user account
+   *
+   * Errors:
+   *
+   * - `-32001`: User not found. The user to delete does not exist
+   */
+  usersDelete(params: models.UsersDeleteParams): Promise<models.UsersDeleteResult>;
+  /** Update user's profile information */
+  usersUpdateProfile(params: models.UsersUpdateProfileParams): Promise<models.UserProfile>;
+  /**
+   * Change user's password
+   *
+   * Errors:
+   *
+   * - `-32004`: Invalid current password. The current password provided is incorrect
+   */
+  usersChangePassword(params: models.UsersChangePasswordParams): Promise<models.UsersChangePasswordResult>;
+  /** Send email verification to user */
+  usersSendVerificationEmail(params: models.UsersSendVerificationEmailParams): Promise<models.UsersSendVerificationEmailResult>;
+}
+
+/** Answers a call or a batch of calls. `undefined` means that there is nothing to answer. */
+export async function dispatch(handlers: Handlers, message: unknown): Promise<unknown> {
+  if (!Array.isArray(message) || message.length === 0) {
+    return answer(handlers, message);
+  }
+  const answers: unknown[] = [];
+  for (const call of message) {
+    const next = await answer(handlers, call);
+    if (next !== undefined) {
+      answers.push(next);
+    }
+  }
+  return answers.length === 0 ? undefined : answers;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function answer(handlers: Handlers, message: unknown): Promise<unknown> {
+  const { jsonrpc, id, method, params } = isObject(message) ? message : {};
+  const known = id === undefined || id === null || typeof id === "string" || typeof id === "number";
+  if (!known || jsonrpc !== "2.0" || typeof method !== "string") {
+    return failure(known ? id : null, new JsonRpcError(INVALID_REQUEST, "Invalid Request"));
+  }
+  try {
+    const result = await call(handlers, method, params);
+    // A call without an id is a notification.
+    return id === undefined ? undefined : { jsonrpc: "2.0", id, result: result ?? null };
+  } catch (error) {
+    if (!(error instanceof JsonRpcError)) {
+      console.error(`The JSON-RPC method ${JSON.stringify(method)} failed:`, error);
+    }
+    const reason = error instanceof JsonRpcError ? error : new JsonRpcError(INTERNAL_ERROR, "Internal error");
+    return id === undefined ? undefined : failure(id, reason);
+  }
+}
+
+function failure(id: unknown, { code, message, data }: JsonRpcError): unknown {
+  const error = data === undefined ? { code, message } : { code, message, data };
+  return { jsonrpc: "2.0", id: id ?? null, error };
+}
+
+async function call(handlers: Handlers, method: string, params: unknown): Promise<unknown> {
+  switch (method) {
+    case "users.list":
+      return handlers.usersList(
+        read(
+          models.UsersListParamsSchema,
+          named(
+            params,
+            ["page", "pageSize", "role", "status"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.getById":
+      return handlers.usersGetById(
+        read(
+          models.UsersGetByIdParamsSchema,
+          named(
+            params,
+            ["userId"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.create":
+      return handlers.usersCreate(
+        read(
+          models.UsersCreateParamsSchema,
+          named(
+            params,
+            ["user"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.update":
+      return handlers.usersUpdate(
+        read(
+          models.UsersUpdateParamsSchema,
+          named(
+            params,
+            ["userId", "updates"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.delete":
+      return handlers.usersDelete(
+        read(
+          models.UsersDeleteParamsSchema,
+          named(
+            params,
+            ["userId", "reason"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.updateProfile":
+      return handlers.usersUpdateProfile(
+        read(
+          models.UsersUpdateProfileParamsSchema,
+          named(
+            params,
+            ["userId", "profile"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.changePassword":
+      return handlers.usersChangePassword(
+        read(
+          models.UsersChangePasswordParamsSchema,
+          named(
+            params,
+            ["userId", "currentPassword", "newPassword"],
+            true,
+            true,
+          ),
+        ),
+      );
+    case "users.sendVerificationEmail":
+      return handlers.usersSendVerificationEmail(
+        read(
+          models.UsersSendVerificationEmailParamsSchema,
+          named(
+            params,
+            ["userId"],
+            true,
+            true,
+          ),
+        ),
+      );
+    default:
+      throw new JsonRpcError(METHOD_NOT_FOUND, "Method not found");
+  }
+}
+
+function named(
+  params: unknown,
+  names: readonly string[],
+  byName: boolean,
+  byPosition: boolean,
+): Record<string, unknown> {
+  if (params === undefined) {
+    return {};
+  }
+  if (isObject(params) && (byName || Object.keys(params).length === 0)) {
+    return params;
+  }
+  if (Array.isArray(params) && (byPosition || params.length === 0) && params.length <= names.length) {
+    return Object.fromEntries(names.slice(0, params.length).map((name, index) => [name, params[index]]));
+  }
+  throw invalidParams("The method does not accept params of this structure");
+}
+
+/** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
+function invalidParams(detail: string): JsonRpcError {
+  return new JsonRpcError(INVALID_PARAMS, "Invalid params", {
+    type: "https://goldziher.github.io/spikard/errors/validation-error",
+    title: "Request Validation Failed",
+    status: 422,
+    detail,
+  });
+}
+
+function read<T>(schema: z.ZodType<T>, params: unknown): T {
+  const result = schema.safeParse(params);
+  if (!result.success) {
+    const issues = result.error.issues.map(({ path, message }) =>
+      path.length === 0 ? message : `${path.map(String).join(".")}: ${message}`,
+    );
+    throw invalidParams(issues.join("; "));
+  }
+  return result.data;
+}
+
+/** The application, which answers JSON-RPC calls at `POST /rpc`. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.post("/rpc", {}, async (request) => {
+    const content = await dispatch(handlers, request.body);
+    return content === undefined ? { statusCode: 204 } : { content };
+  });
+  return app;
+}

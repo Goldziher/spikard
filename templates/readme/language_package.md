@@ -64,7 +64,7 @@
 - **Routing** — path, query, header and body validation in the Rust core
 {% endif %}
 {% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
-- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
+- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
 {% endif %}
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 {% if language != "wasm" %}
@@ -101,7 +101,7 @@ The [support matrix]({{ docs_url }}/reference/support-matrix/) lists what this p
 |---|---|
 | **Routing** | Path, query, body, and header parameter validation |
 {% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
-| **Code generation** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
+| **Code generation** | OpenAPI 3.0 and 3.1 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
 {% endif %}
 | **Middleware** | Compression, rate limiting, timeouts, authentication |
 {% if language == "rust" %}

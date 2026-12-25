@@ -1,0 +1,27 @@
+// Shelter API 1.0.0
+
+use spikard::{App, AppError, HandlerResult, RequestContext};
+
+use super::routes::{Handlers, NotImplemented, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn create_pet(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("createPet").into())
+    }
+
+    async fn create_adoption(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("createAdoption").into())
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

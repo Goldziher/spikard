@@ -9,7 +9,7 @@ from typing import (
     TypeVar,
 )
 
-from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, Header, JwtAuthConfig, Query
+from spikard import ApiKeyConfig, App, AuthorizationConfig, Header, JwtConfig, Query
 
 from . import models
 
@@ -19,7 +19,7 @@ class Security:
     """What the runtime needs to check credentials."""
 
     # How to verify the tokens of `bearerAuth`.
-    bearer_auth: JwtAuthConfig
+    bearer_auth: JwtConfig
     # The keys that `apiKey` accepts.
     api_key: list[str]
 
@@ -167,11 +167,11 @@ def create_app(api_handlers: Handlers, security: Security) -> App:
     async def admin() -> models.Reply:
         return await api_handlers.admin()
 
-    @app.get("/reports", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    @app.get("/reports", middleware={"api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
     async def reports() -> models.Reply:
         return await api_handlers.reports()
 
-    @app.put("/reports/{report_id}", middleware={"jwt_auth": security.bearer_auth, "api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    @app.put("/reports/{report_id}", middleware={"jwt_auth": security.bearer_auth, "api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
     async def replace_report(
         body: models.Reply,
         *,
@@ -186,7 +186,7 @@ def create_app(api_handlers: Handlers, security: Security) -> App:
     async def feed() -> models.Reply:
         return await api_handlers.feed()
 
-    @app.get("/either", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    @app.get("/either", middleware={"api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
     async def either() -> models.Reply:
         return await api_handlers.either()
 

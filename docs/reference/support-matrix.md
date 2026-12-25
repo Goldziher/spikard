@@ -48,6 +48,8 @@ a tier.
 - **pass**: every test of the category passed. "pass (4 of 6)" means that the suite cannot run two of the fixtures.
 - **3 failed**: three tests of the category failed.
 - **not tested**: the suite can run none of the fixtures.
+- **passes without the feature**: the tests also pass when the feature is removed from the test harness, so they prove
+  nothing. See [Mutation check](#mutation-check).
 - **no result**: the suite did not run, or did not run every fixture it should.
 - **no suite**: the binding has no generated suite.
 
@@ -62,6 +64,19 @@ a tier.
 ### Tier 3 tests
 
 {{ support.tests.3 }}
+
+## Mutation check
+
+A test that passes without the feature it is about proves nothing. A scheduled workflow removes the feature of each
+fixture category from the test harness, for every suite that starts the server of its binding, and runs the category
+again.
+
+- **turned red**: a test that passed before now fails, so the category tests the feature.
+- **still green**: every test that passed before still passes. Such a category does not count as passed.
+- **not applicable**: the harness registers nothing for the category that could be removed.
+- **error**: the check could not judge the category.
+
+{{ support.mutation }}
 
 ## Tests that cannot pass yet
 

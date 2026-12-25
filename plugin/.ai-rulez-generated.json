@@ -1,57 +1,61 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:7a5f7851a1e1e076d97eddac7a5e20ec5527e9ca1eb23d4e1bf04dc0acedb51b",
+  "source_hash": "blake3:20c089022da840c805ae014b658b2c26d62bcebee4c0fdb6129680d3414b2c9e",
   "outputs": {
     ".claude-plugin/plugin.json": {
-      "content_hash": "blake3:907239030b11f179a9efdefaf7746ce0de4212f35836bb0511a590173ac66c9c",
+      "content_hash": "blake3:6ac4d6b3338d674a9965721117a2fc2b657ac983f7b535e8c6a3f719cf763b85",
       "mode": "0644"
     },
     ".codex-plugin/plugin.json": {
-      "content_hash": "blake3:02de8bc52cbe8f870cfa58889704e9d2d3eb09bc67e93a526fcca5d9b11ce0e6",
+      "content_hash": "blake3:3d44247cedf5ff22a39a1f05a979a772c23dac64968697361ed1c255af47b5a2",
       "mode": "0644"
     },
     ".cursor-plugin/plugin.json": {
-      "content_hash": "blake3:b19373f7d5b8a5bb217675f03489ead64026608e379a73a980ee7fb9ba30df1e",
+      "content_hash": "blake3:d37b64a6551cf1ffc89982bdf37a7279ac535c7f5532f6785957c050ced0dcae",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    ".cursor-plugin/skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    ".cursor-plugin/skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    ".cursor-plugin/skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    ".cursor-plugin/skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    ".cursor-plugin/skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    ".cursor-plugin/skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    ".cursor-plugin/skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    ".cursor-plugin/skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    ".cursor-plugin/skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    ".cursor-plugin/skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    ".cursor-plugin/skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     },
     ".factory-plugin/plugin.json": {
-      "content_hash": "blake3:21e8611aacb152669f8440cb8ffc63efdcc89e4d6f574eb02ed1b10f976b0635",
+      "content_hash": "blake3:b56b0ced84466c25d58b5425a0aab15d97974760dd0b3c1fd013b43248a1ea7d",
       "mode": "0644"
     },
     ".hermes/package/pyproject.toml": {
-      "content_hash": "blake3:518040e409973fa60923bab515632b304ac05e881351663376220285116ea691",
+      "content_hash": "blake3:1d3d61699b7aa5d0a4af8759498e5561a03f27affb34b3dcd1739bf3a0c358dd",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/__init__.py": {
@@ -63,39 +67,43 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/plugin.yaml": {
-      "content_hash": "blake3:0a395551be2d753373ca2e6eaae067ffe62a0f9c7f556f2b49cf8a6201e5f312",
+      "content_hash": "blake3:77567eb8b9e4a331de5650330923d7dbcf8c1c09ab371545ca956ad6f03e7f48",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/__init__.py": {
@@ -107,39 +115,43 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/plugin.yaml": {
-      "content_hash": "blake3:0a395551be2d753373ca2e6eaae067ffe62a0f9c7f556f2b49cf8a6201e5f312",
+      "content_hash": "blake3:77567eb8b9e4a331de5650330923d7dbcf8c1c09ab371545ca956ad6f03e7f48",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    ".hermes/plugins/spikard/skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    ".hermes/plugins/spikard/skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    ".hermes/plugins/spikard/skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    ".hermes/plugins/spikard/skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    ".hermes/plugins/spikard/skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    ".hermes/plugins/spikard/skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    ".hermes/plugins/spikard/skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    ".hermes/plugins/spikard/skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    ".hermes/plugins/spikard/skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    ".hermes/plugins/spikard/skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    ".hermes/plugins/spikard/skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     },
     ".mcp.json": {
@@ -147,7 +159,7 @@
       "mode": "0644"
     },
     ".opencode/ai-rulez-bundle.json": {
-      "content_hash": "blake3:c397e3490e3a97d861d58fcb1dfda9130937efa35fd2031bead0792f5815cdec",
+      "content_hash": "blake3:52ed3c9a14e319a5095880f4c8bbdccf6761782f335958c6adc15fef78687051",
       "mode": "0644"
     },
     ".opencode/ai-rulez-content.js": {
@@ -159,79 +171,87 @@
       "mode": "0644"
     },
     ".opencode/skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     ".opencode/skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    ".opencode/skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    ".opencode/skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    ".opencode/skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    ".opencode/skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    ".opencode/skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    ".opencode/skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    ".opencode/skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    ".opencode/skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    ".opencode/skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    ".opencode/skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    ".opencode/skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     },
     ".pi/skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     ".pi/skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    ".pi/skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    ".pi/skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    ".pi/skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    ".pi/skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     ".pi/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    ".pi/skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    ".pi/skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    ".pi/skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    ".pi/skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    ".pi/skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    ".pi/skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    ".pi/skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     },
     "assets/GEMINI.md": {
-      "content_hash": "blake3:abc044af85ab9757f714c2c4a26ddeb885120ce318c3eec66468f85d48e1e2ad",
+      "content_hash": "blake3:59c1c4f956a8e64f6fda4cf42985b289decae34132e2779406cc8560c5d51013",
       "mode": "0644"
     },
     "gemini-extension.json": {
-      "content_hash": "blake3:1c510ef46d194978582cfbbea7389eb7e5b4915955800c57cb994c2ac4530345",
+      "content_hash": "blake3:fa81bfb1c51ea0c34261102488fb2f340379084f42b8ffc027b717529ad0c42a",
       "mode": "0644"
     },
     "kimi.plugin.json": {
-      "content_hash": "blake3:b4934d9b16a2e212bb1f41007d37697f0c0d37d27d504cb99367303038ee43e3",
+      "content_hash": "blake3:cc0b81846faa5d2fed46b7b731ab15f0f372a619f8820e8d2bd224ea12d1d4ac",
       "mode": "0644"
     },
     "mcp.json": {
@@ -239,11 +259,11 @@
       "mode": "0644"
     },
     "package.json": {
-      "content_hash": "blake3:44bb78637995edcf25a1e596848263e795f840786c6cc466c08f46f95ba2963a",
+      "content_hash": "blake3:d6bd860a955cae44e9c26f0ffcca4281a2a93451910d05e5bb5823373f268a64",
       "mode": "0644"
     },
     "plugin.json": {
-      "content_hash": "blake3:5421e63c5b2bcb05c84b4dbe5e2732a296ddb9e2c87735b24c51265f23ebc15a",
+      "content_hash": "blake3:27069816442c2c5754df13a6f4d73c0babdfeb73a622a0043bd8d45465b59e29",
       "mode": "0644"
     },
     "scripts/mcp-launch.sh": {
@@ -251,35 +271,39 @@
       "mode": "0755"
     },
     "skills/spikard/SKILL.md": {
-      "content_hash": "blake3:2ea62e3faa96b49eade68a6235581f6b371760d97284ed25dacb347380a36fca",
+      "content_hash": "blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54",
       "mode": "0644"
     },
     "skills/spikard/index.md": {
-      "content_hash": "blake3:66f4677a8c6076bc2e539b77293fffdc4f3e83680767b42f72b6adb0cf716446",
+      "content_hash": "blake3:5bf9190a49e76fa610bfed9a19255759b92031bccbeeee83f2fa0ed12090a2c2",
       "mode": "0644"
     },
-    "skills/spikard/references/cli-reference.md": {
-      "content_hash": "blake3:12474c10769458adbb5a43342a9277ebae5c67b64472b7185e7ab479f7200462",
-      "mode": "0644"
-    },
-    "skills/spikard/references/codegen-workflows.md": {
-      "content_hash": "blake3:5d4e8991ee114e7b7a5048ff95381c869a4e6e616ad29931bdcbac0a6f4627da",
-      "mode": "0644"
-    },
-    "skills/spikard/references/language-bindings.md": {
-      "content_hash": "blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26",
+    "skills/spikard/references/codegen.md": {
+      "content_hash": "blake3:cf1195697eacb60534b79656d9ca951c5da6c1d473adbd65d79cd9b41e757315",
       "mode": "0644"
     },
     "skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f",
+      "content_hash": "blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03",
       "mode": "0644"
     },
-    "skills/spikard/references/project-scaffolding.md": {
-      "content_hash": "blake3:06594b4efe332dea91ded3e2e7a6292b694a31da36b9f0c8739e544f5f850ee9",
+    "skills/spikard/references/other-languages.md": {
+      "content_hash": "blake3:bd9013358d3fc5de31d923fa2cdba742fddb7ff6f6dd1d593e185855f4c72b93",
       "mode": "0644"
     },
-    "skills/spikard/references/testing-and-fixtures.md": {
-      "content_hash": "blake3:47c87bd78835a65e9bcd72834c9a2d45214377769f0a23a912b5d4dc0502234a",
+    "skills/spikard/references/python.md": {
+      "content_hash": "blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a",
+      "mode": "0644"
+    },
+    "skills/spikard/references/ruby.md": {
+      "content_hash": "blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded",
+      "mode": "0644"
+    },
+    "skills/spikard/references/rust.md": {
+      "content_hash": "blake3:dd33c6e1af417df7e3a6b3950dfb7259bd9bf9d3c898a1ea0480d1fc3c94682d",
+      "mode": "0644"
+    },
+    "skills/spikard/references/typescript.md": {
+      "content_hash": "blake3:d20f71721040b6b574d050335a894e0275df219373d46edc09965e87dd7cdf71",
       "mode": "0644"
     }
   },

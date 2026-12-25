@@ -1,0 +1,5 @@
+# frozen_string_literal: true
+
+# No operations 1.0.0
+
+# The document has no operation that a test can call.
