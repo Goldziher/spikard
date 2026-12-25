@@ -22,6 +22,10 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
+
+/// A text message `{}`, with a mask of zeros.
+const MESSAGE: &[u8] = &[0x81, 0x82, 0, 0, 0, 0, b'{', b'}'];
 
 /// Longer than anything here takes, and shorter than the default shutdown timeout.
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -99,6 +103,45 @@ struct Echo;
 impl WebSocketHandler for Echo {
     async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
         Some(message)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Connect,
+    Message,
+}
+
+/// A handler that never returns from one of its calls.
+struct Stuck {
+    phase: Phase,
+    started: Arc<Notify>,
+    dropped: CancellationToken,
+    disconnected: CancellationToken,
+}
+
+impl Stuck {
+    async fn wait_in(&self, phase: Phase) {
+        if self.phase == phase {
+            let _on_drop = self.dropped.clone().drop_guard();
+            self.started.notify_one();
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+impl WebSocketHandler for Stuck {
+    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
+        self.wait_in(Phase::Message).await;
+        Some(message)
+    }
+
+    async fn on_connect(&self) {
+        self.wait_in(Phase::Connect).await;
+    }
+
+    async fn on_disconnect(&self) {
+        self.disconnected.cancel();
     }
 }
 
@@ -254,6 +297,41 @@ async fn a_websocket_ends_with_the_shutdown_timeout() {
     assert_eq!(socket.status(), "101");
 
     assert_aborts_one_connection(&server).await;
+}
+
+#[tokio::test]
+async fn a_websocket_handler_that_does_not_return_is_dropped_with_the_connection() {
+    for phase in [Phase::Connect, Phase::Message] {
+        let handler = Stuck {
+            phase,
+            started: Arc::default(),
+            dropped: CancellationToken::new(),
+            disconnected: CancellationToken::new(),
+        };
+        let started = Arc::clone(&handler.started);
+        let dropped = handler.dropped.clone();
+        let disconnected = handler.disconnected.clone();
+        let mut builder = RouterBuilder::new(with_short_timeout());
+        builder.websocket("/ws", WebSocketState::new(handler));
+        let server = start(builder).await;
+        let mut client = TcpStream::connect(server.local_addr()).await.expect("connect");
+        client.write_all(HANDSHAKE.as_bytes()).await.expect("write handshake");
+        client.write_all(MESSAGE).await.expect("write message");
+        tokio::time::timeout(WAIT_LIMIT, started.notified())
+            .await
+            .expect("the handler is called");
+
+        assert_aborts_one_connection(&server).await;
+
+        tokio::time::timeout(WAIT_LIMIT, dropped.cancelled())
+            .await
+            .unwrap_or_else(|_| panic!("{phase:?}: the call still runs"));
+        if phase == Phase::Message {
+            tokio::time::timeout(WAIT_LIMIT, disconnected.cancelled())
+                .await
+                .expect("the handler learns that the client is gone");
+        }
+    }
 }
 
 #[tokio::test]

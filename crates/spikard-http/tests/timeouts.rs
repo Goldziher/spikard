@@ -22,6 +22,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout};
+use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 use tungstenite::protocol::frame::coding::CloseCode;
 
@@ -64,6 +65,22 @@ impl Handler for Answer {
                     }))))
                 }
             };
+            Ok(HttpResponse::new(axum::http::StatusCode::OK).with_body(body))
+        })
+    }
+}
+
+/// Sends chunks without an end. The token is cancelled when the server drops the response.
+struct Flood(CancellationToken);
+
+impl Handler for Flood {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        let on_drop = self.0.clone().drop_guard();
+        Box::pin(async move {
+            let chunks = futures::stream::unfold(on_drop, |on_drop| async move {
+                Some((Ok::<_, StreamError>(Bytes::from_static(&[0; 16 * 1024])), on_drop))
+            });
+            let body = ResponseBody::Stream(ByteStream::from_boxed(Box::pin(chunks)));
             Ok(HttpResponse::new(axum::http::StatusCode::OK).with_body(body))
         })
     }
@@ -123,7 +140,7 @@ fn config() -> ServerConfig {
 }
 
 /// An application with `answer` at `/items`, whose route has its own idle timeout for `Some`.
-fn items(config: ServerConfig, answer: Answer, route_idle_ms: Option<u64>) -> RouterBuilder {
+fn items(config: ServerConfig, answer: impl Handler + 'static, route_idle_ms: Option<u64>) -> RouterBuilder {
     let route = Route {
         path: "/items".to_string(),
         handler_name: "items".to_string(),
@@ -365,6 +382,40 @@ async fn zero_turns_the_idle_timeout_off() {
 
         assert_eq!(body, "late", "server {server_ms:?}, route {route_ms:?}");
     }
+}
+
+#[tokio::test]
+async fn a_client_that_stops_reading_is_disconnected() {
+    for (server_ms, route_ms) in [(Some(300), None), (None, Some(300))] {
+        let dropped = CancellationToken::new();
+        let config = ServerConfig {
+            stream_idle_timeout_ms: server_ms,
+            ..config()
+        };
+        let server = start(items(config, Flood(dropped.clone()), route_ms)).await;
+
+        let _client = send(&server, GET).await;
+
+        timeout(WAIT_LIMIT, dropped.cancelled())
+            .await
+            .unwrap_or_else(|_| panic!("server {server_ms:?}, route {route_ms:?}: the response is still open"));
+    }
+}
+
+#[tokio::test]
+async fn a_route_without_an_idle_timeout_waits_for_a_client_that_stops_reading() {
+    let dropped = CancellationToken::new();
+    let config = ServerConfig {
+        stream_idle_timeout_ms: Some(300),
+        ..config()
+    };
+    let server = start(items(config, Flood(dropped.clone()), Some(0))).await;
+
+    let _client = send(&server, GET).await;
+
+    timeout(Duration::from_millis(1_500), dropped.cancelled())
+        .await
+        .expect_err("the response stays open");
 }
 
 #[tokio::test]

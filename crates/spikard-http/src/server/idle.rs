@@ -4,12 +4,16 @@
 //! That is not enough for server-sent events, whose keep-alive comments are frames too, nor for a WebSocket connection,
 //! which has no body. These leave an [`IdleLimit`] in the extensions of their response, step 4 fills it, and they
 //! measure the silence themselves.
+//!
+//! None of these is polled while the client takes no data. The socket has a [`WriteStall`] for that, and step 4 gives it
+//! the limit of the route through the [`WriteLimit`] in the extensions of the request.
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::response::Response;
 use futures::{Stream, StreamExt};
 use http_body::{Frame, SizeHint};
 use std::future::Future;
+use std::io;
 use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::task::{Context, Poll, ready};
@@ -97,9 +101,62 @@ where
     .fuse()
 }
 
+/// How long a write to the client may wait. `None` is no limit. Clones share it.
+#[derive(Debug, Clone)]
+pub(crate) struct WriteLimit(Arc<Mutex<Option<Duration>>>);
+
+impl WriteLimit {
+    pub(crate) fn new(limit: Option<Duration>) -> Self {
+        Self(Arc::new(Mutex::new(limit)))
+    }
+
+    /// Replace the limit. A write that already waits keeps the one that it began with.
+    pub(crate) fn set(&self, limit: Option<Duration>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = limit;
+    }
+
+    fn get(&self) -> Option<Duration> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Ends a connection whose client takes no data. A client that reads slowly but steadily stays connected.
+#[derive(Debug)]
+pub(crate) struct WriteStall {
+    pub(crate) limit: WriteLimit,
+    /// Runs while a write waits
+    waiting: Option<Pin<Box<Sleep>>>,
+}
+
+impl WriteStall {
+    pub(crate) const fn new(limit: WriteLimit) -> Self {
+        Self { limit, waiting: None }
+    }
+
+    /// Pass on the result of a write, or fail when the writes have waited for longer than the limit.
+    pub(crate) fn check<T>(&mut self, context: &mut Context<'_>, written: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+        if written.is_ready() {
+            self.waiting = None;
+            return written;
+        }
+        if self.waiting.is_none() {
+            self.waiting = self.limit.get().map(|limit| Box::pin(sleep(limit)));
+        }
+        let Some(waiting) = &mut self.waiting else {
+            return Poll::Pending;
+        };
+        ready!(waiting.as_mut().poll(context));
+        Poll::Ready(Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the client took no data for too long",
+        )))
+    }
+}
+
 /// A body that fails when it has no frame for longer than `limit`.
 ///
-/// Only the wait for the body counts. A client that reads slowly does not make the body silent.
+/// Only the wait for the body counts. A client that reads slowly does not make the body silent, and [`WriteStall`] ends
+/// one that has stopped.
 struct IdleBody {
     body: Body,
     limit: Duration,
@@ -146,7 +203,8 @@ impl HttpBody for IdleBody {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::future::pending;
+    use std::future::{pending, poll_fn};
+    use tokio::time::timeout;
 
     const LIMIT: Duration = Duration::from_secs(10);
 
@@ -196,6 +254,37 @@ mod tests {
         limit.0.set(Duration::MAX).expect("a new limit");
 
         assert_eq!(limit.watch(&Activity::default(), async { 1 }).await, Some(1));
+    }
+
+    async fn waiting_write(stall: &mut WriteStall) -> io::Result<()> {
+        poll_fn(|context| stall.check(context, Poll::Pending)).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_fails_when_no_data_leaves_until_the_limit() {
+        let start = Instant::now();
+        let mut stall = WriteStall::new(WriteLimit::new(Some(LIMIT)));
+
+        timeout(Duration::from_secs(7), waiting_write(&mut stall))
+            .await
+            .expect_err("the write waits");
+        poll_fn(|context| stall.check(context, Poll::Ready(Ok(()))))
+            .await
+            .expect("some data left");
+        let error = waiting_write(&mut stall).await.expect_err("the client has stopped");
+
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(start.elapsed().as_secs(), 17);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_waits_for_the_limit_that_was_set_last() {
+        let limit = WriteLimit::new(Some(LIMIT));
+        limit.set(None);
+
+        timeout(Duration::from_secs(3600), waiting_write(&mut WriteStall::new(limit)))
+            .await
+            .expect_err("there is no limit");
     }
 
     #[test]

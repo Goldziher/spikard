@@ -159,6 +159,13 @@ impl Shutdown {
     }
 }
 
+/// Cancelled when the server aborts its connections.
+///
+/// It is in the extensions of each request. A task that leaves the connection, such as that of a WebSocket, needs it to
+/// end with the server.
+#[derive(Debug, Clone)]
+pub(crate) struct ServerAbort(pub(crate) CancellationToken);
+
 /// The signals that stop a server: SIGINT and SIGTERM, or Ctrl+C on Windows.
 ///
 /// From its creation on, these signals no longer end the process by themselves.

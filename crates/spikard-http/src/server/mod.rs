@@ -23,7 +23,7 @@ mod route_family_coverage;
 pub(crate) mod route_table;
 pub mod security_headers;
 mod serve;
-mod shutdown;
+pub(crate) mod shutdown;
 pub(crate) mod stack;
 pub(crate) mod static_files;
 #[cfg(test)]

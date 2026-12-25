@@ -1,6 +1,7 @@
 //! The accept loop, and the order in which a server ends.
 
-use super::shutdown::{Outcome, ServerHandle, ServerState, Shutdown, StopSignals};
+use super::idle::{WriteLimit, WriteStall};
+use super::shutdown::{Outcome, ServerAbort, ServerHandle, ServerState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
 use crate::service::{AppResources, AppService};
@@ -140,6 +141,7 @@ impl Listening {
                 Arc::new(Semaphore::new(connections.min(Semaphore::MAX_PERMITS)))
             }),
             header_read_timeout: limits.header_read_timeout,
+            stream_idle_timeout: limits.stream_idle_timeout,
         };
         let expired = shutdown.expired(limits.shutdown_timeout).shared();
 
@@ -200,6 +202,8 @@ struct Connections {
     /// `None` when the number of connections has no limit
     permits: Option<Arc<Semaphore>>,
     header_read_timeout: Option<Duration>,
+    /// How long a write may wait, until step 4 sets the limit of the route
+    stream_idle_timeout: Option<Duration>,
 }
 
 impl Connections {
@@ -214,6 +218,7 @@ impl Connections {
             let (stream, peer) = accept_one(&listener).await;
             let socket = Socket {
                 stream,
+                write_stall: WriteStall::new(WriteLimit::new(self.stream_idle_timeout)),
                 read_aborted: Box::pin(self.abort.clone().cancelled_owned()),
                 write_aborted: Box::pin(self.abort.clone().cancelled_owned()),
                 _open: self.open.token(),
@@ -264,9 +269,14 @@ async fn serve_connection(
     finish: CancellationToken,
     abort: CancellationToken,
 ) {
+    let write_limit = socket.write_stall.limit.clone();
+    let server_abort = ServerAbort(abort.clone());
     let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
         let mut request = request.map(Body::new);
-        request.extensions_mut().insert(ConnectInfo(peer));
+        let extensions = request.extensions_mut();
+        extensions.insert(ConnectInfo(peer));
+        extensions.insert(write_limit.clone());
+        extensions.insert(server_abort.clone());
         request
     });
     // ~keep The builder of hyper-util that detects the protocol ignores `http1_only` for a connection with upgrades, and
@@ -304,6 +314,7 @@ async fn serve_connection(
 /// task of the connection.
 struct Socket {
     stream: TcpStream,
+    write_stall: WriteStall,
     // ~keep One for each direction, because a future wakes only the task that polled it last.
     read_aborted: Pin<Box<WaitForCancellationFutureOwned>>,
     write_aborted: Pin<Box<WaitForCancellationFutureOwned>>,
@@ -339,7 +350,8 @@ impl AsyncRead for Socket {
 
 impl AsyncWrite for Socket {
     fn poll_write(mut self: Pin<&mut Self>, context: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> {
-        self.writer(context)?.poll_write(context, data)
+        let written = self.writer(context)?.poll_write(context, data);
+        self.write_stall.check(context, written)
     }
 
     fn poll_write_vectored(
@@ -347,7 +359,8 @@ impl AsyncWrite for Socket {
         context: &mut Context<'_>,
         data: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        self.writer(context)?.poll_write_vectored(context, data)
+        let written = self.writer(context)?.poll_write_vectored(context, data);
+        self.write_stall.check(context, written)
     }
 
     fn is_write_vectored(&self) -> bool {

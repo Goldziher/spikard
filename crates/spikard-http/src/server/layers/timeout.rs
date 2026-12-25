@@ -2,7 +2,7 @@
 
 use super::{LayerState, Step};
 use crate::error::Error;
-use crate::server::idle;
+use crate::server::idle::{self, WriteLimit};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -10,10 +10,14 @@ use axum::response::Response;
 /// Answer 408 when the later steps do not return the response headers within `policy.timeout`.
 ///
 /// Records [`Step::Timeout`]. The time covers the arrival of the request body, and does not
-/// cover the response body, so a stream is not cut off. `policy.stream_idle_timeout` limits the silence of the stream.
+/// cover the response body, so a stream is not cut off. `policy.stream_idle_timeout` limits the silence of the stream,
+/// and the time for which the client may take no data.
 pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::Timeout);
     let policy = state.policy_of(request.extensions());
+    if let Some(limit) = request.extensions().get::<WriteLimit>() {
+        limit.set(policy.stream_idle_timeout);
+    }
     let response = match policy.timeout {
         Some(after) => tokio::time::timeout(after, next.run(request))
             .await

@@ -7,12 +7,13 @@ use crate::server::connection_limit::{ConnectionLimit, ConnectionPermit};
 use crate::server::idle::{Activity, IdleLimit};
 use crate::server::layers::shield::shield_task;
 use crate::server::origin::OriginPolicy;
+use crate::server::shutdown::ServerAbort;
 use axum::{
     extract::{
         State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code, rejection::WebSocketUpgradeRejection},
     },
-    http::{HeaderMap, Method, StatusCode, Uri},
+    http::{Extensions, HeaderMap, Method, StatusCode, Uri},
     response::Response,
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,7 @@ use serde_json::Value;
 use spikard_core::{CorsConfig, SchemaValidator};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, trace, warn};
 
 /// WebSocket message handler trait
@@ -83,6 +85,8 @@ pub trait WebSocketHandler: Send + Sync {
     ///
     /// Optional lifecycle hook invoked when a WebSocket connection is closed
     /// (either by the client or due to an error). Default implementation does nothing.
+    ///
+    /// When the server aborts its connections at the end of a shutdown, this has one second.
     fn on_disconnect(&self) -> impl std::future::Future<Output = ()> + Send {
         async {}
     }
@@ -388,7 +392,8 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 /// A panic of the handler is logged and closes this connection only, with code 1011.
 ///
 /// On a [`Server`](crate::Server), the connection is closed with code 1001 when neither side sends a text or a binary
-/// message for `ServerConfig::stream_idle_timeout_ms`. Pings and pongs do not count.
+/// message for `ServerConfig::stream_idle_timeout_ms`. Pings and pongs do not count. When the server aborts its
+/// connections, a call of the handler that still runs is dropped.
 ///
 /// # Example
 ///
@@ -405,6 +410,7 @@ pub async fn websocket_handler<H: WebSocketHandler + 'static>(
     State(state): State<WebSocketState<H>>,
     uri: Uri,
     headers: HeaderMap,
+    extensions: Extensions,
 ) -> Response {
     let ws = match ws {
         Ok(ws) => ws,
@@ -420,12 +426,15 @@ pub async fn websocket_handler<H: WebSocketHandler + 'static>(
         Ok(permit) => permit,
         Err(error) => return error.into_axum(),
     };
+    let abort = extensions
+        .get::<ServerAbort>()
+        .map_or_else(CancellationToken::new, |ServerAbort(abort)| abort.clone());
     let idle = IdleLimit::default();
     let limit = idle.clone();
     let mut response = ws
         .max_frame_size(admission.max_frame_size)
         .max_message_size(admission.max_message_size)
-        .on_upgrade(move |socket| handle_socket(socket, state, limit, permit));
+        .on_upgrade(move |socket| handle_socket(socket, state, limit, abort, permit));
     response.extensions_mut().insert(idle);
     response
 }
@@ -559,10 +568,14 @@ async fn close(socket: &mut WebSocket, code: u16, reason: &'static str) {
 ///
 /// A panic of the handler closes the connection. The handler still learns that the client is gone, except when the
 /// panic came before `on_connect` returned. A connection without a message for longer than `idle` is closed.
+///
+/// `abort` drops the call of the handler that runs. Nothing polls the socket during such a call, so an error of the socket
+/// would not end it.
 async fn handle_socket<H: WebSocketHandler>(
     mut socket: WebSocket,
     state: WebSocketState<H>,
     idle: IdleLimit,
+    abort: CancellationToken,
     _permit: ConnectionPermit,
 ) {
     debug!("WebSocket client connected");
@@ -572,13 +585,14 @@ async fn handle_socket<H: WebSocketHandler>(
         handler.on_connect().await;
         Ok::<_, String>(handler)
     });
-    let handler = match connected.await {
-        Some(Ok(handler)) => handler,
-        Some(Err(err)) => {
+    let handler = match abort.run_until_cancelled(connected).await {
+        Some(Some(Ok(handler))) => handler,
+        Some(Some(Err(err))) => {
             error!(error = %err, "Failed to create WebSocket handler");
             return;
         }
-        None => {
+        None => return,
+        Some(None) => {
             close(&mut socket, close_code::ERROR, "internal error").await;
             return;
         }
@@ -586,14 +600,23 @@ async fn handle_socket<H: WebSocketHandler>(
 
     let activity = Activity::default();
     let exchange = exchange_messages(&mut socket, handler.as_ref(), &state, &activity);
-    let ended = shield_task(idle.watch(&activity, exchange)).await;
+    let ended = abort
+        .run_until_cancelled(shield_task(idle.watch(&activity, exchange)))
+        .await;
     match ended {
-        Some(Some(())) => {}
-        Some(None) => close(&mut socket, close_code::AWAY, "idle timeout").await,
-        None => close(&mut socket, close_code::ERROR, "internal error").await,
+        None | Some(Some(Some(()))) => {}
+        Some(Some(None)) => close(&mut socket, close_code::AWAY, "idle timeout").await,
+        Some(None) => close(&mut socket, close_code::ERROR, "internal error").await,
     }
 
-    shield_task(handler.on_disconnect()).await;
+    let abort_with_delay = async {
+        abort.cancelled().await;
+        tokio::time::sleep(CLOSE_LINGER).await;
+    };
+    tokio::select! {
+        _ = shield_task(handler.on_disconnect()) => {}
+        () = abort_with_delay => debug!("The WebSocket handler did not finish in time"),
+    }
     debug!("WebSocket client disconnected");
 }
 
