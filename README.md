@@ -46,8 +46,8 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
   <a href="https://www.nuget.org/packages/Spikard/">
     <img src="https://img.shields.io/nuget/v/Spikard?color=007ec6&style=flat-square" alt="C#">
   </a>
-  <a href="https://central.sonatype.com/artifact/dev.spikard/spikard">
-    <img src="https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Kotlin&color=007ec6&style=flat-square" alt="Kotlin">
+  <a href="https://central.sonatype.com/artifact/dev.spikard/spikard-kotlin">
+    <img src="https://img.shields.io/maven-central/v/dev.spikard/spikard-kotlin?label=Kotlin&color=007ec6&style=flat-square" alt="Kotlin">
   </a>
   <a href="https://pub.dev/packages/spikard">
     <img src="https://img.shields.io/pub/v/spikard?color=007ec6&style=flat-square" alt="Dart">
