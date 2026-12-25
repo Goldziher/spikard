@@ -255,7 +255,8 @@ jobs:
       - name: Install PHP package dependencies
         if: matrix.language == 'php'
         working-directory: packages/php
-        run: composer install --no-interaction --no-progress
+        # ~keep The package requires the extension, which the tests load with `-d extension=` instead of php.ini.
+        run: composer install --no-interaction --no-progress --ignore-platform-req=ext-spikard_php
 
       - name: Setup Elixir
         if: matrix.language == 'elixir'
