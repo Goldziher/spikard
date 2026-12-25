@@ -1,0 +1,38 @@
+// WebSocket Chat API 1.0.0
+
+import { createApp, type Handlers } from "./routes.js";
+
+/** Implement the channels here. */
+export const handlers: Handlers = {
+  /** Chat room for real-time messaging */
+  // A client sends the message messageReceived, a models.Message.
+  // A client sends the message userJoined, a models.UserJoined.
+  // A client sends the message userLeft, a models.UserLeft.
+  // A client sends the message messageSent, a models.Message.
+  // A client sends the message typingStarted, a models.TypingStarted.
+  // A client sends the message typingStopped, a models.TypingStopped.
+  // The application sends the message messageReceived, a models.Message.
+  // The application sends the message userJoined, a models.UserJoined.
+  // The application sends the message userLeft, a models.UserLeft.
+  // The application sends the message messageSent, a models.Message.
+  // The application sends the message typingStarted, a models.TypingStarted.
+  // The application sends the message typingStopped, a models.TypingStopped.
+  async chat(_socket) {
+    throw new Error("Not implemented");
+  },
+  /** User notifications channel */
+  // A client sends the message notificationReceived, a models.Notification.
+  // The application sends the message notificationReceived, a models.Notification.
+  async notifications(_socket) {
+    throw new Error("Not implemented");
+  },
+  /** User presence updates */
+  // A client sends the message presenceUpdate, a models.PresenceUpdate.
+  // The application sends the message presenceUpdate, a models.PresenceUpdate.
+  async presence(_socket) {
+    throw new Error("Not implemented");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

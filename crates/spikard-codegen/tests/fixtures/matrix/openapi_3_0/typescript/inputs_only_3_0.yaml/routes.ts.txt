@@ -1,0 +1,34 @@
+// Inputs only 1.0.0
+
+import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
+import * as models from "./models.js";
+
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  addEvent(request: TypedRequest<models.Event>): Promise<TypedResponse>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.post(
+    "/events",
+    {
+      body: models.EventSchema,
+    },
+    (request) => handlers.addEvent(request),
+  );
+  return app;
+}

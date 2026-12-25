@@ -38,9 +38,9 @@ module Routes
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 
   # The application with a route for every operation. Fails when a handler is missing.
@@ -50,31 +50,31 @@ module Routes
 
     app = Spikard::App.new
     app.get("/health") do
-      api_handlers.health
+      answer(200, api_handlers.health)
     end
     app.get("/me", middleware: { jwt_auth: security.bearer_auth }) do
-      api_handlers.me
+      answer(200, api_handlers.me)
     end
     app.get("/admin", middleware: { jwt_auth: security.bearer_auth, authorization: Spikard::AuthorizationConfig.new(required_roles: ["admin"], require_all: true) }) do
-      api_handlers.admin
+      answer(200, api_handlers.admin)
     end
-    app.get("/reports", middleware: { api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: security.api_key, header_name: "X-Reports-Key") }) do
-      api_handlers.reports
+    app.get("/reports", middleware: { api_key_auth: Spikard::ApiKeyConfig.new(keys: security.api_key, header_name: "X-Reports-Key") }) do
+      answer(200, api_handlers.reports)
     end
-    app.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: security.bearer_auth, api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: security.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
+    app.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: security.bearer_auth, api_key_auth: Spikard::ApiKeyConfig.new(keys: security.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
       answer(201, api_handlers.replace_report(body, report_id: report_id))
     end
     app.get("/feed") do
-      api_handlers.feed
+      answer(200, api_handlers.feed)
     end
-    app.get("/either", middleware: { api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: security.api_key, header_name: "X-Reports-Key") }) do
-      api_handlers.either
+    app.get("/either", middleware: { api_key_auth: Spikard::ApiKeyConfig.new(keys: security.api_key, header_name: "X-Reports-Key") }) do
+      answer(200, api_handlers.either)
     end
     app.post("/oauth/{id}", body: Reply) do |body, request, id:, page:|
       refusal = refusal(api_handlers.authorize_oauth(request, ["read", "write"]))
       next refusal if refusal
 
-      api_handlers.with_oauth(body, id: id, page: page)
+      answer(200, api_handlers.with_oauth(body, id: id, page: page))
     end
     app.get("/oidc") do |request|
       refusal = refusal(api_handlers.authorize_oidc(request, ["profile"]))
@@ -83,19 +83,19 @@ module Routes
       refusal = refusal(api_handlers.authorize_partner_key(request, []))
       next refusal if refusal
 
-      api_handlers.with_oidc
+      answer(200, api_handlers.with_oidc)
     end
     app.get("/mtls") do |request|
       refusal = refusal(api_handlers.authorize_client_certificate(request, []))
       next refusal if refusal
 
-      api_handlers.with_mtls
+      answer(200, api_handlers.with_mtls)
     end
     app.get("/basic") do |request|
       refusal = refusal(api_handlers.authorize_basic_auth(request, []))
       next refusal if refusal
 
-      api_handlers.with_basic
+      answer(200, api_handlers.with_basic)
     end
     app
   end

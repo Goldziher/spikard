@@ -1,0 +1,143 @@
+{
+  "package": "fixtures.nested",
+  "messages": {
+    "Order": {
+      "name": "Order",
+      "fields": [
+        {
+          "name": "id",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "state",
+          "number": 2,
+          "field_type": {
+            "Enum": "Order_State"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "lines",
+          "number": 3,
+          "field_type": {
+            "Message": "Order_Line"
+          },
+          "label": "Repeated",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": "An order with types that only it uses"
+    },
+    "Order_Line": {
+      "name": "Order_Line",
+      "fields": [
+        {
+          "name": "sku",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "quantity",
+          "number": 2,
+          "field_type": "Uint32",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "discount",
+          "number": 3,
+          "field_type": {
+            "Message": "Order_Line_Discount"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Order_Line_Discount": {
+      "name": "Order_Line_Discount",
+      "fields": [
+        {
+          "name": "percent",
+          "number": 1,
+          "field_type": "Double",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Refund": {
+      "name": "Refund",
+      "fields": [
+        {
+          "name": "line",
+          "number": 1,
+          "field_type": {
+            "Message": "Order_Line"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "discount",
+          "number": 2,
+          "field_type": {
+            "Message": "Order_Line_Discount"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "previous_state",
+          "number": 3,
+          "field_type": {
+            "Enum": "Order_State"
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "services": {},
+  "enums": {
+    "Order_State": {
+      "name": "Order_State",
+      "values": [
+        {
+          "name": "STATE_UNSPECIFIED",
+          "number": 0,
+          "description": null
+        },
+        {
+          "name": "STATE_PAID",
+          "number": 1,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "imports": [],
+  "syntax": "proto3",
+  "description": null
+}

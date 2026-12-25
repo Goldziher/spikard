@@ -1,0 +1,430 @@
+# Security 1.0.0
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, fields, is_dataclass
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import (
+    Any,
+    Literal,
+    NamedTuple,
+    TypeAlias,
+)
+from urllib.parse import quote, urlencode, urlsplit
+
+import msgspec
+
+from . import models
+
+
+class ClientError(Exception):
+    """The request could not be sent, or the answer is not a documented one."""
+
+    status: int | None
+    """The status of the answer, if there is one."""
+    body: bytes | None
+    """The body of the answer, if there is one."""
+
+    def __init__(self, message: str, answer: _Answer | None = None) -> None:
+        super().__init__(message)
+        self.status = None if answer is None else answer.status
+        self.body = None if answer is None else answer.body
+
+
+@dataclass(frozen=True, slots=True)
+class HealthStatus200:
+    """No credentials are needed."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of health.
+HealthResponse: TypeAlias = HealthStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class MeStatus200:
+    """The global requirement applies."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of me.
+MeResponse: TypeAlias = MeStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class AdminStatus200:
+    """The token needs a role."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of admin.
+AdminResponse: TypeAlias = AdminStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class ReportsStatus200:
+    """An API key replaces the token."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of reports.
+ReportsResponse: TypeAlias = ReportsStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class ReplaceReportStatus201:
+    """Replaced."""
+
+    status: Literal[201]
+    body: models.Reply
+
+
+# The documented answers of replaceReport.
+ReplaceReportResponse: TypeAlias = ReplaceReportStatus201
+
+
+@dataclass(frozen=True, slots=True)
+class FeedStatus200:
+    """Anyone may read."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of feed.
+FeedResponse: TypeAlias = FeedStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class EitherStatus200:
+    """One alternative is enough."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of either.
+EitherResponse: TypeAlias = EitherStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class WithOauthStatus200:
+    """Needs scopes."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of withOauth.
+WithOauthResponse: TypeAlias = WithOauthStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class WithOidcStatus200:
+    """Two schemes that the application checks."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of withOidc.
+WithOidcResponse: TypeAlias = WithOidcStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class WithMtlsStatus200:
+    """Needs a client certificate."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of withMtls.
+WithMtlsResponse: TypeAlias = WithMtlsStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class WithBasicStatus200:
+    """Needs a password."""
+
+    status: Literal[200]
+    body: models.Reply
+
+
+# The documented answers of withBasic.
+WithBasicResponse: TypeAlias = WithBasicStatus200
+
+
+class Client:
+    """Calls the operations of the API."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
+        timeout: float = 30,
+    ) -> None:
+        """A client for the API at `base_url`, such as `https://example.com/v1`.
+
+        Every request has the `headers` and the `query` parameters, such as a credential.
+        """
+        url = urlsplit(base_url)
+        if url.scheme not in ("http", "https") or url.hostname is None:
+            raise ValueError(f"not an HTTP URL: {base_url}")
+        self._is_secure = url.scheme == "https"
+        self._host = url.hostname
+        self._port = url.port or (443 if self._is_secure else 80)
+        self._path = url.path.rstrip("/")
+        self._headers = dict(headers or {})
+        self._query = dict(query or {})
+        self._timeout = timeout
+
+    def health(
+        self,
+    ) -> HealthResponse:
+        answer = self._send(
+            "GET",
+            "/health",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return HealthStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def me(
+        self,
+    ) -> MeResponse:
+        answer = self._send(
+            "GET",
+            "/me",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return MeStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def admin(
+        self,
+    ) -> AdminResponse:
+        answer = self._send(
+            "GET",
+            "/admin",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return AdminStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def reports(
+        self,
+    ) -> ReportsResponse:
+        answer = self._send(
+            "GET",
+            "/reports",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return ReportsStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def replace_report(
+        self,
+        *,
+        report_id: str,
+        body: models.Reply,
+    ) -> ReplaceReportResponse:
+        """Needs the token and the API key together."""
+        answer = self._send(
+            "PUT",
+            "/reports/" + _segment("reportId", report_id),
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 201:
+            return ReplaceReportStatus201(status=201, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def feed(
+        self,
+    ) -> FeedResponse:
+        """Credentials are optional."""
+        answer = self._send(
+            "GET",
+            "/feed",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return FeedStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def either(
+        self,
+    ) -> EitherResponse:
+        """The runtime can check the second alternative only."""
+        answer = self._send(
+            "GET",
+            "/either",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return EitherStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def with_oauth(
+        self,
+        *,
+        id: str,
+        page: int,
+        body: models.Reply,
+    ) -> WithOauthResponse:
+        answer = self._send(
+            "POST",
+            "/oauth/" + _segment("id", id),
+            accept="application/json",
+            query=[("page", page)],
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return WithOauthStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def with_oidc(
+        self,
+    ) -> WithOidcResponse:
+        answer = self._send(
+            "GET",
+            "/oidc",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return WithOidcStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def with_mtls(
+        self,
+    ) -> WithMtlsResponse:
+        answer = self._send(
+            "GET",
+            "/mtls",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return WithMtlsStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def with_basic(
+        self,
+    ) -> WithBasicResponse:
+        answer = self._send(
+            "GET",
+            "/basic",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return WithBasicStatus200(status=200, body=_decode(answer, models.Reply))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        accept: str | None = None,
+        query: Sequence[tuple[str, object]] = (),
+        headers: Sequence[tuple[str, object]] = (),
+        cookies: Sequence[tuple[str, object]] = (),
+        content_type: str | None = None,
+        body: bytes | None = None,
+    ) -> _Answer:
+        sent = {name.lower(): value for name, value in self._headers.items()}
+        if accept is not None:
+            sent["accept"] = accept
+        sent.update((name.lower(), value) for name, value in _texts(headers))
+        added = [_cookie(name, value) for name, value in _texts(cookies)]
+        if added:
+            sent["cookie"] = "; ".join([sent["cookie"], *added] if "cookie" in sent else added)
+        if body is not None and content_type is not None:
+            sent["content-type"] = content_type
+        search = urlencode([*self._query.items(), *_texts(query)], quote_via=quote)
+        target = f"{self._path}{path}{'?' if search else ''}{search}"
+        connect = HTTPSConnection if self._is_secure else HTTPConnection
+        connection = connect(self._host, self._port, timeout=self._timeout)
+        try:
+            connection.request(method, target, body=body, headers=sent)
+            response = connection.getresponse()
+            return _Answer(response.status, response.read())
+        except (OSError, HTTPException, ValueError) as error:
+            raise ClientError("the request failed") from error
+        finally:
+            connection.close()
+
+
+class _Answer(NamedTuple):
+    status: int
+    body: bytes
+
+
+def _texts(parameters: Sequence[tuple[str, object]]) -> list[tuple[str, str]]:
+    """The parameters as text: none for a value that is missing, and one for every item of a list."""
+    return [
+        (name, _text(item))
+        for name, value in parameters
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+
+
+def _text(value: object) -> str:
+    plain = msgspec.to_builtins(value)
+    return str(plain).lower() if isinstance(plain, bool) else str(plain)
+
+
+def _segment(name: str, value: object) -> str:
+    text = "" if value is None else _text(value)
+    # Clients and servers resolve the dots, which would address another operation.
+    if text in ("", ".", ".."):
+        raise ClientError(f"the parameter {name} is not a segment of a path")
+    return quote(text, safe="")
+
+
+def _cookie(name: str, value: str) -> str:
+    if re.fullmatch(r"[!#-+\--:<-\[\]-~]*", value) is None:
+        raise ClientError(f"a cookie cannot hold the value of {name}")
+    return f"{name}={value}"
+
+
+def _encode(body: object) -> bytes:
+    return msgspec.json.encode(_plain(body))
+
+
+def _plain(value: object) -> object:
+    """Objects as dictionaries, which leave out every optional property that is not set."""
+    if is_dataclass(value):
+        members = [(field, getattr(value, field.name)) for field in fields(value)]
+        return {field.name: _plain(member) for field, member in members if member is not field.default}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+
+
+def _decode(answer: _Answer, expected: Any) -> Any:
+    try:
+        return msgspec.json.decode(answer.body, type=expected)
+    except msgspec.MsgspecError as error:
+        raise ClientError(f"unexpected body with status {answer.status}", answer) from error

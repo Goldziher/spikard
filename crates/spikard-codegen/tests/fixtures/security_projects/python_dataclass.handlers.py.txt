@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from spikard import JwtAuthConfig
+from spikard import JwtConfig, JwtKeySource
 
 from . import models
 from .routes import Handlers, Security, create_app
@@ -15,19 +15,19 @@ class ApiHandlers(Handlers):
 
     async def health(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("health")
 
     async def me(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("me")
 
     async def admin(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("admin")
 
     async def reports(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("reports")
 
     async def replace_report(
         self,
@@ -37,17 +37,17 @@ class ApiHandlers(Handlers):
     ) -> models.Reply:
         """Needs the token and the API key together."""
         # The documented status is 201.
-        raise NotImplementedError
+        raise NotImplementedError("replaceReport")
 
     async def feed(self) -> models.Reply:
         """Credentials are optional."""
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("feed")
 
     async def either(self) -> models.Reply:
         """The runtime can check the second alternative only."""
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("either")
 
     async def with_oauth(
         self,
@@ -57,19 +57,19 @@ class ApiHandlers(Handlers):
         page: int,
     ) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("withOauth")
 
     async def with_oidc(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("withOidc")
 
     async def with_mtls(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("withMtls")
 
     async def with_basic(self) -> models.Reply:
         # The documented status is 200.
-        raise NotImplementedError
+        raise NotImplementedError("withBasic")
 
     async def authorize_oauth(self, credential: str | None, scopes: list[str]) -> int:
         """Whether the credential of `oauth` (OAuth 2.0) allows a request: 200, 401 or 403."""
@@ -100,9 +100,7 @@ def _required(variable: str) -> str:
 
 
 security = Security(
-    bearer_auth=JwtAuthConfig(
-        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
-    ),
+    bearer_auth=JwtConfig(key=JwtKeySource.secret(_required("BEARER_AUTH_JWT_SECRET"))),
     # Separated by commas.
     api_key=[key for key in _required("API_KEY_KEYS").split(",") if key],
 )

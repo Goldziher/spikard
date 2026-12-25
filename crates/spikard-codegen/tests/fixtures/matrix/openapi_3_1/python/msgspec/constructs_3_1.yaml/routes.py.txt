@@ -1,0 +1,77 @@
+# Payments API 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from typing import (
+    Protocol,
+    TypeVar,
+)
+from uuid import UUID
+
+from spikard import App
+
+from . import models
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def create_payment(
+        self,
+        body: models.Payment,
+    ) -> None:
+        # The documented status is 201.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_payment(
+        self,
+        *,
+        payment_id: UUID,
+    ) -> models.Payment:
+        # The documented status is 200.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.post("/payments")
+    async def create_payment(
+        body: models.Payment,
+    ) -> None:
+        return _answer(201, await api_handlers.create_payment(
+            body,
+        ))
+
+    @app.get("/payments/{payment_id}")
+    async def get_payment(
+        *,
+        payment_id: UUID,
+    ) -> models.Payment:
+        return await api_handlers.get_payment(
+            payment_id=payment_id,
+        )
+
+    return app

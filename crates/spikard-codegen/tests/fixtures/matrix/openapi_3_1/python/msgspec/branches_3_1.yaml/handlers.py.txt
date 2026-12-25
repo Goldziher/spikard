@@ -1,0 +1,76 @@
+# Template branches 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+)
+
+import msgspec
+
+from . import models
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def store_reading(
+        self,
+        body: models.Reading | None,
+        *,
+        id: Annotated[int, msgspec.Meta(ge=1)],
+        day: dt.date,
+        ratio: Annotated[float, msgspec.Meta(lt=1, multiple_of=0.25)],
+        verbose: bool,
+        draft: bool,
+        dry: bool | None,
+        session: str | None,
+        theme: str | None,
+    ) -> models.Reading:
+        """Store a reading"""
+        # The documented status is 200.
+        raise NotImplementedError("storeReading")
+
+    async def store_raw_reading(
+        self,
+        body: Annotated[list[Annotated[str, msgspec.Meta(max_length=8)]], msgspec.Meta(max_length=3, min_length=1)],
+        *,
+        id: int,
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError("storeRawReading")
+
+    async def list_marks(self) -> dict[str, bool]:
+        # The documented status is 200.
+        raise NotImplementedError("listMarks")
+
+    async def add_marks(
+        self,
+        body: list[Literal["mark"]],
+    ) -> int:
+        # The documented status is 200.
+        raise NotImplementedError("addMarks")
+
+    async def replace_marks(
+        self,
+        body: list[Any],
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError("replaceMarks")
+
+    async def reset_marks(
+        self,
+        body: None,
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError("resetMarks")
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

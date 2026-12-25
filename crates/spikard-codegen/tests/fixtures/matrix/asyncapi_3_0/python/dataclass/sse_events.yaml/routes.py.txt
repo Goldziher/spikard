@@ -1,0 +1,59 @@
+# Server-Sent Events Notification API 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from collections.abc import AsyncIterator
+from typing import Protocol
+
+from spikard import App, SseContext, SseEvent
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every channel."""
+
+    @abstractmethod
+    def user_notifications(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time notifications for a specific user"""
+        # The application sends one of these messages as JSON:
+        # notificationEvent (models.NotificationEvent)
+        raise NotImplementedError
+
+    @abstractmethod
+    def system_events(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """System-wide events like deployments, maintenance, alerts"""
+        # The application sends one of these messages as JSON:
+        # systemEvent (models.SystemEvent)
+        raise NotImplementedError
+
+    @abstractmethod
+    def analytics_events(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time analytics and usage events"""
+        # The application sends one of these messages as JSON:
+        # analyticsEvent (models.AnalyticsEvent)
+        raise NotImplementedError
+
+    @abstractmethod
+    def order_updates(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time order status updates"""
+        # The application sends one of these messages as JSON:
+        # orderStatusEvent (models.OrderStatusEvent)
+        raise NotImplementedError
+
+    @abstractmethod
+    def status_page(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Service status and health feed"""
+        # The application sends one of these messages as JSON:
+        # statusUpdate (models.StatusUpdate)
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every channel."""
+    app = App()
+    app.sse("/user/{userId}/notifications")(api_handlers.user_notifications)
+    app.sse("/system/events")(api_handlers.system_events)
+    app.sse("/analytics/{accountId}/events")(api_handlers.analytics_events)
+    app.sse("/orders/{orderId}/status")(api_handlers.order_updates)
+    app.sse("/status/feed")(api_handlers.status_page)
+    return app

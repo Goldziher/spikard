@@ -1,0 +1,162 @@
+// Template branches 1.0.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+    /// Store a reading
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `id`, from the path
+    /// - `day`, from the query
+    /// - `ratio`, from the query
+    /// - `verbose`, from the query
+    /// - `draft`, from the query
+    /// - `dry`, from the query
+    /// - `session`, from the cookie
+    /// - `theme`, from the cookie
+    ///
+    /// The documented status is 200.
+    fn store_reading(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `id`, from the path
+    ///
+    /// The documented status is 200.
+    fn store_raw_reading(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn list_marks(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn add_marks(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn replace_marks(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn reset_marks(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+}
+
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerError {
+    fn from(error: NotImplemented) -> Self {
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
+    }
+}
+
+fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Put, "/readings/{id}")
+            .handler_name("storeReading")
+            .params_schema_json(parameter_schema("{\"properties\":{\"day\":{\"format\":\"date\",\"source\":\"query\",\"type\":\"string\"},\"draft\":{\"source\":\"query\",\"type\":\"boolean\"},\"dry\":{\"source\":\"query\",\"type\":\"boolean\"},\"id\":{\"minimum\":1,\"source\":\"path\",\"type\":\"integer\"},\"ratio\":{\"exclusiveMaximum\":1,\"multipleOf\":0.25,\"source\":\"query\",\"type\":\"number\"},\"session\":{\"source\":\"cookie\",\"type\":\"string\"},\"theme\":{\"source\":\"cookie\",\"type\":\"string\"},\"verbose\":{\"source\":\"query\",\"type\":\"boolean\"}},\"required\":[\"id\",\"day\",\"ratio\",\"verbose\",\"draft\"],\"type\":\"object\"}")?)
+            .request_body::<models::Reading>()
+            .response_body::<models::Reading>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::store_reading(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/readings/{id}/raw")
+            .handler_name("storeRawReading")
+            .params_schema_json(parameter_schema("{\"properties\":{\"id\":{\"source\":\"path\",\"type\":\"integer\"}},\"required\":[\"id\"],\"type\":\"object\"}")?)
+            .request_body::<Vec<String>>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::store_raw_reading(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/marks")
+            .handler_name("listMarks")
+            .response_body::<std::collections::BTreeMap<String, bool>>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::list_marks(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/marks")
+            .handler_name("addMarks")
+            .request_body::<Vec<String>>()
+            .response_body::<i64>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::add_marks(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Put, "/marks")
+            .handler_name("replaceMarks")
+            .request_body::<Vec<serde_json::Value>>()
+            .response_body::<()>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::replace_marks(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Patch, "/marks")
+            .handler_name("resetMarks")
+            .request_body::<()>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::reset_marks(&*handlers, context).await }
+            }
+        },
+    )?;
+    Ok(app)
+}

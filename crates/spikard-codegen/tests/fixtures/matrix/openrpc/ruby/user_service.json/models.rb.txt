@@ -1,0 +1,241 @@
+# frozen_string_literal: true
+
+# User Management RPC API 2.0.0
+
+require "dry-struct"
+require "dry-types"
+
+module Types
+  include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+end
+
+UserRole = Types::String.enum("admin", "moderator", "user")
+
+UserStatus = Types::String.enum("active", "inactive", "suspended")
+
+class UserProfileSocialLinks < Dry::Struct
+  attribute? :twitter, Types::String
+  attribute? :linkedin, Types::String
+  attribute? :github, Types::String
+end
+
+UserProfilePreferencesPrivacyLevel = Types::String.enum("public", "friends", "private")
+
+UserProfilePreferencesTheme = Types::String.enum("light", "dark", "auto")
+
+class UserProfilePreferences < Dry::Struct
+  # Default: `true`.
+  attribute? :emailNotifications, Types::Bool
+  # Default: `"private"`.
+  attribute? :privacyLevel, ::UserProfilePreferencesPrivacyLevel
+  # Default: `"auto"`.
+  attribute? :theme, ::UserProfilePreferencesTheme
+end
+
+class UserProfile < Dry::Struct
+  # User biography
+  attribute? :bio, Types::String.constrained(max_size: 500)
+  # Avatar image URL
+  attribute? :avatar, Types::String
+  # User location
+  attribute? :location, Types::String.constrained(max_size: 255)
+  # Personal website URL
+  attribute? :website, Types::String
+  # Date of birth
+  attribute? :birthDate, Types::JSON::Date
+  # Social media profiles
+  attribute? :socialLinks, ::UserProfileSocialLinks
+  # User preferences
+  attribute? :preferences, ::UserProfilePreferences
+end
+
+class User < Dry::Struct
+  # Unique user identifier
+  attribute :id, Types::String
+  # User email address
+  attribute :email, Types::String
+  # User full name
+  attribute :name, Types::String.constrained(max_size: 255, min_size: 1)
+  # User role
+  attribute :role, ::UserRole
+  # Account status
+  #
+  # Default: `"active"`.
+  attribute :status, ::UserStatus
+  # Phone number
+  attribute? :phone, Types::String.constrained(format: Regexp.new("\\A\\+?[0-9\\-\\s()]{10,}\\z"))
+  # Email verification status
+  #
+  # Default: `false`.
+  attribute? :emailVerified, Types::Bool
+  # Timestamp of last login
+  attribute? :lastLoginAt, Types::JSON::DateTime
+  # Account creation timestamp
+  attribute? :createdAt, Types::JSON::DateTime
+  # Last update timestamp
+  attribute? :updatedAt, Types::JSON::DateTime
+  # Additional user metadata
+  attribute? :metadata, Types::Hash.map(Types::Coercible::String, Types::Any)
+  attribute? :profile, ::UserProfile
+end
+
+class Pagination < Dry::Struct
+  attribute :page, Types::Integer.constrained(gteq: 1)
+  attribute :pageSize, Types::Integer.constrained(gteq: 1)
+  attribute :total, Types::Integer.constrained(gteq: 0)
+  attribute :totalPages, Types::Integer.constrained(gteq: 0)
+end
+
+CreateUserInputRole = Types::String.enum("admin", "moderator", "user")
+
+class CreateUserInput < Dry::Struct
+  attribute :email, Types::String
+  attribute :name, Types::String.constrained(max_size: 255, min_size: 1)
+  # Password (minimum 8 characters)
+  attribute :password, Types::String.constrained(min_size: 8)
+  attribute? :phone, Types::String.constrained(format: Regexp.new("\\A\\+?[0-9\\-\\s()]{10,}\\z"))
+  # Default: `"user"`.
+  attribute? :role, ::CreateUserInputRole
+end
+
+UpdateUserInputRole = Types::String.enum("admin", "moderator", "user")
+
+UpdateUserInputStatus = Types::String.enum("active", "inactive", "suspended")
+
+class UpdateUserInput < Dry::Struct
+  attribute? :email, Types::String
+  attribute? :name, Types::String.constrained(max_size: 255, min_size: 1)
+  attribute? :phone, Types::String.constrained(format: Regexp.new("\\A\\+?[0-9\\-\\s()]{10,}\\z"))
+  attribute? :role, ::UpdateUserInputRole
+  attribute? :status, ::UpdateUserInputStatus
+end
+
+class UpdateProfileInputSocialLinks < Dry::Struct
+  attribute? :twitter, Types::String
+  attribute? :linkedin, Types::String
+  attribute? :github, Types::String
+end
+
+UpdateProfileInputPreferencesPrivacyLevel = Types::String.enum("public", "friends", "private")
+
+UpdateProfileInputPreferencesTheme = Types::String.enum("light", "dark", "auto")
+
+class UpdateProfileInputPreferences < Dry::Struct
+  attribute? :emailNotifications, Types::Bool
+  attribute? :privacyLevel, ::UpdateProfileInputPreferencesPrivacyLevel
+  attribute? :theme, ::UpdateProfileInputPreferencesTheme
+end
+
+class UpdateProfileInput < Dry::Struct
+  attribute? :bio, Types::String.constrained(max_size: 500)
+  attribute? :avatar, Types::String
+  attribute? :location, Types::String.constrained(max_size: 255)
+  attribute? :website, Types::String
+  attribute? :birthDate, Types::JSON::Date
+  attribute? :socialLinks, ::UpdateProfileInputSocialLinks
+  attribute? :preferences, ::UpdateProfileInputPreferences
+end
+
+UsersListRole = Types::String.enum("admin", "moderator", "user")
+
+UsersListStatus = Types::String.enum("active", "inactive", "suspended")
+
+class UsersListResult < Dry::Struct
+  attribute? :data, Types::Array.of(::User)
+  attribute? :pagination, ::Pagination
+end
+
+UsersDeleteReason = Types::String.enum("user_requested", "admin_action", "inactive", "violation")
+
+class UsersDeleteResult < Dry::Struct
+  attribute? :success, Types::Bool
+  attribute? :message, Types::String
+end
+
+class UsersChangePasswordResult < Dry::Struct
+  attribute? :success, Types::Bool
+  attribute? :message, Types::String
+end
+
+class UsersSendVerificationEmailResult < Dry::Struct
+  attribute? :sent, Types::Bool
+  attribute? :email, Types::String
+end
+
+# The params of `users.list`.
+class UsersListParams < Dry::Struct
+  # Page number (starting from 1)
+  #
+  # Default: `1`.
+  attribute? :page, Types::Integer.constrained(gteq: 1)
+  # Number of items per page
+  #
+  # Default: `20`.
+  attribute? :pageSize, Types::Integer.constrained(lteq: 100, gteq: 1)
+  # Filter by user role
+  attribute? :role, ::UsersListRole
+  # Filter by user status
+  attribute? :status, ::UsersListStatus
+end
+
+# The params of `users.getById`.
+class UsersGetByIdParams < Dry::Struct
+  # Unique user identifier (UUID)
+  attribute :userId, Types::String
+end
+
+# The params of `users.create`.
+class UsersCreateParams < Dry::Struct
+  # User data to create
+  attribute :user, ::CreateUserInput
+end
+
+# The params of `users.update`.
+class UsersUpdateParams < Dry::Struct
+  # User ID to update
+  attribute :userId, Types::String
+  # Fields to update
+  attribute :updates, ::UpdateUserInput
+end
+
+# The params of `users.delete`.
+class UsersDeleteParams < Dry::Struct
+  # User ID to delete
+  attribute :userId, Types::String
+  # Reason for deletion
+  attribute? :reason, ::UsersDeleteReason
+end
+
+# The params of `users.updateProfile`.
+class UsersUpdateProfileParams < Dry::Struct
+  # User ID
+  attribute :userId, Types::String
+  # Profile data to update
+  attribute :profile, ::UpdateProfileInput
+end
+
+# The params of `users.changePassword`.
+class UsersChangePasswordParams < Dry::Struct
+  # User ID
+  attribute :userId, Types::String
+  # Current password
+  attribute :currentPassword, Types::String
+  # New password
+  attribute :newPassword, Types::String.constrained(min_size: 8)
+end
+
+# The params of `users.sendVerificationEmail`.
+class UsersSendVerificationEmailParams < Dry::Struct
+  # User ID
+  attribute :userId, Types::String
+end

@@ -1,0 +1,58 @@
+<?php
+
+// Simple Calculator RPC API 1.0.0
+
+declare(strict_types=1);
+
+namespace JsonRpc;
+
+require_once __DIR__ . '/Routes.php';
+
+/** Implement the methods here. */
+final class ApiHandlers implements Handlers
+{
+    public function calculatorAdd(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.add");
+    }
+
+    public function calculatorSubtract(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.subtract");
+    }
+
+    public function calculatorMultiply(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.multiply");
+    }
+
+    public function calculatorDivide(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.divide");
+    }
+
+    public function calculatorPower(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.power");
+    }
+
+    public function calculatorSqrt(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.sqrt");
+    }
+
+    public function calculatorAbs(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.abs");
+    }
+
+    public function calculatorRound(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.round");
+    }
+
+    public function calculatorBatch(array $params): mixed
+    {
+        throw JsonRpcError::notImplemented("calculator.batch");
+    }
+}

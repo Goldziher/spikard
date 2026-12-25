@@ -1,0 +1,75 @@
+# User Management RPC API 2.0.0
+
+from __future__ import annotations
+
+
+from . import models
+from .routes import Handlers, JsonRpcError, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the methods here."""
+
+    async def users_list(self, params: models.UsersListParams) -> models.UsersListResult:
+        """Retrieve a paginated list of all users"""
+        raise JsonRpcError.not_implemented("users.list")
+
+    async def users_get_by_id(self, params: models.UsersGetByIdParams) -> models.User:
+        """Retrieve a specific user by their unique identifier
+
+        Errors:
+
+        - `-32001`: User not found. The specified user does not exist
+        """
+        raise JsonRpcError.not_implemented("users.getById")
+
+    async def users_create(self, params: models.UsersCreateParams) -> models.User:
+        """Create a new user account
+
+        Errors:
+
+        - `-32002`: Email already exists. A user with this email address already exists
+        - `-32003`: Validation error. The provided user data is invalid
+        """
+        raise JsonRpcError.not_implemented("users.create")
+
+    async def users_update(self, params: models.UsersUpdateParams) -> models.User:
+        """Update an existing user's details
+
+        Errors:
+
+        - `-32001`: User not found. The user to update does not exist
+        """
+        raise JsonRpcError.not_implemented("users.update")
+
+    async def users_delete(self, params: models.UsersDeleteParams) -> models.UsersDeleteResult:
+        """Delete a user account
+
+        Errors:
+
+        - `-32001`: User not found. The user to delete does not exist
+        """
+        raise JsonRpcError.not_implemented("users.delete")
+
+    async def users_update_profile(self, params: models.UsersUpdateProfileParams) -> models.UserProfile:
+        """Update user's profile information"""
+        raise JsonRpcError.not_implemented("users.updateProfile")
+
+    async def users_change_password(self, params: models.UsersChangePasswordParams) -> models.UsersChangePasswordResult:
+        """Change user's password
+
+        Errors:
+
+        - `-32004`: Invalid current password. The current password provided is incorrect
+        """
+        raise JsonRpcError.not_implemented("users.changePassword")
+
+    async def users_send_verification_email(self, params: models.UsersSendVerificationEmailParams) -> models.UsersSendVerificationEmailResult:
+        """Send email verification to user"""
+        raise JsonRpcError.not_implemented("users.sendVerificationEmail")
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

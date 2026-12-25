@@ -1,0 +1,36 @@
+# Server-Sent Events Notification API 1.0.0
+
+# One test for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the test fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+
+import json
+
+from spikard import TestClient
+
+from .handlers import app
+
+
+def test_user_notifications() -> None:
+    with TestClient.from_app(app) as client, client.sse("/user/00000000-0000-4000-8000-000000000001/notifications") as events:
+        json.loads(next(events).data)
+
+
+def test_system_events() -> None:
+    with TestClient.from_app(app) as client, client.sse("/system/events") as events:
+        json.loads(next(events).data)
+
+
+def test_analytics_events() -> None:
+    with TestClient.from_app(app) as client, client.sse("/analytics/00000000-0000-4000-8000-000000000001/events") as events:
+        json.loads(next(events).data)
+
+
+def test_order_updates() -> None:
+    with TestClient.from_app(app) as client, client.sse("/orders/00000000-0000-4000-8000-000000000001/status") as events:
+        json.loads(next(events).data)
+
+
+def test_status_page() -> None:
+    with TestClient.from_app(app) as client, client.sse("/status/feed") as events:
+        json.loads(next(events).data)

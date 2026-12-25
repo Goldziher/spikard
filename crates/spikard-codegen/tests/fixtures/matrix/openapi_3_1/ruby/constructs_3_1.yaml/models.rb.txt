@@ -1,0 +1,50 @@
+# frozen_string_literal: true
+
+# Payments API 1.0.0
+
+require "dry-struct"
+require "dry-types"
+
+module Types
+  include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+end
+
+PaymentKind = Types::String.enum("card")
+
+class Party < Dry::Struct
+  attribute :name, Types::String
+end
+
+PaymentStatus = Types::String.enum("pending", "settled")
+
+PaymentReference = Types::String | Types::Integer
+
+class Payment < Dry::Struct
+  attribute :kind, ::PaymentKind
+  attribute :amount, Types::Coercible::Float.constrained(gt: 0)
+  attribute? :currency, Types::String
+  attribute? :note, Types::String.constrained(max_size: 140).optional
+  attribute? :status, ::PaymentStatus.optional
+  attribute? :reference, ::PaymentReference
+  attribute? :settledAt, Types::JSON::DateTime.optional
+  # Who pays
+  attribute :payer, ::Party
+  attribute? :agent, ::Party.optional
+  # Who is paid
+  attribute? :payee, ::Party
+  attribute? :receipt, Types::String
+end
+
+class Problem < Dry::Struct
+  attribute :title, Types::String
+end

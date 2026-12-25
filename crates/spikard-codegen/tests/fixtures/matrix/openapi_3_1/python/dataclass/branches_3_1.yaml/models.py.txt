@@ -1,0 +1,55 @@
+# Template branches 1.0.0
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+
+
+
+@dataclass(kw_only=True, slots=True)
+class Tree:
+    name: str
+    flag: bool | None = None
+    nothing: None = None
+    kind: Literal["tree"] | None = None
+    note: str | None = None
+    marks: dict[str, int] | None = None
+    branches: Forest | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Reading:
+    nothing: None
+    anything: Any
+    flag: bool
+    code: Literal["r1"]
+    ratio: float
+    tags: list[str] | None = None
+    __proto__: str | None = None
+    is_final: Any | None = None
+    is_draft: Any | None = None
+    tree: Tree | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Limits:
+    parent: Limits | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Empty:
+    pass
+
+
+Forest: TypeAlias = list[Tree]
+Chain: TypeAlias = list[Any]
+Scale: TypeAlias = float
+Always: TypeAlias = bool
+Switch: TypeAlias = bool
+Mixed: TypeAlias = Any
+Structured: TypeAlias = Any

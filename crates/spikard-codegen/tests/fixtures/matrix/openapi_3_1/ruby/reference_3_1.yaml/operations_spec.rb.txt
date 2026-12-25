@@ -15,11 +15,14 @@ RSpec.describe ApiClient do
   # port of the configuration.
   before(:context) do
     port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
-    environment = { "SPIKARD_SERVER_PORT" => port.to_s }
+    environment = {
+      "SPIKARD_SERVER_PORT" => port.to_s,
+      "BEARER_AUTH_JWT_SECRET" => "a-test-secret-of-at-least-32-bytes"
+    }
     handlers = File.join(__dir__, "handlers")
     @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
     wait_until_it_listens(port)
-    @client = described_class.new("http://127.0.0.1:#{port}")
+    @url = "http://127.0.0.1:#{port}"
   end
 
   after(:context) do
@@ -44,19 +47,21 @@ RSpec.describe ApiClient do
   end
 
   it "listShipments" do
-    answer = @client.list_shipments
-    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
-  end
-
-  it "createShipment" do
-    answer = @client.create_shipment(
-      body: JSON.parse("{\"address\":{\"city\":\"Oslo\",\"country\":\"NO\"},\"weight\":1.5}")
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
     )
+    answer = client.list_shipments
     expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
   end
 
   it "HeadShipmentsShipmentIdLabel" do
-    answer = @client.head_shipments_shipment_id_label(
+    client = described_class.new(
+      @url
+    )
+    answer = client.head_shipments_shipment_id_label(
       shipment_id: "00000000-0000-4000-8000-000000000001"
     )
     expect(answer.status).to(satisfy { |status| status.between?(200, 399) })

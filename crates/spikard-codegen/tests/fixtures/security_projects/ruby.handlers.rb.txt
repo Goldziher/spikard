@@ -10,63 +10,63 @@ module Handlers
 
   # The documented status is 200.
   def health
-    raise NotImplementedError
+    raise NotImplementedError, "health"
   end
 
   # The documented status is 200.
   def me
-    raise NotImplementedError
+    raise NotImplementedError, "me"
   end
 
   # The documented status is 200.
   def admin
-    raise NotImplementedError
+    raise NotImplementedError, "admin"
   end
 
   # The documented status is 200.
   def reports
-    raise NotImplementedError
+    raise NotImplementedError, "reports"
   end
 
   # Needs the token and the API key together.
   #
   # The documented status is 201.
   def replace_report(_body, report_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "replaceReport"
   end
 
   # Credentials are optional.
   #
   # The documented status is 200.
   def feed
-    raise NotImplementedError
+    raise NotImplementedError, "feed"
   end
 
   # The runtime can check the second alternative only.
   #
   # The documented status is 200.
   def either
-    raise NotImplementedError
+    raise NotImplementedError, "either"
   end
 
   # The documented status is 200.
   def with_oauth(_body, id:, page:)
-    raise NotImplementedError
+    raise NotImplementedError, "withOauth"
   end
 
   # The documented status is 200.
   def with_oidc
-    raise NotImplementedError
+    raise NotImplementedError, "withOidc"
   end
 
   # The documented status is 200.
   def with_mtls
-    raise NotImplementedError
+    raise NotImplementedError, "withMtls"
   end
 
   # The documented status is 200.
   def with_basic
-    raise NotImplementedError
+    raise NotImplementedError, "withBasic"
   end
 
   # Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403.
@@ -109,11 +109,8 @@ end
 
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Routes::Security.new(
-  bearer_auth: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
   ),
   # Separated by commas.
   api_key: required.call("API_KEY_KEYS").split(",").reject(&:empty?)

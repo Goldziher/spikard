@@ -1,0 +1,113 @@
+{
+  "package": "fixtures.maps",
+  "messages": {
+    "Inventory": {
+      "name": "Inventory",
+      "fields": [
+        {
+          "name": "stock",
+          "number": 1,
+          "field_type": {
+            "Map": [
+              "String",
+              "Int64"
+            ]
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "items",
+          "number": 2,
+          "field_type": {
+            "Map": [
+              "Int32",
+              {
+                "Message": "Item"
+              }
+            ]
+          },
+          "label": "None",
+          "oneof": null,
+          "description": "Items by their number"
+        },
+        {
+          "name": "by_flag",
+          "number": 3,
+          "field_type": {
+            "Map": [
+              "Bool",
+              {
+                "Enum": "Availability"
+              }
+            ]
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "recent",
+          "number": 4,
+          "field_type": {
+            "Message": "Item"
+          },
+          "label": "Repeated",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Item": {
+      "name": "Item",
+      "fields": [
+        {
+          "name": "sku",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "labels",
+          "number": 2,
+          "field_type": {
+            "Map": [
+              "String",
+              "String"
+            ]
+          },
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "services": {},
+  "enums": {
+    "Availability": {
+      "name": "Availability",
+      "values": [
+        {
+          "name": "AVAILABILITY_UNSPECIFIED",
+          "number": 0,
+          "description": null
+        },
+        {
+          "name": "AVAILABILITY_IN_STOCK",
+          "number": 1,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "imports": [],
+  "syntax": "proto3",
+  "description": null
+}

@@ -155,7 +155,7 @@ async def create_pet(
     body: Body[Pet],
 ) -> Pet:
     # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    raise NotImplementedError("createPet")
 
 
 @app.post("/adoptions")
@@ -163,7 +163,7 @@ async def create_adoption(
     body: Adoption,
 ) -> Adoption:
     # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    raise NotImplementedError("createAdoption")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from typing import (
 )
 from uuid import UUID
 
-from spikard import App, JwtAuthConfig, Query
+from spikard import App, JwtConfig, JwtKeySource, Query
 
 
 @dataclass(kw_only=True, slots=True)
@@ -179,7 +179,7 @@ class Security:
     """What the runtime needs to check credentials."""
 
     # How to verify the tokens of `BearerAuth`.
-    bearer_auth: JwtAuthConfig
+    bearer_auth: JwtConfig
 
 
 @dataclass(kw_only=True)
@@ -207,9 +207,7 @@ def _required(variable: str) -> str:
 
 
 security = Security(
-    bearer_auth=JwtAuthConfig(
-        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
-    ),
+    bearer_auth=JwtConfig(key=JwtKeySource.secret(_required("BEARER_AUTH_JWT_SECRET"))),
 )
 
 app = App()
@@ -240,7 +238,7 @@ async def create_user(
 
     Register a new user account with validation
     """
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError("createUser")
 
 
@@ -271,7 +269,7 @@ async def delete_user(
     user_id: UUID,
 ) -> None:
     """Delete user"""
-    # The documented status is 204.
+    # The documented status is 204: `return _answer(204, value)`.
     raise NotImplementedError("deleteUser")
 
 
@@ -308,7 +306,7 @@ async def login(
 @app.post("/auth/logout", middleware={"jwt_auth": security.bearer_auth})
 async def logout() -> None:
     """User logout"""
-    # The documented status is 204.
+    # The documented status is 204: `return _answer(204, value)`.
     raise NotImplementedError("logout")
 
 

@@ -1,0 +1,8 @@
+// Answers only 1.0.0
+
+import { z } from "zod";
+
+export const StatusSchema = z.object({
+  healthy: z.boolean(),
+});
+export type Status = z.infer<typeof StatusSchema>;

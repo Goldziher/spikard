@@ -1,0 +1,49 @@
+# Server-Sent Events Notification API 1.0.0
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from spikard import SseContext, SseEvent
+
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the channels here."""
+
+    def user_notifications(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time notifications for a specific user"""
+        # The application sends one of these messages as JSON:
+        # notificationEvent (models.NotificationEvent)
+        raise NotImplementedError
+
+    def system_events(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """System-wide events like deployments, maintenance, alerts"""
+        # The application sends one of these messages as JSON:
+        # systemEvent (models.SystemEvent)
+        raise NotImplementedError
+
+    def analytics_events(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time analytics and usage events"""
+        # The application sends one of these messages as JSON:
+        # analyticsEvent (models.AnalyticsEvent)
+        raise NotImplementedError
+
+    def order_updates(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Real-time order status updates"""
+        # The application sends one of these messages as JSON:
+        # orderStatusEvent (models.OrderStatusEvent)
+        raise NotImplementedError
+
+    def status_page(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+        """Service status and health feed"""
+        # The application sends one of these messages as JSON:
+        # statusUpdate (models.StatusUpdate)
+        raise NotImplementedError
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

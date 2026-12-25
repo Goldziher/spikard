@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+
+# No operations 1.0.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every operation. The handlers have to define all of them.
+  OPERATIONS = [].freeze
+
+  module_function
+
+  # The application with a route for every operation. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app
+  end
+end

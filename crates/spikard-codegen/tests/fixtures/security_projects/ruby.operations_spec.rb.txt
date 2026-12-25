@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+# Security 1.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+require "json"
+require "rbconfig"
+require "socket"
+require_relative "client"
+
+RSpec.describe ApiClient do
+  # The application has no way to stop, so it runs in a process of its own. The variable replaces the
+  # port of the configuration.
+  before(:context) do
+    port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
+    environment = {
+      "SPIKARD_SERVER_PORT" => port.to_s,
+      "BEARER_AUTH_JWT_SECRET" => "a-test-secret-of-at-least-32-bytes",
+      "API_KEY_KEYS" => "a-test-key"
+    }
+    handlers = File.join(__dir__, "handlers")
+    @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
+    wait_until_it_listens(port)
+    @url = "http://127.0.0.1:#{port}"
+  end
+
+  after(:context) do
+    if @application
+      Process.kill("KILL", @application)
+      Process.wait(@application)
+    end
+  end
+
+  def wait_until_it_listens(port)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    begin
+      TCPSocket.new("127.0.0.1", port).close
+    rescue SystemCallError
+      @application = nil if Process.wait(@application, Process::WNOHANG)
+      raise "the application ended before it accepted connections" unless @application
+      raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep(0.05)
+      retry
+    end
+  end
+
+  it "health" do
+    client = described_class.new(
+      @url
+    )
+    answer = client.health
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "me" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.me
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "admin" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbImFkbWluIl19.sDHHIKMT7fBp2WBxnedJq0CIO8DOWgO4Hy_hKQ6kFvc"
+      }
+    )
+    answer = client.admin
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "reports" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "X-Reports-Key" => "a-test-key"
+      }
+    )
+    answer = client.reports
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "replaceReport" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        "X-Reports-Key" => "a-test-key"
+      }
+    )
+    answer = client.replace_report(
+      report_id: "string",
+      body: JSON.parse("{\"ok\":true}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "feed" do
+    client = described_class.new(
+      @url
+    )
+    answer = client.feed
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "either" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "X-Reports-Key" => "a-test-key"
+      }
+    )
+    answer = client.either
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+end

@@ -1,0 +1,21 @@
+# No operations 1.0.0
+
+from __future__ import annotations
+
+from typing import (
+    Protocol,
+)
+
+from spikard import App
+
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    return app

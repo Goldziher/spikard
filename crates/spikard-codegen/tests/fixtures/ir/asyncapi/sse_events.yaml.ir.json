@@ -1,0 +1,954 @@
+{
+  "api": {
+    "source": {
+      "format": "asyncapi",
+      "version": "3.0.0"
+    },
+    "info": {
+      "title": "Server-Sent Events Notification API",
+      "version": "1.0.0",
+      "docs": {
+        "description": "Real-time event streaming using Server-Sent Events for notifications, analytics, and system events"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      }
+    },
+    "servers": [
+      {
+        "name": "production",
+        "url": "https://api.example.com/v1/events",
+        "protocol": "https",
+        "description": "Production SSE server"
+      },
+      {
+        "name": "development",
+        "url": "http://localhost:8080/v1/events",
+        "protocol": "http",
+        "description": "Development SSE server"
+      }
+    ],
+    "types": {
+      "User": {
+        "name": "User",
+        "origin": "component",
+        "pointer": "/components/schemas/User",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Event": {
+        "name": "Event",
+        "origin": "component",
+        "pointer": "/components/schemas/Event",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "source",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                },
+                "nullable": true
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "NotificationType": {
+        "name": "NotificationType",
+        "origin": "inline",
+        "pointer": "/components/schemas/Notification/properties/type",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "info",
+            "warning",
+            "error",
+            "success"
+          ]
+        }
+      },
+      "NotificationCategory": {
+        "name": "NotificationCategory",
+        "origin": "inline",
+        "pointer": "/components/schemas/Notification/properties/category",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "account",
+            "security",
+            "billing",
+            "system",
+            "message"
+          ]
+        }
+      },
+      "NotificationPriority": {
+        "name": "NotificationPriority",
+        "origin": "inline",
+        "pointer": "/components/schemas/Notification/properties/priority",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        }
+      },
+      "Notification": {
+        "name": "Notification",
+        "origin": "component",
+        "pointer": "/components/schemas/Notification",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "title",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "message",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true,
+                "constraints": {
+                  "max_length": 1000
+                }
+              }
+            },
+            {
+              "name": "type",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "NotificationType"
+              }
+            },
+            {
+              "name": "category",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NotificationCategory"
+              }
+            },
+            {
+              "name": "priority",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "NotificationPriority",
+                "default": "medium"
+              }
+            },
+            {
+              "name": "actionUrl",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "nullable": true
+              }
+            },
+            {
+              "name": "isRead",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "SystemStatusStatus": {
+        "name": "SystemStatusStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/SystemStatus/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "operational",
+            "degraded",
+            "partial_outage",
+            "major_outage"
+          ]
+        }
+      },
+      "SystemStatus": {
+        "name": "SystemStatus",
+        "origin": "component",
+        "pointer": "/components/schemas/SystemStatus",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "SystemStatusStatus"
+              }
+            },
+            {
+              "name": "component",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "message",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "affectedServices",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "name": "estimatedDuration",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "nullable": true,
+                "docs": {
+                  "description": "Duration in minutes"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "OrderStatus": {
+        "name": "OrderStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/Order/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "pending",
+            "confirmed",
+            "processing",
+            "shipped",
+            "delivered",
+            "cancelled"
+          ]
+        }
+      },
+      "OrderItemsItem": {
+        "name": "OrderItemsItem",
+        "origin": "inline",
+        "pointer": "/components/schemas/Order/properties/items/items",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "quantity",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "price",
+              "required": false,
+              "schema": {
+                "type": "number"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Order": {
+        "name": "Order",
+        "origin": "component",
+        "pointer": "/components/schemas/Order",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "OrderStatus"
+              }
+            },
+            {
+              "name": "items",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "OrderItemsItem"
+                }
+              }
+            },
+            {
+              "name": "estimatedDelivery",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              }
+            },
+            {
+              "name": "trackingNumber",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "carrier",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "AnalyticsData": {
+        "name": "AnalyticsData",
+        "origin": "component",
+        "pointer": "/components/schemas/AnalyticsData",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "userId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "event",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "properties",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                },
+                "nullable": true
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            {
+              "name": "sessionId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "NotificationEvent": {
+        "name": "NotificationEvent",
+        "origin": "inline",
+        "pointer": "/components/messages/NotificationEvent/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "literal",
+                "value": "notification"
+              }
+            },
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Notification"
+              }
+            },
+            {
+              "name": "user",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "User"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "SystemEventSeverity": {
+        "name": "SystemEventSeverity",
+        "origin": "inline",
+        "pointer": "/components/messages/SystemEvent/payload/properties/severity",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        }
+      },
+      "SystemEvent": {
+        "name": "SystemEvent",
+        "origin": "inline",
+        "pointer": "/components/messages/SystemEvent/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "literal",
+                "value": "system_event"
+              }
+            },
+            {
+              "name": "eventId",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "severity",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "SystemEventSeverity"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "SystemStatus"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "AnalyticsEvent": {
+        "name": "AnalyticsEvent",
+        "origin": "inline",
+        "pointer": "/components/messages/AnalyticsEvent/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "literal",
+                "value": "analytics_event"
+              }
+            },
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "AnalyticsData"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "OrderStatusEvent": {
+        "name": "OrderStatusEvent",
+        "origin": "inline",
+        "pointer": "/components/messages/OrderStatusEvent/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "literal",
+                "value": "order_status"
+              }
+            },
+            {
+              "name": "order",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Order"
+              }
+            },
+            {
+              "name": "previousStatus",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "StatusUpdate": {
+        "name": "StatusUpdate",
+        "origin": "inline",
+        "pointer": "/components/messages/StatusUpdate/payload",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "literal",
+                "value": "status_update"
+              }
+            },
+            {
+              "name": "updates",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "SystemStatus"
+                }
+              }
+            },
+            {
+              "name": "timestamp",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "streams": [
+      {
+        "id": "userNotifications",
+        "address": "/user/{userId}/notifications",
+        "transport": "server_sent_events",
+        "pointer": "/channels/userNotifications",
+        "docs": {
+          "description": "Real-time notifications for a specific user"
+        },
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Unique user identifier"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "name": "notificationEvent",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "NotificationEvent"
+            }
+          }
+        ]
+      },
+      {
+        "id": "systemEvents",
+        "address": "/system/events",
+        "transport": "server_sent_events",
+        "pointer": "/channels/systemEvents",
+        "docs": {
+          "description": "System-wide events like deployments, maintenance, alerts"
+        },
+        "messages": [
+          {
+            "name": "systemEvent",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "SystemEvent"
+            }
+          }
+        ]
+      },
+      {
+        "id": "analyticsEvents",
+        "address": "/analytics/{accountId}/events",
+        "transport": "server_sent_events",
+        "pointer": "/channels/analyticsEvents",
+        "docs": {
+          "description": "Real-time analytics and usage events"
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Account identifier"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "name": "analyticsEvent",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "AnalyticsEvent"
+            }
+          }
+        ]
+      },
+      {
+        "id": "orderUpdates",
+        "address": "/orders/{orderId}/status",
+        "transport": "server_sent_events",
+        "pointer": "/channels/orderUpdates",
+        "docs": {
+          "description": "Real-time order status updates"
+        },
+        "parameters": [
+          {
+            "name": "orderId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            },
+            "docs": {
+              "description": "Order identifier"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "name": "orderStatusEvent",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "OrderStatusEvent"
+            }
+          }
+        ]
+      },
+      {
+        "id": "statusPage",
+        "address": "/status/feed",
+        "transport": "server_sent_events",
+        "pointer": "/channels/statusPage",
+        "docs": {
+          "description": "Service status and health feed"
+        },
+        "messages": [
+          {
+            "name": "statusUpdate",
+            "content_type": "application/json",
+            "payload": {
+              "type": "named",
+              "name": "StatusUpdate"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Event/properties/source/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Event/properties/metadata/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Notification/properties/message/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Notification/properties/actionUrl/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/SystemStatus/properties/message/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/SystemStatus/properties/estimatedDuration/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Order/properties/estimatedDelivery/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Order/properties/trackingNumber/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/Order/properties/carrier/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/components/schemas/AnalyticsData/properties/properties/nullable",
+      "message": "`nullable` is only defined in OpenAPI 3.0; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/channels/userNotifications/parameters/userId/schema",
+      "message": "the `schema` of a parameter is only defined in AsyncAPI 2; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/channels/analyticsEvents/parameters/accountId/schema",
+      "message": "the `schema` of a parameter is only defined in AsyncAPI 2; it was applied anyway"
+    },
+    {
+      "kind": "version_mismatch",
+      "pointer": "/channels/orderUpdates/parameters/orderId/schema",
+      "message": "the `schema` of a parameter is only defined in AsyncAPI 2; it was applied anyway"
+    }
+  ]
+}

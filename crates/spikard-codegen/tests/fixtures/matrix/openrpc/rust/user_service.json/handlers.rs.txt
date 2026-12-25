@@ -1,0 +1,41 @@
+// User Management RPC API 2.0.0
+
+use super::models;
+use super::routes::{Handlers, JsonRpcError};
+
+/// Implement the methods here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn users_list(&self, _params: models::UsersListParams) -> Result<models::UsersListResult, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.list"))
+    }
+
+    async fn users_get_by_id(&self, _params: models::UsersGetByIdParams) -> Result<models::User, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.getById"))
+    }
+
+    async fn users_create(&self, _params: models::UsersCreateParams) -> Result<models::User, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.create"))
+    }
+
+    async fn users_update(&self, _params: models::UsersUpdateParams) -> Result<models::User, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.update"))
+    }
+
+    async fn users_delete(&self, _params: models::UsersDeleteParams) -> Result<models::UsersDeleteResult, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.delete"))
+    }
+
+    async fn users_update_profile(&self, _params: models::UsersUpdateProfileParams) -> Result<models::UserProfile, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.updateProfile"))
+    }
+
+    async fn users_change_password(&self, _params: models::UsersChangePasswordParams) -> Result<models::UsersChangePasswordResult, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.changePassword"))
+    }
+
+    async fn users_send_verification_email(&self, _params: models::UsersSendVerificationEmailParams) -> Result<models::UsersSendVerificationEmailResult, JsonRpcError> {
+        Err(JsonRpcError::not_implemented("users.sendVerificationEmail"))
+    }
+}

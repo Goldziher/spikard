@@ -131,7 +131,7 @@ if TYPE_CHECKING:
 else:
     Event = _union(
         "Event", "kind",
-        "{\"anyOf\":[{\"properties\":{\"kind\":{\"enum\":[\"scan\"]},\"location\":{\"type\":\"string\"}},\"required\":[\"kind\",\"location\"],\"type\":\"object\"},{\"properties\":{\"kind\":{\"enum\":[\"DelayEvent\"]},\"previous\":{},\"reason\":{\"anyOf\":[{\"enum\":[\"weather\",\"customs\"],\"type\":\"string\"},{\"properties\":{\"code\":{\"format\":\"int32\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}]}},\"required\":[\"kind\"],\"type\":\"object\"}]}",
+        "{\"anyOf\":[{\"properties\":{\"kind\":{\"enum\":[\"scan\"]},\"location\":{\"type\":\"string\"}},\"required\":[\"kind\",\"location\"],\"type\":\"object\"},{\"properties\":{\"kind\":{\"enum\":[\"DelayEvent\"]},\"previous\":{},\"reason\":{\"anyOf\":[{\"anyOf\":[{\"enum\":[\"weather\",\"customs\"],\"type\":\"string\"},{\"type\":\"null\"}]},{\"properties\":{\"code\":{\"format\":\"int32\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}]}},\"required\":[\"kind\"],\"type\":\"object\"}]}",
         (ScanEvent, ("scan",)),
         (DelayEvent, ("DelayEvent",)),
     )

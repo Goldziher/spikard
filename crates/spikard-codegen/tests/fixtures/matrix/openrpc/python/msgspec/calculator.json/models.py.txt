@@ -1,0 +1,97 @@
+# Simple Calculator RPC API 1.0.0
+
+from __future__ import annotations
+
+from typing import (
+    Annotated,
+    Literal,
+    TypeAlias,
+)
+
+import msgspec
+
+
+class CalculatorBatchOperationsItem(msgspec.Struct, kw_only=True, omit_defaults=True):
+    op: CalculatorBatchOperationsItemOp
+    a: float
+    b: float
+
+
+class CalculatorAddParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.add`."""
+
+    # First number
+    a: float
+    # Second number
+    b: float
+
+
+class CalculatorSubtractParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.subtract`."""
+
+    # Minuend (number to subtract from)
+    a: float
+    # Subtrahend (number to subtract)
+    b: float
+
+
+class CalculatorMultiplyParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.multiply`."""
+
+    # First number
+    a: float
+    # Second number
+    b: float
+
+
+class CalculatorDivideParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.divide`."""
+
+    # Dividend (number to divide)
+    a: float
+    # Divisor (number to divide by)
+    b: Annotated[float, msgspec.Meta(gt=0)]
+
+
+class CalculatorPowerParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.power`."""
+
+    # Base number
+    base: float
+    # Power to raise base to
+    exponent: float
+
+
+class CalculatorSqrtParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.sqrt`."""
+
+    # Number to find square root of
+    x: Annotated[float, msgspec.Meta(ge=0)]
+
+
+class CalculatorAbsParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.abs`."""
+
+    # Number to get absolute value of
+    x: float
+
+
+class CalculatorRoundParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.round`."""
+
+    # Number to round
+    value: float
+    # Number of decimal places
+    #
+    # Default: `0`.
+    decimals: Annotated[int, msgspec.Meta(ge=0)] | None = None
+
+
+class CalculatorBatchParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `calculator.batch`."""
+
+    # Array of operations to perform
+    operations: Annotated[list[CalculatorBatchOperationsItem], msgspec.Meta(min_length=1)]
+
+
+CalculatorBatchOperationsItemOp: TypeAlias = Literal["add", "subtract", "multiply", "divide"]

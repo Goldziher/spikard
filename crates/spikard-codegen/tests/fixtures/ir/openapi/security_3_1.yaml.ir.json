@@ -266,7 +266,7 @@
             "content": [
               {
                 "content_type": "application/json",
-                "pointer": "/paths/~1reports~1{reportId}/put/responses/200/content/application~1json",
+                "pointer": "/paths/~1reports~1{reportId}/put/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Reply"

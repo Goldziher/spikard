@@ -1,0 +1,8 @@
+// Inputs only 1.0.0
+
+import { z } from "zod";
+
+export const EventSchema = z.object({
+  name: z.string(),
+});
+export type Event = z.infer<typeof EventSchema>;

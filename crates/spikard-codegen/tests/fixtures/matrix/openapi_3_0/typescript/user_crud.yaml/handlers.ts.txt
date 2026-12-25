@@ -1,0 +1,76 @@
+// User Management API 2.0.0
+
+import { createApp, type Handlers, NotImplementedError, type Security } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+  // The documented status is 200.
+  /**
+   * List all users
+   *
+   * Retrieve a paginated list of all users with optional filtering
+   */
+  async listUsers(_request) {
+    throw new NotImplementedError("listUsers");
+  },
+  // The documented status is 201.
+  /**
+   * Create a new user
+   *
+   * Register a new user account with validation
+   */
+  async createUser(_request) {
+    throw new NotImplementedError("createUser");
+  },
+  // The documented status is 200.
+  /** Get user by ID */
+  async getUserById(_request) {
+    throw new NotImplementedError("getUserById");
+  },
+  // The documented status is 200.
+  /** Update user details */
+  async updateUser(_request) {
+    throw new NotImplementedError("updateUser");
+  },
+  // The documented status is 204.
+  /** Delete user */
+  async deleteUser(_request) {
+    throw new NotImplementedError("deleteUser");
+  },
+  // The documented status is 200.
+  /** Get user profile */
+  async getUserProfile(_request) {
+    throw new NotImplementedError("getUserProfile");
+  },
+  // The documented status is 200.
+  /** Update user profile */
+  async updateUserProfile(_request) {
+    throw new NotImplementedError("updateUserProfile");
+  },
+  // The documented status is 200.
+  /** User login */
+  async login(_request) {
+    throw new NotImplementedError("login");
+  },
+  // The documented status is 204.
+  /** User logout */
+  async logout(_request) {
+    throw new NotImplementedError("logout");
+  },
+};
+
+function required(variable: string): string {
+  const value = process.env[variable];
+  if (!value) {
+    throw new Error(`set the environment variable ${variable}`);
+  }
+  return value;
+}
+
+/** What the runtime needs to check credentials, from the environment. */
+export const security: Security = {
+  bearerAuth: { key: { type: "secret", secret: required("BEARER_AUTH_JWT_SECRET") } },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers, security);

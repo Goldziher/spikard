@@ -1,0 +1,20 @@
+// No operations 1.0.0
+
+use spikard::{App, AppError};
+
+use super::routes::{Handlers, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

@@ -1,0 +1,496 @@
+# User Management API 2.0.0
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, fields, is_dataclass
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import (
+    Any,
+    Literal,
+    NamedTuple,
+    TypeAlias,
+)
+from urllib.parse import quote, urlencode, urlsplit
+from uuid import UUID
+
+import msgspec
+
+from . import models
+
+
+class ClientError(Exception):
+    """The request could not be sent, or the answer is not a documented one."""
+
+    status: int | None
+    """The status of the answer, if there is one."""
+    body: bytes | None
+    """The body of the answer, if there is one."""
+
+    def __init__(self, message: str, answer: _Answer | None = None) -> None:
+        super().__init__(message)
+        self.status = None if answer is None else answer.status
+        self.body = None if answer is None else answer.body
+
+
+@dataclass(frozen=True, slots=True)
+class ListUsersStatus200:
+    """Users list retrieved successfully"""
+
+    status: Literal[200]
+    body: models.ListUsersResponse200
+
+
+@dataclass(frozen=True, slots=True)
+class ListUsersStatus401:
+    """Unauthorized"""
+
+    status: Literal[401]
+
+
+@dataclass(frozen=True, slots=True)
+class ListUsersStatus403:
+    """Forbidden"""
+
+    status: Literal[403]
+
+
+# The documented answers of listUsers.
+ListUsersResponse: TypeAlias = ListUsersStatus200 | ListUsersStatus401 | ListUsersStatus403
+
+
+@dataclass(frozen=True, slots=True)
+class CreateUserStatus201:
+    """User created successfully"""
+
+    status: Literal[201]
+    body: models.User
+
+
+@dataclass(frozen=True, slots=True)
+class CreateUserStatus400:
+    """Invalid user data"""
+
+    status: Literal[400]
+    body: models.ValidationError
+
+
+@dataclass(frozen=True, slots=True)
+class CreateUserStatus409:
+    """Email already exists"""
+
+    status: Literal[409]
+
+
+# The documented answers of createUser.
+CreateUserResponse: TypeAlias = CreateUserStatus201 | CreateUserStatus400 | CreateUserStatus409
+
+
+@dataclass(frozen=True, slots=True)
+class GetUserByIdStatus200:
+    """User found"""
+
+    status: Literal[200]
+    body: models.User
+
+
+@dataclass(frozen=True, slots=True)
+class GetUserByIdStatus404:
+    """User not found"""
+
+    status: Literal[404]
+
+
+# The documented answers of getUserById.
+GetUserByIdResponse: TypeAlias = GetUserByIdStatus200 | GetUserByIdStatus404
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateUserStatus200:
+    """User updated"""
+
+    status: Literal[200]
+    body: models.User
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateUserStatus400:
+    """Invalid update data"""
+
+    status: Literal[400]
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateUserStatus404:
+    """User not found"""
+
+    status: Literal[404]
+
+
+# The documented answers of updateUser.
+UpdateUserResponse: TypeAlias = UpdateUserStatus200 | UpdateUserStatus400 | UpdateUserStatus404
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteUserStatus204:
+    """User deleted successfully"""
+
+    status: Literal[204]
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteUserStatus404:
+    """User not found"""
+
+    status: Literal[404]
+
+
+# The documented answers of deleteUser.
+DeleteUserResponse: TypeAlias = DeleteUserStatus204 | DeleteUserStatus404
+
+
+@dataclass(frozen=True, slots=True)
+class GetUserProfileStatus200:
+    """Profile retrieved"""
+
+    status: Literal[200]
+    body: models.UserProfile
+
+
+# The documented answers of getUserProfile.
+GetUserProfileResponse: TypeAlias = GetUserProfileStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateUserProfileStatus200:
+    """Profile updated"""
+
+    status: Literal[200]
+    body: models.UserProfile
+
+
+# The documented answers of updateUserProfile.
+UpdateUserProfileResponse: TypeAlias = UpdateUserProfileStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class LoginStatus200:
+    """Login successful"""
+
+    status: Literal[200]
+    body: models.AuthToken
+
+
+@dataclass(frozen=True, slots=True)
+class LoginStatus401:
+    """Invalid credentials"""
+
+    status: Literal[401]
+
+
+# The documented answers of login.
+LoginResponse: TypeAlias = LoginStatus200 | LoginStatus401
+
+
+@dataclass(frozen=True, slots=True)
+class LogoutStatus204:
+    """Logout successful"""
+
+    status: Literal[204]
+
+
+# The documented answers of logout.
+LogoutResponse: TypeAlias = LogoutStatus204
+
+
+class Client:
+    """Calls the operations of the API."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
+        timeout: float = 30,
+    ) -> None:
+        """A client for the API at `base_url`, such as `https://example.com/v1`.
+
+        Every request has the `headers` and the `query` parameters, such as a credential.
+        """
+        url = urlsplit(base_url)
+        if url.scheme not in ("http", "https") or url.hostname is None:
+            raise ValueError(f"not an HTTP URL: {base_url}")
+        self._is_secure = url.scheme == "https"
+        self._host = url.hostname
+        self._port = url.port or (443 if self._is_secure else 80)
+        self._path = url.path.rstrip("/")
+        self._headers = dict(headers or {})
+        self._query = dict(query or {})
+        self._timeout = timeout
+
+    def list_users(
+        self,
+        *,
+        # Default: `1`.
+        page: int | None = None,
+        # Default: `20`.
+        page_size: int | None = None,
+        # Filter by user role
+        role: models.ListUsersRole | None = None,
+        status: models.ListUsersStatus | None = None,
+        # Default: `"createdAt"`.
+        sort_by: models.ListUsersSortBy | None = None,
+    ) -> ListUsersResponse:
+        """List all users
+
+        Retrieve a paginated list of all users with optional filtering
+        """
+        answer = self._send(
+            "GET",
+            "/users",
+            accept="application/json",
+            query=[("page", page), ("pageSize", page_size), ("role", role), ("status", status), ("sortBy", sort_by)],
+        )
+        if answer.status == 200:
+            return ListUsersStatus200(status=200, body=_decode(answer, models.ListUsersResponse200))
+        if answer.status == 401:
+            return ListUsersStatus401(status=401)
+        if answer.status == 403:
+            return ListUsersStatus403(status=403)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def create_user(
+        self,
+        *,
+        body: models.CreateUserInput,
+    ) -> CreateUserResponse:
+        """Create a new user
+
+        Register a new user account with validation
+        """
+        answer = self._send(
+            "POST",
+            "/users",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 201:
+            return CreateUserStatus201(status=201, body=_decode(answer, models.User))
+        if answer.status == 400:
+            return CreateUserStatus400(status=400, body=_decode(answer, models.ValidationError))
+        if answer.status == 409:
+            return CreateUserStatus409(status=409)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def get_user_by_id(
+        self,
+        *,
+        user_id: UUID,
+    ) -> GetUserByIdResponse:
+        """Get user by ID"""
+        answer = self._send(
+            "GET",
+            "/users/" + _segment("userId", user_id),
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return GetUserByIdStatus200(status=200, body=_decode(answer, models.User))
+        if answer.status == 404:
+            return GetUserByIdStatus404(status=404)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def update_user(
+        self,
+        *,
+        user_id: UUID,
+        body: models.UpdateUserInput,
+    ) -> UpdateUserResponse:
+        """Update user details"""
+        answer = self._send(
+            "PUT",
+            "/users/" + _segment("userId", user_id),
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return UpdateUserStatus200(status=200, body=_decode(answer, models.User))
+        if answer.status == 400:
+            return UpdateUserStatus400(status=400)
+        if answer.status == 404:
+            return UpdateUserStatus404(status=404)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def delete_user(
+        self,
+        *,
+        user_id: UUID,
+    ) -> DeleteUserResponse:
+        """Delete user"""
+        answer = self._send(
+            "DELETE",
+            "/users/" + _segment("userId", user_id),
+        )
+        if answer.status == 204:
+            return DeleteUserStatus204(status=204)
+        if answer.status == 404:
+            return DeleteUserStatus404(status=404)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def get_user_profile(
+        self,
+        *,
+        user_id: UUID,
+    ) -> GetUserProfileResponse:
+        """Get user profile"""
+        answer = self._send(
+            "GET",
+            "/users/" + _segment("userId", user_id) + "/profile",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return GetUserProfileStatus200(status=200, body=_decode(answer, models.UserProfile))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def update_user_profile(
+        self,
+        *,
+        user_id: UUID,
+        body: models.UpdateProfileInput,
+    ) -> UpdateUserProfileResponse:
+        """Update user profile"""
+        answer = self._send(
+            "PATCH",
+            "/users/" + _segment("userId", user_id) + "/profile",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return UpdateUserProfileStatus200(status=200, body=_decode(answer, models.UserProfile))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def login(
+        self,
+        *,
+        body: models.LoginRequest,
+    ) -> LoginResponse:
+        """User login"""
+        answer = self._send(
+            "POST",
+            "/auth/login",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return LoginStatus200(status=200, body=_decode(answer, models.AuthToken))
+        if answer.status == 401:
+            return LoginStatus401(status=401)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def logout(
+        self,
+    ) -> LogoutResponse:
+        """User logout"""
+        answer = self._send(
+            "POST",
+            "/auth/logout",
+        )
+        if answer.status == 204:
+            return LogoutStatus204(status=204)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        accept: str | None = None,
+        query: Sequence[tuple[str, object]] = (),
+        headers: Sequence[tuple[str, object]] = (),
+        cookies: Sequence[tuple[str, object]] = (),
+        content_type: str | None = None,
+        body: bytes | None = None,
+    ) -> _Answer:
+        sent = {name.lower(): value for name, value in self._headers.items()}
+        if accept is not None:
+            sent["accept"] = accept
+        sent.update((name.lower(), value) for name, value in _texts(headers))
+        added = [_cookie(name, value) for name, value in _texts(cookies)]
+        if added:
+            sent["cookie"] = "; ".join([sent["cookie"], *added] if "cookie" in sent else added)
+        if body is not None and content_type is not None:
+            sent["content-type"] = content_type
+        search = urlencode([*self._query.items(), *_texts(query)], quote_via=quote)
+        target = f"{self._path}{path}{'?' if search else ''}{search}"
+        connect = HTTPSConnection if self._is_secure else HTTPConnection
+        connection = connect(self._host, self._port, timeout=self._timeout)
+        try:
+            connection.request(method, target, body=body, headers=sent)
+            response = connection.getresponse()
+            return _Answer(response.status, response.read())
+        except (OSError, HTTPException, ValueError) as error:
+            raise ClientError("the request failed") from error
+        finally:
+            connection.close()
+
+
+class _Answer(NamedTuple):
+    status: int
+    body: bytes
+
+
+def _texts(parameters: Sequence[tuple[str, object]]) -> list[tuple[str, str]]:
+    """The parameters as text: none for a value that is missing, and one for every item of a list."""
+    return [
+        (name, _text(item))
+        for name, value in parameters
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+
+
+def _text(value: object) -> str:
+    plain = msgspec.to_builtins(value)
+    return str(plain).lower() if isinstance(plain, bool) else str(plain)
+
+
+def _segment(name: str, value: object) -> str:
+    text = "" if value is None else _text(value)
+    # Clients and servers resolve the dots, which would address another operation.
+    if text in ("", ".", ".."):
+        raise ClientError(f"the parameter {name} is not a segment of a path")
+    return quote(text, safe="")
+
+
+def _cookie(name: str, value: str) -> str:
+    if re.fullmatch(r"[!#-+\--:<-\[\]-~]*", value) is None:
+        raise ClientError(f"a cookie cannot hold the value of {name}")
+    return f"{name}={value}"
+
+
+def _encode(body: object) -> bytes:
+    return msgspec.json.encode(_plain(body))
+
+
+def _plain(value: object) -> object:
+    """Objects as dictionaries, which leave out every optional property that is not set."""
+    if is_dataclass(value):
+        members = [(field, getattr(value, field.name)) for field in fields(value)]
+        return {field.name: _plain(member) for field, member in members if member is not field.default}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+
+
+def _decode(answer: _Answer, expected: Any) -> Any:
+    try:
+        return msgspec.json.decode(answer.body, type=expected)
+    except msgspec.MsgspecError as error:
+        raise ClientError(f"unexpected body with status {answer.status}", answer) from error

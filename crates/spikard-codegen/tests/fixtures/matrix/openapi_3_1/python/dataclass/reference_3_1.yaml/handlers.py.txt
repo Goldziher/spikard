@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from uuid import UUID
 
-from spikard import JwtAuthConfig
+from spikard import JwtConfig, JwtKeySource
 
 from . import models
 from .routes import Handlers, Security, create_app
@@ -65,9 +65,7 @@ def _required(variable: str) -> str:
 
 
 security = Security(
-    bearer_auth=JwtAuthConfig(
-        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
-    ),
+    bearer_auth=JwtConfig(key=JwtKeySource.secret(_required("BEARER_AUTH_JWT_SECRET"))),
 )
 
 

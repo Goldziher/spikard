@@ -1,0 +1,150 @@
+// User Management API 2.0.0
+
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+import { connect, createServer } from "node:net";
+import { beforeAll, expect, test } from "vitest";
+import { Client } from "./client.js";
+
+let url: string;
+
+beforeAll(async () => {
+  const port = await freePort();
+  process.env["BEARER_AUTH_JWT_SECRET"] = "a-test-secret-of-at-least-32-bytes";
+  // The handlers read the environment when they are loaded.
+  const { app } = await import("./handlers.js");
+  app.config({ host: "127.0.0.1", port });
+  // The application has no way to stop. It ends with the process that runs this file.
+  await Promise.race([app.run(), listening(port)]);
+  url = `http://127.0.0.1:${port}`;
+}, 30_000);
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** Wait until the application accepts connections. */
+async function listening(port: number): Promise<void> {
+  for (;;) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => resolve(true));
+      socket.once("error", () => resolve(false));
+      socket.once("connect", () => socket.destroy());
+    });
+    if (accepted) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+test("listUsers", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.listUsers();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("createUser", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.createUser({
+    body: JSON.parse("{\"email\":\"user@example.com\",\"name\":\"string\",\"password\":\"stringst\"}"),
+  });
+  expect(status).toSatisfy((status: number) => (status >= 200 && status < 400) || status === 409);
+});
+
+test("getUserById", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.getUserById({
+    userId: "00000000-0000-4000-8000-000000000001",
+  });
+  expect(status).toSatisfy((status: number) => (status >= 200 && status < 400) || status === 404);
+});
+
+test("updateUser", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.updateUser({
+    userId: "00000000-0000-4000-8000-000000000001",
+    body: JSON.parse("{}"),
+  });
+  expect(status).toSatisfy((status: number) => (status >= 200 && status < 400) || status === 404);
+});
+
+test("deleteUser", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.deleteUser({
+    userId: "00000000-0000-4000-8000-000000000001",
+  });
+  expect(status).toSatisfy((status: number) => (status >= 200 && status < 400) || status === 404);
+});
+
+test("getUserProfile", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.getUserProfile({
+    userId: "00000000-0000-4000-8000-000000000001",
+  });
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("updateUserProfile", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.updateUserProfile({
+    userId: "00000000-0000-4000-8000-000000000001",
+    body: JSON.parse("{}"),
+  });
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("login", async () => {
+  const client = new Client(url);
+  const { status } = await client.login({
+    body: JSON.parse("{\"email\":\"user@example.com\",\"password\":\"string\"}"),
+  });
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("logout", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.logout();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});

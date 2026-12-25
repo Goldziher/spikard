@@ -253,6 +253,6 @@ def _plain(value: object) -> object:
 
 def _decode(answer: _Answer, expected: Any) -> Any:
     try:
-        return msgspec.json.decode(answer.body, type=expected)
+        return msgspec.json.decode(answer.body, type=expected, dec_hook=models.decode_union)
     except msgspec.MsgspecError as error:
         raise ClientError(f"unexpected body with status {answer.status}", answer) from error

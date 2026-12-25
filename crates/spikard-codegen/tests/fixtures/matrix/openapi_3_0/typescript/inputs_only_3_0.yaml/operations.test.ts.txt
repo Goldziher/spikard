@@ -1,0 +1,55 @@
+// Inputs only 1.0.0
+
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+import { connect, createServer } from "node:net";
+import { beforeAll, expect, test } from "vitest";
+import { Client } from "./client.js";
+
+let url: string;
+
+beforeAll(async () => {
+  const port = await freePort();
+  // The handlers read the environment when they are loaded.
+  const { app } = await import("./handlers.js");
+  app.config({ host: "127.0.0.1", port });
+  // The application has no way to stop. It ends with the process that runs this file.
+  await Promise.race([app.run(), listening(port)]);
+  url = `http://127.0.0.1:${port}`;
+}, 30_000);
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** Wait until the application accepts connections. */
+async function listening(port: number): Promise<void> {
+  for (;;) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => resolve(true));
+      socket.once("error", () => resolve(false));
+      socket.once("connect", () => socket.destroy());
+    });
+    if (accepted) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+test("addEvent", async () => {
+  const client = new Client(url);
+  const { status } = await client.addEvent({
+    body: JSON.parse("{\"name\":\"string\"}"),
+  });
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});

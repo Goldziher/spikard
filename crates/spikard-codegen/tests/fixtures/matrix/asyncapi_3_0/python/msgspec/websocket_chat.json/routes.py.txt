@@ -1,0 +1,58 @@
+# WebSocket Chat API 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from typing import Protocol
+
+from spikard import App, WebSocket
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every channel."""
+
+    @abstractmethod
+    async def chat(self, socket: WebSocket) -> None:
+        """Chat room for real-time messaging"""
+        # A client sends one of these messages as JSON:
+        # messageReceived (models.Message)
+        # userJoined (models.UserJoined)
+        # userLeft (models.UserLeft)
+        # messageSent (models.Message)
+        # typingStarted (models.TypingStarted)
+        # typingStopped (models.TypingStopped)
+        # The application sends one of these messages as JSON:
+        # messageReceived (models.Message)
+        # userJoined (models.UserJoined)
+        # userLeft (models.UserLeft)
+        # messageSent (models.Message)
+        # typingStarted (models.TypingStarted)
+        # typingStopped (models.TypingStopped)
+        raise NotImplementedError
+
+    @abstractmethod
+    async def notifications(self, socket: WebSocket) -> None:
+        """User notifications channel"""
+        # A client sends one of these messages as JSON:
+        # notificationReceived (models.Notification)
+        # The application sends one of these messages as JSON:
+        # notificationReceived (models.Notification)
+        raise NotImplementedError
+
+    @abstractmethod
+    async def presence(self, socket: WebSocket) -> None:
+        """User presence updates"""
+        # A client sends one of these messages as JSON:
+        # presenceUpdate (models.PresenceUpdate)
+        # The application sends one of these messages as JSON:
+        # presenceUpdate (models.PresenceUpdate)
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every channel."""
+    app = App()
+    app.websocket("/chat/{roomId}")(api_handlers.chat)
+    app.websocket("/notifications/{userId}")(api_handlers.notifications)
+    app.websocket("/presence")(api_handlers.presence)
+    return app

@@ -1,0 +1,17 @@
+# No operations 1.0.0
+
+from __future__ import annotations
+
+
+
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()

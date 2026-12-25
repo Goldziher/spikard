@@ -1,0 +1,1675 @@
+{
+  "api": {
+    "source": {
+      "format": "openrpc",
+      "version": "1.3.2"
+    },
+    "info": {
+      "title": "User Management RPC API",
+      "version": "2.0.0",
+      "docs": {
+        "description": "Comprehensive user CRUD operations via JSON-RPC with nested objects, arrays, and complex types"
+      },
+      "contact": {
+        "name": "API Support",
+        "email": "support@example.com"
+      },
+      "license": {
+        "name": "MIT"
+      }
+    },
+    "servers": [
+      {
+        "name": "Production",
+        "url": "https://rpc.example.com/v2"
+      },
+      {
+        "name": "Development",
+        "url": "http://localhost:8080/v2"
+      }
+    ],
+    "tags": [
+      {
+        "name": "users"
+      },
+      {
+        "name": "profiles"
+      },
+      {
+        "name": "auth"
+      }
+    ],
+    "types": {
+      "UserRole": {
+        "name": "UserRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "UserStatus": {
+        "name": "UserStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/User/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "User": {
+        "name": "User",
+        "origin": "component",
+        "pointer": "/components/schemas/User",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid",
+                "docs": {
+                  "description": "Unique user identifier"
+                }
+              }
+            },
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email",
+                "docs": {
+                  "description": "User email address"
+                }
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                },
+                "docs": {
+                  "description": "User full name"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "UserRole",
+                "docs": {
+                  "description": "User role"
+                }
+              }
+            },
+            {
+              "name": "status",
+              "required": true,
+              "schema": {
+                "type": "named",
+                "name": "UserStatus",
+                "default": "active",
+                "docs": {
+                  "description": "Account status"
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                },
+                "docs": {
+                  "description": "Phone number"
+                }
+              }
+            },
+            {
+              "name": "emailVerified",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false,
+                "docs": {
+                  "description": "Email verification status"
+                }
+              }
+            },
+            {
+              "name": "lastLoginAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "description": "Timestamp of last login"
+                }
+              }
+            },
+            {
+              "name": "createdAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "description": "Account creation timestamp"
+                }
+              }
+            },
+            {
+              "name": "updatedAt",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date-time",
+                "docs": {
+                  "description": "Last update timestamp"
+                }
+              }
+            },
+            {
+              "name": "metadata",
+              "required": false,
+              "schema": {
+                "type": "map",
+                "values": {
+                  "type": "any"
+                },
+                "docs": {
+                  "description": "Additional user metadata"
+                }
+              }
+            },
+            {
+              "name": "profile",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfile"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfileSocialLinks": {
+        "name": "UserProfileSocialLinks",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/socialLinks",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "twitter",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "linkedin",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "github",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfilePreferencesPrivacyLevel": {
+        "name": "UserProfilePreferencesPrivacyLevel",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences/properties/privacyLevel",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "friends",
+            "private"
+          ]
+        }
+      },
+      "UserProfilePreferencesTheme": {
+        "name": "UserProfilePreferencesTheme",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences/properties/theme",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        }
+      },
+      "UserProfilePreferences": {
+        "name": "UserProfilePreferences",
+        "origin": "inline",
+        "pointer": "/components/schemas/UserProfile/properties/preferences",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "emailNotifications",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            {
+              "name": "privacyLevel",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferencesPrivacyLevel",
+                "default": "private"
+              }
+            },
+            {
+              "name": "theme",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferencesTheme",
+                "default": "auto"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UserProfile": {
+        "name": "UserProfile",
+        "origin": "component",
+        "pointer": "/components/schemas/UserProfile",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "bio",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "max_length": 500
+                },
+                "docs": {
+                  "description": "User biography"
+                }
+              }
+            },
+            {
+              "name": "avatar",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "docs": {
+                  "description": "Avatar image URL"
+                }
+              }
+            },
+            {
+              "name": "location",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "max_length": 255
+                },
+                "docs": {
+                  "description": "User location"
+                }
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri",
+                "docs": {
+                  "description": "Personal website URL"
+                }
+              }
+            },
+            {
+              "name": "birthDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date",
+                "docs": {
+                  "description": "Date of birth"
+                }
+              }
+            },
+            {
+              "name": "socialLinks",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfileSocialLinks",
+                "docs": {
+                  "description": "Social media profiles"
+                }
+              }
+            },
+            {
+              "name": "preferences",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UserProfilePreferences",
+                "docs": {
+                  "description": "User preferences"
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Pagination": {
+        "name": "Pagination",
+        "origin": "component",
+        "pointer": "/components/schemas/Pagination",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "page",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "constraints": {
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "name": "pageSize",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "constraints": {
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "name": "total",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "constraints": {
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "name": "totalPages",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "constraints": {
+                  "minimum": 0
+                }
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "CreateUserInputRole": {
+        "name": "CreateUserInputRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/CreateUserInput/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "CreateUserInput": {
+        "name": "CreateUserInput",
+        "origin": "component",
+        "pointer": "/components/schemas/CreateUserInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "name",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "password",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 8
+                },
+                "docs": {
+                  "description": "Password (minimum 8 characters)"
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "CreateUserInputRole",
+                "default": "user"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateUserInputRole": {
+        "name": "UpdateUserInputRole",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateUserInput/properties/role",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "UpdateUserInputStatus": {
+        "name": "UpdateUserInputStatus",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateUserInput/properties/status",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "UpdateUserInput": {
+        "name": "UpdateUserInput",
+        "origin": "component",
+        "pointer": "/components/schemas/UpdateUserInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "email",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            {
+              "name": "name",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "min_length": 1,
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "phone",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "pattern": "^\\+?[0-9\\-\\s()]{10,}$"
+                }
+              }
+            },
+            {
+              "name": "role",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateUserInputRole"
+              }
+            },
+            {
+              "name": "status",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateUserInputStatus"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInputSocialLinks": {
+        "name": "UpdateProfileInputSocialLinks",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/socialLinks",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "twitter",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "linkedin",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "github",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInputPreferencesPrivacyLevel": {
+        "name": "UpdateProfileInputPreferencesPrivacyLevel",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences/properties/privacyLevel",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "public",
+            "friends",
+            "private"
+          ]
+        }
+      },
+      "UpdateProfileInputPreferencesTheme": {
+        "name": "UpdateProfileInputPreferencesTheme",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences/properties/theme",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        }
+      },
+      "UpdateProfileInputPreferences": {
+        "name": "UpdateProfileInputPreferences",
+        "origin": "inline",
+        "pointer": "/components/schemas/UpdateProfileInput/properties/preferences",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "emailNotifications",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "privacyLevel",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferencesPrivacyLevel"
+              }
+            },
+            {
+              "name": "theme",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferencesTheme"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UpdateProfileInput": {
+        "name": "UpdateProfileInput",
+        "origin": "component",
+        "pointer": "/components/schemas/UpdateProfileInput",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "bio",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "max_length": 500
+                }
+              }
+            },
+            {
+              "name": "avatar",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            {
+              "name": "location",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "constraints": {
+                  "max_length": 255
+                }
+              }
+            },
+            {
+              "name": "website",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            {
+              "name": "birthDate",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            {
+              "name": "socialLinks",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputSocialLinks"
+              }
+            },
+            {
+              "name": "preferences",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "UpdateProfileInputPreferences"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UsersListRole": {
+        "name": "UsersListRole",
+        "origin": "inline",
+        "pointer": "/methods/0/params/2/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "admin",
+            "moderator",
+            "user"
+          ]
+        }
+      },
+      "UsersListStatus": {
+        "name": "UsersListStatus",
+        "origin": "inline",
+        "pointer": "/methods/0/params/3/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "active",
+            "inactive",
+            "suspended"
+          ]
+        }
+      },
+      "UsersListResult": {
+        "name": "UsersListResult",
+        "origin": "inline",
+        "pointer": "/methods/0/result/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "data",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "named",
+                  "name": "User"
+                }
+              }
+            },
+            {
+              "name": "pagination",
+              "required": false,
+              "schema": {
+                "type": "named",
+                "name": "Pagination"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UsersDeleteReason": {
+        "name": "UsersDeleteReason",
+        "origin": "inline",
+        "pointer": "/methods/4/params/1/schema",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "user_requested",
+            "admin_action",
+            "inactive",
+            "violation"
+          ]
+        }
+      },
+      "UsersDeleteResult": {
+        "name": "UsersDeleteResult",
+        "origin": "inline",
+        "pointer": "/methods/4/result/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "success",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "message",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UsersChangePasswordResult": {
+        "name": "UsersChangePasswordResult",
+        "origin": "inline",
+        "pointer": "/methods/6/result/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "success",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "message",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "UsersSendVerificationEmailResult": {
+        "name": "UsersSendVerificationEmailResult",
+        "origin": "inline",
+        "pointer": "/methods/7/result/schema",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "sent",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "email",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "email"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "users.list",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.list",
+          "params": "either"
+        },
+        "pointer": "/methods/0",
+        "docs": {
+          "description": "Retrieve a paginated list of all users"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "constraints": {
+                "minimum": 1
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Page number (starting from 1)",
+              "examples": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "constraints": {
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Number of items per page",
+              "examples": [
+                10
+              ]
+            }
+          },
+          {
+            "name": "role",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "UsersListRole"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Filter by user role"
+            }
+          },
+          {
+            "name": "status",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "UsersListStatus"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Filter by user status"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "userList"
+            },
+            "description": "Paginated list of users",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/0/result",
+                "schema": {
+                  "type": "named",
+                  "name": "UsersListResult"
+                },
+                "docs": {
+                  "examples": [
+                    {
+                      "data": [
+                        {
+                          "createdAt": "2024-01-15T10:30:00Z",
+                          "email": "john@example.com",
+                          "emailVerified": true,
+                          "id": "550e8400-e29b-41d4-a716-446655440000",
+                          "name": "John Doe",
+                          "profile": {
+                            "bio": "Software engineer",
+                            "location": "San Francisco, CA"
+                          },
+                          "role": "user",
+                          "status": "active"
+                        }
+                      ],
+                      "pagination": {
+                        "page": 1,
+                        "pageSize": 10,
+                        "total": 45,
+                        "totalPages": 5
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "users.getById",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.getById",
+          "params": "either"
+        },
+        "pointer": "/methods/1",
+        "docs": {
+          "description": "Retrieve a specific user by their unique identifier"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Unique user identifier (UUID)",
+              "examples": [
+                "550e8400-e29b-41d4-a716-446655440000"
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "user"
+            },
+            "description": "User details",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/1/result",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                },
+                "docs": {
+                  "examples": [
+                    {
+                      "createdAt": "2024-01-15T10:30:00Z",
+                      "email": "john@example.com",
+                      "emailVerified": true,
+                      "id": "550e8400-e29b-41d4-a716-446655440000",
+                      "lastLoginAt": "2024-01-20T14:22:00Z",
+                      "metadata": {
+                        "preferences": {
+                          "notifications": true,
+                          "theme": "dark"
+                        }
+                      },
+                      "name": "John Doe",
+                      "phone": "+1-555-0123",
+                      "profile": {
+                        "avatar": "https://example.com/avatars/john.jpg",
+                        "bio": "Software engineer",
+                        "birthDate": "1990-05-15",
+                        "location": "San Francisco, CA",
+                        "socialLinks": {
+                          "github": "johndoe",
+                          "linkedin": "johndoe",
+                          "twitter": "johndoe"
+                        },
+                        "website": "https://johndoe.com"
+                      },
+                      "role": "user",
+                      "status": "active"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32001,
+              "message": "User not found"
+            },
+            "description": "The specified user does not exist"
+          }
+        ]
+      },
+      {
+        "id": "users.create",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.create",
+          "params": "either"
+        },
+        "pointer": "/methods/2",
+        "docs": {
+          "description": "Create a new user account"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "named",
+              "name": "CreateUserInput"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User data to create",
+              "examples": [
+                {
+                  "email": "jane@example.com",
+                  "name": "Jane Smith",
+                  "password": "SecurePassword123!",
+                  "role": "user"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "user"
+            },
+            "description": "Created user",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/2/result",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                },
+                "docs": {
+                  "examples": [
+                    {
+                      "createdAt": "2024-01-21T09:15:00Z",
+                      "email": "jane@example.com",
+                      "emailVerified": false,
+                      "id": "660e8400-e29b-41d4-a716-446655440001",
+                      "name": "Jane Smith",
+                      "profile": {
+                        "bio": null,
+                        "location": null
+                      },
+                      "role": "user",
+                      "status": "active"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32002,
+              "message": "Email already exists"
+            },
+            "description": "A user with this email address already exists"
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32003,
+              "message": "Validation error"
+            },
+            "description": "The provided user data is invalid"
+          }
+        ]
+      },
+      {
+        "id": "users.update",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.update",
+          "params": "either"
+        },
+        "pointer": "/methods/3",
+        "docs": {
+          "description": "Update an existing user's details"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User ID to update",
+              "examples": [
+                "550e8400-e29b-41d4-a716-446655440000"
+              ]
+            }
+          },
+          {
+            "name": "updates",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "named",
+              "name": "UpdateUserInput"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Fields to update",
+              "examples": [
+                {
+                  "name": "John Updated Doe",
+                  "phone": "+1-555-9876"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "user"
+            },
+            "description": "Updated user",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/3/result",
+                "schema": {
+                  "type": "named",
+                  "name": "User"
+                },
+                "docs": {
+                  "examples": [
+                    {
+                      "createdAt": "2024-01-15T10:30:00Z",
+                      "email": "john@example.com",
+                      "emailVerified": true,
+                      "id": "550e8400-e29b-41d4-a716-446655440000",
+                      "name": "John Updated Doe",
+                      "phone": "+1-555-9876",
+                      "role": "user",
+                      "status": "active"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32001,
+              "message": "User not found"
+            },
+            "description": "The user to update does not exist"
+          }
+        ]
+      },
+      {
+        "id": "users.delete",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.delete",
+          "params": "either"
+        },
+        "pointer": "/methods/4",
+        "docs": {
+          "description": "Delete a user account"
+        },
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User ID to delete"
+            }
+          },
+          {
+            "name": "reason",
+            "location": "rpc_params",
+            "required": false,
+            "schema": {
+              "type": "named",
+              "name": "UsersDeleteReason"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Reason for deletion"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Deletion result",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/4/result",
+                "schema": {
+                  "type": "named",
+                  "name": "UsersDeleteResult"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32001,
+              "message": "User not found"
+            },
+            "description": "The user to delete does not exist"
+          }
+        ]
+      },
+      {
+        "id": "users.updateProfile",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.updateProfile",
+          "params": "either"
+        },
+        "pointer": "/methods/5",
+        "docs": {
+          "description": "Update user's profile information"
+        },
+        "tags": [
+          "profiles"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User ID"
+            }
+          },
+          {
+            "name": "profile",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "named",
+              "name": "UpdateProfileInput"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Profile data to update"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "profile"
+            },
+            "description": "Updated profile",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/5/result",
+                "schema": {
+                  "type": "named",
+                  "name": "UserProfile"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "users.changePassword",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.changePassword",
+          "params": "either"
+        },
+        "pointer": "/methods/6",
+        "docs": {
+          "description": "Change user's password"
+        },
+        "tags": [
+          "auth"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User ID"
+            }
+          },
+          {
+            "name": "currentPassword",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "Current password"
+            }
+          },
+          {
+            "name": "newPassword",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "constraints": {
+                "min_length": 8
+              }
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "New password"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Password change result",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/6/result",
+                "schema": {
+                  "type": "named",
+                  "name": "UsersChangePasswordResult"
+                }
+              }
+            ]
+          },
+          {
+            "condition": {
+              "on": "rpc_error",
+              "code": -32004,
+              "message": "Invalid current password"
+            },
+            "description": "The current password provided is incorrect"
+          }
+        ]
+      },
+      {
+        "id": "users.sendVerificationEmail",
+        "declared_id": true,
+        "binding": {
+          "protocol": "json_rpc",
+          "method": "users.sendVerificationEmail",
+          "params": "either"
+        },
+        "pointer": "/methods/7",
+        "docs": {
+          "description": "Send email verification to user"
+        },
+        "tags": [
+          "auth"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "location": "rpc_params",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "encoding": {
+              "as": "json"
+            },
+            "docs": {
+              "description": "User ID"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "rpc_result",
+              "name": "result"
+            },
+            "description": "Sending result",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/methods/7/result",
+                "schema": {
+                  "type": "named",
+                  "name": "UsersSendVerificationEmailResult"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

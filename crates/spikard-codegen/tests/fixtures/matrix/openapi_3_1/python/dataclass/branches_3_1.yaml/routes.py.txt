@@ -1,0 +1,152 @@
+# Template branches 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from abc import abstractmethod
+from typing import (
+    Any,
+    Literal,
+    Protocol,
+)
+
+from spikard import App, Body, Cookie, Query
+
+from . import models
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def store_reading(
+        self,
+        body: models.Reading | None,
+        *,
+        id: int,
+        day: dt.date,
+        ratio: float,
+        verbose: bool,
+        draft: bool,
+        dry: bool | None,
+        session: str | None,
+        theme: str | None,
+    ) -> models.Reading:
+        """Store a reading"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def store_raw_reading(
+        self,
+        body: list[str],
+        *,
+        id: int,
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def list_marks(self) -> dict[str, bool]:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def add_marks(
+        self,
+        body: list[Literal["mark"]],
+    ) -> int:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def replace_marks(
+        self,
+        body: list[Any],
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def reset_marks(
+        self,
+        body: None,
+    ) -> None:
+        # The documented status is 200.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.put("/readings/{id}")
+    async def store_reading(
+        body: Body[models.Reading | None] = Body(default=None),
+        *,
+        id: int,
+        day: Query[dt.date],
+        ratio: Query[float],
+        verbose: Query[bool],
+        draft: Query[bool],
+        dry: Query[bool | None] = Query(default=None),
+        session: str | None = Cookie(default=None),  # type: ignore[assignment]
+        theme: str | None = Cookie(default=None),  # type: ignore[assignment]
+    ) -> models.Reading:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.store_reading(
+            body,  # type: ignore[arg-type]
+            id=id,
+            day=day,  # type: ignore[arg-type]
+            ratio=ratio,  # type: ignore[arg-type]
+            verbose=verbose,  # type: ignore[arg-type]
+            draft=draft,  # type: ignore[arg-type]
+            dry=dry,  # type: ignore[arg-type]
+            session=session,
+            theme=theme,
+        )
+
+    @app.post("/readings/{id}/raw")
+    async def store_raw_reading(
+        body: Body[list[str]],
+        *,
+        id: int,
+    ) -> None:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.store_raw_reading(
+            body,  # type: ignore[arg-type]
+            id=id,
+        )
+
+    @app.get("/marks")
+    async def list_marks() -> dict[str, bool]:
+        return await api_handlers.list_marks()
+
+    @app.post("/marks")
+    async def add_marks(
+        body: Body[list[Literal["mark"]]],
+    ) -> int:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.add_marks(
+            body,  # type: ignore[arg-type]
+        )
+
+    @app.put("/marks")
+    async def replace_marks(
+        body: Body[list[Any]],
+    ) -> None:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.replace_marks(
+            body,  # type: ignore[arg-type]
+        )
+
+    @app.patch("/marks")
+    async def reset_marks(
+        body: Body[None],
+    ) -> None:
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.reset_marks(
+            body,  # type: ignore[arg-type]
+        )
+
+    return app

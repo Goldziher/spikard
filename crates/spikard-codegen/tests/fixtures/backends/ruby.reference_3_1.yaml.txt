@@ -9,6 +9,16 @@ require "spikard"
 
 module Types
   include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
 end
 
 # Classes that refer to each other.
@@ -161,11 +171,8 @@ end
 
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Security.new(
-  bearer_auth: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
   )
 )
 
@@ -186,22 +193,22 @@ module Refusals
   end
 end
 
-# The answers with another status than 200.
+# The answers with the documented status.
 module Answers
   module_function
 
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 end
 
 APP = Spikard::App.new
 APP.get("/shipments", middleware: { jwt_auth: SECURITY.bearer_auth }) do
-  Handlers.list_shipments
+  Answers.answer(200, Handlers.list_shipments)
 end
 APP.post("/shipments", body: NewShipment, middleware: { jwt_auth: SECURITY.bearer_auth }) do |body, request|
   refusal = Refusals.refusal(Handlers.authorize_api_key_auth(request, []))

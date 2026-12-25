@@ -1,0 +1,349 @@
+# Template branches 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    NamedTuple,
+    TypeAlias,
+)
+from urllib.parse import quote, urlencode, urlsplit
+
+import msgspec
+
+from . import models
+
+
+class ClientError(Exception):
+    """The request could not be sent, or the answer is not a documented one."""
+
+    status: int | None
+    """The status of the answer, if there is one."""
+    body: bytes | None
+    """The body of the answer, if there is one."""
+
+    def __init__(self, message: str, answer: _Answer | None = None) -> None:
+        super().__init__(message)
+        self.status = None if answer is None else answer.status
+        self.body = None if answer is None else answer.body
+
+
+@dataclass(frozen=True, slots=True)
+class StoreReadingStatus200:
+    """The stored reading"""
+
+    status: Literal[200]
+    body: models.Reading
+
+
+@dataclass(frozen=True, slots=True)
+class StoreReadingStatus404:
+    """No such sensor"""
+
+    status: Literal[404]
+    body: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class StoreReadingStatus409:
+    """It is there already"""
+
+    status: Literal[409]
+
+
+@dataclass(frozen=True, slots=True)
+class StoreReadingDefault:
+    """Refused"""
+
+    status: int
+
+
+# The documented answers of storeReading.
+StoreReadingResponse: TypeAlias = StoreReadingStatus200 | StoreReadingStatus404 | StoreReadingStatus409 | StoreReadingDefault
+
+
+@dataclass(frozen=True, slots=True)
+class StoreRawReadingDefault:
+    """The bytes of the reading"""
+
+    status: int
+    body: bytes
+
+
+# The documented answers of storeRawReading.
+StoreRawReadingResponse: TypeAlias = StoreRawReadingDefault
+
+
+@dataclass(frozen=True, slots=True)
+class ListMarksStatus200:
+    """The marks of every kind"""
+
+    status: Literal[200]
+    body: dict[str, bool]
+
+
+@dataclass(frozen=True, slots=True)
+class ListMarksStatus4xx:
+    """Refused"""
+
+    status: int
+    body: Any
+
+
+# The documented answers of listMarks.
+ListMarksResponse: TypeAlias = ListMarksStatus200 | ListMarksStatus4xx
+
+
+@dataclass(frozen=True, slots=True)
+class AddMarksStatus200:
+    """How many there are"""
+
+    status: Literal[200]
+    body: int
+
+
+# The documented answers of addMarks.
+AddMarksResponse: TypeAlias = AddMarksStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class ReplaceMarksStatus200:
+    """Nothing"""
+
+    status: Literal[200]
+    body: None
+
+
+# The documented answers of replaceMarks.
+ReplaceMarksResponse: TypeAlias = ReplaceMarksStatus200
+
+
+@dataclass(frozen=True, slots=True)
+class ResetMarksStatus401:
+    """The only documented answer"""
+
+    status: Literal[401]
+
+
+# The documented answers of resetMarks.
+ResetMarksResponse: TypeAlias = ResetMarksStatus401
+
+
+class Client:
+    """Calls the operations of the API."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
+        timeout: float = 30,
+    ) -> None:
+        """A client for the API at `base_url`, such as `https://example.com/v1`.
+
+        Every request has the `headers` and the `query` parameters, such as a credential.
+        """
+        url = urlsplit(base_url)
+        if url.scheme not in ("http", "https") or url.hostname is None:
+            raise ValueError(f"not an HTTP URL: {base_url}")
+        self._is_secure = url.scheme == "https"
+        self._host = url.hostname
+        self._port = url.port or (443 if self._is_secure else 80)
+        self._path = url.path.rstrip("/")
+        self._headers = dict(headers or {})
+        self._query = dict(query or {})
+        self._timeout = timeout
+
+    def store_reading(
+        self,
+        *,
+        id: Annotated[int, msgspec.Meta(ge=1)],
+        day: dt.date,
+        ratio: Annotated[float, msgspec.Meta(lt=1, multiple_of=0.25)],
+        verbose: bool,
+        draft: bool,
+        dry: bool | None = None,
+        session: str | None = None,
+        theme: str | None = None,
+        body: models.Reading | None = None,
+    ) -> StoreReadingResponse:
+        """Store a reading"""
+        answer = self._send(
+            "PUT",
+            "/readings/" + _segment("id", id),
+            accept="application/json, text/plain",
+            query=[("day", day), ("ratio", ratio), ("verbose", verbose), ("draft", draft), ("dry", dry)],
+            cookies=[("session", session), ("theme", theme)],
+            content_type="application/json",
+            body=None if body is None else _encode(body),
+        )
+        if answer.status == 200:
+            return StoreReadingStatus200(status=200, body=_decode(answer, models.Reading))
+        if answer.status == 404:
+            return StoreReadingStatus404(status=404, body=answer.body)
+        if answer.status == 409:
+            return StoreReadingStatus409(status=409)
+        return StoreReadingDefault(status=answer.status)
+
+    def store_raw_reading(
+        self,
+        *,
+        id: int,
+        body: Annotated[list[Annotated[str, msgspec.Meta(max_length=8)]], msgspec.Meta(max_length=3, min_length=1)],
+    ) -> StoreRawReadingResponse:
+        answer = self._send(
+            "POST",
+            "/readings/" + _segment("id", id) + "/raw",
+            accept="application/octet-stream",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        return StoreRawReadingDefault(status=answer.status, body=answer.body)
+
+    def list_marks(
+        self,
+    ) -> ListMarksResponse:
+        answer = self._send(
+            "GET",
+            "/marks",
+            accept="application/json",
+        )
+        if answer.status == 200:
+            return ListMarksStatus200(status=200, body=_decode(answer, dict[str, bool]))
+        if 400 <= answer.status <= 499:
+            return ListMarksStatus4xx(status=answer.status, body=_decode(answer, Any))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def add_marks(
+        self,
+        *,
+        body: list[Literal["mark"]],
+    ) -> AddMarksResponse:
+        answer = self._send(
+            "POST",
+            "/marks",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return AddMarksStatus200(status=200, body=_decode(answer, int))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def replace_marks(
+        self,
+        *,
+        body: list[Any],
+    ) -> ReplaceMarksResponse:
+        answer = self._send(
+            "PUT",
+            "/marks",
+            accept="application/json",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 200:
+            return ReplaceMarksStatus200(status=200, body=_decode(answer, None))
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def reset_marks(
+        self,
+        *,
+        body: None,
+    ) -> ResetMarksResponse:
+        answer = self._send(
+            "PATCH",
+            "/marks",
+            content_type="application/json",
+            body=_encode(body),
+        )
+        if answer.status == 401:
+            return ResetMarksStatus401(status=401)
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        accept: str | None = None,
+        query: Sequence[tuple[str, object]] = (),
+        headers: Sequence[tuple[str, object]] = (),
+        cookies: Sequence[tuple[str, object]] = (),
+        content_type: str | None = None,
+        body: bytes | None = None,
+    ) -> _Answer:
+        sent = {name.lower(): value for name, value in self._headers.items()}
+        if accept is not None:
+            sent["accept"] = accept
+        sent.update((name.lower(), value) for name, value in _texts(headers))
+        added = [_cookie(name, value) for name, value in _texts(cookies)]
+        if added:
+            sent["cookie"] = "; ".join([sent["cookie"], *added] if "cookie" in sent else added)
+        if body is not None and content_type is not None:
+            sent["content-type"] = content_type
+        search = urlencode([*self._query.items(), *_texts(query)], quote_via=quote)
+        target = f"{self._path}{path}{'?' if search else ''}{search}"
+        connect = HTTPSConnection if self._is_secure else HTTPConnection
+        connection = connect(self._host, self._port, timeout=self._timeout)
+        try:
+            connection.request(method, target, body=body, headers=sent)
+            response = connection.getresponse()
+            return _Answer(response.status, response.read())
+        except (OSError, HTTPException, ValueError) as error:
+            raise ClientError("the request failed") from error
+        finally:
+            connection.close()
+
+
+class _Answer(NamedTuple):
+    status: int
+    body: bytes
+
+
+def _texts(parameters: Sequence[tuple[str, object]]) -> list[tuple[str, str]]:
+    """The parameters as text: none for a value that is missing, and one for every item of a list."""
+    return [
+        (name, _text(item))
+        for name, value in parameters
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+
+
+def _text(value: object) -> str:
+    plain = msgspec.to_builtins(value)
+    return str(plain).lower() if isinstance(plain, bool) else str(plain)
+
+
+def _segment(name: str, value: object) -> str:
+    text = "" if value is None else _text(value)
+    # Clients and servers resolve the dots, which would address another operation.
+    if text in ("", ".", ".."):
+        raise ClientError(f"the parameter {name} is not a segment of a path")
+    return quote(text, safe="")
+
+
+def _cookie(name: str, value: str) -> str:
+    if re.fullmatch(r"[!#-+\--:<-\[\]-~]*", value) is None:
+        raise ClientError(f"a cookie cannot hold the value of {name}")
+    return f"{name}={value}"
+
+
+def _encode(body: object) -> bytes:
+    return msgspec.json.encode(body)
+
+
+def _decode(answer: _Answer, expected: Any) -> Any:
+    try:
+        return msgspec.json.decode(answer.body, type=expected)
+    except msgspec.MsgspecError as error:
+        raise ClientError(f"unexpected body with status {answer.status}", answer) from error

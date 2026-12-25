@@ -1,0 +1,63 @@
+# frozen_string_literal: true
+
+# Simple Calculator RPC API 1.0.0
+
+require_relative "routes"
+
+# Implement the methods here.
+module Handlers
+  module_function
+
+  # Add two numbers together
+  def calculator_add(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.add")
+  end
+
+  # Subtract one number from another
+  def calculator_subtract(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.subtract")
+  end
+
+  # Multiply two numbers together
+  def calculator_multiply(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.multiply")
+  end
+
+  # Divide one number by another
+  #
+  # Errors:
+  #
+  # - `-32001`: Division by zero. The divisor cannot be zero
+  def calculator_divide(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.divide")
+  end
+
+  # Raise a number to a power
+  def calculator_power(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.power")
+  end
+
+  # Calculate the square root of a number
+  def calculator_sqrt(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.sqrt")
+  end
+
+  # Get the absolute value of a number
+  def calculator_abs(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.abs")
+  end
+
+  # Round a number to a specified number of decimal places
+  def calculator_round(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.round")
+  end
+
+  # Perform multiple operations in a single batch request
+  def calculator_batch(_params)
+    raise Routes::JsonRpcError.not_implemented("calculator.batch")
+  end
+end
+
+APP = Routes.create_app(Handlers)
+
+APP.run if $PROGRAM_NAME == __FILE__

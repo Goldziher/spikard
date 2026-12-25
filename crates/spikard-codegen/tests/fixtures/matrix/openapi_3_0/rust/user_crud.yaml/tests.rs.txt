@@ -1,0 +1,164 @@
+// User Management API 2.0.0
+
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+use axum::body::{Body, Bytes};
+use axum::http::{HeaderName, HeaderValue, Request, Response, StatusCode};
+use serde::de::DeserializeOwned;
+use spikard::testing::{SnapshotError, TestServer};
+
+use super::client::{self, Client, Transport};
+use super::handlers;
+use super::routes::Security;
+
+/// The application of `handlers`, called without a socket.
+struct Application(TestServer);
+
+impl Transport for Application {
+    type Error = SnapshotError;
+
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Self::Error> {
+        let answer = self.0.call(request.map(Body::from)).await?;
+        let mut response = Response::new(Bytes::from(answer.body));
+        *response.status_mut() = StatusCode::from_u16(answer.status).expect("a status");
+        Ok(response)
+    }
+}
+
+fn connect() -> Client<Application> {
+    let security = Security {
+        bearer_auth: spikard::JwtConfig::from_secret("a-test-secret-of-at-least-32-bytes"),
+    };
+    let application = handlers::app(&security).expect("an application");
+    Client::new("", Application(TestServer::from_app(application).expect("a test server")))
+}
+
+fn sample<T: DeserializeOwned>(json: &str) -> T {
+    serde_json::from_str(json).expect("a value of the documented type")
+}
+
+#[tokio::test]
+async fn list_users() {
+    let input = client::ListUsersInput {
+        page: None,
+        page_size: None,
+        role: None,
+        status: None,
+        sort_by: None,
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.list_users(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn create_user() {
+    let input = client::CreateUserInput {
+        body: sample("{\"email\":\"user@example.com\",\"name\":\"string\",\"password\":\"stringst\"}"),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.create_user(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399 | 409), "{answer:?}");
+}
+
+#[tokio::test]
+async fn get_user_by_id() {
+    let input = client::GetUserByIdInput {
+        user_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.get_user_by_id(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399 | 404), "{answer:?}");
+}
+
+#[tokio::test]
+async fn update_user() {
+    let input = client::UpdateUserInput {
+        user_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+        body: sample("{}"),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.update_user(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399 | 404), "{answer:?}");
+}
+
+#[tokio::test]
+async fn delete_user() {
+    let input = client::DeleteUserInput {
+        user_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.delete_user(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399 | 404), "{answer:?}");
+}
+
+#[tokio::test]
+async fn get_user_profile() {
+    let input = client::GetUserProfileInput {
+        user_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.get_user_profile(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn update_user_profile() {
+    let input = client::UpdateUserProfileInput {
+        user_id: sample("\"00000000-0000-4000-8000-000000000001\""),
+        body: sample("{}"),
+    };
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.update_user_profile(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn login() {
+    let input = client::LoginInput {
+        body: sample("{\"email\":\"user@example.com\",\"password\":\"string\"}"),
+    };
+    let client = connect();
+    let answer = client.login(&input).await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}
+
+#[tokio::test]
+async fn logout() {
+    let client = connect()
+        .with_header(
+            HeaderName::try_from("Authorization").expect("the name of a header"),
+            HeaderValue::from_static("Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"),
+        );
+    let answer = client.logout().await.expect("a documented answer");
+    assert!(matches!(answer.status(), 200..=399), "{answer:?}");
+}

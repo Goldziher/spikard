@@ -1,0 +1,63 @@
+// WebSocket Chat API 1.0.0
+
+// One test for every channel. It connects to the application and exchanges one message. Where the
+// application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
+
+use std::time::Duration;
+
+use serde_json::Value;
+use spikard::testing::{TestServer, WebSocketConnection};
+use tokio::time::timeout;
+
+use super::handlers;
+use super::routes::{ChatMessage, NotificationsMessage, PresenceMessage};
+
+/// How long the application can take.
+const LIMIT: Duration = Duration::from_secs(5);
+
+async fn connect(path: &str) -> (TestServer, WebSocketConnection) {
+    let app = handlers::app().expect("an application");
+    let server = TestServer::from_app(app).expect("a test server");
+    let connection = server.connect_websocket(path).await;
+    (server, connection)
+}
+
+#[tokio::test]
+async fn chat() {
+    let (_server, mut connection) = connect("/chat/00000000-0000-4000-8000-000000000001").await;
+    connection.send_text("{\"content\":\"string\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"sender\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"online\",\"username\":\"string\"},\"timestamp\":\"2026-01-01T00:00:00Z\"}").await;
+    let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
+    // The type of the problem that the runtime answers with instead of the handler. A message without
+    // required fields accepts the problem.
+    let refusal = "https://goldziher.github.io/spikard/errors/validation-error";
+    assert_ne!(answer["type"], refusal, "the application refused the message");
+    serde_json::from_value::<ChatMessage>(answer).expect("a message of the channel");
+    timeout(LIMIT, connection.close()).await.expect("in time").expect("the connection closes");
+}
+
+#[tokio::test]
+async fn notifications() {
+    let (_server, mut connection) = connect("/notifications/00000000-0000-4000-8000-000000000001").await;
+    connection.send_text("{\"id\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"message\"}").await;
+    let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
+    // The type of the problem that the runtime answers with instead of the handler. A message without
+    // required fields accepts the problem.
+    let refusal = "https://goldziher.github.io/spikard/errors/validation-error";
+    assert_ne!(answer["type"], refusal, "the application refused the message");
+    serde_json::from_value::<NotificationsMessage>(answer).expect("a message of the channel");
+    timeout(LIMIT, connection.close()).await.expect("in time").expect("the connection closes");
+}
+
+#[tokio::test]
+async fn presence() {
+    let (_server, mut connection) = connect("/presence").await;
+    connection.send_text("{\"status\":\"online\",\"userId\":\"00000000-0000-4000-8000-000000000001\"}").await;
+    let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
+    // The type of the problem that the runtime answers with instead of the handler. A message without
+    // required fields accepts the problem.
+    let refusal = "https://goldziher.github.io/spikard/errors/validation-error";
+    assert_ne!(answer["type"], refusal, "the application refused the message");
+    serde_json::from_value::<PresenceMessage>(answer).expect("a message of the channel");
+    timeout(LIMIT, connection.close()).await.expect("in time").expect("the connection closes");
+}

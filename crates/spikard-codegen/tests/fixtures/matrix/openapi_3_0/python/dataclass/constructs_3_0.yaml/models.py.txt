@@ -1,0 +1,43 @@
+# Payments API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Literal,
+    TypeAlias,
+)
+
+
+
+@dataclass(kw_only=True, slots=True)
+class Party:
+    name: str
+
+
+@dataclass(kw_only=True, slots=True)
+class Payment:
+    kind: PaymentKind
+    amount: float
+    currency: str | None = None
+    note: str | None = None
+    status: PaymentStatus | None = None
+    reference: PaymentReference | None = None
+    settledAt: dt.datetime | None = None
+    # Who pays
+    payer: Party
+    agent: Party | None = None
+    # Who is paid
+    payee: Party | None = None
+    receipt: bytes | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Problem:
+    title: str
+
+
+PaymentKind: TypeAlias = Literal["card"]
+PaymentStatus: TypeAlias = Literal["pending", "settled"]
+PaymentReference: TypeAlias = str | int

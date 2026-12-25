@@ -1,0 +1,69 @@
+# frozen_string_literal: true
+
+# Template branches 1.0.0
+
+require "dry-struct"
+require "dry-types"
+
+module Types
+  include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+end
+
+# Classes that refer to each other.
+Tree = Class.new(Dry::Struct)
+Limits = Class.new(Dry::Struct)
+
+Forest = Types::Array.of(Tree)
+
+class Tree
+  attribute :name, Types::String
+  attribute? :flag, Types::Bool
+  attribute? :nothing, Types::Nil
+  attribute? :kind, Types::String.enum("tree")
+  attribute? :note, Types::String.optional
+  attribute? :marks, Types::Hash.map(Types::Coercible::String, Types::Integer)
+  attribute? :branches, ::Forest
+end
+
+class Reading < Dry::Struct
+  attribute :nothing, Types::Nil
+  attribute :anything, Types::Any
+  attribute :flag, Types::Bool
+  attribute :code, Types::String.enum("r1")
+  attribute :ratio, Types::Coercible::Float.constrained(lt: 1)
+  attribute? :tags, Types::Array.of(Types::String).constrained(max_size: 3, min_size: 1)
+  attribute? :__proto__, Types::String
+  attribute? :is_final, Types::Any.enum(true)
+  attribute? :is_draft, Types::Any.enum(false)
+  attribute? :tree, ::Tree
+end
+
+class Limits
+  attribute? :parent, ::Limits
+end
+
+Chain = Types::Array.of(Types::Any)
+
+class Empty < Dry::Struct
+  schema schema.strict
+end
+
+Scale = Types::Coercible::Float.enum(0.5, 1.5)
+
+Always = Types::Bool.enum(true)
+
+Switch = Types::Bool.enum(true, false)
+
+Mixed = Types::Any.enum("text", 1, false)
+
+Structured = Types::Any

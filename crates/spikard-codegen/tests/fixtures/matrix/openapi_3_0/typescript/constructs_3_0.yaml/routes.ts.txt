@@ -1,0 +1,48 @@
+// Payments API 1.0.0
+
+import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { z } from "zod";
+import * as models from "./models.js";
+
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
+/** The path parameters of getPayment, for `request.params`. */
+export const GetPaymentParamsSchema = z.object({
+  paymentId: z.string().uuid(),
+});
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  createPayment(request: TypedRequest<models.Payment>): Promise<TypedResponse>;
+  getPayment(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetPaymentParamsSchema>>): Promise<TypedResponse<models.Payment>>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.post(
+    "/payments",
+    {
+      body: models.PaymentSchema,
+    },
+    (request) => handlers.createPayment(request),
+  );
+  app.get(
+    "/payments/{paymentId}",
+    {
+      params: GetPaymentParamsSchema,
+    },
+    (request) => handlers.getPayment(request),
+  );
+  return app;
+}

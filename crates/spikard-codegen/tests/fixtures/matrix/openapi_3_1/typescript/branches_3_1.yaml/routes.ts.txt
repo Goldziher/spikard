@@ -1,0 +1,97 @@
+// Template branches 1.0.0
+
+import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { z } from "zod";
+import * as models from "./models.js";
+
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
+/** The path parameters of storeReading, for `request.params`. */
+export const StoreReadingParamsSchema = z.object({
+  id: z.coerce.number().int().min(1),
+});
+
+/** The query parameters of storeReading, for `request.query`. */
+export const StoreReadingQuerySchema = z.object({
+  day: z.string().date(),
+  ratio: z.coerce.number().lt(1).multipleOf(0.25),
+  verbose: z.preprocess((value: unknown) => (value === "true" ? true : value === "false" ? false : value), z.boolean()),
+  draft: z.preprocess((value: unknown) => (value === "true" ? true : value === "false" ? false : value), z.boolean()),
+  dry: z.preprocess((value: unknown) => (value === "true" ? true : value === "false" ? false : value), z.boolean()).optional(),
+});
+
+/** The path parameters of storeRawReading, for `request.params`. */
+export const StoreRawReadingParamsSchema = z.object({
+  id: z.coerce.number().int(),
+});
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  /** Store a reading */
+  storeReading(request: TypedRequest<models.Reading | undefined, z.infer<typeof StoreReadingQuerySchema>, z.infer<typeof StoreReadingParamsSchema>>): Promise<TypedResponse<models.Reading>>;
+  storeRawReading(request: TypedRequest<Array<string>, TypedRequest["query"], z.infer<typeof StoreRawReadingParamsSchema>>): Promise<TypedResponse>;
+  listMarks(request: TypedRequest): Promise<TypedResponse<{ [key: string]: boolean }>>;
+  addMarks(request: TypedRequest<Array<"mark">>): Promise<TypedResponse<number>>;
+  replaceMarks(request: TypedRequest<Array<unknown>>): Promise<TypedResponse<null>>;
+  resetMarks(request: TypedRequest<null>): Promise<TypedResponse>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.put(
+    "/readings/{id}",
+    {
+      body: models.ReadingSchema.optional(),
+      params: StoreReadingParamsSchema,
+      query: StoreReadingQuerySchema,
+    },
+    (request) => handlers.storeReading(request),
+  );
+  app.post(
+    "/readings/{id}/raw",
+    {
+      body: z.array(z.string().max(8)).min(1).max(3),
+      params: StoreRawReadingParamsSchema,
+    },
+    (request) => handlers.storeRawReading(request),
+  );
+  app.get(
+    "/marks",
+    {
+    },
+    (request) => handlers.listMarks(request),
+  );
+  app.post(
+    "/marks",
+    {
+      body: z.array(z.literal("mark")),
+    },
+    (request) => handlers.addMarks(request),
+  );
+  app.put(
+    "/marks",
+    {
+      body: z.array(z.unknown()),
+    },
+    (request) => handlers.replaceMarks(request),
+  );
+  app.patch(
+    "/marks",
+    {
+      body: z.null(),
+    },
+    (request) => handlers.resetMarks(request),
+  );
+  return app;
+}

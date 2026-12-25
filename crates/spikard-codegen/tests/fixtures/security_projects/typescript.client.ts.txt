@@ -1,0 +1,340 @@
+// Security 1.0.0
+
+import * as models from "./models.js";
+
+export interface ClientOptions {
+  /** Headers for every request, such as a credential. */
+  headers?: Record<string, string>;
+  /** Query parameters for every request. */
+  query?: Record<string, string>;
+  /** Sends the requests. The global `fetch` by default. */
+  fetch?: typeof globalThis.fetch;
+}
+
+/** The request could not be sent, or the answer is not a documented one. */
+export class ClientError extends Error {
+  /** The status of the answer, if there is one. */
+  readonly status: number | undefined;
+  /** The body of the answer, if there is one. */
+  readonly body: Uint8Array | undefined;
+
+  constructor(message: string, answer?: Answer, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ClientError";
+    this.status = answer?.status;
+    this.body = answer?.body;
+  }
+}
+
+/** The documented answers of health. */
+export type HealthResponse =
+  /** No credentials are needed. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of me. */
+export type MeResponse =
+  /** The global requirement applies. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of admin. */
+export type AdminResponse =
+  /** The token needs a role. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of reports. */
+export type ReportsResponse =
+  /** An API key replaces the token. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The input of replaceReport. */
+export interface ReplaceReportInput {
+  reportId: string;
+  body: models.Reply;
+}
+
+/** The documented answers of replaceReport. */
+export type ReplaceReportResponse =
+  /** Replaced. */
+  | { kind: "201"; status: 201; body: models.Reply };
+
+/** The documented answers of feed. */
+export type FeedResponse =
+  /** Anyone may read. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of either. */
+export type EitherResponse =
+  /** One alternative is enough. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The input of withOauth. */
+export interface WithOauthInput {
+  id: string;
+  page: number;
+  body: models.Reply;
+}
+
+/** The documented answers of withOauth. */
+export type WithOauthResponse =
+  /** Needs scopes. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of withOidc. */
+export type WithOidcResponse =
+  /** Two schemes that the application checks. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of withMtls. */
+export type WithMtlsResponse =
+  /** Needs a client certificate. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** The documented answers of withBasic. */
+export type WithBasicResponse =
+  /** Needs a password. */
+  | { kind: "200"; status: 200; body: models.Reply };
+
+/** Calls the operations of the API. */
+export class Client {
+  readonly #baseUrl: string;
+  readonly #options: ClientOptions;
+
+  /** A client for the API at `baseUrl`, such as `https://example.com/v1`. */
+  constructor(baseUrl: string, options: ClientOptions = {}) {
+    this.#baseUrl = baseUrl.replace(/\/+$/, "");
+    this.#options = options;
+  }
+
+  async health(): Promise<HealthResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/health"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async me(): Promise<MeResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/me"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async admin(): Promise<AdminResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/admin"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async reports(): Promise<ReportsResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/reports"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  /** Needs the token and the API key together. */
+  async replaceReport(input: ReplaceReportInput): Promise<ReplaceReportResponse> {
+    const answer = await this.#send({
+      method: "PUT",
+      path: ["/reports/", segment("reportId", input.reportId)],
+      accept: "application/json",
+      contentType: "application/json",
+      body: input.body,
+    });
+    const { status } = answer;
+    if (status === 201) {
+      return { kind: "201", status: 201, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  /** Credentials are optional. */
+  async feed(): Promise<FeedResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/feed"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  /** The runtime can check the second alternative only. */
+  async either(): Promise<EitherResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/either"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async withOauth(input: WithOauthInput): Promise<WithOauthResponse> {
+    const answer = await this.#send({
+      method: "POST",
+      path: ["/oauth/", segment("id", input.id)],
+      accept: "application/json",
+      query: [["page", input.page]],
+      contentType: "application/json",
+      body: input.body,
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async withOidc(): Promise<WithOidcResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/oidc"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async withMtls(): Promise<WithMtlsResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/mtls"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async withBasic(): Promise<WithBasicResponse> {
+    const answer = await this.#send({
+      method: "GET",
+      path: ["/basic"],
+      accept: "application/json",
+    });
+    const { status } = answer;
+    if (status === 200) {
+      return { kind: "200", status: 200, body: decode(answer, models.ReplySchema) };
+    }
+    throw new ClientError(`the status ${status} is not documented`, answer);
+  }
+
+  async #send(call: Call): Promise<Answer> {
+    const { headers = {}, query = {}, fetch = globalThis.fetch } = this.#options;
+    const parameters = [...Object.entries(query), ...texts(call.query)];
+    const search = parameters.map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
+    const url = `${this.#baseUrl}${call.path.join("")}${search.length > 0 ? "?" : ""}${search.join("&")}`;
+    try {
+      const sent = new Headers(headers);
+      if (call.accept !== undefined) {
+        sent.set("accept", call.accept);
+      }
+      for (const [name, value] of texts(call.headers)) {
+        sent.set(name, value);
+      }
+      const cookies = texts(call.cookies).map(([name, value]) => cookie(name, value));
+      if (cookies.length > 0) {
+        const added = sent.get("cookie");
+        sent.set("cookie", [...(added === null ? [] : [added]), ...cookies].join("; "));
+      }
+      const init: RequestInit = { method: call.method, headers: sent, redirect: "manual" };
+      if (call.contentType !== undefined && call.body !== undefined) {
+        sent.set("content-type", call.contentType);
+        init.body = JSON.stringify(call.body);
+      }
+      const response = await fetch(url, init);
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+    } catch (cause) {
+      throw cause instanceof ClientError ? cause : new ClientError("the request failed", undefined, cause);
+    }
+  }
+}
+
+type Pairs = ReadonlyArray<readonly [name: string, value: unknown]>;
+
+/** A request without what the client adds to every request. */
+interface Call {
+  method: string;
+  path: string[];
+  accept?: string;
+  query?: Pairs;
+  headers?: Pairs;
+  cookies?: Pairs;
+  contentType?: string;
+  body?: unknown;
+}
+
+interface Answer {
+  status: number;
+  body: Uint8Array;
+}
+
+/** The parameters as text: none for a value that is missing, and one for every item of an array. */
+function texts(parameters: Pairs = []): Array<[name: string, value: string]> {
+  return parameters.flatMap(([name, value]) =>
+    (Array.isArray(value) ? value : [value])
+      .filter((item) => item !== undefined && item !== null)
+      .map((item): [string, string] => [name, String(item)]),
+  );
+}
+
+function segment(name: string, value: unknown): string {
+  const text = String(value ?? "");
+  // Clients and servers resolve the dots, which would address another operation.
+  if (["", ".", ".."].includes(text)) {
+    throw new ClientError(`the parameter ${name} is not a segment of a path`);
+  }
+  return encodeURIComponent(text);
+}
+
+function cookie(name: string, value: string): string {
+  if (!/^[!#-+\--:<-[\]-~]*$/.test(value)) {
+    throw new ClientError(`a cookie cannot hold the value of ${name}`);
+  }
+  return `${name}=${value}`;
+}
+
+function decode<T>(answer: Answer, schema: { parse(value: unknown): T }): T {
+  try {
+    return schema.parse(JSON.parse(new TextDecoder().decode(answer.body)));
+  } catch (cause) {
+    throw new ClientError(`unexpected body with status ${answer.status}`, answer, cause);
+  }
+}
