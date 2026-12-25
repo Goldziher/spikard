@@ -377,8 +377,6 @@ custom_rust_modules = ["dispatch"]
 exclude_types = [
   "App",
   "AppError",
-  # ~keep alef emits `TestClient` for wasm, where `spikard_http` does not export it.
-  "TestClient",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
   "GrpcConfig",
@@ -455,9 +453,6 @@ package = "dev.spikard"
 [crates.swift]
 module_name = "Spikard"
 package_name = "Spikard"
-# ~keep Swift generation fails on the flattened `HashMap` bag in `ProblemDetails.extensions`
-# (xberg-io/alef#1234). Remove once that is fixed.
-exclude_types = ["ProblemDetails"]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
@@ -753,7 +748,8 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run python -- uv 
 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
+# ~keep `--dts` keeps napi's own type definitions out of index.d.ts, which alef writes and which is committed.
+before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts"
 command = ":"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run node -- pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot --reporter junit --outputFile.junit=@REPORTS@/node.xml"
 
