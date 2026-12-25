@@ -32,7 +32,6 @@ use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use uuid::Uuid;
 
 /// Type alias for route handler pairs
@@ -798,11 +797,11 @@ fn build_router_with_handlers_inner(
                     Some(existing) => existing.merge(method_router),
                 });
 
-                tracing::info!(
-                    "Registered static route: {} {} (status {})",
-                    route.method.as_str(),
-                    path,
-                    resp_status,
+                tracing::debug!(
+                    method = route.method.as_str(),
+                    route = %path,
+                    status = resp_status,
+                    "Registered static route"
                 );
                 continue;
             }
@@ -1043,7 +1042,7 @@ fn build_router_with_handlers_inner(
                 Some(existing) => existing.merge(method_router),
             });
 
-            tracing::info!("Registered route: {} {}", route.method.as_str(), path);
+            tracing::debug!(method = route.method.as_str(), route = %path, "Registered route");
         }
 
         if let Some(ref cors_cfg) = cors_config
@@ -1059,7 +1058,7 @@ fn build_router_with_handlers_inner(
                 Some(existing) => existing.merge(options_router),
             });
 
-            tracing::info!("Auto-generated OPTIONS handler for CORS preflight: {}", path);
+            tracing::debug!(method = "OPTIONS", route = %path, "Generated CORS preflight handler");
         }
 
         if let Some(router) = combined_router {
@@ -1112,15 +1111,6 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
 ) -> Result<AxumRouter, String> {
-    #[cfg(debug_assertions)]
-    if let Some(di_container) = config.di_container.as_ref() {
-        eprintln!(
-            "[spikard-di] build_router: di_container has keys: {:?}",
-            di_container.keys()
-        );
-    } else {
-        eprintln!("[spikard-di] build_router: di_container is None");
-    }
     let hooks = config.lifecycle_hooks.clone();
 
     let jsonrpc_registry = if let Some(ref jsonrpc_config) = config.jsonrpc {
@@ -1299,10 +1289,10 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
 
         app = app.nest_service(&static_config.route_prefix, static_router);
 
-        tracing::info!(
-            "Serving static files from '{}' at '{}'",
-            static_config.directory,
-            static_config.route_prefix
+        tracing::debug!(
+            directory = %static_config.directory,
+            route = %static_config.route_prefix,
+            "Serving static files"
         );
     }
 
@@ -1363,7 +1353,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let redoc_path = openapi_config.redoc_path.clone();
         app = app.route(&redoc_path, get(move || async move { Html(redoc_html) }));
 
-        tracing::info!("OpenAPI documentation enabled at {}", openapi_json_path);
+        tracing::debug!(route = %openapi_json_path, "OpenAPI documentation enabled");
     }
 
     if let Some(ref asyncapi_config) = config.asyncapi
@@ -1379,7 +1369,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             .route("/asyncapi/validate", post(handle_asyncapi_validate))
             .route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
 
-        tracing::info!("AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json");
+        tracing::debug!(
+            "AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json"
+        );
     }
 
     if let Some(ref jsonrpc_config) = config.jsonrpc
@@ -1406,12 +1398,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         };
         app = app.route("/openrpc.json", get(move || async move { Json(openrpc_spec) }));
 
-        tracing::info!("JSON-RPC endpoint enabled at {}", endpoint_path);
-        if derived_from_routes {
-            tracing::info!("OpenRPC documentation enabled at /openrpc.json (derived from registered methods)");
-        } else {
-            tracing::info!("OpenRPC documentation enabled at /openrpc.json (route-supplied spec document)");
-        }
+        tracing::debug!(route = %endpoint_path, "JSON-RPC endpoint enabled");
+        tracing::debug!(
+            route = "/openrpc.json",
+            derived_from_routes,
+            "OpenRPC documentation enabled"
+        );
     }
 
     // Added last so it wraps every route registered above: `Router::layer` only applies to routes
@@ -1445,7 +1437,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             },
         ));
 
-        tracing::info!(
+        tracing::debug!(
             max_queue_size = config.background_tasks.max_queue_size,
             max_concurrent_tasks = config.background_tasks.max_concurrent_tasks,
             "Background task executor started; handlers receive a BackgroundHandle request extension"
@@ -1484,9 +1476,35 @@ impl Server {
 
     /// Run the server with the Axum router and config
     ///
+    /// Emits one `info` event, `server started`, once the listener is bound, with the fields
+    /// `server.address` and `server.port`. An Axum router does not expose how many routes it
+    /// holds; use [`Server::run_with_route_count`] to put `route_count` on that event.
+    ///
+    /// The server only emits `tracing` events. Installing a subscriber is the application's job.
+    ///
     /// Coverage: Production-only, tested via integration tests
     #[cfg(not(tarpaulin_include))]
     pub async fn run_with_config(app: AxumRouter, config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
+        Self::serve(app, config, None).await
+    }
+
+    /// Run the server like [`Server::run_with_config`] and report `route_count` in the
+    /// `server started` event.
+    #[cfg(not(tarpaulin_include))]
+    pub async fn run_with_route_count(
+        app: AxumRouter,
+        config: ServerConfig,
+        route_count: usize,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        Self::serve(app, config, Some(route_count)).await
+    }
+
+    #[cfg(not(tarpaulin_include))]
+    async fn serve(
+        app: AxumRouter,
+        config: ServerConfig,
+        route_count: Option<usize>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
         // ~keep that injects a port) can bind a runtime-chosen port without an explicit
         // ~keep config call. Falls back to the configured port (default 8000).
@@ -1498,7 +1516,14 @@ impl Server {
         let socket_addr: SocketAddr = addr.parse()?;
         let listener = TcpListener::bind(socket_addr).await?;
 
-        tracing::info!("Listening on http://{}", socket_addr);
+        let local_addr = listener.local_addr()?;
+
+        tracing::info!(
+            server.address = %local_addr.ip(),
+            server.port = local_addr.port(),
+            route_count,
+            "server started"
+        );
 
         if config.graceful_shutdown {
             axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
@@ -1509,22 +1534,6 @@ impl Server {
         }
 
         Ok(())
-    }
-
-    /// Initialize logging
-    ///
-    /// This function is idempotent - calling it multiple times is safe.
-    /// It uses `try_init()` instead of `init()` to avoid panics when the
-    /// global subscriber has already been set (e.g., by a language runtime
-    /// or a previous call).
-    pub fn init_logging() {
-        let _ = tracing_subscriber::registry()
-            .with(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "spikard=info,tower_http=info".into()),
-            )
-            .with(tracing_subscriber::fmt::layer())
-            .try_init();
     }
 }
 
