@@ -6,7 +6,6 @@
 use anyhow::Result;
 use serde_json::Value;
 
-pub mod base;
 pub mod elixir;
 pub mod php;
 pub mod python;

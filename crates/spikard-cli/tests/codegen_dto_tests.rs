@@ -1356,7 +1356,7 @@ fn asyncapi_handler_generation_writes_php_typed_scaffold() -> Result<()> {
                 "expected generated typed payload parsing"
             );
             assert!(
-                contents.contains("expectStringEnum($payload, 'type'"),
+                contents.contains("expectStringEnum($payload, \"type\""),
                 "expected const discriminator validation"
             );
             let report = QualityValidator::new(TargetLanguage::Php)

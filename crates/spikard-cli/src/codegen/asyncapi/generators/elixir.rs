@@ -2,10 +2,9 @@
 
 use crate::codegen::common::ensure_trailing_newline;
 use anyhow::{Result, bail};
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, elixir};
 
-use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// Elixir `AsyncAPI` code generator.
@@ -132,8 +131,8 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
                 for (index, channel) in channels.iter().enumerate() {
                     let suffix = if index + 1 == channels.len() { "" } else { "," };
                     code.push_str(&format!(
-                        "      %{{path: \"{}\", handler: {}}}{}\n",
-                        channel.path,
+                        "      %{{path: {}, handler: {}}}{}\n",
+                        elixir::string_literal(&channel.path),
                         handler_module_name(channel, protocol),
                         suffix
                     ));
@@ -148,8 +147,8 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
                 for (index, channel) in channels.iter().enumerate() {
                     let suffix = if index + 1 == channels.len() { "" } else { "," };
                     code.push_str(&format!(
-                        "      %{{path: \"{}\", producer: {}}}{}\n",
-                        channel.path,
+                        "      %{{path: {}, producer: {}}}{}\n",
+                        elixir::string_literal(&channel.path),
                         handler_module_name(channel, protocol),
                         suffix
                     ));
@@ -193,8 +192,8 @@ fn generate_fixture_entries(channels: &[ChannelInfo]) -> Vec<String> {
 
         if typed_messages.is_empty() {
             entries.push(format!(
-                "%{{path: \"{}\", message: nil, payload: %{{}}}}",
-                escape_string(&channel.path)
+                "%{{path: {}, message: nil, payload: %{{}}}}",
+                elixir::string_literal(&channel.path)
             ));
             continue;
         }
@@ -202,9 +201,9 @@ fn generate_fixture_entries(channels: &[ChannelInfo]) -> Vec<String> {
         for message in typed_messages {
             let module_name = elixir_message_module_name(channel, message);
             entries.push(format!(
-                "%{{path: \"{}\", message: \"{}\", payload: AsyncApiTypes.{module_name}.example() |> AsyncApiTypes.{module_name}.to_map()}}",
-                escape_string(&channel.path),
-                escape_string(&message.name)
+                "%{{path: {}, message: {}, payload: AsyncApiTypes.{module_name}.example() |> AsyncApiTypes.{module_name}.to_map()}}",
+                elixir::string_literal(&channel.path),
+                elixir::string_literal(&message.name)
             ));
         }
     }
@@ -380,14 +379,14 @@ fn generate_sse_handler(channel: &ChannelInfo) -> String {
                 "    payload = {module_name}.example() |> {module_name}.to_map()\n"
             ));
             code.push_str(&format!(
-                "    {{:ok, %Event{{event: \"{}\", data: payload}}, :done}}\n",
-                escape_string(&first_event_name)
+                "    {{:ok, %Event{{event: {}, data: payload}}, :done}}\n",
+                elixir::string_literal(&first_event_name)
             ));
         }
         None => {
             code.push_str(&format!(
-                "    {{:ok, %Event{{event: \"{}\", data: %{{}}}}, :done}}\n",
-                escape_string(&first_event_name)
+                "    {{:ok, %Event{{event: {}, data: %{{}}}}, :done}}\n",
+                elixir::string_literal(&first_event_name)
             ));
         }
     }
@@ -403,13 +402,13 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_name = format!("{module_name}{}", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{module_name} {field_name}"));
             code.push_str(&generate_named_schema(&nested_name, field_schema));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_name = format!("{module_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{module_name} {field_name} item"));
             code.push_str(&generate_named_schema(&nested_name, items));
             code.push('\n');
         }
@@ -426,7 +425,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     let enforce_keys = fields
         .iter()
         .filter(|(field_name, _)| required.iter().any(|required_name| required_name == *field_name))
-        .map(|(field_name, _)| format!(":{}", sanitize_elixir_field_name(field_name)))
+        .map(|(field_name, _)| format!(":{}", field_identifier(field_name)))
         .collect::<Vec<_>>();
     if !enforce_keys.is_empty() {
         code.push_str(&format!("  @enforce_keys [{}]\n", enforce_keys.join(", ")));
@@ -451,7 +450,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     code.push_str(
         &fields
             .iter()
-            .map(|(field_name, _)| format!("{}: nil", sanitize_elixir_field_name(field_name)))
+            .map(|(field_name, _)| format!("{}: nil", field_identifier(field_name)))
             .collect::<Vec<_>>()
             .join(", "),
     );
@@ -459,7 +458,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     code.push_str("  @type t :: %__MODULE__{\n");
     for (index, (field_name, field_schema)) in fields.iter().enumerate() {
         let suffix = if index + 1 == fields.len() { "" } else { "," };
-        let field_atom = sanitize_elixir_field_name(field_name);
+        let field_atom = field_identifier(field_name);
         let is_required = required.iter().any(|required_name| required_name == *field_name);
         let field_type = schema_to_elixir_type(module_name, field_name, field_schema, is_required);
         code.push_str(&format!("          {field_atom}: {field_type}{suffix}\n"));
@@ -473,7 +472,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     } else {
         code.push_str("    with ");
         for (index, (field_name, field_schema)) in fields.iter().enumerate() {
-            let field_atom = sanitize_elixir_field_name(field_name);
+            let field_atom = field_identifier(field_name);
             let is_required = required.iter().any(|required_name| required_name == *field_name);
             let expr = schema_from_map_expr(module_name, field_name, field_schema, is_required);
             let prefix = if index == 0 { "" } else { "         " };
@@ -484,7 +483,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     code.push_str("      {:ok, %__MODULE__{\n");
     for (index, (field_name, _)) in fields.iter().enumerate() {
         let suffix = if index + 1 == fields.len() { "" } else { "," };
-        let field_atom = sanitize_elixir_field_name(field_name);
+        let field_atom = field_identifier(field_name);
         code.push_str(&format!("        {field_atom}: {field_atom}{suffix}\n"));
     }
     code.push_str("      }}\n");
@@ -499,11 +498,11 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     code.push_str("  def to_map(payload) do\n");
     code.push_str("    %{}\n");
     for (field_name, field_schema) in &fields {
-        let field_atom = sanitize_elixir_field_name(field_name);
+        let field_atom = field_identifier(field_name);
         let value_expr = schema_to_wire_expr(module_name, field_name, field_schema, &format!("payload.{field_atom}"));
         code.push_str(&format!(
-            "    |> Assertions.put_if_present(\"{}\", {})\n",
-            escape_string(field_name),
+            "    |> Assertions.put_if_present({}, {})\n",
+            elixir::string_literal(field_name),
             value_expr
         ));
     }
@@ -514,7 +513,7 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
     code.push_str("    %__MODULE__{\n");
     for (index, (field_name, field_schema)) in fields.iter().enumerate() {
         let suffix = if index + 1 == fields.len() { "" } else { "," };
-        let field_atom = sanitize_elixir_field_name(field_name);
+        let field_atom = field_identifier(field_name);
         code.push_str(&format!(
             "      {field_atom}: {}{suffix}\n",
             schema_example_expr(module_name, field_name, field_schema)
@@ -528,29 +527,16 @@ fn generate_named_schema(module_name: &str, schema: &Value) -> String {
 }
 
 fn handler_module_name(channel: &ChannelInfo, protocol: &str) -> String {
-    let base = sanitize_identifier(&channel.name).to_pascal_case();
-    match protocol {
-        "websocket" => format!("{base}WebSocketHandler"),
-        "sse" => format!("{base}SseProducer"),
-        _ => base,
-    }
+    let role = match protocol {
+        "websocket" => "web socket handler",
+        "sse" => "sse producer",
+        _ => "",
+    };
+    type_identifier(&format!("{} {role}", channel.name))
 }
 
 fn elixir_message_module_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
-}
-
-fn sanitize_elixir_field_name(name: &str) -> String {
-    let candidate = name.to_snake_case();
-    match candidate.as_str() {
-        "end" | "when" | "fn" | "do" | "case" | "receive" | "after" | "rescue" | "catch" => {
-            format!("{candidate}_field")
-        }
-        _ => candidate,
-    }
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn schema_to_elixir_type(module_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
@@ -621,44 +607,44 @@ fn schema_from_map_expr(module_name: &str, field_name: &str, schema: &Value, req
     } else {
         "Assertions.optional_field"
     };
-    let key = escape_string(field_name);
+    let key = elixir::string_literal(field_name);
 
     if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let allowed = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("\"{}\"", escape_string(value)))
+            .map(|value| elixir::string_literal(value).to_string())
             .collect::<Vec<_>>()
             .join(", ");
         return format!(
-            "{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_string_enum(value, [{allowed}]) end)"
+            "{accessor}(payload, {key}, fn value -> Assertions.coerce_string_enum(value, [{allowed}]) end)"
         );
     }
 
     if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
         return format!(
-            "{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_string_enum(value, [\"{}\"]) end)",
-            escape_string(const_value)
+            "{accessor}(payload, {key}, fn value -> Assertions.coerce_string_enum(value, [{}]) end)",
+            elixir::string_literal(const_value)
         );
     }
 
     match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
-            Some("date-time") => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_datetime/1)"),
-            Some("date") => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_date/1)"),
-            _ => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_string/1)"),
+            Some("date-time") => format!("{accessor}(payload, {key}, &Assertions.coerce_datetime/1)"),
+            Some("date") => format!("{accessor}(payload, {key}, &Assertions.coerce_date/1)"),
+            _ => format!("{accessor}(payload, {key}, &Assertions.coerce_string/1)"),
         },
-        Some("integer") => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_integer/1)"),
-        Some("number") => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_float/1)"),
-        Some("boolean") => format!("{accessor}(payload, \"{key}\", &Assertions.coerce_boolean/1)"),
+        Some("integer") => format!("{accessor}(payload, {key}, &Assertions.coerce_integer/1)"),
+        Some("number") => format!("{accessor}(payload, {key}, &Assertions.coerce_float/1)"),
+        Some("boolean") => format!("{accessor}(payload, {key}, &Assertions.coerce_boolean/1)"),
         Some("object") => {
             if schema_has_named_object_shape(schema) {
                 let nested_module = nested_module_name(module_name, field_name);
                 format!(
-                    "{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_object(value, AsyncApiTypes.{nested_module}) end)"
+                    "{accessor}(payload, {key}, fn value -> Assertions.coerce_object(value, AsyncApiTypes.{nested_module}) end)"
                 )
             } else {
-                format!("{accessor}(payload, \"{key}\", &Assertions.coerce_map/1)")
+                format!("{accessor}(payload, {key}, &Assertions.coerce_map/1)")
             }
         }
         Some("array") => {
@@ -666,9 +652,9 @@ fn schema_from_map_expr(module_name: &str, field_name: &str, schema: &Value, req
                 || "&Function.identity/1".to_string(),
                 |items| array_item_coercer_expr(module_name, field_name, items),
             );
-            format!("{accessor}(payload, \"{key}\", fn value -> Assertions.coerce_list(value, {coercer}) end)")
+            format!("{accessor}(payload, {key}, fn value -> Assertions.coerce_list(value, {coercer}) end)")
         }
-        _ => format!("{accessor}(payload, \"{key}\", fn value -> {{:ok, value}} end)"),
+        _ => format!("{accessor}(payload, {key}, fn value -> {{:ok, value}} end)"),
     }
 }
 
@@ -677,7 +663,7 @@ fn array_item_coercer_expr(module_name: &str, field_name: &str, schema: &Value) 
         let allowed = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("\"{}\"", escape_string(value)))
+            .map(|value| elixir::string_literal(value).to_string())
             .collect::<Vec<_>>()
             .join(", ");
         return format!("fn value -> Assertions.coerce_string_enum(value, [{allowed}]) end");
@@ -685,8 +671,8 @@ fn array_item_coercer_expr(module_name: &str, field_name: &str, schema: &Value) 
 
     if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
         return format!(
-            "fn value -> Assertions.coerce_string_enum(value, [\"{}\"]) end",
-            escape_string(const_value)
+            "fn value -> Assertions.coerce_string_enum(value, [{}]) end",
+            elixir::string_literal(const_value)
         );
     }
 
@@ -743,7 +729,7 @@ fn schema_to_wire_expr(module_name: &str, field_name: &str, schema: &Value, valu
 
 fn schema_example_expr(module_name: &str, field_name: &str, schema: &Value) -> String {
     if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        return format!("\"{}\"", escape_string(const_value));
+        return elixir::string_literal(const_value).to_string();
     }
 
     if let Some(enum_value) = schema
@@ -752,14 +738,14 @@ fn schema_example_expr(module_name: &str, field_name: &str, schema: &Value) -> S
         .and_then(|values| values.first())
         .and_then(Value::as_str)
     {
-        return format!("\"{}\"", escape_string(enum_value));
+        return elixir::string_literal(enum_value).to_string();
     }
 
     match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date-time") => "~U[2025-01-01 00:00:00Z]".to_string(),
             Some("date") => "~D[2025-01-01]".to_string(),
-            _ => format!("\"{}\"", escape_string(field_name)),
+            _ => elixir::string_literal(field_name).to_string(),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -792,7 +778,7 @@ fn schema_example_expr(module_name: &str, field_name: &str, schema: &Value) -> S
 
 fn array_item_example_expr(module_name: &str, field_name: &str, schema: &Value) -> String {
     if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        return format!("\"{}\"", escape_string(const_value));
+        return elixir::string_literal(const_value).to_string();
     }
     if let Some(enum_value) = schema
         .get("enum")
@@ -800,13 +786,13 @@ fn array_item_example_expr(module_name: &str, field_name: &str, schema: &Value) 
         .and_then(|values| values.first())
         .and_then(Value::as_str)
     {
-        return format!("\"{}\"", escape_string(enum_value));
+        return elixir::string_literal(enum_value).to_string();
     }
     match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date-time") => "~U[2025-01-01 00:00:00Z]".to_string(),
             Some("date") => "~D[2025-01-01]".to_string(),
-            _ => format!("\"{}\"", escape_string(field_name)),
+            _ => elixir::string_literal(field_name).to_string(),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -826,11 +812,19 @@ fn array_item_example_expr(module_name: &str, field_name: &str, schema: &Value) 
 }
 
 fn nested_module_name(module_name: &str, field_name: &str) -> String {
-    format!("{module_name}{}", field_name.to_pascal_case())
+    type_identifier(&format!("{module_name} {field_name}"))
 }
 
 fn nested_array_module_name(module_name: &str, field_name: &str) -> String {
-    format!("{module_name}{}Item", field_name.to_pascal_case())
+    type_identifier(&format!("{module_name} {field_name} item"))
+}
+
+fn type_identifier(text: &str) -> String {
+    elixir::identifier(text, IdentifierKind::Type).to_string()
+}
+
+fn field_identifier(name: &str) -> String {
+    elixir::identifier(name, IdentifierKind::Variable).to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
@@ -859,8 +853,4 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_some_and(|properties| !properties.is_empty())
-}
-
-fn escape_string(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
 }

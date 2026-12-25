@@ -1,6 +1,7 @@
 //! Ruby `OpenRPC` code generation.
 
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, ruby};
 
 use crate::codegen::openrpc::spec_parser::OpenRpcSpec;
 
@@ -17,11 +18,8 @@ impl OpenRpcGenerator for RubyOpenRpcGenerator {
         code.push_str("# frozen_string_literal: true\n\n");
         code.push_str("# JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
         code.push_str("#\n");
-        code.push_str("# Generated from: ");
-        code.push_str(&spec.info.title);
-        code.push_str(" v");
-        code.push_str(&spec.info.version);
-        code.push_str("\n\n");
+        let source = format!("Generated from: {} v{}", spec.info.title, spec.info.version);
+        code.push_str(&format!("{}\n\n", ruby::comment(&source, 0)));
 
         code.push_str("require 'json'\n");
         code.push_str("require 'webrick'\n\n");
@@ -56,8 +54,11 @@ impl OpenRpcGenerator for RubyOpenRpcGenerator {
             .methods
             .iter()
             .map(|method| {
-                let handler_class = format!("Handle{}", pascal_case(&method.name));
-                format!("  '{}' => {handler_class}", escape_single_quoted(&method.name))
+                format!(
+                    "  {} => {}",
+                    ruby::string_literal(&method.name),
+                    handler_class_name(&method.name)
+                )
             })
             .collect::<Vec<_>>();
         if !handler_entries.is_empty() {
@@ -152,17 +153,14 @@ fn generate_ruby_handler(
     code: &mut String,
     method: &crate::codegen::openrpc::spec_parser::OpenRpcMethod,
 ) -> Result<()> {
-    let handler_name = format!("Handle{}", pascal_case(&method.name));
+    let handler_name = handler_class_name(&method.name);
 
-    code.push_str(&format!(
-        "# Handles the '{}' JSON-RPC method.\n",
-        escape_single_quoted(&method.name)
-    ));
+    let heading = format!("Handles the '{}' JSON-RPC method.", method.name);
+    code.push_str(&format!("{}\n", ruby::comment(&heading, 0)));
     code.push_str(&format!("class {handler_name}\n"));
     code.push_str("  # Executes the JSON-RPC method implementation.\n");
     if let Some(summary) = &method.summary {
-        let safe_summary = escape_comment(summary);
-        code.push_str(&format!("  # {safe_summary}\n"));
+        code.push_str(&format!("  {}\n", ruby::comment(summary, 2)));
     }
     code.push_str("  def execute(params)\n");
 
@@ -170,9 +168,10 @@ fn generate_ruby_handler(
         code.push_str("    validate_params(params)\n");
     }
 
+    let instruction = format!("Implement {handler_name}.execute for {}", method.name);
     code.push_str(&format!(
-        "    raise NotImplementedError, 'Implement {handler_name}#execute for {}'\n",
-        escape_single_quoted(&method.name)
+        "    raise NotImplementedError, {}\n",
+        ruby::string_literal(&instruction)
     ));
     code.push_str("  end\n");
 
@@ -185,9 +184,9 @@ fn generate_ruby_handler(
             code.push_str("  def validate_params(params)\n");
             for param in required_params {
                 code.push_str(&format!(
-                    "    raise JsonRpcError.invalid_params('Missing required parameter: {}') unless params.key?('{}')\n",
-                    escape_single_quoted(&param.name),
-                    escape_single_quoted(&param.name)
+                    "    raise JsonRpcError.invalid_params({}) unless params.key?({})\n",
+                    ruby::string_literal(&format!("Missing required parameter: {}", param.name)),
+                    ruby::string_literal(&param.name)
                 ));
             }
             code.push_str("  end\n");
@@ -199,23 +198,6 @@ fn generate_ruby_handler(
     Ok(())
 }
 
-fn pascal_case(input: &str) -> String {
-    input
-        .split('.')
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect::<String>()
-}
-
-fn escape_single_quoted(input: &str) -> String {
-    input.replace('\\', "\\\\").replace('\'', "\\'")
-}
-
-fn escape_comment(input: &str) -> String {
-    input.replace('\n', " ")
+fn handler_class_name(method_name: &str) -> String {
+    ruby::identifier(&format!("handle {method_name}"), IdentifierKind::Type).to_string()
 }

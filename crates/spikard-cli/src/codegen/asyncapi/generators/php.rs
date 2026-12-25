@@ -1,10 +1,10 @@
 //! PHP `AsyncAPI` code generation.
 
 use anyhow::{Result, bail};
-use heck::ToPascalCase;
+use heck::ToSnakeCase;
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, php};
 
-use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// PHP `AsyncAPI` code generator
@@ -50,18 +50,21 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                 code.push_str("echo \"Testing WebSocket endpoints...\\n\";\n\n");
 
                 for channel in channels {
-                    let fixture_name = sanitize_identifier(&channel.name);
-                    code.push_str(&format!("// Test channel: {}\n", channel.path));
+                    let fixture_name = php::string_literal(&channel.name.to_snake_case());
                     code.push_str(&format!(
-                        "$wsUri = str_replace('http://', 'ws://', $baseUri) . '{}';\n",
-                        channel.path
+                        "{}\n",
+                        php::comment(&format!("Test channel: {}", channel.path), 0)
+                    ));
+                    code.push_str(&format!(
+                        "$wsUri = str_replace('http://', 'ws://', $baseUri) . {};\n",
+                        php::string_literal(&channel.path)
                     ));
                     code.push_str("echo \"Connecting to {$wsUri}...\\n\";\n\n");
 
                     code.push_str("// Add WebSocket client library (e.g., ratchet/pawl)\n");
                     code.push_str("// \\Ratchet\\Client\\connect($wsUri)->then(\n");
                     code.push_str("//     function($conn) {\n");
-                    code.push_str(&format!("//         $fixture = loadFixture('{fixture_name}');\n"));
+                    code.push_str(&format!("//         $fixture = loadFixture({fixture_name});\n"));
                     code.push_str("//         $conn->send(json_encode($fixture, JSON_THROW_ON_ERROR));\n");
                     code.push_str("//         $conn->on('message', function($msg) use ($conn) {\n");
                     code.push_str("//             echo \"Received: {$msg}\\n\";\n");
@@ -81,9 +84,15 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                 code.push_str("echo \"Testing SSE endpoints...\\n\";\n\n");
 
                 for channel in channels {
-                    let fixture_name = sanitize_identifier(&channel.name);
-                    code.push_str(&format!("// Test channel: {}\n", channel.path));
-                    code.push_str(&format!("$sseUri = $baseUri . '{}';\n", channel.path));
+                    let fixture_name = php::string_literal(&channel.name.to_snake_case());
+                    code.push_str(&format!(
+                        "{}\n",
+                        php::comment(&format!("Test channel: {}", channel.path), 0)
+                    ));
+                    code.push_str(&format!(
+                        "$sseUri = $baseUri . {};\n",
+                        php::string_literal(&channel.path)
+                    ));
                     code.push_str("echo \"Connecting to {$sseUri}...\\n\";\n\n");
 
                     code.push_str("// Open SSE stream\n");
@@ -111,7 +120,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     code.push_str("fclose($stream);\n\n");
 
                     code.push_str("// Load expected fixture for validation\n");
-                    code.push_str(&format!("$expectedFixture = loadFixture('{fixture_name}');\n"));
+                    code.push_str(&format!("$expectedFixture = loadFixture({fixture_name});\n"));
                     code.push_str("echo \"Collected \" . count($events) . \" events\\n\\n\";\n");
                 }
 
@@ -158,7 +167,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
 
                 for channel in channels {
                     code.push_str(&generate_channel_message_models(channel));
-                    let class_name = camel_identifier(&channel.name);
+                    let handler_class = type_identifier(&format!("{} handler", channel.name));
                     let message_description = if channel.messages.is_empty() {
                         "messages".to_string()
                     } else {
@@ -166,10 +175,10 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     };
                     let payload_type = php_channel_payload_type(channel).unwrap_or_else(|| "array".to_string());
 
-                    code.push_str(&format!("/**\n * WebSocket handler for {}\n", channel.path));
-                    code.push_str(&format!(" * Handles: {message_description}\n */\n"));
+                    let summary = format!("WebSocket handler for {}\nHandles: {message_description}", channel.path);
+                    code.push_str(&format!("{}\n", php::docstring(&summary, 0)));
                     code.push_str(&format!(
-                        "final class {class_name}Handler implements WebSocketHandlerInterface\n"
+                        "final class {handler_class} implements WebSocketHandlerInterface\n"
                     ));
                     code.push_str("{\n");
                     code.push_str("    /**\n");
@@ -187,10 +196,8 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     code.push_str("    public function onMessage(string $message): void\n");
                     code.push_str("    {\n");
                     code.push_str("        $payload = $this->parseMessage($message);\n");
-                    code.push_str(&format!(
-                        "        // Handle {} received on {}\n",
-                        message_description, channel.path
-                    ));
+                    let action = format!("Handle {} received on {}", message_description, channel.path);
+                    code.push_str(&format!("        {}\n", php::comment(&action, 8)));
                     code.push_str("        unset($payload);\n");
                     code.push_str("    }\n\n");
 
@@ -233,8 +240,8 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                                 code.push_str("        }\n");
                             }
                             code.push_str(&format!(
-                                "        throw new RuntimeException('Unsupported message payload for {}');\n",
-                                channel.path
+                                "        throw new RuntimeException({});\n",
+                                php::string_literal(&format!("Unsupported message payload for {}", channel.path))
                             ));
                         }
                     }
@@ -250,17 +257,20 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
 
                 for channel in channels {
                     code.push_str(&generate_channel_message_models(channel));
-                    let class_name = camel_identifier(&channel.name);
+                    let producer_class = type_identifier(&format!("{} producer", channel.name));
                     let message_description = if channel.messages.is_empty() {
                         "events".to_string()
                     } else {
                         channel.messages.join(", ")
                     };
 
-                    code.push_str(&format!("/**\n * SSE event producer for {}\n", channel.path));
-                    code.push_str(&format!(" * Produces: {message_description}\n */\n"));
+                    let summary = format!(
+                        "SSE event producer for {}\nProduces: {message_description}",
+                        channel.path
+                    );
+                    code.push_str(&format!("{}\n", php::docstring(&summary, 0)));
                     code.push_str(&format!(
-                        "final class {class_name}Producer implements SseEventProducerInterface\n"
+                        "final class {producer_class} implements SseEventProducerInterface\n"
                     ));
                     code.push_str("{\n");
                     code.push_str("    /**\n");
@@ -269,10 +279,8 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     code.push_str("     */\n");
                     code.push_str("    public function __invoke(): Generator\n");
                     code.push_str("    {\n");
-                    code.push_str(&format!(
-                        "        // Implement event generation logic for {}\n",
-                        channel.path
-                    ));
+                    let action = format!("Implement event generation logic for {}", channel.path);
+                    code.push_str(&format!("        {}\n", php::comment(&action, 8)));
                     if let Some(message) = channel
                         .message_definitions
                         .iter()
@@ -285,8 +293,8 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                         );
                     } else {
                         code.push_str(&format!(
-                            "        yield \"data: \" . json_encode(['channel' => '{}', 'event' => 'replace-me'], JSON_THROW_ON_ERROR) . \"\\n\\n\";\n",
-                            channel.path
+                            "        yield \"data: \" . json_encode(['channel' => {}, 'event' => 'replace-me'], JSON_THROW_ON_ERROR) . \"\\n\\n\";\n",
+                            php::string_literal(&channel.path)
                         ));
                     }
                     code.push_str("    }\n");
@@ -311,18 +319,19 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
         code.push_str("        }\n");
 
         for channel in channels {
-            let class_name = camel_identifier(&channel.name);
+            let handler_class = type_identifier(&format!("{} handler", channel.name));
+            let producer_class = type_identifier(&format!("{} producer", channel.name));
             match protocol {
                 "websocket" | "ws" => {
                     code.push_str(&format!(
-                        "        $app = $app->addWebSocket('{}', new {}Handler());\n",
-                        channel.path, class_name
+                        "        $app = $app->addWebSocket({}, new {handler_class}());\n",
+                        php::string_literal(&channel.path)
                     ));
                 }
                 "sse" => {
                     code.push_str(&format!(
-                        "        $app = $app->addSse('{}', new {}Producer());\n",
-                        channel.path, class_name
+                        "        $app = $app->addSse({}, new {producer_class}());\n",
+                        php::string_literal(&channel.path)
                     ));
                 }
                 _ => {}
@@ -344,23 +353,6 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
         code.push_str("}\n");
 
         Ok(code)
-    }
-}
-
-fn camel_identifier(name: &str) -> String {
-    let base = sanitize_identifier(name);
-    let mut result = String::new();
-    for part in base.split('_').filter(|segment| !segment.is_empty()) {
-        let mut chars = part.chars();
-        if let Some(first) = chars.next() {
-            result.push(first.to_ascii_uppercase());
-            result.push_str(chars.as_str());
-        }
-    }
-    if result.is_empty() {
-        "Handler".to_string()
-    } else {
-        result
     }
 }
 
@@ -509,14 +501,11 @@ fn php_channel_payload_type(channel: &ChannelInfo) -> Option<String> {
 }
 
 fn php_channel_union_name(channel: &ChannelInfo) -> String {
-    format!("{}Message", channel.name.to_pascal_case())
+    type_identifier(&format!("{} message", channel.name))
 }
 
 fn php_message_type_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value, implements_union: bool) -> String {
@@ -524,13 +513,13 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_name = format!("{class_name}{}", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{class_name} {field_name}"));
             code.push_str(&generate_named_schema(channel, &nested_name, field_schema, false));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_name = format!("{class_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{class_name} {field_name} item"));
             code.push_str(&generate_named_schema(channel, &nested_name, items, false));
             code.push('\n');
         }
@@ -553,12 +542,16 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
     code.push_str("    /**\n");
     for (field_name, field_schema) in &properties {
         let doc_type = schema_to_php_doc_type(class_name, field_name, field_schema, true);
-        code.push_str(&format!("     * @param {doc_type} ${field_name}\n"));
+        code.push_str(&format!(
+            "     * @param {doc_type} ${}\n",
+            property_identifier(field_name)
+        ));
     }
     code.push_str("     */\n");
     code.push_str("    public function __construct(\n");
     for (index, (field_name, field_schema)) in constructor_properties.iter().enumerate() {
         let is_required = required.iter().any(|required_name| required_name == field_name);
+        let property = property_identifier(field_name);
         let native_type = schema_to_php_native_type(class_name, field_name, field_schema, is_required);
         let comma = if index + 1 == constructor_properties.len() {
             ""
@@ -566,9 +559,9 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
             ","
         };
         if is_required {
-            code.push_str(&format!("        public {native_type} ${field_name}{comma}\n"));
+            code.push_str(&format!("        public {native_type} ${property}{comma}\n"));
         } else {
-            code.push_str(&format!("        public {native_type} ${field_name} = null{comma}\n"));
+            code.push_str(&format!("        public {native_type} ${property} = null{comma}\n"));
         }
     }
     code.push_str("    ) {}\n\n");
@@ -581,7 +574,10 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
         let is_required = required.iter().any(|required_name| required_name == field_name);
         let comma = if index + 1 == properties.len() { "" } else { "," };
         let expr = schema_to_php_value_expr(class_name, field_name, field_schema, is_required);
-        code.push_str(&format!("            {field_name}: {expr}{comma}\n"));
+        code.push_str(&format!(
+            "            {}: {expr}{comma}\n",
+            property_identifier(field_name)
+        ));
     }
     code.push_str("        );\n");
     code.push_str("    }\n\n");
@@ -604,7 +600,7 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
     for (field_name, field_schema) in &properties {
         let is_required = required.iter().any(|required_name| required_name == field_name);
         let expr = schema_to_php_serialize_expr(field_name, field_schema, is_required);
-        code.push_str(&format!("            '{field_name}' => {expr},\n"));
+        code.push_str(&format!("            {} => {expr},\n", php::string_literal(field_name)));
     }
     code.push_str("        ];\n");
     code.push_str("    }\n\n");
@@ -615,7 +611,10 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
     for (index, (field_name, field_schema)) in properties.iter().enumerate() {
         let comma = if index + 1 == properties.len() { "" } else { "," };
         let expr = schema_to_php_example_expr(class_name, field_name, field_schema);
-        code.push_str(&format!("            {field_name}: {expr}{comma}\n"));
+        code.push_str(&format!(
+            "            {}: {expr}{comma}\n",
+            property_identifier(field_name)
+        ));
     }
     code.push_str("        );\n");
     code.push_str("    }\n");
@@ -636,7 +635,7 @@ fn schema_to_php_native_type(parent_name: &str, field_name: &str, schema: &Value
         Some("array") => "array".to_string(),
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{parent_name}{}", field_name.to_pascal_case())
+                type_identifier(&format!("{parent_name} {field_name}"))
             } else {
                 "array".to_string()
             }
@@ -665,7 +664,7 @@ fn schema_to_php_doc_type(parent_name: &str, field_name: &str, schema: &Value, r
                 || "mixed".to_string(),
                 |items| {
                     if schema_has_named_object_shape(items) {
-                        format!("{parent_name}{}Item", field_name.to_pascal_case())
+                        type_identifier(&format!("{parent_name} {field_name} item"))
                     } else {
                         schema_to_php_doc_type(parent_name, field_name, items, true)
                     }
@@ -675,7 +674,7 @@ fn schema_to_php_doc_type(parent_name: &str, field_name: &str, schema: &Value, r
         }
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{parent_name}{}", field_name.to_pascal_case())
+                type_identifier(&format!("{parent_name} {field_name}"))
             } else {
                 "array<string, mixed>".to_string()
             }
@@ -691,103 +690,105 @@ fn schema_to_php_doc_type(parent_name: &str, field_name: &str, schema: &Value, r
 }
 
 fn schema_to_php_value_expr(parent_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
+    let key = php::string_literal(field_name);
     let inner = if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let literals = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("'{value}'"))
+            .map(|value| php::string_literal(value).to_string())
             .collect::<Vec<_>>();
         if literals.is_empty() {
-            format!("self::expectString($payload, '{field_name}')")
+            format!("self::expectString($payload, {key})")
         } else {
-            format!(
-                "self::expectStringEnum($payload, '{field_name}', [{}])",
-                literals.join(", ")
-            )
+            format!("self::expectStringEnum($payload, {key}, [{}])", literals.join(", "))
         }
     } else if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        format!("self::expectStringEnum($payload, '{field_name}', ['{const_value}'])")
+        format!(
+            "self::expectStringEnum($payload, {key}, [{}])",
+            php::string_literal(const_value)
+        )
     } else {
         match schema.get("type").and_then(Value::as_str) {
             Some("string") => match schema.get("format").and_then(Value::as_str) {
-                Some("date" | "date-time") => format!("self::expectDateTime($payload, '{field_name}')"),
-                _ => format!("self::expectString($payload, '{field_name}')"),
+                Some("date" | "date-time") => format!("self::expectDateTime($payload, {key})"),
+                _ => format!("self::expectString($payload, {key})"),
             },
-            Some("integer") => format!("self::expectInt($payload, '{field_name}')"),
-            Some("number") => format!("self::expectFloat($payload, '{field_name}')"),
-            Some("boolean") => format!("self::expectBool($payload, '{field_name}')"),
+            Some("integer") => format!("self::expectInt($payload, {key})"),
+            Some("number") => format!("self::expectFloat($payload, {key})"),
+            Some("boolean") => format!("self::expectBool($payload, {key})"),
             Some("array") => {
                 if let Some(items) = schema.get("items")
                     && schema_has_named_object_shape(items)
                 {
-                    let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
+                    let item_class = type_identifier(&format!("{parent_name} {field_name} item"));
                     format!(
-                        "array_map(static fn(array $item): {item_class} => {item_class}::fromArray($item), self::expectHashList($payload, '{field_name}'))"
+                        "array_map(static fn(array $item): {item_class} => {item_class}::fromArray($item), self::expectHashList($payload, {key}))"
                     )
                 } else {
-                    format!("self::expectList($payload, '{field_name}')")
+                    format!("self::expectList($payload, {key})")
                 }
             }
             Some("object") => {
                 if schema_has_named_object_shape(schema) {
-                    let nested_class = format!("{parent_name}{}", field_name.to_pascal_case());
-                    format!("{nested_class}::fromArray(self::expectHash($payload, '{field_name}'))")
+                    let nested_class = type_identifier(&format!("{parent_name} {field_name}"));
+                    format!("{nested_class}::fromArray(self::expectHash($payload, {key}))")
                 } else {
-                    format!("self::expectHash($payload, '{field_name}')")
+                    format!("self::expectHash($payload, {key})")
                 }
             }
-            _ => format!("$payload['{field_name}'] ?? null"),
+            _ => format!("$payload[{key}] ?? null"),
         }
     };
 
     if required {
         inner
     } else {
-        format!("array_key_exists('{field_name}', $payload) ? {inner} : null")
+        format!("array_key_exists({key}, $payload) ? {inner} : null")
     }
 }
 
 fn schema_to_php_serialize_expr(field_name: &str, schema: &Value, required: bool) -> String {
+    let property = property_identifier(field_name);
     match schema.get("type").and_then(Value::as_str) {
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date") => {
                 if required {
-                    format!("$this->{field_name}->format('Y-m-d')")
+                    format!("$this->{property}->format('Y-m-d')")
                 } else {
-                    format!("$this->{field_name}?->format('Y-m-d')")
+                    format!("$this->{property}?->format('Y-m-d')")
                 }
             }
             Some("date-time") => {
                 if required {
-                    format!("$this->{field_name}->format(DateTimeInterface::ATOM)")
+                    format!("$this->{property}->format(DateTimeInterface::ATOM)")
                 } else {
-                    format!("$this->{field_name}?->format(DateTimeInterface::ATOM)")
+                    format!("$this->{property}?->format(DateTimeInterface::ATOM)")
                 }
             }
-            _ => format!("$this->{field_name}"),
+            _ => format!("$this->{property}"),
         },
         Some("array") => {
             if let Some(items) = schema.get("items")
                 && schema_has_named_object_shape(items)
             {
                 return if required {
-                    format!("array_map(static fn($item) => $item->toArray(), $this->{field_name})")
+                    format!("array_map(static fn($item) => $item->toArray(), $this->{property})")
                 } else {
                     format!(
-                        "$this->{field_name} === null ? null : array_map(static fn($item) => $item->toArray(), $this->{field_name})"
+                        "$this->{property} === null ? null : array_map(static fn($item) => $item->toArray(), $this->{property})"
                     )
                 };
             }
-            format!("$this->{field_name}")
+            format!("$this->{property}")
         }
         Some("object") if schema_has_named_object_shape(schema) => {
             if required {
-                format!("$this->{field_name}->toArray()")
+                format!("$this->{property}->toArray()")
             } else {
-                format!("$this->{field_name}?->toArray()")
+                format!("$this->{property}?->toArray()")
             }
         }
-        _ => format!("$this->{field_name}"),
+        _ => format!("$this->{property}"),
     }
 }
 
@@ -805,7 +806,7 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date") => "new DateTimeImmutable('2025-01-01')".to_string(),
             Some("date-time") => "new DateTimeImmutable('2025-01-01T00:00:00Z')".to_string(),
-            _ => format!("'{field_name}'"),
+            _ => php::string_literal(field_name).to_string(),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -814,14 +815,14 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
             if let Some(items) = schema.get("items")
                 && schema_has_named_object_shape(items)
             {
-                let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
+                let item_class = type_identifier(&format!("{parent_name} {field_name} item"));
                 return format!("[{item_class}::example()]");
             }
             "[]".to_string()
         }
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{}{}::example()", parent_name, field_name.to_pascal_case())
+                format!("{}::example()", type_identifier(&format!("{parent_name} {field_name}")))
             } else {
                 "[]".to_string()
             }
@@ -832,12 +833,20 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
 
 fn literal_php_value(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("'{value}'"),
+        Value::String(value) => php::string_literal(value).to_string(),
         Value::Bool(value) => value.to_string(),
         Value::Number(value) => value.to_string(),
         Value::Null => "null".to_string(),
         _ => "null".to_string(),
     }
+}
+
+fn type_identifier(text: &str) -> String {
+    php::identifier(text, IdentifierKind::Type).to_string()
+}
+
+fn property_identifier(name: &str) -> String {
+    php::identifier(name, IdentifierKind::Variable).to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {

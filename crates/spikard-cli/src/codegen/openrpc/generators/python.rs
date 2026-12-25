@@ -1,10 +1,11 @@
 //! Python `OpenRPC` code generation.
 
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{Escaped, IdentifierKind, python};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::codegen::common::python_bool;
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcMethod, OpenRpcSpec, get_method_params_class_name, get_result_class_name, resolve_schema, schema_ref_name,
 };
@@ -73,12 +74,11 @@ impl OpenRpcGenerator for PythonOpenRpcGenerator {
         let mut code = String::new();
 
         code.push_str("# ruff: noqa: INP001\n");
-        code.push_str("\"\"\"JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\n");
-        code.push_str("Generated from: ");
-        code.push_str(&spec.info.title);
-        code.push_str(" v");
-        code.push_str(&spec.info.version);
-        code.push_str("\n\"\"\"\n\n");
+        let header = format!(
+            "JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\nGenerated from: {} v{}",
+            spec.info.title, spec.info.version
+        );
+        code.push_str(&format!("{}\n\n", python::docstring(&header, 0)));
         code.push_str("from __future__ import annotations\n\n");
 
         if uses_date || uses_datetime {
@@ -112,7 +112,10 @@ impl OpenRpcGenerator for PythonOpenRpcGenerator {
 
         for method in &spec.methods {
             let handler_name = handler_name_for_method(&method.name);
-            code.push_str(&format!("        if method_name == \"{}\":\n", method.name));
+            code.push_str(&format!(
+                "        if method_name == {}:\n",
+                python::string_literal(&method.name)
+            ));
             if method.params.is_empty() {
                 code.push_str(&format!(
                     "            return {{\"jsonrpc\": \"2.0\", \"result\": msgspec.to_builtins(await {handler_name}()), \"id\": request_id}}\n"
@@ -308,8 +311,8 @@ fn generate_struct_class(
 
     code.push_str(&format!("class {class_name}(msgspec.Struct, frozen=True):\n"));
     code.push_str(&format!(
-        "    \"\"\"{}.\"\"\"\n",
-        dto_docstring(description, &format!("{class_name} object"), None)
+        "    {}\n",
+        dto_docstring(description, &format!("{class_name} object"))
     ));
 
     let Some(props) = resolved.get("properties").and_then(Value::as_object) else {
@@ -328,7 +331,7 @@ fn generate_struct_class(
     let required_fields = required_field_names(resolved);
     for (field_name, field_schema) in props {
         let py_type = json_schema_to_python_type(spec, field_schema, Some(class_name), Some(field_name), None);
-        let python_name = python_identifier(field_name);
+        let python_name = field_identifier(field_name);
         code.push_str("    ");
         code.push_str(&render_field_definition(
             &python_name,
@@ -356,7 +359,7 @@ fn generate_python_handler(code: &mut String, spec: &OpenRpcSpec, method: &OpenR
         ));
     }
     code.push_str(&format!(
-        "    \"\"\"{}.\"\"\"\n",
+        "    {}\n",
         handler_docstring(method.summary.as_deref(), method.description.as_deref(), &method.name)
     ));
     if !method.params.is_empty() {
@@ -379,11 +382,11 @@ fn generate_python_handler(code: &mut String, spec: &OpenRpcSpec, method: &OpenR
 }
 
 fn handler_name_for_method(method_name: &str) -> String {
-    format!("handle_{}", python_identifier(&method_name.replace(['.', '-'], "_")))
+    python::identifier(&format!("handle {method_name}"), IdentifierKind::Function).to_string()
 }
 
 fn component_class_name(name: &str) -> String {
-    name.to_pascal_case()
+    python::identifier(name, IdentifierKind::Type).to_string()
 }
 
 fn schema_description(schema: &Value) -> Option<&str> {
@@ -401,12 +404,8 @@ fn result_type_for_method(_spec: &OpenRpcSpec, method: &OpenRpcMethod) -> String
     schema_ref_name(&method.result.schema).map_or_else(|| get_result_class_name(&method.name), component_class_name)
 }
 
-fn python_identifier(name: &str) -> String {
-    if name.contains(['-', '.']) || name.chars().any(char::is_uppercase) {
-        name.to_snake_case()
-    } else {
-        name.to_string()
-    }
+fn field_identifier(name: &str) -> String {
+    python::identifier(name, IdentifierKind::Variable).to_string()
 }
 
 fn render_field_definition(field_name: &str, field_type: &str, wire_name: &str, required: bool) -> String {
@@ -416,29 +415,28 @@ fn render_field_definition(field_name: &str, field_type: &str, wire_name: &str, 
         format!("{field_type} | None")
     };
 
+    let wire_literal = python::string_literal(wire_name);
     match (field_name == wire_name, required) {
         (true, true) => format!("{field_name}: {annotated_type}"),
-        (false, true) => format!("{field_name}: {annotated_type} = msgspec.field(name=\"{wire_name}\")"),
+        (false, true) => format!("{field_name}: {annotated_type} = msgspec.field(name={wire_literal})"),
         (true, false) => format!("{field_name}: {annotated_type} = None"),
         (false, false) => {
-            format!("{field_name}: {annotated_type} = msgspec.field(default=None, name=\"{wire_name}\")")
+            format!("{field_name}: {annotated_type} = msgspec.field(default=None, name={wire_literal})")
         }
     }
 }
 
-fn dto_docstring(description: Option<&str>, fallback: &str, suffix: Option<&str>) -> String {
-    let base = description.unwrap_or(fallback).trim();
-    let decorated = suffix.map_or_else(|| base.to_string(), |value| format!("{base} ({value})"));
-    ensure_sentence(&decorated)
+fn dto_docstring(description: Option<&str>, fallback: &str) -> Escaped {
+    python::docstring(&ensure_sentence(description.unwrap_or(fallback)), 4)
 }
 
-fn handler_docstring(summary: Option<&str>, description: Option<&str>, method_name: &str) -> String {
+fn handler_docstring(summary: Option<&str>, description: Option<&str>, method_name: &str) -> Escaped {
     let base = summary
         .or(description)
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .unwrap_or(method_name);
-    ensure_sentence(base)
+    python::docstring(&ensure_sentence(base), 4)
 }
 
 fn ensure_sentence(text: &str) -> String {
@@ -535,9 +533,9 @@ fn json_enum_to_python_literal(schema: &Value) -> Option<String> {
     let mut rendered = Vec::new();
     for value in values {
         match value {
-            Value::String(string) => rendered.push(format!("{string:?}")),
+            Value::String(string) => rendered.push(python::string_literal(string).to_string()),
             Value::Number(number) => rendered.push(number.to_string()),
-            Value::Bool(boolean) => rendered.push(boolean.to_string()),
+            Value::Bool(boolean) => rendered.push(python_bool(*boolean).to_string()),
             _ => return None,
         }
     }
@@ -562,7 +560,7 @@ fn inline_object_class_name(
         .filter(|type_name| *type_name == "object")
         .and_then(|_| resolved.get("properties").and_then(Value::as_object))
         .filter(|properties| !properties.is_empty())
-        .map(|_| format!("{parent_class_name}{}", field_name.to_pascal_case()))
+        .map(|_| component_class_name(&format!("{parent_class_name} {field_name}")))
 }
 
 fn inline_array_item_class_name(
@@ -574,7 +572,7 @@ fn inline_array_item_class_name(
     let resolved = resolve_schema(spec, schema);
     let items = resolved.get("items")?;
     inline_object_class_name(spec, parent_class_name, &format!("{field_name} item"), items)
-        .map(|_| format!("{parent_class_name}{}Item", field_name.to_pascal_case()))
+        .map(|_| component_class_name(&format!("{parent_class_name} {field_name} item")))
 }
 
 fn render_python_placeholder(spec: &OpenRpcSpec, schema: &Value, expected_type: Option<&str>, indent: usize) -> String {
@@ -605,9 +603,9 @@ fn render_python_placeholder(spec: &OpenRpcSpec, schema: &Value, expected_type: 
         .and_then(|values| values.first())
     {
         return match literal {
-            Value::String(string) => format!("{string:?}"),
+            Value::String(string) => python::string_literal(string).to_string(),
             Value::Number(number) => number.to_string(),
-            Value::Bool(boolean) => boolean.to_string(),
+            Value::Bool(boolean) => python_bool(*boolean).to_string(),
             _ => "None".to_string(),
         };
     }
@@ -647,7 +645,10 @@ fn render_string_placeholder(schema: &Value, expected_type: Option<&str>) -> Str
             .and_then(Value::as_array)
             .and_then(|values| values.first())
             .and_then(Value::as_str)
-            .map_or_else(|| "\"TODO\"".to_string(), |value| format!("{value:?}")),
+            .map_or_else(
+                || "\"TODO\"".to_string(),
+                |value| python::string_literal(value).to_string(),
+            ),
         _ => "\"TODO\"".to_string(),
     }
 }
@@ -677,9 +678,9 @@ fn render_python_object_placeholder(
             let field_type = json_schema_to_python_type(spec, value, parent_class_name, Some(name), None);
             let placeholder = render_python_placeholder(spec, value, Some(&field_type), indent + 1);
             if use_struct {
-                format!("{child_indent}{}={placeholder}", python_identifier(name))
+                format!("{child_indent}{}={placeholder}", field_identifier(name))
             } else {
-                format!("{child_indent}\"{name}\": {placeholder}")
+                format!("{child_indent}{}: {placeholder}", python::string_literal(name))
             }
         })
         .collect::<Vec<_>>()

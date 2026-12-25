@@ -1,31 +1,13 @@
 //! Ruby `AsyncAPI` code generation.
 
 use anyhow::{Result, bail};
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, Language, ruby};
 
-use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// Ruby `AsyncAPI` code generator
 pub struct RubyAsyncApiGenerator;
-
-/// Convert identifier to `PascalCase` for Ruby class names
-fn to_pascal_case(name: &str) -> String {
-    let identifier = sanitize_identifier(name);
-    let parts: Vec<&str> = identifier.split('_').collect();
-    parts
-        .iter()
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect::<String>()
-}
 
 impl AsyncApiGenerator for RubyAsyncApiGenerator {
     fn generate_test_app(&self, channels: &[ChannelInfo], protocol: &str) -> Result<String> {
@@ -59,11 +41,11 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
         }
 
         code.push_str("def main\n");
-        code.push_str("  uri = ENV['URI'] || 'ws://localhost:8000");
-        if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
-        }
-        code.push_str("'\n");
+        let first_path = channels.first().map_or("", |channel| channel.path.as_str());
+        code.push_str(&format!(
+            "  uri = ENV['URI'] || {}\n",
+            ruby::string_literal(&format!("ws://localhost:8000{first_path}"))
+        ));
         code.push_str("  puts \"Connecting to #{uri}...\"\n");
         code.push_str("  # Implement connection logic\n");
         code.push_str("end\n\n");
@@ -103,12 +85,17 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
         code.push_str("app = Spikard::App.new\n\n");
 
         for channel in channels {
-            let handler_name = to_pascal_case(&channel.name);
+            let handler_class = type_identifier(&format!("{} handler", channel.name));
+            let producer_class = type_identifier(&format!("{} producer", channel.name));
+            let path_literal = ruby::string_literal(&channel.path);
 
             match protocol {
                 "websocket" => {
-                    code.push_str(&format!("# WebSocket handler for {}\n", channel.path));
-                    code.push_str(&format!("class {handler_name}Handler < Spikard::WebSocketHandler\n"));
+                    code.push_str(&format!(
+                        "{}\n",
+                        ruby::comment(&format!("WebSocket handler for {}", channel.path), 0)
+                    ));
+                    code.push_str(&format!("class {handler_class} < Spikard::WebSocketHandler\n"));
                     if channel.message_definitions.len() > 1 {
                         code.push_str("  PAYLOAD_CLASSES = [\n");
                         let payload_messages = channel
@@ -125,7 +112,10 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                     }
                     code.push_str("  def handle_message(message)\n");
                     code.push_str("    payload = parse_message(message)\n");
-                    code.push_str(&format!("    # Handle messages for {}\n", channel.path));
+                    code.push_str(&format!(
+                        "    {}\n",
+                        ruby::comment(&format!("Handle messages for {}", channel.path), 4)
+                    ));
                     code.push_str("    payload.respond_to?(:to_h) ? payload.to_h : payload\n");
                     code.push_str("  end\n\n");
                     code.push_str("  private\n\n");
@@ -148,22 +138,28 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                             );
                             code.push_str("    end\n");
                             code.push_str(&format!(
-                                "    raise ArgumentError, 'Unsupported message payload for {}'\n",
-                                channel.path
+                                "    raise ArgumentError, {}\n",
+                                ruby::string_literal(&format!("Unsupported message payload for {}", channel.path))
                             ));
                         }
                     }
                     code.push_str("  end\n");
                     code.push_str("end\n\n");
-                    code.push_str(&format!("app.websocket('{}') do\n", channel.path));
-                    code.push_str(&format!("  {handler_name}Handler.new\n"));
+                    code.push_str(&format!("app.websocket({path_literal}) do\n"));
+                    code.push_str(&format!("  {handler_class}.new\n"));
                     code.push_str("end\n\n");
                 }
                 "sse" => {
-                    code.push_str(&format!("# Server-Sent Events producer for {}\n", channel.path));
-                    code.push_str(&format!("class {handler_name}Producer < Spikard::SseEventProducer\n"));
+                    code.push_str(&format!(
+                        "{}\n",
+                        ruby::comment(&format!("Server-Sent Events producer for {}", channel.path), 0)
+                    ));
+                    code.push_str(&format!("class {producer_class} < Spikard::SseEventProducer\n"));
                     code.push_str("  def next_event\n");
-                    code.push_str(&format!("    # Stream events for {}\n", channel.path));
+                    code.push_str(&format!(
+                        "    {}\n",
+                        ruby::comment(&format!("Stream events for {}", channel.path), 4)
+                    ));
                     if let Some(message) = channel
                         .message_definitions
                         .iter()
@@ -179,8 +175,8 @@ impl AsyncApiGenerator for RubyAsyncApiGenerator {
                     }
                     code.push_str("  end\n");
                     code.push_str("end\n\n");
-                    code.push_str(&format!("app.sse('{}') do\n", channel.path));
-                    code.push_str(&format!("  {handler_name}Producer.new\n"));
+                    code.push_str(&format!("app.sse({path_literal}) do\n"));
+                    code.push_str(&format!("  {producer_class}.new\n"));
                     code.push_str("end\n\n");
                 }
                 _ => {}
@@ -283,14 +279,11 @@ fn generate_channel_message_models(channel: &ChannelInfo) -> String {
 }
 
 fn ruby_message_type_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn ruby_field_name(field_name: &str) -> String {
-    sanitize_identifier(&field_name.to_snake_case())
+    ruby::identifier(field_name, IdentifierKind::Variable).to_string()
 }
 
 fn generate_named_schema(class_name: &str, schema: &Value) -> String {
@@ -298,13 +291,13 @@ fn generate_named_schema(class_name: &str, schema: &Value) -> String {
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_name = format!("{class_name}{}", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{class_name} {field_name}"));
             code.push_str(&generate_named_schema(&nested_name, field_schema));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_name = format!("{class_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{class_name} {field_name} item"));
             code.push_str(&generate_named_schema(&nested_name, items));
             code.push('\n');
         }
@@ -367,7 +360,7 @@ fn generate_named_schema(class_name: &str, schema: &Value) -> String {
     for (index, (field_name, field_schema)) in properties.iter().enumerate() {
         let expr = schema_to_ruby_serialize_expr(&ruby_field_name(field_name), field_schema);
         let suffix = if index + 1 == properties.len() { "" } else { "," };
-        code.push_str(&format!("        {field_name}: {expr}{suffix}\n"));
+        code.push_str(&format!("        {}: {expr}{suffix}\n", symbol_name(field_name)));
     }
     code.push_str("      }\n");
     code.push_str("    end\n");
@@ -377,61 +370,62 @@ fn generate_named_schema(class_name: &str, schema: &Value) -> String {
 }
 
 fn schema_to_ruby_value_expr(parent_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
+    let key = symbol_name(field_name);
     let inner = if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let literals = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("'{}'", value.replace('\'', "\\'")))
+            .map(|value| ruby::string_literal(value).to_string())
             .collect::<Vec<_>>();
         if literals.is_empty() {
-            format!("Assertions.expect_string(payload, :{field_name})")
+            format!("Assertions.expect_string(payload, :{key})")
         } else {
-            ruby_string_enum_expr(field_name, &literals)
+            ruby_string_enum_expr(&key, &literals)
         }
     } else if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        ruby_string_enum_expr(field_name, &[format!("'{}'", const_value.replace('\'', "\\'"))])
+        ruby_string_enum_expr(&key, &[ruby::string_literal(const_value).to_string()])
     } else {
         match schema.get("type").and_then(Value::as_str) {
             Some("string") => match schema.get("format").and_then(Value::as_str) {
-                Some("date") => format!("Assertions.expect_date(payload, :{field_name})"),
-                Some("date-time") => format!("Assertions.expect_time(payload, :{field_name})"),
-                _ => format!("Assertions.expect_string(payload, :{field_name})"),
+                Some("date") => format!("Assertions.expect_date(payload, :{key})"),
+                Some("date-time") => format!("Assertions.expect_time(payload, :{key})"),
+                _ => format!("Assertions.expect_string(payload, :{key})"),
             },
-            Some("integer") => format!("Assertions.expect_integer(payload, :{field_name})"),
-            Some("number") => format!("Assertions.expect_float(payload, :{field_name})"),
-            Some("boolean") => format!("Assertions.expect_boolean(payload, :{field_name})"),
+            Some("integer") => format!("Assertions.expect_integer(payload, :{key})"),
+            Some("number") => format!("Assertions.expect_float(payload, :{key})"),
+            Some("boolean") => format!("Assertions.expect_boolean(payload, :{key})"),
             Some("array") => {
                 if let Some(items) = schema.get("items")
                     && schema_has_named_object_shape(items)
                 {
-                    let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
+                    let item_class = type_identifier(&format!("{parent_name} {field_name} item"));
                     if required {
-                        format!("Assertions.map_object_array(payload, :{field_name}, {item_class})")
+                        format!("Assertions.map_object_array(payload, :{key}, {item_class})")
                     } else {
-                        format!("Assertions.map_optional_object_array(payload, :{field_name}, {item_class})")
+                        format!("Assertions.map_optional_object_array(payload, :{key}, {item_class})")
                     }
                 } else {
-                    format!("Assertions.expect_array(payload, :{field_name})")
+                    format!("Assertions.expect_array(payload, :{key})")
                 }
             }
             Some("object") => {
                 if schema_has_named_object_shape(schema) {
-                    let nested_class = format!("{parent_name}{}", field_name.to_pascal_case());
-                    format!("{nested_class}.from_h(Assertions.expect_hash(payload, :{field_name}))")
+                    let nested_class = type_identifier(&format!("{parent_name} {field_name}"));
+                    format!("{nested_class}.from_h(Assertions.expect_hash(payload, :{key}))")
                 } else {
-                    format!("Assertions.expect_hash(payload, :{field_name})")
+                    format!("Assertions.expect_hash(payload, :{key})")
                 }
             }
-            _ => format!("payload[:{field_name}]"),
+            _ => format!("payload[:{key}]"),
         }
     };
 
     if required || inner.starts_with("Assertions.map_optional_object_array") {
         inner
     } else if inner.contains('\n') || inner.len() > 70 {
-        format!("if payload.key?(:{field_name})\n          {inner}\n        end")
+        format!("if payload.key?(:{key})\n          {inner}\n        end")
     } else {
-        format!("payload.key?(:{field_name}) ? {inner} : nil")
+        format!("payload.key?(:{key}) ? {inner} : nil")
     }
 }
 
@@ -449,7 +443,7 @@ fn schema_to_ruby_example_expr(class_name: &str, field_name: &str, schema: &Valu
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date") => "Date.iso8601('2025-01-01')".to_string(),
             Some("date-time") => "Time.iso8601('2025-01-01T00:00:00Z')".to_string(),
-            _ => format!("'{}'", field_name.replace('\'', "\\'")),
+            _ => ruby::string_literal(field_name).to_string(),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -458,14 +452,14 @@ fn schema_to_ruby_example_expr(class_name: &str, field_name: &str, schema: &Valu
             if let Some(items) = schema.get("items")
                 && schema_has_named_object_shape(items)
             {
-                let item_class = format!("{class_name}{}Item", field_name.to_pascal_case());
+                let item_class = type_identifier(&format!("{class_name} {field_name} item"));
                 return format!("[{item_class}.example]");
             }
             "[]".to_string()
         }
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{}{}.example", class_name, field_name.to_pascal_case())
+                format!("{}.example", type_identifier(&format!("{class_name} {field_name}")))
             } else {
                 "{}".to_string()
             }
@@ -496,7 +490,7 @@ fn schema_to_ruby_serialize_expr(field_name: &str, schema: &Value) -> String {
 
 fn literal_ruby_value(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("'{}'", value.replace('\'', "\\'")),
+        Value::String(value) => ruby::string_literal(value).to_string(),
         Value::Bool(value) => value.to_string(),
         Value::Number(value) => value.to_string(),
         Value::Null => "nil".to_string(),
@@ -504,10 +498,10 @@ fn literal_ruby_value(value: &Value) -> String {
     }
 }
 
-fn ruby_string_enum_expr(field_name: &str, literals: &[String]) -> String {
+fn ruby_string_enum_expr(key: &str, literals: &[String]) -> String {
     let bare_words = literals
         .iter()
-        .map(|literal| literal.trim_matches('\'').to_string())
+        .map(|literal| literal.trim_matches('"').to_string())
         .collect::<Vec<_>>();
     let use_word_array = bare_words.iter().all(|word| {
         !word.is_empty()
@@ -520,7 +514,7 @@ fn ruby_string_enum_expr(field_name: &str, literals: &[String]) -> String {
     } else {
         format!("[{}]", literals.join(", "))
     };
-    let one_line = format!("Assertions.expect_string_enum(payload, :{field_name}, {array_literal})");
+    let one_line = format!("Assertions.expect_string_enum(payload, :{key}, {array_literal})");
     if one_line.len() <= 100 {
         one_line
     } else {
@@ -530,9 +524,21 @@ fn ruby_string_enum_expr(field_name: &str, literals: &[String]) -> String {
             format!("[\n            {}\n          ]", literals.join(",\n            "))
         };
         format!(
-            "Assertions.expect_string_enum(\n          payload,\n          :{field_name},\n          {multiline_array}\n        )"
+            "Assertions.expect_string_enum(\n          payload,\n          :{key},\n          {multiline_array}\n        )"
         )
     }
+}
+
+fn type_identifier(text: &str) -> String {
+    ruby::identifier(text, IdentifierKind::Type).to_string()
+}
+
+/// The part of a symbol after its colon, or of a hash key before it.
+fn symbol_name(name: &str) -> String {
+    Language::Ruby
+        .word(name)
+        .unwrap_or_else(|| ruby::string_literal(name))
+        .to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
@@ -606,6 +612,6 @@ mod tests {
         let code = generator.generate_handler_app(&channels, "websocket").unwrap();
         assert!(code.contains("Spikard::WebSocketHandler"));
         assert!(code.contains("AsyncApiTypes::ChatChatEventPayload.from_h"));
-        assert!(code.contains("app.websocket('/chat') do"));
+        assert!(code.contains("app.websocket(\"/chat\") do"));
     }
 }

@@ -1,10 +1,11 @@
 //! TypeScript `AsyncAPI` code generation.
 
 use anyhow::{Result, bail};
-use heck::ToPascalCase;
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, typescript};
 
-use super::base::sanitize_identifier;
+use crate::codegen::common::typescript_object_key;
+
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// TypeScript `AsyncAPI` code generator
@@ -48,13 +49,11 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
         }
 
         code.push_str("async function main(): Promise<void> {\n");
-        code.push_str("  const uri = process.env.URI || 'ws://localhost:8000");
-
-        if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
-        }
-
-        code.push_str("';\n");
+        let first_path = channels.first().map_or("", |channel| channel.path.as_str());
+        code.push_str(&format!(
+            "  const uri = process.env.URI || {};\n",
+            typescript::string_literal(&format!("ws://localhost:8000{first_path}"))
+        ));
         code.push_str("  console.log(`Connecting to ${uri}...`);\n");
         code.push_str("}\n\n");
         code.push_str("main().catch(console.error);\n");
@@ -88,7 +87,7 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
             if protocol == "websocket" {
                 code.push_str(&generate_channel_message_schemas(channel));
             }
-            let handler_name = format!("handle{}", pascal_identifier(&channel.name));
+            let handler_name = typescript::identifier(&format!("handle {}", channel.name), IdentifierKind::Function);
             let message_description = if channel.messages.is_empty() {
                 "messages".to_string()
             } else {
@@ -102,7 +101,8 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
                     code.push_str(&format!(
                         "async function {handler_name}(message: unknown): Promise<string> {{\n"
                     ));
-                    code.push_str(&format!("  // Handles {} for {}\n", message_description, channel.path));
+                    let summary = format!("Handles {} for {}", message_description, channel.path);
+                    code.push_str(&format!("  {}\n", typescript::comment(&summary, 2)));
                     if let (Some(payload_type), Some(payload_schema)) = (payload_type, payload_schema) {
                         code.push_str(&format!(
                             "  const parsed: {payload_type} = {payload_schema}.parse(message);\n"
@@ -129,8 +129,9 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
             }
 
             route_entries.push(format!(
-                "{{ method: \"GET\", path: \"{}\", handler_name: \"{}\", is_async: true }}",
-                channel.path, handler_name
+                "{{ method: \"GET\", path: {}, handler_name: \"{}\", is_async: true }}",
+                typescript::string_literal(&channel.path),
+                handler_name
             ));
             handler_entries.push(format!("{handler_name}: {handler_name}"));
         }
@@ -147,10 +148,6 @@ impl AsyncApiGenerator for TypeScriptAsyncApiGenerator {
 
         Ok(code)
     }
-}
-
-fn pascal_identifier(name: &str) -> String {
-    sanitize_identifier(name).to_pascal_case()
 }
 
 fn generate_channel_message_schemas(channel: &ChannelInfo) -> String {
@@ -193,7 +190,7 @@ fn typescript_channel_payload_type(channel: &ChannelInfo) -> Option<String> {
             .schema
             .as_ref()
             .map(|_| typescript_message_type_name(channel, message)),
-        _ => Some(format!("{}Message", channel.name.to_pascal_case())),
+        _ => Some(type_identifier(&format!("{} message", channel.name))),
     }
 }
 
@@ -204,15 +201,12 @@ fn typescript_channel_payload_schema(channel: &ChannelInfo) -> Option<String> {
             .schema
             .as_ref()
             .map(|_| typescript_message_schema_name(channel, message)),
-        _ => Some(format!("{}MessageSchema", channel.name.to_pascal_case())),
+        _ => Some(type_identifier(&format!("{} message schema", channel.name))),
     }
 }
 
 fn typescript_message_type_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn typescript_message_schema_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
@@ -224,14 +218,14 @@ fn generate_named_schema(type_name: &str, schema_name: &str, schema: &Value) -> 
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_type = format!("{type_name}{}", field_name.to_pascal_case());
+            let nested_type = type_identifier(&format!("{type_name} {field_name}"));
             let nested_schema = format!("{nested_type}Schema");
             code.push_str(&generate_named_schema(&nested_type, &nested_schema, field_schema));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_type = format!("{type_name}{}Item", field_name.to_pascal_case());
+            let nested_type = type_identifier(&format!("{type_name} {field_name} item"));
             let nested_schema = format!("{nested_type}Schema");
             code.push_str(&generate_named_schema(&nested_type, &nested_schema, items));
             code.push('\n');
@@ -242,11 +236,7 @@ fn generate_named_schema(type_name: &str, schema_name: &str, schema: &Value) -> 
     if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
         let required = required_field_names(schema);
         for (field_name, field_schema) in properties {
-            let property_name = if field_name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
-                field_name.clone()
-            } else {
-                format!("{field_name:?}")
-            };
+            let property_name = typescript_object_key(field_name);
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_zod_type(type_name, field_name, field_schema);
             if is_required {
@@ -269,7 +259,11 @@ fn schema_to_zod_type(parent_name: &str, field_name: &str, schema: &Value) -> St
     if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let literals = enum_values
             .iter()
-            .filter_map(|value| value.as_str().map(|value| format!("{value:?}")))
+            .filter_map(|value| {
+                value
+                    .as_str()
+                    .map(|value| typescript::string_literal(value).to_string())
+            })
             .collect::<Vec<_>>();
         if !literals.is_empty() {
             return format!("z.enum([{}])", literals.join(", "));
@@ -290,7 +284,7 @@ fn schema_to_zod_type(parent_name: &str, field_name: &str, schema: &Value) -> St
                 || "z.unknown()".to_string(),
                 |items| {
                     if schema_has_named_object_shape(items) {
-                        format!("{}{}ItemSchema", parent_name, field_name.to_pascal_case())
+                        type_identifier(&format!("{parent_name} {field_name} item schema"))
                     } else {
                         schema_to_zod_type(parent_name, field_name, items)
                     }
@@ -300,7 +294,7 @@ fn schema_to_zod_type(parent_name: &str, field_name: &str, schema: &Value) -> St
         }
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{}{}Schema", parent_name, field_name.to_pascal_case())
+                type_identifier(&format!("{parent_name} {field_name} schema"))
             } else {
                 "z.record(z.string(), z.unknown())".to_string()
             }
@@ -311,11 +305,15 @@ fn schema_to_zod_type(parent_name: &str, field_name: &str, schema: &Value) -> St
 
 fn zod_literal(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("z.literal({value:?})"),
+        Value::String(value) => format!("z.literal({})", typescript::string_literal(value)),
         Value::Bool(value) => format!("z.literal({value})"),
         Value::Number(value) => format!("z.literal({value})"),
         _ => "z.unknown()".to_string(),
     }
+}
+
+fn type_identifier(text: &str) -> String {
+    typescript::identifier(text, IdentifierKind::Type).to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {

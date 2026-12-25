@@ -398,6 +398,8 @@ impl QualityValidator {
             TargetLanguage::Ruby => {
                 let file = self.write_temp_file(code, "rb")?;
                 let package_dir = workspace_root().join("packages/ruby");
+                // RuboCop reads no configuration for a file in the temporary directory. The cops left out
+                // besides the file name are the ones `packages/ruby/.rubocop.yml` turns off or reverses.
                 self.run_tool_in_dir(
                     "bundle",
                     &[
@@ -405,7 +407,7 @@ impl QualityValidator {
                         "rubocop",
                         "--disable-pending-cops",
                         "--except",
-                        "Naming/FileName",
+                        "Naming/FileName,Layout/LineLength,Style/Documentation,Style/StringLiterals",
                         file.path().to_str().unwrap(),
                     ],
                     &package_dir,

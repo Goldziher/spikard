@@ -1,10 +1,9 @@
 //! Rust `AsyncAPI` code generation.
 
 use anyhow::{Result, bail};
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, rust};
 
-use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// Rust `AsyncAPI` code generator
@@ -27,13 +26,11 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         code.push_str("#[tokio::main]\n");
         code.push_str("async fn main() -> Result<(), Box<dyn std::error::Error>> {\n");
         code.push_str("    let uri = std::env::var(\"URI\")\n");
-        code.push_str("        .unwrap_or_else(|_| \"ws://localhost:8000");
-
-        if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
-        }
-
-        code.push_str("\".to_string());\n\n");
+        let first_path = channels.first().map_or("", |channel| channel.path.as_str());
+        code.push_str(&format!(
+            "        .unwrap_or_else(|_| {}.to_string());\n\n",
+            rust::string_literal(&format!("ws://localhost:8000{first_path}"))
+        ));
         code.push_str("    let mut stdout = std::io::stdout();\n");
         code.push_str("    writeln!(stdout, \"Connecting to {uri}\")?;\n");
         code.push_str(&format!(
@@ -75,16 +72,13 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         let mut registrations = String::new();
 
         for channel in channels {
-            let struct_name = format!(
-                "{}{}",
-                camel_identifier(&channel.name),
-                match protocol {
-                    "websocket" => "WebSocketHandler",
-                    "sse" => "SseProducer",
-                    _ => "",
-                }
-            );
-            let path = escape_rust_string(&channel.path);
+            let role = match protocol {
+                "websocket" => "web socket handler",
+                "sse" => "sse producer",
+                _ => "",
+            };
+            let struct_name = type_identifier(&format!("{} {role}", channel.name));
+            let path = rust::string_literal(&channel.path);
             match protocol {
                 "websocket" => {
                     handler_defs.push_str(&generate_channel_message_models(channel));
@@ -101,7 +95,7 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
                     }
                     handler_defs.push_str("    }\n");
                     handler_defs.push_str("}\n\n");
-                    registrations.push_str(&format!("    app.websocket(\"{path}\", {struct_name});\n"));
+                    registrations.push_str(&format!("    app.websocket({path}, {struct_name});\n"));
                 }
                 "sse" => {
                     handler_defs.push_str(&format!("pub struct {struct_name};\n\n"));
@@ -112,7 +106,7 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
                     );
                     handler_defs.push_str("    }\n");
                     handler_defs.push_str("}\n\n");
-                    registrations.push_str(&format!("    app.sse(\"{path}\", {struct_name});\n"));
+                    registrations.push_str(&format!("    app.sse({path}, {struct_name});\n"));
                 }
                 _ => {}
             }
@@ -129,23 +123,6 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         code.push_str("}\n");
 
         Ok(code)
-    }
-}
-
-fn camel_identifier(name: &str) -> String {
-    let base = sanitize_identifier(name);
-    let mut result = String::new();
-    for part in base.split('_').filter(|segment| !segment.is_empty()) {
-        let mut chars = part.chars();
-        if let Some(first) = chars.next() {
-            result.push(first.to_ascii_uppercase());
-            result.push_str(chars.as_str());
-        }
-    }
-    if result.is_empty() {
-        "Handler".to_string()
-    } else {
-        result
     }
 }
 
@@ -167,7 +144,7 @@ fn generate_channel_message_models(channel: &ChannelInfo) -> String {
         code.push_str(&format!("pub enum {enum_name} {{\n"));
         for message in &channel.message_definitions {
             if message.schema.is_some() {
-                let variant_name = rust_enum_variant_name(&message.name);
+                let variant_name = rust::identifier(&message.name, IdentifierKind::Variant);
                 let type_name = rust_message_type_name(channel, message);
                 code.push_str(&format!("    {variant_name}({type_name}),\n"));
             }
@@ -190,24 +167,11 @@ fn rust_channel_payload_type(channel: &ChannelInfo) -> Option<String> {
 }
 
 fn rust_channel_enum_name(channel: &ChannelInfo) -> String {
-    format!("{}Message", channel.name.to_pascal_case())
+    type_identifier(&format!("{} message", channel.name))
 }
 
 fn rust_message_type_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
-}
-
-fn rust_enum_variant_name(name: &str) -> String {
-    let candidate = name.to_pascal_case();
-    match candidate.as_str() {
-        "Self" => "SelfValue".to_string(),
-        "Super" => "SuperValue".to_string(),
-        _ if candidate.is_empty() => "UnknownMessage".to_string(),
-        _ => candidate,
-    }
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn generate_named_schema(type_name: &str, schema: &Value) -> String {
@@ -215,13 +179,13 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_name = format!("{type_name}{}", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{type_name} {field_name}"));
             code.push_str(&generate_named_schema(&nested_name, field_schema));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_name = format!("{type_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{type_name} {field_name} item"));
             code.push_str(&generate_named_schema(&nested_name, items));
             code.push('\n');
         }
@@ -232,11 +196,14 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
         code.push_str(&format!("pub struct {type_name} {{\n"));
         let required = required_field_names(schema);
         for (field_name, field_schema) in properties {
-            let rust_name = sanitize_rust_field_name(field_name);
+            let rust_name = field_identifier(field_name);
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_rust_type(type_name, field_name, field_schema, is_required);
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!(
+                    "    #[serde(rename = {})]\n",
+                    rust::string_literal(field_name)
+                ));
             }
             if !is_required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -270,7 +237,7 @@ fn schema_to_rust_type(parent_name: &str, field_name: &str, schema: &Value, requ
                 || "Value".to_string(),
                 |items| {
                     if schema_has_named_object_shape(items) {
-                        format!("{parent_name}{}Item", field_name.to_pascal_case())
+                        type_identifier(&format!("{parent_name} {field_name} item"))
                     } else {
                         schema_to_rust_type(parent_name, field_name, items, true)
                     }
@@ -280,7 +247,7 @@ fn schema_to_rust_type(parent_name: &str, field_name: &str, schema: &Value, requ
         }
         Some("object") => {
             if schema_has_named_object_shape(schema) {
-                format!("{parent_name}{}", field_name.to_pascal_case())
+                type_identifier(&format!("{parent_name} {field_name}"))
             } else {
                 "Value".to_string()
             }
@@ -293,6 +260,14 @@ fn schema_to_rust_type(parent_name: &str, field_name: &str, schema: &Value, requ
     } else {
         format!("Option<{base_type}>")
     }
+}
+
+fn type_identifier(text: &str) -> String {
+    rust::identifier(text, IdentifierKind::Type).to_string()
+}
+
+fn field_identifier(name: &str) -> String {
+    rust::identifier(name, IdentifierKind::Variable).to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
@@ -321,21 +296,6 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_some_and(|properties| !properties.is_empty())
-}
-
-fn sanitize_rust_field_name(name: &str) -> String {
-    let candidate = name.to_snake_case();
-    match candidate.as_str() {
-        "type" => "type_".to_string(),
-        "match" => "match_".to_string(),
-        "loop" => "loop_".to_string(),
-        "self" => "self_".to_string(),
-        _ => candidate,
-    }
-}
-
-fn escape_rust_string(input: &str) -> String {
-    input.escape_default().to_string()
 }
 
 #[cfg(test)]
@@ -406,7 +366,7 @@ mod tests {
         assert!(code.contains("Payload"));
         assert!(code.contains("Metadata"));
         assert!(code.contains("#[serde(rename = \"type\")]"));
-        assert!(code.contains("pub type_: String"));
+        assert!(code.contains("pub r#type: String"));
         assert!(code.contains("let parsed: "));
         assert!(code.contains("Payload = serde_json::from_value(message).ok()?;"));
         assert!(code.contains("pub room_id: Option<uuid::Uuid>"));
