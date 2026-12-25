@@ -80,11 +80,17 @@ jobs:
             build-mode: manual
             build: cd packages/go && go build ./...
           # ~keep The Kotlin build compiles the Java package too.
+          # ~keep CodeQL 2.27 refuses Kotlin 2.4.30 and later, so this job compiles with an older compiler. Remove the
+          # ~keep replacement once CodeQL supports the version in build.gradle.kts.
           - name: java-kotlin
             languages: java-kotlin
             os: ubuntu-latest
             build-mode: manual
-            build: cd packages/kotlin && gradle classes --no-daemon --rerun-tasks
+            build: |
+              cd packages/kotlin
+              sed -i 's/kotlin("jvm") version "[^"]*"/kotlin("jvm") version "2.4.10"/' build.gradle.kts
+              grep -q 'kotlin("jvm") version "2.4.10"' build.gradle.kts
+              gradle classes --no-daemon --rerun-tasks
           - name: swift
             languages: swift
             os: macos-26
