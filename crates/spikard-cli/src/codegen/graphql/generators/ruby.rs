@@ -387,10 +387,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("GraphQL object type {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("GraphQL object type {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  class {} < GraphQL::Schema::Object\n", type_def.name));
@@ -444,10 +444,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("GraphQL input object {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("GraphQL input object {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  class {} < GraphQL::Schema::InputObject\n", type_def.name));
@@ -477,10 +477,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("GraphQL enum {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("GraphQL enum {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  class {} < GraphQL::Schema::Enum\n", type_def.name));
@@ -508,10 +508,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("Custom GraphQL scalar {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("Custom GraphQL scalar {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  class {} < GraphQL::Schema::Scalar\n", type_def.name));
@@ -525,10 +525,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("GraphQL union {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("GraphQL union {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  class {} < GraphQL::Schema::Union\n", type_def.name));
@@ -543,10 +543,10 @@ impl GraphQLGenerator for RubyGenerator {
                     code.push_str(
                         &self.comment_line(
                             "  ",
-                            type_def
+                            &type_def
                                 .description
-                                .as_deref()
-                                .unwrap_or(&format!("GraphQL interface {}.", type_def.name)),
+                                .clone()
+                                .unwrap_or_else(|| format!("GraphQL interface {}.", type_def.name)),
                         ),
                     );
                     code.push_str(&format!("  module {}\n", type_def.name));

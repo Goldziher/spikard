@@ -61,7 +61,7 @@ impl ProjectScaffolder for PhpScaffolder {
 
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "composer install".to_string(),
             "php bin/server.php".to_string(),
         ]

@@ -66,7 +66,7 @@ pub fn render_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Proto
             .collect::<Vec<_>>();
         let fixture = serde_json::json!({
             "name": message_name,
-            "description": format!("Test fixture for {} message", message_name),
+            "description": format!("Test fixture for {message_name} message"),
             "protocol": protocol.as_str(),
             "channel": channel,
             "schema": definition.schema,

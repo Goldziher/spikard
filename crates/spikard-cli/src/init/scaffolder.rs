@@ -77,7 +77,7 @@ impl ScaffoldedFile {
 ///         let mut files = vec![];
 ///         files.push(ScaffoldedFile::new(
 ///             PathBuf::from("pyproject.toml"),
-///             format!("[project]\nname = \"{}\"", project_name),
+///             format!("[project]\nname = \"{project_name}\""),
 ///         ));
 ///         Ok(files)
 ///     }

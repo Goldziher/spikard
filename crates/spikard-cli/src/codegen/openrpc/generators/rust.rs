@@ -188,7 +188,7 @@ fn generate_named_schema(code: &mut String, spec: &OpenRpcSpec, type_name: &str,
             let field_type =
                 json_schema_to_rust_type_in_context(spec, field_schema, required, Some(type_name), Some(field_name));
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -262,7 +262,7 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(field_name),
             );
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", field_name));
+                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");

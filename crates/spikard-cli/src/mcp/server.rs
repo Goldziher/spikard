@@ -12,7 +12,7 @@ use crate::operations::{
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Json},
-    model::*,
+    model::{ErrorData, Implementation, InitializeResult, ServerCapabilities, ServerInfo, ToolsCapability},
     service::NotificationContext,
     tool, tool_handler, tool_router,
     transport::stdio,
@@ -371,6 +371,7 @@ impl SpikardMcp {
             open_world_hint = false
         )
     )]
+    #[allow(clippy::unused_self, reason = "the tool router calls every tool as a method")]
     async fn get_features(
         &self,
         Parameters(request): Parameters<FeaturesRequest>,
@@ -430,6 +431,7 @@ pub async fn start_mcp_server(workspace: Option<Workspace>) -> Result<(), McpSer
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rmcp::model::{ErrorCode, Tool};
     use std::collections::BTreeSet;
     use std::path::Path;
 

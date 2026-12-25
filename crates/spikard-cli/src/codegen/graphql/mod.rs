@@ -68,7 +68,7 @@ use anyhow::Result;
 ///
 /// Generate all Python code for a simple query:
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   hello: String!
 ///   user(id: ID!): User
@@ -79,7 +79,7 @@ use anyhow::Result;
 ///   name: String!
 ///   email: String
 /// }
-/// "#;
+/// ";
 ///
 /// let code = generate_python_graphql(schema, "all")?;
 /// ```
@@ -205,11 +205,11 @@ pub fn generate_rust_graphql(schema: &str, target: &str) -> Result<String> {
 ///
 /// Generate all Ruby code:
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   hello: String!
 /// }
-/// "#;
+/// ";
 /// let code = generate_ruby_graphql(schema, "all")?;
 /// ```
 ///
@@ -265,7 +265,7 @@ pub fn generate_ruby_graphql(schema: &str, target: &str) -> Result<String> {
 /// # Examples
 ///
 /// ```ignore
-/// let schema = r#"
+/// let schema = r"
 /// type Query {
 ///   user(id: ID!): User
 /// }
@@ -273,7 +273,7 @@ pub fn generate_ruby_graphql(schema: &str, target: &str) -> Result<String> {
 ///   id: ID!
 ///   name: String!
 /// }
-/// "#;
+/// ";
 /// let code = generate_php_graphql(schema, "all")?;
 /// ```
 ///

@@ -109,7 +109,7 @@ fn load_catalog(schema_paths: &[PathBuf], dialect: &SqlDialect) -> Result<Catalo
         bail!("No schema DDL found at the configured paths");
     }
     let refs: Vec<&str> = ddl_strings.iter().map(String::as_str).collect();
-    Catalog::from_ddl_with_dialect(&refs, dialect).map_err(|e| anyhow!("Failed to build catalog: {}", e))
+    Catalog::from_ddl_with_dialect(&refs, dialect).map_err(|e| anyhow!("Failed to build catalog: {e}"))
 }
 
 fn load_queries(
@@ -123,7 +123,7 @@ fn load_queries(
     } else {
         fs::read_dir(queries_dir)
             .with_context(|| format!("Failed to read queries dir {}", queries_dir.display()))?
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| e.path().is_file() && has_sql_extension(&e.path()))
             .map(|e| e.path())
             .collect()
@@ -177,9 +177,7 @@ fn split_queries(body: &str) -> Vec<&str> {
 
 fn has_sql_extension(p: &Path) -> bool {
     p.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("sql"))
-        .unwrap_or(false)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("sql"))
 }
 
 fn language_backend(lang: TargetLanguage) -> LanguageBackend<'static> {
@@ -282,7 +280,7 @@ fn python_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "Any",
     };
     if nullable {
-        format!("{} | None", base)
+        format!("{base} | None")
     } else {
         base.to_string()
     }
@@ -306,7 +304,7 @@ fn typescript_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "unknown",
     };
     if nullable {
-        format!("{} | null", base)
+        format!("{base} | null")
     } else {
         base.to_string()
     }
@@ -339,7 +337,7 @@ fn rust_lang_type(neutral: &str, nullable: bool) -> String {
 }
 
 fn wrap_nullable_rust(t: String, nullable: bool) -> String {
-    if nullable { format!("Option<{}>", t) } else { t }
+    if nullable { format!("Option<{t}>") } else { t }
 }
 
 fn ruby_lang_type(neutral: &str, nullable: bool) -> String {
@@ -363,11 +361,7 @@ fn ruby_lang_type(neutral: &str, nullable: bool) -> String {
         "json" => "Hash",
         _ => "Object",
     };
-    if nullable {
-        format!("{}?", base)
-    } else {
-        base.to_string()
-    }
+    if nullable { format!("{base}?") } else { base.to_string() }
 }
 
 fn php_lang_type(neutral: &str, nullable: bool) -> String {
@@ -380,11 +374,7 @@ fn php_lang_type(neutral: &str, nullable: bool) -> String {
         "json" => "mixed",
         _ => "mixed",
     };
-    if nullable {
-        format!("?{}", base)
-    } else {
-        base.to_string()
-    }
+    if nullable { format!("?{base}") } else { base.to_string() }
 }
 
 fn elixir_lang_type(neutral: &str, nullable: bool) -> String {
@@ -405,7 +395,7 @@ fn elixir_lang_type(neutral: &str, nullable: bool) -> String {
         _ => "any()",
     };
     if nullable {
-        format!("{} | nil", base)
+        format!("{base} | nil")
     } else {
         base.to_string()
     }

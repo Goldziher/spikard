@@ -815,7 +815,7 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
                 && schema_has_named_object_shape(items)
             {
                 let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
-                return format!("[{}::example()]", item_class);
+                return format!("[{item_class}::example()]");
             }
             "[]".to_string()
         }

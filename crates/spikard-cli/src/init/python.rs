@@ -237,9 +237,9 @@ impl ProjectScaffolder for PythonScaffolder {
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         let package_name = Self::to_package_name(project_name);
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "uv sync".to_string(),
-            format!("uv run python -m {}.app", package_name),
+            format!("uv run python -m {package_name}.app"),
         ]
     }
 }

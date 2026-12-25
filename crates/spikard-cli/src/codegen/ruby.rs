@@ -21,6 +21,11 @@ impl RubyGenerator {
         Self { spec, dto }
     }
 
+    /// Render the Ruby server module of the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the schema uses a construct that has no Ruby counterpart.
     pub fn generate(&self) -> Result<String> {
         let mut output = String::new();
 
@@ -85,9 +90,7 @@ end
                     ReferenceOr::Item(schema) => {
                         self.generate_model_family(&name.to_pascal_case(), schema, &mut emitted, &mut output)?;
                     }
-                    ReferenceOr::Reference { .. } => {
-                        continue;
-                    }
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }
@@ -765,10 +768,10 @@ end
     fn schema_param_coercion_expr(&self, schema_ref: &ReferenceOr<Schema>, value_expr: &str, name: &str) -> String {
         match schema_ref {
             ReferenceOr::Item(schema) => self.inline_schema_param_coercion_expr(schema, value_expr, name),
-            ReferenceOr::Reference { reference } => self
-                .resolve_schema_reference(reference)
-                .map(|schema| self.inline_schema_param_coercion_expr(schema, value_expr, name))
-                .unwrap_or_else(|| value_expr.to_string()),
+            ReferenceOr::Reference { reference } => self.resolve_schema_reference(reference).map_or_else(
+                || value_expr.to_string(),
+                |schema| self.inline_schema_param_coercion_expr(schema, value_expr, name),
+            ),
         }
     }
 
@@ -831,10 +834,10 @@ API.run!(host: '0.0.0.0', port: 4567) if __FILE__ == $PROGRAM_NAME
                 ParameterSchemaOrContent::Schema(schema_ref) => {
                     let base_type = match schema_ref {
                         ReferenceOr::Item(schema) => self.schema_to_ruby_return_type(None, None, schema, None),
-                        ReferenceOr::Reference { reference } => self
-                            .resolve_schema_reference(reference)
-                            .map(|schema| self.schema_to_ruby_return_type(None, None, schema, None))
-                            .unwrap_or_else(|| reference_name(reference).to_pascal_case()),
+                        ReferenceOr::Reference { reference } => self.resolve_schema_reference(reference).map_or_else(
+                            || reference_name(reference).to_pascal_case(),
+                            |schema| self.schema_to_ruby_return_type(None, None, schema, None),
+                        ),
                     };
                     if optional {
                         format!("{base_type}, nil")

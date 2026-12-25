@@ -66,7 +66,7 @@ impl ProjectScaffolder for RubyScaffolder {
 
     fn next_steps(&self, project_name: &str) -> Vec<String> {
         vec![
-            format!("cd {}", project_name),
+            format!("cd {project_name}"),
             "bundle install".to_string(),
             "bundle exec ruby bin/server".to_string(),
         ]
@@ -235,7 +235,7 @@ This project uses RBS (Ruby Signature) files for type safety. Steep provides sta
 
     fn generate_server_script(&self, snake_name: &str, module_name: &str) -> String {
         format!(
-            r#"#!/usr/bin/env ruby
+            r"#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require_relative '../lib/{snake_name}'
@@ -247,13 +247,13 @@ puts 'Press Ctrl+C to stop'
 puts ''
 
 app.run
-"#
+"
         )
     }
 
     fn generate_app_rb(&self, module_name: &str) -> String {
         format!(
-            r#"# frozen_string_literal: true
+            r"# frozen_string_literal: true
 
 require 'json'
 require 'spikard'
@@ -301,7 +301,7 @@ module {module_name}
     app
   end
 end
-"#
+"
         )
     }
 

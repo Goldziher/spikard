@@ -21,9 +21,18 @@
 )]
 
 pub mod cli;
+#[allow(
+    clippy::match_same_arms,
+    clippy::unused_self,
+    reason = "the generators map one type per line, and share the shape of their methods across languages"
+)]
 pub mod codegen;
 pub mod coordinates;
 pub mod doctor;
+#[allow(
+    clippy::unused_self,
+    reason = "the scaffolders share the shape of their methods across languages"
+)]
 pub mod init;
 #[cfg(feature = "mcp")]
 pub mod mcp;
