@@ -119,49 +119,44 @@ impl ParameterValidator {
 
     /// Determine whether a parameter schema needs full JSON Schema validation.
     ///
-    /// The hot path in `validate_and_extract()` already enforces:
-    /// - required vs optional presence
-    /// - type coercion
-    /// - format parsing (uuid/date/date-time/time/duration)
-    ///
-    /// When the schema contains only structural keywords and metadata, we can skip the
-    /// (relatively expensive) jsonschema validator without changing semantics.
+    /// `validate_and_extract()` enforces the presence of the required parameters, and it reads a value as a string,
+    /// an integer or a boolean by the `type` of its parameter. A schema that says nothing else needs no JSON Schema
+    /// validator. A `format` does: the parsers of the hot path and of JSON Schema accept different texts. So does
+    /// `number`: the hot path reads `NaN`, which JSON cannot hold.
     fn requires_full_schema_validation(schema: &Value) -> bool {
-        fn recurse(value: &Value) -> bool {
-            let Some(obj) = value.as_object() else {
-                return false;
-            };
-
-            for (key, child) in obj {
-                match key.as_str() {
-                    "type"
-                    | "format"
-                    | "properties"
-                    | "required"
-                    | "items"
-                    | "additionalProperties"
-                    | "title"
-                    | "description"
-                    | "default"
-                    | "examples"
-                    | "deprecated"
-                    | "readOnly"
-                    | "writeOnly"
-                    | "$schema"
-                    | "$id" => {}
-
-                    _ => return true,
-                }
-
-                if recurse(child) {
-                    return true;
-                }
-            }
-
-            false
+        fn is_annotation(keyword: &str) -> bool {
+            matches!(
+                keyword,
+                "$schema" | "default" | "deprecated" | "description" | "examples" | "readOnly" | "title" | "writeOnly"
+            )
         }
 
-        recurse(schema)
+        fn is_plain_parameter(schema: &Value) -> bool {
+            schema.as_object().is_some_and(|keywords| {
+                keywords.iter().all(|(keyword, value)| match keyword.as_str() {
+                    "type" => matches!(value.as_str(), Some("string" | "integer" | "boolean")),
+                    keyword => is_annotation(keyword),
+                })
+            })
+        }
+
+        let Some(keywords) = schema.as_object() else {
+            return true;
+        };
+        let properties = keywords.get("properties").and_then(Value::as_object);
+        let is_declared = |name: &Value| {
+            name.as_str()
+                .is_some_and(|name| properties.is_some_and(|properties| properties.contains_key(name)))
+        };
+        let is_plain = keywords.iter().all(|(keyword, value)| match keyword.as_str() {
+            "type" => value == "object",
+            "properties" => properties.is_some_and(|properties| properties.values().all(is_plain_parameter)),
+            "required" => value.as_array().is_some_and(|names| names.iter().all(is_declared)),
+            // Undeclared values never reach the validator. ~keep
+            "additionalProperties" => value.is_boolean(),
+            keyword => is_annotation(keyword),
+        });
+        !is_plain
     }
 
     /// Extract parameter definitions from the schema
@@ -930,6 +925,33 @@ mod tests {
         });
         let validator = route_validator("/users/{id}", Some(bounded));
         assert!(validator.inner.schema_validator.is_some());
+    }
+
+    #[test]
+    fn only_a_schema_that_the_coercion_enforces_skips_full_schema_validation() {
+        let with_property = |property: Value| json!({ "type": "object", "properties": { "a": property } });
+        for (schema, expected) in [
+            (with_property(json!({ "type": "string", "title": "A" })), false),
+            (with_property(json!({ "type": "integer", "default": 1 })), false),
+            (with_property(json!({ "type": "boolean" })), false),
+            (with_property(json!({})), false),
+            (with_property(json!({ "type": "number" })), true),
+            (with_property(json!({ "type": "string", "format": "email" })), true),
+            (with_property(json!({ "type": ["integer", "null"] })), true),
+            (
+                with_property(json!({ "type": "array", "items": { "type": "string" } })),
+                true,
+            ),
+            (with_property(json!({ "$ref": "#/$defs/A" })), true),
+            (json!({ "type": "object", "allOf": [] }), true),
+            (json!({ "type": "object", "required": ["undeclared"] }), true),
+        ] {
+            assert_eq!(
+                ParameterValidator::requires_full_schema_validation(&schema),
+                expected,
+                "{schema}"
+            );
+        }
     }
 
     #[test]
