@@ -13,7 +13,7 @@
 
 Add the AAR to your Android module's `build.gradle.kts`:
 
-```kotlin
+```kotlin title="build.gradle.kts"
 dependencies {
     implementation("{{ package_name }}:{{ version }}")
 }

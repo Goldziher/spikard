@@ -32,9 +32,9 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 | Tier from 1.0.0 | Bindings | Promise |
 | --- | --- | --- |
-| 1: stable | Python, TypeScript/Node, Ruby | Semantic versioning |
-| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release; the [C ABI rules](https://goldziher.github.io/spikard/concepts/versioning/#c-abi) still apply |
-| 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None |
+| 1: stable | {{ tier.1 }} | Semantic versioning |
+| 2: preview | {{ tier.2 }} | May break in any release; the [C ABI rules](https://goldziher.github.io/spikard/concepts/versioning/#c-abi) still apply |
+| 3: experimental | {{ tier.3 }} | None |
 
 No tier is in force before 1.0.0. See [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
 
@@ -61,24 +61,24 @@ Each binding ships through its native package manager.
 
 <!-- markdownlint-disable MD013 -->
 
-| Target  | Package                                | Install                                              |
-| ------- | -------------------------------------- | ---------------------------------------------------- |
-| Rust    | `spikard` on crates.io                 | `cargo add spikard`                                  |
-| CLI     | `spikard-cli` on crates.io             | `cargo install spikard-cli` or `cargo binstall spikard-cli` |
-| Python  | `spikard` on PyPI                      | `pip install spikard`                                |
-| Node.js | `@spikard/node` on npm                 | `pnpm add @spikard/node`                          |
-| WASM    | `@spikard/node-wasm` on npm            | `pnpm add @spikard/node-wasm`                     |
-| Ruby    | `spikard` on RubyGems                  | `gem install spikard`                                |
-| PHP     | `goldziher/spikard` on Packagist       | `composer require goldziher/spikard`                 |
-| Elixir  | `spikard` on Hex                       | Add `{:spikard, "~> 0.18"}` to `mix.exs`             |
-| Go      | `github.com/Goldziher/spikard`         | `go get github.com/Goldziher/spikard`                |
-| Java    | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java)      |
-| C#      | `Spikard` on NuGet                     | `dotnet add package Spikard`                         |
-| Kotlin  | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin)  |
-| Dart    | `spikard` on pub.dev                   | `dart pub add spikard`                               |
-| Swift   | `Spikard` via SwiftPM                  | Add to `Package.swift`                               |
-| Zig     | `spikard` via `build.zig.zon`          | Add to build manifest                                |
-| C FFI   | `spikard-ffi` shared/static library    | [GitHub Releases](https://github.com/Goldziher/spikard/releases) |
+| Target | Package | Install |
+| --- | --- | --- |
+| Rust | `{{ package.rust }}` on crates.io | `cargo add {{ package.rust }}` |
+| CLI | `{{ package.cli }}` on crates.io | `cargo install {{ package.cli }}` or `cargo binstall {{ package.cli }}` |
+| Python | `{{ package.python }}` on PyPI | `pip install {{ package.python }}` |
+| Node.js | `{{ package.node }}` on npm | `pnpm add {{ package.node }}` |
+| WASM | `{{ package.wasm }}` on npm | `pnpm add {{ package.wasm }}` |
+| Ruby | `{{ package.ruby }}` on RubyGems | `gem install {{ package.ruby }}` |
+| PHP | `{{ package.php }}` on Packagist | `composer require {{ package.php }}` |
+| Elixir | `{{ package.elixir }}` on Hex | Add `{:{{ package.elixir }}, "~> {{ version_minor }}"}` to `mix.exs` |
+| Go | `{{ package.go }}` | `go get {{ package.go }}` |
+| Java | `{{ package.java }}` on Maven Central | Maven/Gradle — see [Java README](packages/java) |
+| C# | `{{ package.csharp }}` on NuGet | `dotnet add package {{ package.csharp }}` |
+| Kotlin | `{{ package.kotlin }}` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin) |
+| Dart | `{{ package.dart }}` on pub.dev | `dart pub add {{ package.dart }}` |
+| Swift | `Spikard` via SwiftPM | Add to `Package.swift` |
+| Zig | `spikard` via `build.zig.zon` | Add to build manifest |
+| C FFI | `{{ package.c }}` shared/static library | [GitHub Releases](https://github.com/Goldziher/spikard/releases) |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -86,41 +86,11 @@ Each binding ships through its native package manager.
 
 ### Python
 
-```python
-from msgspec import Struct
-
-from spikard import App
-
-app = App()
-
-
-class User(Struct):
-    id: int
-    name: str
-
-
-@app.get("/users/{id:int}")
-async def get_user(id: int) -> User:
-    return User(id=id, name="Alice")
-
-
-if __name__ == "__main__":
-    app.run()  # listens on 127.0.0.1:8000
-```
+{{ 'hello_route.md' | include_snippet('python') }}
 
 ### TypeScript
 
-```typescript
-import { App } from "@spikard/node";
-
-const app = new App();
-
-app.get("/users/{id:int}", {}, async (req) => {
-  return { content: { id: Number(req.params.id), name: "Alice" } };
-});
-
-app.run(); // listens on 127.0.0.1:8000
-```
+{{ 'hello_route.md' | include_snippet('typescript') }}
 
 The [quick start](https://goldziher.github.io/spikard/getting-started/quickstart/) has the same service in Ruby, PHP and Rust.
 

@@ -13,9 +13,9 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 | Tier from 1.0.0 | Bindings | Promise |
 | --- | --- | --- |
-| 1: stable | Python, TypeScript/Node, Ruby | Semantic versioning |
-| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release; the [C ABI rules](concepts/versioning.md#c-abi) still apply |
-| 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None |
+| 1: stable | {{ tier.1 }} | Semantic versioning |
+| 2: preview | {{ tier.2 }} | May break in any release; the [C ABI rules](concepts/versioning.md#c-abi) still apply |
+| 3: experimental | {{ tier.3 }} | None |
 
 No tier is in force before 1.0.0. See [Versioning and stability](concepts/versioning.md#binding-tiers).
 

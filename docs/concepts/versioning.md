@@ -53,7 +53,7 @@ feature breaks this rule today; [#172](https://github.com/Goldziher/spikard/issu
 
 ### Minimum supported Rust version
 
-The minimum is Rust 1.99, declared as `rust-version` in the workspace manifest. A CI job builds the published crates
+The minimum is Rust {{ minimum.rust }}, declared as `rust-version` in the workspace manifest. A CI job builds the published crates
 on that toolchain. From 1.0.0 the minimum rises only in a minor release, and never to a toolchain less than six
 months old. [#173](https://github.com/Goldziher/spikard/issues/173) tracks the rest of this policy.
 
@@ -75,9 +75,9 @@ A binding's tier sets its promise from 1.0.0.
 
 | Tier | Bindings | Promise | Published version |
 | --- | --- | --- | --- |
-| 1: stable | Python, TypeScript/Node, Ruby | Semver from 1.0.0 | The workspace version |
-| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release, with a changelog entry; the C ABI rules above still apply | A pre-release of the workspace version |
-| 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None | A pre-release of the workspace version |
+| 1: stable | {{ tier.1 }} | Semver from 1.0.0 | The workspace version |
+| 2: preview | {{ tier.2 }} | May break in any release, with a changelog entry; the C ABI rules above still apply | A pre-release of the workspace version |
+| 3: experimental | {{ tier.3 }} | None | A pre-release of the workspace version |
 
 A binding moves up a tier through a pull request that shows every criterion of the higher tier met in CI.
 
@@ -93,9 +93,9 @@ Example: an item deprecated in 1.3 still works in every later 1.x release and ca
 Every binding package is built from one workspace version, the one in the root `Cargo.toml`. Patch releases follow
 the same rule: no binding has a version number of its own.
 
-Today the packages publish that version unchanged. One manifest breaks the rule: `packages/kotlin/build.gradle.kts`
-still holds 0.17.0-rc.11 ([#267](https://github.com/Goldziher/spikard/issues/267) replaces the Kotlin artifact).
-From 1.0.0, Tier 1 packages will publish it as is, and Tier 2
+Today the packages publish that version unchanged. One manifest can break the rule: no tool updates
+`packages/kotlin/build.gradle.kts` ([#267](https://github.com/Goldziher/spikard/issues/267) replaces the Kotlin
+artifact). From 1.0.0, Tier 1 packages will publish it as is, and Tier 2
 and Tier 3 packages will publish it with the registry's pre-release marker
 ([#277](https://github.com/Goldziher/spikard/issues/277)).
 

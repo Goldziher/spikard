@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -31,27 +32,27 @@
 {% elif language == "rust" %}
 - **Canonical Rust implementation** — the core HTTP server used by all other bindings
 {% elif language == "ruby" %}
-- **Magnus-backed native extension** — Ruby 3.3+ with native performance for routing and validation
+- **Magnus-backed native extension** — Ruby {{ facts.minimum.ruby }}+ with native performance for routing and validation
 {% elif language == "php" %}
-- **PHP 8.3+ extension** — native ext-php-rs bindings for the shared HTTP core
+- **PHP {{ facts.minimum.php }}+ extension** — native ext-php-rs bindings for the shared HTTP core
 {% elif language == "elixir" %}
-- **OTP-integrated Rustler bindings** — Elixir 1.17+ with Erlang 25+ for distributed systems
+- **OTP-integrated Rustler bindings** — Elixir {{ facts.minimum.elixir }}+ for distributed systems
 {% elif language == "ffi" %}
 - **C ABI** — shared and static library surface for custom hosts
 {% elif language == "go" %}
 - **CGO-backed Go module** — statically-linked library for self-contained binaries
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM / JNI for Java 17+ applications
+- **JVM binding** — Panama FFM / JNI for Java {{ facts.minimum.java }}+ applications
 {% elif language == "csharp" %}
-- **.NET async API** — P/Invoke bindings with async/await for .NET 8.0+
+- **.NET async API** — P/Invoke bindings with async/await for .NET {{ facts.minimum.csharp }}+
 {% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding with Kotlin 1.9+ data classes and suspend functions
+- **Kotlin coroutines** — JVM binding built with Kotlin {{ facts.minimum.kotlin }}, data classes and suspend functions
 {% elif language == "dart" %}
-- **Flutter-compatible FFI** — Dart 3.13+ with Future and Stream APIs
+- **Flutter-compatible FFI** — Dart {{ facts.minimum.dart }}+ with Future and Stream APIs
 {% elif language == "wasm" %}
-- **Browser and server WASM** — wasm-bindgen for browsers, Node.js 22+, and Deno 1.0+
+- **Browser and server WASM** — wasm-bindgen for browsers, Node.js {{ facts.minimum.node }}+, and Deno 1.0+
 {% elif language == "swift" %}
-- **SwiftPM package** — Swift 6.2+ with swift-bridge for macOS 26+ and Linux
+- **SwiftPM package** — Swift {{ facts.minimum.swift }}+ with swift-bridge for macOS {{ facts.minimum.macos }}+ and Linux
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
 {% else %}

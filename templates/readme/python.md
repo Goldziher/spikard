@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -37,7 +38,7 @@
 pip install spikard
 ```
 
-**System requirements:** Python 3.11+. Pre-built wheels for Linux (x86_64, aarch64), macOS (arm64, x86_64), Windows (x86_64).
+**System requirements:** Python {{ facts.minimum.python }}+. [Platform support]({{ docs_url }}/reference/platform-support/) lists the prebuilt wheels.
 
 ## Quick example
 

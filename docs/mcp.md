@@ -8,7 +8,7 @@ The Spikard CLI ships a [Model Context Protocol](https://modelcontextprotocol.io
 agent can scaffold projects and drive every codegen pipeline without a human typing commands.
 
 It is built on [`rmcp`](https://crates.io/crates/rmcp) and is **enabled by default** — the `mcp`
-feature is in `spikard-cli`'s default feature set, so a normal `cargo install spikard-cli` gets it.
+feature is in `spikard-cli`'s default feature set, so a normal `cargo install {{ package.cli }}` gets it.
 
 !!! warning "Experimental"
 
@@ -17,7 +17,7 @@ feature is in `spikard-cli`'s default feature set, so a normal `cargo install sp
 ### Install
 
 ```bash
-cargo install spikard-cli
+cargo install {{ package.cli }}
 # or, without compiling from source:
 cargo binstall spikard-cli
 ```

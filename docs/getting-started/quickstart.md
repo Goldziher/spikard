@@ -31,7 +31,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "Python"
 
     ```bash
-    pip install spikard
+    pip install {{ package.python }}
     python app.py
     ```
 
@@ -40,7 +40,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "TypeScript"
 
     ```bash
-    pnpm add @spikard/node zod
+    pnpm add {{ package.node }} zod
     pnpm add -D tsx
     pnpm tsx app.ts
     ```
@@ -50,7 +50,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "Ruby"
 
     ```bash
-    gem install spikard dry-struct
+    gem install {{ package.ruby }} dry-struct
     ruby app.rb
     ```
 
@@ -72,7 +72,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 === "Rust"
 
     ```bash
-    cargo add spikard axum schemars serde_json
+    cargo add {{ package.rust }} axum schemars serde_json
     cargo add serde --features derive
     cargo add tokio --features macros,rt-multi-thread
     cargo run

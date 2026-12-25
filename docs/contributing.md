@@ -26,6 +26,32 @@ This installs Rust, Python, Node, and Ruby dependencies plus pre-commit hooks.
 - `mise run test` – run all language test suites
 - `mise run lint` / `mise run format` – apply linters and formatters
 - `mise run docs:serve` – work on this documentation locally
+- `mise run docs:build` – check the sources of the documentation and build the site
+
+## Documentation sources
+
+The docs build fails on code and values that somebody typed into a page.
+
+- **Code blocks** are regions of the programs in `examples/`. The region `hello_route` of a Python example becomes
+  `docs/snippets/python/hello_route.md`, which a page or a README template includes. Shell, configuration and output
+  blocks need no region, and neither does a dependency line whose fence has the title of a manifest, such as
+  `title="mix.exs"`.
+- **Values** are variables in double braces: `version`, `version_minor`, and `package`, `minimum`, `runtimes` or `tier`
+  followed by a dot and a name. They come from `Cargo.toml`, `platforms.toml` and the package manifests.
+  `scripts/ci/python/docs_facts.py` lists them.
+- **`README.md`** comes from `templates/readme/root.md`.
+
+A comment line opens a region and another closes it, in the comment syntax of the file:
+
+```text
+# region: hello_route
+...
+# endregion
+```
+
+After you change an example, a manifest or a template, run `mise run docs:render` and commit the files it writes.
+`mise run docs:sources:check` runs the checks without building the site. The hand-written blocks that still wait for an
+example are listed in `scripts/ci/python/docs_unsourced_blocks.txt`; the list only gets shorter.
 
 ## Guidelines
 

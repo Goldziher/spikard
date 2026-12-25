@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 {% if package_manager | length == 1 %}
 {% set pm = package_manager[0] %}
 {% if pm == "pip" %}
@@ -22,14 +23,14 @@ Build with the FFI static library — see [FFI build instructions](https://githu
 ```xml
 <dependency>
     <groupId>dev.spikard</groupId>
-    <artifactId>spikard</artifactId>
+    <artifactId>{{ package_name | replace("dev.spikard:", "") }}</artifactId>
     <version>{{ version }}</version>
 </dependency>
 ```
 
 **Gradle:**
 ```gradle
-implementation 'dev.spikard:spikard:{{ version }}'
+implementation '{{ package_name }}:{{ version }}'
 ```
 
 {% elif pm == "rubygems" %}
@@ -45,7 +46,7 @@ composer require {{ package_name }}
 {% elif pm == "mix" %}
 Add to `mix.exs`:
 
-```elixir
+```elixir title="mix.exs"
 def deps do
   [
     {:spikard, "~> {{ version }}"}
@@ -68,7 +69,7 @@ cargo add {{ package_name }}
 {% elif pm == "spm" %}
 Add to `Package.swift`:
 
-```swift
+```swift title="Package.swift"
 .package(url: "https://github.com/Goldziher/spikard", from: "{{ version }}")
 ```
 
@@ -85,7 +86,7 @@ gleam add {{ package_name }}
 {% elif pm == "zig" %}
 Add to `build.zig.zon`:
 
-```zig
+```zig title="build.zig.zon"
 .dependencies = .{
     .spikard = .{ .url = "<tarball-url>" },
 };
@@ -114,7 +115,7 @@ yarn add {{ package_name }}
 ```xml
 <dependency>
     <groupId>dev.spikard</groupId>
-    <artifactId>spikard</artifactId>
+    <artifactId>{{ package_name | replace("dev.spikard:", "") }}</artifactId>
     <version>{{ version }}</version>
 </dependency>
 ```
@@ -123,7 +124,7 @@ yarn add {{ package_name }}
 **Gradle:**
 
 ```gradle
-implementation 'dev.spikard:spikard:{{ version }}'
+implementation '{{ package_name }}:{{ version }}'
 ```
 
 {% elif pm == "rubygems" %}
@@ -136,7 +137,7 @@ gem install {{ package_name }}
 {% elif pm == "bundler" %}
 **Bundler:**
 
-```ruby
+```ruby title="Gemfile"
 gem '{{ package_name }}'
 ```
 
@@ -147,35 +148,35 @@ gem '{{ package_name }}'
 ### System Requirements
 
 {% if language == "python" %}
-- **Python 3.11+** required
-- Pre-built wheels for Linux (x86_64, aarch64), macOS (arm64, x86_64), Windows (x86_64)
+- **Python {{ facts.minimum.python }}+** required
+- Prebuilt packages: see [platform support](https://goldziher.github.io/spikard/reference/platform-support/)
 {% elif language == "typescript" %}
-- **Node.js 22+** required (NAPI-RS native bindings)
-- Pre-built binaries for Linux (x86_64), macOS (arm64, x86_64), Windows (x86_64)
+- **Node.js {{ facts.minimum.node }}+** required (NAPI-RS native bindings)
+- Prebuilt packages: see [platform support](https://goldziher.github.io/spikard/reference/platform-support/)
 {% elif language == "go" %}
-- **Go 1.27+** required; needs `spikard-ffi` static library at link time
+- **Go {{ facts.minimum.go }}+** required; needs `spikard-ffi` static library at link time
 {% elif language == "java" %}
-- **Java 17+** required
+- **Java {{ facts.minimum.java }}+** required
 {% elif language == "ruby" %}
-- **Ruby 3.3+** required
+- **Ruby {{ facts.minimum.ruby }}+** required
 {% elif language == "php" %}
-- **PHP 8.3+** required
+- **PHP {{ facts.minimum.php }}+** required
 {% elif language == "csharp" %}
-- **.NET 8.0+** required
+- **.NET {{ facts.minimum.csharp }}+** required
 {% elif language == "elixir" %}
-- **Elixir 1.17+** and **Erlang/OTP 25+** required
+- **Elixir {{ facts.minimum.elixir }}+** required
 {% elif language == "wasm" %}
-- Modern browser with WebAssembly support, or Node.js 22+, or Deno 1.0+
+- Modern browser with WebAssembly support, or Node.js {{ facts.minimum.node }}+, or Deno 1.0+
 {% elif language == "kotlin" %}
-- **Kotlin 1.9+ / JVM 17+** required
+- Built with **Kotlin {{ facts.minimum.kotlin }}** for **JVM {{ facts.minimum.kotlin_jvm }}**
 {% elif language == "dart" %}
-- **Dart 3.13+** required
+- **Dart {{ facts.minimum.dart }}+** required
 {% elif language == "gleam" %}
 - **Gleam 1.0+** and **Erlang/OTP 25+** required
 {% elif language == "swift" %}
-- **Swift 6.2+** / macOS 26+ or Linux required
+- **Swift {{ facts.minimum.swift }}+** / macOS {{ facts.minimum.macos }}+ or Linux required
 {% elif language == "zig" %}
-- **Zig 0.17+** required; needs `spikard-ffi` static library at link time
+- **Zig {{ facts.minimum.zig }}+** required; needs `spikard-ffi` static library at link time
 {% elif language == "ffi" %}
 - C99 or C++11 compiler; `spikard-ffi` static/shared library from [GitHub Releases](https://github.com/Goldziher/spikard/releases)
 {% else %}

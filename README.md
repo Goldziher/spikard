@@ -121,24 +121,24 @@ Each binding ships through its native package manager.
 
 <!-- markdownlint-disable MD013 -->
 
-| Target  | Package                                | Install                                              |
-| ------- | -------------------------------------- | ---------------------------------------------------- |
-| Rust    | `spikard` on crates.io                 | `cargo add spikard`                                  |
-| CLI     | `spikard-cli` on crates.io             | `cargo install spikard-cli` or `cargo binstall spikard-cli` |
-| Python  | `spikard` on PyPI                      | `pip install spikard`                                |
-| Node.js | `@spikard/node` on npm                 | `pnpm add @spikard/node`                          |
-| WASM    | `@spikard/node-wasm` on npm            | `pnpm add @spikard/node-wasm`                     |
-| Ruby    | `spikard` on RubyGems                  | `gem install spikard`                                |
-| PHP     | `goldziher/spikard` on Packagist       | `composer require goldziher/spikard`                 |
-| Elixir  | `spikard` on Hex                       | Add `{:spikard, "~> 0.18"}` to `mix.exs`             |
-| Go      | `github.com/Goldziher/spikard`         | `go get github.com/Goldziher/spikard`                |
-| Java    | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java)      |
-| C#      | `Spikard` on NuGet                     | `dotnet add package Spikard`                         |
-| Kotlin  | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin)  |
-| Dart    | `spikard` on pub.dev                   | `dart pub add spikard`                               |
-| Swift   | `Spikard` via SwiftPM                  | Add to `Package.swift`                               |
-| Zig     | `spikard` via `build.zig.zon`          | Add to build manifest                                |
-| C FFI   | `spikard-ffi` shared/static library    | [GitHub Releases](https://github.com/Goldziher/spikard/releases) |
+| Target | Package | Install |
+| --- | --- | --- |
+| Rust | `spikard` on crates.io | `cargo add spikard` |
+| CLI | `spikard-cli` on crates.io | `cargo install spikard-cli` or `cargo binstall spikard-cli` |
+| Python | `spikard` on PyPI | `pip install spikard` |
+| Node.js | `@spikard/node` on npm | `pnpm add @spikard/node` |
+| WASM | `@spikard/node-wasm` on npm | `pnpm add @spikard/node-wasm` |
+| Ruby | `spikard` on RubyGems | `gem install spikard` |
+| PHP | `goldziher/spikard` on Packagist | `composer require goldziher/spikard` |
+| Elixir | `spikard` on Hex | Add `{:spikard, "~> 0.18"}` to `mix.exs` |
+| Go | `github.com/Goldziher/spikard/packages/go` | `go get github.com/Goldziher/spikard/packages/go` |
+| Java | `dev.spikard:spikard` on Maven Central | Maven/Gradle — see [Java README](packages/java) |
+| C# | `Spikard` on NuGet | `dotnet add package Spikard` |
+| Kotlin | `dev.spikard:spikard-kotlin` on Maven Central | Maven/Gradle — see [Kotlin README](packages/kotlin) |
+| Dart | `spikard` on pub.dev | `dart pub add spikard` |
+| Swift | `Spikard` via SwiftPM | Add to `Package.swift` |
+| Zig | `spikard` via `build.zig.zon` | Add to build manifest |
+| C FFI | `spikard-ffi` shared/static library | [GitHub Releases](https://github.com/Goldziher/spikard/releases) |
 
 <!-- markdownlint-enable MD013 -->
 
