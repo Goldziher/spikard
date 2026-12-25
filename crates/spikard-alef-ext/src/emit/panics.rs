@@ -149,6 +149,13 @@ impl UnrecognisedTag for spikard_http::SecuritySchemeInfo {
     }
 }
 
+/// The server refuses to start with an empty secret, so an unknown key source cannot turn off the check.
+impl UnrecognisedTag for spikard::JwtKeySource {
+    fn from_tag(_tag: &str) -> Self {
+        Self::Secret { secret: String::new() }
+    }
+}
+
 impl UnrecognisedTag for spikard::SnapshotError {
     fn from_tag(tag: &str) -> Self {
         Self::Decompression(format!("unrecognised snapshot error `{tag}`"))
@@ -392,8 +399,8 @@ fn matched_length(text: &str, pattern: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ELIXIR_LIB, NODE_LIB, PHP_LIB, RUBY_LIB, find, remove_from_elixir, remove_from_node, remove_from_php,
-        remove_from_ruby,
+        ELIXIR_LIB, NODE_LIB, PHP_ITEMS, PHP_LIB, RUBY_LIB, find, remove_from_elixir, remove_from_node,
+        remove_from_php, remove_from_ruby,
     };
     use crate::emit::service_api::{crate_config, render_named};
     use alef::core::backend::GeneratedFile;
@@ -549,6 +556,31 @@ impl AlefPhpRuntime {
                 .count(),
             1
         );
+    }
+
+    /// alef writes the arm that calls `UnrecognisedTag` for each of these enums.
+    #[test]
+    fn every_internally_tagged_enum_of_the_core_has_a_value_for_an_unknown_tag() {
+        let mut enums = Vec::new();
+        for source in [
+            include_str!("../../../spikard-core/src/security.rs"),
+            include_str!("../../../spikard-http/src/openapi/mod.rs"),
+        ] {
+            for (_, after) in source
+                .match_indices("\n#[serde(tag = ")
+                .map(|(at, _)| source.split_at(at))
+            {
+                let (_, declaration) = after.split_once("\npub enum ").unwrap();
+                enums.push(declaration.split_once(" {").unwrap().0);
+            }
+        }
+        assert_eq!(enums, ["JwtKeySource", "SecuritySchemeInfo"]);
+        for name in enums {
+            let implementations = PHP_ITEMS.lines().filter(|line| {
+                line.starts_with("impl UnrecognisedTag for ") && line.ends_with(&format!("::{name} {{"))
+            });
+            assert_eq!(implementations.count(), 1, "{name}");
+        }
     }
 
     #[test]
