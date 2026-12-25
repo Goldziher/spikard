@@ -1,0 +1,385 @@
+//! What a server does with its work between `ServerHandle::stop` and its end.
+//!
+//! The clock is not paused, because the bytes pass through the operating system.
+
+#[path = "common/raw_http.rs"]
+#[allow(dead_code, reason = "these tests serve with `Server::start`")]
+mod raw_http;
+
+use raw_http::Connection;
+use spikard_http::{
+    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, HttpResponse, Method, RequestData, Route,
+    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerError, ServerHandle, ServerState, SseEvent,
+    SseEventProducer, SseState, WebSocketHandler, WebSocketState,
+};
+use std::future::Future;
+use std::io::ErrorKind;
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::Notify;
+
+/// Longer than anything here takes, and shorter than the default shutdown timeout.
+const WAIT_LIMIT: Duration = Duration::from_secs(10);
+const SHORT_TIMEOUT_MS: u64 = 300;
+const SHORT_TIMEOUT: Duration = Duration::from_millis(SHORT_TIMEOUT_MS);
+const REQUEST: &str = "GET /work HTTP/1.1\r\nHost: localhost\r\n\r\n";
+const HANDSHAKE: &str = "GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+                         Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+
+struct Ready;
+
+impl Handler for Ready {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async { Ok(HttpResponse::text("ready")) })
+    }
+}
+
+/// Answers when the test allows it.
+#[derive(Default)]
+struct Held {
+    started: Notify,
+    release: Notify,
+}
+
+impl Handler for Held {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            self.started.notify_one();
+            self.release.notified().await;
+            Ok(HttpResponse::text("finished"))
+        })
+    }
+}
+
+/// Queues two background tasks and answers at once.
+struct Enqueue {
+    task_duration: Duration,
+    finished: Arc<AtomicUsize>,
+}
+
+impl Handler for Enqueue {
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            let background = request
+                .extensions()
+                .get::<BackgroundHandle>()
+                .ok_or_else(|| Error::internal("background tasks are off"))?;
+            for _ in 0..2 {
+                let task_duration = self.task_duration;
+                let finished = Arc::clone(&self.finished);
+                background
+                    .spawn(move || async move {
+                        tokio::time::sleep(task_duration).await;
+                        finished.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    })
+                    .map_err(Error::internal)?;
+            }
+            Ok(HttpResponse::text("queued"))
+        })
+    }
+}
+
+struct Ticker;
+
+impl SseEventProducer for Ticker {
+    async fn next_event(&self) -> Option<SseEvent> {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        Some(SseEvent::new(serde_json::json!({"tick": true})))
+    }
+}
+
+struct Echo;
+
+impl WebSocketHandler for Echo {
+    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
+        Some(message)
+    }
+}
+
+fn on_a_free_port() -> ServerConfig {
+    ServerConfig {
+        host: "127.0.0.1".to_string(),
+        port: 0,
+        ..ServerConfig::default()
+    }
+}
+
+/// One background task at a time, so that the second one waits for the first.
+fn with_background_tasks(config: ServerConfig) -> ServerConfig {
+    ServerConfig {
+        background_tasks: BackgroundTaskConfig {
+            enabled: true,
+            max_concurrent_tasks: 1,
+            ..BackgroundTaskConfig::default()
+        },
+        ..config
+    }
+}
+
+fn with_handler(config: ServerConfig, handler: Arc<dyn Handler>) -> RouterBuilder {
+    let route = Route {
+        method: Method::Get,
+        path: "/work".to_string(),
+        handler_name: "work".to_string(),
+        ..Route::default()
+    };
+    let mut builder = RouterBuilder::new(config);
+    builder
+        .route(route, RouteMetadata::default(), handler)
+        .expect("a valid route");
+    builder
+}
+
+async fn start(builder: RouterBuilder) -> ServerHandle {
+    Server::start(builder.build().expect("a valid application"))
+        .await
+        .expect("a free port")
+}
+
+/// Everything that the server sends until it closes the connection.
+async fn exchange(address: SocketAddr) -> String {
+    let read = async {
+        let mut stream = TcpStream::connect(address).await.expect("connect");
+        stream.write_all(REQUEST.as_bytes()).await.expect("write request");
+        let mut received = String::new();
+        stream.read_to_string(&mut received).await.expect("read response");
+        received
+    };
+    tokio::time::timeout(WAIT_LIMIT, read)
+        .await
+        .expect("the server closes the connection")
+}
+
+async fn end_of(server: &ServerHandle) -> Result<(), Arc<ServerError>> {
+    tokio::time::timeout(WAIT_LIMIT, server.wait())
+        .await
+        .expect("the server ends")
+}
+
+async fn wait_until_refused(address: SocketAddr) {
+    let retry = async {
+        loop {
+            match TcpStream::connect(address).await {
+                Err(error) if error.kind() == ErrorKind::ConnectionRefused => return,
+                _ => tokio::time::sleep(Duration::from_millis(10)).await,
+            }
+        }
+    };
+    tokio::time::timeout(WAIT_LIMIT, retry)
+        .await
+        .expect("the server refuses connections");
+}
+
+/// Stop a server that has one connection open, which does not end by itself.
+async fn assert_aborts_one_connection(server: &ServerHandle) {
+    let start = Instant::now();
+    server.stop();
+
+    let error = end_of(server).await.expect_err("a connection is open");
+
+    assert!(
+        matches!(&*error, ServerError::DrainTimeout { aborted_connections: 1 }),
+        "{error:?}"
+    );
+    assert!(start.elapsed() >= SHORT_TIMEOUT, "{:?}", start.elapsed());
+}
+
+fn with_short_timeout() -> ServerConfig {
+    ServerConfig {
+        shutdown_timeout_ms: Some(SHORT_TIMEOUT_MS),
+        ..on_a_free_port()
+    }
+}
+
+#[tokio::test]
+async fn a_request_in_progress_completes_after_a_stop() {
+    let held = Arc::new(Held::default());
+    let server = start(with_handler(on_a_free_port(), held.clone())).await;
+    let request = tokio::spawn(exchange(server.local_addr()));
+    held.started.notified().await;
+
+    server.stop();
+    // The stop has closed the listener, and the request still runs.
+    wait_until_refused(server.local_addr()).await;
+    assert_eq!(server.state(), ServerState::Stopping);
+    assert!(!request.is_finished());
+    held.release.notify_one();
+
+    let received = request.await.expect("the client");
+    assert!(received.starts_with("HTTP/1.1 200 "), "{received}");
+    assert!(received.contains("finished"), "{received}");
+    end_of(&server).await.expect("the request ended in time");
+}
+
+#[tokio::test]
+async fn a_request_that_does_not_end_is_aborted() {
+    let held = Arc::new(Held::default());
+    let server = start(with_handler(with_short_timeout(), held.clone())).await;
+    let request = tokio::spawn(exchange(server.local_addr()));
+    held.started.notified().await;
+
+    assert_aborts_one_connection(&server).await;
+
+    // The connection closes without a response, or the client sees a reset.
+    if let Ok(received) = request.await {
+        assert_eq!(received, "");
+    }
+}
+
+#[tokio::test]
+async fn an_event_stream_ends_with_the_shutdown_timeout() {
+    let mut builder = RouterBuilder::new(with_short_timeout());
+    builder.sse("/events", SseState::new(Ticker));
+    let server = start(builder).await;
+    let request = "GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    let mut events = Connection::open(server.local_addr(), request).await;
+    assert_eq!(events.status(), "200");
+    events.read_until("data: {\"tick\":true}").await;
+
+    assert_aborts_one_connection(&server).await;
+}
+
+#[tokio::test]
+async fn a_websocket_ends_with_the_shutdown_timeout() {
+    let mut builder = RouterBuilder::new(with_short_timeout());
+    builder.websocket("/ws", WebSocketState::new(Echo));
+    let server = start(builder).await;
+    let socket = Connection::open(server.local_addr(), HANDSHAKE).await;
+    assert_eq!(socket.status(), "101");
+
+    assert_aborts_one_connection(&server).await;
+}
+
+#[tokio::test]
+async fn an_idle_connection_does_not_delay_the_end() {
+    let server = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let mut idle = Connection::open(server.local_addr(), REQUEST).await;
+    assert_eq!(idle.status(), "200");
+    idle.read_until("ready").await;
+
+    server.stop();
+
+    end_of(&server).await.expect("nothing is in progress");
+}
+
+#[tokio::test]
+async fn queued_background_tasks_finish_before_the_end() {
+    let finished = Arc::new(AtomicUsize::new(0));
+    let handler = Enqueue {
+        task_duration: Duration::from_millis(100),
+        finished: Arc::clone(&finished),
+    };
+    let server = start(with_handler(with_background_tasks(on_a_free_port()), Arc::new(handler))).await;
+    let mut client = Connection::open(server.local_addr(), REQUEST).await;
+    client.read_until("queued").await;
+
+    server.stop();
+    end_of(&server).await.expect("the tasks fit in the timeout");
+
+    assert_eq!(finished.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn background_tasks_end_with_the_shutdown_timeout() {
+    let finished = Arc::new(AtomicUsize::new(0));
+    let handler = Enqueue {
+        task_duration: Duration::from_secs(60),
+        finished: Arc::clone(&finished),
+    };
+    let server = start(with_handler(
+        with_background_tasks(with_short_timeout()),
+        Arc::new(handler),
+    ))
+    .await;
+    let mut client = Connection::open(server.local_addr(), REQUEST).await;
+    client.read_until("queued").await;
+
+    server.stop();
+    let error = end_of(&server).await.expect_err("the tasks take longer");
+
+    assert!(matches!(&*error, ServerError::Background(_)), "{error:?}");
+    assert_eq!(finished.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn connections_are_refused_only_after_the_accept_window() {
+    let window = Duration::from_secs(1);
+    let config = ServerConfig {
+        stop_accept_window_ms: Some(1_000),
+        ..on_a_free_port()
+    };
+    let server = start(with_handler(config, Arc::new(Ready))).await;
+    assert_eq!(server.state(), ServerState::Ready);
+
+    let stopped = Instant::now();
+    server.stop();
+    assert_eq!(server.state(), ServerState::Stopping);
+    let mut late = Connection::open(server.local_addr(), REQUEST).await;
+    late.read_until("ready").await;
+
+    wait_until_refused(server.local_addr()).await;
+    assert!(stopped.elapsed() >= window, "{:?}", stopped.elapsed());
+    end_of(&server).await.expect("nothing is in progress");
+}
+
+#[tokio::test]
+async fn port_0_gives_each_server_a_port_of_its_own() {
+    let first = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let second = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+
+    assert_ne!(first.local_addr().port(), 0);
+    assert_ne!(first.local_addr().port(), second.local_addr().port());
+    for server in [&first, &second] {
+        assert_eq!(Connection::open(server.local_addr(), REQUEST).await.status(), "200");
+    }
+
+    first.stop();
+    end_of(&first).await.expect("nothing is in progress");
+    assert_eq!(second.state(), ServerState::Ready);
+    assert_eq!(Connection::open(second.local_addr(), REQUEST).await.status(), "200");
+}
+
+#[tokio::test]
+async fn a_port_that_is_in_use_is_an_error() {
+    let first = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let config = ServerConfig {
+        port: first.local_addr().port(),
+        ..on_a_free_port()
+    };
+    let app = RouterBuilder::new(config).build().expect("a valid application");
+
+    let error = Server::start(app).await.expect_err("the port is in use");
+
+    assert!(
+        matches!(&error, ServerError::Bind { address, .. } if *address == first.local_addr()),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn every_clone_of_the_handle_controls_the_server() {
+    let server = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let other = server.clone();
+
+    other.stop();
+    other.stop();
+
+    end_of(&server).await.expect("nothing is in progress");
+    end_of(&other).await.expect("the result stays");
+}
+
+#[tokio::test]
+async fn a_server_runs_on_without_its_handle() {
+    let server = start(with_handler(on_a_free_port(), Arc::new(Ready))).await;
+    let address = server.local_addr();
+
+    drop(server);
+
+    assert_eq!(Connection::open(address, REQUEST).await.status(), "200");
+}
