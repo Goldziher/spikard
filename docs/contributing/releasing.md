@@ -19,25 +19,165 @@ reasons.
 A Tier 1 binding builds every target with `support = "required"`. The check rejects an exception for it. A Tier 2 or
 Tier 3 binding can list a target under `unsupported`, with the reason.
 
-## Before anything is published
+## How a release runs
 
-`publish.yaml` installs each Python wheel, Node binding and Ruby gem on its own platform and calls into it. A registry
-job runs only when every build and test of its binding succeeded. To run the builds and tests without publishing,
-dispatch **Publish Release** with `dry_run`.
+`publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
+succeeded.
 
-## After publishing
+1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the four `ci-ok` checks
+   of that commit must be green. The job waits up to an hour for checks that still run.
+2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
+   installed on its own platform and called.
+3. **Gate.** The saved files must be exactly the files that `platforms.toml` expects. A missing, empty, duplicate or
+   unexpected file stops the release. The gate then signs a build provenance attestation for every file.
+4. **Publish.** crates.io, PyPI, npm, RubyGems, Maven Central, NuGet and pub.dev get the saved files. Two registries
+   build again from the tagged commit: `cargo publish` packages the crates itself, and Maven Central needs signatures.
+5. **Verify.** Every registry must serve the version with every platform artifact, and the package must install and run.
+6. **Publish what depends on the GitHub release.** Hex, Packagist and the Go module tag come last because their packages
+   download files from the GitHub release. Between this stage and the next, those files are not available yet.
+7. **GitHub release.** It is created as a draft, gets every file and `SHA256SUMS`, and becomes public.
+8. **After the release.** The Swift branch and the Homebrew formula are written, and the remaining packages are installed
+   and tested.
 
-The last job of `publish.yaml` calls **Test Published Packages**. It polls each registry for the version and for every
-platform artifact, then installs the package from each registry that serves the version. One missing package does not
-stop the tests of the others. The run fails when an item is missing or a test did not run.
+Pushing the tag already shows the PHP version on Packagist when its GitHub webhook is on. The webhook does not wait for
+the gate.
 
-To check a version from your machine:
+## Rehearse a release
+
+Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
+`fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
+
+## Release a version
+
+1. Set the version on a release branch and run `mise run alef:sync`.
+2. Run **Prepare Swift Bundle** on that branch. SwiftPM reads the checksum of the bundle from the `Package.swift` at the
+   tag, so the bundle exists before the tag does. The run summary prints the command that pins the checksum:
+
+   ```bash
+   python3 scripts/ci/release/swift_bundle.py pin --version VERSION --checksum CHECKSUM
+   ```
+
+3. Commit `Package.swift`. Run the workflow again if a Rust source or `Cargo.lock` changes afterwards: the release
+   refuses a bundle built from other sources. GitHub keeps the bundle for 90 days. `alef generate` can put the
+   placeholder back, so check the file before you merge.
+4. Rehearse on the branch, then merge it.
+5. Tag the merged commit and push the tag:
+
+   ```bash
+   git tag vVERSION COMMIT
+   git push origin vVERSION
+   ```
+
+6. Approve the `release` environment when GitHub asks. It asks once for each publish stage, and once in the separate
+   **Publish pub.dev** run.
+
+## When a release fails
+
+- **Before the publish stage**, nothing is published. For a flaky failure, choose **Re-run failed jobs**. Otherwise fix the
+  cause and release the next version.
+- **In or after the publish stage**, choose **Re-run failed jobs** in the same run. The jobs use the same saved files and
+  skip what a registry already serves. GitHub allows this for 30 days, and the artifacts are kept as long.
+- **When a registry holds a broken version**, fix the cause and release a new patch version. A registry never accepts the
+  same version twice.
+- When **Publish pub.dev** failed, re-run that run first, then the failed jobs of the release.
+
+Never move or delete a published tag. Go, SwiftPM and Packagist read the tag, and the Go checksum database keeps the first
+content it saw. The old pipeline moved `v*` to add the Swift checksum; pinning the checksum before the tag replaces that.
+`scripts/ci/release/github.py` creates each other ref once and fails when the ref exists at another commit.
+
+## Check a published version
+
+**Test Published Packages** can be run by hand for any version. To check the registries from your machine:
 
 ```bash
-python3 scripts/ci/release/verify_registries.py --version 1.0.0 --wait-minutes 0
-python3 scripts/ci/release/verify_registries.py --version 1.0.0 --wait-minutes 0 pypi npm
+python3 scripts/ci/release/verify_registries.py --version VERSION --wait-minutes 0
+python3 scripts/ci/release/verify_registries.py --version VERSION --wait-minutes 0 pypi npm
 ```
 
-Each `MISSING` line names a package or file that the registry does not serve. Rerun the failed jobs of the release
-run. When a registry holds a broken version, fix the cause and release a new patch version: a registry never accepts
-the same version twice.
+Each `MISSING` line names a package or file that the registry does not serve.
+
+To check where a file was built, use its attestation. It works for a release file, a wheel and an npm package:
+
+```bash
+gh release download vVERSION --repo Goldziher/spikard --pattern 'spikard-c-ffi-*'
+gh attestation verify spikard-c-ffi-VERSION-linux-x86_64.tar.gz --repo Goldziher/spikard
+
+pip download spikard==VERSION --no-deps
+gh attestation verify spikard-VERSION-*.whl --repo Goldziher/spikard
+
+npm pack @spikard/node@VERSION
+gh attestation verify spikard-node-VERSION.tgz --repo Goldziher/spikard
+```
+
+The Swift bundle and the Homebrew bottles have an attestation too. The crates and the Maven packages on their registries
+are built again when they are published, so the attestation of the saved copy does not cover them.
+
+## Set up the repository
+
+These steps need a maintainer, and this page does not claim that they are done. Until then releases work with the stored
+tokens, but nobody is asked for approval and nothing stops a moved tag.
+
+### Protect the tags
+
+```bash
+gh api repos/Goldziher/spikard/rulesets --method POST --input - <<'JSON'
+{
+  "name": "Published tags are immutable",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": { "include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": [] }
+  },
+  "rules": [{ "type": "update" }, { "type": "deletion" }]
+}
+JSON
+```
+
+Creating a tag stays allowed, which the release needs for `packages/go/v*`.
+
+### Protect the publish jobs
+
+1. Under **Settings, Environments**, open or create `release`. GitHub creates it without protection when a job first uses
+   it.
+2. Add the maintainers as required reviewers, and allow only the tag pattern `v*` to deploy.
+3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
+
+### Set up trusted publishing
+
+Each registry gets the owner `Goldziher`, the repository `spikard` and the environment `release`. The workflow is
+`publish.yaml`, except for pub.dev.
+
+| Registry | Where | Packages |
+| --- | --- | --- |
+| crates.io | Crate, Settings, Trusted Publishing | `spikard`, `spikard-cli`, `spikard-codegen`, `spikard-core`, `spikard-ffi`, `spikard-graphql`, `spikard-http` |
+| PyPI | Project, Publishing | `spikard` |
+| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm` and each package in `optionalDependencies` of `crates/spikard-node/package.json` |
+| RubyGems | Gem, Trusted publishers | `spikard` |
+| NuGet | Account `nhirschfeld`, Trusted Publishing | One policy for the package owner; it covers `Spikard` and `Spikard.runtime.*` |
+| pub.dev | Package, Admin, Automated publishing | `spikard`, with the workflow `publish-pubdev.yaml` and publishing from `workflow_dispatch` enabled |
+
+crates.io and npm accept a trusted publisher only for a package that exists. Publish the first version of a new one, such
+as the npm packages for musl, with a token.
+
+crates.io, PyPI, RubyGems and pub.dev have no token in the workflow: a release fails there until the publisher is set
+up. npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
+`NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
+
+### Tokens that stay
+
+These registries have no trusted publishing that this pipeline can use. A maintainer fills in the owner and the date.
+
+| Secret | Used for | Owner | Rotate by |
+| --- | --- | --- | --- |
+| `HEX_API_KEY` | Hex package and docs | not recorded | not recorded |
+| `CENTRAL_USERNAME`, `CENTRAL_PASSWORD` | Maven Central | not recorded | not recorded |
+| `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
+| `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
+| `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+
+## Change the workflow
+
+`mise run ci:workflows:check` runs `scripts/ci/release/check_release_flow.py`. It lets each build job fail in turn and
+checks that no publish job would run. It also checks the permissions and environment of each job, and that no workflow
+moves a ref. A new build job must be listed in `needs` of the `gate` job.
