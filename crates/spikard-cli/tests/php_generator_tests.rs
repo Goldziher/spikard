@@ -838,7 +838,11 @@ fn recursive_schemas_end() {
             "items": { "type": "object", "properties": { "trees": { "$ref": "#/components/schemas/Forest" } } }
         },
         "Loop": { "allOf": [{ "$ref": "#/components/schemas/Loop" }, { "type": "object", "properties": { "id": { "type": "integer" } } }] },
-        "Holder": { "type": "object", "properties": { "tree": { "$ref": "#/components/schemas/Tree" } } }
+        "Holder": { "type": "object", "properties": { "tree": { "$ref": "#/components/schemas/Tree" } } },
+        "Chain": { "allOf": [{ "type": "object", "properties": { "child": { "allOf": [
+            { "$ref": "#/components/schemas/Chain" },
+            { "type": "object", "properties": { "label": { "type": "string" } } }
+        ] } } }] }
     }));
     assert_has(
         &code,
@@ -849,8 +853,29 @@ fn recursive_schemas_end() {
             "@param list<ForestItem>|null $trees",
             "readonly class Loop\n",
             "public ?int $id = null",
+            "readonly class Chain\n",
+            "readonly class ChainChild\n",
+            "public ?ChainChild $child = null",
+            "public ?string $label = null",
         ],
     );
+    assert!(!code.contains("class ChainChildChild"), "{code}");
+}
+
+#[test]
+fn an_inherited_property_keeps_the_type_of_its_owner() {
+    let code = models(&serde_json::json!({
+        "Base": { "allOf": [
+            { "type": "object", "properties": { "status": { "type": "string", "enum": ["on", "off"] } } }
+        ] },
+        "Derived": { "allOf": [
+            { "$ref": "#/components/schemas/Base" },
+            { "type": "object", "properties": { "id": { "type": "integer" } } }
+        ] }
+    }));
+    assert_eq!(code.matches("enum BaseStatus: string").count(), 1, "{code}");
+    assert_eq!(code.matches("public ?BaseStatus $status = null").count(), 2, "{code}");
+    assert!(!code.contains("DerivedStatus"), "{code}");
 }
 
 #[test]
@@ -1004,11 +1029,22 @@ fn the_parts_of_a_schema_that_a_class_cannot_carry_are_reported() {
                 { "type": "object", "properties": { "id": { "type": "integer" } } },
                 { "type": "object", "properties": { "id": { "type": "string" } } }
             ] },
+            "Status": { "type": "string", "enum": ["on", "off"] },
+            "Level": { "type": "string", "enum": ["low", "high"], "not": { "enum": ["low"] } },
+            "Codes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "allOf": [{ "maxItems": 3 }],
+                "anyOf": [{ "minItems": 1 }, { "minItems": 2 }]
+            },
             "Holder": {
                 "type": "object",
                 "properties": {
                     "mixture": { "$ref": "#/components/schemas/Mixture" },
-                    "part": { "$ref": "#/components/schemas/Open/properties/id" }
+                    "part": { "$ref": "#/components/schemas/Open/properties/id" },
+                    "status": { "type": "string", "allOf": [{ "$ref": "#/components/schemas/Status" }] },
+                    "size": { "type": "integer", "oneOf": [{ "minimum": 1 }, { "maximum": -1 }] },
+                    "note": { "type": "string", "allOf": [{ "description": "Only a text" }] }
                 }
             }
         } }),
@@ -1030,6 +1066,11 @@ fn the_parts_of_a_schema_that_a_class_cannot_carry_are_reported() {
         "#/components/schemas/Choice/oneOf: ",
         "#/components/schemas/Twice/allOf/1/properties/id: ",
         "#/components/schemas/Holder/properties/part: ",
+        "#/components/schemas/Level/not: ",
+        "#/components/schemas/Codes/allOf: ",
+        "#/components/schemas/Codes/anyOf: ",
+        "#/components/schemas/Holder/properties/status/allOf: ",
+        "#/components/schemas/Holder/properties/size/oneOf: ",
     ] {
         assert_eq!(
             reported.iter().filter(|text| text.starts_with(pointer)).count(),
@@ -1037,7 +1078,7 @@ fn the_parts_of_a_schema_that_a_class_cannot_carry_are_reported() {
             "{pointer} in {reported:#?}"
         );
     }
-    assert_eq!(reported.len(), 5, "{reported:#?}");
+    assert_eq!(reported.len(), 10, "{reported:#?}");
 }
 
 #[test]
