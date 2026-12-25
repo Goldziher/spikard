@@ -26,6 +26,29 @@ fn make_request_data() -> RequestData {
     }
 }
 
+/// The JSON that the generated bindings read for [`make_request_data`].
+fn expected_wire() -> serde_json::Value {
+    json!({
+        "path_params": {"id": "42"},
+        "query_params": {"page": 3, "filter": "active"},
+        "validated_params": null,
+        "raw_query_params": {"page": ["3"], "filter": ["active"]},
+        "body": {"name": "spikard", "active": true},
+        "raw_body": b"{\"name\":\"spikard\",\"active\":true}".to_vec(),
+        "headers": {"content-type": "application/json", "x-request-id": "req-123"},
+        "cookies": {"session": "abc123"},
+        "method": "POST",
+        "path": "/widgets/42",
+    })
+}
+
+#[test]
+fn the_wire_json_has_the_documented_keys() {
+    let wire = serde_json::to_value(make_request_data()).expect("serialize");
+
+    assert_eq!(wire, expected_wire());
+}
+
 #[test]
 fn request_data_serialization_roundtrip() {
     let original = make_request_data();
