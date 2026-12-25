@@ -96,7 +96,14 @@ jobs:
           python-version: "3.14"
           package-dir: packages/python
           cibw-skip: ${{ matrix.skip }}
-          artifact-name: release-python-${{ matrix.target }}
+          # ~keep The action keeps its own upload for 7 days only.
+          upload-artifact: "false"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-python-${{ matrix.target }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+          retention-days: 30
 
   test-python-wheels:
     name: Test Python wheel (${{ matrix.target }})
@@ -1944,6 +1951,7 @@ jobs:
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: release
     permissions:
       contents: write
     steps:
@@ -1966,6 +1974,7 @@ jobs:
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: release
     permissions:
       contents: write
     steps:
@@ -2037,6 +2046,7 @@ jobs:
     if: ${{ github.event_name == 'push' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    environment: release
     permissions:
       attestations: write
       contents: write

@@ -156,7 +156,31 @@ class ReleaseFlowTests(unittest.TestCase):
 
     def test_a_secret_outside_the_environment_fails(self) -> None:
         """Reviewers approve every job that holds a credential."""
-        self.assert_rejects("    environment: release\n", "", "job publish-crates uses credentials outside")
+        self.assert_rejects("    environment: release\n", "", "job publish-crates can publish or write outside")
+
+    def test_a_write_outside_the_environment_fails(self) -> None:
+        """A write permission without a secret is enough to publish."""
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        writing = [name for name, job in jobs.items() if job["permissions"].get("contents") == "write"]
+        assert writing == ["tag-go-module", "github-release", "swift-branch", "homebrew-bottles"]
+        for name in writing:
+            with self.subTest(job=name):
+
+                def edit(text: str, name: str = name) -> str:
+                    before, job, after = text.partition(f"\n  {name}:\n")
+                    return before + job + after.replace("    environment: release\n", "", 1)
+
+                code, errors = self.check(edit)
+                assert code == 1
+                assert f"job {name} can publish or write outside" in errors
+
+    def test_a_release_artifact_uploaded_by_another_action_fails(self) -> None:
+        """The retention inside that action is not visible, and was 7 days for the wheels."""
+        self.assert_rejects(
+            '          upload-artifact: "false"\n',
+            "          artifact-name: release-python-${{ matrix.target }}\n",
+            "job build-python lets xberg-io/actions/build-python-wheels",
+        )
 
     def test_a_moved_tag_fails(self) -> None:
         """Every way the old workflow moved a tag, and the usual others."""
@@ -608,8 +632,7 @@ class SwiftBundleTests(unittest.TestCase):
         git(self.root, "commit", "--quiet", "--no-verify", "--message", "squash")
         clone = self.root.parent / "clone"
         git(self.root, "clone", "--quiet", "--depth=1", "--branch=squashed", self.root.as_uri(), str(clone))
-        known = subprocess.run(["git", "-C", str(clone), "cat-file", "-e", source], capture_output=True, check=False)
-        assert known.returncode, "the clone still has the source commit"
+        assert source not in git(clone, "rev-list", "--all"), "the clone still has the source commit"
         self.root = clone
         verified = self.run_script("verify", "--bundle", str(self.bundle))
         assert (verified.returncode, verified.stderr) == (0, "")
