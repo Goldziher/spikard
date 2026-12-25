@@ -35,7 +35,14 @@ const EXPORT: &str = "extern \"system\" fn Java_";
 /// The helper that runs the body of an export and turns a panic into an exception.
 const PANIC_GUARD: &str = "run_or_throw(";
 
-/// The call in that helper that contains the panic.
+/// The start of the definition of that helper.
+const PANIC_GUARD_FN: &str = "fn run_or_throw";
+
+/// The end of a function at the top level of a file.
+const FN_END: &str = "\n}\n";
+
+/// The call that contains a panic. Other helpers of alef use it too, so only one in the body of
+/// [`PANIC_GUARD_FN`] counts.
 const CATCH: &str = "std::panic::catch_unwind(";
 
 /// What alef writes where it creates, reads or frees a native handle, which Kotlin holds as a `Long`.
@@ -106,15 +113,23 @@ fn check_file(file: &GeneratedFile) -> Result<usize> {
         );
     }
     ensure!(
-        exports.is_empty() || file.content.contains(CATCH),
+        exports.is_empty() || guard_catches_panics(&file.content),
         "{path}: the panic guard of the exports does not call catch_unwind"
     );
     Ok(exports.len())
 }
 
+/// Whether `source` defines the panic guard and the guard itself calls `catch_unwind`.
+fn guard_catches_panics(source: &str) -> bool {
+    source
+        .split_once(PANIC_GUARD_FN)
+        .and_then(|(_, rest)| rest.split_once(FN_END))
+        .is_some_and(|(guard, _)| guard.contains(CATCH))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{EXPORT, EXPORT_CONTRACT, LIB, check_exports, check_unsafe_code};
+    use super::{CATCH, EXPORT, EXPORT_CONTRACT, LIB, check_exports, check_unsafe_code};
     use crate::emit::safety;
     use crate::emit::service_api::{crate_config, render_named, surface_with_app};
     use alef::cli::registry::try_get_backend;
@@ -126,7 +141,7 @@ mod tests {
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
     const LIBRARY: &str = include_str!("../../../spikard-jni/src/lib.rs");
     const SERVICE: &str = include_str!("../../../spikard-jni/src/service.rs");
-    const GUARD: &str = "fn run_or_throw() { std::panic::catch_unwind(f) }\n";
+    const GUARD: &str = "fn run_or_throw() {\n    std::panic::catch_unwind(f)\n}\n";
 
     fn library(content: &str) -> GeneratedFile {
         GeneratedFile {
@@ -216,9 +231,34 @@ mod tests {
 
     #[test]
     fn a_guard_that_catches_nothing_is_an_error() {
-        let content = format!("fn run_or_throw() {{}}\n{}", export("a", "run_or_throw(env, f)"));
-        let error = check_exports(&[library(&content)]).unwrap_err();
-        assert!(error.to_string().ends_with("does not call catch_unwind"));
+        let other = "fn alef_block_on() {\n    std::panic::catch_unwind(f)\n}\n";
+        let export = export("a", "run_or_throw(env, f)");
+        for content in [
+            format!("fn run_or_throw() {{\n    f()\n}}\n{export}"),
+            format!("fn run_or_throw() {{\n    f()\n}}\n{export}{other}"),
+            format!("{other}fn run_or_throw() {{\n    f()\n}}\n{export}"),
+            format!("{other}{export}"),
+        ] {
+            let error = check_exports(&[library(&content)]).unwrap_err();
+            assert!(
+                error.to_string().ends_with("does not call catch_unwind"),
+                "{content}: {error}"
+            );
+        }
+    }
+
+    /// alef also renders `alef_block_on`, which calls `catch_unwind` but guards no export.
+    #[test]
+    fn the_rendered_guard_must_catch_the_panic_itself() {
+        let caught = "std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(env)))";
+        let mut files = rendered("App");
+        let library = files.iter_mut().find(|file| file.path == Path::new(LIB)).unwrap();
+        assert_eq!(library.content.matches(caught).count(), 1);
+        library.content = library.content.replace(caught, "Ok(f(env))");
+        assert!(library.content.contains(CATCH));
+
+        let error = check_exports(&files).unwrap_err();
+        assert!(error.to_string().ends_with("does not call catch_unwind"), "{error}");
     }
 
     #[test]
