@@ -43,7 +43,8 @@
       "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
       "title": "Payload Too Large",
       "status": 413,
-      "detail": "The request body exceeds the maximum size allowed for this route"
+      "detail": "The request body exceeds the limit of 64 bytes",
+      "code": "payload_too_large"
     }
   },
   "notes": "The multipart encoding of the file is longer than the 64 bytes that the route accepts"

@@ -28,7 +28,12 @@ thiserror.workspace = true
 toml = "1.2"
 
 [dev-dependencies]
+async-graphql = "7"
+axum.workspace = true
 jsonschema.workspace = true
+spikard-graphql = { workspace = true }
+spikard-http = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]
 workspace = true

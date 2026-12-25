@@ -12,6 +12,7 @@
       "status": 404,
       "body": {
         "type": "https://goldziher.github.io/spikard/errors/not-found",
+        "code": "not_found",
         "title": "Resource Not Found",
         "status": 404,
         "detail": "Item with ID 999 was not found",
@@ -41,6 +42,7 @@
         "status_code": 404,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/not-found",
+          "code": "not_found",
           "title": "Resource Not Found",
           "status": 404,
           "detail": "Item with ID 999 was not found",
@@ -94,6 +96,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -106,6 +109,9 @@
               "type": "greater_than_equal"
             }
           ]
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
         }
       }
     },
@@ -124,6 +130,7 @@
       "status": 404,
       "body": {
         "type": "https://goldziher.github.io/spikard/errors/not-found",
+        "code": "not_found",
         "title": "Post Not Found",
         "status": 404,
         "detail": "Post 456 not found for user 123",
@@ -156,6 +163,7 @@
         "status_code": 404,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/not-found",
+          "code": "not_found",
           "title": "Post Not Found",
           "status": 404,
           "detail": "Post 456 not found for user 123",
@@ -178,6 +186,7 @@
       "status": 422,
       "body": {
         "type": "https://goldziher.github.io/spikard/errors/validation-error",
+        "code": "validation_error",
         "title": "Request Validation Failed",
         "status": 422,
         "detail": "Validation failed",
@@ -219,6 +228,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "Validation failed",
@@ -264,9 +274,13 @@
         "status_code": 400,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "code": "bad_request",
           "title": "Bad Request",
           "status": 400,
           "detail": "Invalid JSON in request body"
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
         }
       }
     },
@@ -293,9 +307,8 @@
         "method": "GET",
         "middleware": {
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret"
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           }
         }
       },
@@ -307,9 +320,13 @@
         "status_code": 401,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-          "title": "Missing or invalid Authorization header",
+          "title": "Unauthorized",
           "status": 401,
-          "detail": "Expected 'Authorization: Bearer <token>'"
+          "detail": "The credentials are missing or invalid",
+          "code": "unauthorized"
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
         }
       }
     },
@@ -348,9 +365,13 @@
         "status_code": 403,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/forbidden",
-          "title": "Missing authentication context",
+          "title": "Forbidden",
           "status": 403,
-          "detail": "Authorization requires an authenticated caller; no JWT claims were found on this request"
+          "detail": "Authorization requires an authenticated caller; no JWT claims were found on this request",
+          "code": "forbidden"
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
         }
       }
     },
@@ -381,10 +402,14 @@
       "expected_response": {
         "status_code": 500,
         "body": {
-          "type": "https://goldziher.github.io/spikard/errors/internal-error",
+          "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
           "title": "Internal Server Error",
           "status": 500,
-          "detail": "An unexpected error occurred"
+          "detail": "The server failed to process the request",
+          "code": "internal_server_error"
+        },
+        "headers": {
+          "Content-Type": "application/problem+json; charset=utf-8"
         }
       }
     },
@@ -430,6 +455,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",

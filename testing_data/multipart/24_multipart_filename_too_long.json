@@ -1,0 +1,31 @@
+{
+  "name": "Multipart filename too long",
+  "description": "A filename of 256 bytes exceeds the default limit of 255 bytes",
+  "category": "multipart",
+  "handler": {
+    "route": "/uploads",
+    "method": "POST"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/uploads",
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=alef-boundary"
+    },
+    "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--alef-boundary--\r\n"
+  },
+  "expected_response": {
+    "status_code": 400,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/multipart-filename-too-long",
+      "title": "Multipart Filename Too Long",
+      "status": 400,
+      "detail": "A filename is longer than 255 bytes",
+      "code": "multipart_filename_too_long"
+    }
+  },
+  "tags": ["multipart", "limits"]
+}

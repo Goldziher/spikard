@@ -41,7 +41,12 @@ fn a_status_from_a_middleware_needs_its_configuration() {
             continue;
         };
         let causes = middleware_behind(expected);
-        if causes.is_empty() || status_at("/behaviour/status") == Some(expected) {
+        // ~keep The limits of a multipart body have defaults, so they apply without a middleware.
+        let multipart_limit = fixture
+            .pointer("/http/expected_response/body/code")
+            .and_then(Value::as_str)
+            .is_some_and(|code| code.starts_with("multipart_"));
+        if causes.is_empty() || multipart_limit || status_at("/behaviour/status") == Some(expected) {
             continue;
         }
         seen.insert(expected);

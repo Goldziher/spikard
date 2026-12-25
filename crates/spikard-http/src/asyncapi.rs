@@ -1,9 +1,11 @@
 //! AsyncAPI v3 HTTP endpoints and spec parsing
 //!
-//! Provides three HTTP endpoints for AsyncAPI spec interaction:
+//! `GET /asyncapi.json` returns the registered AsyncAPI spec from app state.
+//!
+//! Two development tools work on a spec in the request body, so they have a switch of their own,
+//! [`AsyncApiConfig::enable_dev_endpoints`]:
 //! - `POST /asyncapi/parse` — parse a raw AsyncAPI 3.0 spec JSON and return structured data
 //! - `POST /asyncapi/validate` — validate a message payload against a channel's message schema
-//! - `GET /asyncapi.json` — return the registered AsyncAPI spec from app state
 //!
 //! All business logic lives here. Language bindings only wire config and convert types.
 
@@ -12,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spikard_core::SchemaValidator;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -19,10 +22,16 @@ use std::sync::Arc;
 /// AsyncAPI HTTP endpoint configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AsyncApiConfig {
-    /// Enable AsyncAPI endpoints (default: false)
+    /// Serve GET /asyncapi.json (default: false)
     pub enabled: bool,
     /// Pre-registered AsyncAPI spec to serve from GET /asyncapi.json
     pub spec: Option<serde_json::Value>,
+    /// Also serve POST /asyncapi/parse and POST /asyncapi/validate (default: false)
+    ///
+    /// They are development tools: they parse a spec, and compile a schema, that the caller sends. They
+    /// have no effect unless `enabled` is set.
+    #[serde(default)]
+    pub enable_dev_endpoints: bool,
 }
 
 /// State shared across AsyncAPI HTTP handlers
@@ -247,6 +256,11 @@ fn extract_schema_from_message(message: &asyncapiv3::spec::message::Message, spe
 /// Validate a message payload against its channel/message schema.
 ///
 /// Returns `(valid, errors)`.
+///
+/// # Errors
+///
+/// Returns an error string if the spec cannot be parsed, has no such channel or message, or holds a
+/// message schema that [`SchemaValidator::new`] refuses.
 pub fn validate_message(
     spec: &Value,
     channel_name: &str,
@@ -293,9 +307,7 @@ pub fn validate_message(
         }
     };
 
-    let compiled = jsonschema::validator_for(&schema).map_err(|e| format!("Failed to compile schema: {e}"))?;
-
-    let errors: Vec<String> = compiled.iter_errors(payload).map(|e| e.to_string()).collect();
+    let errors = SchemaValidator::new(schema)?.violations(payload);
 
     Ok((errors.is_empty(), errors))
 }
@@ -375,7 +387,13 @@ pub struct ValidateRequest {
 /// `POST /asyncapi/parse`
 ///
 /// Accepts a raw AsyncAPI 3.0 spec JSON body, returns structured parse result.
-pub(crate) async fn handle_asyncapi_parse(axum::extract::Json(body): axum::extract::Json<Value>) -> Response {
+pub(crate) async fn handle_asyncapi_parse(
+    body: Result<axum::extract::Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let axum::extract::Json(body) = match body {
+        Ok(body) => body,
+        Err(rejection) => return json_rejection_response(&rejection),
+    };
     match parse_asyncapi_value(&body) {
         Ok(result) => (StatusCode::OK, axum::Json(result)).into_response(),
         Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
@@ -386,8 +404,12 @@ pub(crate) async fn handle_asyncapi_parse(axum::extract::Json(body): axum::extra
 ///
 /// Validates a message payload against the declared channel schema.
 pub(crate) async fn handle_asyncapi_validate(
-    axum::extract::Json(body): axum::extract::Json<ValidateRequest>,
+    body: Result<axum::extract::Json<ValidateRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    let axum::extract::Json(body) = match body {
+        Ok(body) => body,
+        Err(rejection) => return json_rejection_response(&rejection),
+    };
     match validate_message(&body.spec, &body.channel, &body.message, &body.payload) {
         Ok((valid, errors)) => (StatusCode::OK, axum::Json(ValidationResponse { valid, errors })).into_response(),
         Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
@@ -408,22 +430,14 @@ pub(crate) async fn handle_asyncapi_json(State(state): State<AsyncApiState>) -> 
     }
 }
 
+/// Render a body that the JSON extractor rejects; the detail is the text of axum, for example the parse error.
+fn json_rejection_response(rejection: &axum::extract::rejection::JsonRejection) -> Response {
+    problem_response(rejection.status(), &rejection.body_text())
+}
+
+/// The problem of a client error, with the registered code that is closest to the status.
 fn problem_response(status: StatusCode, detail: &str) -> Response {
-    let body = serde_json::json!({
-        "type": "about:blank",
-        "title": status.canonical_reason().unwrap_or("Error"),
-        "status": status.as_u16(),
-        "detail": detail,
-    });
-    (
-        status,
-        [(
-            axum::http::header::CONTENT_TYPE,
-            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON,
-        )],
-        axum::Json(body),
-    )
-        .into_response()
+    crate::Error::from(crate::Error::HandlerStatus(status).to_problem().with_detail(detail)).into_axum()
 }
 
 #[cfg(test)]

@@ -1,1144 +1,639 @@
-//! Request data structures for HTTP handlers
-//!
-//! This module provides the `RequestData` type which represents extracted
-//! HTTP request data in a language-agnostic format.
+//! The request type that handlers, hooks, dependencies and bindings share.
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::Arc;
-
+use crate::claims::Claims;
 use crate::di::ResolvedDependencies;
 use bytes::Bytes;
+use http::header::{AsHeaderName, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, TRANSFER_ENCODING};
+use http::{Extensions, HeaderMap, HeaderName, HeaderValue, Method, Uri};
+use serde::de::DeserializeOwned;
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
+use std::net::SocketAddr;
+use std::sync::{Arc, LazyLock, OnceLock};
 
-/// Request data extracted from HTTP request
+type Strings = HashMap<String, String>;
+type StringLists = HashMap<String, Vec<String>>;
+type JsonCache = Arc<OnceLock<Result<Value, BodyError>>>;
+
+// Shared, so that a request without parameters or cookies allocates no map.
+static NO_STRINGS: LazyLock<Arc<Strings>> = LazyLock::new(Arc::default);
+static NO_STRING_LISTS: LazyLock<Arc<StringLists>> = LazyLock::new(Arc::default);
+static EMPTY_OBJECT: LazyLock<Arc<Value>> = LazyLock::new(|| Arc::new(Value::Object(serde_json::Map::new())));
+static NULL: Value = Value::Null;
+
+fn shared_strings(map: Strings) -> Arc<Strings> {
+    if map.is_empty() {
+        Arc::clone(&NO_STRINGS)
+    } else {
+        Arc::new(map)
+    }
+}
+
+fn parsed_json(value: Value) -> JsonCache {
+    Arc::new(OnceLock::from(Ok(value)))
+}
+
+/// One HTTP request, as handlers, hooks, dependencies and bindings see it
 ///
-/// This is the language-agnostic representation passed to handlers.
+/// A clone is cheap: it shares the headers, the parameters, the body and the parsed JSON with the original.
+/// [`builder`](Self::builder) creates one.
 ///
-/// Uses `Arc` for `HashMap`s to enable cheap cloning without duplicating data.
-/// When `RequestData` is cloned, only the `Arc` pointers are cloned, not the underlying data.
+/// # Wire form
 ///
-/// Performance optimization: `raw_body` stores the unparsed request body bytes.
-/// Language bindings should use `raw_body` when possible to avoid double-parsing.
-/// The `body` field is lazily parsed only when needed for validation.
-#[derive(Debug, Clone)]
+/// `Serialize` writes the JSON object that the generated bindings read. `headers` has one string for each name:
+/// repeated headers are joined with `, ` (`cookie` with `; `), and bytes that are not UTF-8 are replaced.
+/// `headers_multi` lists every value. `body` is what [`json`](Self::json) returns, so a body without a content type
+/// is parsed, and `null` when that is an error.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct RequestData {
-    /// Path parameters extracted from the URL path
-    pub path_params: Arc<HashMap<String, String>>,
-    /// Query parameters parsed as JSON
-    pub query_params: Value,
-    /// Validated parameters produced by `ParameterValidator` (query/path/header/cookie combined).
-    pub validated_params: Option<Value>,
-    /// Raw query parameters as key-value pairs
-    pub raw_query_params: Arc<HashMap<String, Vec<String>>>,
-    /// Parsed request body as JSON
-    pub body: Value,
-    /// Raw request body bytes (optional, for zero-copy access)
-    pub raw_body: Option<Bytes>,
-    /// Request headers
-    pub headers: Arc<HashMap<String, String>>,
-    /// Request cookies
-    pub cookies: Arc<HashMap<String, String>>,
-    /// HTTP method (GET, POST, etc.)
-    pub method: String,
-    /// Request path
-    pub path: String,
-    /// Resolved dependencies for this request (populated by DI handlers)
-    pub dependencies: Option<Arc<ResolvedDependencies>>,
+    method: Method,
+    uri: Uri,
+    route: Option<Arc<str>>,
+    headers: Arc<HeaderMap>,
+    cookies: Arc<Strings>,
+    path_params: Arc<Strings>,
+    query: Arc<Value>,
+    raw_query: Arc<StringLists>,
+    validated_params: Option<Arc<Value>>,
+    body: Bytes,
+    body_read: bool,
+    json: JsonCache,
+    claims: Option<Arc<Claims>>,
+    request_id: Option<Arc<str>>,
+    remote_addr: Option<SocketAddr>,
+    dependencies: Option<Arc<ResolvedDependencies>>,
+    extensions: Extensions,
+}
+
+/// Why the body of a request is not available in the requested form
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum BodyError {
+    /// The server has not read the body yet
+    #[error("the request body has not been read yet")]
+    NotRead,
+    /// The body is malformed JSON
+    #[error("the request body is not valid JSON at line {line}, column {column}")]
+    InvalidJson {
+        /// Line of the syntax error, counted from 1
+        line: usize,
+        /// Column of the syntax error
+        column: usize,
+    },
+    /// The body is JSON of another shape than the requested type
+    #[error("the request body does not match the expected type: {message}")]
+    Deserialize {
+        /// What did not match
+        message: String,
+    },
+    /// The request declares a content type that is not JSON
+    #[error("the request content type {content_type:?} is not JSON")]
+    NotJson {
+        /// The declared content type
+        content_type: Option<String>,
+    },
 }
 
 impl Default for RequestData {
+    /// A `GET` request for `/` whose body has not been read
     fn default() -> Self {
-        Self {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Value::Null,
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Value::Null,
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
+        Self::builder(Method::GET, Uri::from_static("/")).build()
+    }
+}
+
+impl RequestData {
+    /// Start a request with a method and a URI.
+    #[must_use]
+    pub fn builder(method: Method, uri: Uri) -> RequestDataBuilder {
+        RequestDataBuilder {
+            data: Self {
+                method,
+                uri,
+                route: None,
+                headers: Arc::default(),
+                cookies: Arc::clone(&NO_STRINGS),
+                path_params: Arc::clone(&NO_STRINGS),
+                query: Arc::clone(&EMPTY_OBJECT),
+                raw_query: Arc::clone(&NO_STRING_LISTS),
+                validated_params: None,
+                body: Bytes::new(),
+                body_read: false,
+                json: Arc::default(),
+                claims: None,
+                request_id: None,
+                remote_addr: None,
+                dependencies: None,
+                extensions: Extensions::new(),
+            },
+            json: None,
         }
+    }
+
+    /// The HTTP method
+    #[must_use]
+    pub const fn method(&self) -> &Method {
+        &self.method
+    }
+
+    /// The URI as received, with the query string
+    #[must_use]
+    pub const fn uri(&self) -> &Uri {
+        &self.uri
+    }
+
+    /// The path of the URI, without the query string
+    #[must_use]
+    pub fn path(&self) -> &str {
+        self.uri.path()
+    }
+
+    /// The template of the matched route, for example `/users/{id}`
+    ///
+    /// `None` when no route matched, or the server did not record the template.
+    #[must_use]
+    pub fn route(&self) -> Option<&str> {
+        self.route.as_deref()
+    }
+
+    /// Every header, with repeated names and values that are not UTF-8
+    #[must_use]
+    pub fn headers(&self) -> &HeaderMap {
+        &self.headers
+    }
+
+    /// Mutable access to the headers. Clones taken earlier keep their own view.
+    pub fn headers_mut(&mut self) -> &mut HeaderMap {
+        Arc::make_mut(&mut self.headers)
+    }
+
+    /// The first value of a header
+    #[must_use]
+    pub fn header(&self, name: impl AsHeaderName) -> Option<&HeaderValue> {
+        self.headers.get(name)
+    }
+
+    /// The cookies by name
+    #[must_use]
+    pub fn cookies(&self) -> &HashMap<String, String> {
+        &self.cookies
+    }
+
+    /// The value of a cookie
+    #[must_use]
+    pub fn cookie(&self, name: &str) -> Option<&str> {
+        self.cookies.get(name).map(String::as_str)
+    }
+
+    /// The path parameters by name
+    #[must_use]
+    pub fn path_params(&self) -> &HashMap<String, String> {
+        &self.path_params
+    }
+
+    /// The query parameters as one JSON value
+    #[must_use]
+    pub fn query(&self) -> &Value {
+        &self.query
+    }
+
+    /// The query parameters as strings, with every value of a repeated name
+    #[must_use]
+    pub fn raw_query(&self) -> &HashMap<String, Vec<String>> {
+        &self.raw_query
+    }
+
+    /// The parameters that passed the validation of the route, if it declares a parameter schema
+    #[must_use]
+    pub fn validated_params(&self) -> Option<&Value> {
+        self.validated_params.as_deref()
+    }
+
+    /// The bytes of the body. Empty until the server has read the body.
+    #[must_use]
+    pub const fn body(&self) -> &Bytes {
+        &self.body
+    }
+
+    /// Whether the server has read the body
+    #[must_use]
+    pub const fn is_body_read(&self) -> bool {
+        self.body_read
+    }
+
+    /// The value of the `content-type` header, if it is ASCII text
+    #[must_use]
+    pub fn content_type(&self) -> Option<&str> {
+        self.header(CONTENT_TYPE).and_then(|value| value.to_str().ok())
+    }
+
+    /// The body as JSON
+    ///
+    /// The body is parsed once, on first use, and clones share the result. An empty body is `null`. A body
+    /// without a content type is parsed as JSON. For a url-encoded or multipart request this is the JSON form of
+    /// the fields, once the server has parsed them.
+    ///
+    /// # Errors
+    ///
+    /// - [`BodyError::NotRead`] before the server has read the body
+    /// - [`BodyError::NotJson`] when the request declares another content type
+    /// - [`BodyError::InvalidJson`] when the body is malformed
+    pub fn json(&self) -> Result<&Value, BodyError> {
+        if let Some(parsed) = self.json.get() {
+            return parsed.as_ref().map_err(Clone::clone);
+        }
+        if !self.body_read {
+            return Err(BodyError::NotRead);
+        }
+        if self.body.is_empty() {
+            return Ok(&NULL);
+        }
+        if let Some(content_type) = self.content_type()
+            && !is_json_content_type(content_type)
+        {
+            return Err(BodyError::NotJson {
+                content_type: Some(content_type.to_string()),
+            });
+        }
+        self.json
+            .get_or_init(|| {
+                serde_json::from_slice(&self.body).map_err(|error| BodyError::InvalidJson {
+                    line: error.line(),
+                    column: error.column(),
+                })
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// The JSON body as a Rust type
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`json`](Self::json), and [`BodyError::Deserialize`] when the JSON does not match `T`.
+    pub fn json_as<T: DeserializeOwned>(&self) -> Result<T, BodyError> {
+        T::deserialize(self.json()?).map_err(|error| BodyError::Deserialize {
+            message: error.to_string(),
+        })
+    }
+
+    /// Replace the body, its content type and its length, and drop the parsed JSON.
+    pub fn set_body(&mut self, body: Bytes, content_type: HeaderValue) {
+        let length = HeaderValue::from(body.len());
+        let headers = self.headers_mut();
+        headers.insert(CONTENT_TYPE, content_type);
+        headers.insert(CONTENT_LENGTH, length);
+        // A request has a length or a transfer encoding, never both.
+        headers.remove(TRANSFER_ENCODING);
+        self.mark_body_read(body);
+    }
+
+    /// Replace the body with a JSON value.
+    pub fn set_json(&mut self, value: Value) {
+        self.set_body(
+            Bytes::from(value.to_string()),
+            HeaderValue::from_static("application/json"),
+        );
+        self.json = parsed_json(value);
+    }
+
+    /// The verified identity of the caller, if the route authenticates with a JSON Web Token
+    #[must_use]
+    pub fn claims(&self) -> Option<&Claims> {
+        self.claims.as_deref()
+    }
+
+    /// The ID of the request
+    #[must_use]
+    pub fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    /// The address of the peer that opened the connection
+    #[must_use]
+    pub const fn remote_addr(&self) -> Option<SocketAddr> {
+        self.remote_addr
+    }
+
+    /// The dependencies resolved for the request, if the route declares any
+    #[must_use]
+    pub fn dependencies(&self) -> Option<&ResolvedDependencies> {
+        self.dependencies.as_deref()
+    }
+
+    /// Values that middleware attached to the request, by type
+    #[must_use]
+    pub const fn extensions(&self) -> &Extensions {
+        &self.extensions
+    }
+
+    /// Mutable access to the attached values
+    pub const fn extensions_mut(&mut self) -> &mut Extensions {
+        &mut self.extensions
+    }
+}
+
+/// Setters for the stages of the server pipeline, which live in another crate
+#[doc(hidden)]
+impl RequestData {
+    /// Store the body as received. The headers stay as the client sent them.
+    pub fn mark_body_read(&mut self, body: Bytes) {
+        self.body = body;
+        self.body_read = true;
+        self.json = Arc::default();
+    }
+
+    /// Store the JSON form of a body whose bytes are not JSON, for example url-encoded fields.
+    pub fn set_parsed_body(&mut self, value: Value) {
+        self.json = parsed_json(value);
+    }
+
+    /// Parse the body and drop its bytes, for a bridge that forwards only the parsed value.
+    pub fn discard_raw_body(&mut self) {
+        // The result is in the cache; a body that is not JSON leaves nothing to forward.
+        let _ = self.json();
+        self.body = Bytes::new();
+    }
+
+    pub fn set_route(&mut self, template: impl Into<Arc<str>>) {
+        self.route = Some(template.into());
+    }
+
+    pub fn set_cookies(&mut self, cookies: HashMap<String, String>) {
+        self.cookies = shared_strings(cookies);
+    }
+
+    pub fn set_path_params(&mut self, params: HashMap<String, String>) {
+        self.path_params = shared_strings(params);
+    }
+
+    pub fn set_validated_params(&mut self, params: Value) {
+        self.validated_params = Some(Arc::new(params));
+    }
+
+    pub fn set_claims(&mut self, claims: Arc<Claims>) {
+        self.claims = Some(claims);
+    }
+
+    /// Remove the claims, for a handler that does not read them.
+    pub fn clear_claims(&mut self) {
+        self.claims = None;
+    }
+
+    pub fn set_request_id(&mut self, id: impl Into<Arc<str>>) {
+        self.request_id = Some(id.into());
+    }
+
+    pub const fn set_remote_addr(&mut self, addr: SocketAddr) {
+        self.remote_addr = Some(addr);
+    }
+
+    pub fn set_dependencies(&mut self, dependencies: Arc<ResolvedDependencies>) {
+        self.dependencies = Some(dependencies);
+    }
+}
+
+fn is_json_content_type(content_type: &str) -> bool {
+    let media_type = content_type.split(';').next().unwrap_or_default().trim().as_bytes();
+    let suffix = media_type.len().saturating_sub("+json".len());
+    media_type.eq_ignore_ascii_case(b"application/json") || media_type[suffix..].eq_ignore_ascii_case(b"+json")
+}
+
+/// Builder for [`RequestData`]
+#[derive(Debug)]
+#[cfg_attr(alef, alef(skip))]
+pub struct RequestDataBuilder {
+    data: RequestData,
+    json: Option<Value>,
+}
+
+impl RequestDataBuilder {
+    /// Set the template of the matched route.
+    #[must_use]
+    pub fn route(mut self, template: impl Into<Arc<str>>) -> Self {
+        self.data.set_route(template);
+        self
+    }
+
+    /// Replace all headers.
+    #[must_use]
+    pub fn headers(mut self, headers: HeaderMap) -> Self {
+        self.data.headers = Arc::new(headers);
+        self
+    }
+
+    /// Add a header. Values already present under the name stay.
+    #[must_use]
+    pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
+        self.data.headers_mut().append(name, value);
+        self
+    }
+
+    /// Set the cookies.
+    #[must_use]
+    pub fn cookies(mut self, cookies: HashMap<String, String>) -> Self {
+        self.data.set_cookies(cookies);
+        self
+    }
+
+    /// Set the path parameters.
+    #[must_use]
+    pub fn path_params(mut self, params: HashMap<String, String>) -> Self {
+        self.data.set_path_params(params);
+        self
+    }
+
+    /// Set the query parameters, as one JSON value and as strings.
+    #[must_use]
+    pub fn query(mut self, parsed: Value, raw: HashMap<String, Vec<String>>) -> Self {
+        self.data.query = Arc::new(parsed);
+        self.data.raw_query = if raw.is_empty() {
+            Arc::clone(&NO_STRING_LISTS)
+        } else {
+            Arc::new(raw)
+        };
+        self
+    }
+
+    /// Set the validated parameters.
+    #[must_use]
+    pub fn validated_params(mut self, params: Value) -> Self {
+        self.data.set_validated_params(params);
+        self
+    }
+
+    /// Set the bytes of the body. The request then counts as read.
+    #[must_use]
+    pub fn body(mut self, body: Bytes) -> Self {
+        self.data.mark_body_read(body);
+        self
+    }
+
+    /// Set the JSON form of the body. Without [`body`](Self::body), the bytes are the value as compact JSON.
+    #[must_use]
+    pub fn json(mut self, value: Value) -> Self {
+        self.json = Some(value);
+        self
+    }
+
+    /// Set the verified identity of the caller.
+    #[must_use]
+    pub fn claims(mut self, claims: Arc<Claims>) -> Self {
+        self.data.set_claims(claims);
+        self
+    }
+
+    /// Set the ID of the request.
+    #[must_use]
+    pub fn request_id(mut self, id: impl Into<Arc<str>>) -> Self {
+        self.data.set_request_id(id);
+        self
+    }
+
+    /// Set the address of the peer.
+    #[must_use]
+    pub const fn remote_addr(mut self, addr: SocketAddr) -> Self {
+        self.data.set_remote_addr(addr);
+        self
+    }
+
+    /// Set the resolved dependencies.
+    #[must_use]
+    pub fn dependencies(mut self, dependencies: Arc<ResolvedDependencies>) -> Self {
+        self.data.set_dependencies(dependencies);
+        self
+    }
+
+    /// Set the values that middleware attached to the request.
+    #[must_use]
+    pub fn extensions(mut self, extensions: Extensions) -> Self {
+        self.data.extensions = extensions;
+        self
+    }
+
+    /// Create the request.
+    #[must_use]
+    pub fn build(self) -> RequestData {
+        let Self { mut data, json } = self;
+        if let Some(value) = json {
+            if !data.body_read {
+                data.mark_body_read(Bytes::from(value.to_string()));
+            }
+            data.set_parsed_body(value);
+        }
+        data
     }
 }
 
 impl Serialize for RequestData {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("RequestData", 10)?;
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let headers_multi: BTreeMap<&str, Vec<Cow<'_, str>>> = self
+            .headers
+            .keys()
+            .map(|name| {
+                let values = self.headers.get_all(name).iter();
+                let values = values.map(|value| String::from_utf8_lossy(value.as_bytes()));
+                (name.as_str(), values.collect())
+            })
+            .collect();
+        let headers: BTreeMap<&str, String> = headers_multi
+            .iter()
+            .map(|(name, values)| {
+                let separator = if *name == COOKIE.as_str() { "; " } else { ", " };
+                (*name, values.join(separator))
+            })
+            .collect();
+        let raw_body = (!self.body.is_empty()).then_some(&self.body[..]);
+
+        let mut state = serializer.serialize_struct("RequestData", 13)?;
         state.serialize_field("path_params", &*self.path_params)?;
-        state.serialize_field("query_params", &self.query_params)?;
-        state.serialize_field("validated_params", &self.validated_params)?;
-        state.serialize_field("raw_query_params", &*self.raw_query_params)?;
-        state.serialize_field("body", &self.body)?;
-        state.serialize_field("raw_body", &self.raw_body.as_ref().map(AsRef::as_ref))?;
-        state.serialize_field("headers", &*self.headers)?;
+        state.serialize_field("query_params", &*self.query)?;
+        state.serialize_field("validated_params", &self.validated_params())?;
+        state.serialize_field("raw_query_params", &*self.raw_query)?;
+        state.serialize_field("body", self.json().unwrap_or(&NULL))?;
+        state.serialize_field("raw_body", &raw_body)?;
+        state.serialize_field("headers", &headers)?;
+        state.serialize_field("headers_multi", &headers_multi)?;
         state.serialize_field("cookies", &*self.cookies)?;
-        state.serialize_field("method", &self.method)?;
-        state.serialize_field("path", &self.path)?;
+        state.serialize_field("method", self.method.as_str())?;
+        state.serialize_field("path", self.path())?;
+        state.serialize_field("claims", &self.claims())?;
+        state.serialize_field("request_id", &self.request_id())?;
         state.end()
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireRequest {
+    path_params: Strings,
+    query_params: Value,
+    validated_params: Option<Value>,
+    raw_query_params: StringLists,
+    body: Value,
+    raw_body: Option<Vec<u8>>,
+    headers: Strings,
+    headers_multi: Option<StringLists>,
+    cookies: Strings,
+    method: String,
+    path: String,
+    claims: Option<Claims>,
+    request_id: Option<String>,
+}
+
+impl TryFrom<WireRequest> for RequestData {
+    type Error = http::Error;
+
+    fn try_from(wire: WireRequest) -> Result<Self, Self::Error> {
+        let headers_multi = wire.headers_multi.unwrap_or_else(|| {
+            let single = wire.headers.into_iter();
+            single.map(|(name, value)| (name, vec![value])).collect()
+        });
+        let mut headers = HeaderMap::new();
+        for (name, values) in headers_multi {
+            let name = HeaderName::from_bytes(name.as_bytes())?;
+            for value in values {
+                headers.try_append(name.clone(), HeaderValue::from_bytes(value.as_bytes())?)?;
+            }
+        }
+
+        let mut builder = Self::builder(Method::from_bytes(wire.method.as_bytes())?, Uri::try_from(wire.path)?)
+            .headers(headers)
+            .cookies(wire.cookies)
+            .path_params(wire.path_params)
+            .query(wire.query_params, wire.raw_query_params);
+        if let Some(params) = wire.validated_params {
+            builder = builder.validated_params(params);
+        }
+        if let Some(claims) = wire.claims {
+            builder = builder.claims(Arc::new(claims));
+        }
+        if let Some(id) = wire.request_id {
+            builder = builder.request_id(id);
+        }
+        // `null` stands for an empty body or one that is not JSON; the bytes tell which.
+        if !wire.body.is_null() {
+            builder = builder.json(wire.body);
+        }
+        if let Some(bytes) = wire.raw_body {
+            builder = builder.body(Bytes::from(bytes));
+        } else if builder.json.is_none() {
+            builder = builder.body(Bytes::new());
+        }
+        Ok(builder.build())
+    }
+}
+
 impl<'de> Deserialize<'de> for RequestData {
-    #[allow(clippy::too_many_lines)]
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        #[derive(Deserialize)]
-        #[serde(field_identifier, rename_all = "snake_case")]
-        enum Field {
-            PathParams,
-            QueryParams,
-            ValidatedParams,
-            RawQueryParams,
-            Body,
-            RawBody,
-            Headers,
-            Cookies,
-            Method,
-            Path,
-        }
-
-        struct RequestDataVisitor;
-
-        impl<'de> serde::de::Visitor<'de> for RequestDataVisitor {
-            type Value = RequestData;
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("struct RequestData")
-            }
-
-            fn visit_map<V>(self, mut map: V) -> Result<RequestData, V::Error>
-            where
-                V: serde::de::MapAccess<'de>,
-            {
-                let mut path_params = None;
-                let mut query_params = None;
-                let mut validated_params = None;
-                let mut raw_query_params = None;
-                let mut body = None;
-                let mut raw_body = None;
-                let mut headers = None;
-                let mut cookies = None;
-                let mut method = None;
-                let mut path = None;
-
-                while let Some(key) = map.next_key()? {
-                    match key {
-                        Field::PathParams => {
-                            path_params = Some(Arc::new(map.next_value()?));
-                        }
-                        Field::QueryParams => {
-                            query_params = Some(map.next_value()?);
-                        }
-                        Field::ValidatedParams => {
-                            validated_params = Some(map.next_value()?);
-                        }
-                        Field::RawQueryParams => {
-                            raw_query_params = Some(Arc::new(map.next_value()?));
-                        }
-                        Field::Body => {
-                            body = Some(map.next_value()?);
-                        }
-                        Field::RawBody => {
-                            let bytes_vec: Option<Vec<u8>> = map.next_value()?;
-                            raw_body = bytes_vec.map(Bytes::from);
-                        }
-                        Field::Headers => {
-                            headers = Some(Arc::new(map.next_value()?));
-                        }
-                        Field::Cookies => {
-                            cookies = Some(Arc::new(map.next_value()?));
-                        }
-                        Field::Method => {
-                            method = Some(map.next_value()?);
-                        }
-                        Field::Path => {
-                            path = Some(map.next_value()?);
-                        }
-                    }
-                }
-
-                Ok(RequestData {
-                    path_params: path_params.ok_or_else(|| serde::de::Error::missing_field("path_params"))?,
-                    query_params: query_params.ok_or_else(|| serde::de::Error::missing_field("query_params"))?,
-                    validated_params,
-                    raw_query_params: raw_query_params
-                        .ok_or_else(|| serde::de::Error::missing_field("raw_query_params"))?,
-                    body: body.ok_or_else(|| serde::de::Error::missing_field("body"))?,
-                    raw_body,
-                    headers: headers.ok_or_else(|| serde::de::Error::missing_field("headers"))?,
-                    cookies: cookies.ok_or_else(|| serde::de::Error::missing_field("cookies"))?,
-                    method: method.ok_or_else(|| serde::de::Error::missing_field("method"))?,
-                    path: path.ok_or_else(|| serde::de::Error::missing_field("path"))?,
-                    dependencies: None,
-                })
-            }
-        }
-
-        const FIELDS: &[&str] = &[
-            "path_params",
-            "query_params",
-            "validated_params",
-            "raw_query_params",
-            "body",
-            "raw_body",
-            "headers",
-            "cookies",
-            "method",
-            "path",
-        ];
-        deserializer.deserialize_struct("RequestData", FIELDS, RequestDataVisitor)
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = WireRequest::deserialize(deserializer)?;
+        Self::try_from(wire).map_err(serde::de::Error::custom)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::{Value, json};
-
-    #[derive(Default)]
-    struct RequestDataCollections {
-        raw_query_params: HashMap<String, Vec<String>>,
-        headers: HashMap<String, String>,
-        cookies: HashMap<String, String>,
-        path_params: HashMap<String, String>,
-    }
-
-    fn create_request_data(
-        path: &str,
-        method: &str,
-        body: Value,
-        query_params: Value,
-        collections: RequestDataCollections,
-    ) -> RequestData {
-        RequestData {
-            path_params: Arc::new(collections.path_params),
-            query_params,
-            validated_params: None,
-            raw_query_params: Arc::new(collections.raw_query_params),
-            body,
-            raw_body: None,
-            headers: Arc::new(collections.headers),
-            cookies: Arc::new(collections.cookies),
-            method: method.to_string(),
-            path: path.to_string(),
-            dependencies: None,
-        }
-    }
-
-    #[test]
-    fn test_request_data_minimal() {
-        let data = create_request_data(
-            "/api/users",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert_eq!(data.path, "/api/users");
-        assert_eq!(data.method, "GET");
-        assert_eq!(data.body, json!(null));
-    }
-
-    #[test]
-    fn test_request_data_with_json_body() {
-        let body = json!({
-            "name": "test_user",
-            "email": "test@example.com",
-            "age": 30
-        });
-
-        let data = create_request_data(
-            "/api/users",
-            "POST",
-            body.clone(),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert_eq!(data.body, body);
-        assert_eq!(data.body["name"], "test_user");
-        assert_eq!(data.body["email"], "test@example.com");
-        assert_eq!(data.body["age"], 30);
-    }
-
-    #[test]
-    fn test_request_data_with_query_params() {
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert("page".to_string(), vec!["1".to_string()]);
-        raw_query_params.insert("limit".to_string(), vec!["10".to_string()]);
-        raw_query_params.insert("tags".to_string(), vec!["rust".to_string(), "web".to_string()]);
-
-        let query_params = json!({
-            "page": "1",
-            "limit": "10",
-            "tags": ["rust", "web"]
-        });
-
-        let data = create_request_data(
-            "/api/users",
-            "GET",
-            json!(null),
-            query_params,
-            RequestDataCollections {
-                raw_query_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.raw_query_params.get("page"), Some(&vec!["1".to_string()]));
-        assert_eq!(data.raw_query_params.get("limit"), Some(&vec!["10".to_string()]));
-        assert_eq!(
-            data.raw_query_params.get("tags"),
-            Some(&vec!["rust".to_string(), "web".to_string()])
-        );
-    }
-
-    #[test]
-    fn test_request_data_with_headers() {
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        headers.insert("authorization".to_string(), "Bearer token123".to_string());
-        headers.insert("user-agent".to_string(), "Mozilla/5.0".to_string());
-
-        let data = create_request_data(
-            "/api/users",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                headers,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.headers.get("content-type"), Some(&"application/json".to_string()));
-        assert_eq!(data.headers.get("authorization"), Some(&"Bearer token123".to_string()));
-        assert_eq!(data.headers.get("user-agent"), Some(&"Mozilla/5.0".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_with_cookies() {
-        let mut cookies = HashMap::new();
-        cookies.insert("session_id".to_string(), "abc123xyz".to_string());
-        cookies.insert("user_id".to_string(), "user_42".to_string());
-        cookies.insert("theme".to_string(), "dark".to_string());
-
-        let data = create_request_data(
-            "/api/users",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                cookies,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.cookies.get("session_id"), Some(&"abc123xyz".to_string()));
-        assert_eq!(data.cookies.get("user_id"), Some(&"user_42".to_string()));
-        assert_eq!(data.cookies.get("theme"), Some(&"dark".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_with_path_params() {
-        let mut path_params = HashMap::new();
-        path_params.insert("user_id".to_string(), "123".to_string());
-        path_params.insert("post_id".to_string(), "456".to_string());
-
-        let data = create_request_data(
-            "/api/users/123/posts/456",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.path_params.get("user_id"), Some(&"123".to_string()));
-        assert_eq!(data.path_params.get("post_id"), Some(&"456".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_all_fields_populated() {
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "user_99".to_string());
-
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert("filter".to_string(), vec!["active".to_string()]);
-
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("session".to_string(), "xyz789".to_string());
-
-        let body = json!({
-            "name": "John",
-            "email": "john@example.com"
-        });
-
-        let query_params = json!({
-            "filter": "active"
-        });
-
-        let data = create_request_data(
-            "/api/users/user_99",
-            "PUT",
-            body,
-            query_params,
-            RequestDataCollections {
-                raw_query_params,
-                headers,
-                cookies,
-                path_params,
-            },
-        );
-
-        assert_eq!(data.path, "/api/users/user_99");
-        assert_eq!(data.method, "PUT");
-        assert_eq!(data.path_params.get("id"), Some(&"user_99".to_string()));
-        assert_eq!(data.body["name"], "John");
-        assert_eq!(data.headers.get("content-type"), Some(&"application/json".to_string()));
-        assert_eq!(data.cookies.get("session"), Some(&"xyz789".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_empty_collections() {
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert!(data.path_params.is_empty());
-        assert!(data.raw_query_params.is_empty());
-        assert!(data.headers.is_empty());
-        assert!(data.cookies.is_empty());
-    }
-
-    #[test]
-    fn test_request_data_clone() {
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "123".to_string());
-
-        let data1 = create_request_data(
-            "/api/users/123",
-            "GET",
-            json!({"name": "test"}),
-            json!({}),
-            RequestDataCollections {
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        let data2 = data1.clone();
-
-        assert_eq!(data1.path, data2.path);
-        assert_eq!(data1.method, data2.method);
-        assert_eq!(data1.body, data2.body);
-        assert_eq!(data1.path_params, data2.path_params);
-    }
-
-    #[test]
-    fn test_request_data_various_http_methods() {
-        let methods = vec!["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"];
-
-        for method in methods {
-            let data = create_request_data(
-                "/api/test",
-                method,
-                json!(null),
-                json!({}),
-                RequestDataCollections::default(),
-            );
-
-            assert_eq!(data.method, method);
-        }
-    }
-
-    #[test]
-    fn test_request_data_raw_body_none() {
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert!(data.raw_body.is_none());
-    }
-
-    #[test]
-    fn test_request_data_raw_body_some() {
-        let raw_body_bytes = Bytes::from_static(&[1, 2, 3, 4, 5]);
-        let mut data = create_request_data(
-            "/api/test",
-            "POST",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        data.raw_body = Some(raw_body_bytes.clone());
-        assert_eq!(data.raw_body, Some(raw_body_bytes));
-    }
-
-    #[test]
-    fn request_data_serializes_and_deserializes() {
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("session".to_string(), "abc".to_string());
-
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert("tags".to_string(), vec!["rust".to_string(), "http".to_string()]);
-
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "123".to_string());
-
-        let mut data = create_request_data(
-            "/api/items/123",
-            "POST",
-            json!({"name": "demo"}),
-            json!({"tags": ["rust", "http"]}),
-            RequestDataCollections {
-                raw_query_params,
-                headers,
-                cookies,
-                path_params,
-            },
-        );
-        data.raw_body = Some(Bytes::from_static(&[9, 8, 7]));
-
-        let encoded = serde_json::to_string(&data).expect("serialize RequestData");
-        let decoded: RequestData = serde_json::from_str(&encoded).expect("deserialize RequestData");
-
-        assert_eq!(decoded.path, "/api/items/123");
-        assert_eq!(decoded.method, "POST");
-        assert_eq!(decoded.body["name"], "demo");
-        assert_eq!(decoded.query_params["tags"][0], "rust");
-        assert_eq!(
-            decoded.raw_query_params.get("tags").unwrap(),
-            &vec!["rust".to_string(), "http".to_string()]
-        );
-        assert_eq!(decoded.headers.get("content-type").unwrap(), "application/json");
-        assert_eq!(decoded.cookies.get("session").unwrap(), "abc");
-        assert_eq!(decoded.path_params.get("id").unwrap(), "123");
-        assert_eq!(decoded.raw_body, Some(Bytes::from_static(&[9, 8, 7])));
-    }
-
-    #[test]
-    fn test_request_data_multiple_query_param_values() {
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert(
-            "colors".to_string(),
-            vec!["red".to_string(), "green".to_string(), "blue".to_string()],
-        );
-
-        let data = create_request_data(
-            "/api/items",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                raw_query_params,
-                ..Default::default()
-            },
-        );
-
-        let colors = data.raw_query_params.get("colors").unwrap();
-        assert_eq!(colors.len(), 3);
-        assert!(colors.contains(&"red".to_string()));
-        assert!(colors.contains(&"green".to_string()));
-        assert!(colors.contains(&"blue".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_complex_json_body() {
-        let body = json!({
-            "user": {
-                "name": "Alice",
-                "profile": {
-                    "age": 28,
-                    "location": "San Francisco"
-                }
-            },
-            "tags": ["admin", "active"],
-            "metadata": {
-                "created_at": "2024-01-01",
-                "updated_at": "2024-12-01"
-            }
-        });
-
-        let data = create_request_data("/api/users", "POST", body, json!({}), RequestDataCollections::default());
-
-        assert_eq!(data.body["user"]["name"], "Alice");
-        assert_eq!(data.body["user"]["profile"]["age"], 28);
-        assert_eq!(data.body["tags"][0], "admin");
-        assert_eq!(data.body["metadata"]["created_at"], "2024-01-01");
-    }
-
-    #[test]
-    fn test_request_data_special_characters_in_paths() {
-        let data = create_request_data(
-            "/api/users/john@example.com/posts",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert_eq!(data.path, "/api/users/john@example.com/posts");
-    }
-
-    #[test]
-    fn test_request_data_special_characters_in_params() {
-        let mut path_params = HashMap::new();
-        path_params.insert("email".to_string(), "test@example.com".to_string());
-        path_params.insert("slug".to_string(), "my-post-title".to_string());
-
-        let data = create_request_data(
-            "/api/users/test@example.com",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.path_params.get("email"), Some(&"test@example.com".to_string()));
-        assert_eq!(data.path_params.get("slug"), Some(&"my-post-title".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_null_and_empty_values() {
-        let body = json!({
-            "name": null,
-            "email": "",
-            "age": 0,
-            "active": false
-        });
-
-        let data = create_request_data("/api/users", "POST", body, json!({}), RequestDataCollections::default());
-
-        assert!(data.body["name"].is_null());
-        assert_eq!(data.body["email"], "");
-        assert_eq!(data.body["age"], 0);
-        assert_eq!(data.body["active"], false);
-    }
-
-    #[test]
-    fn test_request_data_serialization() {
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "123".to_string());
-
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-
-        let data = create_request_data(
-            "/api/users/123",
-            "GET",
-            json!({"name": "test"}),
-            json!({"page": "1"}),
-            RequestDataCollections {
-                headers,
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        let serialized = serde_json::to_string(&data);
-        assert!(serialized.is_ok());
-    }
-
-    #[test]
-    fn test_request_data_delete_request() {
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "999".to_string());
-
-        let data = create_request_data(
-            "/api/users/999",
-            "DELETE",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.method, "DELETE");
-        assert_eq!(data.path_params.get("id"), Some(&"999".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_array_body() {
-        let body = json!([
-            {"id": 1, "name": "item1"},
-            {"id": 2, "name": "item2"},
-            {"id": 3, "name": "item3"}
-        ]);
-
-        let data = create_request_data("/api/items", "POST", body, json!({}), RequestDataCollections::default());
-
-        assert!(data.body.is_array());
-        assert_eq!(data.body.as_array().unwrap().len(), 3);
-        assert_eq!(data.body[0]["id"], 1);
-        assert_eq!(data.body[2]["name"], "item3");
-    }
-
-    #[test]
-    fn test_request_data_case_sensitive_keys() {
-        let mut headers = HashMap::new();
-        headers.insert("Content-Type".to_string(), "application/json".to_string());
-        headers.insert("content-type".to_string(), "text/plain".to_string());
-
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                headers,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.headers.get("Content-Type"), Some(&"application/json".to_string()));
-        assert_eq!(data.headers.get("content-type"), Some(&"text/plain".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_serialization_with_all_fields() {
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), "42".to_string());
-
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert("page".to_string(), vec!["2".to_string()]);
-
-        let mut headers = HashMap::new();
-        headers.insert("authorization".to_string(), "Bearer xyz".to_string());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("token".to_string(), "abc123".to_string());
-
-        let data = create_request_data(
-            "/api/resource/42",
-            "PUT",
-            json!({"status": "updated"}),
-            json!({"page": "2"}),
-            RequestDataCollections {
-                raw_query_params,
-                headers,
-                cookies,
-                path_params,
-            },
-        );
-
-        let serialized = serde_json::to_string(&data).expect("serialization failed");
-        assert!(!serialized.is_empty());
-        assert!(serialized.contains("\"id\":\"42\""));
-        assert!(serialized.contains("PUT"));
-    }
-
-    #[test]
-    fn test_request_data_deserialization() {
-        let json_str = r#"{
-            "path_params": {"user_id": "123"},
-            "query_params": {"page": "1"},
-            "raw_query_params": {"page": ["1"]},
-            "body": {"name": "test"},
-            "raw_body": null,
-            "headers": {"content-type": "application/json"},
-            "cookies": {"session": "abc"},
-            "method": "POST",
-            "path": "/api/users"
-        }"#;
-
-        let deserialized: RequestData = serde_json::from_str(json_str).expect("deserialization failed");
-
-        assert_eq!(deserialized.method, "POST");
-        assert_eq!(deserialized.path, "/api/users");
-        assert_eq!(deserialized.path_params.get("user_id"), Some(&"123".to_string()));
-        assert_eq!(deserialized.body["name"], "test");
-        assert_eq!(
-            deserialized.headers.get("content-type"),
-            Some(&"application/json".to_string())
-        );
-        assert_eq!(deserialized.cookies.get("session"), Some(&"abc".to_string()));
-    }
-
-    #[test]
-    fn test_request_data_roundtrip_serialization() {
-        let mut path_params = HashMap::new();
-        path_params.insert("item_id".to_string(), "789".to_string());
-
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert("sort".to_string(), vec!["desc".to_string()]);
-
-        let mut headers = HashMap::new();
-        headers.insert("x-custom-header".to_string(), "value123".to_string());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("prefer".to_string(), "dark_mode".to_string());
-
-        let original = create_request_data(
-            "/api/items/789",
-            "DELETE",
-            json!({"reason": "archived"}),
-            json!({"sort": "desc"}),
-            RequestDataCollections {
-                raw_query_params,
-                headers,
-                cookies,
-                path_params,
-            },
-        );
-
-        let serialized = serde_json::to_string(&original).expect("serialization failed");
-        let deserialized: RequestData = serde_json::from_str(&serialized).expect("deserialization failed");
-
-        assert_eq!(deserialized.method, original.method);
-        assert_eq!(deserialized.path, original.path);
-        assert_eq!(deserialized.body, original.body);
-        assert_eq!(deserialized.path_params, original.path_params);
-    }
-
-    #[test]
-    fn test_request_data_large_json_body() {
-        let mut large_obj = serde_json::Map::new();
-        for i in 0..100 {
-            large_obj.insert(format!("field_{i}"), json!({"value": i, "name": format!("item_{}", i)}));
-        }
-        let body = json!(large_obj);
-
-        let data = create_request_data("/api/batch", "POST", body, json!({}), RequestDataCollections::default());
-
-        assert!(data.body.is_object());
-        assert_eq!(data.body.as_object().unwrap().len(), 100);
-    }
-
-    #[test]
-    fn test_request_data_deeply_nested_json() {
-        let body = json!({
-            "level1": {
-                "level2": {
-                    "level3": {
-                        "level4": {
-                            "level5": {
-                                "value": "deep"
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        let data = create_request_data("/api/nested", "GET", body, json!({}), RequestDataCollections::default());
-
-        assert_eq!(
-            data.body["level1"]["level2"]["level3"]["level4"]["level5"]["value"],
-            "deep"
-        );
-    }
-
-    #[test]
-    fn test_request_data_unicode_in_fields() {
-        let mut path_params = HashMap::new();
-        path_params.insert("name".to_string(), "用户".to_string());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("msg".to_string(), "こんにちは".to_string());
-
-        let body = json!({
-            "greeting": "مرحبا",
-            "emoji": "🚀"
-        });
-
-        let data = create_request_data(
-            "/api/users/用户",
-            "POST",
-            body,
-            json!({}),
-            RequestDataCollections {
-                cookies,
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.path_params.get("name"), Some(&"用户".to_string()));
-        assert_eq!(data.cookies.get("msg"), Some(&"こんにちは".to_string()));
-        assert_eq!(data.body["emoji"], "🚀");
-    }
-
-    #[test]
-    fn test_request_data_multiple_headers_with_same_prefix() {
-        let mut headers = HashMap::new();
-        headers.insert("x-custom-1".to_string(), "value1".to_string());
-        headers.insert("x-custom-2".to_string(), "value2".to_string());
-        headers.insert("x-custom-3".to_string(), "value3".to_string());
-
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                headers,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.headers.get("x-custom-1"), Some(&"value1".to_string()));
-        assert_eq!(data.headers.get("x-custom-2"), Some(&"value2".to_string()));
-        assert_eq!(data.headers.get("x-custom-3"), Some(&"value3".to_string()));
-        assert_eq!(data.headers.len(), 3);
-    }
-
-    #[test]
-    fn test_request_data_numeric_values_in_json() {
-        let body = json!({
-            "int": 42,
-            "float": 3.2,
-            "negative": -100,
-            "zero": 0,
-            "large": 9_223_372_036_854_775_807i64
-        });
-
-        let data = create_request_data(
-            "/api/numbers",
-            "POST",
-            body,
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert_eq!(data.body["int"], 42);
-        assert_eq!(data.body["float"], 3.2);
-        assert_eq!(data.body["negative"], -100);
-        assert_eq!(data.body["zero"], 0);
-    }
-
-    #[test]
-    fn test_request_data_boolean_values_in_json() {
-        let body = json!({
-            "is_active": true,
-            "is_admin": false
-        });
-
-        let data = create_request_data("/api/config", "GET", body, json!({}), RequestDataCollections::default());
-
-        assert_eq!(data.body["is_active"], true);
-        assert_eq!(data.body["is_admin"], false);
-    }
-
-    #[test]
-    fn test_request_data_missing_optional_raw_body() {
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        assert!(data.raw_body.is_none());
-    }
-
-    #[test]
-    fn test_request_data_path_with_query_string_format() {
-        let data = create_request_data(
-            "/api/search?q=test&limit=10",
-            "GET",
-            json!(null),
-            json!({"q": "test", "limit": "10"}),
-            RequestDataCollections::default(),
-        );
-
-        assert_eq!(data.path, "/api/search?q=test&limit=10");
-    }
-
-    #[test]
-    fn test_request_data_root_path() {
-        let data = create_request_data("/", "GET", json!(null), json!({}), RequestDataCollections::default());
-
-        assert_eq!(data.path, "/");
-    }
-
-    #[test]
-    fn test_request_data_empty_string_values() {
-        let mut headers = HashMap::new();
-        headers.insert("empty-header".to_string(), String::new());
-
-        let mut path_params = HashMap::new();
-        path_params.insert("id".to_string(), String::new());
-
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                headers,
-                path_params,
-                ..Default::default()
-            },
-        );
-
-        assert_eq!(data.headers.get("empty-header"), Some(&String::new()));
-        assert_eq!(data.path_params.get("id"), Some(&String::new()));
-    }
-
-    #[test]
-    fn test_request_data_deserialization_missing_field() {
-        let json_str = r#"{
-            "path_params": {"user_id": "123"},
-            "query_params": {"page": "1"},
-            "raw_query_params": {"page": ["1"]},
-            "body": {"name": "test"},
-            "raw_body": null,
-            "headers": {"content-type": "application/json"},
-            "cookies": {"session": "abc"}
-        }"#;
-
-        let result: Result<RequestData, _> = serde_json::from_str(json_str);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_request_data_deserialization_extra_fields_rejected() {
-        let json_str = r#"{
-            "path_params": {"user_id": "123"},
-            "query_params": {"page": "1"},
-            "raw_query_params": {"page": ["1"]},
-            "body": {"name": "test"},
-            "raw_body": null,
-            "headers": {"content-type": "application/json"},
-            "cookies": {"session": "abc"},
-            "method": "GET",
-            "path": "/api/test",
-            "extra_field": "not allowed"
-        }"#;
-
-        let result: Result<RequestData, _> = serde_json::from_str(json_str);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_request_data_multiple_raw_body_values() {
-        let mut raw_query_params = HashMap::new();
-        raw_query_params.insert(
-            "data".to_string(),
-            vec!["val1".to_string(), "val2".to_string(), "val3".to_string()],
-        );
-
-        let data = create_request_data(
-            "/api/test",
-            "POST",
-            json!(null),
-            json!({}),
-            RequestDataCollections {
-                raw_query_params,
-                ..Default::default()
-            },
-        );
-
-        let values = data.raw_query_params.get("data").unwrap();
-        assert_eq!(values.len(), 3);
-        assert_eq!(values[0], "val1");
-        assert_eq!(values[1], "val2");
-        assert_eq!(values[2], "val3");
-    }
-
-    #[test]
-    fn test_request_data_debug_output() {
-        let data = create_request_data(
-            "/api/test",
-            "GET",
-            json!({"key": "value"}),
-            json!({}),
-            RequestDataCollections::default(),
-        );
-
-        let debug_str = format!("{data:?}");
-        assert!(debug_str.contains("RequestData"));
-        assert!(debug_str.contains("/api/test"));
-    }
-
-    #[test]
-    fn test_request_data_clone_independence() {
-        let mut path_params1 = HashMap::new();
-        path_params1.insert("id".to_string(), "original".to_string());
-
-        let data1 = create_request_data(
-            "/api/users/1",
-            "GET",
-            json!({"name": "original"}),
-            json!({}),
-            RequestDataCollections {
-                path_params: path_params1,
-                ..Default::default()
-            },
-        );
-
-        let data2 = data1.clone();
-
-        assert_eq!(data1.path_params.get("id"), data2.path_params.get("id"));
-        assert_eq!(data1.body["name"], data2.body["name"]);
-    }
-
-    #[test]
-    fn deserialize_errors_on_missing_required_field() {
-        let value = json!({
-            "path_params": {},
-            "query_params": {},
-            "raw_query_params": {},
-            "body": null,
-            "raw_body": null,
-            "headers": {},
-            "cookies": {},
-            "method": "GET"
-        });
-
-        let err = serde_json::from_value::<RequestData>(value).unwrap_err();
-        assert!(err.to_string().contains("missing field"));
-    }
-
-    #[test]
-    fn deserialize_errors_on_invalid_raw_body_type() {
-        let value = json!({
-            "path_params": {},
-            "query_params": {},
-            "raw_query_params": {},
-            "body": null,
-            "raw_body": "not-bytes",
-            "headers": {},
-            "cookies": {},
-            "method": "GET",
-            "path": "/"
-        });
-
-        assert!(serde_json::from_value::<RequestData>(value).is_err());
-    }
-}
+mod tests;

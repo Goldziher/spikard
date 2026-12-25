@@ -36,11 +36,11 @@ final class AuthTest extends ExampleTestCase
 
         $missing = $server->request('GET', '/account');
         self::assertSame(401, $missing->status);
-        self::assertSame('Missing or invalid Authorization header', $missing->json()['title']);
+        self::assertSame('Unauthorized', $missing->json()['title']);
 
         $forged = $server->request('GET', '/account', headers: self::bearer(bin2hex(random_bytes(32)), 'admin'));
         self::assertSame(401, $forged->status);
-        self::assertSame('JWT validation failed', $forged->json()['title']);
+        self::assertSame('Unauthorized', $forged->json()['title']);
     }
 
     public function test_the_admin_route_requires_the_admin_role(): void
@@ -49,7 +49,7 @@ final class AuthTest extends ExampleTestCase
 
         $denied = $server->request('GET', '/admin', headers: self::bearer($this->jwtSecret, 'member'));
         self::assertSame(403, $denied->status);
-        self::assertSame('Insufficient permissions', $denied->json()['title']);
+        self::assertSame('Forbidden', $denied->json()['title']);
 
         $allowed = $server->request('GET', '/admin', headers: self::bearer($this->jwtSecret, 'admin'));
         self::assertSame(200, $allowed->status);
@@ -62,11 +62,11 @@ final class AuthTest extends ExampleTestCase
 
         $missing = $server->request('GET', '/report');
         self::assertSame(401, $missing->status);
-        self::assertSame('Missing API key', $missing->json()['title']);
+        self::assertSame('Unauthorized', $missing->json()['title']);
 
         $wrong = $server->request('GET', '/report', headers: ['x-api-key' => 'wrong']);
         self::assertSame(401, $wrong->status);
-        self::assertSame('Invalid API key', $wrong->json()['title']);
+        self::assertSame('Unauthorized', $wrong->json()['title']);
 
         $response = $server->request('GET', '/report', headers: ['x-api-key' => $this->apiKey]);
         self::assertSame(200, $response->status);

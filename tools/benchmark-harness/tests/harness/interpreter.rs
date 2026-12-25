@@ -8,12 +8,14 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::Body;
-use axum::http::{Request, Response, header};
+use axum::http::HeaderValue;
+use axum::http::header::CONTENT_TYPE;
 use benchmark_harness::template;
 use benchmark_harness::workload::{self, Reply, WorkloadSuite};
 use serde_json::{Value, json};
-use spikard_http::{Handler, HandlerResult, RequestData, Route, RouteMetadata, SchemaRegistry, Server, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, RequestData, Route, RouteMetadata, SchemaRegistry, Server, ServerConfig,
+};
 
 /// Changes what the app does, to show that the harness notices.
 pub type Fault = fn(&mut workload::Route);
@@ -21,27 +23,17 @@ pub type Fault = fn(&mut workload::Route);
 struct Interpreter(workload::Handler);
 
 impl Handler for Interpreter {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             if let Some(wait_ms) = self.0.wait_ms {
                 tokio::time::sleep(Duration::from_millis(wait_ms)).await;
             }
             let lookup = |name: &str| part_of(&data, name);
-            let (content_type, body) = match &self.0.respond {
-                Reply::Text(text) => ("text/plain", template::render_text(text, &lookup).expect("known names")),
-                Reply::Json(value) => {
-                    let value = template::render(value, &lookup).expect("known names");
-                    ("application/json", value.to_string())
-                }
-            };
-            Ok(Response::builder()
-                .header(header::CONTENT_TYPE, content_type)
-                .body(Body::from(body))
-                .expect("a valid response"))
+            Ok(match &self.0.respond {
+                Reply::Text(text) => HttpResponse::text(template::render_text(text, &lookup).expect("known names"))
+                    .with_header(CONTENT_TYPE, HeaderValue::from_static("text/plain")),
+                Reply::Json(value) => HttpResponse::json(template::render(value, &lookup).expect("known names")),
+            })
         })
     }
 }
@@ -51,23 +43,31 @@ fn part_of(data: &RequestData, name: &str) -> Option<Value> {
     let mut path = name.split('.');
     let root = match path.next()? {
         // The server fills `raw_query_params` only for routes with a parameter validator.
-        "query" => data.query_params.as_ref().clone(),
-        "raw_body" => json!({ "size": data.raw_body.as_ref()?.len() }),
-        "params" => data.validated_params.as_deref()?.clone(),
-        "body" => data.body.as_ref().clone(),
+        "query" => data.query().clone(),
+        "raw_body" if data.body().is_empty() => return None,
+        "raw_body" => json!({ "size": data.body().len() }),
+        "params" => data.validated_params()?.clone(),
+        "body" => data.json().ok()?.clone(),
         _ => return None,
     };
     path.try_fold(root, |value, field| value.get(field).cloned())
 }
 
-/// Every field of a route except `id` and `handler` belongs to spikard's `RouteMetadata`.
+/// Every field of a route except `id` and `handler` belongs to spikard's `RouteMetadata`, and
+/// `jwt_auth` holds the secret in the short form that the workload schema defines.
 fn metadata(route: &workload::Route) -> RouteMetadata {
     let mut fields: BTreeMap<String, Value> = route.metadata.clone();
     fields.insert("method".to_string(), json!(route.method));
     fields.insert("path".to_string(), json!(route.path));
     fields.insert("handler_name".to_string(), json!(route.id));
     if let Some(jwt_auth) = &route.jwt_auth {
-        fields.insert("jwt_auth".to_string(), json!(jwt_auth));
+        fields.insert(
+            "jwt_auth".to_string(),
+            json!({
+                "algorithm": jwt_auth.algorithm,
+                "key": { "type": "secret", "secret": jwt_auth.secret },
+            }),
+        );
     }
     serde_json::from_value(json!(fields)).expect("the route has the fields of RouteMetadata")
 }

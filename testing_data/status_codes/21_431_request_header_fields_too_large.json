@@ -30,8 +30,11 @@
   "expected_response": {
     "status_code": 431,
     "body": {
-      "error": "Request Header Fields Too Large",
-      "message": "Request headers exceed maximum allowed size of 8192 bytes"
+      "type": "https://goldziher.github.io/spikard/errors/headers-too-large",
+      "title": "Request Headers Too Large",
+      "status": 431,
+      "detail": "Request headers exceed maximum allowed size of 8192 bytes",
+      "code": "headers_too_large"
     }
   },
   "tags": ["status_codes", "431", "header_size", "error"]

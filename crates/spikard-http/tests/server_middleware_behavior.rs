@@ -1,7 +1,13 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use bytes::Bytes;
 use http_body_util::BodyExt;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
-use spikard_http::{CompressionConfig, Method, Route, Server, ServerConfig};
+use spikard_http::{CompressionConfig, HttpResponse, Method, ResponseBody, Route, Server, ServerConfig};
 use std::pin::Pin;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -12,17 +18,14 @@ struct LargeJsonHandler;
 impl Handler for LargeJsonHandler {
     fn call(
         &self,
-        _request: axum::http::Request<Body>,
         _request_data: RequestData,
     ) -> Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let big_value = "x".repeat(2048);
             let body = format!(r#"{{"payload":"{big_value}"}}"#);
-            Ok(axum::http::Response::builder()
-                .status(200)
-                .header("content-type", "application/json")
-                .body(Body::from(body))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from(body))))
         })
     }
 }
@@ -52,7 +55,7 @@ async fn server_applies_request_id_and_gzip_compression_when_configured() {
     let handler: Arc<dyn Handler> = Arc::new(LargeJsonHandler);
     let app = Server::with_handlers(config, vec![(route("/data"), handler)]).unwrap();
 
-    let response = app
+    let response = problems::checked(app)
         .oneshot(
             axum::http::Request::builder()
                 .method("GET")

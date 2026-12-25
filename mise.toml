@@ -36,10 +36,12 @@ BUILDKIT_PROGRESS = "plain"
 # The spikard-alef crate is alef plus the spikard extensions (crates/spikard-alef-ext). ~keep
 alef = "cargo run -p spikard-alef --release --"
 # Crates the workspace-wide Rust tasks skip: alef builds and tests the binding crates. ~keep
+# TODO: remove spikard-jni from the list after the next `alef all`; until then it uses the old error type. ~keep
 alef_excludes = """\
   --exclude spikard-py --exclude spikard-node --exclude spikard-rb --exclude spikard-php \
   --exclude spikard-elixir --exclude spikard_nif --exclude spikard-ffi --exclude spikard-swift \
-  --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python"""
+  --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python \
+  --exclude spikard-jni"""
 
 # ---- Entry points ------------------------------------------------------------------------------
 

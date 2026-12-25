@@ -4,19 +4,59 @@
 //! - POST /asyncapi/parse   — valid spec → 200; bad spec → 400 `ProblemDetails`
 //! - POST /asyncapi/validate — valid payload → {"valid":true}; bad payload → {"valid":false, "errors":[…]}
 //! - GET  /asyncapi.json    — registered spec → 200; unregistered → 404
+//! - which of these routes a config registers
+
+#[path = "common/problems.rs"]
+mod problems;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{AsyncApiConfig, ServerConfig};
+use spikard_http::{AsyncApiConfig, ServerConfig, validate_message};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
-fn build_server_with_asyncapi(spec: Option<Value>) -> axum_test::TestServer {
+/// Far above what a linear pattern engine needs in a debug build, far below what a backtracking one does.
+const TIME_LIMIT: Duration = Duration::from_secs(20);
+
+fn build_server(asyncapi: Option<AsyncApiConfig>) -> axum_test::TestServer {
     let config = ServerConfig {
-        asyncapi: Some(AsyncApiConfig { enabled: true, spec }),
+        asyncapi,
         ..ServerConfig::default()
     };
     let router = build_router_with_handlers_and_config(vec![], config, vec![]).expect("router built");
-    axum_test::TestServer::new(router)
+    problems::server(router)
+}
+
+fn build_server_with_asyncapi(spec: Option<Value>) -> axum_test::TestServer {
+    build_server(Some(AsyncApiConfig {
+        enabled: true,
+        spec,
+        enable_dev_endpoints: true,
+    }))
+}
+
+fn spec_with_code_pattern(pattern: &str) -> Value {
+    json!({
+        "asyncapi": "3.0.0",
+        "info": { "title": "Coupon API", "version": "1.0.0" },
+        "channels": {
+            "coupons": {
+                "address": "coupons",
+                "messages": {
+                    "Redeem": {
+                        "payload": {
+                            "type": "object",
+                            "properties": { "code": { "type": "string", "pattern": pattern } }
+                        }
+                    }
+                }
+            }
+        },
+        "operations": {},
+        "components": {}
+    })
 }
 
 fn minimal_valid_spec() -> Value {
@@ -310,11 +350,134 @@ async fn get_asyncapi_json_using_with_asyncapi_spec_builder_method() {
         .build()
         .expect("config should build");
     let router = build_router_with_handlers_and_config(vec![], config, vec![]).expect("router built");
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/asyncapi.json").await;
 
     assert_eq!(response.status_code(), StatusCode::OK);
     let body: Value = response.json();
     assert_eq!(body["info"]["title"], "Chat API");
+}
+
+#[tokio::test]
+async fn the_development_endpoints_need_their_own_opt_in() {
+    let spec_only = AsyncApiConfig {
+        enabled: true,
+        spec: Some(minimal_valid_spec()),
+        ..AsyncApiConfig::default()
+    };
+    let dev_endpoints_only = AsyncApiConfig {
+        enable_dev_endpoints: true,
+        ..AsyncApiConfig::default()
+    };
+    let cases = [
+        (None, 404, 404),
+        (Some(AsyncApiConfig::default()), 404, 404),
+        (Some(dev_endpoints_only), 404, 404),
+        (Some(spec_only.clone()), 200, 404),
+        (
+            Some(AsyncApiConfig {
+                enable_dev_endpoints: true,
+                ..spec_only
+            }),
+            200,
+            200,
+        ),
+    ];
+    let validate_request = json!({
+        "spec": order_api_spec(),
+        "channel": "orders/new",
+        "message": "NewOrder",
+        "payload": {}
+    });
+
+    for (config, spec_status, dev_status) in cases {
+        let label = format!("{config:?}");
+        let server = build_server(config);
+
+        let spec = server.get("/asyncapi.json").await;
+        let parse = server.post("/asyncapi/parse").json(&minimal_valid_spec()).await;
+        let validate = server.post("/asyncapi/validate").json(&validate_request).await;
+
+        assert_eq!(spec.status_code().as_u16(), spec_status, "{label}");
+        assert_eq!(parse.status_code().as_u16(), dev_status, "{label}");
+        assert_eq!(validate.status_code().as_u16(), dev_status, "{label}");
+    }
+}
+
+#[test]
+fn a_config_written_before_the_development_switch_leaves_it_off() {
+    let config: AsyncApiConfig = serde_json::from_value(json!({ "enabled": true, "spec": null })).expect("a config");
+
+    assert!(config.enabled);
+    assert!(!config.enable_dev_endpoints);
+}
+
+#[test]
+fn a_catastrophic_pattern_validates_an_adversarial_message_in_bounded_time() {
+    let (sender, receiver) = mpsc::channel();
+    // On its own thread, so a hang fails the test instead of blocking it. ~keep
+    thread::spawn(move || {
+        let payload = json!({ "code": "a".repeat(100_000) + "!" });
+        sender.send(validate_message(
+            &spec_with_code_pattern("^(a+)+$"),
+            "coupons",
+            "Redeem",
+            &payload,
+        ))
+    });
+
+    let (valid, errors) = receiver
+        .recv_timeout(TIME_LIMIT)
+        .expect("the validation panicked or exceeded the time limit")
+        .expect("the pattern needs no backtracking");
+    assert!(!valid);
+    assert_eq!(errors.len(), 1);
+}
+
+#[tokio::test]
+async fn post_asyncapi_validate_refuses_a_pattern_that_needs_backtracking() {
+    let server = build_server_with_asyncapi(None);
+
+    for pattern in [r"^(a+)+\1$", "^(?!b)(a+)+$"] {
+        let request_body = json!({
+            "spec": spec_with_code_pattern(pattern),
+            "channel": "coupons",
+            "message": "Redeem",
+            "payload": { "code": "aaaa" }
+        });
+
+        let response = server.post("/asyncapi/validate").json(&request_body).await;
+
+        assert_eq!(response.status_code(), StatusCode::BAD_REQUEST, "{pattern}");
+        let body: Value = response.json();
+        let detail = body["detail"].as_str().expect("detail string");
+        assert!(detail.contains("regex"), "{pattern}: {detail}");
+    }
+}
+
+#[tokio::test]
+async fn post_asyncapi_validate_agrees_with_the_message_fixtures() {
+    let server = build_server_with_asyncapi(None);
+    let fixtures: Vec<Value> =
+        serde_json::from_str(include_str!("../../../fixtures/asyncapi.json")).expect("the fixtures are JSON");
+    let mut verdicts = Vec::new();
+
+    for fixture in &fixtures {
+        let asyncapi = &fixture["asyncapi"];
+        if asyncapi["validation"]["message"].is_null() {
+            continue;
+        }
+        let mut request_body = asyncapi["validation"].clone();
+        request_body["spec"] = asyncapi["spec"].clone();
+
+        let response = server.post("/asyncapi/validate").json(&request_body).await;
+
+        assert_eq!(response.status_code(), StatusCode::OK, "{}", fixture["id"]);
+        let body: Value = response.json();
+        assert_eq!(body["valid"], asyncapi["expected"]["valid"], "{}", fixture["id"]);
+        verdicts.push(body["valid"] == true);
+    }
+
+    assert_eq!(verdicts, [true, false, false]);
 }

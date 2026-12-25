@@ -15,12 +15,12 @@
 import type { z } from 'zod';
 import type { JsonSchema7Type } from 'zod-to-json-schema';
 import type {
-  ApiKeyAuthConfig,
+  ApiKeyConfig,
   AuthorizationConfig,
   CompressionConfig,
   CorsConfig,
   JsonValue,
-  JwtAuthConfig,
+  JwtConfig,
   LifecycleHooksConfig,
   RateLimitConfig,
 } from './index';
@@ -92,9 +92,9 @@ export interface RouteConfig<ReqBody = unknown> {
   /** Whether to create and forward request IDs. */
   requestId?: boolean;
   /** JWT authentication. */
-  jwtAuth?: JwtAuthConfig;
+  jwtAuth?: JwtConfig;
   /** API key authentication. */
-  apiKeyAuth?: ApiKeyAuthConfig;
+  apiKeyAuth?: ApiKeyConfig;
   /** Roles, scopes and permissions the caller needs. */
   authorization?: AuthorizationConfig;
   /** Names of the lifecycle hooks that run for this route. Hooks are registered in Rust. */

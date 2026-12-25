@@ -13,9 +13,8 @@
     "parameters": {},
     "middleware": {
       "jwt_auth": {
-        "enabled": true,
         "algorithm": "HS256",
-        "secret": "test-secret-key-do-not-use-in-production"
+        "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
       }
     }
   },
@@ -27,9 +26,10 @@
     "status_code": 401,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-      "title": "Missing or invalid Authorization header",
+      "title": "Unauthorized",
       "status": 401,
-      "detail": "Expected 'Authorization: Bearer <token>'"
+      "detail": "The credentials are missing or invalid",
+      "code": "unauthorized"
     }
   },
   "tags": ["auth", "jwt", "bearer", "security", "middleware", "error", "unauthorized"]

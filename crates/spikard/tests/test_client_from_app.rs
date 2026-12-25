@@ -3,9 +3,7 @@
 //! Verifies that the public `App` type can be converted into a `TestClient`
 //! and used to make in-process HTTP requests.
 
-use axum::body::Body;
-use axum::http::StatusCode;
-use spikard::{App, Method, RouteBuilder, testing::test_client_from_app};
+use spikard::{App, HttpResponse, Method, RouteBuilder, testing::test_client_from_app};
 
 #[tokio::test]
 async fn test_client_from_app_get_hello() {
@@ -14,12 +12,7 @@ async fn test_client_from_app_get_hello() {
         RouteBuilder::new(Method::Get, "/"),
         |_ctx: spikard::RequestContext| async move {
             let body = serde_json::json!({"hello": "world"});
-            let response = axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap();
-            Ok(response)
+            Ok(HttpResponse::json(body))
         },
     )
     .expect("route registration");
@@ -39,15 +32,7 @@ async fn test_client_from_app_post_echo() {
     let mut app = App::new();
     app.route(
         RouteBuilder::new(Method::Post, "/echo"),
-        |ctx: spikard::RequestContext| async move {
-            let body = ctx.body_value().clone();
-            let response = axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap();
-            Ok(response)
-        },
+        |ctx: spikard::RequestContext| async move { Ok(HttpResponse::json(ctx.body_value()?.clone())) },
     )
     .expect("route registration");
 

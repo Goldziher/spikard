@@ -15,17 +15,17 @@
 //!     .build();
 //!
 //! // Build a test request
-//! let (request, request_data) = RequestBuilder::new()
+//! let request_data = RequestBuilder::new()
 //!     .method(Method::POST)
 //!     .path("/api/users")
 //!     .json_body(json!({"name": "test"}))
 //!     .build();
 //! ```
 
-use axum::body::Body;
-use axum::http::{Method, Request, Response, StatusCode};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, Uri};
+use bytes::Bytes;
 use serde_json::{Value, json};
-use spikard_http::{Handler, HandlerResult, RequestData};
+use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, ResponseBody};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -47,7 +47,7 @@ use tokio::time::sleep;
 ///     .json_body(json!({"id": 1, "created": true}))
 ///     .build();
 ///
-/// let response = handler.call(request, request_data).await?;
+/// let response = handler.call(request_data).await?;
 /// assert_eq!(response.status(), StatusCode::CREATED);
 /// ```
 pub struct HandlerBuilder {
@@ -128,11 +128,7 @@ struct ConfiguredHandler {
 }
 
 impl Handler for ConfiguredHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let status = self.status;
         let body = self.body.clone();
         let delay = self.delay;
@@ -145,11 +141,7 @@ impl Handler for ConfiguredHandler {
                 sleep(duration).await;
             }
 
-            let response = Response::builder()
-                .status(status)
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap();
+            let response = HttpResponse::json(body).with_status(status);
 
             Ok(response)
         })
@@ -158,22 +150,21 @@ impl Handler for ConfiguredHandler {
 
 /// Fluent builder for constructing test HTTP requests
 ///
-/// Provides a fluent API for building both hyper `Request` objects and `RequestData`
-/// structures needed for handler testing. Handles typical test scenarios without
-/// requiring manual construction of all components.
+/// Provides a fluent API for building the `RequestData` that a handler receives. Handles
+/// typical test scenarios without requiring manual construction of all components.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let (request, request_data) = RequestBuilder::new()
+/// let request_data = RequestBuilder::new()
 ///     .method(Method::POST)
 ///     .path("/api/users")
 ///     .headers(vec![("authorization".to_string(), "Bearer token".to_string())])
 ///     .json_body(json!({"name": "Alice", "email": "alice@example.com"}))
 ///     .build();
 ///
-/// assert_eq!(request_data.method, "POST");
-/// assert_eq!(request_data.path, "/api/users");
+/// assert_eq!(request_data.method(), "POST");
+/// assert_eq!(request_data.path(), "/api/users");
 /// ```
 pub struct RequestBuilder {
     method: Method,
@@ -215,7 +206,6 @@ impl RequestBuilder {
 
     /// Add or replace headers from a `HashMap`
     ///
-    /// Values are stored as-is; no normalization is performed.
     pub fn headers(mut self, headers: HashMap<String, String>) -> Self {
         self.headers = headers;
         self
@@ -261,40 +251,30 @@ impl RequestBuilder {
         self
     }
 
-    /// Build the request into `(Request<Body>, RequestData)` tuple
+    /// Build the request that a handler receives
     ///
-    /// The `Request` can be passed directly to `handler.call()`. `RequestData` contains
-    /// all extracted request information (params, body, headers, etc.).
-    pub fn build(self) -> (Request<Body>, RequestData) {
-        let body = if self.body.is_null() {
-            Body::empty()
-        } else {
-            Body::from(self.body.to_string())
-        };
-
-        let mut request_builder = Request::builder().method(self.method.clone()).uri(&self.path);
-
-        for (name, value) in &self.headers {
-            request_builder = request_builder.header(name, value);
+    /// Without a JSON body, the request has an empty body that counts as read.
+    ///
+    /// # Panics
+    ///
+    /// Panics on a path or a header that HTTP does not allow.
+    pub fn build(self) -> RequestData {
+        let uri: Uri = self.path.parse().expect("a valid path");
+        let mut request = RequestData::builder(self.method, uri)
+            .query(build_query_json(&self.query_params), self.query_params)
+            .cookies(self.cookies);
+        for (name, value) in self.headers {
+            request = request.header(
+                HeaderName::try_from(name).expect("a valid header name"),
+                HeaderValue::try_from(value).expect("a valid header value"),
+            );
         }
-
-        let request = request_builder.body(body).unwrap();
-
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(build_query_json(&self.query_params)),
-            validated_params: None,
-            raw_query_params: Arc::new(self.query_params),
-            body: Arc::new(self.body),
-            raw_body: None,
-            headers: Arc::new(self.headers),
-            cookies: Arc::new(self.cookies),
-            method: self.method.to_string(),
-            path: self.path,
-            dependencies: None,
+        let request = if self.body.is_null() {
+            request.body(Bytes::new())
+        } else {
+            request.json(self.body)
         };
-
-        (request, request_data)
+        request.build()
     }
 }
 
@@ -375,10 +355,10 @@ pub fn load_fixture(reference: &str) -> Result<Value, Box<dyn std::error::Error>
 /// # Example
 ///
 /// ```ignore
-/// let response = handler.call(request, request_data).await?;
+/// let response = handler.call(request_data).await?;
 /// assert_status(&response, StatusCode::CREATED);
 /// ```
-pub fn assert_status(response: &Response<Body>, expected: StatusCode) {
+pub fn assert_status(response: &HttpResponse, expected: StatusCode) {
     assert_eq!(
         response.status(),
         expected,
@@ -392,23 +372,21 @@ pub fn assert_status(response: &Response<Body>, expected: StatusCode) {
 ///
 /// # Errors
 ///
-/// Returns error if the body cannot be read or is not valid JSON.
+/// Returns error if the body is a stream or is not valid JSON.
 ///
 /// # Example
 ///
 /// ```ignore
-/// let mut response = handler.call(request, request_data).await?;
-/// let json = parse_json_body(&mut response).await?;
+/// let response = handler.call(request_data).await?;
+/// let json = parse_json_body(&response)?;
 /// assert_eq!(json["id"], 123);
 /// ```
-pub async fn parse_json_body(response: &mut Response<Body>) -> Result<Value, Box<dyn std::error::Error>> {
-    use axum::body::to_bytes;
-    use std::mem;
-
-    let body = mem::take(response.body_mut());
-    let bytes = to_bytes(body, usize::MAX).await?;
-    let value = serde_json::from_slice(&bytes)?;
-    Ok(value)
+pub fn parse_json_body(response: &HttpResponse) -> Result<Value, Box<dyn std::error::Error>> {
+    match response.body() {
+        ResponseBody::Json(value) => Ok(value.clone()),
+        ResponseBody::Bytes(bytes) => Ok(serde_json::from_slice(bytes)?),
+        other => Err(format!("{other:?} is not a JSON body").into()),
+    }
 }
 
 #[cfg(test)]
@@ -418,22 +396,11 @@ mod tests {
     #[tokio::test]
     async fn test_handler_builder_default() {
         let handler = HandlerBuilder::new().build();
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!(null)),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -443,22 +410,11 @@ mod tests {
     #[tokio::test]
     async fn test_handler_builder_custom_status() {
         let handler = HandlerBuilder::new().status(201).build();
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!(null)),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -470,22 +426,11 @@ mod tests {
         let body = json!({"message": "success", "code": 42});
         let handler = HandlerBuilder::new().json_body(body.clone()).build();
 
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!(null)),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
     }
 
@@ -494,22 +439,11 @@ mod tests {
         let start = std::time::Instant::now();
         let handler = HandlerBuilder::new().delay(Duration::from_millis(10)).build();
 
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!(null)),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build();
 
-        let _result = handler.call(request, request_data).await;
+        let _result = handler.call(request_data).await;
         let elapsed = start.elapsed();
 
         assert!(elapsed >= Duration::from_millis(10));
@@ -517,25 +451,25 @@ mod tests {
 
     #[test]
     fn test_request_builder_default() {
-        let (request, request_data) = RequestBuilder::new().build();
+        let request_data = RequestBuilder::new().build();
 
-        assert_eq!(request.method(), &Method::GET);
-        assert_eq!(request_data.path, "/");
-        assert_eq!(request_data.method, "GET");
+        assert_eq!(request_data.method(), Method::GET);
+        assert_eq!(request_data.path(), "/");
+        assert!(request_data.body().is_empty());
     }
 
     #[test]
     fn test_request_builder_post_with_body() {
         let body = json!({"name": "Alice", "age": 30});
-        let (request, request_data) = RequestBuilder::new()
+        let request_data = RequestBuilder::new()
             .method(Method::POST)
             .path("/users")
             .json_body(body.clone())
             .build();
 
-        assert_eq!(request.method(), &Method::POST);
-        assert_eq!(request_data.path, "/users");
-        assert_eq!(*request_data.body, body);
+        assert_eq!(request_data.method(), Method::POST);
+        assert_eq!(request_data.path(), "/users");
+        assert_eq!(*request_data.json().unwrap(), body);
     }
 
     #[test]
@@ -544,26 +478,32 @@ mod tests {
         headers.insert("authorization".to_string(), "Bearer token".to_string());
         headers.insert("x-custom".to_string(), "value".to_string());
 
-        let (_request, request_data) = RequestBuilder::new().headers(headers.clone()).build();
+        let request_data = RequestBuilder::new().headers(headers.clone()).build();
 
         assert_eq!(
-            request_data.headers.get("authorization"),
-            Some(&"Bearer token".to_string())
+            request_data.header("authorization"),
+            Some(&HeaderValue::from_static("Bearer token"))
         );
-        assert_eq!(request_data.headers.get("x-custom"), Some(&"value".to_string()));
+        assert_eq!(
+            request_data.header("x-custom"),
+            Some(&HeaderValue::from_static("value"))
+        );
     }
 
     #[test]
     fn test_request_builder_with_single_header() {
-        let (_request, request_data) = RequestBuilder::new()
+        let request_data = RequestBuilder::new()
             .header("x-api-key", "secret123")
             .header("accept", "application/json")
             .build();
 
-        assert_eq!(request_data.headers.get("x-api-key"), Some(&"secret123".to_string()));
         assert_eq!(
-            request_data.headers.get("accept"),
-            Some(&"application/json".to_string())
+            request_data.header("x-api-key"),
+            Some(&HeaderValue::from_static("secret123"))
+        );
+        assert_eq!(
+            request_data.header("accept"),
+            Some(&HeaderValue::from_static("application/json"))
         );
     }
 
@@ -573,10 +513,10 @@ mod tests {
         cookies.insert("session".to_string(), "abc123".to_string());
         cookies.insert("preferences".to_string(), "dark_mode".to_string());
 
-        let (_request, request_data) = RequestBuilder::new().cookies(cookies).build();
+        let request_data = RequestBuilder::new().cookies(cookies).build();
 
-        assert_eq!(request_data.cookies.get("session"), Some(&"abc123".to_string()));
-        assert_eq!(request_data.cookies.get("preferences"), Some(&"dark_mode".to_string()));
+        assert_eq!(request_data.cookie("session"), Some("abc123"));
+        assert_eq!(request_data.cookie("preferences"), Some("dark_mode"));
     }
 
     #[test]
@@ -586,27 +526,27 @@ mod tests {
         params.insert("sort".to_string(), vec!["name".to_string()]);
         params.insert("filter".to_string(), vec!["active".to_string(), "verified".to_string()]);
 
-        let (_request, request_data) = RequestBuilder::new().query_params(params).build();
+        let request_data = RequestBuilder::new().query_params(params).build();
 
-        assert_eq!(request_data.query_params["page"], "1");
-        assert_eq!(request_data.query_params["sort"], "name");
+        assert_eq!(request_data.query()["page"], "1");
+        assert_eq!(request_data.query()["sort"], "name");
     }
 
     #[test]
     fn test_request_builder_single_query_param() {
-        let (_request, request_data) = RequestBuilder::new()
+        let request_data = RequestBuilder::new()
             .query_param("limit", "10")
             .query_param("offset", "5")
             .build();
 
-        assert_eq!(request_data.query_params["limit"], "10");
-        assert_eq!(request_data.query_params["offset"], "5");
+        assert_eq!(request_data.query()["limit"], "10");
+        assert_eq!(request_data.query()["offset"], "5");
     }
 
     #[test]
     fn test_request_builder_fluent_api() {
         let body = json!({"name": "Bob"});
-        let (_request, request_data) = RequestBuilder::new()
+        let request_data = RequestBuilder::new()
             .method(Method::PUT)
             .path("/users/42")
             .header("authorization", "Bearer abc123")
@@ -615,14 +555,14 @@ mod tests {
             .query_param("notify", "true")
             .build();
 
-        assert_eq!(request_data.method, "PUT");
-        assert_eq!(request_data.path, "/users/42");
-        assert_eq!(*request_data.body, body);
+        assert_eq!(request_data.method(), "PUT");
+        assert_eq!(request_data.path(), "/users/42");
+        assert_eq!(*request_data.json().unwrap(), body);
         assert_eq!(
-            request_data.headers.get("authorization"),
-            Some(&"Bearer abc123".to_string())
+            request_data.header("authorization"),
+            Some(&HeaderValue::from_static("Bearer abc123"))
         );
-        assert_eq!(request_data.cookies.get("session"), Some(&"xyz789".to_string()));
+        assert_eq!(request_data.cookie("session"), Some("xyz789"));
     }
 
     #[test]

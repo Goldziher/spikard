@@ -252,18 +252,17 @@ fn middleware_settings_reach_every_app() {
     for ((language, path), settings) in APPS.into_iter().take(3).zip([
         [
             ".request_id(true)",
-            ".jwt_auth(JwtAuthConfig { enabled: true, secret: Some(\"k\".to_owned()), public_key: None, \
-             algorithm: \"HS256\".to_owned(), audience: None, issuer: None, leeway: 0, })",
+            ".jwt_auth( JwtConfig::from_secret(\"k\") .with_algorithm(JwtAlgorithm::Hs256) )",
             ".compression(CompressionConfig { gzip: true, brotli: false, min_size: 256, quality: 6, })",
         ],
         [
             "\"request_id\": True,",
-            "\"jwt_auth\": JwtAuthConfig( enabled=True, algorithm=\"HS256\", leeway=0, secret=\"k\" ),",
+            "\"jwt_auth\": JwtConfig(key=JwtKeySource.secret(\"k\")),",
             "\"compression\": CompressionConfig( gzip=True, brotli=False, min_size=256, quality=6 ),",
         ],
         [
             ".requestId(true)",
-            ".jwtAuth({ enabled: true, secret: \"k\", algorithm: \"HS256\", leeway: 0 })",
+            ".jwtAuth({ key: { type: \"secret\", secret: \"k\" } })",
             ".compression({ gzip: true, brotli: false, minSize: 256, quality: 6, })",
         ],
     ]) {
@@ -279,7 +278,7 @@ fn middleware_settings_reach_every_app() {
     for (setter, expected) in [
         (
             "jwt_auth",
-            json!({ "enabled": true, "algorithm": "HS256", "secret": "k", "leeway": 0 }),
+            json!({ "algorithm": "HS256", "key": { "type": "secret", "secret": "k" } }),
         ),
         (
             "compression",

@@ -19,7 +19,10 @@ fn an_unknown_order_is_a_not_found_problem() -> TestResult {
     let reply = start()?.get("/orders/9", &[])?;
 
     assert_eq!(reply.status, 404);
-    assert_eq!(reply.header("content-type"), Some("application/problem+json"));
+    assert_eq!(
+        reply.header("content-type"),
+        Some("application/problem+json; charset=utf-8")
+    );
     let problem = reply.json()?;
     assert_eq!(problem["type"], "https://goldziher.github.io/spikard/errors/not-found");
     assert_eq!(problem["title"], "Resource Not Found");

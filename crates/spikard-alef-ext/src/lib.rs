@@ -182,6 +182,8 @@ impl Extension for HttpExtension {
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].
     ///
+    /// For Swift, fit the handler bridge to the `Handler` trait; see [`emit::swift::transform`].
+    ///
     /// The JNI route makes no change.
     ///
     /// # Errors
@@ -208,6 +210,7 @@ impl Extension for HttpExtension {
             Language::Php => emit::php::transform(files)?,
             Language::Elixir => emit::rustler::transform(api, files)?,
             Language::Jni => emit::jni::transform(files)?,
+            Language::Swift => emit::swift::transform(api, files)?,
             _ => {}
         }
         Ok(())

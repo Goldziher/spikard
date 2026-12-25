@@ -56,9 +56,9 @@ fn headers_request(count: usize, sequence: usize) -> Request<Body> {
 }
 
 fn check_headers(data: &RequestData, count: usize) {
-    assert_eq!(data.headers.len(), count);
+    assert_eq!(data.headers().len(), count);
     for index in 0..count {
-        assert_eq!(data.headers[&format!("x-bench-{index}")], format!("value-0-{index}"));
+        assert_eq!(data.headers()[&format!("x-bench-{index}")], format!("value-0-{index}"));
     }
 }
 
@@ -74,9 +74,9 @@ fn cookies_request(count: usize, sequence: usize) -> Request<Body> {
 }
 
 fn check_cookies(data: &RequestData, count: usize) {
-    assert_eq!(data.cookies.len(), count);
+    assert_eq!(data.cookies().len(), count);
     for index in 0..count {
-        assert_eq!(data.cookies[&format!("cookie-{index}")], format!("value-0-{index}"));
+        assert_eq!(data.cookies()[&format!("cookie-{index}")], format!("value-0-{index}"));
     }
 }
 
@@ -98,14 +98,14 @@ fn query_request(count: usize, sequence: usize) -> Request<Body> {
 }
 
 fn check_query(data: &RequestData, count: usize) {
-    assert_eq!(data.query_params.as_object().map(serde_json::Map::len), Some(count));
+    assert_eq!(data.query().as_object().map(serde_json::Map::len), Some(count));
     for index in 0..count {
         let expected = if index % 2 == 0 {
             json!(index)
         } else {
             json!(format!("value 0 {index}"))
         };
-        assert_eq!(data.query_params[format!("p{index}")], expected);
+        assert_eq!(data.query()[format!("p{index}")], expected);
     }
 }
 

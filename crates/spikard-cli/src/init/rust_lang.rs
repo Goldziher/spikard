@@ -110,10 +110,8 @@ tracing-subscriber = "0.3"
 //!
 //! This is the binary target for running the Spikard HTTP server.
 
-use axum::Json;
-use axum::response::IntoResponse;
 use serde_json::json;
-use spikard::{App, RequestContext, ServerConfig, get};
+use spikard::{App, HttpResponse, RequestContext, ServerConfig, get};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -135,11 +133,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.route(
         get("/").handler_name("health"),
         |_ctx: RequestContext| async move {
-            Ok(Json(json!({
+            Ok(HttpResponse::json(json!({
                 "status": "healthy",
                 "message": "Server is running"
-            }))
-            .into_response())
+            })))
         },
     )?;
 

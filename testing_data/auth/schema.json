@@ -71,14 +71,33 @@
               "type": "object",
               "description": "JWT authentication middleware config",
               "properties": {
-                "enabled": {
-                  "type": "boolean"
-                },
                 "algorithm": {
                   "type": "string"
                 },
-                "secret": {
-                  "type": "string"
+                "key": {
+                  "type": "object",
+                  "description": "Key source: `type` is `secret`, `public_key_pem` or `jwks`",
+                  "properties": {
+                    "type": {
+                      "enum": ["secret", "public_key_pem", "jwks"]
+                    },
+                    "secret": {
+                      "type": "string"
+                    },
+                    "pem": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "cache_ttl_ms": {
+                      "type": "integer"
+                    },
+                    "min_refresh_interval_ms": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["type"]
                 },
                 "audience": {
                   "type": "array",
@@ -89,7 +108,7 @@
                 "issuer": {
                   "type": "string"
                 },
-                "leeway": {
+                "leeway_secs": {
                   "type": "integer"
                 }
               }
@@ -98,9 +117,6 @@
               "type": "object",
               "description": "API key authentication middleware config",
               "properties": {
-                "enabled": {
-                  "type": "boolean"
-                },
                 "keys": {
                   "type": "array",
                   "items": {
@@ -108,6 +124,9 @@
                   }
                 },
                 "header_name": {
+                  "type": "string"
+                },
+                "query_parameter": {
                   "type": "string"
                 }
               }

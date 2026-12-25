@@ -50,7 +50,7 @@ No tier is in force before 1.0.0. See [Versioning and stability](https://goldzih
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
 | **WebSocket & SSE** | WebSocket handlers that answer JSON messages, and Server-Sent Events, in the Rust crates only today. |
-| **GraphQL & gRPC** | GraphQL queries and mutations over POST, a preview in the Rust crates only. No package can serve a gRPC method yet, and no binding has handlers for either. |
+| **GraphQL & gRPC** | GraphQL queries and mutations, a preview in the Rust crates only. No package can serve a gRPC method yet, and no binding has handlers for either. |
 | **Fixture-driven testing** | The generated e2e suites share JSON fixtures, but [not all of them exercise the real binding yet](https://github.com/Goldziher/spikard/issues/212). |
 | **CLI & MCP server** | Initialize projects, generate code, validate schemas, and integrate with MCP-compatible tools. |
 

@@ -86,6 +86,14 @@ def test_expected_counts_come_from_fixtures_skips_and_extras(root: Path) -> None
     assert skips.expected("python") == Counts(collected=4, skipped=0)
 
 
+def test_fixture_that_a_suite_skips_at_run_time_is_expected(root: Path) -> None:
+    edit_skips(root, 'how = "omitted"', 'how = "skipped"')
+    skips = SkipList.load(root / "fixtures")
+
+    assert skips.problems == []
+    assert skips.expected("go") == Counts(collected=3, skipped=2)
+
+
 def test_matching_suite_passes(root: Path) -> None:
     assert suite_counts.run_suite("go", go_suite("PASS", "SKIP"), None, root) == 0
 
@@ -207,7 +215,7 @@ def test_empty_rust_test_must_be_listed(root: Path) -> None:
 @pytest.mark.parametrize(
     ("old", "new", "problem"),
     [
-        ('how = "omitted"', 'how = "skipped"', "fixture `basic` skips go, but skips.toml does not list it as omitted"),
+        ('how = "omitted"', 'how = "empty"', "`basic` skips go, but skips.toml does not list it as omitted or skipped"),
         ('["basic"]', '["gone"]', "skips.toml lists fixture `gone`, which does not exist"),
         ('["basic"]', '["basic", "01_token"]', "skips.toml lists `01_token` twice for go"),
         ('"There is no API."', '" "', "skips.toml has an entry without a reason"),

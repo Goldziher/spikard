@@ -1,11 +1,10 @@
 // The user's file of the project for `testing_data/openapi_schemas/user_crud.yaml`, with every
 // operation implemented. The tests of the project have to pass with it.
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
+use axum::http::StatusCode;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use spikard::{App, AppError, HandlerResult, RequestContext};
+use spikard::{App, AppError, HandlerError, HandlerResult, HttpResponse, RequestContext};
 use uuid::Uuid;
 
 use super::models;
@@ -14,29 +13,21 @@ use super::routes::{Handlers, Security, build_app};
 pub struct ApiHandlers;
 
 fn reply(status: StatusCode, content: &impl Serialize) -> HandlerResult {
-    let failed = |error: String| (StatusCode::INTERNAL_SERVER_ERROR, error);
-    let body = serde_json::to_vec(content).map_err(|error| failed(error.to_string()))?;
-    Response::builder()
-        .status(status)
-        .header("content-type", "application/json")
-        .body(Body::from(body))
-        .map_err(|error| failed(error.to_string()))
+    let response = HttpResponse::json_from(content).map_err(HandlerError::internal)?;
+    Ok(response.with_status(status))
 }
 
 fn no_content() -> HandlerResult {
-    let mut response = Response::new(Body::empty());
-    *response.status_mut() = StatusCode::NO_CONTENT;
-    Ok(response)
+    Ok(HttpResponse::new(StatusCode::NO_CONTENT))
 }
 
-fn body<T: DeserializeOwned>(context: &RequestContext) -> Result<T, (StatusCode, String)> {
-    let invalid = |error: AppError| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string());
-    context.json().map_err(invalid)
+fn body<T: DeserializeOwned>(context: &RequestContext) -> Result<T, HandlerError> {
+    Ok(context.json()?)
 }
 
-fn user_id(context: &RequestContext) -> Result<Uuid, (StatusCode, String)> {
+fn user_id(context: &RequestContext) -> Result<Uuid, HandlerError> {
     let id = context.path_param("userId").and_then(|id| id.parse().ok());
-    id.ok_or_else(|| (StatusCode::NOT_FOUND, "no such user".to_owned()))
+    id.ok_or(HandlerError::HandlerStatus(StatusCode::NOT_FOUND))
 }
 
 fn user(id: Uuid) -> models::User {
@@ -135,15 +126,7 @@ impl Handlers for ApiHandlers {
 /// Fails when a variable is not set.
 pub fn security() -> Result<Security, AppError> {
     Ok(Security {
-        bearer_auth: spikard::JwtAuthConfig {
-            enabled: true,
-            secret: Some(required("BEARER_AUTH_JWT_SECRET")?),
-            public_key: None,
-            algorithm: "HS256".to_owned(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        },
+        bearer_auth: spikard::JwtConfig::from_secret(required("BEARER_AUTH_JWT_SECRET")?),
     })
 }
 

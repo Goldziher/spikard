@@ -21,7 +21,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 5,
+            "requests": 5,
             "burst": 5
           }
         }
@@ -61,7 +61,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 1,
+            "requests": 1,
             "burst": 1,
             "warmup_requests": 1,
             "warmup_expect_status": 200,
@@ -74,7 +74,17 @@
         "path": "/rate-limit/exceeded"
       },
       "expected_response": {
-        "status_code": 429
+        "status_code": 429,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/rate-limited",
+          "title": "Rate Limit Exceeded",
+          "status": 429,
+          "detail": "Too many requests; try again later",
+          "code": "rate_limited"
+        },
+        "headers": {
+          "Retry-After": "<<present>>"
+        }
       }
     },
     "tags": ["rate_limit", "too_many_requests", "middleware"]
@@ -100,7 +110,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 10,
+            "requests": 10,
             "burst": 10
           }
         }
@@ -120,7 +130,7 @@
   },
   {
     "id": "rate_limit_burst_setting_allows_spike",
-    "description": "Tests burst setting allows request spike beyond per_second rate",
+    "description": "Tests burst setting allows a request spike beyond the configured rate",
     "category": "rate_limit",
     "docs": {
       "topic": "rate_limit",
@@ -139,7 +149,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 2,
+            "requests": 2,
             "burst": 20
           }
         }
@@ -178,9 +188,9 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 5,
+            "requests": 5,
             "burst": 5,
-            "ip_based": true
+            "key": "client_address"
           }
         }
       },
@@ -217,7 +227,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 1,
+            "requests": 1,
             "burst": 1,
             "warmup_requests": 1,
             "warmup_expect_status": 200,
@@ -231,7 +241,15 @@
       },
       "expected_response": {
         "status_code": 429,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/rate-limited",
+          "title": "Rate Limit Exceeded",
+          "status": 429,
+          "detail": "Too many requests; try again later",
+          "code": "rate_limited"
+        },
         "headers": {
+          "Retry-After": "<<present>>",
           "x-replayed-expectation": "<<absent>>"
         }
       }

@@ -756,15 +756,15 @@ end
 ```json
 {
   "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-  "title": "Missing or invalid Authorization header",
+  "title": "Unauthorized",
   "status": 401,
-  "detail": "Expected 'Authorization: Bearer <token>'"
+  "detail": "The credentials are missing or invalid",
+  "code": "unauthorized"
 }
 ```
 
 **Root Cause:**
-The title tells the cause: the header is missing or does not use the `Bearer` scheme, the token does not have three
-parts (`Malformed JWT token`), or its signature or claims are not valid (`JWT validation failed`).
+The request has no bearer token, or the token is expired, malformed, signed with another key, or issued for another audience or by another issuer. The response is the same in every case. The server logs the reason at `info` level, in the `reason` field of the event `JWT authentication failed`.
 
 **Solution:**
 
@@ -822,7 +822,8 @@ const response = await fetch("/api/users", {
   "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
   "title": "Payload Too Large",
   "status": 413,
-  "detail": "The request body exceeds the maximum size allowed for this route"
+  "detail": "The request body exceeds the limit of 1048576 bytes",
+  "code": "payload_too_large"
 }
 ```
 
@@ -860,11 +861,15 @@ async def import_data(rows: Body[list]) -> dict:
 
 **Error Message:**
 
-```text
-HTTP/1.1 408 Request Timeout
+```json
+{
+  "type": "https://goldziher.github.io/spikard/errors/request-timeout",
+  "title": "Request Timeout",
+  "status": 408,
+  "detail": "The request did not complete within the time limit",
+  "code": "request_timeout"
+}
 ```
-
-The response has no body.
 
 **Root Cause:**
 The handler takes longer than the configured timeout to execute, usually due to slow database queries or external API calls.
@@ -927,19 +932,14 @@ async def reports() -> dict:
   "type": "https://goldziher.github.io/spikard/errors/dependency-error",
   "title": "Dependency Resolution Failed",
   "status": 500,
-  "detail": "Required dependency not found",
-  "errors": [
-    {
-      "type": "missing_dependency",
-      "dependency_key": "database",
-      "msg": "Dependency 'database' is not registered"
-    }
-  ]
+  "detail": "A dependency of the route could not be resolved",
+  "code": "dependency_error"
 }
 ```
 
 **Root Cause:**
-A Rust route names a dependency that the server configuration does not provide.
+A Rust route names a dependency that the server configuration does not provide, or its factory failed. The log of the
+server names the dependency.
 
 **Solution:**
 
@@ -983,12 +983,12 @@ Rust only; see [Streaming](concepts/streaming.md).
 The memory of the process grows with the number of clients and does not go down.
 
 **Root Cause:**
-Clients that lose their network do not close the connection. The server sends no pings and has no idle timeout or
-connection limit for WebSocket.
+Clients that lose their network do not close the connection. The server sends no pings and has no idle timeout for
+WebSocket. It accepts 10,000 open connections on each route by default, and answers `503` above that.
 
 **Solution:**
 
-- Set an idle timeout and a connection limit in the reverse proxy
+- Lower `max_connections` in `WebSocketConfig`, and set an idle timeout in the reverse proxy
 - Let the client send a ping or a message at an interval shorter than that timeout; the server answers a ping
 - Free the state of a client in `on_disconnect`, which runs when its connection ends
 

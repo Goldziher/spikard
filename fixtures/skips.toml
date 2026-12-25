@@ -33,8 +33,8 @@ languages = [
 
 # Number of fixtures per category. Change it together with the fixtures.
 [fixtures]
-asyncapi = 10
-auth = 27
+asyncapi = 11
+auth = 34
 background = 3
 background_tasks = 6
 body_limits = 3
@@ -44,27 +44,27 @@ cookies = 26
 cors = 11
 di = 19
 edge_cases = 20
-graphql_operations = 13
-graphql_schema = 18
+graphql_operations = 17
+graphql_schema = 17
 grpc = 14
 headers = 34
 http_methods = 12
 json_bodies = 51
 jsonrpc = 19
 lifecycle_hooks = 13
-multipart = 23
+multipart = 27
 openapi = 11
 openrpc = 11
 path_params = 38
 problem_details = 9
 query_params = 72
 rate_limit = 6
-request_id = 4
+request_id = 6
 request_timeout = 3
 response = 11
 server_config = 17
 sse = 9
-static_files = 3
+static_files = 6
 status_codes = 16
 streaming = 4
 upload = 9
@@ -159,6 +159,60 @@ languages = [
 how = "omitted"
 reason = "alef does not generate a WebSocket session from the fixture."
 
+# --- Features that no binding has ---
+
+[[skip]]
+category = "graphql_operations"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "graphql_operations"
+languages = ["wasm"]
+how = "skipped"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). alef emits one skipped test per fixture when a whole category is excluded."
+
+[[skip]]
+category = "graphql_schema"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "graphql_schema"
+languages = ["wasm"]
+how = "skipped"
+reason = "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed). alef emits one skipped test per fixture when a whole category is excluded."
+
 # --- Exchanges that a suite's HTTP client cannot make ---
 
 [[skip]]
@@ -178,6 +232,12 @@ fixtures = ["20_content_length_mismatch"]
 languages = ["node", "python", "zig", "wasm"]
 how = "omitted"
 reason = "The suite's HTTP client derives Content-Length from the body and cannot send a wrong one."
+
+[[skip]]
+fixtures = ["static_file_server_hides_dotfile", "static_file_server_hides_well_known_by_default"]
+languages = ["rust"]
+how = "omitted"
+reason = "alef serves the files with a plain tower-http ServeDir instead of the framework; crates/spikard-http/tests/static_files_confinement.rs runs these fixtures."
 
 [[skip]]
 fixtures = ["20_content_length_mismatch"]
@@ -238,10 +298,10 @@ tests = ["test_stub_declares_only_members_present_at_runtime", "test_public_data
 reason = "alef checks the type stubs of the package in test_stub_conformance.py."
 
 # The zig suite was once reported to have 395 tests where other languages had about 558. It had 559:
-# 164 of them were indented, and the count matched `test "` only at the start of a line. The one real
-# difference is this placeholder.
+# 164 of them were indented, and the count matched `test "` only at the start of a line. The only real
+# differences are these placeholders.
 [[extra]]
 language = "zig"
-tests = ["asyncapi skipped for zig"]
+tests = ["asyncapi skipped for zig", "graphql_operations skipped for zig", "graphql_schema skipped for zig"]
 skipped = true
 reason = "alef emits one skipped test for a category in which every fixture is excluded."

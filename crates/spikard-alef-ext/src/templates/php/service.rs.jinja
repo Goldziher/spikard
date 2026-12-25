@@ -96,12 +96,11 @@ struct PhpHandler {
 impl spikard::Handler for PhpHandler {
     fn call(
         &self,
-        _request: spikard::Request<spikard::Body>,
         mut request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         // It would reach PHP as an array with one element per byte, and exceed `memory_limit` with a few
         // megabytes. `App.php` reads only `body`, which the core has parsed by now.
-        request_data.raw_body = None;
+        request_data.discard_raw_body();
         Box::pin(async move {
             spikard::handler_result_from_response(dispatch(self.index, &request_data).map_err(Into::into))
         })
@@ -203,11 +202,25 @@ fn negative_field(fields: &Map<String, Value>) -> Option<String> {
     })
 }
 
+/// Add the secrets that the core configuration leaves out when it is serialized.
+fn insert_auth_secrets(fields: &mut Map<String, Value>, config: &spikard::ServerConfig) -> Result<(), String> {
+    if let (Some(Value::Object(jwt_auth)), Some(source)) = (fields.get_mut("jwt_auth"), &config.jwt_auth) {
+        let key = serde_json::to_value(&source.key).map_err(|error| error.to_string())?;
+        jwt_auth.insert("key".to_owned(), key);
+    }
+    if let (Some(Value::Object(api_key_auth)), Some(source)) = (fields.get_mut("api_key_auth"), &config.api_key_auth) {
+        let keys: Vec<&str> = source.keys.iter().map(spikard::SecretString::expose_secret).collect();
+        api_key_auth.insert("keys".to_owned(), Value::from(keys));
+    }
+    Ok(())
+}
+
 fn server_config_json(config: &ServerConfig) -> Result<String, String> {
     let config: spikard::ServerConfig = config.clone().into();
     let Value::Object(mut fields) = serde_json::to_value(&config).map_err(|error| error.to_string())? else {
         return Err("the server configuration is not a JSON object".to_owned());
     };
+    insert_auth_secrets(&mut fields, &config)?;
     // An unset field must take its default, not be passed on as null.
     fields.retain(|_, value| !value.is_null());
     if let Some(name) = negative_field(&fields) {

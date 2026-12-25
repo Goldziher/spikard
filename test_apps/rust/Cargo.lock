@@ -3132,6 +3132,7 @@ dependencies = [
  "serde_json",
  "serde_qs",
  "spikard-core",
+ "thiserror 2.0.20",
  "tokio",
  "tokio-stream",
  "tokio-util",

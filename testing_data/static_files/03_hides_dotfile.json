@@ -1,0 +1,30 @@
+{
+  "name": "Static file server hides dotfile",
+  "description": "A file whose name starts with a dot is answered with 404 although it exists in the served directory.",
+  "category": "static_files",
+  "handler": {
+    "route": "/public/.env",
+    "method": "GET",
+    "middleware": {
+      "static_files": [
+        {
+          "route_prefix": "/public",
+          "files": [
+            {
+              "path": ".env",
+              "content": "MARKER=visible"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/public/.env"
+  },
+  "expected_response": {
+    "status_code": 404
+  },
+  "tags": ["static_files", "security", "middleware"]
+}

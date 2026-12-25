@@ -2,13 +2,12 @@
 
 mod common;
 
-use axum::body::Body;
-use axum::http::Request;
+use axum::http::{Method, Uri};
+use bytes::Bytes;
 use common::handlers::SuccessHandler;
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
 use spikard_http::{DependencyInjectingHandler, Handler, RequestData};
 use std::any::Any;
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -27,8 +26,7 @@ struct WaitingDependency {
 impl Dependency for WaitingDependency {
     fn resolve(
         &self,
-        _request: &Request<()>,
-        _request_data: &spikard_core::RequestData,
+        _request: &RequestData,
         _resolved: &ResolvedDependencies,
     ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
         Box::pin(async move {
@@ -55,8 +53,7 @@ struct CleanedUpDependency {
 impl Dependency for CleanedUpDependency {
     fn resolve(
         &self,
-        _request: &Request<()>,
-        _request_data: &spikard_core::RequestData,
+        _request: &RequestData,
         resolved: &ResolvedDependencies,
     ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
         let names = Arc::clone(&self.names);
@@ -80,19 +77,9 @@ impl Dependency for CleanedUpDependency {
 }
 
 fn request_data() -> RequestData {
-    RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::Value::Null),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(HashMap::new()),
-        cookies: Arc::new(HashMap::new()),
-        method: "GET".to_string(),
-        path: "/".to_string(),
-        dependencies: None,
-    }
+    RequestData::builder(Method::GET, Uri::from_static("/"))
+        .body(Bytes::new())
+        .build()
 }
 
 #[tokio::test]
@@ -114,9 +101,8 @@ async fn a_waiting_resolution_leaves_its_span() {
         vec!["waiting".to_string()],
     );
 
-    let request = Request::builder().body(Body::empty()).expect("request");
     // `join!` polls the second future while the first one waits, on the same thread.
-    let (result, other) = tokio::join!(handler.call(request, request_data()), async { current_span_name() });
+    let (result, other) = tokio::join!(handler.call(request_data()), async { current_span_name() });
 
     assert!(result.is_ok());
     assert_eq!(*names.lock().expect("names"), [Some("resolve_dependencies")]);
@@ -142,8 +128,7 @@ async fn a_waiting_cleanup_leaves_its_span() {
         vec!["cleaned_up".to_string()],
     );
 
-    let request = Request::builder().body(Body::empty()).expect("request");
-    let (result, (recorded, other)) = tokio::join!(handler.call(request, request_data()), async {
+    let (result, (recorded, other)) = tokio::join!(handler.call(request_data()), async {
         while names.lock().expect("names").is_empty() {
             tokio::task::yield_now().await;
         }

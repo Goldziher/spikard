@@ -4,7 +4,7 @@
 {# The options of the decorator of a route. #}
 {% macro middleware(operation) %}
 {% set checks = operation.security %}
-{% if checks.jwt or checks.api_key %}, middleware={% raw %}{{% endraw %}{% if checks.jwt %}"jwt_auth": security.{{ checks.jwt }}{% if checks.roles %}, "authorization": AuthorizationConfig(required_roles=[{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all=True){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.{{ checks.api_key.name }}, header_name={{ checks.api_key.header | string_literal }}){% endif %}}{% endif %}
+{% if checks.jwt or checks.api_key %}, middleware={% raw %}{{% endraw %}{% if checks.jwt %}"jwt_auth": security.{{ checks.jwt }}{% if checks.roles %}, "authorization": AuthorizationConfig(required_roles=[{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all=True){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}"api_key_auth": ApiKeyConfig(keys=security.{{ checks.api_key.name }}, header_name={{ checks.api_key.header | string_literal }}){% endif %}}{% endif %}
 {%- endmacro %}
 {# An argument that a route needs only for a hook. #}
 {% macro credential(argument) %}
@@ -40,9 +40,7 @@ def _required(variable: str) -> str:
 security = Security(
 {% for credential in credentials %}
 {% if credential.kind == "jwt" %}
-    {{ credential.name }}=JwtAuthConfig(
-        enabled=True, algorithm="HS256", leeway=0, secret=_required("{{ credential.variable }}")
-    ),
+    {{ credential.name }}=JwtConfig(key=JwtKeySource.secret(_required("{{ credential.variable }}"))),
 {% else %}
     # Separated by commas.
     {{ credential.name }}=[key for key in _required("{{ credential.variable }}").split(",") if key],
@@ -129,11 +127,11 @@ from uuid import UUID
 import msgspec
 {% endif %}
 {% if part in ["sketch", "routes"] %}
-from spikard import {% if "api_key" in uses %}ApiKeyAuthConfig, {% endif %}App{% if "roles" in uses %}, AuthorizationConfig{% endif %}{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if credentials | selectattr("kind", "eq", "jwt") %}, JwtAuthConfig{% endif %}{% if "query" in uses %}, Query{% endif %}{% if decodes %}, register_decoder{% endif %}
+from spikard import {% if "api_key" in uses %}ApiKeyConfig, {% endif %}App{% if "roles" in uses %}, AuthorizationConfig{% endif %}{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if credentials | selectattr("kind", "eq", "jwt") %}, JwtConfig{% if part == "sketch" %}, JwtKeySource{% endif %}{% endif %}{% if "query" in uses %}, Query{% endif %}{% if decodes %}, register_decoder{% endif %}
 
 {% endif %}
 {% if part == "handlers" and credentials | selectattr("kind", "eq", "jwt") %}
-from spikard import JwtAuthConfig
+from spikard import JwtConfig, JwtKeySource
 {% endif %}
 {% if part in ["routes", "handlers"] %}
 
@@ -243,7 +241,7 @@ class Security:
 {% endif %}
 {% if credential.kind == "jwt" %}
     {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | comment(4) }}
-    {{ credential.name }}: JwtAuthConfig
+    {{ credential.name }}: JwtConfig
 {% else %}
     {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | comment(4) }}
     {{ credential.name }}: list[str]

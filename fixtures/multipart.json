@@ -349,7 +349,9 @@
       "request": {
         "method": "POST",
         "path": "/",
-        "content_type": "multipart/form-data; boundary=alef-boundary",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file1.txt\"\r\nContent-Type: text/plain\r\n\r\nfirst file\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file2.txt\"\r\nContent-Type: text/plain\r\n\r\nsecond file\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\npython\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\nrust\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\nweb\r\n--alef-boundary--\r\n"
       },
       "expected_response": {
@@ -400,7 +402,9 @@
         "method": "POST",
         "path": "/files/optional",
         "body": "--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -440,7 +444,9 @@
         "method": "POST",
         "path": "/files/optional",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"optional.txt\"\r\nContent-Type: text/plain\r\n\r\noptional file content here\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -490,7 +496,9 @@
         "method": "POST",
         "path": "/files/list",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file1.txt\"\r\nContent-Type: text/plain\r\n\r\nfirst file here\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"files\"; filename=\"file2.txt\"\r\nContent-Type: text/plain\r\n\r\nsecond file content here\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -545,7 +553,9 @@
         "method": "POST",
         "path": "/files/upload",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"empty.txt\"\r\nContent-Type: text/plain\r\n\r\n\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -592,7 +602,9 @@
         "method": "POST",
         "path": "/files/image",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\nJPEG placeholder content here\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -639,7 +651,9 @@
         "method": "POST",
         "path": "/files/document",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"document\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\nPDF placeholder here\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 200,
@@ -693,7 +707,9 @@
         "method": "POST",
         "path": "/files/validated",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"large.txt\"\r\nContent-Type: text/plain\r\n\r\nplaceholder content\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 413,
@@ -701,7 +717,8 @@
           "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
           "title": "Payload Too Large",
           "status": 413,
-          "detail": "The request body exceeds the maximum size allowed for this route"
+          "detail": "The request body exceeds the limit of 64 bytes",
+          "code": "payload_too_large"
         }
       }
     }
@@ -748,12 +765,15 @@
         "method": "POST",
         "path": "/files/images-only",
         "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"script.sh\"\r\nContent-Type: application/x-sh\r\n\r\n#!/bin/bash\necho hello\r\n--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -810,12 +830,15 @@
         "method": "POST",
         "path": "/files/required",
         "body": "--alef-boundary--\r\n",
-        "content_type": "multipart/form-data; boundary=alef-boundary"
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        }
       },
       "expected_response": {
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -942,6 +965,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -999,6 +1023,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1092,6 +1117,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1109,6 +1135,174 @@
       }
     },
     "tags": ["multipart", "file", "empty", "edge_case", "validation", "error"]
+  },
+  {
+    "id": "multipart_too_many_parts",
+    "description": "A body with 101 parts exceeds the default limit of 100 parts",
+    "category": "multipart",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/uploads",
+        "method": "POST",
+        "body_schema": {
+          "type": "object"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/uploads",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\nx\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 413,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/multipart-too-many-parts",
+          "title": "Too Many Multipart Parts",
+          "status": 413,
+          "detail": "The body has more than 100 parts",
+          "code": "multipart_too_many_parts"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "limits"
+    ]
+  },
+  {
+    "id": "multipart_filename_too_long",
+    "description": "A filename of 256 bytes exceeds the default limit of 255 bytes",
+    "category": "multipart",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/uploads",
+        "method": "POST"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/uploads",
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=alef-boundary"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 400,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/multipart-filename-too-long",
+          "title": "Multipart Filename Too Long",
+          "status": 400,
+          "detail": "A filename is longer than 255 bytes",
+          "code": "multipart_filename_too_long"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "limits"
+    ]
+  },
+  {
+    "id": "text_body_with_boundary_prefix",
+    "description": "A text body that starts like a multipart boundary is not parsed as multipart",
+    "category": "multipart",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/notes",
+        "method": "POST"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/notes",
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": "--not-a-boundary is how this note starts"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "handler": "reached"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "content_type"
+    ]
+  },
+  {
+    "id": "json_body_with_boundary_prefix",
+    "description": "A JSON body that starts like a multipart body is invalid JSON and is not parsed as multipart",
+    "category": "multipart",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/notes",
+        "method": "POST"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/notes",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"bio\"\r\n\r\nx\r\n--alef-boundary--\r\n"
+      },
+      "expected_response": {
+        "status_code": 400,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "title": "Bad Request",
+          "status": 400,
+          "detail": "Invalid JSON in request body",
+          "code": "bad_request"
+        }
+      }
+    },
+    "tags": [
+      "multipart",
+      "content_type"
+    ]
   },
   {
     "id": "negative_control_multipart",

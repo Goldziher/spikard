@@ -7,7 +7,7 @@
 {# The options of a route that make the runtime check credentials. #}
 {% macro middleware(operation) %}
 {% set checks = operation.security %}
-{% if checks.jwt or checks.api_key %}, middleware: { {% if checks.jwt %}jwt_auth: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.jwt }}{% if checks.roles %}, authorization: Spikard::AuthorizationConfig.new(required_roles: [{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all: true){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.api_key.name }}, header_name: {{ checks.api_key.header | string_literal }}){% endif %} }{% endif %}
+{% if checks.jwt or checks.api_key %}, middleware: { {% if checks.jwt %}jwt_auth: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.jwt }}{% if checks.roles %}, authorization: Spikard::AuthorizationConfig.new(required_roles: [{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all: true){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}api_key_auth: Spikard::ApiKeyConfig.new(keys: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.api_key.name }}, header_name: {{ checks.api_key.header | string_literal }}){% endif %} }{% endif %}
 {%- endmacro %}
 {% macro authorize(hook) %}
 {{ hook.name }}(request, [{% for scope in hook.scopes %}{{ scope | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}])
@@ -55,11 +55,8 @@ end
 SECURITY = {% if part == "handlers" %}Routes::{% endif %}Security.new(
 {% for credential in credentials %}
 {% if credential.kind == "jwt" %}
-  {{ credential.name }}: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("{{ credential.variable }}")
+  {{ credential.name }}: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("{{ credential.variable }}"))
   ){% if not loop.last %},{% endif %}
 
 {% else %}

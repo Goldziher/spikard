@@ -11,12 +11,14 @@ publish = false
 
 [dependencies]
 axum.workspace = true
-bytes = "1.12"
 criterion.workspace = true
 serde_json.workspace = true
 spikard.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+bytes = "1.12"
 
 [lints]
 workspace = true

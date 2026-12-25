@@ -195,8 +195,8 @@ impl JsonRpcMethodRegistry {
     /// # use std::sync::Arc;
     /// # struct DummyHandler;
     /// # impl spikard_http::handler_trait::Handler for DummyHandler {
-    /// #     fn call(&self, _: axum::http::Request<axum::body::Body>, _: spikard_http::handler_trait::RequestData) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>> {
-    /// #         Box::pin(async { Err((axum::http::StatusCode::OK, String::new())) })
+    /// #     fn call(&self, _: spikard_http::RequestData) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>> {
+    /// #         Box::pin(async { Err(spikard_http::Error::RouteNotFound) })
     /// #     }
     /// # }
     /// let registry = JsonRpcMethodRegistry::new();
@@ -309,15 +309,20 @@ impl JsonRpcMethodRegistry {
         methods.clear();
         Ok(())
     }
+
+    /// Poison the lock, as a panic of a thread that holds it does
+    pub(crate) fn poison(&self) {
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = self.methods.write().expect("lock write");
+            panic!("poison the lock");
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::handler_trait::{HandlerResult, RequestData};
-    use axum::body::Body;
-    use axum::http::Request;
-    use std::panic;
 
     /// Mock handler for testing
     struct MockHandler;
@@ -325,10 +330,9 @@ mod tests {
     impl Handler for MockHandler {
         fn call(
             &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
+            _request: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async { Err((axum::http::StatusCode::OK, "mock".to_string())) })
+            Box::pin(async { Err(crate::Error::internal("mock")) })
         }
     }
 
@@ -560,10 +564,7 @@ mod tests {
     #[test]
     fn test_registry_errors_on_poisoned_lock() {
         let registry = create_test_registry();
-        let _ = panic::catch_unwind(|| {
-            let _guard = registry.methods.write().expect("lock write");
-            panic!("poison the lock");
-        });
+        registry.poison();
 
         let handler = create_mock_handler();
         let err = registry

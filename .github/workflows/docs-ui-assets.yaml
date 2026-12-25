@@ -1,0 +1,81 @@
+name: Documentation UI assets
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 2"
+  pull_request:
+    paths:
+      - "crates/spikard-http/src/server/docs_ui.rs"
+      - "scripts/docs_ui_assets.py"
+      - "scripts/tests/test_docs_ui_assets.py"
+      - ".github/workflows/docs-ui-assets.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Pinned versions and hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test the script
+        run: python3 scripts/tests/test_docs_ui_assets.py
+
+      - name: Compare the pinned hashes with the published files
+        run: python3 scripts/docs_ui_assets.py check
+
+  # ~keep A separate job, so that code from a pull request never runs with a token that can write issues.
+  outdated:
+    name: Newer releases
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for newer releases
+        id: outdated
+        shell: bash
+        run: |
+          set +e
+          python3 scripts/docs_ui_assets.py outdated | tee "$RUNNER_TEMP/outdated.txt"
+          status="${PIPESTATUS[0]}"
+          cat "$RUNNER_TEMP/outdated.txt" >> "$GITHUB_STEP_SUMMARY"
+          # ~keep 1 means a newer release exists; any other failure is an error of the check itself.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          echo "stale=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue for the update
+        if: steps.outdated.outputs.stale == '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="chore(security): update the documentation UI assets"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)"
+          if [ "$open" -gt 0 ]; then
+            echo "An issue is already open"
+            exit 0
+          fi
+          {
+            printf '## Problem\n\nA pinned Swagger UI or ReDoc version is outdated: %s\n\n```text\n' "$RUN_URL"
+            cat "$RUNNER_TEMP/outdated.txt"
+            printf '```\n\n## Proposed change\n\nRun `python3 scripts/docs_ui_assets.py update` and open `/docs` and `/redoc` in a browser. Review a new major version: pin it with `--pin`, or record it in `REVIEWED_MAJORS`.\n\n'
+            printf '## Acceptance criteria\n\n- [ ] `python3 scripts/docs_ui_assets.py outdated` passes.\n\n## References\n\n- ADR 0030\n'
+          } > "$RUNNER_TEMP/issue.md"
+          # ~keep gh refuses a milestone that is closed, so the issue goes without one after the release.
+          milestones="$(gh api --paginate "repos/$GH_REPO/milestones?state=open" --jq '.[].title')"
+          milestone=()
+          if grep -qxF v1.0.0 <<< "$milestones"; then milestone=(--milestone v1.0.0); fi
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md" "${milestone[@]}" \
+            --label "type: chore" --label "priority: p1" --label "area: security" --label "area: core" --label "rust"

@@ -8,8 +8,12 @@
 //!
 //! # Cargo features
 //!
-//! This crate declares no Cargo features. The server, gRPC, SSE, WebSocket, background task and
-//! testing modules are left out only when the target is `wasm32`.
+//! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
+//!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
+//!   source is an error when the router is built.
+//!
+//! The server, gRPC, SSE, WebSocket, background task and testing modules are left out only when the
+//! target is `wasm32`.
 
 pub mod asyncapi;
 pub mod auth;
@@ -17,15 +21,17 @@ pub mod auth;
 pub mod background;
 pub mod cors;
 pub mod di_handler;
+pub mod error;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod grpc;
-pub mod handler_response;
 pub mod handler_trait;
 pub mod jsonrpc;
 pub mod lifecycle;
 pub(crate) mod middleware;
 pub mod openapi;
 pub(crate) mod query_parser;
+#[cfg(not(target_arch = "wasm32"))]
+mod rate_limiter;
 pub mod response;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod server;
@@ -48,14 +54,19 @@ pub use asyncapi::{
     AsyncApiConfig, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation, ValidateRequest, ValidationResponse,
     parse_asyncapi_value, validate_message,
 };
-pub use auth::{Claims, api_key_auth_middleware, authorization_middleware, jwt_auth_middleware};
+pub use auth::{ApiKeyVerifier, Claims, api_key_auth_middleware, authorization_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
+pub use error::ServerError;
+pub use error::{BuildError, ConfigError, Error};
+#[cfg(not(target_arch = "wasm32"))]
 pub use grpc::GrpcConfig;
-pub use handler_response::HandlerResponse;
-pub use handler_trait::{Handler, HandlerResult, RequestData, StaticResponse, StaticResponseHandler, ValidatedParams};
+pub use handler_trait::{
+    Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
+    StaticResponseHandler, ValidatedParams,
+};
 pub use jsonrpc::JsonRpcConfig;
 pub use lifecycle::{
     HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
@@ -64,73 +75,78 @@ pub use openapi::{ContactInfo, LicenseInfo, OpenApiConfig, SecuritySchemeInfo, S
 pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
 pub use server::Server;
+#[cfg(not(target_arch = "wasm32"))]
+pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 pub use spikard_core::errors::StructuredError;
-pub use spikard_core::http::{
-    ApiKeyAuthConfig, AuthorizationConfig, JwtAuthConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig,
-};
+pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
-    CompressionConfig, CorsConfig, Method, ParameterValidator, ProblemDetails, RateLimitConfig, Route, RouteMetadata,
-    SchemaRegistry, SchemaValidator, ValidationError, ValidationErrorDetail,
+    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, MultipartConfig,
+    ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route,
+    RouteMetadata, SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
+};
+pub use spikard_core::{
+    BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
+    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use sse::{SseEvent, SseEventProducer, SseState, sse_handler};
+pub use sse::{SseConfig, SseEvent, SseEventProducer, SseState, sse_handler};
 #[cfg(not(target_arch = "wasm32"))]
 pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
 #[cfg(not(target_arch = "wasm32"))]
-pub use websocket::{WebSocketHandler, WebSocketState, websocket_handler};
+pub use websocket::{WebSocketConfig, WebSocketHandler, WebSocketState, websocket_handler};
 
 /// Reexport from spikard_core for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 
-/// JWT authentication configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct JwtConfig {
-    /// Secret key for JWT verification
-    pub secret: String,
-    /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-    #[serde(default = "default_jwt_algorithm")]
-    pub algorithm: String,
-    /// Required audience claim
-    pub audience: Option<Vec<String>>,
-    /// Required issuer claim
-    pub issuer: Option<String>,
-    /// Leeway for expiration checks (seconds)
-    #[serde(default)]
-    pub leeway: u64,
-}
-
-fn default_jwt_algorithm() -> String {
-    "HS256".to_string()
-}
-
-/// API Key authentication configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ApiKeyConfig {
-    /// Valid API keys
-    pub keys: Vec<String>,
-    /// Header name to check (e.g., "X-API-Key")
-    #[serde(default = "default_api_key_header")]
-    pub header_name: String,
-}
-
-fn default_api_key_header() -> String {
-    "X-API-Key".to_string()
-}
-
 /// Static file serving configuration
+///
+/// Two rules apply to every request, and a file they exclude is answered with 404 as if it did not exist:
+///
+/// - A path with a segment that starts with a dot, such as `.env` or `.git/config`, is not served. The rule reads the
+///   request path, and on Windows also the target of a symlink. See `allow_well_known`.
+/// - A symlink is followed only if its target is inside `directory`. See `allow_external_symlinks`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StaticFilesConfig {
     /// Directory path to serve
+    ///
+    /// The directory must exist when the server is built. If the path is a symlink, it is resolved then, and a later
+    /// change of the link takes effect at the next start.
     pub directory: String,
-    /// URL path prefix (e.g., "/static")
+    /// URL path prefix (e.g., "/static"); it starts with `/` and is not `/` itself
     pub route_prefix: String,
     /// Fallback to index.html for directories
     #[serde(default = "default_true")]
     pub index_file: bool,
     /// Cache-Control header value
     pub cache_control: Option<String>,
+    /// Serve the `.well-known` directory at the top of `directory` (default: false)
+    ///
+    /// Every other segment that starts with a dot stays excluded, also below `.well-known`. To serve
+    /// `/.well-known/` at the origin instead, use it as the `route_prefix` of a directory of its own; that does not
+    /// need this setting.
+    #[serde(default)]
+    pub allow_well_known: bool,
+    /// Follow symlinks whose target is outside `directory` (default: false)
+    ///
+    /// With this setting, everyone who can create a symlink in the directory decides which files the server publishes.
+    #[serde(default)]
+    pub allow_external_symlinks: bool,
+}
+
+/// `directory` and `route_prefix` have no usable default: the server does not start until both are set.
+impl Default for StaticFilesConfig {
+    fn default() -> Self {
+        Self {
+            directory: String::new(),
+            route_prefix: String::new(),
+            index_file: true,
+            cache_control: None,
+            allow_well_known: false,
+            allow_external_symlinks: false,
+        }
+    }
 }
 
 /// Server configuration
@@ -148,12 +164,21 @@ pub struct ServerConfig {
     pub enable_request_id: bool,
     /// Maximum request body size in bytes (None = unlimited, not recommended)
     pub max_body_size: Option<usize>,
+    /// Limits for `multipart/form-data` bodies. A route can override them
+    pub multipart: MultipartConfig,
     /// Request timeout in seconds (None = no timeout)
     pub request_timeout: Option<u64>,
     /// Enable compression middleware
     pub compression: Option<CompressionConfig>,
-    /// Enable rate limiting
+    /// Rate limit shared by every route, the built-in ones included. Off unless it is set.
     pub rate_limit: Option<RateLimitConfig>,
+    /// Addresses of the reverse proxies in front of the server, each an IP address or a CIDR block
+    /// such as `10.0.0.0/8`. When a listed proxy sends a request, the rate limiter takes the client
+    /// address from the `X-Forwarded-For` header: the last address that is not itself listed. When
+    /// the list is empty, which is the default, or the peer is not listed, the header is ignored.
+    /// List only addresses that your proxies use: a client on a listed address can choose its own
+    /// key.
+    pub trusted_proxies: Vec<String>,
     /// JWT authentication configuration
     pub jwt_auth: Option<JwtConfig>,
     /// API Key authentication configuration
@@ -183,6 +208,9 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
+    /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub security_headers: SecurityHeadersConfig,
     /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -197,9 +225,11 @@ impl Default for ServerConfig {
             workers: 1,
             enable_request_id: false,
             max_body_size: Some(10 * 1024 * 1024),
+            multipart: middleware::multipart::default(),
             request_timeout: None,
             compression: None,
             rate_limit: None,
+            trusted_proxies: Vec::new(),
             jwt_auth: None,
             api_key_auth: None,
             static_files: Vec::new(),
@@ -215,6 +245,8 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            security_headers: SecurityHeadersConfig::default(),
             di_container: None,
         }
     }
@@ -235,46 +267,6 @@ impl ServerConfig {
     /// ```
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
-    }
-}
-
-/// An invalid setting, reported by [`ServerConfigBuilder::build`].
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum ConfigError {
-    /// A dependency could not be registered, for example because its key is already taken.
-    Dependency(DependencyError),
-    /// A setting has a value that the server cannot use.
-    InvalidValue {
-        /// Path of the setting, for example `server.port`
-        field: String,
-        /// Why the value is rejected
-        reason: String,
-    },
-}
-
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Dependency(error) => std::fmt::Display::fmt(error, f),
-            Self::InvalidValue { field, reason } => write!(f, "{field}: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for ConfigError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            // ~keep Display already prints the dependency error, so only its own cause follows.
-            Self::Dependency(error) => std::error::Error::source(error),
-            Self::InvalidValue { .. } => None,
-        }
-    }
-}
-
-impl From<DependencyError> for ConfigError {
-    fn from(error: DependencyError) -> Self {
-        Self::Dependency(error)
     }
 }
 
@@ -352,9 +344,25 @@ impl ServerConfigBuilder {
         self
     }
 
+    /// Set the optional security response headers
+    ///
+    /// The router builder rejects a value that cannot be sent, such as a `frame_ancestors` source
+    /// with a space.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn security_headers(mut self, security_headers: SecurityHeadersConfig) -> Self {
+        self.config.security_headers = security_headers;
+        self
+    }
+
     /// Set maximum request body size in bytes (None = unlimited, not recommended)
     pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
+        self
+    }
+
+    /// Set the limits for `multipart/form-data` bodies
+    pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.config.multipart = multipart;
         self
     }
 
@@ -373,6 +381,12 @@ impl ServerConfigBuilder {
     /// Set rate limiting configuration
     pub fn rate_limit(mut self, rate_limit: Option<RateLimitConfig>) -> Self {
         self.config.rate_limit = rate_limit;
+        self
+    }
+
+    /// Set the reverse proxies whose `X-Forwarded-For` header is trusted: IP addresses or CIDR blocks
+    pub fn trusted_proxies(mut self, proxies: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.config.trusted_proxies = proxies.into_iter().map(Into::into).collect();
         self
     }
 
@@ -423,6 +437,7 @@ impl ServerConfigBuilder {
         let config = crate::asyncapi::AsyncApiConfig {
             enabled: true,
             spec: Some(spec),
+            ..Default::default()
         };
         self.config.asyncapi = Some(config);
         self
@@ -528,9 +543,7 @@ impl ServerConfigBuilder {
 
         let dependency = FactoryDependency::builder(key.clone())
             .factory(
-                move |_req: &axum::http::Request<()>,
-                      _data: &spikard_core::RequestData,
-                      resolved: &spikard_core::di::ResolvedDependencies| {
+                move |_request: &spikard_core::RequestData, resolved: &spikard_core::di::ResolvedDependencies| {
                     let factory_result = factory(resolved);
                     Box::pin(async move {
                         let result = factory_result

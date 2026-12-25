@@ -8,10 +8,12 @@
 //!
 //! # Cargo features
 //!
-//! This crate declares no Cargo features. Every item, dependency injection included, is always
-//! compiled.
+//! - `jwks`, on by default: enables `spikard-http/jwks`, which fetches the public keys of a JWT
+//!   issuer from the URL in [`JwtKeySource::Jwks`]. Without it, a JWKS key source is an error when
+//!   the router is built.
+//!
+//! The feature does not add or remove an item of this crate.
 
-mod graphql_schemas;
 pub mod upload;
 pub mod validation;
 
@@ -23,31 +25,36 @@ use std::sync::Arc;
 use axum::Router as AxumRouter;
 pub use axum::body::Body;
 pub use axum::http::Request;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use spikard_core::di;
 pub use spikard_graphql::{
-    DynamicSchemaConfig, FieldErrorSpec, FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig,
-    SchemaConfig, schema_full, schema_query_mutation, schema_query_only,
+    FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
+    schema_query_mutation, schema_query_only,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::server::Server;
+use spikard_http::server::{Server, build_router_with_attached_routers};
 pub use spikard_http::{
-    ApiKeyAuthConfig, ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata,
-    BackgroundTaskConfig, CompressionConfig, ConfigError, CorsConfig, GrpcConfig, JsonRpcConfig, JwtAuthConfig,
-    JwtConfig, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
-    OpenApiConfig, RateLimitConfig, RequestIdConfig, Response, Route, RouteMetadata, ServerConfig, SseEvent,
-    StaticFilesConfig,
+    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
+    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
+    JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
+    LifecycleHooksConfig, Method, MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig,
+    Response, Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
-    handler_response::HandlerResponse,
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
     sse::SseEventProducer,
     websocket::WebSocketHandler,
 };
-pub use spikard_http::{JsonRpcMethodInfo, ProblemDetails};
+pub use spikard_http::{
+    BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
+    HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
+    SameSite, SetCookie, StreamError, TrySendError,
+};
+pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 use spikard_http::{
     SchemaRegistry,
@@ -61,32 +68,54 @@ pub use upload::UploadFile;
 ///
 /// Binding handler bridges return `Result<Response, BoxError>` after invoking
 /// the host-language callable; this adapter folds the result into the
-/// axum-compatible `HandlerResult` shape the trait dispatch expects.
+/// `HandlerResult` shape the trait dispatch expects.
+///
+/// Every failure becomes [`HandlerError::Internal`], so the client receives a 500 without the cause. A
+/// binding that boxes a `spikard_core::HostException` also records the type name of the exception. A status
+/// or a header that HTTP does not allow is a failure as well: the response is not sent without it.
 #[doc(hidden)]
 pub fn handler_result_from_response(
     outcome: Result<Response, Box<dyn std::error::Error + Send + Sync>>,
 ) -> HandlerResult {
-    use axum::http::{HeaderName, HeaderValue, StatusCode};
-    match outcome {
-        Ok(response) => {
-            let status = StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::OK);
-            let body = match &response.content {
-                Some(serde_json::Value::String(s)) => Body::from(s.clone()),
-                Some(value) => Body::from(value.to_string()),
-                None => Body::empty(),
-            };
-            let mut builder = axum::http::Response::builder().status(status);
-            for (k, v) in &response.headers {
-                if let (Ok(name), Ok(value)) = (HeaderName::try_from(k), HeaderValue::try_from(v)) {
-                    builder = builder.header(name, value);
-                }
-            }
-            builder
-                .body(body)
-                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
-        }
-        Err(err) => Err((StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+    let response = outcome.map_err(HandlerError::internal)?;
+    http_response(response).map_err(HandlerError::internal)
+}
+
+/// Why the response of a host-language handler cannot be sent.
+///
+/// The message goes to the log. It leaves out the value of a header, which can be a credential.
+#[derive(Debug, thiserror::Error)]
+enum InvalidResponse {
+    #[error("the handler returned {0}, which is not an HTTP status")]
+    Status(u16),
+    #[error("the handler returned a header with the invalid name {0:?}")]
+    HeaderName(String),
+    #[error("the handler returned an invalid value for the header `{0}`")]
+    HeaderValue(HeaderName),
+    #[error("the handler returned more headers than a response can carry")]
+    TooManyHeaders,
+}
+
+fn http_response(response: Response) -> Result<HttpResponse, InvalidResponse> {
+    let status =
+        StatusCode::from_u16(response.status_code).map_err(|_| InvalidResponse::Status(response.status_code))?;
+    let mut http_response = HttpResponse::new(status);
+    for (name, value) in response.headers {
+        let name = HeaderName::try_from(&name).map_err(|_| InvalidResponse::HeaderName(name))?;
+        let value = HeaderValue::try_from(value).map_err(|_| InvalidResponse::HeaderValue(name.clone()))?;
+        // ~keep `append` panics when the map is full.
+        http_response
+            .headers_mut()
+            .try_append(name, value)
+            .map_err(|_| InvalidResponse::TooManyHeaders)?;
     }
+
+    // ~keep After the headers: `with_body` adds a content type only when the handler set none.
+    Ok(match response.content {
+        Some(serde_json::Value::String(text)) => http_response.with_body(ResponseBody::Text(text)),
+        Some(value) => http_response.with_body(ResponseBody::Json(value)),
+        None => http_response,
+    })
 }
 
 pub mod testing;
@@ -200,152 +229,6 @@ impl App {
         Ok(self)
     }
 
-    /// Register a `/graphql`-style route backed by one of Spikard's built-in
-    /// async-graphql test schemas.
-    ///
-    /// This is a binding-friendly entry point: unlike [`spikard_graphql::GraphQLHandler`],
-    /// which is generic over the GraphQL root types and therefore cannot cross an FFI
-    /// boundary, this method is monomorphic. Callers select a schema by name and the
-    /// concrete `GraphQLHandler<Query, Mutation, Subscription>` is constructed internally
-    /// and registered as an `Arc<dyn Handler>`.
-    ///
-    /// The built-in schemas exist to exercise Spikard's GraphQL execution path end to
-    /// end (see `fixtures/graphql_schema.json`); they are not meant to be extended with
-    /// application-specific fields. Hosts that need a custom GraphQL schema should build
-    /// their own `GraphQLHandler` in Rust and register it via [`App::route`].
-    ///
-    /// # Arguments
-    ///
-    /// * `path` - The HTTP path to serve GraphQL requests on (e.g. `/graphql`).
-    /// * `method` - The HTTP method to accept (fixtures always use `POST`).
-    /// * `schema_type` - One of `"query_only"`, `"query_mutation"`, or `"full"`.
-    /// * `config` - Introspection/complexity/depth limits applied to the selected schema.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AppError::GraphQL`] if `schema_type` is not a recognized built-in schema
-    /// name, and [`AppError::Route`] if route construction fails.
-    pub fn register_graphql_route(
-        &mut self,
-        path: impl Into<String>,
-        method: Method,
-        schema_type: &str,
-        config: &SchemaConfig,
-    ) -> std::result::Result<&mut Self, AppError> {
-        use graphql_schemas::{
-            BuiltinGraphQLSchema, FullQueryRoot, MutationRoot, QueryMutationQueryRoot, QueryOnlyRoot,
-            apply_schema_config,
-        };
-        use spikard_graphql::{GraphQLExecutor, GraphQLHandler};
-
-        let path = path.into();
-        let selected = BuiltinGraphQLSchema::parse(schema_type)
-            .ok_or_else(|| AppError::GraphQL(format!("unknown GraphQL schema_type: {schema_type}")))?;
-
-        let request_schema = serde_json::json!({
-            "type": "object",
-            "properties": {
-                "query": {"type": "string"},
-                "variables": {"type": "object"},
-                "operationName": {"type": "string"}
-            },
-            "required": ["query"]
-        });
-
-        let handler: Arc<dyn Handler> = match selected {
-            BuiltinGraphQLSchema::QueryOnly => {
-                let builder = async_graphql::Schema::build(
-                    QueryOnlyRoot,
-                    async_graphql::EmptyMutation,
-                    async_graphql::EmptySubscription,
-                );
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
-                ))))
-            }
-            BuiltinGraphQLSchema::QueryMutation => {
-                let builder = async_graphql::Schema::build(
-                    QueryMutationQueryRoot,
-                    MutationRoot,
-                    async_graphql::EmptySubscription,
-                );
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
-                ))))
-            }
-            BuiltinGraphQLSchema::Full => {
-                let builder =
-                    async_graphql::Schema::build(FullQueryRoot, MutationRoot, async_graphql::EmptySubscription);
-                let schema = apply_schema_config(builder, config).finish();
-                Arc::new(GraphQLHandler::new(Arc::new(GraphQLExecutor::with_introspection(
-                    schema,
-                    config.introspection_enabled,
-                ))))
-            }
-        };
-
-        let route_builder = RouteBuilder::new(method, path).request_schema_json(request_schema);
-        self.route(route_builder, handler)
-    }
-
-    /// Register a `/graphql`-style route backed by an arbitrary SDL schema string, with field
-    /// resolution driven by a static `response_data` JSON tree instead of hand-written Rust
-    /// resolvers.
-    ///
-    /// This is the dynamic-schema counterpart to [`App::register_graphql_route`]: instead of
-    /// selecting one of Spikard's built-in test schemas by name, callers supply their own SDL
-    /// and a JSON tree shaped like the successful `data` payload each query should produce. Every
-    /// field resolver is generic — it navigates `response_data` by field name — so
-    /// argument-dependent results (e.g. `user(id: "user-42")`) must already be baked into
-    /// `response_data` at the correct path. See [`spikard_graphql::dynamic`] for the full
-    /// resolver-data encoding and field-level-error support via `config.field_errors`.
-    ///
-    /// # Arguments
-    ///
-    /// * `path` - The HTTP path to serve GraphQL requests on (e.g. `/graphql`).
-    /// * `method` - The HTTP method to accept (fixtures always use `POST`).
-    /// * `sdl` - The GraphQL SDL schema string (object and input-object types only).
-    /// * `response_data` - JSON tree resolvers navigate by field name to produce query results.
-    /// * `config` - Introspection/complexity/depth limits and field-level error injection.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AppError::GraphQL`] if the SDL cannot be parsed or fails dynamic-schema
-    /// validation (e.g. an unsupported type kind, duplicate field names), and
-    /// [`AppError::Route`] if route construction fails.
-    pub fn register_graphql_sdl_route(
-        &mut self,
-        path: impl Into<String>,
-        method: Method,
-        sdl: &str,
-        response_data: serde_json::Value,
-        config: &spikard_graphql::DynamicSchemaConfig,
-    ) -> std::result::Result<&mut Self, AppError> {
-        use spikard_graphql::{DynamicGraphQLHandler, build_dynamic_schema};
-
-        let path = path.into();
-
-        let schema = build_dynamic_schema(sdl, response_data, config).map_err(|e| AppError::GraphQL(e.to_string()))?;
-
-        let request_schema = serde_json::json!({
-            "type": "object",
-            "properties": {
-                "query": {"type": "string"},
-                "variables": {"type": "object"},
-                "operationName": {"type": "string"}
-            },
-            "required": ["query"]
-        });
-
-        let handler: Arc<dyn Handler> = Arc::new(DynamicGraphQLHandler::new(schema));
-        let route_builder = RouteBuilder::new(method, path).request_schema_json(request_schema);
-        self.route(route_builder, handler)
-    }
-
     /// Register a WebSocket handler for the specified path.
     pub fn websocket<H>(&mut self, path: impl Into<String>, handler: H) -> &mut Self
     where
@@ -436,6 +319,12 @@ impl App {
     }
 
     /// Attach an existing Axum router to this application, returning ownership.
+    ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    ///
+    /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
+    /// another response there, for example the index of a single-page application, attach a wildcard route such
+    /// as `/{*path}`.
     #[must_use]
     pub fn merge_axum_router(mut self, router: AxumRouter) -> Self {
         self.attached_routers.push(router);
@@ -443,6 +332,12 @@ impl App {
     }
 
     /// Attach an Axum router using a mutable reference for incremental configuration.
+    ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    ///
+    /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
+    /// another response there, for example the index of a single-page application, attach a wildcard route such
+    /// as `/{*path}`.
     pub fn attach_axum_router(&mut self, router: AxumRouter) -> &mut Self {
         self.attached_routers.push(router);
         self
@@ -454,18 +349,7 @@ impl App {
     ///
     /// Returns an error if server or router construction fails.
     pub fn into_router(self) -> std::result::Result<axum::Router, AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        let mut router = Server::with_handlers_and_metadata(config, routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
-        Ok(router)
+        self.into_router_and_config().map(|(router, _)| router)
     }
 
     /// Decompose the application into its Axum router and server configuration.
@@ -485,11 +369,8 @@ impl App {
             attached_routers,
             ..
         } = self;
-        let mut router =
-            Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
+        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
+            .map_err(AppError::Server)?;
         Ok((router, config))
     }
 
@@ -511,11 +392,8 @@ impl App {
             ..
         } = self;
         let route_count = routes.len() + attached_routers.len();
-        let mut router =
-            Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        for extra in attached_routers {
-            router = router.merge(extra);
-        }
+        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
+            .map_err(AppError::Server)?;
         Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
@@ -541,11 +419,12 @@ pub struct RouteBuilder {
     cors: Option<CorsConfig>,
     compression: Option<CompressionConfig>,
     body_limit: Option<usize>,
+    multipart: Option<MultipartConfig>,
     request_timeout_secs: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
-    jwt_auth: Option<JwtAuthConfig>,
-    api_key_auth: Option<ApiKeyAuthConfig>,
+    jwt_auth: Option<JwtConfig>,
+    api_key_auth: Option<ApiKeyConfig>,
     authorization: Option<AuthorizationConfig>,
     lifecycle_hooks: Option<LifecycleHooksConfig>,
     jsonrpc_method: Option<JsonRpcMethodInfo>,
@@ -571,6 +450,7 @@ impl RouteBuilder {
             cors: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -662,6 +542,14 @@ impl RouteBuilder {
         self
     }
 
+    /// Attach per-route limits for `multipart/form-data` bodies. A limit that is `None` inherits the
+    /// server-global one.
+    #[must_use]
+    pub const fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.multipart = Some(multipart);
+        self
+    }
+
     /// Attach a per-route request timeout in seconds, overriding the server-global default.
     #[must_use]
     pub const fn request_timeout(mut self, seconds: u64) -> Self {
@@ -690,14 +578,14 @@ impl RouteBuilder {
 
     /// Require JWT authentication for this route.
     #[must_use]
-    pub fn jwt_auth(mut self, config: JwtAuthConfig) -> Self {
+    pub fn jwt_auth(mut self, config: JwtConfig) -> Self {
         self.jwt_auth = Some(config);
         self
     }
 
     /// Require API key authentication for this route.
     #[must_use]
-    pub fn api_key_auth(mut self, config: ApiKeyAuthConfig) -> Self {
+    pub fn api_key_auth(mut self, config: ApiKeyConfig) -> Self {
         self.api_key_auth = Some(config);
         self
     }
@@ -760,6 +648,7 @@ impl RouteBuilder {
             cors: self.cors,
             compression: self.compression,
             body_limit: self.body_limit,
+            multipart: self.multipart,
             request_timeout_secs: self.request_timeout_secs,
             rate_limit: self.rate_limit,
             request_id: self.request_id.map(RequestIdConfig::from),
@@ -873,52 +762,47 @@ pub enum AppError {
     /// Failed to extract DTO from the request context.
     #[error("Failed to decode payload: {0}")]
     Decode(String),
-    /// GraphQL route registration failed (e.g. an unrecognized `schema_type`).
-    #[error("Failed to register GraphQL route: {0}")]
-    GraphQL(String),
 }
 
-impl From<AppError> for (StatusCode, String) {
+impl From<AppError> for HandlerError {
     fn from(err: AppError) -> Self {
         match err {
-            AppError::Route(msg) | AppError::Server(msg) | AppError::GraphQL(msg) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, msg)
-            }
-            AppError::Decode(msg) => (StatusCode::BAD_REQUEST, msg),
+            AppError::Decode(detail) => Self::BadRequest { detail },
+            err => Self::internal(err),
         }
     }
 }
 
-/// Wrapper around the raw request and validated metadata.
+/// The request that a handler receives.
 pub struct RequestContext {
-    request: Request<Body>,
     data: RequestData,
 }
 
 impl RequestContext {
-    const fn new(request: Request<Body>, data: RequestData) -> Self {
-        Self { request, data }
+    const fn new(data: RequestData) -> Self {
+        Self { data }
     }
 
-    /// Borrow the underlying HTTP request.
+    /// Borrow the request: its method, URI, headers, extensions and body.
     #[must_use]
-    pub const fn request(&self) -> &Request<Body> {
-        &self.request
+    pub const fn data(&self) -> &RequestData {
+        &self.data
+    }
+
+    /// The verified JWT claims, if the server or the route authenticates with a JWT.
+    #[must_use]
+    pub fn claims(&self) -> Option<&Claims> {
+        self.data.claims()
     }
 
     /// Deserialize the JSON request body into the provided type.
     ///
     /// # Errors
     ///
-    /// Returns an error if the request body cannot be deserialized into the provided type.
+    /// Returns an error if the request declares another content type than JSON, or if the body cannot be
+    /// deserialized into the provided type.
     pub fn json<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        if !self.data.body.is_null() {
-            serde_json::from_value((*self.data.body).clone()).map_err(|err| AppError::Decode(err.to_string()))
-        } else if let Some(raw_bytes) = &self.data.raw_body {
-            serde_json::from_slice(raw_bytes).map_err(|err| AppError::Decode(err.to_string()))
-        } else {
-            serde_json::from_value((*self.data.body).clone()).map_err(|err| AppError::Decode(err.to_string()))
-        }
+        self.data.json_as().map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Deserialize query parameters into the provided type.
@@ -927,19 +811,19 @@ impl RequestContext {
     ///
     /// Returns an error if the query parameters cannot be deserialized into the provided type.
     pub fn query<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        serde_json::from_value((*self.data.query_params).clone()).map_err(|err| AppError::Decode(err.to_string()))
+        T::deserialize(self.data.query()).map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Borrow the parsed query parameters as JSON.
     #[must_use]
     pub fn query_value(&self) -> &serde_json::Value {
-        &self.data.query_params
+        self.data.query()
     }
 
     /// Borrow the raw query parameter map (string inputs as received on the wire).
     #[must_use]
     pub fn raw_query_params(&self) -> &HashMap<String, Vec<String>> {
-        &self.data.raw_query_params
+        self.data.raw_query()
     }
 
     /// Extract typed path parameters into the provided type.
@@ -948,68 +832,71 @@ impl RequestContext {
     ///
     /// Returns an error if the path parameters cannot be serialized or deserialized.
     pub fn path<T: DeserializeOwned>(&self) -> std::result::Result<T, AppError> {
-        let value = serde_json::to_value(&*self.data.path_params).map_err(|err| AppError::Decode(err.to_string()))?;
+        let value = serde_json::to_value(self.data.path_params()).map_err(|err| AppError::Decode(err.to_string()))?;
         serde_json::from_value(value).map_err(|err| AppError::Decode(err.to_string()))
     }
 
     /// Borrow the raw path parameter map.
     #[must_use]
     pub fn path_params(&self) -> &HashMap<String, String> {
-        &self.data.path_params
+        self.data.path_params()
     }
 
     /// Extract a raw path parameter by name.
     #[must_use]
     pub fn path_param(&self, name: &str) -> Option<&str> {
-        self.data.path_params.get(name).map(String::as_str)
+        self.data.path_params().get(name).map(String::as_str)
     }
 
-    /// Return a header value (case-insensitive).
+    /// Return the first value of a header (case-insensitive), or `None` if it is not visible ASCII.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.data.headers.get(&name.to_ascii_lowercase()).map(String::as_str)
+        self.data.header(name).and_then(|value| value.to_str().ok())
     }
 
-    /// Borrow the normalized headers map.
+    /// Borrow the headers.
     #[must_use]
-    pub fn headers_map(&self) -> &HashMap<String, String> {
-        &self.data.headers
+    pub fn headers_map(&self) -> &HeaderMap {
+        self.data.headers()
     }
 
     /// Return a cookie value.
     #[must_use]
     pub fn cookie(&self, name: &str) -> Option<&str> {
-        self.data.cookies.get(name).map(String::as_str)
+        self.data.cookie(name)
     }
 
     /// Borrow the cookies map.
     #[must_use]
     pub fn cookies_map(&self) -> &HashMap<String, String> {
-        &self.data.cookies
+        self.data.cookies()
     }
 
-    /// Borrow the raw JSON request body.
-    #[must_use]
-    pub fn body_value(&self) -> &serde_json::Value {
-        &self.data.body
+    /// Borrow the parsed JSON request body, which is `null` for an empty body.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request declares another content type than JSON, or if the body is not valid JSON.
+    pub fn body_value(&self) -> std::result::Result<&serde_json::Value, BodyError> {
+        self.data.json()
     }
 
     /// Borrow the dependencies resolved for this request, if the route declares any.
     #[must_use]
-    pub fn dependencies(&self) -> Option<Arc<di::ResolvedDependencies>> {
-        self.data.dependencies.as_ref().map(Arc::clone)
+    pub fn dependencies(&self) -> Option<&di::ResolvedDependencies> {
+        self.data.dependencies()
     }
 
     /// Return the HTTP method.
     #[must_use]
     pub fn method(&self) -> &str {
-        &self.data.method
+        self.data.method().as_str()
     }
 
     /// Return the request path.
     #[must_use]
     pub fn path_str(&self) -> &str {
-        &self.data.path
+        self.data.path()
     }
 }
 
@@ -1044,16 +931,15 @@ where
     F: Send + Sync + 'static + Fn(RequestContext) -> Fut,
     Fut: Future<Output = HandlerResult> + Send + 'static,
 {
-    fn call(&self, req: Request<Body>, data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let ctx = RequestContext::new(req, data);
-        Box::pin((self.inner)(ctx))
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin((self.inner)(RequestContext::new(request)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{Request, StatusCode};
+    use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
     use serde::{Deserialize, Serialize};
     use serde_json::json;
     use tower::util::ServiceExt;
@@ -1124,44 +1010,27 @@ mod tests {
     #[test]
     fn route_builder_rate_limit_and_request_id_populate_metadata() {
         let meta = get("items")
-            .rate_limit(RateLimitConfig {
-                per_second: 42,
-                burst: 7,
-                ip_based: false,
-            })
+            .rate_limit(RateLimitConfig::per_second(42).with_burst(7))
             .request_id(true)
             .into_metadata();
 
-        let rate_limit = meta.rate_limit.as_ref().unwrap();
-        assert_eq!(rate_limit.per_second, 42);
-        assert_eq!(rate_limit.burst, 7);
-        assert!(!rate_limit.ip_based);
+        assert_eq!(meta.rate_limit, Some(RateLimitConfig::per_second(42).with_burst(7)));
         assert_eq!(meta.request_id, Some(RequestIdConfig { enabled: true }));
     }
 
     #[test]
     fn route_builder_jwt_and_api_key_auth_setters_populate_typed_metadata() {
-        let jwt_auth = JwtAuthConfig {
-            enabled: true,
-            secret: Some("s3cr3t".to_string()),
-            public_key: None,
-            algorithm: "HS512".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        };
-        let api_key_auth = ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        };
         let meta = get("items")
-            .jwt_auth(jwt_auth.clone())
-            .api_key_auth(api_key_auth.clone())
+            .jwt_auth(JwtConfig::from_secret("s3cr3t").with_algorithm(JwtAlgorithm::Hs512))
+            .api_key_auth(ApiKeyConfig::from_keys(["k1"]))
             .into_metadata();
 
-        assert_eq!(meta.jwt_auth, Some(jwt_auth));
-        assert_eq!(meta.api_key_auth, Some(api_key_auth));
+        let jwt_auth = meta.jwt_auth.expect("jwt_auth is set");
+        assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
+        assert!(matches!(jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+        let api_key_auth = meta.api_key_auth.expect("api_key_auth is set");
+        let keys: Vec<&str> = api_key_auth.keys.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(keys, ["k1"]);
     }
 
     #[test]
@@ -1213,10 +1082,22 @@ mod tests {
     }
 
     #[test]
-    fn app_error_maps_to_status_code_and_message() {
-        let (status, msg): (StatusCode, String) = AppError::Decode("bad json".to_string()).into();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(msg, "bad json");
+    fn a_decode_error_is_a_bad_request_and_shows_its_message() {
+        let error = HandlerError::from(AppError::Decode("bad json".to_string()));
+
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.to_problem().detail.as_deref(), Some("bad json"));
+    }
+
+    #[test]
+    fn another_app_error_is_a_500_that_hides_its_message() {
+        let error = HandlerError::from(AppError::Server("bad bind".to_string()));
+
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            error.to_problem().detail.as_deref(),
+            Some("The server failed to process the request")
+        );
     }
 
     #[tokio::test]
@@ -1226,12 +1107,7 @@ mod tests {
             post("/hello").request_body::<Greeting>().response_body::<Greeting>(),
             |ctx: RequestContext| async move {
                 let body: Greeting = ctx.json()?;
-                let response = serde_json::to_value(body).unwrap();
-                Ok(axum::http::Response::builder()
-                    .status(StatusCode::OK)
-                    .header("content-type", "application/json")
-                    .body(Body::from(response.to_string()))
-                    .unwrap())
+                HttpResponse::json_from(&body).map_err(HandlerError::internal)
             },
         )
         .unwrap();
@@ -1245,36 +1121,14 @@ mod tests {
 
     #[test]
     fn request_context_extracts_and_accesses_all_fields() {
-        let mut headers = std::collections::HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        headers.insert("authorization".to_string(), "Bearer token123".to_string());
+        let data = RequestData::builder(axum::http::Method::POST, axum::http::Uri::from_static("/users/123"))
+            .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+            .header(AUTHORIZATION, HeaderValue::from_static("Bearer token123"))
+            .cookies(HashMap::from([("session_id".to_string(), "abc123".to_string())]))
+            .path_params(HashMap::from([("id".to_string(), "123".to_string())]))
+            .build();
 
-        let mut cookies = std::collections::HashMap::new();
-        cookies.insert("session_id".to_string(), "abc123".to_string());
-
-        let mut path_params = std::collections::HashMap::new();
-        path_params.insert("id".to_string(), "123".to_string());
-
-        let request = Request::builder()
-            .uri("http://localhost/users/123")
-            .body(Body::empty())
-            .unwrap();
-
-        let data = RequestData {
-            method: "POST".to_string(),
-            path: "/users/{id}".to_string(),
-            headers: std::sync::Arc::new(headers),
-            cookies: std::sync::Arc::new(cookies),
-            query_params: std::sync::Arc::new(serde_json::Value::Object(serde_json::Map::new())),
-            validated_params: None,
-            raw_query_params: std::sync::Arc::new(HashMap::new()),
-            path_params: std::sync::Arc::new(path_params),
-            body: std::sync::Arc::new(serde_json::Value::Null),
-            raw_body: None,
-            dependencies: None,
-        };
-
-        let ctx = RequestContext::new(request, data);
+        let ctx = RequestContext::new(data);
 
         assert_eq!(ctx.header("content-type"), Some("application/json"));
         assert_eq!(ctx.header("Content-Type"), Some("application/json"));
@@ -1287,7 +1141,7 @@ mod tests {
         assert_eq!(ctx.path_param("missing"), None);
 
         assert_eq!(ctx.method(), "POST");
-        assert_eq!(ctx.path_str(), "/users/{id}");
+        assert_eq!(ctx.path_str(), "/users/123");
     }
 
     struct EchoWebSocket;

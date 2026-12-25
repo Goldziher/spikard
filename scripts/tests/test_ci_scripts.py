@@ -346,7 +346,11 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert {step["if"] for step in (write, upload)} == {"${{ failure() && steps.coverage.outcome == 'failure' }}"}
 
         task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["codegen:snapshots"]
-        sources = {path: path.read_text(encoding="utf-8") for path in ROOT.glob("crates/spikard-c*/tests/*.rs")}
+        sources = {
+            path: path.read_text(encoding="utf-8")
+            for crate in ("cli", "codegen")
+            for path in ROOT.glob(f"crates/spikard-{crate}/tests/*.rs")
+        }
         comparing = {path: text for path, text in sources.items() if "SPIKARD_UPDATE_" in text}
         assert set(re.findall(r"--test (\w+)", task["run"])) == {path.stem for path in comparing}
         variables = {name for text in comparing.values() for name in re.findall(r"SPIKARD_UPDATE_[A-Z]+", text)}

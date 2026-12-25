@@ -3,10 +3,11 @@
 //! This crate provides a high-level, type-safe GraphQL implementation built on
 //! async-graphql, with support for:
 //!
-//! - Query and Mutation operations over HTTP
+//! - Query and Mutation operations over HTTP POST, and queries over GET
+//! - The HTTP request in the context of every resolver
 //! - Builder pattern for schema construction
-//! - Introspection control
-//! - Complexity and depth limits
+//! - Introspection control (off by default)
+//! - Complexity and depth limits (1000 and 15 by default)
 //! - Integration with Spikard's HTTP runtime
 //!
 //! # Not supported
@@ -28,19 +29,23 @@
     clippy::all
 )]
 
+pub mod context;
 pub mod dynamic;
 pub mod error;
 pub mod executor;
 pub mod handler;
+pub mod limits;
 pub mod routes;
 pub mod schema;
 
+pub use context::GraphQLRequestContext;
 pub use dynamic::{DynamicGraphQLHandler, DynamicSchemaConfig, FieldErrorSpec, build_dynamic_schema, execute_dynamic};
 pub use error::{GraphQLError, Result as GraphQLResult};
 pub use executor::GraphQLExecutor;
-pub use handler::GraphQLHandler;
+pub use handler::{GraphQLHandler, GraphQLRequestPayload};
+pub use limits::apply_schema_config;
 pub use routes::GraphQLRouteConfig;
 pub use schema::{
-    FullSchemaConfig, QueryMutationConfig, QueryOnlyConfig, SchemaBuilder, SchemaConfig, SchemaError, SchemaResult,
-    schema_full, schema_query_mutation, schema_query_only,
+    DEFAULT_COMPLEXITY_LIMIT, DEFAULT_DEPTH_LIMIT, FullSchemaConfig, QueryMutationConfig, QueryOnlyConfig,
+    SchemaBuilder, SchemaConfig, SchemaError, SchemaResult, schema_full, schema_query_mutation, schema_query_only,
 };

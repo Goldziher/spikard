@@ -97,6 +97,7 @@ nav = [
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
     { "Errors" = "reference/errors.md" },
+    { "HTTP Errors" = "errors.md" },
   ] },
 
   { "Testing" = [{ "gRPC Fixtures" = "testing/grpc-fixtures.md" }] },

@@ -178,11 +178,12 @@ class SkipList:
         for fixture in self.fixtures:
             if fixture.skip_languages is None:
                 continue
-            # alef reads an empty language list as every language. ~keep
+            # alef reads an empty language list as every language. A language whose whole category is
+            # skipped may still get a test that skips itself. ~keep
             self.problems += [
-                f"fixture `{fixture.id}` skips {language}, but skips.toml does not list it as omitted"
+                f"fixture `{fixture.id}` skips {language}, but skips.toml does not list it as omitted or skipped"
                 for language in fixture.skip_languages or self.languages
-                if self.how.get((language, fixture.id)) != "omitted"
+                if self.how.get((language, fixture.id)) not in ("omitted", "skipped")
             ]
 
     def _matching(self, language: str, how: str) -> list[Fixture]:

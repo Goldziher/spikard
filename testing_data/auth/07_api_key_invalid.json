@@ -20,7 +20,6 @@
     },
     "middleware": {
       "api_key_auth": {
-        "enabled": true,
         "keys": ["sk_test_123456", "sk_test_789012"],
         "header_name": "X-API-Key"
       }
@@ -37,9 +36,10 @@
     "status_code": 401,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-      "title": "Invalid API key",
+      "title": "Unauthorized",
       "status": 401,
-      "detail": "The provided API key is not valid"
+      "detail": "The credentials are missing or invalid",
+      "code": "unauthorized"
     }
   },
   "tags": ["auth", "api_key", "security", "middleware", "error", "unauthorized"]

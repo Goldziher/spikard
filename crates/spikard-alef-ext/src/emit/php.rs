@@ -444,6 +444,20 @@ mod service;
         );
     }
 
+    /// Serializing the core configuration leaves the secrets out, so the service must add them back.
+    #[test]
+    fn the_configuration_json_keeps_the_auth_secrets() {
+        let mut files = library(STOCK_LIB_RS);
+        transform(&mut files).unwrap();
+        let service = &files[1].content;
+
+        let conversion = &service[service.find("fn server_config_json").unwrap()..];
+        assert!(conversion.contains("insert_auth_secrets(&mut fields, &config)?;"));
+        for insertion in ["\"key\".to_owned(), key", "\"keys\".to_owned(), Value::from(keys)"] {
+            assert_eq!(service.matches(insertion).count(), 1, "{insertion}");
+        }
+    }
+
     #[test]
     fn a_library_without_the_module_builder_is_an_error() {
         let mut files = library("fn other() {}\n");

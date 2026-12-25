@@ -101,11 +101,11 @@ impl<H: Handlers> SseEventProducer for {{ stream.channel_name }}<H> {
         let message = Handlers::{{ stream.name }}(&*self.0).await?;
         // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
         let data = serde_json::to_value(&message).unwrap_or_default();
-        Some(match message {
+        match message {
 {% for message in stream.sent %}
-            {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}SseEvent::new(data){% else %}SseEvent::with_type({{ message.event | string_literal }}, data){% endif %},
+            {{ stream.message_name }}::{{ message.variant }}(_) => {% if message.event is none %}Some(SseEvent::new(data)){% else %}SseEvent::with_type({{ message.event | string_literal }}, data).ok(){% endif %},
 {% endfor %}
-        })
+        }
     }
 }
 {% endif %}
@@ -271,9 +271,10 @@ async fn {{ stream.name }}() {
     connection.send_text({{ stream.test.message | string_literal }}).await;
 {% if stream.sent %}
     let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
-    // What the runtime answers instead of the handler. A message without required fields accepts it.
-    let refusal = serde_json::json!({ "error": "Message validation failed" });
-    assert_ne!(answer, refusal, "the application refused the message");
+    // The type of the problem that the runtime answers with instead of the handler. A message without
+    // required fields accepts the problem.
+    let refusal = "https://goldziher.github.io/spikard/errors/validation-error";
+    assert_ne!(answer["type"], refusal, "the application refused the message");
     serde_json::from_value::<{{ stream.message_name }}>(answer).expect("a message of the channel");
 {% else %}
     let refusal = timeout(QUIET, connection.receive_json::<Value>()).await;

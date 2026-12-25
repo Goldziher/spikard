@@ -128,3 +128,52 @@ async fn sse_handler_emits_validation_error_when_schema_rejects_event() {
         "expected validation_error frame, got: {body}"
     );
 }
+
+struct AdversarialProducer;
+
+impl SseEventProducer for AdversarialProducer {
+    async fn next_event(&self) -> Option<SseEvent> {
+        Some(SseEvent::new(json!("a".repeat(100_000) + "!")))
+    }
+}
+
+#[test]
+fn a_catastrophic_pattern_checks_an_adversarial_event_in_bounded_time() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    // On its own thread, so a hang fails the test instead of blocking it. ~keep
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let frame = runtime.block_on(async {
+            let schema = json!({ "type": "string", "pattern": "^(a+)+$" });
+            let state = SseState::with_schema(AdversarialProducer, Some(schema)).unwrap();
+            let app = Router::new()
+                .route("/events", get(sse_handler::<AdversarialProducer>))
+                .with_state(state);
+            let request = axum::http::Request::builder()
+                .uri("/events")
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let mut body = app.oneshot(request).await.unwrap().into_body();
+            body.frame().await.unwrap().unwrap().into_data().unwrap()
+        });
+        sender.send(frame)
+    });
+
+    let frame = receiver
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the stream panicked or exceeded the time limit");
+    assert_eq!(String::from_utf8_lossy(&frame), "data: validation_error\n\n");
+}
+
+#[test]
+fn a_pattern_that_needs_backtracking_is_refused_when_the_state_is_built() {
+    let schema = json!({ "type": "string", "pattern": r"^(a+)+\1$" });
+
+    let Err(message) = SseState::with_schema(AdversarialProducer, Some(schema)) else {
+        panic!("the schema must be refused");
+    };
+    assert!(message.contains("Invalid event schema"), "{message}");
+}

@@ -67,7 +67,7 @@ APP.run if $PROGRAM_NAME == __FILE__
 {% set tested = streams | rejectattr("test", "none") %}
 {% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
 {% set quiet = tested | rejectattr("sent") %}
-{% if tested | selectattr("sent") %}
+{% if tested | rejectattr("kind", "eq", "websocket") %}
 require "json"
 {% endif %}
 require "spikard"
@@ -77,8 +77,8 @@ require "timeout"
 require_relative "handlers"
 {% if answering %}
 
-# What the runtime answers to a message that does not fit the schema of its channel.
-REFUSAL = { "error" => "Message validation failed" }.freeze
+# The type of the problem that the runtime answers with if a message does not fit the schema of its channel.
+REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error"
 {% endif %}
 {% if quiet %}
 
@@ -109,7 +109,7 @@ RSpec.describe Routes do
     socket.send_text({{ stream.test.message | string_literal }})
 {% endif %}
 {% if stream.sent %}
-    expect(JSON.parse(socket.receive_text)).not_to eq(REFUSAL)
+    expect(socket.receive_text).not_to include(REFUSAL)
 {% else %}
     expect { Timeout.timeout(QUIET) { socket.receive_text } }.to raise_error(Timeout::Error)
 {% endif %}

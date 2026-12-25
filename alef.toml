@@ -120,9 +120,7 @@ csharp = "record"
 extra_paths = []
 
 [workspace.opaque_types]
-# not attempt to model the parameterised type as a `#[wasm_bindgen]` class.
-Request = "axum::http::Request<axum::body::Body>"
-RequestData = "spikard_http::handler_trait::RequestData"
+RequestData = "spikard_core::request_data::RequestData"
 HandlerResult = "spikard_http::handler_trait::HandlerResult"
 
 [workspace.poly]
@@ -256,7 +254,7 @@ sources = []
 version_from = "Cargo.toml"
 workspace_root = "."
 auto_path_mappings = false
-path_mappings = { "spikard_core::http" = "spikard" }
+path_mappings = { "spikard_core::http" = "spikard", "spikard_core::security" = "spikard" }
 suppress_validation_codes = [
   "lossy_sanitized_surface",
   "unknown_named_type",
@@ -279,6 +277,8 @@ sources = [
   "crates/spikard-core/src/validation/mod.rs",
   "crates/spikard-core/src/errors.rs",
   "crates/spikard-core/src/problem.rs",
+  "crates/spikard-core/src/secret.rs",
+  "crates/spikard-core/src/security.rs",
 ]
 
 [[crates.source_crates]]
@@ -287,9 +287,10 @@ sources = [
   "crates/spikard-http/src/lib.rs",
   "crates/spikard-http/src/handler_trait.rs",
   "crates/spikard-http/src/response.rs",
-  "crates/spikard-http/src/auth.rs",
+  "crates/spikard-http/src/auth/mod.rs",
   "crates/spikard-http/src/background.rs",
   "crates/spikard-http/src/openapi/mod.rs",
+  "crates/spikard-http/src/server/security_headers.rs",
   "crates/spikard-http/src/sse.rs",
   "crates/spikard-http/src/websocket.rs",
   "crates/spikard-http/src/testing.rs",
@@ -336,7 +337,7 @@ axum = { version = "0.8", default-features = false }
 
 [crates.ruby]
 gem_name = "spikard"
-exclude_types = ["HandlerResult", "Request", "RequestData"]
+exclude_types = ["HandlerResult", "RequestData"]
 
 [crates.ruby.extra_dependencies]
 spikard-core = { path = "../../../../../crates/spikard-core" }
@@ -369,7 +370,7 @@ nif_targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",
 ]
-exclude_types = ["UploadFile", "TestClient", "HandlerResult", "Request", "RequestData"]
+exclude_types = ["UploadFile", "TestClient", "HandlerResult", "RequestData"]
 
 [crates.elixir.extra_dependencies]
 spikard-core = { path = "../../../../crates/spikard-core" }
@@ -379,7 +380,8 @@ spikard-http = { path = "../../../../crates/spikard-http" }
 [crates.wasm]
 package_name = "@spikard/node-wasm"
 core_crate_override = "spikard-http"
-exclude_extra_dependencies = ["spikard-core", "spikard-http", "spikard-graphql"]
+# ~keep `spikard-core` stays a dependency: the generated code converts API keys through its `SecretString`.
+exclude_extra_dependencies = ["spikard-http", "spikard-graphql"]
 source_crate_remaps = ["spikard-core", "spikard"]
 custom_rust_modules = ["dispatch"]
 exclude_types = [
@@ -387,12 +389,15 @@ exclude_types = [
   "AppError",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
+  "FrameOptions",
   "GrpcConfig",
   "GraphQLSubscriptionSnapshot",
+  "HstsConfig",
+  "ReferrerPolicy",
   "ResponseSnapshot",
   "RouteBuilder",
+  "SecurityHeadersConfig",
   "SnapshotError",
-  "SseEvent",
   "SseEventProducer",
   "StaticFilesConfig",
   "WebSocketHandler",
@@ -404,8 +409,6 @@ exclude_types = [
   "QueryOnlyConfig",
   "SchemaConfig",
   "FullSchemaConfig",
-  "DynamicSchemaConfig",
-  "FieldErrorSpec",
 ]
 
 [crates.wasm.extra_dependencies]
@@ -416,7 +419,7 @@ serde_bytes = "0.11"
 tower = "0.5"
 
 [crates.wasm.exclude_fields]
-ServerConfig = ["grpc", "background_tasks", "enable_http_trace"]
+ServerConfig = ["grpc", "background_tasks", "enable_http_trace", "security_headers"]
 
 [crates.ffi]
 prefix = "spikard"
@@ -571,7 +574,7 @@ dispatch_method = "call"
 is_async = true
 wire_request_type = "RequestData"
 wire_response_type = "Response"
-dispatch_extra_params = ["_request: spikard::Request<spikard::Body>"]
+dispatch_extra_params = []
 wire_param_name = "request_data"
 dispatch_return_type = "spikard::HandlerResult"
 response_adapter = "spikard::handler_result_from_response"
@@ -606,7 +609,9 @@ methods = [
   "ProblemDetails.with_extension",
   "ProblemDetails.with_extensions",
   "ProblemDetails.from_validation_error",
-  "ProblemDetails.internal_server_error_debug",
+  "ProblemDetails.from_code",
+  "ProblemDetails.with_errors",
+  "ProblemDetails.with_request_id",
   "SchemaConfig.validate",
   "SchemaConfig.set_introspection_enabled",
   "SchemaConfig.set_complexity_limit",
@@ -615,7 +620,6 @@ methods = [
   "Route.from_metadata",
   "Route.with_jsonrpc_method",
   "Response.with_status",
-  "SseEvent.with_type",
   "TestClient.from_router",
   "TestClient.http_server",
   "WebSocketConnection.new",
@@ -663,7 +667,6 @@ types = [
   "ErrorMapper",
   "FactoryDependency",
   "FactoryDependencyBuilder",
-  "HandlerResponse",
   "HandlerResult",
   "LifecycleHooks",
   "LifecycleHooksBuilder",
@@ -696,6 +699,24 @@ types = [
   "TargetLifecycleHooks",
   "NativeLifecycleHook",
   "LocalLifecycleHook",
+  "BodyError",
+  "ByteSender",
+  "ByteStream",
+  "ConnectionClosed",
+  "EventSender",
+  "EventStream",
+  "HandlerCapabilities",
+  "HandlerCapabilitiesBuilder",
+  "HttpResponse",
+  "InvalidCookie",
+  "InvalidSseField",
+  "RequestDataBuilder",
+  "ResponseBody",
+  "SameSite",
+  "SetCookie",
+  "SseEvent",
+  "StreamError",
+  "TrySendError",
 ]
 functions = [
   "request_hook",
@@ -722,7 +743,6 @@ functions = [
   "json_schema_to_request_body",
   "json_schema_to_response",
   "json_value_to_schema",
-  "jwt_auth_middleware",
   "merge_parameter_schemas",
   "parse_type_hints",
   "security_scheme_info_to_openapi",

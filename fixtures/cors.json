@@ -44,7 +44,11 @@
       "expected_response": {
         "status_code": 403,
         "body": {
-          "detail": "CORS request from origin 'https://malicious-site.com' not allowed"
+          "type": "https://goldziher.github.io/spikard/errors/origin-not-allowed",
+          "title": "Origin Not Allowed",
+          "status": 403,
+          "detail": "CORS request from origin 'https://malicious-site.com' not allowed",
+          "code": "origin_not_allowed"
         }
       }
     }
@@ -102,7 +106,14 @@
         }
       },
       "expected_response": {
-        "status_code": 403
+        "status_code": 403,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/forbidden",
+          "title": "Forbidden",
+          "status": 403,
+          "detail": "The requested method is not allowed",
+          "code": "forbidden"
+        }
       }
     },
     "tags": ["cors", "preflight", "method", "validation", "error"],
@@ -164,7 +175,14 @@
         }
       },
       "expected_response": {
-        "status_code": 403
+        "status_code": 403,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/forbidden",
+          "title": "Forbidden",
+          "status": 403,
+          "detail": "A requested header is not allowed",
+          "code": "forbidden"
+        }
       }
     },
     "tags": ["cors", "preflight", "headers", "validation", "error"],
@@ -339,7 +357,11 @@
       "expected_response": {
         "status_code": 403,
         "body": {
-          "detail": "CORS request from origin 'null' not allowed"
+          "type": "https://goldziher.github.io/spikard/errors/origin-not-allowed",
+          "title": "Origin Not Allowed",
+          "status": 403,
+          "detail": "CORS request from origin 'null' not allowed",
+          "code": "origin_not_allowed"
         }
       }
     },

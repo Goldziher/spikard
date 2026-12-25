@@ -227,6 +227,67 @@
     "tags": ["asyncapi", "validation", "message_schema", "fail", "required"]
   },
   {
+    "id": "asyncapi_message_schema_validation_catastrophic_pattern",
+    "description": "Tests that a pattern with nested repetition rejects a long, almost matching message without backtracking",
+    "category": "asyncapi",
+    "docs": {
+      "topic": "asyncapi",
+      "stem": "asyncapi_message_schema_validation_catastrophic_pattern"
+    },
+    "asyncapi": {
+      "spec": {
+        "asyncapi": "3.0.0",
+        "info": {
+          "title": "Coupon API",
+          "version": "1.0.0"
+        },
+        "channels": {
+          "coupons/redeem": {
+            "address": "coupons/redeem",
+            "messages": {
+              "RedeemCoupon": {
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^(a+)+$"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operations": {},
+        "components": {}
+      },
+      "validation": {
+        "channel": "coupons/redeem",
+        "message": "RedeemCoupon",
+        "payload": {
+          "code": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "code does not match the pattern ^(a+)+$"
+        ]
+      }
+    },
+    "tags": [
+      "asyncapi",
+      "validation",
+      "message_schema",
+      "fail",
+      "pattern"
+    ]
+  },
+  {
     "id": "asyncapi_websocket_binding_extraction",
     "description": "Tests that WebSocket binding is extracted from a channel with ws bindings block",
     "category": "asyncapi",

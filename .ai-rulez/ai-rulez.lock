@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:836e9a8b508bfcbafb7afeace8ea7397e364866ec15d28b168b08527621b7598'
+tree = 'sha256:85d3150c4311fb48d73946539206f8cfa233563a1e551093df9ba731f5c90d30'
 
 [[include]]
 name = 'xberg-bindings'
@@ -407,7 +407,7 @@ digest = 'sha256:8e7e18a041db16906037cacf33ce933a6c8bcc341436a6e4788c4bb0f3b2e96
 kind = 'rule'
 id = 'handler-trait-and-ffi-safety'
 path = 'rules/handler-trait-and-ffi-safety.md'
-digest = 'sha256:ad9ecf8dac91a6bbc77e8c95103b987399a130cb8569fd1a23ace9a5650495dc'
+digest = 'sha256:4ae83fa28fe3905cbb34d587b2726b6329a7f0db8ef7870a3a00c1283b45dd62'
 
 [[item]]
 kind = 'rule'
@@ -443,7 +443,7 @@ digest = 'sha256:39e91221f60b10964142066a761dd6fc7fe8d6e2d95a687248e7d96f720400a
 kind = 'rule'
 id = 'tower-middleware-and-lifecycle'
 path = 'rules/tower-middleware-and-lifecycle.md'
-digest = 'sha256:1ed90d2437d46fa0154897ad925427023149f9b3b48d3d111623ab84426459ba'
+digest = 'sha256:00a8866333fbd9af1e7c7e424e4639f5672c9950f99b0fe6188ecc32543368e5'
 
 [[item]]
 kind = 'skill'

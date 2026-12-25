@@ -9,7 +9,10 @@
 //! 1. Resolves required dependencies in parallel batches before calling the handler
 //! 2. Attaches resolved dependencies to `RequestData`
 //! 3. Calls the inner handler with the enriched request data
-//! 4. Cleans up dependencies after the handler completes (async Drop pattern)
+//! 4. Cleans up dependencies after the handler completes, panics or is cancelled
+//!
+//! A dependency that cannot be resolved ends the request with [`Error::Dependency`](crate::Error::Dependency),
+//! and the inner handler is not called.
 //!
 //! # Performance
 //!
@@ -37,14 +40,12 @@
 //! # });
 //! ```
 
-use crate::handler_trait::{Handler, HandlerResult, RequestData};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use spikard_core::di::{DependencyContainer, DependencyError};
+use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
+use spikard_core::di::{DependencyContainer, ResolvedDependencies};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use tracing::{Instrument, debug, info_span, instrument};
+use tracing::{Instrument, info_span, instrument};
 
 /// Handler wrapper that resolves dependencies before calling the inner handler
 ///
@@ -109,158 +110,57 @@ impl DependencyInjectingHandler {
     }
 }
 
+/// Runs the cleanup of the resolved dependencies, also when the request is cancelled or the handler panics.
+struct CleanupGuard(Option<ResolvedDependencies>);
+
+impl CleanupGuard {
+    async fn run(mut self) {
+        // ~keep Clone, not take: a cancellation during the cleanup must leave the rest to `drop`.
+        if let Some(resolved) = self.0.clone() {
+            resolved.cleanup().instrument(info_span!("cleanup_dependencies")).await;
+        }
+        self.0 = None;
+    }
+}
+
+impl Drop for CleanupGuard {
+    fn drop(&mut self) {
+        if let Some(resolved) = self.0.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(async move { resolved.cleanup().await }.instrument(info_span!("cleanup_dependencies")));
+        }
+    }
+}
+
 impl Handler for DependencyInjectingHandler {
-    #[instrument(
-        skip(self, request, request_data),
-        fields(
-            required_deps = %self.required_dependencies.len(),
-            deps = ?self.required_dependencies
-        )
-    )]
-    fn call(
-        &self,
-        request: Request<Body>,
-        mut request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        tracing::debug!(
-            target = "spikard::di",
-            required_deps = ?self.required_dependencies,
-            "entering DI handler"
-        );
-        let inner = self.inner.clone();
-        let container = self.container.clone();
-        let required_dependencies = self.required_dependencies.clone();
+    fn capabilities(&self) -> HandlerCapabilities {
+        self.inner.capabilities()
+    }
 
+    #[instrument(skip(self, request), fields(deps = ?self.required_dependencies))]
+    fn call(&self, mut request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            debug!(
-                "DI handler invoked for {} deps; container keys: {:?}",
-                required_dependencies.len(),
-                container.keys()
-            );
-            let resolution_span = info_span!(
-                "resolve_dependencies",
-                count = %required_dependencies.len()
-            );
+            let mut resolved = ResolvedDependencies::new();
+            let guard = CleanupGuard(Some(resolved.clone()));
 
-            debug!(
-                "Resolving {} dependencies: {:?}",
-                required_dependencies.len(),
-                required_dependencies
-            );
-
-            let core_request_data = spikard_core::RequestData {
-                path_params: Arc::clone(&request_data.path_params),
-                query_params: Arc::try_unwrap(Arc::clone(&request_data.query_params))
-                    .unwrap_or_else(|arc| (*arc).clone()),
-                validated_params: request_data
-                    .validated_params
-                    .as_ref()
-                    .map(|arc| Arc::try_unwrap(Arc::clone(arc)).unwrap_or_else(|a| (*a).clone())),
-                raw_query_params: Arc::clone(&request_data.raw_query_params),
-                body: Arc::try_unwrap(Arc::clone(&request_data.body)).unwrap_or_else(|arc| (*arc).clone()),
-                raw_body: request_data.raw_body.clone(),
-                headers: Arc::clone(&request_data.headers),
-                cookies: Arc::clone(&request_data.cookies),
-                method: request_data.method.clone(),
-                path: request_data.path.clone(),
-                dependencies: None,
-            };
-
-            let (parts, _body) = request.into_parts();
-            let core_request = Request::from_parts(parts.clone(), ());
-
-            let request = Request::from_parts(parts, axum::body::Body::default());
-
-            let resolved = match container
-                .resolve_for_handler(&required_dependencies, &core_request, &core_request_data)
-                .instrument(resolution_span)
-                .await
-            {
-                Ok(resolved) => resolved,
-                Err(e) => {
-                    debug!("DI error: {}", e);
-
-                    let (status, json_body) = match e {
-                        DependencyError::NotFound { ref key } => {
-                            let body = serde_json::json!({
-                                "detail": "Required dependency not found",
-                                "errors": [{
-                                    "dependency_key": key,
-                                    "msg": format!("Dependency '{}' is not registered", key),
-                                    "type": "missing_dependency"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                        DependencyError::CircularDependency { ref cycle } => {
-                            let body = serde_json::json!({
-                                "detail": "Circular dependency detected",
-                                "errors": [{
-                                    "cycle": cycle,
-                                    "msg": "Circular dependency detected in dependency graph",
-                                    "type": "circular_dependency"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                        DependencyError::ResolutionFailed { ref message } => {
-                            let body = serde_json::json!({
-                                "detail": "Dependency resolution failed",
-                                "errors": [{
-                                    "msg": message,
-                                    "type": "resolution_failed"
-                                }],
-                                "status": 503,
-                                "title": "Service Unavailable",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::SERVICE_UNAVAILABLE, body)
-                        }
-                        _ => {
-                            let body = serde_json::json!({
-                                "detail": "Dependency resolution failed",
-                                "errors": [{
-                                    "msg": e.to_string(),
-                                    "type": "unknown"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                    };
-
-                    let response = axum::http::Response::builder()
-                        .status(status)
-                        .header("Content-Type", "application/json")
-                        .body(Body::from(json_body.to_string()))
-                        .unwrap();
-
-                    return Ok(response);
-                }
-            };
-
-            debug!("Resolved {} dependencies", required_dependencies.len());
-
-            let deps = Arc::new(resolved);
-            request_data.dependencies = Some(Arc::clone(&deps));
-
-            let result = inner.call(request, request_data).await;
-
-            if let Ok(deps) = Arc::try_unwrap(deps) {
-                debug!("Running dependency cleanup tasks");
-                deps.cleanup().instrument(info_span!("cleanup_dependencies")).await;
-            } else {
-                debug!("Skipping cleanup: dependencies still shared");
+            let resolution = self
+                .container
+                .resolve_into(&self.required_dependencies, &request, &mut resolved)
+                .instrument(info_span!(
+                    "resolve_dependencies",
+                    count = self.required_dependencies.len()
+                ))
+                .await;
+            if let Err(error) = resolution {
+                guard.run().await;
+                return Err(error.into());
             }
 
+            request.set_dependencies(Arc::new(resolved));
+            self.inner.capabilities().restrict(&mut request);
+            let result = self.inner.call(request).await;
+            guard.run().await;
             result
         })
     }
@@ -269,65 +169,93 @@ impl Handler for DependencyInjectingHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handler_trait::RequestData;
-    use axum::http::Response;
-    use spikard_core::di::ValueDependency;
+    use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+    use bytes::Bytes;
+    use spikard_core::HttpResponse;
+    use spikard_core::di::{Dependency, DependencyError, ValueDependency};
+    use std::any::Any;
     use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Test handler that checks for dependency presence
     struct TestHandler;
 
     impl Handler for TestHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async move {
-                if request_data.dependencies.is_some() {
-                    let response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("dependencies present"))
-                        .unwrap();
-                    Ok(response)
+                if request_data.dependencies().is_some() {
+                    Ok(HttpResponse::text("dependencies present"))
                 } else {
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, "no dependencies".to_string()))
+                    Err(crate::Error::internal("no dependencies"))
                 }
             })
         }
+    }
+
+    /// Dependency whose resolution always fails
+    struct FailingDependency(DependencyError);
+
+    impl Dependency for FailingDependency {
+        fn resolve(
+            &self,
+            _request: &RequestData,
+            _resolved: &ResolvedDependencies,
+        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
+            let error = self.0.clone();
+            Box::pin(async move { Err(error) })
+        }
+
+        fn key(&self) -> &'static str {
+            "failing"
+        }
+
+        fn depends_on(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    /// The cause of a request that ended because a dependency could not be resolved
+    fn dependency_error(result: HandlerResult) -> DependencyError {
+        match result {
+            Err(crate::Error::Dependency(error)) => error,
+            other => panic!("expected a dependency error, got {other:?}"),
+        }
+    }
+
+    fn assert_not_registered(error: &DependencyError, expected: &str) {
+        assert!(
+            matches!(error, DependencyError::NotFound { key } if key == expected),
+            "{error:?}"
+        );
     }
 
     /// Handler that returns error to test error propagation
     struct ErrorHandler;
 
     impl Handler for ErrorHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async move { Err((StatusCode::INTERNAL_SERVER_ERROR, "inner handler error".to_string())) })
+        fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async move { Err(crate::Error::internal("inner handler error")) })
         }
+    }
+
+    /// The error of `ErrorHandler`, unchanged by the wrapper
+    fn assert_inner_handler_error(error: &crate::Error) {
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let source = std::error::Error::source(error).expect("the error has a source");
+        assert_eq!(source.to_string(), "inner handler error");
     }
 
     /// Handler that reads and validates dependency values
     struct ReadDependencyHandler;
 
     impl Handler for ReadDependencyHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async move {
-                if request_data.dependencies.is_some() {
-                    let response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("dependencies resolved and accessible"))
-                        .unwrap();
-                    Ok(response)
+                if request_data.dependencies().is_some() {
+                    Ok(HttpResponse::text("dependencies resolved and accessible"))
                 } else {
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, "no dependencies".to_string()))
+                    Err(crate::Error::internal("no dependencies"))
                 }
             })
         }
@@ -335,19 +263,13 @@ mod tests {
 
     /// Helper function to create a basic RequestData
     fn create_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(serde_json::Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        }
+        request_data_for(Method::GET, "/")
+    }
+
+    fn request_data_for(method: Method, path: &str) -> RequestData {
+        RequestData::builder(method, path.parse::<Uri>().expect("a valid URI"))
+            .body(Bytes::new())
+            .build()
     }
 
     #[tokio::test]
@@ -363,10 +285,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -379,14 +300,11 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["database".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "database");
     }
 
     #[tokio::test]
@@ -395,10 +313,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec![]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
     }
@@ -434,9 +351,8 @@ mod tests {
             ],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -466,14 +382,11 @@ mod tests {
         let handler = Arc::new(ErrorHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_err());
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(msg.contains("inner handler error"));
+        assert_inner_handler_error(&result.unwrap_err());
     }
 
     #[tokio::test]
@@ -489,9 +402,8 @@ mod tests {
         let handler = Arc::new(ReadDependencyHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["service".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -499,22 +411,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_di_handler_missing_dependency_json_structure() {
+    async fn test_di_handler_names_the_missing_dependency() {
         let container = DependencyContainer::new();
         let handler = Arc::new(TestHandler);
         let di_handler =
             DependencyInjectingHandler::new(handler, Arc::new(container), vec!["missing_service".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-
-        let content_type = response.headers().get("Content-Type").and_then(|v| v.to_str().ok());
-        assert_eq!(content_type, Some("application/json"));
+        assert_not_registered(&dependency_error(result), "missing_service");
     }
 
     #[tokio::test]
@@ -531,13 +437,10 @@ mod tests {
             vec!["db".to_string(), "cache".to_string()],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "cache");
     }
 
     #[tokio::test]
@@ -551,10 +454,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -582,9 +484,8 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["database".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -625,9 +526,8 @@ mod tests {
             ],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -644,11 +544,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().method("POST").body(Body::empty()).unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "POST".to_string();
+        let request_data = request_data_for(Method::POST, "/");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -681,13 +579,11 @@ mod tests {
             ],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_err());
-        let (status, _msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(result.unwrap_err().status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[tokio::test]
@@ -700,10 +596,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -736,13 +631,11 @@ mod tests {
             vec!["shared_config".to_string()],
         );
 
-        let request1 = Request::builder().body(Body::empty()).unwrap();
         let request_data1 = create_request_data();
-        let result1 = di_handler1.call(request1, request_data1).await;
+        let result1 = di_handler1.call(request_data1).await;
 
-        let request2 = Request::builder().body(Body::empty()).unwrap();
         let request_data2 = create_request_data();
-        let result2 = di_handler2.call(request2, request_data2).await;
+        let result2 = di_handler2.call(request_data2).await;
 
         assert!(result1.is_ok());
         assert!(result2.is_ok());
@@ -770,9 +663,8 @@ mod tests {
             .map(|_| {
                 let di_handler = Arc::clone(&di_handler);
                 tokio::spawn(async move {
-                    let request = Request::builder().body(Body::empty()).unwrap();
                     let request_data = create_request_data();
-                    di_handler.call(request, request_data).await
+                    di_handler.call(request_data).await
                 })
             })
             .collect();
@@ -812,9 +704,8 @@ mod tests {
             );
 
             let handle = tokio::spawn(async move {
-                let request = Request::builder().body(Body::empty()).unwrap();
                 let request_data = create_request_data();
-                di_handler.call(request, request_data).await
+                di_handler.call(request_data).await
             });
             handles.push(handle);
         }
@@ -840,18 +731,15 @@ mod tests {
             .map(|_| {
                 let di_handler = Arc::clone(&di_handler);
                 tokio::spawn(async move {
-                    let request = Request::builder().body(Body::empty()).unwrap();
                     let request_data = create_request_data();
-                    di_handler.call(request, request_data).await
+                    di_handler.call(request_data).await
                 })
             })
             .collect();
 
         for handle in handles {
             let result = handle.await.unwrap();
-            assert!(result.is_ok());
-            let response = result.unwrap();
-            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_not_registered(&dependency_error(result), "nonexistent");
         }
     }
 
@@ -875,9 +763,8 @@ mod tests {
 
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), required);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -894,14 +781,11 @@ mod tests {
         let handler = Arc::new(ErrorHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_err());
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(msg.contains("inner handler error"));
+        assert_inner_handler_error(&result.unwrap_err());
     }
 
     #[tokio::test]
@@ -921,13 +805,10 @@ mod tests {
             vec!["service_a".to_string(), "service_b".to_string()],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "service_b");
     }
 
     #[tokio::test]
@@ -943,9 +824,8 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["service_a".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -967,9 +847,8 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec![]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
     }
@@ -998,9 +877,8 @@ mod tests {
             let di_handler = DependencyInjectingHandler::new(handler, container, required);
 
             let handle = tokio::spawn(async move {
-                let request = Request::builder().body(Body::empty()).unwrap();
                 let request_data = create_request_data();
-                di_handler.call(request, request_data).await
+                di_handler.call(request_data).await
             });
             handles.push(handle);
         }
@@ -1030,10 +908,8 @@ mod tests {
         for i in 0..10 {
             let di_handler = Arc::clone(&di_handler);
             let handle = tokio::spawn(async move {
-                let request = Request::builder().body(Body::empty()).unwrap();
-                let mut request_data = create_request_data();
-                request_data.path = format!("/path/{}", i);
-                di_handler.call(request, request_data).await
+                let request_data = request_data_for(Method::GET, &format!("/path/{i}"));
+                di_handler.call(request_data).await
             });
             handles.push(handle);
         }
@@ -1051,17 +927,10 @@ mod tests {
         let di_handler =
             DependencyInjectingHandler::new(handler, Arc::new(container), vec!["missing_service".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(
-            response.headers().get("Content-Type").and_then(|v| v.to_str().ok()),
-            Some("application/json")
-        );
+        assert_not_registered(&dependency_error(result), "missing_service");
     }
 
     #[tokio::test]
@@ -1075,9 +944,8 @@ mod tests {
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["state".to_string()]);
 
         for _ in 0..50 {
-            let request = Request::builder().body(Body::empty()).unwrap();
             let request_data = create_request_data();
-            let result = di_handler.call(request, request_data).await;
+            let result = di_handler.call(request_data).await;
 
             assert!(result.is_ok());
             let response = result.unwrap();
@@ -1098,9 +966,8 @@ mod tests {
         let handler = Arc::new(ReadDependencyHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["service".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1124,9 +991,8 @@ mod tests {
             vec!["key1".to_string(), "key2".to_string()],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1146,16 +1012,10 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["validator".to_string()]);
 
-        let request = Request::builder()
-            .method("POST")
-            .header("Content-Type", "application/json")
-            .body(Body::from(r#"{"key":"value"}"#))
-            .unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "POST".to_string();
-        request_data.body = Arc::new(serde_json::json!({"key": "value"}));
+        let mut request_data = request_data_for(Method::POST, "/");
+        request_data.set_json(serde_json::json!({"key": "value"}));
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1175,12 +1035,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["auth".to_string()]);
 
-        let request = Request::builder().method("DELETE").body(Body::empty()).unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "DELETE".to_string();
-        request_data.path = "/resource/123".to_string();
+        let request_data = request_data_for(Method::DELETE, "/resource/123");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1205,9 +1062,8 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), required_deps);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1239,18 +1095,16 @@ mod tests {
         let handle1 = tokio::spawn({
             let dih = Arc::clone(&di_handler1);
             async move {
-                let request = Request::builder().body(Body::empty()).unwrap();
                 let request_data = create_request_data();
-                dih.call(request, request_data).await
+                dih.call(request_data).await
             }
         });
 
         let handle2 = tokio::spawn({
             let dih = Arc::clone(&di_handler2);
             async move {
-                let request = Request::builder().body(Body::empty()).unwrap();
                 let request_data = create_request_data();
-                dih.call(request, request_data).await
+                dih.call(request_data).await
             }
         });
 
@@ -1268,27 +1122,22 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-        let request = Request::builder()
-            .method("GET")
-            .header("User-Agent", "test-client")
-            .header("Accept", "application/json")
-            .body(Body::empty())
-            .unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "GET".to_string();
+        let request_data = request_data_for(Method::GET, "/");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
     }
 
     #[tokio::test]
-    async fn test_resolution_failure_returns_service_unavailable() {
+    async fn test_resolution_failure_is_an_internal_error() {
         let mut container = DependencyContainer::new();
         container
             .register(
                 "external_api".to_string(),
-                Arc::new(ValueDependency::new("external_api", "unavailable")),
+                Arc::new(FailingDependency(DependencyError::ResolutionFailed {
+                    message: "connection refused".to_string(),
+                })),
             )
             .unwrap();
 
@@ -1296,11 +1145,14 @@ mod tests {
         let di_handler =
             DependencyInjectingHandler::new(handler, Arc::new(container), vec!["external_api".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
+        let error = dependency_error(result);
+        assert!(
+            matches!(&error, DependencyError::ResolutionFailed { message } if message == "connection refused"),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -1317,13 +1169,10 @@ mod tests {
             ],
         );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "missing_a");
     }
 
     #[tokio::test]
@@ -1353,9 +1202,8 @@ mod tests {
             .map(|_| {
                 let dih = Arc::clone(&di_handler);
                 tokio::spawn(async move {
-                    let request = Request::builder().body(Body::empty()).unwrap();
                     let request_data = create_request_data();
-                    dih.call(request, request_data).await
+                    dih.call(request_data).await
                 })
             })
             .collect();
@@ -1363,9 +1211,7 @@ mod tests {
         for handle in handles {
             let result = handle.await.unwrap();
             assert!(result.is_err());
-            let (status, msg) = result.unwrap_err();
-            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-            assert!(msg.contains("inner handler error"));
+            assert_inner_handler_error(&result.unwrap_err());
         }
     }
 
@@ -1382,11 +1228,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["merger".to_string()]);
 
-        let request = Request::builder().method("PATCH").body(Body::empty()).unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "PATCH".to_string();
+        let request_data = request_data_for(Method::PATCH, "/");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1409,9 +1253,8 @@ mod tests {
         let required: Vec<String> = (0..5).map(|i| format!("svc_{}", i)).collect();
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), required);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1431,9 +1274,8 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["resource".to_string()]);
 
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1453,11 +1295,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["metadata".to_string()]);
 
-        let request = Request::builder().method("HEAD").body(Body::empty()).unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "HEAD".to_string();
+        let request_data = request_data_for(Method::HEAD, "/");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1474,11 +1314,9 @@ mod tests {
         let handler = Arc::new(TestHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["cors".to_string()]);
 
-        let request = Request::builder().method("OPTIONS").body(Body::empty()).unwrap();
-        let mut request_data = create_request_data();
-        request_data.method = "OPTIONS".to_string();
+        let request_data = request_data_for(Method::OPTIONS, "/");
 
-        let result = di_handler.call(request, request_data).await;
+        let result = di_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -1486,36 +1324,58 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_circular_dependency_error_json_structure() {
-        let container = DependencyContainer::new();
-        let handler = Arc::new(TestHandler);
+    async fn test_dependency_failure_renders_one_problem_without_the_cause() {
+        const MARKER: &str = "cannot reach db.internal:5432";
+        let causes = [
+            DependencyError::NotFound {
+                key: MARKER.to_string(),
+            },
+            DependencyError::CircularDependency {
+                cycle: vec![MARKER.to_string()],
+            },
+            DependencyError::ResolutionFailed {
+                message: MARKER.to_string(),
+            },
+            DependencyError::TypeMismatch {
+                key: MARKER.to_string(),
+            },
+        ];
 
-        let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["missing".to_string()]);
+        for cause in causes {
+            let mut container = DependencyContainer::new();
+            container
+                .register("failing".to_string(), Arc::new(FailingDependency(cause)))
+                .unwrap();
+            let di_handler = DependencyInjectingHandler::new(
+                Arc::new(TestHandler),
+                Arc::new(container),
+                vec!["failing".to_string()],
+            );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+            let error = di_handler
+                .call(create_request_data())
+                .await
+                .expect_err("the dependency fails");
+            let response = error.into_axum();
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-
-        let content_type = response.headers().get("Content-Type").and_then(|v| v.to_str().ok());
-        assert_eq!(content_type, Some("application/json"));
-
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let json_body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
-
-        assert!(json_body.get("type").is_some(), "type field must be present");
-        assert!(json_body.get("title").is_some(), "title field must be present");
-        assert!(json_body.get("detail").is_some(), "detail field must be present");
-        assert!(json_body.get("status").is_some(), "status field must be present");
-
-        assert_eq!(json_body.get("status").and_then(|v| v.as_i64()), Some(500));
-        assert_eq!(
-            json_body.get("type").and_then(|v| v.as_str()),
-            Some("https://goldziher.github.io/spikard/errors/dependency-error")
-        );
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(
+                response.headers()["content-type"],
+                spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+            );
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(
+                problem,
+                serde_json::json!({
+                    "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+                    "title": "Dependency Resolution Failed",
+                    "status": 500,
+                    "detail": "A dependency of the route could not be resolved",
+                    "code": "dependency_error"
+                })
+            );
+        }
     }
 
     #[tokio::test]
@@ -1531,34 +1391,27 @@ mod tests {
         let handler = Arc::new(ReadDependencyHandler);
         let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["service".to_string()]);
 
-        let mut original_request_data = create_request_data();
-        original_request_data.path = "/api/test".to_string();
-        original_request_data.method = "POST".to_string();
+        let mut original_request_data = request_data_for(Method::POST, "/api/test");
+        let headers = HeaderMap::from_iter([(
+            axum::http::HeaderName::from_static("x-custom-header"),
+            HeaderValue::from_static("custom-value"),
+        )]);
+        *original_request_data.headers_mut() = headers.clone();
+        let cookies = HashMap::from([("session_id".to_string(), "test-session".to_string())]);
+        original_request_data.set_cookies(cookies.clone());
 
-        let mut headers = HashMap::new();
-        headers.insert("X-Custom-Header".to_string(), "custom-value".to_string());
-        original_request_data.headers = Arc::new(headers.clone());
-
-        let mut cookies = HashMap::new();
-        cookies.insert("session_id".to_string(), "test-session".to_string());
-        original_request_data.cookies = Arc::new(cookies.clone());
-
-        let original_path = original_request_data.path.clone();
-        let original_method = original_request_data.method.clone();
-
-        let request = Request::builder().method("POST").body(Body::empty()).unwrap();
         let request_data_clone = original_request_data.clone();
-        let result = di_handler.call(request, original_request_data).await;
+        let result = di_handler.call(original_request_data).await;
 
         assert!(result.is_ok());
 
-        assert_eq!(request_data_clone.path, original_path);
-        assert_eq!(request_data_clone.method, original_method);
+        assert_eq!(request_data_clone.path(), "/api/test");
+        assert_eq!(request_data_clone.method(), Method::POST);
 
-        assert!(request_data_clone.dependencies.is_none());
+        assert!(request_data_clone.dependencies().is_none());
 
-        assert_eq!(*request_data_clone.headers, headers);
-        assert_eq!(*request_data_clone.cookies, cookies);
+        assert_eq!(*request_data_clone.headers(), headers);
+        assert_eq!(*request_data_clone.cookies(), cookies);
     }
 
     #[tokio::test]
@@ -1582,76 +1435,332 @@ mod tests {
         raw_query_params.insert("filter".to_string(), vec!["active".to_string()]);
         raw_query_params.insert("sort".to_string(), vec!["name".to_string(), "asc".to_string()]);
 
-        let mut headers = HashMap::new();
-        headers.insert("Authorization".to_string(), "Bearer token123".to_string());
-        headers.insert("Content-Type".to_string(), "application/json".to_string());
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", HeaderValue::from_static("Bearer token123"));
+        headers.insert("content-type", HeaderValue::from_static("application/json"));
 
         let mut cookies = HashMap::new();
         cookies.insert("session".to_string(), "abc123".to_string());
         cookies.insert("preferences".to_string(), "dark_mode".to_string());
 
-        let request_data = RequestData {
-            path_params: Arc::new(path_params.clone()),
-            query_params: Arc::new(serde_json::json!({"filter": "active", "sort": "name"})),
-            validated_params: None,
-            raw_query_params: Arc::new(raw_query_params.clone()),
-            body: Arc::new(serde_json::json!({"name": "John", "email": "john@example.com"})),
-            raw_body: Some(bytes::Bytes::from(r#"{"name":"John","email":"john@example.com"}"#)),
-            headers: Arc::new(headers.clone()),
-            cookies: Arc::new(cookies.clone()),
-            method: "POST".to_string(),
-            path: "/api/users/123".to_string(),
-            dependencies: None,
-        };
+        let body = Bytes::from_static(br#"{"name":"John","email":"john@example.com"}"#);
+        let query = serde_json::json!({"filter": "active", "sort": "name"});
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/api/users/123"))
+            .path_params(path_params)
+            .query(query.clone(), raw_query_params)
+            .headers(headers)
+            .cookies(cookies)
+            .body(body.clone())
+            .build();
 
-        let original_path = request_data.path.clone();
-        let original_method = request_data.method.clone();
-        let original_body = request_data.body.clone();
-        let original_query_params = request_data.query_params.clone();
-
-        let request = Request::builder().method("POST").body(Body::empty()).unwrap();
-        let result = di_handler.call(request, request_data.clone()).await;
+        let result = di_handler.call(request_data.clone()).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
 
-        assert_eq!(request_data.path, original_path, "path field must be preserved");
-        assert_eq!(request_data.method, original_method, "method field must be preserved");
-        assert_eq!(request_data.body, original_body, "body field must be preserved");
+        assert_eq!(request_data.path(), "/api/users/123", "path field must be preserved");
+        assert_eq!(request_data.method(), Method::POST, "method field must be preserved");
         assert_eq!(
-            request_data.query_params, original_query_params,
-            "query_params must be preserved"
+            request_data.json(),
+            Ok(&serde_json::json!({"name": "John", "email": "john@example.com"})),
+            "body field must be preserved"
         );
+        assert_eq!(*request_data.query(), query, "query_params must be preserved");
 
-        assert_eq!(request_data.path_params.get("id"), Some(&"123".to_string()));
-        assert_eq!(request_data.path_params.get("resource"), Some(&"users".to_string()));
+        assert_eq!(request_data.path_params().get("id"), Some(&"123".to_string()));
+        assert_eq!(request_data.path_params().get("resource"), Some(&"users".to_string()));
 
         assert_eq!(
-            request_data.raw_query_params.get("filter"),
+            request_data.raw_query().get("filter"),
             Some(&vec!["active".to_string()])
         );
         assert_eq!(
-            request_data.raw_query_params.get("sort"),
+            request_data.raw_query().get("sort"),
             Some(&vec!["name".to_string(), "asc".to_string()])
         );
 
         assert_eq!(
-            request_data.headers.get("Authorization"),
-            Some(&"Bearer token123".to_string())
+            request_data.header("authorization"),
+            Some(&HeaderValue::from_static("Bearer token123"))
         );
-        assert_eq!(
-            request_data.headers.get("Content-Type"),
-            Some(&"application/json".to_string())
+        assert_eq!(request_data.content_type(), Some("application/json"));
+
+        assert_eq!(request_data.cookie("session"), Some("abc123"));
+        assert_eq!(request_data.cookie("preferences"), Some("dark_mode"));
+
+        assert_eq!(*request_data.body(), body);
+    }
+
+    /// Adds a cleanup task that counts, and has no value of interest.
+    struct CountingCleanup(Arc<AtomicUsize>);
+
+    impl Dependency for CountingCleanup {
+        fn resolve(
+            &self,
+            _request: &RequestData,
+            resolved: &ResolvedDependencies,
+        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
+            let count = Arc::clone(&self.0);
+            resolved.add_cleanup_task(Box::new(move || {
+                Box::pin(async move {
+                    count.fetch_add(1, Ordering::SeqCst);
+                })
+            }));
+            Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) })
+        }
+
+        fn key(&self) -> &'static str {
+            "counted"
+        }
+
+        fn depends_on(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    fn with_counted_cleanup(handler: Arc<dyn Handler>) -> (DependencyInjectingHandler, Arc<AtomicUsize>) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut container = DependencyContainer::new();
+        container
+            .register("counted".to_string(), Arc::new(CountingCleanup(Arc::clone(&count))))
+            .unwrap();
+        let handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["counted".to_string()]);
+        (handler, count)
+    }
+
+    async fn wait_for_cleanup(count: &AtomicUsize) {
+        for _ in 0..100 {
+            if count.load(Ordering::SeqCst) > 0 {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Keeps the request, and with it the dependencies, after the call.
+    struct KeepingHandler(Mutex<Vec<RequestData>>);
+
+    impl Handler for KeepingHandler {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            self.0.lock().unwrap().push(request);
+            Box::pin(async { Ok(HttpResponse::new(StatusCode::OK)) })
+        }
+    }
+
+    #[tokio::test]
+    async fn cleanup_runs_when_the_handler_keeps_the_dependencies() {
+        let inner = Arc::new(KeepingHandler(Mutex::new(Vec::new())));
+        let (handler, count) = with_counted_cleanup(inner.clone());
+
+        handler.call(create_request_data()).await.unwrap();
+
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert!(inner.0.lock().unwrap()[0].dependencies().is_some());
+    }
+
+    struct PendingHandler;
+
+    impl Handler for PendingHandler {
+        fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test]
+    async fn cleanup_runs_when_the_request_is_cancelled() {
+        let (handler, count) = with_counted_cleanup(Arc::new(PendingHandler));
+
+        let mut call = handler.call(create_request_data());
+        assert!(futures::poll!(call.as_mut()).is_pending());
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        drop(call);
+        wait_for_cleanup(&count).await;
+
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    struct PanickingHandler;
+
+    impl Handler for PanickingHandler {
+        fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async { panic!("the handler panics") })
+        }
+    }
+
+    #[tokio::test]
+    async fn cleanup_runs_when_the_handler_panics() {
+        let (handler, count) = with_counted_cleanup(Arc::new(PanickingHandler));
+
+        let joined = tokio::spawn(async move { handler.call(create_request_data()).await }).await;
+        assert!(joined.is_err_and(|error| error.is_panic()));
+        wait_for_cleanup(&count).await;
+
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn cleanup_runs_when_a_later_dependency_fails() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut container = DependencyContainer::new();
+        container
+            .register("counted".to_string(), Arc::new(CountingCleanup(Arc::clone(&count))))
+            .unwrap();
+        container
+            .register(
+                "failing".to_string(),
+                Arc::new(FailingDependency(DependencyError::ResolutionFailed {
+                    message: "no connection".to_string(),
+                })),
+            )
+            .unwrap();
+        let handler = DependencyInjectingHandler::new(
+            Arc::new(TestHandler),
+            Arc::new(container),
+            vec!["counted".to_string(), "failing".to_string()],
         );
 
-        assert_eq!(request_data.cookies.get("session"), Some(&"abc123".to_string()));
-        assert_eq!(request_data.cookies.get("preferences"), Some(&"dark_mode".to_string()));
+        let result = handler.call(create_request_data()).await;
 
-        assert!(request_data.raw_body.is_some());
-        assert_eq!(
-            request_data.raw_body.as_ref().unwrap().as_ref(),
-            r#"{"name":"John","email":"john@example.com"}"#.as_bytes()
+        assert!(matches!(
+            dependency_error(result),
+            DependencyError::ResolutionFailed { .. }
+        ));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    struct FactorySeesClaims;
+
+    impl Dependency for FactorySeesClaims {
+        fn resolve(
+            &self,
+            request: &RequestData,
+            _resolved: &ResolvedDependencies,
+        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
+            let subject = request.claims().map(|claims| claims.sub.clone());
+            Box::pin(async move { Ok(Arc::new(subject) as Arc<dyn Any + Send + Sync>) })
+        }
+
+        fn key(&self) -> &'static str {
+            "subject"
+        }
+
+        fn depends_on(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    struct NoClaimsHandler;
+
+    impl Handler for NoClaimsHandler {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async move {
+                let subject = request
+                    .dependencies()
+                    .and_then(|dependencies| dependencies.get::<Option<String>>("subject"));
+                Ok(HttpResponse::json(serde_json::json!({
+                    "handler_sees_claims": request.claims().is_some(),
+                    "factory_subject": subject.as_deref(),
+                })))
+            })
+        }
+
+        fn capabilities(&self) -> HandlerCapabilities {
+            HandlerCapabilities::builder().claims(false).build()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_factory_sees_the_claims_that_the_handler_does_not_read() {
+        let mut container = DependencyContainer::new();
+        container
+            .register("subject".to_string(), Arc::new(FactorySeesClaims))
+            .unwrap();
+        let handler = DependencyInjectingHandler::new(
+            Arc::new(NoClaimsHandler),
+            Arc::new(container),
+            vec!["subject".to_string()],
         );
+        let mut request = create_request_data();
+        request.set_claims(Arc::new(spikard_core::Claims::new("user-1", 1)));
+
+        let response = handler.call(request).await.unwrap();
+
+        assert!(
+            matches!(response.body(), spikard_core::ResponseBody::Json(body)
+                if *body == serde_json::json!({"handler_sees_claims": false, "factory_subject": "user-1"})),
+            "{response:?}"
+        );
+    }
+
+    /// Answers with the names of the headers it receives, and declares that it reads none.
+    struct NoHeadersHandler;
+
+    impl Handler for NoHeadersHandler {
+        fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            let names: Vec<&str> = request.headers().keys().map(|name| name.as_str()).collect();
+            let response = HttpResponse::json(serde_json::json!(names));
+            Box::pin(async move { Ok(response) })
+        }
+
+        fn capabilities(&self) -> HandlerCapabilities {
+            HandlerCapabilities::builder().headers(false).build()
+        }
+    }
+
+    /// The handler as the server wraps it for a route that declares `dependencies`.
+    fn wrapped(inner: Arc<dyn Handler>, dependencies: &[&str]) -> crate::server::handler::ValidatingHandler {
+        let mut container = DependencyContainer::new();
+        container
+            .register("config".to_string(), Arc::new(ValueDependency::new("config", 1_u8)))
+            .unwrap();
+        let dependencies: Vec<String> = dependencies.iter().map(|key| (*key).to_string()).collect();
+        let route = crate::Route {
+            handler_dependencies: dependencies.clone(),
+            ..Default::default()
+        };
+        let handler: Arc<dyn Handler> = if dependencies.is_empty() {
+            inner
+        } else {
+            Arc::new(DependencyInjectingHandler::new(
+                inner,
+                Arc::new(container),
+                dependencies,
+            ))
+        };
+        crate::server::handler::ValidatingHandler::new(handler, &route)
+    }
+
+    #[test]
+    fn capabilities_survive_wrappers() {
+        for dependencies in [&[] as &[&str], &["config"]] {
+            let capabilities = wrapped(Arc::new(NoHeadersHandler), dependencies).capabilities();
+
+            assert!(!capabilities.headers, "{dependencies:?}");
+            assert!(capabilities.cookies, "{dependencies:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn handler_without_headers_receives_none() {
+        for dependencies in [&[] as &[&str], &["config"]] {
+            let request = RequestData::builder(Method::GET, Uri::from_static("/"))
+                .header(
+                    axum::http::HeaderName::from_static("x-tenant"),
+                    HeaderValue::from_static("acme"),
+                )
+                .body(Bytes::new())
+                .build();
+
+            let response = wrapped(Arc::new(NoHeadersHandler), dependencies)
+                .call(request)
+                .await
+                .unwrap();
+
+            assert!(
+                matches!(response.body(), spikard_core::ResponseBody::Json(body) if *body == serde_json::json!([])),
+                "{dependencies:?}: {response:?}"
+            );
+        }
     }
 }

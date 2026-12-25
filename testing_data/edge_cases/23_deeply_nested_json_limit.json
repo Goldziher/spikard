@@ -123,7 +123,11 @@
   "expected_response": {
     "status_code": 400,
     "body": {
-      "error": "Request body exceeds maximum nesting depth of 32"
+      "type": "https://goldziher.github.io/spikard/errors/bad-request",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "Request body exceeds maximum nesting depth of 32",
+      "code": "bad_request"
     }
   },
   "tags": ["edge_cases", "security", "dos_prevention", "nesting_depth", "error"]

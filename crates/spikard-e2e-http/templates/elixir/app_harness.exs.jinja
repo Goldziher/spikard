@@ -29,8 +29,9 @@
 Code.ensure_loaded!({{ app_class }})
 Code.ensure_loaded!({{ route_builder_class }})
 Code.ensure_loaded!({{ method_enum_class }})
-Code.ensure_loaded!({{ module_prefix }}JwtAuthConfig)
-Code.ensure_loaded!({{ module_prefix }}ApiKeyAuthConfig)
+Code.ensure_loaded!({{ module_prefix }}JwtConfig)
+Code.ensure_loaded!({{ module_prefix }}JwtKeySource)
+Code.ensure_loaded!({{ module_prefix }}ApiKeyConfig)
 {% if not skip_app_config -%}
 Code.ensure_loaded!({{ server_config_class }})
 {% endif %}
@@ -99,10 +100,10 @@ defmodule AppHarness do
 
   # The NIFs take these configs as structs.
   defp configure(builder, "jwt_auth", json),
-    do: Builder.jwt_auth(builder, to_struct({{ module_prefix }}JwtAuthConfig, json))
+    do: Builder.jwt_auth(builder, to_struct({{ module_prefix }}JwtConfig, json))
 
   defp configure(builder, "api_key_auth", json),
-    do: Builder.api_key_auth(builder, to_struct({{ module_prefix }}ApiKeyAuthConfig, json))
+    do: Builder.api_key_auth(builder, to_struct({{ module_prefix }}ApiKeyConfig, json))
 
   defp configure(builder, "body_limit", bytes), do: Builder.body_limit(builder, bytes)
   defp configure(builder, "request_timeout", seconds), do: Builder.request_timeout(builder, seconds)

@@ -36,11 +36,11 @@ test("a missing or forged token is unauthorized", async () => {
 
   const missing = await fetch(`${url}/account`);
   expect(missing.status).toBe(401);
-  expect(await missing.json()).toMatchObject({ title: "Missing or invalid Authorization header" });
+  expect(await missing.json()).toMatchObject({ title: "Unauthorized" });
 
   const forged = await fetch(`${url}/account`, { headers: bearer(secret(), "admin") });
   expect(forged.status).toBe(401);
-  expect(await forged.json()).toMatchObject({ title: "JWT validation failed" });
+  expect(await forged.json()).toMatchObject({ title: "Unauthorized" });
 });
 
 test("the admin route needs the admin role", async () => {
@@ -48,7 +48,7 @@ test("the admin route needs the admin role", async () => {
 
   const denied = await fetch(`${url}/admin`, { headers: bearer(jwtSecret, "member") });
   expect(denied.status).toBe(403);
-  expect(await denied.json()).toMatchObject({ title: "Insufficient permissions" });
+  expect(await denied.json()).toMatchObject({ title: "Forbidden" });
 
   const allowed = await fetch(`${url}/admin`, { headers: bearer(jwtSecret, "admin") });
   expect(allowed.status).toBe(200);
@@ -60,11 +60,11 @@ test("the report route needs the API key", async () => {
 
   const missing = await fetch(`${url}/report`);
   expect(missing.status).toBe(401);
-  expect(await missing.json()).toMatchObject({ title: "Missing API key" });
+  expect(await missing.json()).toMatchObject({ title: "Unauthorized" });
 
   const wrong = await fetch(`${url}/report`, { headers: { "x-api-key": "wrong" } });
   expect(wrong.status).toBe(401);
-  expect(await wrong.json()).toMatchObject({ title: "Invalid API key" });
+  expect(await wrong.json()).toMatchObject({ title: "Unauthorized" });
 
   const allowed = await fetch(`${url}/report`, { headers: { "x-api-key": apiKey } });
   expect(allowed.status).toBe(200);

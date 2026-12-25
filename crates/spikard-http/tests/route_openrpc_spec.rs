@@ -4,11 +4,14 @@
 //! `fixtures/openrpc.json` -> `http.handler.middleware.openrpc.spec`, and the spec below is the
 //! `openrpc_method_handler_basic` payload verbatim.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, ServerConfig,
+    Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -17,17 +20,8 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from("ok"))
-                .unwrap())
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::text("ok")) })
     }
 }
 
@@ -81,7 +75,7 @@ fn build_router(routes: Vec<Route>) -> Result<axum::Router, String> {
 }
 
 async fn fetch_openrpc_document(routes: Vec<Route>) -> Value {
-    let server = axum_test::TestServer::new(build_router(routes).expect("router"));
+    let server = problems::server(build_router(routes).expect("router"));
 
     let response = server.get("/openrpc.json").await;
     assert_eq!(response.status_code(), StatusCode::OK);

@@ -34,7 +34,7 @@ const fn spec(name: &'static str, settings: &'static [&'static str]) -> Middlewa
 
 /// Every middleware a fixture can configure.
 pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
-    spec("api_key_auth", &["enabled", "keys", "header_name"]),
+    spec("api_key_auth", &["keys", "header_name", "query_parameter"]),
     spec(
         "authorization",
         &[
@@ -81,18 +81,7 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
             "endpoint",
         ],
     ),
-    spec(
-        "jwt_auth",
-        &[
-            "enabled",
-            "algorithm",
-            "secret",
-            "public_key",
-            "audience",
-            "issuer",
-            "leeway",
-        ],
-    ),
+    spec("jwt_auth", &["algorithm", "key", "audience", "issuer", "leeway_secs"]),
     spec(
         "lifecycle_hooks",
         &["on_request", "pre_validation", "pre_handler", "on_response", "on_error"],
@@ -100,7 +89,7 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
     spec("openrpc", &["enabled", "spec"]),
     MiddlewareSpec {
         client_settings: &["warmup_requests", "warmup_expect_status", "sleep_ms_between"],
-        ..spec("rate_limit", &["per_second", "burst", "ip_based"])
+        ..spec("rate_limit", &["requests", "period_ms", "burst", "key", "max_keys"])
     },
     MiddlewareSpec {
         required: &["enabled"],
@@ -112,7 +101,13 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
     },
     spec(
         "static_files",
-        &["route_prefix", "files", "index_file", "cache_control"],
+        &[
+            "route_prefix",
+            "files",
+            "index_file",
+            "cache_control",
+            "allow_well_known",
+        ],
     ),
     spec("websocket", &["enabled"]),
 ];

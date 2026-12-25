@@ -78,12 +78,18 @@ async fn websocket_handles_json_validation_invalid_json_binary_and_close() {
 
     socket.send_text("{").await;
     let invalid_json: Value = socket.receive_json().await;
-    assert_eq!(invalid_json["type"], "error");
-    assert_eq!(invalid_json["message"], "Invalid JSON");
+    assert_eq!(invalid_json["code"], "bad_request");
+    assert_eq!(invalid_json["status"], 400);
+    assert_eq!(invalid_json["detail"], "Invalid JSON in WebSocket message");
 
     socket.send_json(&serde_json::json!({"nope": true})).await;
     let validation_error: Value = socket.receive_json().await;
-    assert_eq!(validation_error["error"], "Message validation failed");
+    assert_eq!(validation_error["code"], "validation_error");
+    assert_eq!(validation_error["status"], 422);
+    assert_eq!(
+        validation_error["errors"],
+        serde_json::json!([{ "type": "missing", "loc": ["body", "ok"], "msg": "Field required" }])
+    );
 
     socket
         .send_message(axum_test::WsMessage::Binary(bytes::Bytes::from_static(b"bin")))

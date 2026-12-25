@@ -289,6 +289,7 @@
         "status_code": 400,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/bad-request",
+          "code": "bad_request",
           "title": "Bad Request",
           "status": 400,
           "detail": "Invalid JSON in request body"
@@ -382,6 +383,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -446,7 +448,17 @@
         }
       },
       "expected_response": {
-        "status_code": 408
+        "status_code": 408,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/request-timeout",
+          "title": "Request Timeout",
+          "status": 408,
+          "detail": "The request did not complete within the time limit",
+          "code": "request_timeout"
+        },
+        "headers": {
+          "Connection": "close"
+        }
       }
     }
   },
@@ -496,7 +508,8 @@
           "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
           "title": "Payload Too Large",
           "status": 413,
-          "detail": "The request body exceeds the maximum size allowed for this route"
+          "detail": "The request body exceeds the limit of 1024 bytes",
+          "code": "payload_too_large"
         }
       }
     },
@@ -569,8 +582,11 @@
       "expected_response": {
         "status_code": 431,
         "body": {
-          "error": "Request Header Fields Too Large",
-          "message": "Request headers exceed maximum allowed size of 8192 bytes"
+          "type": "https://goldziher.github.io/spikard/errors/headers-too-large",
+          "title": "Request Headers Too Large",
+          "status": 431,
+          "detail": "Request headers exceed maximum allowed size of 8192 bytes",
+          "code": "headers_too_large"
         }
       }
     },
@@ -605,7 +621,14 @@
         "path": "/data"
       },
       "expected_response": {
-        "status_code": 405
+        "status_code": 405,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/method-not-allowed",
+          "title": "Method Not Allowed",
+          "status": 405,
+          "detail": "The path does not accept this method",
+          "code": "method_not_allowed"
+        }
       }
     },
     "tags": ["status_codes", "501", "unsupported_method", "error"]
@@ -694,6 +717,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",

@@ -1,9 +1,12 @@
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, Method, RequestData, Route, ServerConfig, StaticFilesConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, ServerConfig, StaticFilesConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,25 +18,16 @@ use tower::ServiceExt;
 struct EchoRequestDataHandler;
 
 impl Handler for EchoRequestDataHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let payload = json!({
-                "method": request_data.method,
-                "path": request_data.path,
-                "path_params": request_data.path_params.as_ref(),
-                "query_params": *request_data.query_params,
-                "body": *request_data.body,
+                "method": request_data.method().as_str(),
+                "path": request_data.path(),
+                "path_params": request_data.path_params(),
+                "query_params": request_data.query(),
+                "body": request_data.json().ok(),
             });
-            let bytes = serde_json::to_vec(&payload).expect("serialize");
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(bytes))
-                .expect("response"))
+            Ok(HttpResponse::json(payload))
         })
     }
 }
@@ -43,18 +37,11 @@ struct SlowHandler {
 }
 
 impl Handler for SlowHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let duration = self.sleep_for;
         Box::pin(async move {
             sleep(duration).await;
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::from("ok"))
-                .expect("response"))
+            Ok(HttpResponse::text("ok"))
         })
     }
 }
@@ -70,7 +57,7 @@ fn route(method: Method, path: &str, handler_name: &str) -> Route {
 }
 
 async fn json_response(router: axum::Router, request: Request<Body>) -> serde_json::Value {
-    let response = router.oneshot(request).await.expect("response");
+    let response = problems::checked(router).oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = response.into_body().collect().await.expect("collect body").to_bytes();
     serde_json::from_slice(&bytes).expect("json")
@@ -147,7 +134,7 @@ async fn head_with_path_params_hits_handler() {
         .body(Body::empty())
         .expect("request");
 
-    let response = router.oneshot(request).await.expect("response");
+    let response = problems::checked(router).oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers().get("content-type").and_then(|h| h.to_str().ok()),
@@ -222,7 +209,7 @@ async fn request_timeout_returns_408() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -240,17 +227,8 @@ async fn request_timeout_returns_408() {
 async fn trailing_slash_on_registered_route_returns_200() {
     struct OkHandler;
     impl Handler for OkHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async {
-                Ok(axum::http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from("ok"))
-                    .expect("response"))
-            })
+        fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async { Ok(HttpResponse::text("ok")) })
         }
     }
 
@@ -264,7 +242,7 @@ async fn trailing_slash_on_registered_route_returns_200() {
     )
     .expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")
@@ -290,13 +268,15 @@ async fn static_files_cache_control_header_is_set_when_configured() {
             route_prefix: "/static".to_string(),
             index_file: true,
             cache_control: Some("max-age=60".to_string()),
+            allow_well_known: false,
+            allow_external_symlinks: false,
         }],
         ..Default::default()
     };
 
     let router = build_router_with_handlers_and_config(Vec::new(), config, Vec::new()).expect("router");
 
-    let response = router
+    let response = problems::checked(router)
         .oneshot(
             Request::builder()
                 .method("GET")

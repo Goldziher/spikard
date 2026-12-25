@@ -42,6 +42,7 @@
     "status_code": 400,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/content-length-mismatch",
+      "code": "content_length_mismatch",
       "title": "Content-Length header mismatch",
       "status": 400,
       "detail": "Content-Length header does not match actual body size"

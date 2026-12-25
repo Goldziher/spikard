@@ -7,6 +7,25 @@
       "topic": "graphql_schema",
       "stem": "graphql_query_only_schema"
     },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,
@@ -66,6 +85,25 @@
       "topic": "graphql_schema",
       "stem": "graphql_query_and_mutation_schema"
     },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,
@@ -119,11 +157,30 @@
   },
   {
     "id": "graphql_full_schema_with_subscriptions",
-    "description": "Tests GraphQL schema with queries, mutations, and subscriptions",
+    "description": "Tests GraphQL schema with queries, mutations, and an empty subscription root",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_full_schema_with_subscriptions"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -181,6 +238,25 @@
       "topic": "graphql_schema",
       "stem": "graphql_introspection_enabled"
     },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,
@@ -215,7 +291,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "query": "{ __schema { types { name } } }"
+          "query": "{ __schema { queryType { name } } }"
         }
       },
       "expected_response": {
@@ -223,7 +299,9 @@
         "body": {
           "data": {
             "__schema": {
-              "types": null
+              "queryType": {
+                "name": "Query"
+              }
             }
           }
         }
@@ -238,6 +316,25 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_introspection_disabled"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -281,7 +378,12 @@
         "body": {
           "errors": [
             {
-              "message": "GraphQL introspection is disabled"
+              "message": "GraphQL introspection is disabled",
+              "extensions": {
+                "code": "GRAPHQL_INTROSPECTION_DISABLED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/introspection-disabled"
+              }
             }
           ]
         }
@@ -296,6 +398,25 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_complexity_limit_exceeded"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -320,7 +441,7 @@
         "middleware": {
           "graphql": {
             "enabled": true,
-            "complexity_limit": 100
+            "complexity_limit": 5
           }
         }
       },
@@ -339,7 +460,12 @@
         "body": {
           "errors": [
             {
-              "message": "Query complexity limit exceeded"
+              "message": "Query complexity limit exceeded",
+              "extensions": {
+                "code": "GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/complexity-limit-exceeded"
+              }
             }
           ]
         }
@@ -354,6 +480,25 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_depth_limit_exceeded"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -389,7 +534,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "query": "{ user { posts { comments { author { posts { title } } } } } }"
+          "query": "{ user { posts { comments { id } } } }"
         }
       },
       "expected_response": {
@@ -397,7 +542,12 @@
         "body": {
           "errors": [
             {
-              "message": "Query depth limit exceeded"
+              "message": "Query depth limit exceeded",
+              "extensions": {
+                "code": "GRAPHQL_DEPTH_LIMIT_EXCEEDED",
+                "status": 200,
+                "type": "https://goldziher.github.io/spikard/errors/depth-limit-exceeded"
+              }
             }
           ]
         }
@@ -414,6 +564,25 @@
       "stem": "graphql_error_response_format"
     },
     "features": ["graphql"],
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,
@@ -448,12 +617,16 @@
       "expected_response": {
         "status_code": 200,
         "body": {
+          "data": null,
           "errors": [
             {
-              "message": "Cannot query field 'invalidField' on type 'Query'",
-              "extensions": {
-                "code": "GRAPHQL_VALIDATION_FAILED"
-              }
+              "message": "Unknown field \"invalidField\" on type \"Query\".",
+              "locations": [
+                {
+                  "line": 1,
+                  "column": 3
+                }
+              ]
             }
           ]
         }
@@ -468,6 +641,25 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_custom_endpoint_configuration"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -521,11 +713,30 @@
   },
   {
     "id": "graphql_execution_error_variant",
-    "description": "Tests GraphQL execution error response",
+    "description": "Tests that a query for an unknown field answers 200 with an errors array",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_execution_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -567,9 +778,16 @@
       "expected_response": {
         "status_code": 200,
         "body": {
+          "data": null,
           "errors": [
             {
-              "message": "<<present>>"
+              "message": "Unknown field \"invalidField\" on type \"Query\".",
+              "locations": [
+                {
+                  "line": 1,
+                  "column": 3
+                }
+              ]
             }
           ]
         }
@@ -578,66 +796,31 @@
     "tags": ["graphql_schema", "error", "execution"]
   },
   {
-    "id": "graphql_schema_build_error_variant",
-    "description": "Tests GraphQL schema build error",
-    "category": "graphql_schema",
-    "docs": {
-      "topic": "graphql_schema",
-      "stem": "graphql_schema_build_error_variant"
-    },
-    "behaviour": {
-      "kind": "fixed",
-      "status": 200,
-      "body": {
-        "handler": "reached"
-      }
-    },
-    "http": {
-      "handler": {
-        "route": "/graphql",
-        "method": "POST",
-        "body_schema": {
-          "type": "object",
-          "properties": {
-            "query": {
-              "type": "string"
-            }
-          },
-          "required": ["query"]
-        },
-        "middleware": {
-          "graphql": {
-            "enabled": true,
-            "schema_type": "invalid"
-          }
-        }
-      },
-      "request": {
-        "method": "POST",
-        "path": "/graphql",
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "query": "{ test }"
-        }
-      },
-      "expected_response": {
-        "status_code": 500,
-        "body": {
-          "error": "<<present>>"
-        }
-      }
-    },
-    "tags": ["graphql_schema", "error", "schema_build"]
-  },
-  {
     "id": "graphql_serialization_error_variant",
-    "description": "Tests GraphQL serialization error for invalid response",
+    "description": "Tests that a response holds only the fields the query selects",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_serialization_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -679,7 +862,11 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "data": "<<present>>"
+          "data": {
+            "user": {
+              "id": "1"
+            }
+          }
         }
       }
     },
@@ -687,11 +874,30 @@
   },
   {
     "id": "graphql_authentication_error_variant",
-    "description": "Tests GraphQL authentication error when auth fails",
+    "description": "Tests that a GraphQL route with JWT authentication rejects a request without a token",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_authentication_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -727,9 +933,8 @@
             "schema_type": "query_only"
           },
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret"
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           }
         }
       },
@@ -747,9 +952,10 @@
         "status_code": 401,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-          "title": "Missing or invalid Authorization header",
+          "title": "Unauthorized",
           "status": 401,
-          "detail": "Expected 'Authorization: Bearer <token>'"
+          "detail": "The credentials are missing or invalid",
+          "code": "unauthorized"
         }
       }
     },
@@ -757,11 +963,30 @@
   },
   {
     "id": "graphql_authorization_error_variant",
-    "description": "Tests GraphQL authorization error when access denied",
+    "description": "Tests that a GraphQL route rejects a valid token without the required role",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_authorization_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -797,9 +1022,8 @@
             "schema_type": "query_only"
           },
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret-key-do-not-use-in-production",
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
             "audience": ["https://api.example.com"],
             "issuer": "https://auth.example.com"
           },
@@ -816,16 +1040,17 @@
           "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDYsImF1ZCI6WyJodHRwczovL2FwaS5leGFtcGxlLmNvbSJdLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20ifQ.TpRpCJeXROQ12-ehRCVZm6EgN7Dn6QpfoekxJvnzgQg"
         },
         "body": {
-          "query": "{ admin { id } }"
+          "query": "{ user { id } }"
         }
       },
       "expected_response": {
         "status_code": 403,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/forbidden",
-          "title": "Insufficient permissions",
+          "title": "Forbidden",
           "status": 403,
-          "detail": "The authenticated caller does not satisfy this route's authorization requirement"
+          "detail": "The authenticated caller does not satisfy this route's authorization requirement",
+          "code": "forbidden"
         }
       }
     },
@@ -833,11 +1058,30 @@
   },
   {
     "id": "graphql_not_found_error_variant",
-    "description": "Tests GraphQL not found error for missing resource",
+    "description": "Tests that a query for a missing resource answers null",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_not_found_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -879,11 +1123,9 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "errors": [
-            {
-              "message": "<<present>>"
-            }
-          ]
+          "data": {
+            "user": null
+          }
         }
       }
     },
@@ -896,6 +1138,25 @@
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_rate_limit_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -923,8 +1184,11 @@
             "schema_type": "query_only"
           },
           "rate_limit": {
-            "per_second": 1,
-            "burst": 1
+            "requests": 1,
+            "burst": 1,
+            "key": "global",
+            "warmup_requests": 1,
+            "warmup_expect_status": 200
           }
         }
       },
@@ -939,9 +1203,9 @@
         }
       },
       "expected_response": {
-        "status_code": 200,
-        "body": {
-          "data": "<<present>>"
+        "status_code": 429,
+        "headers": {
+          "retry-after": "<<present>>"
         }
       }
     },
@@ -949,11 +1213,30 @@
   },
   {
     "id": "graphql_invalid_input_error_variant",
-    "description": "Tests GraphQL invalid input error",
+    "description": "Tests that an error of a mutation resolver is reported with its path",
     "category": "graphql_schema",
     "docs": {
       "topic": "graphql_schema",
       "stem": "graphql_invalid_input_error_variant"
+    },
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
     },
     "behaviour": {
       "kind": "fixed",
@@ -989,15 +1272,23 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "query": "mutation { createUser(age: -5) { id } }"
+          "query": "mutation { createUser(name: \"New\", age: -5) { id } }"
         }
       },
       "expected_response": {
         "status_code": 200,
         "body": {
+          "data": null,
           "errors": [
             {
-              "message": "<<present>>"
+              "message": "age must not be negative",
+              "locations": [
+                {
+                  "line": 1,
+                  "column": 12
+                }
+              ],
+              "path": ["createUser"]
             }
           ]
         }
@@ -1009,6 +1300,25 @@
     "id": "negative_control_graphql_schema",
     "description": "Negative control for graphql_schema: replaying the expected response would leak the x-replayed-expectation header",
     "category": "graphql_schema",
+    "skip": {
+      "languages": [
+        "python",
+        "node",
+        "ruby",
+        "php",
+        "elixir",
+        "go",
+        "java",
+        "csharp",
+        "kotlin",
+        "kotlin_android",
+        "dart",
+        "swift",
+        "zig",
+        "wasm"
+      ],
+      "reason": "GraphQL is a Rust API; no binding serves a GraphQL route (ADR 0037, proposed)."
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,

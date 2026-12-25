@@ -46,11 +46,12 @@ from spikard.service import App as _LowLevelApp
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from spikard._spikard import ApiKeyAuthConfig, JwtAuthConfig
     from spikard.options import (
+        ApiKeyConfig,
         AuthorizationConfig,
         CompressionConfig,
         CorsConfig,
+        JwtConfig,
         LifecycleHooksConfig,
         RateLimitConfig,
         ServerConfig,
@@ -73,8 +74,8 @@ class RouteMiddleware(TypedDict, total=False):
     request_timeout: int
     rate_limit: RateLimitConfig
     request_id: bool
-    jwt_auth: JwtAuthConfig
-    api_key_auth: ApiKeyAuthConfig
+    jwt_auth: JwtConfig
+    api_key_auth: ApiKeyConfig
     authorization: AuthorizationConfig
     lifecycle_hooks: LifecycleHooksConfig
     openrpc_spec: str | dict[str, Any]

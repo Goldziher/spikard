@@ -133,7 +133,7 @@ pub fn assemble_openapi_spec(
         if let Some(api_key_cfg) = &server_cfg.api_key_auth {
             use utoipa::openapi::security::ApiKey;
             let api_key_scheme = SecurityScheme::ApiKey(ApiKey::Header(utoipa::openapi::security::ApiKeyValue::new(
-                &api_key_cfg.header_name,
+                api_key_cfg.effective_header_name(),
             )));
             components.add_security_scheme("apiKeyAuth", api_key_scheme);
 
@@ -188,6 +188,7 @@ mod tests {
             compression: None,
             static_response: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -201,23 +202,14 @@ mod tests {
 
     fn make_server_config_with_jwt() -> crate::ServerConfig {
         crate::ServerConfig {
-            jwt_auth: Some(JwtConfig {
-                secret: "test-secret".to_string(),
-                algorithm: "HS256".to_string(),
-                audience: None,
-                issuer: None,
-                leeway: 0,
-            }),
+            jwt_auth: Some(JwtConfig::from_secret("test-secret")),
             ..Default::default()
         }
     }
 
     fn make_server_config_with_api_key() -> crate::ServerConfig {
         crate::ServerConfig {
-            api_key_auth: Some(ApiKeyConfig {
-                keys: vec!["test-key".to_string()],
-                header_name: "X-API-Key".to_string(),
-            }),
+            api_key_auth: Some(ApiKeyConfig::from_keys(["test-key"])),
             ..Default::default()
         }
     }
@@ -455,10 +447,7 @@ mod tests {
         };
 
         let mut server_config = make_server_config_with_jwt();
-        server_config.api_key_auth = Some(ApiKeyConfig {
-            keys: vec!["test-key".to_string()],
-            header_name: "X-API-Key".to_string(),
-        });
+        server_config.api_key_auth = Some(ApiKeyConfig::from_keys(["test-key"]));
 
         let result = assemble_openapi_spec(&[], &config, Some(&server_config));
         assert!(result.is_ok());
@@ -664,6 +653,7 @@ mod tests {
             compression: None,
             static_response: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,

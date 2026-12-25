@@ -1,9 +1,9 @@
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::Request;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use spikard::{App, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 struct Greeting {
@@ -17,12 +17,7 @@ async fn app_builds_router_and_test_server_can_call_routes() {
         post("/hello").request_body::<Greeting>().response_body::<Greeting>(),
         |ctx: RequestContext| async move {
             let body: Greeting = ctx.json()?;
-            let response = serde_json::to_value(body).unwrap();
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(response.to_string()))
-                .unwrap())
+            HttpResponse::json_from(&body).map_err(HandlerError::internal)
         },
     )
     .unwrap();

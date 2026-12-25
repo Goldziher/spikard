@@ -25,11 +25,11 @@ use {{ app_namespace }}\{{ app_class }};
 use {{ route_builder_import }}\ServerConfig;
 use {{ route_builder_import }}\{{ route_builder_class }};
 use {{ method_enum_import }}\{{ method_enum_class }};
-use {{ route_builder_import }}\ApiKeyAuthConfig;
+use {{ route_builder_import }}\ApiKeyConfig;
 use {{ route_builder_import }}\AuthorizationConfig;
 use {{ route_builder_import }}\CompressionConfig;
 use {{ route_builder_import }}\CorsConfig;
-use {{ route_builder_import }}\JwtAuthConfig;
+use {{ route_builder_import }}\JwtConfig;
 use {{ route_builder_import }}\RateLimitConfig;
 
 $_ROUTES = json_decode(<<<'ROUTES_END'
@@ -87,8 +87,8 @@ function build_route(array $route): {{ route_builder_class }}
             'cors' => $builder->cors(CorsConfig::from_json($config)),
             'compression' => $builder->compression(CompressionConfig::from_json($config)),
             'rate_limit' => $builder->rateLimit(RateLimitConfig::from_json($config)),
-            'jwt_auth' => $builder->jwtAuth(JwtAuthConfig::from_json($config)),
-            'api_key_auth' => $builder->apiKeyAuth(ApiKeyAuthConfig::from_json($config)),
+            'jwt_auth' => $builder->jwtAuth(JwtConfig::from_json($config)),
+            'api_key_auth' => $builder->apiKeyAuth(ApiKeyConfig::from_json($config)),
             'authorization' => $builder->authorization(AuthorizationConfig::from_json($config)),
             'body_limit' => $builder->bodyLimit($config),
             'request_timeout' => $builder->requestTimeout($config),

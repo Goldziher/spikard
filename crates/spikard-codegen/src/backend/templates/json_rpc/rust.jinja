@@ -40,8 +40,7 @@ use std::future::Future;
 {% endif %}
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
+use axum::http::StatusCode;
 {% if results %}
 use serde::Serialize;
 {% endif %}
@@ -49,7 +48,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 {% endif %}
 use serde_json::{% if methods %}{Map, Value}{% else %}Value{% endif %};
-use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+use spikard::{App, AppError, HandlerResult, HttpResponse, Method, RequestContext, RouteBuilder};
 {% if "named" in uses %}
 
 use super::models;
@@ -263,14 +262,6 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
 }
 
 fn respond(answer: Option<Value>) -> HandlerResult {
-    let (status, body) = answer.map_or_else(
-        || (StatusCode::NO_CONTENT, Body::empty()),
-        |answer| (StatusCode::OK, Body::from(answer.to_string())),
-    );
-    Response::builder()
-        .status(status)
-        .header("content-type", "application/json")
-        .body(body)
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+    Ok(answer.map_or_else(|| HttpResponse::new(StatusCode::NO_CONTENT), HttpResponse::json))
 }
 {% endif %}

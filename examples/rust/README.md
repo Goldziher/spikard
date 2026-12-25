@@ -17,7 +17,7 @@ run it and the expected output.
 | [testing](testing/) | Tests in process and over a socket |
 
 Test all of them with `mise run examples:rust`. To copy an example into your own project, take the dependencies it
-imports from `Cargo.toml` in this directory. `StatusCode` and the response types come from `axum`, because the `spikard`
+imports from `Cargo.toml` in this directory. `StatusCode` and the header types come from `axum`, because the `spikard`
 crate does not re-export them.
 
 ## Not covered yet

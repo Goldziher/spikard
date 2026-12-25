@@ -238,23 +238,23 @@ fn a_refused_message_fails_the_generated_test() {
     for backend in Backend::ALL {
         let (refusal, comparison, silence) = match backend {
             Backend::Rust => (
-                r#"json!({ "error": "Message validation failed" })"#,
-                "assert_ne!(answer, refusal,",
+                r#"let refusal = "https://goldziher.github.io/spikard/errors/validation-error";"#,
+                r#"assert_ne!(answer["type"], refusal,"#,
                 "assert!(refusal.is_err(),",
             ),
             Backend::Python(_) => (
-                r#"REFUSAL = {"error": "Message validation failed"}"#,
-                "assert json.loads(socket.receive_text()) != REFUSAL",
+                r#"REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error""#,
+                "assert REFUSAL not in socket.receive_text(),",
                 "with pytest.raises(TimeoutError):",
             ),
             Backend::TypeScript => (
-                r#"const REFUSAL = { error: "Message validation failed" };"#,
-                "expect(JSON.parse(await socket.receiveText())).not.toEqual(REFUSAL);",
+                r#"const REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error";"#,
+                "expect(await socket.receiveText()).not.toContain(REFUSAL);",
                 "expect(await Promise.race([socket.receiveText(), quiet])).toBeUndefined();",
             ),
             Backend::Ruby => (
-                r#"REFUSAL = { "error" => "Message validation failed" }.freeze"#,
-                "expect(JSON.parse(socket.receive_text)).not_to eq(REFUSAL)",
+                r#"REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error""#,
+                "expect(socket.receive_text).not_to include(REFUSAL)",
                 "Timeout.timeout(QUIET) { socket.receive_text } }.to raise_error(Timeout::Error)",
             ),
         };
@@ -783,7 +783,7 @@ fn an_event_has_the_name_that_its_message_declares() {
     let rust = project(Backend::Rust, &source.to_string());
     let routes = file(&rust, "routes");
     assert!(
-        routes.contains("TicksMessage::Tick(_) => SseEvent::with_type(\"tick.v1\", data),"),
+        routes.contains("TicksMessage::Tick(_) => SseEvent::with_type(\"tick.v1\", data).ok(),"),
         "{routes}"
     );
     assert!(

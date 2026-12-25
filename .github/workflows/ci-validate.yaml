@@ -213,6 +213,15 @@ jobs:
       - name: Check action pins, job timeouts and ci-ok aggregates
         run: mise run ci:workflows:check
 
+      # ~keep Only compile.rs bounds the pattern engine, the references and the size of a schema. Tests are exempt.
+      - name: Check that one constructor compiles JSON Schemas
+        run: |
+          found="$(grep -rlE 'validator_for\(|jsonschema::([a-z0-9_]+::)?(options|new|is_valid|validate|evaluate)\(' --include='*.rs' crates/*/src)"
+          if [ "$found" != "crates/spikard-core/src/validation/compile.rs" ]; then
+            echo "::error::Compile JSON Schemas with spikard_core::SchemaValidator. Compiled in: $found"
+            exit 1
+          fi
+
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}
         run: mise run adr:check

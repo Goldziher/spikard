@@ -3,46 +3,39 @@
 mod common;
 
 use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::{Request, StatusCode};
 use common::test_builders::load_fixture;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_core::SchemaValidator;
 use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, JsonRpcConfig, Method, RequestData, Route, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, JsonRpcConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
+    ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn json_response(value: &Value) -> Response<Body> {
-    Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/json")
-        .body(Body::from(value.to_string()))
-        .expect("response builder")
-}
-
 /// Subtracts the second operand from the first, taking both from the body it receives.
 struct SubtractHandler;
 
 impl Handler for SubtractHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let params = &request_data.body;
+            let params = request_data.json()?;
             let (minuend, subtrahend) = if params.is_array() {
                 (params[0].as_i64(), params[1].as_i64())
             } else {
                 (params["minuend"].as_i64(), params["subtrahend"].as_i64())
             };
             match (minuend, subtrahend) {
-                (Some(minuend), Some(subtrahend)) => Ok(json_response(&json!(minuend - subtrahend))),
-                _ => Err((StatusCode::BAD_REQUEST, format!("no operands in {params}"))),
+                (Some(minuend), Some(subtrahend)) => Ok(HttpResponse::json(json!(minuend - subtrahend))),
+                _ => Err(spikard_http::Error::BadRequest {
+                    detail: format!("no operands in {params}"),
+                }),
             }
         })
     }
@@ -52,12 +45,8 @@ impl Handler for SubtractHandler {
 struct EchoHandler;
 
 impl Handler for EchoHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Ok(json_response(&request_data.body)) })
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::json(request_data.json()?.clone())) })
     }
 }
 
@@ -65,18 +54,11 @@ impl Handler for EchoHandler {
 struct InspectHandler;
 
 impl Handler for InspectHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let raw_body = request_data
-                .raw_body
-                .as_ref()
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
-            Ok(json_response(
-                &json!({"body": &*request_data.body, "raw_body": raw_body}),
+            let raw_body = String::from_utf8_lossy(request_data.body());
+            Ok(HttpResponse::json(
+                json!({"body": request_data.json()?, "raw_body": raw_body}),
             ))
         })
     }
@@ -104,18 +86,25 @@ fn rpc_route(method_name: &str, handler: Arc<dyn Handler>) -> (Route, Arc<dyn Ha
 struct GreetingHandler;
 
 impl Handler for GreetingHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let greeting = request_data
-                .dependencies
-                .as_ref()
+                .dependencies()
                 .and_then(|dependencies| dependencies.get::<String>("greeting"))
-                .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "no greeting".to_string()))?;
-            Ok(json_response(&json!(*greeting)))
+                .ok_or_else(|| spikard_http::Error::internal("no greeting"))?;
+            Ok(HttpResponse::json(json!(*greeting)))
+        })
+    }
+}
+
+/// Fails every call with a problem that it chose.
+struct ConflictHandler;
+
+impl Handler for ConflictHandler {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async {
+            let problem = ProblemDetails::from_code(ProblemCode::Conflict).with_detail("The order is closed");
+            Err(spikard_http::Error::from(problem))
         })
     }
 }
@@ -124,13 +113,9 @@ impl Handler for GreetingHandler {
 struct NotFoundHandler;
 
 impl Handler for NotFoundHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let mut response = json_response(&json!({"title": "No such order"}));
+            let mut response = HttpResponse::json(json!({"title": "No such order"}));
             *response.status_mut() = StatusCode::NOT_FOUND;
             Ok(response)
         })
@@ -146,7 +131,7 @@ fn build_router(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) ->
 }
 
 fn serve(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) -> axum_test::TestServer {
-    axum_test::TestServer::new(build_router(routes, config))
+    common::problems::server(build_router(routes, config))
 }
 
 fn quantity_route() -> (Route, Arc<dyn Handler>) {
@@ -298,6 +283,7 @@ async fn params_are_validated_against_the_request_schema() {
         assert!(response.get("result").is_none(), "{response}");
         let details = &response["error"]["data"]["details"];
         assert_eq!(details["status"], 422, "{response}");
+        assert_eq!(details["code"], "validation_error", "{response}");
         let errors = details["errors"].as_array().expect("validation errors");
         assert!(!errors.is_empty(), "{response}");
     }
@@ -378,4 +364,20 @@ async fn an_error_response_is_not_a_result() {
         response["error"]["data"],
         json!({"details": {"title": "No such order"}})
     );
+}
+
+#[tokio::test]
+async fn a_problem_that_the_handler_chose_is_the_error_data() {
+    let server = serve(
+        vec![rpc_route("close", Arc::new(ConflictHandler))],
+        ServerConfig::default(),
+    );
+
+    let response = call(&server, &json!({"jsonrpc": "2.0", "method": "close", "id": 1})).await;
+
+    let details = &response["error"]["data"]["details"];
+    assert_eq!(response["error"]["code"], -32603);
+    assert_eq!(details["status"], 409, "{response}");
+    assert_eq!(details["code"], "conflict", "{response}");
+    assert_eq!(details["detail"], "The order is closed", "{response}");
 }

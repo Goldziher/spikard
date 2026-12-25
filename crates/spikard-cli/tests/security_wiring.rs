@@ -21,20 +21,16 @@ pub mod api;
 mod tests {
     use crate::api::handlers::{self, ApiHandlers};
     use crate::api::{Credentials, Handlers, Security, build_app};
-    use axum::body::Body;
-    use axum::http::{Response, StatusCode};
+    use axum::http::StatusCode;
     use spikard::testing::test_client_from_app;
-    use spikard::{HandlerResult, JwtAuthConfig, RequestContext, TestClient};
+    use spikard::{HandlerResult, HttpResponse, JwtConfig, RequestContext, TestClient};
 
     const SECRET: &str = "a-test-secret-of-at-least-32-bytes";
     const TOKEN: &str = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg";
     const ADMIN: &str = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbImFkbWluIl19.sDHHIKMT7fBp2WBxnedJq0CIO8DOWgO4Hy_hKQ6kFvc";
 
     fn ok() -> HandlerResult {
-        Ok(Response::builder()
-            .header("content-type", "application/json")
-            .body(Body::from(r#"{"ok":true}"#))
-            .expect("a response"))
+        Ok(HttpResponse::json(serde_json::json!({ "ok": true })))
     }
 
     struct Answers;
@@ -99,15 +95,7 @@ mod tests {
 
     fn client(handlers: impl Handlers) -> TestClient {
         let security = Security {
-            bearer_auth: JwtAuthConfig {
-                enabled: true,
-                secret: Some(SECRET.to_owned()),
-                public_key: None,
-                algorithm: "HS256".to_owned(),
-                audience: None,
-                issuer: None,
-                leeway: 0,
-            },
+            bearer_auth: JwtConfig::from_secret(SECRET),
             api_key: vec!["report-key".to_owned()],
         };
         test_client_from_app(build_app(handlers, &security).expect("the application")).expect("a client")

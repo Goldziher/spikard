@@ -89,6 +89,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -244,6 +245,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -304,6 +306,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -364,6 +367,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -819,6 +823,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -880,6 +885,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -941,6 +947,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1005,6 +1012,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1066,6 +1074,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1126,6 +1135,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",
@@ -1185,6 +1195,7 @@
         "status_code": 422,
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
           "title": "Request Validation Failed",
           "status": 422,
           "detail": "1 validation error in request",

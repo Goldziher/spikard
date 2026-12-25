@@ -7,12 +7,19 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 type CleanupTask = Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>;
+
+/// Lock a mutex, also after a thread panicked while it held the lock.
+///
+/// Each critical section is one operation on a collection, so the data is consistent after a panic.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Storage for resolved dependencies with type-safe access
 ///
@@ -95,11 +102,8 @@ impl ResolvedDependencies {
     /// let config = Arc::new("production".to_string());
     /// resolved.insert("config".to_string(), config);
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     pub fn insert(&mut self, key: String, value: Arc<dyn Any + Send + Sync>) {
-        self.dependencies.lock().unwrap().insert(key, value);
+        lock(&self.dependencies).insert(key, value);
     }
 
     /// Get a dependency with type-safe downcasting
@@ -136,14 +140,9 @@ impl ResolvedDependencies {
     /// let missing: Option<Arc<i32>> = resolved.get("missing");
     /// assert!(missing.is_none());
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     #[must_use]
     pub fn get<T: Send + Sync + 'static>(&self, key: &str) -> Option<Arc<T>> {
-        self.dependencies
-            .lock()
-            .unwrap()
+        lock(&self.dependencies)
             .get(key)
             .and_then(|value| Arc::clone(value).downcast::<T>().ok())
     }
@@ -169,12 +168,9 @@ impl ResolvedDependencies {
     /// let any_ref = resolved.get_arc("data");
     /// assert!(any_ref.is_some());
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     #[must_use]
     pub fn get_arc(&self, key: &str) -> Option<Arc<dyn Any + Send + Sync>> {
-        self.dependencies.lock().unwrap().get(key).cloned()
+        lock(&self.dependencies).get(key).cloned()
     }
 
     /// Check if a dependency exists
@@ -195,12 +191,9 @@ impl ResolvedDependencies {
     /// assert!(resolved.contains("exists"));
     /// assert!(!resolved.contains("missing"));
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     #[must_use]
     pub fn contains(&self, key: &str) -> bool {
-        self.dependencies.lock().unwrap().contains_key(key)
+        lock(&self.dependencies).contains_key(key)
     }
 
     /// Get all dependency keys
@@ -223,12 +216,9 @@ impl ResolvedDependencies {
     /// assert!(keys.contains(&"config".to_string()));
     /// assert!(keys.contains(&"db".to_string()));
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     #[must_use]
     pub fn keys(&self) -> Vec<String> {
-        self.dependencies.lock().unwrap().keys().cloned().collect()
+        lock(&self.dependencies).keys().cloned().collect()
     }
 
     /// Add a cleanup task to be run when dependencies are cleaned up
@@ -257,11 +247,8 @@ impl ResolvedDependencies {
     /// resolved.cleanup().await;
     /// # });
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
     pub fn add_cleanup_task(&self, task: CleanupTask) {
-        self.cleanup_tasks.lock().unwrap().push(task);
+        lock(&self.cleanup_tasks).push(task);
     }
 
     /// Run all cleanup tasks in reverse order
@@ -269,7 +256,9 @@ impl ResolvedDependencies {
     /// Cleanup tasks are executed in LIFO order (last added, first executed)
     /// to properly handle nested resource dependencies.
     ///
-    /// This consumes self to ensure cleanup is only run once.
+    /// Each task runs once, however many clones of this storage exist and whoever still holds a dependency. A later
+    /// call runs only the tasks added since. When the future is dropped or a task panics, the tasks that have not
+    /// started stay pending for the next call.
     ///
     /// # Examples
     ///
@@ -302,28 +291,25 @@ impl ResolvedDependencies {
     /// assert_eq!(*order.lock().unwrap(), vec![2, 1]);
     /// # });
     /// ```
-    ///
-    /// # Panics
-    /// Panics if the lock is poisoned.
-    pub async fn cleanup(self) {
-        let tasks = {
-            let mut cleanup_tasks = self.cleanup_tasks.lock().unwrap();
-            std::mem::take(&mut *cleanup_tasks)
-        };
-
-        for task in tasks.into_iter().rev() {
+    pub async fn cleanup(&self) {
+        while let Some(task) = self.next_cleanup_task() {
             task().await;
         }
+    }
+
+    // A function of its own, so that the lock is released before the task runs.
+    fn next_cleanup_task(&self) -> Option<CleanupTask> {
+        lock(&self.cleanup_tasks).pop()
     }
 }
 
 impl std::fmt::Debug for ResolvedDependencies {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let deps = self.dependencies.lock().unwrap();
-        let tasks = self.cleanup_tasks.lock().unwrap();
+        let keys = self.keys();
+        let cleanup_tasks_count = lock(&self.cleanup_tasks).len();
         f.debug_struct("ResolvedDependencies")
-            .field("dependencies", &deps.keys())
-            .field("cleanup_tasks_count", &tasks.len())
+            .field("dependencies", &keys)
+            .field("cleanup_tasks_count", &cleanup_tasks_count)
             .finish()
     }
 }
@@ -415,6 +401,73 @@ mod tests {
         resolved.cleanup().await;
 
         assert_eq!(*order.lock().unwrap(), vec![3, 2, 1]);
+    }
+
+    fn record(resolved: &ResolvedDependencies, order: &Arc<Mutex<Vec<u8>>>, number: u8) {
+        let order = Arc::clone(order);
+        resolved.add_cleanup_task(Box::new(move || {
+            Box::pin(async move {
+                order.lock().unwrap().push(number);
+            })
+        }));
+    }
+
+    #[tokio::test]
+    async fn cleanup_runs_once_while_other_references_exist() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let resolved = Arc::new(ResolvedDependencies::new());
+        let retained = Arc::clone(&resolved);
+        let clone = (*resolved).clone();
+        record(&resolved, &order, 1);
+        record(&clone, &order, 2);
+
+        resolved.cleanup().await;
+        assert_eq!(*order.lock().unwrap(), vec![2, 1]);
+
+        retained.cleanup().await;
+        clone.cleanup().await;
+        assert_eq!(*order.lock().unwrap(), vec![2, 1]);
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_cleanup_keeps_the_tasks_that_did_not_start() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let resolved = ResolvedDependencies::new();
+        record(&resolved, &order, 1);
+        resolved.add_cleanup_task(Box::new(|| Box::pin(std::future::pending())));
+
+        let interrupted = tokio::time::timeout(std::time::Duration::from_millis(1), resolved.cleanup()).await;
+        assert!(interrupted.is_err());
+        assert!(order.lock().unwrap().is_empty());
+
+        resolved.cleanup().await;
+        assert_eq!(*order.lock().unwrap(), vec![1]);
+    }
+
+    #[tokio::test]
+    async fn a_poisoned_lock_does_not_panic() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let mut resolved = ResolvedDependencies::new();
+        resolved.insert("answer".to_string(), Arc::new(42i32));
+        record(&resolved, &order, 1);
+
+        let poisoner = resolved.clone();
+        let panicked = std::thread::spawn(move || {
+            let _dependencies = poisoner.dependencies.lock().unwrap();
+            let _tasks = poisoner.cleanup_tasks.lock().unwrap();
+            panic!("poison both locks");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(resolved.dependencies.is_poisoned() && resolved.cleanup_tasks.is_poisoned());
+
+        resolved.insert("other".to_string(), Arc::new(1i32));
+        assert_eq!(resolved.get::<i32>("answer").as_deref(), Some(&42));
+        assert!(resolved.contains("other"));
+        assert_eq!(resolved.keys().len(), 2);
+        assert!(format!("{resolved:?}").contains("cleanup_tasks_count: 1"));
+        resolved.cleanup().await;
+        assert_eq!(*order.lock().unwrap(), vec![1]);
     }
 
     #[tokio::test]

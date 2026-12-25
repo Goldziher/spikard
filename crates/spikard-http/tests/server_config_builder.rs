@@ -10,9 +10,8 @@ mod di_builder_tests {
 
     async fn resolve(container: &DependencyContainer, keys: &[&str]) -> ResolvedDependencies {
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_string()).collect();
-        let request = axum::http::Request::new(());
         container
-            .resolve_for_handler(&keys, &request, &spikard_core::RequestData::default())
+            .resolve_for_handler(&keys, &spikard_core::RequestData::default())
             .await
             .expect("dependencies should resolve")
     }
@@ -315,56 +314,40 @@ mod di_builder_tests {
 /// and can be used for testing HTTP server components.
 mod common_handler_tests {
     use crate::common::handlers::{EchoHandler, ErrorHandler, JsonHandler, SuccessHandler};
-    use axum::body::Body;
-    use axum::http::Request;
+    use axum::http::{Method, Uri};
     use serde_json::json;
     use spikard_http::{Handler, RequestData};
-    use std::collections::HashMap;
-    use std::sync::Arc;
 
     fn create_test_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!({"test": "data"})),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        }
+        RequestData::builder(Method::GET, Uri::from_static("/test"))
+            .json(json!({"test": "data"}))
+            .build()
     }
 
     #[tokio::test]
     async fn test_success_handler_integration() {
         let handler = SuccessHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok(), "SuccessHandler should return Ok response");
     }
 
     #[tokio::test]
     async fn test_error_handler_integration() {
         let handler = ErrorHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err(), "ErrorHandler should return Err response");
     }
 
     #[tokio::test]
     async fn test_echo_handler_integration() {
         let handler = EchoHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok(), "EchoHandler should return Ok response");
     }
 
@@ -372,10 +355,9 @@ mod common_handler_tests {
     async fn test_json_handler_ok_integration() {
         let body = json!({"status": "ok", "data": [1, 2, 3]});
         let handler = JsonHandler::ok(body);
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok(), "JsonHandler::ok should return Ok response");
     }
 
@@ -383,10 +365,9 @@ mod common_handler_tests {
     async fn test_json_handler_created_integration() {
         let body = json!({"id": 123, "created": true});
         let handler = JsonHandler::created(body);
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok(), "JsonHandler::created should return Ok response");
     }
 }

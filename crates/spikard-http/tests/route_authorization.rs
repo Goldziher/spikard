@@ -2,31 +2,27 @@
 //! against the `Claims` populated by JWT auth. Authorization is layered to run *after* JWT auth
 //! (see `server/mod.rs`'s per-route middleware ordering), so these tests combine both.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    AuthorizationConfig, Claims, Handler, HandlerResult, JwtAuthConfig, RequestData, Route, ServerConfig,
+    AuthorizationConfig, Claims, Handler, HandlerResult, HttpResponse, JwtConfig, RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const SECRET: &str = "a-test-secret-that-has-32-bytes!";
+
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from("ok"))
-                .unwrap())
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::text("ok")) })
     }
 }
 
@@ -35,16 +31,8 @@ fn now_plus(seconds: u64) -> usize {
     usize::try_from((now + Duration::from_secs(seconds)).as_secs()).expect("timestamp fits usize")
 }
 
-fn jwt_config() -> JwtAuthConfig {
-    JwtAuthConfig {
-        enabled: true,
-        secret: Some("authz-secret".to_string()),
-        public_key: None,
-        algorithm: "HS256".to_string(),
-        audience: None,
-        issuer: None,
-        leeway: 0,
-    }
+fn jwt_config() -> JwtConfig {
+    JwtConfig::from_secret(SECRET)
 }
 
 fn admin_only_route() -> Route {
@@ -102,28 +90,19 @@ fn build_router() -> axum::Router {
 }
 
 fn token_with_roles(roles: Vec<String>) -> String {
-    let claims = Claims {
-        sub: "user-1".to_string(),
-        exp: now_plus(3600),
-        iat: None,
-        nbf: None,
-        aud: None,
-        iss: None,
-        roles,
-        scopes: vec![],
-        permissions: vec![],
-    };
+    let mut claims = Claims::new("user-1", now_plus(3600));
+    claims.roles = roles;
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(b"authz-secret").expect("non-empty secret"),
+        &EncodingKey::from_secret(SECRET.as_bytes()).expect("non-empty secret"),
     )
     .expect("token encodes")
 }
 
 #[tokio::test]
 async fn route_with_required_role_rejects_caller_missing_it() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/admin")
         .add_header(
@@ -136,7 +115,7 @@ async fn route_with_required_role_rejects_caller_missing_it() {
 
 #[tokio::test]
 async fn route_with_required_role_accepts_caller_with_it() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/admin")
         .add_header(
@@ -149,7 +128,7 @@ async fn route_with_required_role_accepts_caller_with_it() {
 
 #[tokio::test]
 async fn route_with_authorization_but_no_claims_fails_closed() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server.get("/authz-only").await;
     assert_eq!(
         response.status_code(),
@@ -161,7 +140,7 @@ async fn route_with_authorization_but_no_claims_fails_closed() {
 
 #[tokio::test]
 async fn route_without_authorization_config_ignores_roles() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
     let response = server
         .get("/jwt-only")
         .add_header("authorization", format!("Bearer {}", token_with_roles(vec![])))

@@ -123,14 +123,14 @@ func WithRequestID(enabled bool) RouteOption {
 }
 
 // WithJwtAuth requires JWT authentication for this route.
-func WithJwtAuth(config JwtAuthConfig) RouteOption {
+func WithJwtAuth(config JwtConfig) RouteOption {
 	return func(builder *RouteBuilder) (*RouteBuilder, error) {
 		return builder.JwtAuth(config)
 	}
 }
 
 // WithAPIKeyAuth requires API key authentication for this route.
-func WithAPIKeyAuth(config APIKeyAuthConfig) RouteOption {
+func WithAPIKeyAuth(config APIKeyConfig) RouteOption {
 	return func(builder *RouteBuilder) (*RouteBuilder, error) {
 		return builder.APIKeyAuth(config)
 	}

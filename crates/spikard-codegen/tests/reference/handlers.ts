@@ -54,7 +54,7 @@ function required(variable: string): string {
 
 /** What the runtime needs to check credentials, from the environment. */
 export const security: Security = {
-  bearerAuth: { enabled: true, algorithm: "HS256", leeway: 0, secret: required("BEARER_AUTH_JWT_SECRET") },
+  bearerAuth: { key: { type: "secret", secret: required("BEARER_AUTH_JWT_SECRET") } },
 };
 
 /** The application. Start it with `app.run()`. */

@@ -36,18 +36,6 @@
       "reason": "`RouteBuilder.fileParamsJson(Object)` passes its argument to a native handle that takes a pointer, so a `String` throws. alef must copy the JSON text into native memory first."
     },
     {
-      "capability": "graphql_config",
-      "categories": ["graphql_schema"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
-      "reason": "No binding exposes GraphQL configuration beyond an SDL document and its data."
-    },
-    {
-      "capability": "graphql_sdl",
-      "categories": ["graphql_operations"],
-      "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
-      "reason": "No binding exposes it on the `App` that serves requests: the native `App` of node has `registerGraphqlSdlRoute` but does not serve."
-    },
-    {
       "capability": "grpc",
       "categories": ["grpc", "server_config"],
       "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
@@ -104,7 +92,6 @@
         "cookies",
         "cors",
         "edge_cases",
-        "graphql_schema",
         "headers",
         "http_methods",
         "json_bodies",
@@ -127,8 +114,6 @@
         "content_types",
         "cookies",
         "edge_cases",
-        "graphql_operations",
-        "graphql_schema",
         "grpc",
         "headers",
         "http_methods",
@@ -160,8 +145,6 @@
         "cors",
         "di",
         "edge_cases",
-        "graphql_operations",
-        "graphql_schema",
         "grpc",
         "headers",
         "http_methods",

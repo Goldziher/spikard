@@ -1,6 +1,6 @@
 {
   "name": "API key in query parameter",
-  "description": "Tests API key authentication when key is provided as query parameter instead of header",
+  "description": "Tests that a valid API key in the query string is rejected when the route does not name a query parameter",
   "category": "auth",
   "source": {
     "framework": "spikard",
@@ -12,7 +12,6 @@
     "method": "GET",
     "middleware": {
       "api_key_auth": {
-        "enabled": true,
         "keys": ["sk_test_123456", "sk_test_789012"],
         "header_name": "X-API-Key"
       }
@@ -23,12 +22,15 @@
     "path": "/api/data?api_key=sk_test_123456"
   },
   "expected_response": {
-    "status_code": 200,
+    "status_code": 401,
     "body": {
-      "message": "Access granted",
-      "data": "sensitive information"
+      "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+      "title": "Unauthorized",
+      "status": 401,
+      "detail": "The credentials are missing or invalid",
+      "code": "unauthorized"
     }
   },
-  "tags": ["auth", "api_key", "query_parameter", "security", "middleware", "success"],
-  "notes": "Tests API key validation from query string. While less secure than headers, query parameter auth is common in webhook callbacks and simplified integrations."
+  "tags": ["auth", "api_key", "query_parameter", "security", "middleware", "error", "unauthorized"],
+  "notes": "Only the header is read by default."
 }
