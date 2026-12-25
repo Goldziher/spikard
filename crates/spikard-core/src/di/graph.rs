@@ -172,7 +172,7 @@ impl DependencyGraph {
                     to_visit.push_back(dep.clone());
                 }
             } else {
-                subgraph.insert(key.clone(), vec![]);
+                subgraph.insert(key, vec![]);
             }
         }
 

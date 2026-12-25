@@ -207,7 +207,7 @@ pub fn fixtures_to_openapi(fixtures: &[Fixture], options: OpenApiOptions) -> Res
     for ((path, method), route_fixtures) in grouped {
         let operation = build_operation(&route_fixtures, &method);
 
-        let path_item = spec.paths.entry(path.clone()).or_insert_with(|| PathItem {
+        let path_item = spec.paths.entry(path).or_insert_with(|| PathItem {
             get: None,
             post: None,
             put: None,
@@ -317,7 +317,7 @@ fn build_operation(fixtures: &[Fixture], method: &str) -> Operation {
         let status = fixture.expected_response.status_code.to_string();
 
         if !responses.contains_key(&status) {
-            responses.insert(status.clone(), build_response(&fixture.expected_response));
+            responses.insert(status, build_response(&fixture.expected_response));
         }
     }
 

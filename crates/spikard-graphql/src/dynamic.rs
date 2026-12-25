@@ -312,8 +312,7 @@ fn resolver_path(ctx: &async_graphql::dynamic::ResolverContext<'_>) -> String {
     let mut segments: Vec<String> = ctx
         .ctx
         .path_node
-        .map(async_graphql::QueryPathNode::to_string_vec)
-        .unwrap_or_default();
+        .map_or_default(async_graphql::QueryPathNode::to_string_vec);
     if segments.is_empty() {
         segments.push(ctx.ctx.field().name().to_string());
     }

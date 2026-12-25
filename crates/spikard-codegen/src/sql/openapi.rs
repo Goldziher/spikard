@@ -109,8 +109,7 @@ fn build_parameters(route: &SqlRoute) -> Vec<Value> {
     let required: std::collections::HashSet<&str> = parameter_schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+        .map_or_default(|arr| arr.iter().filter_map(Value::as_str).collect());
 
     for (name, schema) in properties {
         let location = match route.param_locations.get(name) {

@@ -174,8 +174,7 @@ impl ParameterValidator {
         let required_list = schema
             .get("required")
             .and_then(|r| r.as_array())
-            .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_default(|arr| arr.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>());
 
         for (name, prop) in properties {
             let source_str = prop.get("source").and_then(|s| s.as_str()).ok_or_else(|| {
@@ -359,9 +358,9 @@ impl ParameterValidator {
                                                         Some("date-time") => format!("Input should be a valid datetime, {e}"),
                                                         Some("time") => format!("Input should be a valid time, {e}"),
                                                         Some("duration") => format!("Input should be a valid duration, {e}"),
-                                                        _ => e.clone(),
+                                                        _ => e,
                                                     },
-                                                    _ => e.clone(),
+                                                    _ => e,
                                                 },
                                                 input: Value::String(text.to_string()),
                                                 ctx: None,
