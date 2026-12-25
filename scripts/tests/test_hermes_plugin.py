@@ -84,7 +84,8 @@ class HermesBridgeTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(self.adapter.shutil, "which", return_value=None):
             result = await self.adapter.call_tool({"tool": "echo"})
         assert result == {
-            "error": "Install the Spikard CLI: npm install -g @spikard/cli. The plugin README lists other ways."
+            "error": "Install the Spikard CLI: brew install goldziher/tap/spikard, or cargo binstall spikard-cli. "
+            "The plugin README lists other ways."
         }
 
     async def test_should_run_the_npm_package_without_a_cli_on_path(self) -> None:

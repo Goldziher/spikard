@@ -67,7 +67,10 @@ async def call_tool(arguments: dict[str, object], **_kwargs: object) -> dict[str
         return {"error": "Choose a supported tool and provide an object of tool_arguments."}
     command = cli_command()
     if command is None:
-        return {"error": "Install the Spikard CLI: npm install -g @spikard/cli. The plugin README lists other ways."}
+        return {
+            "error": "Install the Spikard CLI: brew install goldziher/tap/spikard, or cargo binstall spikard-cli. "
+            "The plugin README lists other ways."
+        }
 
     server = StdioServerParameters(command=command[0], args=[*command[1:], *SERVER_ARGUMENTS], env=os.environ.copy())
     try:
