@@ -256,6 +256,12 @@ class AppTests(unittest.TestCase):
                 path = ROOT / "test_apps" / app / pin_test_app.PINS[app].file
                 assert "9.8.7" in pin_test_app.pin(path.read_text(encoding="utf-8"), app, "9.8.7")
 
+    def test_the_crate_can_be_pinned_with_and_without_a_table(self) -> None:
+        """The generator writes a table only when the crate needs features."""
+        assert pin_test_app.pin('spikard = "0.1.0"\n', "rust", "1.2.3") == 'spikard = "=1.2.3"\n'
+        table = 'spikard = { version = "0.1.0", features = ["di"] }\n'
+        assert pin_test_app.pin(table, "rust", "1.2.3") == table.replace("0.1.0", "=1.2.3")
+
     def test_the_version_follows_the_tier(self) -> None:
         """From 1.0.0 a Tier 2 or Tier 3 package has a marker, and the release tag has none."""
         expected = {
