@@ -381,6 +381,10 @@ impl RequestData {
         self.request_id = Some(id.into());
     }
 
+    pub const fn set_remote_addr(&mut self, addr: SocketAddr) {
+        self.remote_addr = Some(addr);
+    }
+
     pub fn set_dependencies(&mut self, dependencies: Arc<ResolvedDependencies>) {
         self.dependencies = Some(dependencies);
     }
@@ -486,7 +490,7 @@ impl RequestDataBuilder {
     /// Set the address of the peer.
     #[must_use]
     pub const fn remote_addr(mut self, addr: SocketAddr) -> Self {
-        self.data.remote_addr = Some(addr);
+        self.data.set_remote_addr(addr);
         self
     }
 
