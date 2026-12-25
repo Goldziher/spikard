@@ -65,10 +65,17 @@ spikard generate protobuf user.proto --lang rust --output ./src/generated.rs
 
 # PHP DTO helpers
 spikard generate php-dto --output ./src/Generated
+
+# Routes and an OpenAPI document from annotated SQL (preview)
+spikard generate sql queries.sql --schema schema.sql --lang python
 ```
 
-`generate openapi` and `generate asyncapi` write a directory: the models, the routes and the tests,
-which later runs replace, and a file for your handlers, which they keep. See [the layout of each language](../guides/code-generation.md#output-organization).
+`generate openapi`, `generate asyncapi` and `generate jsonrpc` write a directory: the models, the routes
+and, except for JSON-RPC, the tests, which later runs replace, and a file for your handlers, which they keep. See [the layout of each language](../guides/code-generation.md#output-organization).
+
+`generate sql` is a preview. It writes `handlers.json`, `openapi.json` and `spikard-sql.json` to `generated/`,
+and no handlers. Pass `openapi.json` to `spikard generate openapi` for handler skeletons. See
+[SQL-to-HTTP Codegen](../guides/sql-codegen.md).
 
 Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
 stderr.
