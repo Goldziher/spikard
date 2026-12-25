@@ -710,10 +710,11 @@ fn ruby_init(ruby: &Ruby) -> Result<(), Error> {
     #[test]
     fn a_recreated_steepfile_equals_the_committed_one() {
         // RuboCop writes the parentheses that the scaffold of alef leaves out.
-        let committed = &include_str!("../../../../packages/ruby/Steepfile")
+        let committed = include_str!("../../../../packages/ruby/Steepfile")
             .replace("target(:lib)", "target :lib")
             .replace("(\"", " \"")
             .replace("\")", "\"");
+        let committed = committed.as_str();
         let stock = committed.replace(STEEP_LIBRARIES, "");
         assert_ne!(stock, committed, "the committed file must declare the libraries");
         assert_eq!(
