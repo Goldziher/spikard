@@ -75,8 +75,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { app } from "./handlers.js";
 
 {% if answering %}
-/** What the runtime answers to a message that does not fit the schema of its channel. */
-const REFUSAL = { error: "Message validation failed" };
+/** The type of the problem that the runtime answers with if a message does not fit the schema of its channel. */
+const REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error";
 
 {% endif %}
 {% if quiet %}
@@ -105,7 +105,7 @@ test({{ stream.address | string_literal }}, async () => {
   await socket.sendText({{ stream.test.message | string_literal }});
 {% endif %}
 {% if stream.sent %}
-  expect(JSON.parse(await socket.receiveText())).not.toEqual(REFUSAL);
+  expect(await socket.receiveText()).not.toContain(REFUSAL);
 {% else %}
   const quiet = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), QUIET));
   expect(await Promise.race([socket.receiveText(), quiet])).toBeUndefined();

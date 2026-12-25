@@ -90,6 +90,7 @@ if __name__ == "__main__":
 {% set tested = streams | rejectattr("test", "none") %}
 {% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
 {% set quiet = tested | rejectattr("sent") %}
+{% set listening = tested | rejectattr("kind", "eq", "websocket") %}
 # One test for every channel. It connects to the application and exchanges one message. Where the
 # application sends one, the test fails until the handler of the channel is implemented.
 # Where it only receives, it has to accept the message without an answer.
@@ -99,7 +100,7 @@ if __name__ == "__main__":
 {% endfor %}
 {% if tested %}
 
-{% if tested | selectattr("sent") %}
+{% if listening %}
 import json
 {% endif %}
 {% if quiet %}
@@ -107,15 +108,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 {% endif %}
+{% if listening or quiet %}
 
+{% endif %}
 from spikard import TestClient
 
 from .handlers import app
 {% endif %}
 {% if answering %}
 
-# What the runtime answers to a message that does not fit the schema of its channel.
-REFUSAL = {"error": "Message validation failed"}
+# The type of the problem that the runtime answers with if a message does not fit the schema of its channel.
+REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error"
 {% endif %}
 {% if quiet %}
 
@@ -132,7 +135,7 @@ def test_{{ stream.name }}() -> None:
         socket.send_text({{ stream.test.message | string_literal }})
 {% endif %}
 {% if stream.sent %}
-        assert json.loads(socket.receive_text()) != REFUSAL, "the application refused the message"
+        assert REFUSAL not in socket.receive_text(), "the application refused the message"
 {% else %}
         answer = pool.submit(socket.receive_text)
         with pytest.raises(TimeoutError):
