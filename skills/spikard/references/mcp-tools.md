@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:c74cc66e22b7709ec3763adcb657725aaed710fefe9c7db9b130f6c3d13370a3
-Source-Hash: blake3:39638d307a152310e1390245bff78cd3da23b2dcc381f8fbd37f0560cd5862be
+Content-Hash: blake3:44aaef637519e9ad6583777cb5a03526630289cb77bb0ba0cf77999cd66fdb03
+Source-Hash: blake3:f93524fe6066b58d79ee97f45b8cb78d511e6f1f2e867b000f6a43620c5da20d
 Schema-Version: v1
 -->
 
@@ -20,9 +20,12 @@ The tool list of the running server is authoritative. A parameter without `(requ
 ## Common parameters
 
 - `language`: `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. The default is `python`
-- `output`: file to write
 - `dry_run`: return the action for every file and write nothing
+- `check`: write nothing, and fail with `stale_output` if a run would change a file
+- `diff`: write nothing, and return the changes as a patch in `diff`. Not together with `check`
 - `force`: replace files that Spikard did not generate, and handler skeletons that may have been edited. Ask the user first
+
+The generators keep a handler file that exists, and replace the other files.
 
 ## `init_project`
 
@@ -36,45 +39,46 @@ Creates a project and returns the files and the next steps. Read [the state of t
 
 - `schema` (required): path to the document
 - `dto`: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP
-- `output`: file to write. Without it, the result has the code in `inline_code`
-- `language`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `output`: directory for the models, the routes, the handlers, a client and tests. Without it, the result has a sketch of the code in `inline_code`, and `check` and `diff` fail
+- `strict`: fail if the code does not carry a part of the document, instead of a warning
+- `language`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_asyncapi_handlers`
 
-- `schema`, `language`, `output` (required): path to the document, and see [Common parameters](#common-parameters)
-- `dto`: as for `generate_openapi`
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `schema`, `language`, `output` (required): path to the document, the language, without `php` and `elixir`, and the directory to write to
+- `dto`: as for `generate_openapi`, without PHP
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_jsonrpc`
 
 - `schema` (required): path to the OpenRPC document
-- `output`: file to write. The default is `handlers.<ext>` in the project root
-- `language`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `output`: directory to write to. The default is `rpc`
+- `language`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_graphql`
 
 - `schema` (required): path to SDL or introspection JSON
 - `target`: `all` (default), `types`, `resolvers`, `schema`, or `rbs` for Ruby
 - `output`: file to write. The default is `generated.<ext>` in the project root
-- `language`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_protobuf`
 
 - `schema`, `output` (required): path to the `.proto` file, and the file to write
 - `target`: `all` (default), `messages` or `services`
 - `include`: list of directories for imports
-- `language`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_php_dto`
 
 Writes the PHP classes `Request` and `Response`.
 
 - `output`: directory to write to. The default is `src/Generated`
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_sql`
 
-Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its route from a comment `-- @http GET /users/{id}`.
+Writes route metadata, an OpenAPI 3.1 document and a map of the query functions as JSON, no handler. Pass the OpenAPI document to `generate_openapi` for handlers. A query gets its route from a comment `-- @http GET /users/{id}`.
 
 - `queries` (required): file or directory with annotated queries
 - `schema` (required): list of files or directories with the table definitions
@@ -85,7 +89,7 @@ Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its 
 - `no_openapi`: write no OpenAPI document
 - `api_title`, `api_version`: `info` of the OpenAPI document
 - `output`: directory to write to. The default is `generated`
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `validate_asyncapi`
 
@@ -99,22 +103,7 @@ Writes test data for the messages of an AsyncAPI document.
 
 - `schema` (required): path to the document
 - `output`: directory to write to. The default is `testing_data`
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
-
-## `generate_asyncapi_test_app`
-
-Writes a test application for an AsyncAPI document.
-
-- `schema`, `language`, `output` (required): path to the document, and see [Common parameters](#common-parameters)
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
-
-## `generate_asyncapi_bundle`
-
-Writes the test data, and a test application for every language.
-
-- `schema` (required): path to the document
-- `output`: directory to write to. The default is `.`
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `doctor`
 

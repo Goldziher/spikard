@@ -64,19 +64,18 @@ impl<'a> SchemaLowering<'a> {
         );
     }
 
-    /// Report the siblings of a `$ref` that change its type, and in `OpenAPI` 3.0 all of them.
+    /// Report the siblings of a `$ref` that change its type, and all of them where they have no effect.
     pub(super) fn check_reference_siblings(&mut self, at: &At<'a>) {
         self.report_keys_except(
             at,
             &[&["$ref"], POSITION_KEYWORDS, NEUTRAL_KEYWORDS],
             "keyword next to `$ref`",
         );
-        if self.dialect == Dialect::OpenApi30 && at.first_of(POSITION_KEYWORDS).is_some() {
-            self.diagnostics.push(
-                DiagnosticKind::VersionMismatch,
-                at.pointer.clone(),
-                "OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1",
-            );
+        if let Some(message) = self.dialect.ignored_reference_siblings()
+            && at.first_of(POSITION_KEYWORDS).is_some()
+        {
+            self.diagnostics
+                .push(DiagnosticKind::VersionMismatch, at.pointer.clone(), message);
         }
     }
 
@@ -95,17 +94,13 @@ impl<'a> SchemaLowering<'a> {
         }
     }
 
-    /// Report `at` when the document's dialect is not `dialect`.
+    /// Report `at`, a construct of `dialect`, when the dialect of the document does not have it.
     pub(in crate::frontend) fn expect_dialect(&mut self, at: &At<'a>, dialect: Dialect, what: &str) {
-        if self.dialect != dialect {
-            let version = match dialect {
-                Dialect::OpenApi30 => "3.0",
-                Dialect::OpenApi31 => "3.1",
-            };
+        if !self.dialect.agrees_with(dialect) {
             self.diagnostics.push(
                 DiagnosticKind::VersionMismatch,
                 at.pointer.clone(),
-                format!("{what} is only defined in OpenAPI {version}; it was applied anyway"),
+                format!("{what} is only defined in {}; it was applied anyway", dialect.name()),
             );
         }
     }

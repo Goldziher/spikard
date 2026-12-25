@@ -1,0 +1,201 @@
+{% macro flag(value) %}
+{% if value %}true{% else %}false{% endif %}
+{%- endmacro %}
+{% set typed = methods | rejectattr("params", "none") %}
+{% macro result(method) %}
+Promise<{% if method.result is none %}void{% else %}{{ type(method.result) }}{% endif %}>
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "handlers" %}
+import { createApp, type Handlers{% if methods %}, JsonRpcError{% endif %} } from "./routes.js";
+
+/** Implement the methods here. */
+export const handlers: Handlers = {
+{% for method in methods %}
+{% if method.docs is not none %}
+  {{ method.docs | docstring(2) }}
+{% endif %}
+  async {{ method.name }}({% if method.params is not none %}_params{% endif %}) {
+    throw JsonRpcError.notImplemented({{ method.id | string_literal }});
+  },
+{% endfor %}
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);
+{% else %}
+import { App } from "@spikard/node";
+{% if typed %}
+import type { z } from "zod";
+{% endif %}
+{% if "named" in uses %}
+import {% if not typed %}type {% endif %}* as models from "./models.js";
+{% endif %}
+
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+{% if methods %}
+const INVALID_PARAMS = -32602;
+{% endif %}
+const INTERNAL_ERROR = -32603;
+
+/** The error a method answers with. The caller receives all of it. */
+export class JsonRpcError extends Error {
+  readonly code: number;
+  readonly data: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.name = "JsonRpcError";
+    this.code = code;
+    this.data = data;
+  }
+
+  /** The error of a method without an implementation. */
+  static notImplemented(method: string): JsonRpcError {
+    return new JsonRpcError(METHOD_NOT_FOUND, `Method not implemented: ${method}`);
+  }
+}
+
+/**
+ * What the application needs: one method for every JSON-RPC method.
+ *
+ * Throw a `JsonRpcError` to answer with an error. The caller sees every other error as an internal
+ * error, without its message.
+ */
+export interface Handlers {
+{% for method in methods %}
+{% if method.docs is not none %}
+  {{ method.docs | docstring(2) }}
+{% endif %}
+  {{ method.name }}({% if method.params is not none %}params: models.{{ method.params }}{% endif %}): {{ result(method) }};
+{% endfor %}
+}
+
+/** Answers a call or a batch of calls. `undefined` means that there is nothing to answer. */
+export async function dispatch(handlers: Handlers, message: unknown): Promise<unknown> {
+  if (!Array.isArray(message) || message.length === 0) {
+    return answer(handlers, message);
+  }
+  const answers: unknown[] = [];
+  for (const call of message) {
+    const next = await answer(handlers, call);
+    if (next !== undefined) {
+      answers.push(next);
+    }
+  }
+  return answers.length === 0 ? undefined : answers;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function answer(handlers: Handlers, message: unknown): Promise<unknown> {
+  const { jsonrpc, id, method, params } = isObject(message) ? message : {};
+  const known = id === undefined || id === null || typeof id === "string" || typeof id === "number";
+  if (!known || jsonrpc !== "2.0" || typeof method !== "string") {
+    return failure(known ? id : null, new JsonRpcError(INVALID_REQUEST, "Invalid Request"));
+  }
+  try {
+    const result = await call(handlers, method, params);
+    // A call without an id is a notification.
+    return id === undefined ? undefined : { jsonrpc: "2.0", id, result: result ?? null };
+  } catch (error) {
+    if (!(error instanceof JsonRpcError)) {
+      console.error(`The JSON-RPC method ${JSON.stringify(method)} failed:`, error);
+    }
+    const reason = error instanceof JsonRpcError ? error : new JsonRpcError(INTERNAL_ERROR, "Internal error");
+    return id === undefined ? undefined : failure(id, reason);
+  }
+}
+
+function failure(id: unknown, { code, message, data }: JsonRpcError): unknown {
+  const error = data === undefined ? { code, message } : { code, message, data };
+  return { jsonrpc: "2.0", id: id ?? null, error };
+}
+
+{% if methods %}
+async function call(handlers: Handlers, method: string, params: unknown): Promise<unknown> {
+  switch (method) {
+{% for method in methods %}
+    case {{ method.id | string_literal }}:
+{% if method.params is none %}
+      named(params, [], true, true);
+      return handlers.{{ method.name }}();
+{% else %}
+      return handlers.{{ method.name }}(
+        read(
+          models.{{ method.params }}Schema,
+          named(
+            params,
+            [{% for name in method.names %}{{ name | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}],
+            {{ flag(method.by_name) }},
+            {{ flag(method.by_position) }},
+          ),
+        ),
+      );
+{% endif %}
+{% endfor %}
+    default:
+      throw new JsonRpcError(METHOD_NOT_FOUND, "Method not found");
+  }
+}
+
+function named(
+  params: unknown,
+  names: readonly string[],
+  byName: boolean,
+  byPosition: boolean,
+): Record<string, unknown> {
+  if (params === undefined) {
+    return {};
+  }
+  if (isObject(params) && (byName || Object.keys(params).length === 0)) {
+    return params;
+  }
+  if (Array.isArray(params) && (byPosition || params.length === 0) && params.length <= names.length) {
+    return Object.fromEntries(names.slice(0, params.length).map((name, index) => [name, params[index]]));
+  }
+  throw invalidParams("The method does not accept params of this structure");
+}
+
+/** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
+function invalidParams(detail: string): JsonRpcError {
+  return new JsonRpcError(INVALID_PARAMS, "Invalid params", {
+    type: "https://goldziher.github.io/spikard/errors/validation-error",
+    title: "Request Validation Failed",
+    status: 422,
+    detail,
+  });
+}
+{% else %}
+async function call(_handlers: Handlers, _method: string, _params: unknown): Promise<unknown> {
+  throw new JsonRpcError(METHOD_NOT_FOUND, "Method not found");
+}
+{% endif %}
+{% if typed %}
+
+function read<T>(schema: z.ZodType<T>, params: unknown): T {
+  const result = schema.safeParse(params);
+  if (!result.success) {
+    const issues = result.error.issues.map(({ path, message }) =>
+      path.length === 0 ? message : `${path.map(String).join(".")}: ${message}`,
+    );
+    throw invalidParams(issues.join("; "));
+  }
+  return result.data;
+}
+{% endif %}
+
+/** The application, which answers JSON-RPC calls at `POST /rpc`. */
+export function createApp(handlers: Handlers): App {
+  const app = new App();
+  app.post("/rpc", {}, async (request) => {
+    const content = await dispatch(handlers, request.body);
+    return content === undefined ? { statusCode: 204 } : { content };
+  });
+  return app;
+}
+{% endif %}

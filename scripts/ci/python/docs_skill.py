@@ -6,7 +6,7 @@ A marker in a reference of the skill names a region, and the fenced block below 
 
 `docs_build.py render` writes the blocks. `docs_build.py check` reports a block that differs from its region, a block in
 one of LANGUAGES without a marker, and a language that does not show all of TOPICS. Coding agents copy these programs,
-so the skill has only programs that CI runs.
+so the skill has only programs whose example has a test.
 """
 
 from __future__ import annotations

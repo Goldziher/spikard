@@ -8,8 +8,8 @@ name: spikard
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:e277df75ce4b08d2a8e64471d87e7f72ca620b2f74aa494398d96999a5b491e4
-Source-Hash: blake3:39638d307a152310e1390245bff78cd3da23b2dcc381f8fbd37f0560cd5862be
+Content-Hash: blake3:53159be226a791d4baa5ef492320e61d5e8cec294641d0b5be6560b44127de54
+Source-Hash: blake3:f93524fe6066b58d79ee97f45b8cb78d511e6f1f2e867b000f6a43620c5da20d
 Schema-Version: v1
 -->
 
@@ -67,7 +67,7 @@ Lifecycle hooks, dependency injection, server-sent events and WebSocket handlers
 
 ## Start from an API schema
 
-Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. Outside Rust, do not expect the project of `spikard init` or generated routes to run with the current packages. Keep the generated models, and write the handlers as in the reference of the language.
+Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. The project of `spikard init` does not run in most languages. Edit only the handler file of the generated code: the next run replaces the others.
 
 - [references/codegen.md](references/codegen.md): the commands, their options, the errors and the state of the generated code
 - [references/mcp-tools.md](references/mcp-tools.md): the same operations as MCP tools, with their parameters

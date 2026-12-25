@@ -284,12 +284,12 @@ fn a_client_with_the_token_can_use_the_tools() {
         "method": "tools/call",
         "params": {
             "name": "generate_openapi",
-            "arguments": { "schema": "openapi.yaml", "output": "api.py" }
+            "arguments": { "schema": "openapi.yaml", "output": "api" }
         }
     }))
     .result();
     assert_eq!(called["structuredContent"]["files"][0]["action"], "create", "{called}");
-    assert!(work.join("api.py").is_file());
+    assert!(work.join("api/handlers.py").is_file());
 
     let (stdout, log) = server.stop();
     assert_eq!(stdout, "");

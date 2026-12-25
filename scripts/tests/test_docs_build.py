@@ -387,7 +387,7 @@ class PluginClientTests(unittest.TestCase):
         """The agents with an install command and those without one, which each page lists in one line."""
         text = (ROOT / page).read_text(encoding="utf-8")
         found = []
-        for start in ("Install it in ", "Only manifests, without a tested install command: "):
+        for start in ("Install it in ", "Only manifests, without an install command: "):
             lines = [line.partition(start)[2] for line in text.splitlines() if start in line]
             assert len(lines) == 1, f"{page}: {len(lines)} lines with {start!r}"
             names = lines[0].partition(". ")[0].rstrip(".").replace(" and ", ", ")

@@ -1,0 +1,18 @@
+{% macro literal(value) %}
+{% if value is none %}nil{% elif value is true %}true{% elif value is false %}false{% elif value is string %}{{ value | string_literal }}{% else %}{{ value }}{% endif %}
+{%- endmacro %}
+{# A predicate of Dry::Types for each JSON Schema keyword, by kind of type. #}
+{% set numbers = {"minimum": "gteq", "maximum": "lteq", "exclusiveMinimum": "gt", "exclusiveMaximum": "lt"} %}
+{% set texts = {"minLength": "min_size", "maxLength": "max_size", "pattern": "format"} %}
+{% set lists = {"minItems": "min_size", "maxItems": "max_size"} %}
+{% set predicates = {"integer": numbers, "number": numbers, "string": texts, "array": lists} %}
+{% macro limits(ty) %}
+{% for keyword, value in ty.limits | items if keyword in predicates[ty.kind] %}{% if loop.first %}.constrained({% endif %}{{ predicates[ty.kind][keyword] | identifier("variable") }}: {% if keyword == "pattern" %}Regexp.new({{ value | string_literal }}){% else %}{{ literal(value) }}{% endif %}{% if loop.last %}){% else %}, {% endif %}{% endfor %}
+{%- endmacro %}
+{% macro base(kind) %}
+{% if kind == "string" %}Types::String{% elif kind == "integer" %}Types::Integer{% elif kind == "number" %}Types::Coercible::Float{% elif kind == "boolean" %}Types::Bool{% else %}Types::Any{% endif %}
+{%- endmacro %}
+{# In a class, `Error` alone is the one of `Dry::Struct`, not the one of the document. #}
+{% macro type(ty, in_class=false) %}
+{% if ty.kind == "null" %}Types::Nil{% elif ty.kind in ["string", "uuid", "bytes"] %}Types::String{% elif ty.kind == "date" %}Types::JSON::Date{% elif ty.kind == "date_time" %}Types::JSON::DateTime{% elif ty.kind == "literal" %}{% if ty.value is string %}Types::String{% else %}Types::Any{% endif %}.enum({{ literal(ty.value) }}){% elif ty.kind == "array" %}Types::Array.of({{ type(ty.item, in_class) }}){% elif ty.kind == "map" %}Types::Hash.map(Types::Coercible::String, {{ type(ty.item, in_class) }}){% elif ty.kind == "named" %}{% if in_class %}::{% endif %}{{ ty.name }}{% else %}{{ base(ty.kind) }}{% endif %}{{ limits(ty) }}{% if ty.nullable %}.optional{% endif %}
+{%- endmacro %}

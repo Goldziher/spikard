@@ -287,6 +287,12 @@ impl<'a> SchemaLowering<'a> {
         let Some(declared) = at.get("discriminator") else {
             return Ok(None);
         };
+        // `AsyncAPI` writes only the name of the property.
+        let property = if let Node::String(property) = declared.node {
+            property.clone()
+        } else {
+            declared.required_string("propertyName")?
+        };
         self.report_keys_except(&declared, &[&["propertyName", "mapping"]], "discriminator key");
         let mut mapping = Vec::new();
         for (value, target) in declared.entries_of("mapping")? {
@@ -332,10 +338,7 @@ impl<'a> SchemaLowering<'a> {
                 ),
             }
         }
-        Ok(Some(Discriminator {
-            property: declared.required_string("propertyName")?,
-            mapping,
-        }))
+        Ok(Some(Discriminator { property, mapping }))
     }
 
     /// A mapping value is a reference or a bare component name.

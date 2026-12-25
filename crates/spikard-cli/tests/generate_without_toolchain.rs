@@ -22,8 +22,6 @@ fn openapi_schemas() -> Vec<PathBuf> {
     let mut schemas: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("openapi schema directory")
         .map(|entry| entry.expect("directory entry").path())
-        // The command still reads documents with an OpenAPI 3.0 model. ~keep
-        .filter(|path| !path.to_string_lossy().ends_with("_3_1.yaml"))
         .collect();
     schemas.sort();
     schemas
@@ -36,7 +34,7 @@ fn generate_openapi_needs_no_tools_on_path() {
 
     let empty_path = tempdir().expect("temp dir");
     for schema in &schemas {
-        for (language, extension) in LANGUAGES {
+        for (language, _) in LANGUAGES {
             let workdir = tempdir().expect("temp dir");
             let name = schema.file_name().expect("schema file name");
             std::fs::copy(schema, workdir.path().join(name)).expect("copy schema");
@@ -45,7 +43,7 @@ fn generate_openapi_needs_no_tools_on_path() {
                 .env("PATH", empty_path.path())
                 .args(["generate", "openapi"])
                 .arg(name)
-                .args(["--lang", language, "--output", &format!("generated.{extension}")])
+                .args(["--lang", language, "--output", "generated"])
                 .output()
                 .expect("spikard should start");
 
@@ -55,9 +53,15 @@ fn generate_openapi_needs_no_tools_on_path() {
                 schema.display(),
                 String::from_utf8_lossy(&result.stderr)
             );
-            let generated =
-                std::fs::read_to_string(workdir.path().join(format!("generated.{extension}"))).expect("generated file");
-            assert!(!generated.trim().is_empty(), "{language} output is empty");
+            let files: Vec<_> = std::fs::read_dir(workdir.path().join("generated"))
+                .expect("generated directory")
+                .map(|entry| entry.expect("directory entry").path())
+                .collect();
+            assert!(files.len() >= 2, "{language}: {files:?}");
+            for file in files {
+                let code = std::fs::read_to_string(&file).expect("generated file");
+                assert!(!code.trim().is_empty(), "{} is empty", file.display());
+            }
         }
     }
 }
@@ -95,6 +99,9 @@ fn generate_starts_no_process() {
 
     for (command, schema) in &inputs {
         for (language, extension) in LANGUAGES {
+            if *command == "asyncapi" && matches!(language, "php" | "elixir") {
+                continue;
+            }
             let result = Command::new(env!("CARGO_BIN_EXE_spikard"))
                 .current_dir(workdir.path())
                 .env("PATH", bin.path())

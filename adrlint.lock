@@ -145,3 +145,8 @@ blake3 = "c3a8e2374d5f8f0d9b9049753c7aed727dc05bf3de26b9720c37ccb95105dbbe"
 number = 39
 status = "accepted"
 blake3 = "b21ed3f9169458579fedb808c50d53afb134a11971c6cb11951f9df736ce0162"
+
+[adrs."docs/adr/0041-keep-sql-to-http-as-schema-extraction.md"]
+number = 41
+status = "accepted"
+blake3 = "dd2de4093019b4c8489f0c9630ad4cbbddfea3650ac164146452c22ce27df46c"

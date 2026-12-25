@@ -10,9 +10,9 @@ for the topic yet; the README of its language in that directory gives the reason
       programs use the existing API, but their tests do not compile.
     - Elixir: the error-handling program, and the handler test. `Spikard.Request` is named `Spikard.Conn`. The handler
       test does not compile, which stops the tests of all Elixir programs.
-    - TypeScript: the authentication program. The `App` of the package has no authentication options yet, so do not use
-      this program. The types of the package also reject the call `app.get(path, handler)`, which works at
-      run time.
+    - TypeScript: every program runs, but none passes the type check. The type declarations of the package describe
+      another class `App`, without `get`, `post` and `run`. Older versions of the package also ignore the authentication
+      options and answer every request.
 
 ## Validate a request body
 

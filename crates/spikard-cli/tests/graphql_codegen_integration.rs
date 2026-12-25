@@ -276,7 +276,7 @@ fn test_rust_generate_query_resolvers() -> Result<()> {
     assert!(result.contains("pub async fn users"), "users resolver missing");
     assert!(result.contains("Result<"), "Result return type missing");
     assert!(
-        result.contains("Err(async_graphql::Error::new(\"Implement query resolver for hello\"))"),
+        result.contains("Err(async_graphql::Error::new(\"not implemented: query `hello`\"))"),
         "query resolvers should use explicit error stubs instead of todo!()"
     );
     assert!(
@@ -313,13 +313,53 @@ fn test_rust_generate_mutation_resolvers() -> Result<()> {
         "updateUser resolver missing"
     );
     assert!(
-        result.contains("Err(async_graphql::Error::new(\"Implement mutation resolver for createUser\"))"),
+        result.contains("Err(async_graphql::Error::new(\"not implemented: mutation `createUser`\"))"),
         "mutation resolvers should use explicit error stubs instead of todo!()"
     );
     assert!(
         !result.contains("todo!("),
         "Rust GraphQL stubs should not panic with todo!()"
     );
+
+    Ok(())
+}
+
+#[test]
+fn test_rust_unimplemented_resolvers_answer_with_a_graphql_error() -> Result<()> {
+    let schema = r#"
+        type Query { hello: String! }
+        type Mutation { greet(name: String!): String! }
+        type Subscription { events: String! }
+    "#;
+    let queries = r##"
+#[cfg(test)]
+mod stubs {
+    use super::*;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn every_stub_is_an_error() {
+        let schema = build_schema();
+        for (query, message) in [
+            ("{ hello }", "not implemented: query `hello`"),
+            (r#"mutation { greet(name: "Ada") }"#, "not implemented: mutation `greet`"),
+        ] {
+            let response = schema.execute(query).await;
+            assert_eq!(response.errors.len(), 1, "{response:?}");
+            assert_eq!(response.errors[0].message, message);
+        }
+        let responses: Vec<_> = schema.execute_stream("subscription { events }").collect().await;
+        assert_eq!(responses.len(), 1, "{responses:?}");
+        assert_eq!(responses[0].errors[0].message, "not implemented: subscription `events`");
+    }
+}
+"##;
+
+    let code = generate_rust_graphql(schema, "all")? + queries;
+    let _guard = RUST_CARGO_VALIDATION_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    QualityValidator::new(TargetLanguage::Rust).run_rust_tests(&code)?;
 
     Ok(())
 }
@@ -2546,6 +2586,27 @@ fn assert_special_text_survives(sdl: &str) -> Result<()> {
     Ok(())
 }
 
+/// The value of a literal whose only escapes are `\x53` and a backslash before the character itself.
+fn unescape(literal: &str) -> String {
+    let mut value = String::new();
+    let mut characters = literal.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            value.push(character);
+            continue;
+        }
+        match characters.next().expect("an escaped character") {
+            'x' => {
+                let code: String = characters.by_ref().take(2).collect();
+                assert_eq!(code, "53");
+                value.push('S');
+            }
+            escaped => value.push(escaped),
+        }
+    }
+    value
+}
+
 #[test]
 fn test_python_schema_embeds_descriptions_in_a_string() -> Result<()> {
     let result = generate_python_graphql(SCHEMA_WITH_SPECIAL_TEXT, "schema")?;
@@ -2554,25 +2615,24 @@ fn test_python_schema_embeds_descriptions_in_a_string() -> Result<()> {
     let (literal, _) = rest.split_once("\"\"\"").expect("end of the SDL");
     assert!(literal.contains("type Query"), "the literal ends early:\n{result}");
 
-    let mut sdl = String::new();
-    let mut characters = literal.chars();
-    while let Some(character) = characters.next() {
-        sdl.push(if character == '\\' {
-            characters.next().expect("an escaped character")
-        } else {
-            character
-        });
-    }
-    assert_special_text_survives(&sdl)
+    assert_special_text_survives(&unescape(literal))
 }
 
 #[test]
-fn test_ruby_schema_embeds_the_sdl_verbatim() -> Result<()> {
+fn test_ruby_schema_embeds_the_sdl_without_ending_the_heredoc() -> Result<()> {
     let result = generate_ruby_graphql(SCHEMA_WITH_SPECIAL_TEXT, "schema")?;
 
-    let (_, rest) = result.split_once("SCHEMA_SDL = <<~'SDL_'\n").expect("start of the SDL");
-    let (sdl, _) = rest.split_once("\nSDL_\n").expect("end of the SDL");
-    assert_special_text_survives(sdl)
+    let (_, rest) = result.split_once("SCHEMA_SDL = <<~SDL\n").expect("start of the SDL");
+    let (sdl, _) = rest.split_once("\nSDL\n").expect("end of the SDL");
+    assert!(
+        !sdl.lines().any(|line| line.trim() == "SDL"),
+        "a description ends the heredoc:\n{result}"
+    );
+    assert!(
+        !sdl.replace("\\#", "").contains("#{"),
+        "the heredoc interpolates:\n{result}"
+    );
+    assert_special_text_survives(&unescape(sdl))
 }
 
 #[test]
@@ -2580,7 +2640,7 @@ fn test_typescript_deprecation_reason_stays_inside_its_comment() -> Result<()> {
     let result = generate_typescript_graphql(SCHEMA_WITH_SPECIAL_TEXT, "types")?;
 
     assert!(
-        result.contains("/** @deprecated back\\slash * / \"x\" */"),
+        result.contains("/** @deprecated back\\slash *\\/ \"x\" */"),
         "reason not escaped:\n{result}"
     );
     Ok(())
@@ -2600,7 +2660,7 @@ fn test_rust_scalar_description_stays_inside_its_comment() -> Result<()> {
     let result = generate_rust_graphql(schema, "types")?;
 
     assert!(
-        result.contains("/// Custom scalar type: An amount of money in cents\npub type Money = String;"),
+        result.contains("/// Custom scalar type: An amount of money\n/// in cents\npub type Money = String;"),
         "description leaves the comment:\n{result}"
     );
     Ok(())

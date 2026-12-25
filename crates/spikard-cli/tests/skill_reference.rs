@@ -26,9 +26,10 @@ const SCHEMAS: [(&str, &str); 4] = [
     ("proto/user.proto", "testing_data/schemas/user-service.proto"),
 ];
 
-/// Fewer than this many commands or options means that the tests no longer find them.
+/// Fewer than this many commands, options or table entries means that the tests no longer find them.
 const MINIMUM_COMMANDS: usize = 10;
 const MINIMUM_OPTIONS: usize = 20;
+const MINIMUM_OUTPUT_COMMANDS: usize = 5;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -207,46 +208,60 @@ fn options_by_command() -> BTreeMap<Vec<String>, BTreeSet<String>> {
     found
 }
 
-/// The longest start of `words` that is a command, for example `generate openapi`.
-fn command_of<'a>(known: &BTreeMap<Vec<String>, BTreeSet<String>>, words: &'a [String]) -> &'a [String] {
-    (0..=words.len())
+/// Compare a command line, without the leading `spikard`, with the help. Returns the number of its options.
+///
+/// The command is the longest start of the line that the help knows, for example `generate openapi`. A command that has
+/// subcommands takes no other word, so `generate nosuch` is not the command `generate`.
+fn check_command(known: &BTreeMap<Vec<String>, BTreeSet<String>>, line: &str) -> Result<usize, String> {
+    let words: Vec<String> = line.split_whitespace().map(ToString::to_string).collect();
+    let command = (0..=words.len())
         .rev()
         .map(|length| &words[..length])
         .find(|prefix| known.contains_key(*prefix))
-        .expect("the command without words is known")
+        .ok_or("the help of spikard is missing")?;
+    let has_subcommands = known
+        .keys()
+        .any(|other| other.len() > command.len() && other.starts_with(command));
+    if has_subcommands && let Some(word) = words[command.len()..].iter().find(|word| !word.starts_with('-')) {
+        return Err(format!("no such command: {line}: {word}"));
+    }
+    let used = options(line);
+    match used.iter().find(|option| !known[command].contains(*option)) {
+        Some(option) => Err(format!("{line}: no option {option}")),
+        None => Ok(used.len()),
+    }
 }
 
-fn words(line: &str) -> Vec<String> {
-    line.split_whitespace().skip(1).map(ToString::to_string).collect()
+/// The commands in the first column of the table that says what happens without an output path.
+fn commands_without_output(page: &str) -> Vec<&str> {
+    page.split("\n## ")
+        .find(|section| section.starts_with("Without an output path\n"))
+        .into_iter()
+        .flat_map(str::lines)
+        .filter_map(|line| line.strip_prefix('|')?.split('|').next())
+        .flat_map(code_spans)
+        .collect()
 }
 
 #[test]
 fn every_command_and_option_of_the_skill_is_in_the_help() {
     let known = options_by_command();
     let anywhere: BTreeSet<&String> = known.values().flatten().collect();
+    let check = |page: &str, line: &str| check_command(&known, line).unwrap_or_else(|error| panic!("{page}: {error}"));
     let mut checked = 0;
 
     for (page, code) in command_blocks() {
-        for line in code.lines().filter(|line| is_command(line)) {
-            let words = words(line);
-            let command = command_of(&known, &words);
-            assert!(!command.is_empty(), "{page}: no such command: {line}");
-            for option in options(line) {
-                assert!(known[command].contains(&option), "{page}: {line}: no option {option}");
-                checked += 1;
-            }
+        for line in code.lines().filter_map(|line| line.strip_prefix("spikard ")) {
+            checked += check(&page, line);
         }
     }
 
     for (page, text) in pages() {
         let prose = split_blocks(&text).1;
         for span in code_spans(&prose) {
-            if span.starts_with("spikard ") {
-                let words = words(span);
-                assert!(
-                    !command_of(&known, &words).is_empty(),
-                    "{page}: no such command: {span}"
-                );
+            if let Some(line) = span.strip_prefix("spikard ") {
+                checked += check(&page, line);
+                continue;
             }
             for option in options(span) {
                 assert!(anywhere.contains(&option), "{page}: no option {option}");
@@ -255,6 +270,41 @@ fn every_command_and_option_of_the_skill_is_in_the_help() {
         }
     }
     assert!(checked >= MINIMUM_OPTIONS, "only {checked} options were compared");
+
+    let page = pages()
+        .remove("references/codegen.md")
+        .expect("the reference of the commands");
+    let commands = commands_without_output(&page);
+    assert!(commands.len() >= MINIMUM_OUTPUT_COMMANDS, "{commands:?}");
+    for command in commands {
+        check("references/codegen.md", command);
+    }
+}
+
+#[test]
+fn an_unknown_command_or_option_is_noticed() {
+    let known = options_by_command();
+    for (line, error) in [
+        ("nosuch", "no such command: nosuch: nosuch"),
+        ("generate nosuch", "no such command: generate nosuch: nosuch"),
+        (
+            "testing asyncapi nosuch",
+            "no such command: testing asyncapi nosuch: nosuch",
+        ),
+        ("init --dialect", "init --dialect: no option --dialect"),
+        (
+            "generate openapi --nosuch",
+            "generate openapi --nosuch: no option --nosuch",
+        ),
+    ] {
+        assert_eq!(check_command(&known, line), Err(error.to_string()));
+    }
+    assert_eq!(check_command(&known, "generate openapi api.yaml --lang python"), Ok(1));
+    assert_eq!(check_command(&known, "--help"), Ok(1));
+
+    let page = "# Page\n\n## Without an output path\n\n| Command | Result |\n| --- | --- |\n| `generate nosuch`, `init` | \
+                Writes `rpc/` |\n\n## Options\n\n| `--lang` | A language |\n";
+    assert_eq!(commands_without_output(page), ["generate nosuch", "init"]);
 }
 
 /// The parameters of a section of the tool reference, with whether each is required.

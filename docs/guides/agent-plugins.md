@@ -1,10 +1,10 @@
 # Coding agent plugins
 
-The Spikard plugin gives a coding agent one skill and a connection to the local Spikard MCP server. The skill shows how to build and test a service in Python, TypeScript, Ruby and Rust, and how to generate code from an API schema. Its programs are the [examples](https://github.com/Goldziher/spikard/tree/main/examples) that CI runs.
+The Spikard plugin gives a coding agent one skill and a connection to the local Spikard MCP server. The skill shows how to build and test a service in Python, TypeScript, Ruby and Rust, and how to generate code from an API schema. Its programs come from the [examples](https://github.com/Goldziher/spikard/tree/main/examples) in the repository, which have tests. `mise run examples:typescript` stops at the type check, before the tests, so no CI job proves the TypeScript programs today.
 
 Install it in Claude Code, OpenCode, Pi and Hermes. The [sections below](#install) have the commands.
 
-Only manifests, without a tested install command: Codex, Cursor, Gemini, Kimi, Factory, Copilot and Agent Plugins. See [Other clients](#other-clients).
+Only manifests, without an install command: Codex, Cursor, Gemini, Kimi, Factory, Copilot and Agent Plugins. See [Other clients](#other-clients).
 
 ## The Spikard CLI
 
@@ -61,6 +61,7 @@ The PyPI package `spikard-hermes-plugin` has the same files. The tool `spikard_c
 
 - CI loads the plugin of the repository with the plugin code of OpenCode, Pi and Hermes, and calls the MCP server through the Hermes plugin.
 - The Claude Code commands were run by hand on a checkout with Claude Code 2.1.358. CI does not run them.
+- The install commands for OpenCode, Pi and Hermes were not run in those clients.
 
 ## Other clients
 
