@@ -50,13 +50,8 @@ impl Handler for Interpreter {
 fn part_of(data: &RequestData, name: &str) -> Option<Value> {
     let mut path = name.split('.');
     let root = match path.next()? {
-        "query" => {
-            return data
-                .raw_query_params
-                .get(path.next()?)?
-                .first()
-                .map(|value| json!(value));
-        }
+        // The server fills `raw_query_params` only for routes with a parameter validator.
+        "query" => data.query_params.as_ref().clone(),
         "raw_body" => json!({ "size": data.raw_body.as_ref()?.len() }),
         "params" => data.validated_params.as_deref()?.clone(),
         "body" => data.body.as_ref().clone(),
