@@ -19,7 +19,7 @@ const PROJECT_BIN_DIRS: [&str; 4] = [".venv/bin", ".venv/Scripts", "node_modules
 
 /// Parses every Python file of the project without importing it or writing bytecode.
 ///
-/// It has to run with `-I`: with `-c` alone, Python searches the working directory first, so a `re.py` of the
+/// It has to run with `-I`: with `-c` alone, Python searches the working directory first, so an `ast.py` of the
 /// project would run instead of the standard module.
 const PYTHON_SYNTAX_SCRIPT: &str = r#"
 import ast, os, sys
@@ -514,7 +514,7 @@ mod tests {
     fn the_python_syntax_check_runs_no_code_of_the_project() {
         let project = tempdir().expect("temp dir");
         fs::write(
-            project.path().join("re.py"),
+            project.path().join("ast.py"),
             "raise SystemExit(\"the project code ran\")\n",
         )
         .expect("write module");
