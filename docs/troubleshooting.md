@@ -639,7 +639,7 @@ class User
 
 **Prevention Tips:**
 
-- Use PHP 8.1+ for property types
+- Use a PHP version that the [support matrix](reference/support-matrix.md) lists
 - Specify formats in OpenAPI schema
 - Run PHPStan with `--level=max` locally
 - Keep generated code in separate namespace
