@@ -31,6 +31,7 @@ uuid = "1.30"
 
 [dev-dependencies]
 criterion.workspace = true
+proptest.workspace = true
 tokio-test = "0.4"
 
 [[bench]]
