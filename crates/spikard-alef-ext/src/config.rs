@@ -48,6 +48,16 @@ impl HttpExtensionConfig {
             .context("failed to parse spikard-http.toml config")
     }
 
+    /// Parse the text of `spikard-http.toml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the text is not TOML or does not match [`HttpExtensionConfig`].
+    pub fn parse(raw: &str) -> Result<Self> {
+        let doc: toml::Value = toml::from_str(raw).context("failed to parse spikard-http.toml")?;
+        Self::from_toml(&doc)
+    }
+
     /// Load from `spikard-http.toml` in the current working directory.
     ///
     /// Returns `Ok(Default::default())` if the file does not exist.
@@ -61,7 +71,6 @@ impl HttpExtensionConfig {
             return Ok(Self::default());
         }
         let raw = std::fs::read_to_string(path).context("failed to read spikard-http.toml")?;
-        let doc: toml::Value = toml::from_str(&raw).context("failed to parse spikard-http.toml")?;
-        Self::from_toml(&doc)
+        Self::parse(&raw)
     }
 }
