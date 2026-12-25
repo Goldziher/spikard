@@ -37,6 +37,7 @@ public class HarnessMain {
             String spikardServerPort = System.getenv("SPIKARD_SERVER_PORT");
             String sutUrl = System.getenv("SUT_URL");
             int effectivePort;
+            // The host in SUT_URL can be a name, but the server binds IP addresses only.
             String effectiveHost = "{{ host }}";
 
             if (spikardServerPort != null && !spikardServerPort.isEmpty()) {
@@ -51,7 +52,6 @@ public class HarnessMain {
             } else if (sutUrl != null && !sutUrl.isEmpty()) {
                 try {
                     URI uri = new URI(sutUrl);
-                    effectiveHost = uri.getHost() != null ? uri.getHost() : effectiveHost;
                     effectivePort = uri.getPort() > 0 ? uri.getPort() : {{ port }};
                 } catch (Exception e) {
                     System.err.println("Warning: failed to parse SUT_URL: " + e.getMessage());
