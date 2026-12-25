@@ -1,0 +1,101 @@
+package dev.spikard;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.util.Objects;
+
+/** Gives an {@link App} its server configuration. */
+@SuppressWarnings("PMD")
+public final class AppConfigurator {
+    private static final int PORT_MASK = 0xFFFF;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+        .registerModule(new Jdk8Module())
+        .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+        .setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
+    private AppConfigurator() {
+        // Utility class; no instances
+    }
+
+    /**
+     * Set the server configuration of an app, such as its host and port.
+     *
+     * <p>Call it before {@link App#run()}. It replaces an earlier configuration.
+     *
+     * @param app the app that will serve with the configuration
+     * @param config the configuration
+     * @throws SpikardRsException if the configuration is not valid or the app is closed
+     */
+    public static void configure(final App app, final ServerConfig config) throws SpikardRsException {
+        Objects.requireNonNull(app, "app must not be null");
+        Objects.requireNonNull(config, "config must not be null");
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment json = arena.allocateFrom(toJson(config));
+            MemorySegment nativeConfig = (MemorySegment) NativeLib.SPIKARD_SERVER_CONFIG_FROM_JSON.invoke(json);
+            if (nativeConfig.equals(MemorySegment.NULL)) {
+                throw new SpikardRsException("The server configuration is not valid: " + lastError());
+            }
+            try {
+                configureNative(app, nativeConfig);
+            } finally {
+                NativeLib.SPIKARD_SERVER_CONFIG_FREE.invoke(nativeConfig);
+            }
+        } catch (SpikardRsException failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new SpikardRsException("Failed to configure the app", failure);
+        }
+    }
+
+    private static String toJson(final ServerConfig config) throws Exception {
+        ObjectNode json = MAPPER.valueToTree(config);
+        JsonNode port = json.get("port");
+        if (port != null && port.isIntegralNumber()) {
+            // A port above 32767 is negative in the signed type of the record.
+            json.put("port", port.intValue() & PORT_MASK);
+        }
+        return MAPPER.writeValueAsString(json);
+    }
+
+    private static void configureNative(final App app, final MemorySegment nativeConfig) throws Throwable {
+        SymbolLookup lookup = SymbolLookup.loaderLookup();
+        MemorySegment address = lookup.find("spikard_app_config")
+            .or(() -> lookup.find("_spikard_app_config"))
+            .orElseThrow();
+        MethodHandle configure = Linker.nativeLinker().downcallHandle(
+            address,
+            FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG)
+        );
+        // App keeps its native handle private and has no method for the configuration.
+        var borrow = App.class.getDeclaredMethod("borrowOwnerHandle");
+        borrow.setAccessible(true);
+        try (AutoCloseable lease = (AutoCloseable) borrow.invoke(app)) {
+            var handle = lease.getClass().getDeclaredMethod("handle");
+            handle.setAccessible(true);
+            long owner = (long) handle.invoke(lease);
+            // The native side changes the app in place and returns the handle it received.
+            if ((long) configure.invokeExact(owner, nativeConfig.address()) != owner) {
+                throw new SpikardRsException("The app did not accept the configuration: " + lastError());
+            }
+        }
+    }
+
+    private static String lastError() throws Throwable {
+        MemorySegment message = (MemorySegment) NativeLib.SPIKARD_LAST_ERROR_CONTEXT.invoke();
+        return message.equals(MemorySegment.NULL)
+            ? "no details"
+            : message.reinterpret(Long.MAX_VALUE).getString(0);
+    }
+}
