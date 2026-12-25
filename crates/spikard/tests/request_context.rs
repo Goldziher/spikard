@@ -87,3 +87,17 @@ async fn a_request_without_a_token_has_no_claims() {
         json!({ "claims": null, "method": "POST", "content_type": "application/json" })
     );
 }
+
+#[tokio::test]
+async fn a_handler_reads_repeated_query_values_without_a_parameter_schema() {
+    let mut app = App::new();
+    app.route(post("/tags"), |ctx: RequestContext| async move {
+        Ok(HttpResponse::json(json!(ctx.raw_query_params())))
+    })
+    .expect("route");
+
+    let (status, body) = send(app, "/tags?tag=a&tag=b", None).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "tag": ["a", "b"] }));
+}
