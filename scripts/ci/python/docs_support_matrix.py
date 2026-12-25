@@ -45,7 +45,7 @@ RESULTS = "target/support-results.json"
 FIXTURES = "fixtures"
 SKIPS = f"{FIXTURES}/skips.toml"
 GAPS = "crates/spikard-e2e-http/binding-gaps.json"
-CORE = ("crates/spikard/src", "crates/spikard-core/src", "crates/spikard-http/src")
+CORE = ("crates/spikard/src", "crates/spikard-core/src", "crates/spikard-http/src", "crates/spikard-graphql/src")
 REPOSITORY = "https://github.com/Goldziher/spikard"
 TIER_1 = 1
 # Where the minimum version of a binding is not named after its language. ~keep
