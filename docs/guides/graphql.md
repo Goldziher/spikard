@@ -72,13 +72,14 @@ struct Query;
 impl Query {
     async fn tenant(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
         let context = ctx.data::<GraphQLRequestContext>()?;
-        Ok(context.request().headers.get("x-tenant").cloned())
+        let tenant = context.request().header("x-tenant");
+        Ok(tenant.and_then(|value| value.to_str().ok()).map(str::to_string))
     }
 }
 ```
 
-`request()` returns the `RequestData` of the route: headers (with lower-case names), cookies, path parameters and the
-dependencies that the route declares. `claims()` returns the claims of the token when JWT authentication is on.
+`request()` returns the `RequestData` of the route: headers, cookies, path parameters and the dependencies that
+the route declares. `claims()` returns the claims of the token when JWT authentication is on.
 
 ## Errors
 
@@ -96,10 +97,11 @@ A request that is not a valid GraphQL request answers with a problem document (`
 
 | Status | Cause                                                                    |
 | ------ | ------------------------------------------------------------------------ |
-| 400    | The JSON is malformed, `query` is missing or `variables` is not an object |
+| 400    | The JSON or the URL is malformed                                         |
 | 405    | The operation over `GET` is not a query                                  |
 | 413    | The body is larger than the limit                                        |
 | 415    | The content type of a `POST` body is not JSON                            |
+| 422    | `query` is missing or `variables` is not an object                       |
 | 500    | The server failed; the log has the cause                                 |
 
 ## Limits

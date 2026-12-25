@@ -66,12 +66,16 @@ impl Query {
 
     async fn header(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
         let context = ctx.data::<GraphQLRequestContext>()?;
-        Ok(context.request().headers.get(&name).cloned())
+        Ok(context
+            .request()
+            .header(name.as_str())
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string))
     }
 
     async fn cookie(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
         let context = ctx.data::<GraphQLRequestContext>()?;
-        Ok(context.request().cookies.get(&name).cloned())
+        Ok(context.request().cookie(&name).map(str::to_string))
     }
 
     async fn subject(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
@@ -81,7 +85,7 @@ impl Query {
 
     async fn dependency(&self, ctx: &Context<'_>, name: String) -> async_graphql::Result<Option<String>> {
         let context = ctx.data::<GraphQLRequestContext>()?;
-        let dependencies = context.request().dependencies.as_ref();
+        let dependencies = context.request().dependencies();
         Ok(dependencies
             .and_then(|dependencies| dependencies.get::<String>(&name))
             .map(|value| String::clone(&value)))
@@ -307,14 +311,18 @@ async fn resolver_error_keeps_its_message_and_path() {
 async fn malformed_requests_are_problems() {
     let server = Server::with_defaults();
 
-    for body in [
-        "{not json",
-        r#"{"variables": {}}"#,
-        r#"{"query": "{ version }", "variables": "id=1"}"#,
-        r#"[{"query": "{ version }"}]"#,
+    for (body, status, code) in [
+        ("{not json", 400, "bad_request"),
+        (r#"{"variables": {}}"#, 422, "validation_error"),
+        (
+            r#"{"query": "{ version }", "variables": "id=1"}"#,
+            422,
+            "validation_error",
+        ),
+        (r#"[{"query": "{ version }"}]"#, 422, "validation_error"),
     ] {
-        let problem = assert_problem(&post(&server.client, body.to_string()).await, 400);
-        assert_eq!(problem["code"], "bad_request", "body: {body}");
+        let problem = assert_problem(&post(&server.client, body.to_string()).await, status);
+        assert_eq!(problem["code"], code, "body: {body}");
     }
     assert_eq!(server.resolver_calls(), 0);
 }
@@ -457,14 +465,22 @@ async fn document_errors_over_get_use_the_errors_array() {
 async fn malformed_get_requests_are_problems() {
     let server = Server::with_defaults();
 
-    for parameters in [
-        &[("variables", "{}")] as &[_],
-        &[("query", "{ version }"), ("variables", "{")],
-        &[("query", "{ version }"), ("variables", "[1]")],
-        &[("query", "{ version }"), ("query", "{ version }")],
+    for (parameters, status, code) in [
+        (&[("variables", "{}")] as &[_], 422, "validation_error"),
+        (&[("query", "{ version }"), ("variables", "{")], 400, "bad_request"),
+        (
+            &[("query", "{ version }"), ("variables", "[1]")],
+            422,
+            "validation_error",
+        ),
+        (
+            &[("query", "{ version }"), ("query", "{ version }")],
+            400,
+            "bad_request",
+        ),
     ] {
-        let problem = assert_problem(&server.get(parameters).await, 400);
-        assert_eq!(problem["code"], "bad_request", "{parameters:?}");
+        let problem = assert_problem(&server.get(parameters).await, status);
+        assert_eq!(problem["code"], code, "{parameters:?}");
     }
     assert_eq!(server.resolver_calls(), 0);
 }

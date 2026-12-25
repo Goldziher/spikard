@@ -1,7 +1,5 @@
 //! What a resolver can read about the HTTP request.
 
-use axum::body::Body;
-use axum::http::Request;
 use spikard_http::{Claims, RequestData};
 use std::fmt;
 use std::sync::Arc;
@@ -23,31 +21,21 @@ use std::sync::Arc;
 /// impl Query {
 ///     async fn tenant(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
 ///         let context = ctx.data::<GraphQLRequestContext>()?;
-///         Ok(context.request().headers.get("x-tenant").cloned())
+///         Ok(context.request().header("x-tenant").and_then(|value| value.to_str().ok()).map(str::to_string))
 ///     }
 /// }
 /// ```
 #[derive(Clone)]
 pub struct GraphQLRequestContext {
     request: Arc<RequestData>,
-    claims: Option<Arc<Claims>>,
 }
 
 impl GraphQLRequestContext {
-    /// Create the context of a request without JWT claims, for example to run an executor in a test.
+    /// Create the context of a request, for example to run an executor in a test.
     #[must_use]
     pub fn new(request: RequestData) -> Self {
         Self {
             request: Arc::new(request),
-            claims: None,
-        }
-    }
-
-    /// Create the context of a request that the server passes to a handler.
-    pub(crate) fn from_http(http_request: &Request<Body>, request: RequestData) -> Self {
-        Self {
-            claims: http_request.extensions().get::<Claims>().cloned().map(Arc::new),
-            ..Self::new(request)
         }
     }
 
@@ -60,7 +48,7 @@ impl GraphQLRequestContext {
     /// The claims of the token, when JWT authentication accepted the request.
     #[must_use]
     pub fn claims(&self) -> Option<&Claims> {
-        self.claims.as_deref()
+        self.request.claims()
     }
 }
 
@@ -68,8 +56,8 @@ impl GraphQLRequestContext {
 impl fmt::Debug for GraphQLRequestContext {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GraphQLRequestContext")
-            .field("method", &self.request.method)
-            .field("path", &self.request.path)
+            .field("method", self.request.method())
+            .field("path", &self.request.path())
             .finish_non_exhaustive()
     }
 }
@@ -77,55 +65,39 @@ impl fmt::Debug for GraphQLRequestContext {
 /// A POST request to `/graphql` without headers and body.
 #[cfg(test)]
 pub(crate) fn empty_request() -> RequestData {
-    RequestData {
-        path_params: Arc::default(),
-        query_params: Arc::default(),
-        validated_params: None,
-        raw_query_params: Arc::default(),
-        body: Arc::default(),
-        raw_body: None,
-        headers: Arc::default(),
-        cookies: Arc::default(),
-        method: "POST".to_string(),
-        path: "/graphql".to_string(),
-        dependencies: None,
-    }
+    use axum::http::{Method, Uri};
+
+    RequestData::builder(Method::POST, Uri::from_static("/graphql"))
+        .body(axum::body::Bytes::new())
+        .build()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use axum::http::header::AUTHORIZATION;
+    use axum::http::{HeaderValue, Method, Uri};
 
     #[test]
     fn debug_output_has_no_header_values() {
-        let context = GraphQLRequestContext::new(RequestData {
-            headers: Arc::new(HashMap::from([(
-                "authorization".to_string(),
-                "Bearer secret-token".to_string(),
-            )])),
-            ..empty_request()
-        });
+        let request = RequestData::builder(Method::POST, Uri::from_static("/graphql"))
+            .header(AUTHORIZATION, HeaderValue::from_static("Bearer secret-token"))
+            .build();
 
-        let output = format!("{context:?}");
+        let output = format!("{:?}", GraphQLRequestContext::new(request));
 
         assert!(output.contains("/graphql"), "{output}");
         assert!(!output.contains("secret-token"), "{output}");
     }
 
     #[test]
-    fn claims_come_from_the_request_extensions() {
-        let claims: Claims =
-            serde_json::from_value(serde_json::json!({"sub": "user-1", "exp": 1})).expect("claims are valid");
-        let mut http_request = Request::new(Body::empty());
-        assert!(
-            GraphQLRequestContext::from_http(&http_request, empty_request())
-                .claims()
-                .is_none()
-        );
+    fn claims_come_from_the_request() {
+        assert!(GraphQLRequestContext::new(empty_request()).claims().is_none());
 
-        http_request.extensions_mut().insert(claims);
-        let context = GraphQLRequestContext::from_http(&http_request, empty_request());
+        let request = RequestData::builder(Method::POST, Uri::from_static("/graphql"))
+            .claims(Arc::new(Claims::new("user-1", 1)))
+            .build();
+        let context = GraphQLRequestContext::new(request);
 
         assert_eq!(context.claims().map(|claims| claims.sub.as_str()), Some("user-1"));
     }

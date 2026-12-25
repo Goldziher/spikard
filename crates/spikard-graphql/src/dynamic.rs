@@ -458,18 +458,17 @@ impl DynamicGraphQLHandler {
 impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
     fn call(
         &self,
-        request: axum::http::Request<axum::body::Body>,
-        request_data: spikard_http::RequestData,
+        request: spikard_http::RequestData,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = spikard_http::handler_trait::HandlerResult> + Send + '_>>
     {
         Box::pin(async move {
-            let request = read_graphql_request(request, request_data).await?;
+            let request = read_graphql_request(request).await?;
             respond(execute_request(&self.schema, request).await)
         })
     }
 
-    fn prefers_raw_json_body(&self) -> bool {
-        true
+    fn capabilities(&self) -> spikard_http::HandlerCapabilities {
+        spikard_http::HandlerCapabilities::builder().parsed_body(false).build()
     }
 }
 
@@ -482,6 +481,29 @@ mod tests {
         DynamicSchemaConfig {
             introspection_enabled: true,
             ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_handler_ends_a_request_without_a_query_with_an_error() {
+        use axum::http::{HeaderValue, Method, Uri, header::CONTENT_TYPE};
+        use spikard_http::handler_trait::Handler;
+
+        let schema = build_dynamic_schema("type Query { hello: String! }", json!({"hello": "world"}), &config())
+            .expect("schema should build");
+        let handler = DynamicGraphQLHandler::new(schema);
+
+        for (body, status) in [("{", 400), ("{}", 422), (r#"{"query":"{ hello }"}"#, 200)] {
+            let request = spikard_http::RequestData::builder(Method::POST, Uri::from_static("/graphql"))
+                .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .body(axum::body::Bytes::from_static(body.as_bytes()))
+                .build();
+
+            let actual = match handler.call(request).await {
+                Ok(response) => response.status(),
+                Err(error) => error.status(),
+            };
+            assert_eq!(actual.as_u16(), status, "{body}");
         }
     }
 
