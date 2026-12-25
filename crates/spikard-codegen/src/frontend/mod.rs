@@ -8,11 +8,13 @@
 //! [`Parsed::supported_by`] adds what the chosen back end cannot generate, and [`Parsed::strict`]
 //! turns the diagnostics into an error.
 
+pub mod asyncapi;
 mod diagnostic;
 mod document;
 mod json_schema;
 mod naming;
 pub mod openapi;
+pub mod openrpc;
 mod support;
 
 pub use diagnostic::{Diagnostic, DiagnosticKind};
@@ -20,7 +22,7 @@ pub use support::Support;
 
 use serde::Serialize;
 
-use self::diagnostic::Diagnostics;
+pub(crate) use self::diagnostic::Diagnostics;
 use crate::error::{CodegenError, Result};
 use crate::ir::Api;
 

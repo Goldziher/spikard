@@ -1,7 +1,7 @@
+use super::common::typescript_object_key;
 use anyhow::Result;
-use heck::ToPascalCase;
 use serde_json::Value;
-use spikard_codegen::escape::typescript::string_literal;
+use spikard_codegen::escape::{IdentifierKind, typescript};
 
 /// TypeScript + Zod fragments for a message DTO.
 #[derive(Debug, Clone)]
@@ -18,7 +18,7 @@ pub struct TypeScriptDto {
 ///
 /// Returns an error if the generator does not support a construct of the schema.
 pub fn generate_typescript_dto(message_name: &str, schema: &Value) -> Result<TypeScriptDto> {
-    let type_ident = format!("{}Message", camel_case(message_name));
+    let type_ident = typescript::identifier(&format!("{message_name} message"), IdentifierKind::Type).to_string();
     let schema_ident = format!("{type_ident}Schema");
 
     let zod_expr = schema_to_zod(schema, false);
@@ -86,7 +86,7 @@ fn object_to_typescript(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let ts_type = schema_to_typescript(subschema, optional);
-            fields.push(format!("  {}: {};", property_key(name), ts_type));
+            fields.push(format!("  {}: {};", typescript_object_key(name), ts_type));
         }
     }
 
@@ -159,7 +159,7 @@ fn object_to_zod(schema: &Value) -> String {
         for (name, subschema) in props {
             let optional = !required.contains(name);
             let expr = schema_to_zod(subschema, optional);
-            fields.push(format!("  {}: {},", property_key(name), expr));
+            fields.push(format!("  {}: {},", typescript_object_key(name), expr));
         }
     }
 
@@ -216,7 +216,7 @@ fn enum_literal(values: &Value) -> String {
 
 fn literal_value(value: &Value) -> String {
     match value {
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
@@ -226,7 +226,7 @@ fn literal_value(value: &Value) -> String {
 
 fn literal_type(value: &Value) -> String {
     match value {
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
@@ -244,7 +244,11 @@ pub fn json_value_to_ts_literal(value: &Value) -> String {
             } else {
                 let mut parts = Vec::new();
                 for (key, val) in map {
-                    parts.push(format!("{}: {}", property_key(key), json_value_to_ts_literal(val)));
+                    parts.push(format!(
+                        "{}: {}",
+                        typescript_object_key(key),
+                        json_value_to_ts_literal(val)
+                    ));
                 }
                 format!("{{ {} }}", parts.join(", "))
             }
@@ -261,49 +265,9 @@ pub fn json_value_to_ts_literal(value: &Value) -> String {
                 format!("[{inner}]")
             }
         }
-        Value::String(s) => format!("{s:?}"),
+        Value::String(s) => typescript::string_literal(s).to_string(),
         Value::Number(num) => num.to_string(),
         Value::Bool(b) => b.to_string(),
         Value::Null => "null".to_string(),
-    }
-}
-
-fn camel_case(name: &str) -> String {
-    let converted = name
-        .chars()
-        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { ' ' })
-        .collect::<String>()
-        .to_pascal_case();
-    if converted.is_empty() {
-        "Message".to_string()
-    } else {
-        converted
-    }
-}
-
-/// `name` as the key of an object literal, quoted unless it is an identifier.
-pub(crate) fn property_key(name: &str) -> String {
-    let is_identifier = !name.starts_with(|first: char| first.is_ascii_digit())
-        && !name.is_empty()
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '_');
-    if is_identifier {
-        name.to_owned()
-    } else {
-        string_literal(name).to_string()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::property_key;
-
-    #[test]
-    fn a_property_key_is_quoted_unless_it_is_an_identifier() {
-        assert_eq!(property_key("user_id"), "user_id");
-        assert_eq!(property_key("user-id"), "\"user-id\"");
-        assert_eq!(property_key("2fa"), "\"2fa\"");
-        assert_eq!(property_key(""), "\"\"");
     }
 }

@@ -24,6 +24,37 @@ pub(super) enum Dialect {
     OpenApi30,
     /// `OpenAPI` 3.1: JSON Schema 2020-12.
     OpenApi31,
+    /// `AsyncAPI` 3.0: a superset of draft 7.
+    AsyncApi30,
+    /// JSON Schema draft 7, which `OpenRPC` uses.
+    Draft7,
+}
+
+impl Dialect {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::OpenApi30 => "OpenAPI 3.0",
+            Self::OpenApi31 => "OpenAPI 3.1",
+            Self::AsyncApi30 => "AsyncAPI 3.0",
+            Self::Draft7 => "JSON Schema draft 7",
+        }
+    }
+
+    /// Whether this dialect has the keywords that differ between `OpenAPI` versions as `other` has
+    /// them. The ones that 3.1 added all exist in draft 7, which `AsyncAPI` extends.
+    fn agrees_with(self, other: Self) -> bool {
+        self == other || matches!((self, other), (Self::AsyncApi30 | Self::Draft7, Self::OpenApi31))
+    }
+
+    /// The message for keywords beside a `$ref`, in a dialect where they have no effect.
+    const fn ignored_reference_siblings(self) -> Option<&'static str> {
+        match self {
+            Self::OpenApi30 => Some("OpenAPI 3.0 ignores keywords next to `$ref`; they were applied as in 3.1"),
+            Self::AsyncApi30 => Some("AsyncAPI 3.0 ignores keywords next to `$ref`; they were applied anyway"),
+            Self::Draft7 => Some("JSON Schema draft 7 ignores keywords next to `$ref`; they were applied anyway"),
+            Self::OpenApi31 => None,
+        }
+    }
 }
 
 /// What a schema turned out to be.
@@ -347,6 +378,13 @@ impl<'a> SchemaLowering<'a> {
 
     fn items(&mut self, at: &At<'a>, name: &str) -> Result<Schema> {
         match at.get("items") {
+            Some(items)
+                if matches!(self.dialect, Dialect::AsyncApi30 | Dialect::Draft7)
+                    && matches!(items.node, Node::Array(_)) =>
+            {
+                self.unsupported(&items.pointer, "the types of a tuple were widened to any value");
+                Ok(Schema::new(Type::Any))
+            }
             // With `prefixItems`, `items` describes only the rest of the array.
             Some(items) if !at.has("prefixItems") => self.lower(&items, &format!("{name}Item")),
             _ => Ok(Schema::new(Type::Any)),

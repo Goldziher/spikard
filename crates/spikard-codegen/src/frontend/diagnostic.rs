@@ -36,7 +36,7 @@ pub enum DiagnosticKind {
 
 /// Collects diagnostics, once each: a shared component is lowered at every use.
 #[derive(Debug, Default)]
-pub(super) struct Diagnostics {
+pub(crate) struct Diagnostics {
     list: Vec<Diagnostic>,
     seen: HashSet<Diagnostic>,
 }
@@ -49,7 +49,7 @@ impl From<Vec<Diagnostic>> for Diagnostics {
 }
 
 impl Diagnostics {
-    pub(super) fn push(&mut self, kind: DiagnosticKind, pointer: impl Into<String>, message: impl Into<String>) {
+    pub(crate) fn push(&mut self, kind: DiagnosticKind, pointer: impl Into<String>, message: impl Into<String>) {
         let diagnostic = Diagnostic {
             kind,
             pointer: pointer.into(),
@@ -60,7 +60,7 @@ impl Diagnostics {
         }
     }
 
-    pub(super) fn into_vec(self) -> Vec<Diagnostic> {
+    pub(crate) fn into_vec(self) -> Vec<Diagnostic> {
         self.list
     }
 }

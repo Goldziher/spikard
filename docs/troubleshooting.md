@@ -331,7 +331,7 @@ Generated TypeScript files aren't in the expected location or the module resolut
 spikard generate openapi \
   ./api.yaml \
   --lang typescript \
-  --output ./src/gen.ts
+  --output ./src/gen
 ```
 
 2. Check `tsconfig.json` paths configuration:
@@ -351,15 +351,15 @@ spikard generate openapi \
 
 ```bash
 ls -la src/gen/
-# Should show index.ts, models.ts, etc.
+# Should show models.ts, routes.ts and handlers.ts
 ```
 
 **Prevention Tips:**
 
-- Add generated code directories to `.gitignore`
+- Commit the generated directory: it also holds your handlers
 - Use consistent output paths across the team
 - Document code generation steps in README
-- Add code generation to CI/CD pipeline
+- Run `spikard generate openapi ... --check` in CI
 
 ---
 
@@ -376,32 +376,21 @@ The code generator produced invalid Ruby syntax, often due to schema edge cases 
 
 **Solution:**
 
-1. Check for reserved keywords or special characters:
+1. Update the CLI. Current versions escape reserved words and special characters: a field named `class` becomes `class_` in the Ruby code and keeps its name on the wire.
 
-```yaml
-# PROBLEMATIC
-class: # 'class' is reserved in Ruby
-  type: string
-
-# BETTER
-user_class:
-  type: string
-```
-
-2. Regenerate code with proper escaping:
+2. Regenerate the code:
 
 ```bash
 spikard generate openapi \
   ./api.yaml \
   --lang ruby \
-  --output ./lib/gen.rb
+  --output ./lib/gen
 ```
 
 3. If the issue persists, report the schema pattern to the Spikard team.
 
 **Prevention Tips:**
 
-- Avoid using language-reserved keywords in schema field names
 - Use `snake_case` for field names consistently
 - Run syntax validation immediately after generation
 - Enable strict validation mode during generation

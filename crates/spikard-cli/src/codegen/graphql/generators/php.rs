@@ -5,10 +5,9 @@
 //! strict types, full type hints, and `PHPDoc` annotations compliant with PSR-12.
 
 use super::GraphQLGenerator;
-#[allow(unused_imports)]
-use crate::codegen::common::{EscapeContext, escape_quotes, to_snake_case};
 use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, php};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct PhpGenerator;
@@ -460,7 +459,8 @@ impl GraphQLGenerator for PhpGenerator {
                 TypeKind::Scalar => {
                     code.push_str(&format!("/**\n * Custom scalar type: {type_name}\n */\n"));
                     code.push_str(&format!(
-                        "const {type_name} = 'DateTime'; // Custom scalar placeholder\n\n"
+                        "const {} = 'DateTime'; // Custom scalar placeholder\n\n",
+                        php::identifier(type_name, IdentifierKind::Constant)
                     ));
                 }
                 _ => {}
@@ -589,7 +589,7 @@ impl GraphQLGenerator for PhpGenerator {
                 code.push_str("     */\n");
                 code.push_str(&format!(
                     "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    to_snake_case(&field.name),
+                    php::identifier(&field.name, IdentifierKind::Function),
                 ));
                 code.push_str("    {\n");
                 code.push_str(&format!(
@@ -625,7 +625,7 @@ impl GraphQLGenerator for PhpGenerator {
                 code.push_str("     */\n");
                 code.push_str(&format!(
                     "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    to_snake_case(&field.name),
+                    php::identifier(&field.name, IdentifierKind::Function),
                 ));
                 code.push_str("    {\n");
                 code.push_str(&format!(
@@ -661,7 +661,7 @@ impl GraphQLGenerator for PhpGenerator {
                 code.push_str("     */\n");
                 code.push_str(&format!(
                     "    public function {}(object|array|null $root, array $args): {return_native_type}\n",
-                    to_snake_case(&field.name),
+                    php::identifier(&field.name, IdentifierKind::Function),
                 ));
                 code.push_str("    {\n");
                 code.push_str(&format!(
@@ -767,24 +767,6 @@ mod tests {
         let generator = PhpGenerator;
         let result = generator.map_type_with_nullability("Int", true, true, true, None);
         assert_eq!(result, "Type::listOf(Type::int())");
-    }
-
-    #[test]
-    fn test_to_snake_case() {
-        assert_eq!(to_snake_case("user"), "user");
-        assert_eq!(to_snake_case("getUser"), "get_user");
-        assert_eq!(to_snake_case("createUserProfile"), "create_user_profile");
-        assert_eq!(to_snake_case("HTTPServer"), "http_server");
-    }
-
-    #[test]
-    fn test_escape_php_string() {
-        assert_eq!(escape_quotes("hello", EscapeContext::Php), "hello");
-        assert_eq!(escape_quotes("hello'world", EscapeContext::Php), "hello\\'world");
-        assert_eq!(
-            escape_quotes("path\\to\\file", EscapeContext::Php),
-            "path\\\\to\\\\file"
-        );
     }
 
     #[test]

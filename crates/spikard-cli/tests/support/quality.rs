@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tempfile::{Builder, NamedTempFile, TempDir, tempdir};
+use tempfile::{Builder, NamedTempFile, TempDir, tempdir, tempdir_in};
 
 /// Process-wide lock guarding every cargo invocation made by the quality
 /// validator. Multiple parallel cargo runs against the global `~/.cargo`
@@ -398,6 +398,8 @@ impl QualityValidator {
             TargetLanguage::Ruby => {
                 let file = self.write_temp_file(code, "rb")?;
                 let package_dir = workspace_root().join("packages/ruby");
+                // RuboCop reads no configuration for a file in the temporary directory. The cops left out
+                // besides the file name are the ones `packages/ruby/.rubocop.yml` turns off or reverses.
                 self.run_tool_in_dir(
                     "bundle",
                     &[
@@ -405,7 +407,7 @@ impl QualityValidator {
                         "rubocop",
                         "--disable-pending-cops",
                         "--except",
-                        "Naming/FileName",
+                        "Naming/FileName,Layout/LineLength,Style/Documentation,Style/StringLiterals",
                         file.path().to_str().unwrap(),
                     ],
                     &package_dir,
@@ -533,6 +535,192 @@ impl QualityValidator {
         Ok(report)
     }
 
+    /// Checks that the files of a generated project fit together
+    ///
+    /// Python, TypeScript, Rust and Elixir check the types or compile. Ruby and PHP have no compiler
+    /// that sees a missing handler, so they load the application, with stand-ins for its libraries.
+    ///
+    /// # Returns
+    ///
+    /// - `Ok(())` if the handlers satisfy the generated interface
+    /// - `Err(QualityError::ValidationFailed)` with the output of the tool if they do not
+    pub fn check_project(&self, directory: &Path) -> Result<(), QualityError> {
+        match self.language {
+            TargetLanguage::Python => {
+                let project = self.write_temp_python_project("")?;
+                let workdir = project.workdir.path();
+                copy_files(directory, &workdir.join("api"))?;
+                fs::write(
+                    workdir.join("pyrefly.toml"),
+                    "python-version = \"3.10\"\npreset = \"strict\"\nproject-includes = [\"api/**/*.py\"]\n\
+                     search-path = [\"stubs\"]\n",
+                )?;
+                let root = workspace_root();
+                let root = root.to_string_lossy();
+                self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
+            }
+            TargetLanguage::TypeScript => {
+                let imports = ["handlers", "client"]
+                    .into_iter()
+                    .filter(|name| directory.join(format!("{name}.ts")).exists());
+                let entry: String = imports.map(|name| format!("import \"./api/{name}.js\";\n")).collect();
+                let project = self.write_temp_typescript_project(&entry)?;
+                copy_files(directory, &project.workdir.path().join("api"))?;
+                let config = project.config_path.to_string_lossy();
+                self.run_tool_in_dir(
+                    "pnpm",
+                    &["exec", "tsc", "--strict", "--noEmit", "--project", &config],
+                    Path::new("."),
+                    "",
+                )
+            }
+            TargetLanguage::Rust => {
+                let project = self.write_temp_rust_project("pub mod api;\n")?;
+                copy_files(directory, &project.workdir.path().join("src/api"))?;
+                let manifest = project.manifest_path.to_string_lossy();
+                let _guard = cargo_lock_guard();
+                self.run_tool_in_dir(
+                    "cargo",
+                    &[
+                        "clippy",
+                        "--all-targets",
+                        "--manifest-path",
+                        &manifest,
+                        "--",
+                        "-D",
+                        "warnings",
+                    ],
+                    project.workdir.path(),
+                    "",
+                )
+            }
+            TargetLanguage::Ruby => {
+                let workdir = tempdir()?;
+                fs::write(workdir.path().join("dry-types.rb"), RUBY_TYPES_STUB)?;
+                fs::write(workdir.path().join("dry-struct.rb"), "")?;
+                fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
+                let libraries = workdir.path().to_string_lossy();
+                let mut arguments = vec!["-I", &*libraries, "-r", "./handlers.rb"];
+                // The project of an AsyncAPI document has no client.
+                if directory.join("client.rb").exists() {
+                    arguments.extend(["-r", "./client.rb"]);
+                }
+                arguments.extend(["-e", ""]);
+                self.run_tool_in_dir_with_env(
+                    "ruby",
+                    &arguments,
+                    directory,
+                    // `todo-api.openapi.yaml` has this scheme.
+                    &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
+                    "",
+                )
+            }
+            TargetLanguage::Php => self.run_tool_in_dir(
+                "php",
+                &["-r", "require 'Routes.php'; SpikardGenerated\\createControllers();"],
+                directory,
+                "",
+            ),
+            TargetLanguage::Elixir => {
+                let project = self.write_temp_elixir_project("")?;
+                copy_files(directory, &project.workdir.path().join("lib/api"))?;
+                self.run_tool_in_dir("mix", &["compile", "--warnings-as-errors"], project.workdir.path(), "")
+            }
+        }
+        .map(|_| ())
+    }
+
+    /// Runs the tests of a crate in Rust that has `code` as its library.
+    pub fn run_rust_tests(&self, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &["test", "--lib", "--manifest-path", &manifest],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
+    /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
+    /// The tests that were generated with the project do not run: they call the stubs of its handlers.
+    pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &[
+                "test",
+                "--lib",
+                "--manifest-path",
+                &manifest,
+                "--",
+                "--skip",
+                "api::tests::",
+            ],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
+    /// Runs the tests that were generated with the project in Rust in `directory`.
+    ///
+    /// # Returns
+    ///
+    /// How many tests passed and how many failed, or an error if there is no such count, because the
+    /// project does not compile.
+    pub fn run_rust_scaffold(&self, directory: &Path) -> Result<(usize, usize), QualityError> {
+        let project = self.write_temp_rust_project("pub mod api;\n")?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
+        let _guard = cargo_lock_guard();
+        let output = Command::new("cargo")
+            .args(["test", "--lib", "--manifest-path"])
+            .arg(&project.manifest_path)
+            .args(["--", "api::tests::"])
+            .current_dir(project.workdir.path())
+            .output()
+            .map_err(|error| QualityError::IoError(error.to_string()))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let count = |name: &str| {
+            let summary = stdout.lines().find(|line| line.starts_with("test result: "))?;
+            let count = summary.split([';', '.']).find_map(|part| part.strip_suffix(name))?;
+            count.trim().parse().ok()
+        };
+        count(" passed").zip(count(" failed")).ok_or_else(|| {
+            QualityError::ValidationFailed(format!("{stdout}\n{}", String::from_utf8_lossy(&output.stderr)))
+        })
+    }
+
+    /// Runs `script` beside the models of the project in `directory`, with the validation library that
+    /// the models import.
+    pub fn run_models(&self, directory: &Path, script: &str) -> Result<(), QualityError> {
+        let root = workspace_root();
+        // Node resolves `zod` from a directory above the file, so this one is inside the repository.
+        let parent = root.join("target");
+        fs::create_dir_all(&parent)?;
+        let workdir = tempdir_in(parent)?;
+        copy_files(directory, workdir.path())?;
+        fs::write(workdir.path().join("package.json"), r#"{ "type": "module" }"#)?;
+        let root = root.to_string_lossy();
+        let (name, tool, args): (_, _, &[&str]) = match self.language {
+            TargetLanguage::Python => ("check.py", "uv", &["run", "--project", &root, "python", "check.py"]),
+            TargetLanguage::TypeScript => ("check.ts", "node", &["check.ts"]),
+            TargetLanguage::Ruby => ("check.rb", "ruby", &["check.rb"]),
+            language => {
+                return Err(QualityError::ValidationFailed(format!(
+                    "the models of {language:?} have no script to run"
+                )));
+            }
+        };
+        fs::write(workdir.path().join(name), script)?;
+        self.run_tool_in_dir(tool, args, workdir.path(), script).map(|_| ())
+    }
+
     /// Writes code to a temporary file with the specified extension
     ///
     /// # Arguments
@@ -595,6 +783,7 @@ impl QualityValidator {
         let entry_path = workdir.path().join("generated.ts");
         let config_path = workdir.path().join("tsconfig.json");
         let spikard_stub_path = workdir.path().join("spikard.d.ts");
+        let zod_to_json_schema_stub_path = workdir.path().join("zod-to-json-schema.d.ts");
         let zod_stub_path = workdir.path().join("zod.d.ts");
         let graphql_stub_path = workdir.path().join("graphql.d.ts");
         let graphql_tools_stub_path = workdir.path().join("graphql-tools-schema.d.ts");
@@ -610,10 +799,12 @@ impl QualityValidator {
     "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@spikard/node": ["./spikard-node/index-wrapper.d.cts"] }
   },
   "files": [
     "generated.ts",
+    "zod-to-json-schema.d.ts",
     "spikard.d.ts",
     "zod.d.ts",
     "graphql.d.ts",
@@ -626,7 +817,9 @@ impl QualityValidator {
         .map_err(|e| QualityError::IoError(e.to_string()))?;
         fs::write(
             &spikard_stub_path,
-            r#"declare module "spikard" {
+            r#"declare const process: { env: Record<string, string | undefined> };
+
+declare module "spikard" {
   export type RouteMetadata = {
     method: string;
     path: string;
@@ -657,11 +850,25 @@ impl QualityValidator {
 "#,
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
+        copy_node_declarations(&workdir.path().join("spikard-node"))?;
+        fs::write(
+            &zod_to_json_schema_stub_path,
+            r#"declare module "zod-to-json-schema" {
+  export type JsonSchema7Type = Record<string, unknown>;
+}
+"#,
+        )
+        .map_err(|e| QualityError::IoError(e.to_string()))?;
         fs::write(
             &zod_stub_path,
             r#"declare module "zod" {
   export namespace z {
     export type infer<T> = any;
+    export interface ZodType<T = any> {
+      safeParse(value: unknown):
+        | { success: true; data: T }
+        | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+    }
   }
 
   export const z: any;
@@ -698,10 +905,7 @@ impl QualityValidator {
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
 
-        Ok(TypeScriptTempProject {
-            _workdir: workdir,
-            config_path,
-        })
+        Ok(TypeScriptTempProject { workdir, config_path })
     }
 
     fn write_temp_elixir_project(&self, code: &str) -> Result<ElixirTempProject, QualityError> {
@@ -727,6 +931,8 @@ impl QualityValidator {
       deps: []
     ]
   end
+
+  def application, do: [extra_applications: [:logger]]
 end
 "#,
         )
@@ -1140,7 +1346,7 @@ struct RustTempProject {
 }
 
 struct TypeScriptTempProject {
-    _workdir: TempDir,
+    workdir: TempDir,
     config_path: PathBuf,
 }
 
@@ -1154,24 +1360,141 @@ struct ElixirTempProject {
     generated_path: PathBuf,
 }
 
+/// Accepts every declaration of a model.
+const RUBY_TYPES_STUB: &str = r"module Dry
+  class Anything
+    def self.method_missing(*, **) = self
+    def self.const_missing(_name) = self
+    def self.respond_to_missing?(*) = true
+  end
+
+  class Struct < Anything
+  end
+
+  def self.Types
+    Module.new do
+      def self.included(types)
+        types.define_singleton_method(:const_missing) { |_name| Anything }
+        types.define_singleton_method(:method_missing) { |*, **| Anything }
+      end
+    end
+  end
+end
+";
+
+const RUBY_SPIKARD_STUB: &str = r"module Spikard
+  class JwtAuthConfig
+    def initialize(**) = nil
+  end
+
+  class ApiKeyAuthConfig < JwtAuthConfig
+  end
+
+  class AuthorizationConfig < JwtAuthConfig
+  end
+
+  class App
+    %i[get post put patch delete head options trace websocket sse].each do |name|
+      define_method(name) { |*, **| nil }
+    end
+  end
+end
+";
+
+/// Copy the declarations that `@spikard/node` ships, so that the generated code is checked against its
+/// real API.
+fn copy_node_declarations(to: &Path) -> Result<(), QualityError> {
+    let package = workspace_root().join("crates/spikard-node");
+    fs::create_dir_all(to)?;
+    for name in ["index-wrapper.d.cts", "index.d.ts", "app.d.ts", "service.d.cts"] {
+        let from = package.join(name);
+        fs::copy(&from, to.join(name)).map_err(|error| {
+            QualityError::IoError(format!(
+                "{}: {error}. `alef generate` writes the declarations of the package",
+                from.display()
+            ))
+        })?;
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        fs::copy(entry.path(), to.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
 fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {
     write_stub_file(
         &root.join("msgspec.py"),
-        r#"from typing import Any, TypeVar, cast
+        r#"from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
 class Struct:
     def __init__(self, **kwargs: object) -> None: ...
 
-    def __init_subclass__(cls, *, frozen: bool = False, kw_only: bool = False) -> None: ...
+    def __init_subclass__(
+        cls,
+        *,
+        frozen: bool = False,
+        kw_only: bool = False,
+        omit_defaults: bool = False,
+        forbid_unknown_fields: bool = False,
+    ) -> None: ...
+
+class Meta:
+    def __init__(self, **kwargs: object) -> None: ...
+
+class ValidationError(Exception): ...
 
 def field(*, default: object = ..., name: str | None = None) -> Any: ...
 
-def convert(value: object, *, type: object) -> Any:
+def convert(value: object, *, type: object, dec_hook: Callable[[type, object], object] | None = None) -> Any:
     return value
 
 def to_builtins(value: object) -> object: ...
+
+class MsgspecError(Exception): ...
+
+class _Json:
+    def encode(self, value: object) -> bytes: ...
+
+    def decode(
+        self,
+        value: str | bytes,
+        *,
+        type: object,
+        dec_hook: Callable[[type, object], object] | None = None,
+    ) -> Any: ...
+
+json = _Json()
+"#,
+    )?;
+
+    write_stub_file(
+        &root.join("pytest.py"),
+        r#"from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import NoReturn, TypeVar
+
+F = TypeVar("F", bound=Callable[..., object])
+
+def fixture(*, scope: str = "function") -> Callable[[F], F]: ...
+
+def fail(reason: str) -> NoReturn: ...
+
+class MonkeyPatch:
+    @classmethod
+    def context(cls) -> AbstractContextManager["MonkeyPatch"]: ...
+
+    def setenv(self, name: str, value: str) -> None: ...
 "#,
     )?;
 
@@ -1221,7 +1544,40 @@ class Query(Generic[T]):
     def __init__(self, default: T | None = None) -> None:
         self.default = default
 
+class Header:
+    def __init__(self, default: object = ..., *, alias: str | None = None) -> None: ...
+
+class Cookie:
+    def __init__(self, default: object = ...) -> None: ...
+
 class Request: ...
+
+class Response:
+    def __init__(
+        self, content: str | None = None, status_code: int = 200, headers: dict[str, str] | None = None
+    ) -> None: ...
+
+class JwtAuthConfig:
+    def __init__(self, enabled: bool, algorithm: str, leeway: int, secret: str | None = None) -> None: ...
+
+class ApiKeyAuthConfig:
+    def __init__(self, enabled: bool, keys: list[str], header_name: str) -> None: ...
+
+class AuthorizationConfig:
+    def __init__(self, required_roles: list[str], *, require_all: bool = True) -> None: ...
+
+def register_decoder(_decoder: Callable[[type, object], object]) -> None: ...
+
+class App:
+    def _route(self, _path: str, *, middleware: dict[str, object] | None = None) -> Callable[[F], F]:
+        def decorator(fn: F) -> F:
+            return fn
+        return decorator
+
+    get = post = put = patch = delete = head = options = trace = _route
+
+    def run(self) -> None:
+        return None
 
 class Spikard:
     def route(self, *_args: object, **_kwargs: object) -> Callable[[F], F]:

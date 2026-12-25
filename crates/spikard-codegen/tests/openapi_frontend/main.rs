@@ -222,6 +222,14 @@ fn text_that_is_not_a_document_is_a_syntax_error() {
         openapi::parse("openapi: [3.1.0"),
         Err(CodegenError::SpecSyntax(_))
     ));
+
+    let error = openapi::parse("{\n  \"openapi\": [}\n").expect_err("not JSON");
+    let source = std::error::Error::source(&error).and_then(|source| source.downcast_ref::<serde_json::Error>());
+    assert_eq!(
+        source.map(serde_json::Error::line),
+        Some(2),
+        "the source has the position"
+    );
 }
 
 #[test]

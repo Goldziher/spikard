@@ -1,0 +1,25 @@
+# No answer has a body, so the files import less.
+openapi: 3.0.4
+info:
+  title: Inputs only
+  version: 1.0.0
+paths:
+  /events:
+    post:
+      operationId: addEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        "204":
+          description: Stored
+components:
+  schemas:
+    Event:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }

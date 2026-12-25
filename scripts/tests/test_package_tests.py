@@ -217,10 +217,14 @@ class BindingLegTests(unittest.TestCase):
         assert [step["run"] for step in named] == ["python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"]
         assert named[0]["if"] == "matrix.package-tests"
 
-    def test_the_node_package_is_the_one_the_suite_filters(self) -> None:
-        """pnpm exits 0 when its filter matches no package."""
-        package = json.loads((ROOT / "crates/spikard-node/package.json").read_text(encoding="utf-8"))
-        assert package["name"] in SUITES["node"].command(Path())
+    def test_the_node_suite_runs_the_tests_of_the_package(self) -> None:
+        """alef writes the package.json of the binding, so the workspace root declares vitest."""
+        command = SUITES["node"].command(Path())
+        root = ROOT / command[command.index("--root") + 1]
+        assert json.loads((root / "package.json").read_text(encoding="utf-8"))["name"] == "@spikard/node"
+        assert list(root.glob("tests/*.test.mjs"))
+        workspace = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        assert "vitest" in workspace["devDependencies"]
 
 
 if __name__ == "__main__":

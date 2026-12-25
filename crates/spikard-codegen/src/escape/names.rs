@@ -82,7 +82,7 @@ impl Case {
 
 /// `text` in ASCII: a non-ASCII letter or digit becomes a word with its code point, and any other
 /// non-ASCII character a space.
-fn spell_out(text: &str) -> String {
+pub fn spell_out(text: &str) -> String {
     let mut ascii = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_ascii() {
@@ -133,6 +133,14 @@ impl Scope {
             }
             number = Some(number.map_or(2, |number| number + 1));
         }
+    }
+
+    /// `text` itself, for a name that is also the name on the wire. `None` when it is not a valid
+    /// identifier, is reserved or is taken.
+    pub fn claim_exact(&mut self, text: &str, kind: IdentifierKind) -> Option<Escaped> {
+        let name = self.language.word(text)?;
+        let free = !(self.language.naming().is_reserved)(text, kind) && self.taken.insert(text.to_ascii_lowercase());
+        free.then_some(name)
     }
 }
 
@@ -188,5 +196,19 @@ mod tests {
         let mut scope = Scope::new(Language::TypeScript);
         scope.reserve("Client");
         assert_eq!(scope.claim("client", IdentifierKind::Type).as_str(), "Client2");
+    }
+
+    #[test]
+    fn an_exact_name_is_never_changed() {
+        let mut scope = Scope::new(Language::Python);
+        let mut claim = |text: &str| {
+            scope
+                .claim_exact(text, IdentifierKind::Variable)
+                .map(|name| name.to_string())
+        };
+        assert_eq!(claim("createdAt").as_deref(), Some("createdAt"));
+        assert_eq!(claim("createdAt"), None);
+        assert_eq!(claim("page-size"), None);
+        assert_eq!(claim("class"), None);
     }
 }
