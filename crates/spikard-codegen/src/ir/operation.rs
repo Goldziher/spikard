@@ -188,6 +188,9 @@ pub struct Body {
 pub struct MediaType {
     /// A media type or range, such as `application/json` or `image/*`.
     pub content_type: String,
+    /// JSON Pointer to the media type in the source document, inside the reusable body or response if
+    /// the operation refers to one.
+    pub pointer: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schema: Option<Schema>,
     /// Per-field encoding of a multipart or form body.
@@ -195,6 +198,50 @@ pub struct MediaType {
     pub parts: Vec<PartEncoding>,
     #[serde(skip_serializing_if = "Docs::is_empty")]
     pub docs: Docs,
+}
+
+impl MediaType {
+    /// How a body of this type is read and written.
+    #[must_use]
+    pub fn kind(&self) -> MediaKind {
+        MediaKind::of(&self.content_type)
+    }
+}
+
+/// The families of media types a back end treats alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MediaKind {
+    /// `application/json` and every `+json` type.
+    Json,
+    /// `application/x-www-form-urlencoded`.
+    Form,
+    /// `multipart/form-data` and the other multipart types.
+    Multipart,
+    /// `text/*`, except XML.
+    Text,
+    /// Everything else, such as XML, images and media ranges like `*/*`.
+    Other,
+}
+
+impl MediaKind {
+    /// Classify a media type, ignoring its parameters and case.
+    #[must_use]
+    pub fn of(content_type: &str) -> Self {
+        let essence = content_type
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        match essence.split_once('/') {
+            Some(("application", "json")) => Self::Json,
+            Some((_, subtype)) if subtype.ends_with("+json") => Self::Json,
+            Some(("application", "x-www-form-urlencoded")) => Self::Form,
+            Some(("multipart", _)) => Self::Multipart,
+            Some(("text", subtype)) if subtype != "xml" && !subtype.ends_with("+xml") => Self::Text,
+            _ => Self::Other,
+        }
+    }
 }
 
 /// How one field of a multipart or form body is written.
@@ -247,4 +294,27 @@ pub struct Header {
     pub schema: Schema,
     #[serde(skip_serializing_if = "Docs::is_empty")]
     pub docs: Docs,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MediaKind;
+
+    #[test]
+    fn media_types_are_classified_without_parameters_and_case() {
+        for (content_type, kind) in [
+            ("application/json", MediaKind::Json),
+            ("Application/JSON; charset=utf-8", MediaKind::Json),
+            ("application/problem+json", MediaKind::Json),
+            ("application/x-www-form-urlencoded", MediaKind::Form),
+            ("multipart/form-data", MediaKind::Multipart),
+            ("text/csv", MediaKind::Text),
+            ("text/xml", MediaKind::Other),
+            ("application/xml", MediaKind::Other),
+            ("application/jsonlines", MediaKind::Other),
+            ("*/*", MediaKind::Other),
+        ] {
+            assert_eq!(MediaKind::of(content_type), kind, "{content_type}");
+        }
+    }
 }

@@ -1424,6 +1424,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1organizations/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1453,6 +1454,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/paths/~1organizations/post/requestBody/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "CreateOrganizationInput"
@@ -1470,6 +1472,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1organizations/post/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Organization"
@@ -1517,6 +1520,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1organizations~1{orgId}/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Organization"
@@ -1564,6 +1568,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1organizations~1{orgId}~1projects/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1642,6 +1647,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1projects~1{projectId}~1tasks/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "array",
                   "items": {
@@ -1687,6 +1693,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/paths/~1projects~1{projectId}~1tasks/post/requestBody/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "CreateTaskInput"
@@ -1704,6 +1711,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1projects~1{projectId}~1tasks/post/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Task"
