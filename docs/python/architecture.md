@@ -28,8 +28,12 @@ crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 ## Server configuration
 
 `App.run()` sends the `ServerConfig` to Rust as JSON and leaves out every field that is `None`, so the Rust default
-applies to it. A value that Rust rejects raises a `ValueError` with the name of the field. The low-level `App` in
-`spikard.service` starts the server with the default configuration.
+applies to it. The low-level `App` in `spikard.service` starts the server with the default configuration.
+
+- A value of the wrong type or out of range raises a `ValueError` with the name of the field.
+- A configuration that the server cannot be built with, or cannot listen on, raises a `RuntimeError`. `host` must be an
+  IP address: `localhost` raises this error.
+- `App.into_router()` also raises a `RuntimeError` when `background_tasks.enabled` is set.
 
 ## Request flow
 
