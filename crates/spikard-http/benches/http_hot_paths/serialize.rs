@@ -1,5 +1,6 @@
 //! `RequestData` and `Response` as JSON, the form in which they cross into a binding.
 
+use crate::counting;
 use crate::support::{KB, json_document, runtime, send, single_route};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -60,7 +61,9 @@ pub fn benches(criterion: &mut Criterion) {
     assert_eq!(serialized["raw_body"], Value::Null);
     let mut request_cycle = requests.iter().cycle();
     group.bench_function(BenchmarkId::new("request_data", "no_body"), |bencher| {
-        bencher.iter(|| request_cycle.next().map(|request| to_json(black_box(request))));
+        counting::iter(bencher, || {
+            request_cycle.next().map(|request| to_json(black_box(request)))
+        });
     });
 
     for (label, min_bytes) in SIZES {
@@ -79,7 +82,9 @@ pub fn benches(criterion: &mut Criterion) {
         );
         let mut request_cycle = requests.iter().cycle();
         group.bench_function(BenchmarkId::new("request_data", label), |bencher| {
-            bencher.iter(|| request_cycle.next().map(|request| to_json(black_box(request))));
+            counting::iter(bencher, || {
+                request_cycle.next().map(|request| to_json(black_box(request)))
+            });
         });
 
         let responses: Vec<Response> = documents
@@ -93,7 +98,9 @@ pub fn benches(criterion: &mut Criterion) {
         );
         let mut response_cycle = responses.iter().cycle();
         group.bench_function(BenchmarkId::new("response", label), |bencher| {
-            bencher.iter(|| response_cycle.next().map(|response| to_json(black_box(response))));
+            counting::iter(bencher, || {
+                response_cycle.next().map(|response| to_json(black_box(response)))
+            });
         });
     }
 

@@ -1,19 +1,21 @@
 # Runtime Model
 
-The runtime is designed to keep language bindings thin while centralizing concurrency, IO, and lifecycle management in Rust.
+The server, its concurrency and its lifecycle are in Rust. A binding converts requests and responses, and calls the
+handler.
 
-## Execution Threads
+## Threads
 
-- **Main Tokio runtime** – accepts connections, runs Axum router + middleware, and orchestrates background tasks.
-- **Binding bridges** – per-language glue that converts requests/responses and coordinates async execution (e.g., Python event loop thread).
-- **Worker pools** – CPU-bound tasks can be offloaded via `spawn_blocking` or binding-specific pools to keep the async reactor responsive.
+- **Tokio runtime** – accepts connections and runs the Axum router, the middleware and the validation.
+- **Binding bridge** – calls the handler by the rules of its language. In Python, for example, the call runs on a
+  blocking thread and a coroutine runs on an event loop of its own thread. See
+  [Python Binding Architecture](../python/architecture.md).
 
 ## Lifecycle
 
-1. **Bootstrap**: Your program creates an `App` and registers routes and their options.
-2. **Serve**: The server checks the configuration, binds the address and accepts connections. It logs `server started`;
-   your program installs the log subscriber.
-3. **Handle**: Each request passes through middleware, validation, and the binding bridge before reaching user code.
+1. **Start**: your program creates an `App`, registers routes and their options, and calls `run()`.
+2. **Serve**: the server checks the configuration, binds to `127.0.0.1:8000`, unless you
+   [configure](../guides/configuration.md) another address, and logs `server started`.
+3. **Handle**: each request passes the middleware and the validation of its route before it reaches your handler.
 4. **Stop**: The server finishes its work within a time limit and ends. See below.
 
 ## Stopping a Server
@@ -39,11 +41,9 @@ close frame with code 1001, if it takes the data within half a second.
 An open event stream or WebSocket therefore delays the end until the timeout. Close such connections in your handler if
 the server has to end sooner.
 
-## Configuration Surface
+## Logging
 
-- **Server**: host, port, connection and body limits, timeouts. See [Configuration](../guides/configuration.md).
-- **Middleware**: logging, tracing, auth, CORS, compression, and custom layers.
-- **Validation**: JSON Schema enforcement with language-native type hints and DTOs.
-- **Codegen hooks**: generate DTOs/handlers and keep fixtures in sync with OpenAPI/AsyncAPI specs.
+The Rust crates emit `tracing` events and install no subscriber. A Rust application installs one itself. See
+[Logging & Tracing](../playbooks/logging.md) for request IDs and HTTP traces.
 
-More detail on the binding side lives in [Runtime and Middleware ADR](../adr/0002-runtime-and-middleware.md).
+[Middleware](middleware.md#request-pipeline) lists the steps of a request.

@@ -1,17 +1,17 @@
 # Validation Engine
 
-Validation is contract-first: JSON Schema shapes everything from handler signatures to generated clients and tests.
+A route validates requests against JSON Schema in the Rust core, before the handler runs.
 
 ## Principles
 
 - **Schema everywhere** – request bodies, params, headers, and cookies validate against JSON Schema.
-- **Language-native types** – msgspec/Pydantic (Python), Zod/TypeScript types, serde (Rust), and RBS (Ruby) stay aligned with the canonical schema.
+- **Language-native types** – the binding derives the schema of the body from a type of the language: a class in Python and PHP, a Zod schema in TypeScript, a type with `JsonSchema` in Rust.
 - **Fail fast** – invalid inputs never reach handlers. Responses are checked only when you [turn it on](#response-validation).
 
 ## Sources of Truth
 
 - **Code-first**: derive schemas from DTOs in each language and register them with the runtime.
-- **Spec-first**: feed OpenAPI/AsyncAPI into the CLI to generate DTOs/handlers, fixtures, and contract tests.
+- **Spec-first**: feed OpenAPI/AsyncAPI into the [CLI](../guides/code-generation.md) to generate types and handler stubs.
 
 ## Response Validation
 
@@ -39,7 +39,9 @@ In `Enforce` mode, a mismatch runs the `on_error` hooks and not the `on_response
 ## Error Model
 
 - An error is an RFC 9457 problem document with a stable `code`; see [HTTP Errors](../errors.md)
-- Clear pointer paths to failing fields and one status for each kind of failure: 422 when a request does not match its schema, 400 when its syntax is malformed, 500 for an unhandled failure
+- Each validation failure names its field in `loc`, for example `["body", "username"]`
 - `errors` lists the first 100 failures, or fewer when their locations and messages are longer than 64 KiB
+- `422` for a request that does not match its schema, `400` for a body that is not valid JSON, and `500` for an unhandled
+  failure
 
 For implementation notes and trade-offs, see [ADR 0003](../adr/0003-validation-and-fixtures.md).

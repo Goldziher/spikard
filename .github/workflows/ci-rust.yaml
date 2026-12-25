@@ -7,8 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, because a release
+# ~keep refuses a commit whose checks were cancelled.
 concurrency:
-  group: ci-rust-${{ github.event.pull_request.number || github.ref }}
+  group: ci-rust-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -41,6 +43,8 @@ jobs:
     outputs:
       lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.deny == 'true' }}
       test: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      determinism: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.determinism }}
+      examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
       semver: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
     steps:
@@ -54,6 +58,7 @@ jobs:
           filters: |
             rust:
               - "crates/**"
+              - "examples/rust/**"
               - "tools/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -64,14 +69,54 @@ jobs:
               - "package.json"
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
+              # ~keep The Rust tests read the files below from outside crates/.
+              - "alef.toml"
+              - "config.m4"
+              - "docs/adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md"
+              - "docs/cli/schemas/**"
+              - "docs/errors.md"
+              - "docs/errors/**"
+              - "docs/mcp.md"
+              - "docs/snippets/rust/dependency_injection.md"
+              - "examples/sql/**"
+              - "fixtures/**"
+              - "packages/elixir/.credo.exs"
+              - "packages/elixir/.formatter.exs"
+              - "testing_data/**"
+              - "zensical.toml"
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
               - ".codecov.yml"
+              - "docs/benchmarks*.md"
+              - ".github/workflows/ci-rust.yaml"
+            examples:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "examples/rust/**"
+              - "examples/run_tests.py"
+              - "examples/test-counts.toml"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+            determinism:
+              - "crates/**"
+              - "testing_data/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             deny:
               - "**/Cargo.toml"
-              - "Cargo.lock"
+              - "**/Cargo.lock"
               - "deny.toml"
+              - "scripts/ci/python/cargo_deny.py"
               - "rust-toolchain.toml"
               - "mise.toml"
               - "mise.lock"
@@ -116,13 +161,11 @@ jobs:
       # ~keep The build scripts of the PyO3 crates look for an interpreter.
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          python-version: "3.14"
 
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: rust-lint
           use-sccache: "true"
 
@@ -145,9 +188,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run rust:deny
 
-  # ~keep Both legs run every Rust test. The Linux leg runs those of the core crates once, under coverage in the dev
+  # ~keep Both legs run every Rust test but one. The Linux leg runs those of the core crates once, under coverage in the dev
   # ~keep profile, and then the rest. The macOS leg runs them all in the release profile, after clippy: a macOS runner is
-  # ~keep the scarcest one, so its checks share it.
+  # ~keep the scarcest one, so its checks share it. Neither leg runs the allocation budget, which needs a release build
+  # ~keep on x86_64 Linux and runs in ci-bench.yaml.
   test:
     name: Rust test (${{ matrix.os }})
     needs: changes
@@ -163,13 +207,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Free disk space
-        if: runner.os == 'Linux'
-        uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          show-initial: "false"
-          show-final: "true"
-
       # ~keep mise.toml pins poly, so the quality gates of spikard-cli lint with the release that runs locally.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -178,13 +215,11 @@ jobs:
 
       - name: Setup Python
         uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          python-version: "3.14"
 
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: rust-test-${{ matrix.os }}
           use-sccache: "true"
 
@@ -218,7 +253,11 @@ jobs:
       - name: Install Ruby binding dependencies
         if: ${{ !cancelled() }}
         working-directory: packages/ruby
-        run: bundle install
+        # ~keep The quality gates of spikard-cli load generated Ruby models, which need dry-struct. alef writes the
+        # ~keep Gemfile, so the gem is installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       - name: Run Rust tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
@@ -228,6 +267,27 @@ jobs:
         id: coverage
         if: runner.os == 'Linux'
         run: mise run rust:coverage
+
+      # ~keep The job still fails. These two steps give the snapshots of this commit to whoever reads the failure, which
+      # ~keep may have another cause: delete the directories below, unpack the artifact into the root of the repository,
+      # ~keep review the diff and commit it.
+      - name: Write the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        run: mise run codegen:snapshots
+
+      - name: Upload the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codegen-snapshots
+          path: |
+            crates/spikard-codegen/tests/fixtures/
+            crates/spikard-cli/tests/fixtures/
+            crates/spikard-cli/tests/snapshots/
+            docs/cli/schemas/
+            docs/mcp.md
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Run the doctests and the tests of the other crates
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -243,6 +303,27 @@ jobs:
           disable_search: "true"
           fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' }}
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # ~keep Every platform compares its output with the same committed snapshot. The test job does it on Linux and macOS,
+  # ~keep because the comparison is one of the tests of spikard-cli.
+  determinism:
+    name: Generated code is the same (windows-latest)
+    needs: changes
+    if: needs.changes.outputs.determinism == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: rust-determinism
+          use-sccache: "true"
+
+      - name: Compare the generated code with the snapshot
+        run: cargo test --locked -p spikard-cli --test determinism
 
   api:
     name: Public API snapshot
@@ -267,6 +348,7 @@ jobs:
 
       # ~keep The base commit lets the check reject an entry added to a baseline by hand.
       - name: Check the public API
+        id: api
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -276,6 +358,26 @@ jobs:
           else
             mise run rust:api:check
           fi
+
+      # ~keep The job still fails. These two steps give the files of this commit to whoever reads the failure: unpack the
+      # ~keep artifact into crates/, review the diff and commit it. A new foreign type fails the first step after it wrote
+      # ~keep them.
+      - name: Take the snapshots of this commit
+        if: ${{ failure() && steps.api.outcome == 'failure' }}
+        run: mise run rust:api:snapshot
+
+      - name: Upload the snapshots
+        if: ${{ failure() && steps.api.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-api-snapshots
+          # ~keep Only the crates in CRATES of check_public_api.py: other crates have snapshots that it does not write.
+          path: |
+            crates/spikard/tests/public-api/
+            crates/spikard-core/tests/public-api/
+            crates/spikard-http/tests/public-api/
+          if-no-files-found: error
+          retention-days: 14
 
   semver:
     name: Semver check
@@ -314,12 +416,37 @@ jobs:
             mise run rust:semver
           fi
 
+  examples:
+    name: Rust examples
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: rust-examples
+          use-sccache: "true"
+
+      # ~keep The task fails unless every example passed the number of tests in examples/test-counts.toml.
+      - name: Build and test the examples
+        run: mise run examples:rust
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, lint, test, api, semver]
+    needs: [changes, lint, test, determinism, examples, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

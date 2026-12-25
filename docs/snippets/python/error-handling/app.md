@@ -1,11 +1,12 @@
 ```python
 import json
+import os
 
-from spikard import App, Response
+from spikard import App, Response, ServerConfig
 
 ORDERS = {"1": "open", "2": "shipped"}
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 def problem(status: int, type_uri: str, title: str, detail: str) -> Response:

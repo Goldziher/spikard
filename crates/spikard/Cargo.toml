@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
-license-file.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "High-performance HTTP framework built on Axum and Tower-HTTP with type-safe routing, validation, WebSocket/SSE support, and lifecycle hooks"
@@ -14,9 +13,6 @@ categories = ["web-programming::http-server", "web-programming::http-client"]
 documentation = "https://docs.rs/spikard"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
-
-[package.metadata.cargo-machete]
-ignored = ["anyhow"]
 
 [lib]
 name = "spikard"
@@ -30,7 +26,6 @@ jwks = ["spikard-http/jwks"]
 unstable-grpc = ["spikard-http/unstable-grpc"]
 
 [dependencies]
-anyhow = "1.0"
 axum.workspace = true
 axum-test = "21"
 base64 = "0.23"
@@ -48,7 +43,6 @@ tracing.workspace = true
 async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
-tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

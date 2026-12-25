@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: Security
+  version: 1.0.0
+# Applies to every operation without a `security` of its own.
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        "200":
+          {
+            description: No credentials are needed.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /me:
+    get:
+      operationId: me
+      responses:
+        "200":
+          {
+            description: The global requirement applies.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /admin:
+    get:
+      operationId: admin
+      security:
+        - bearerAuth: [admin]
+      responses:
+        "200":
+          {
+            description: The token needs a role.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /reports:
+    get:
+      operationId: reports
+      security:
+        - apiKey: []
+      responses:
+        "200":
+          {
+            description: An API key replaces the token.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /reports/{reportId}:
+    put:
+      operationId: replaceReport
+      description: Needs the token and the API key together.
+      security:
+        - bearerAuth: []
+          apiKey: []
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } }
+      responses:
+        "201":
+          { description: Replaced., content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } } }
+  /feed:
+    get:
+      operationId: feed
+      description: Credentials are optional.
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          {
+            description: Anyone may read.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /either:
+    get:
+      operationId: either
+      description: The runtime can check the second alternative only.
+      security:
+        - oauth: [read]
+        - apiKey: []
+      responses:
+        "200":
+          {
+            description: One alternative is enough.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /oauth/{id}:
+    post:
+      operationId: withOauth
+      security:
+        - oauth: [read, write]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } }
+      responses:
+        "200":
+          {
+            description: Needs scopes.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /oidc:
+    get:
+      operationId: withOidc
+      security:
+        - oidc: [profile]
+          partnerKey: []
+      responses:
+        "200":
+          {
+            description: Two schemes that the application checks.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /mtls:
+    get:
+      operationId: withMtls
+      security:
+        - clientCertificate: []
+      responses:
+        "200":
+          {
+            description: Needs a client certificate.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+  /basic:
+    get:
+      operationId: withBasic
+      security:
+        - basicAuth: []
+      responses:
+        "200":
+          {
+            description: Needs a password.,
+            content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } },
+          }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    apiKey: { type: apiKey, in: header, name: X-Reports-Key }
+    partnerKey: { type: apiKey, in: query, name: partner_key }
+    basicAuth: { type: http, scheme: basic }
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.example.com/token
+          scopes: { read: Read, write: Write }
+    oidc: { type: openIdConnect, openIdConnectUrl: https://auth.example.com/.well-known/openid-configuration }
+    clientCertificate: { type: mutualTLS }
+  schemas:
+    Reply:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }

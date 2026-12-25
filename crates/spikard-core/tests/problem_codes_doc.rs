@@ -166,8 +166,8 @@ const REFERENCE: &[Reference] = &[
     },
 ];
 
-fn docs_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs")
+fn repository_path(relative: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
 
 fn reference(code: ProblemCode) -> &'static Reference {
@@ -262,7 +262,7 @@ fn check(path: &Path, expected: &str) -> Option<String> {
 
 #[test]
 fn every_problem_code_has_an_up_to_date_reference_entry() {
-    let index_path = docs_dir().join("errors.md");
+    let index_path = repository_path("../../docs/errors.md");
     let index = fs::read_to_string(&index_path).expect("docs/errors.md is readable");
     let (before, rest) = index.split_once(BEGIN).expect("docs/errors.md has the first marker");
     let (_, after) = rest.split_once(END).expect("docs/errors.md has the last marker");
@@ -272,7 +272,7 @@ fn every_problem_code_has_an_up_to_date_reference_entry() {
         .collect();
     let mut pages = 0;
     for code in ProblemCode::iter() {
-        let path = docs_dir().join("errors").join(format!("{}.md", code.slug()));
+        let path = repository_path("../../docs/errors").join(format!("{}.md", code.slug()));
         stale.extend(check(&path, &page(code)));
         pages += 1;
     }
@@ -288,7 +288,7 @@ fn every_problem_code_has_an_up_to_date_reference_entry() {
 #[test]
 fn the_reference_has_no_page_or_text_for_an_unknown_code() {
     let slugs: BTreeSet<String> = ProblemCode::iter().map(|code| format!("{}.md", code.slug())).collect();
-    let pages: BTreeSet<String> = fs::read_dir(docs_dir().join("errors"))
+    let pages: BTreeSet<String> = fs::read_dir(repository_path("../../docs/errors"))
         .expect("docs/errors is readable")
         .map(|entry| {
             entry
@@ -313,7 +313,7 @@ fn the_reference_has_no_page_or_text_for_an_unknown_code() {
 /// The address of a type URI is a page only while the pages are at `<site_url>/errors/<slug>`.
 #[test]
 fn a_type_uri_is_the_address_of_its_page() {
-    let config = fs::read_to_string(docs_dir().join("../zensical.toml")).expect("zensical.toml is readable");
+    let config = fs::read_to_string(repository_path("../../zensical.toml")).expect("zensical.toml is readable");
     let site_url = config
         .lines()
         .find_map(|line| line.strip_prefix("site_url = \"")?.strip_suffix('"'))

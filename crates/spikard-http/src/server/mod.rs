@@ -87,6 +87,7 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         authorization: route.authorization.clone(),
         lifecycle_hooks: route.lifecycle_hooks.clone(),
         openrpc_spec: route.openrpc_spec.clone(),
+        tool: route.tool.as_deref().cloned(),
     }
 }
 

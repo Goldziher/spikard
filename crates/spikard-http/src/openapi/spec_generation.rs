@@ -198,6 +198,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
         }
     }
 
@@ -664,6 +665,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
         };
 
         let result = route_to_operation(&route);

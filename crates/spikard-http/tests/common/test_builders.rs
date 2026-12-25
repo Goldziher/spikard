@@ -301,23 +301,24 @@ fn build_query_json(raw_params: &HashMap<String, Vec<String>>) -> Value {
     Value::Object(map)
 }
 
-/// Load a JSON fixture from the `testing_data` directory
+/// Load a JSON fixture file, or the `http` block of one case in it
 ///
 /// # Arguments
 ///
-/// * `relative_path` - Path relative to project root, e.g., `"testing_data/headers/01_user_agent_default.json"`
+/// * `reference` - Path relative to project root, e.g., `"fixtures/headers.json"`, or that path and the id of a
+///   case, e.g., `"fixtures/headers.json#user_agent_header_default_value"`
 ///
 /// # Example
 ///
 /// ```ignore
-/// let fixture = load_fixture("testing_data/headers/01_user_agent_default.json")?;
-/// assert!(fixture.is_object());
+/// let fixture = load_fixture("fixtures/headers.json#user_agent_header_default_value")?;
+/// assert!(fixture["request"].is_object());
 /// ```
 ///
 /// # Errors
 ///
-/// Returns error if file doesn't exist or is not valid JSON.
-pub fn load_fixture(relative_path: &str) -> Result<Value, Box<dyn std::error::Error>> {
+/// Returns error if the file doesn't exist or is not valid JSON, or if it has no HTTP case with that id.
+pub fn load_fixture(reference: &str) -> Result<Value, Box<dyn std::error::Error>> {
     use std::path::PathBuf;
 
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -327,10 +328,22 @@ pub fn load_fixture(relative_path: &str) -> Result<Value, Box<dyn std::error::Er
         }
     }
 
-    let path = root.join(relative_path);
-    let content = std::fs::read_to_string(&path)?;
-    let value = serde_json::from_str(&content)?;
-    Ok(value)
+    let (relative_path, id) = reference
+        .split_once('#')
+        .map_or((reference, None), |(path, id)| (path, Some(id)));
+    let content = std::fs::read_to_string(root.join(relative_path))?;
+    let value: Value = serde_json::from_str(&content)?;
+    let Some(id) = id else {
+        return Ok(value);
+    };
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|case| case["id"] == id)
+        .and_then(|case| case.get("http"))
+        .cloned()
+        .ok_or_else(|| format!("{relative_path} has no HTTP case `{id}`").into())
 }
 
 /// Assert that a response has the expected status code

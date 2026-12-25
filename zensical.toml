@@ -20,6 +20,7 @@ nav = [
 
   { "Features" = "features.md" },
   { "Comparison" = "comparison.md" },
+  { "Benchmarks" = [{ "Results" = "benchmarks.md" }, { "Methodology" = "benchmarks-methodology.md" }] },
   { "Roadmap" = "roadmap.md" },
   { "Concepts" = [
     { "Architecture" = "concepts/architecture.md" },
@@ -44,6 +45,7 @@ nav = [
     { "Coding Agent Plugins" = "guides/agent-plugins.md" },
     { "SQL Codegen" = "guides/sql-codegen.md" },
     { "Testing" = "guides/testing.md" },
+    { "Examples" = "guides/examples.md" },
     { "GraphQL" = "guides/graphql.md" },
     { "gRPC Getting Started" = "guides/grpc-getting-started.md" },
     { "gRPC Error Handling" = "guides/grpc-error-handling.md" },
@@ -55,8 +57,10 @@ nav = [
   { "MCP Server" = "mcp.md" },
 
   { "Migration" = [
+    { "v0.x → v1.0" = "migration/v0.x-to-v1.0.md" },
+    { "v0.17 → v0.18" = "migration/v0.17-to-v0.18.md" },
+    { "v0.16 → v0.17" = "migration/v0.16-to-v0.17.md" },
     { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
-    { "v0.18 → v0.19" = "migration/v0.18-to-v0.19.md" },
   ] },
 
   { "Bindings" = [
@@ -88,7 +92,7 @@ nav = [
   ] },
 
   { "API Reference" = [
-    { "Feature Parity" = "reference/feature-parity.md" },
+    { "Support Matrix" = "reference/support-matrix.md" },
     { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
@@ -139,11 +143,14 @@ nav = [
     { "ADR 0037 - Scope the streaming and RPC protocols for v1.0.0" = "adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md" },
     { "ADR 0038 - Scope observability for v1.0.0" = "adr/0038-scope-observability-for-v1-0-0.md" },
     { "ADR 0039 - Source documentation from compiled examples" = "adr/0039-source-documentation-from-compiled-examples.md" },
+    { "ADR 0040 - Gate pull requests on callgrind instruction counts" = "adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md" },
+    { "ADR 0041 - Keep SQL to HTTP as schema extraction" = "adr/0041-keep-sql-to-http-as-schema-extraction.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },
 
   { "Contributing" = "contributing.md" },
+  { "Promote a Binding" = "contributing/promote-a-binding.md" },
   { "Releasing" = "contributing/releasing.md" },
   { "Changelog" = "changelog.md" },
 ]

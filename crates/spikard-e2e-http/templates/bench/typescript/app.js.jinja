@@ -1,0 +1,58 @@
+/** The TypeScript benchmark app, in JavaScript so that it starts without a build step. */
+
+import { setTimeout as sleep } from "node:timers/promises";
+import { {{ app.class }}, Method, RouteBuilder, serverConfigDefault } from "{{ app.import }}";
+
+const TEXT = { "content-type": "text/plain; charset=utf-8" };
+const JSON_TYPE = { "content-type": "application/json" };
+
+const app = new {{ app.class }}();
+{% for route in routes %}
+
+{% if route.needs_builder %}
+app.getServiceApp().registerRoute(
+  new RouteBuilder(Method.{{ route.method }}, {{ route.path }})
+{% if route.params_schema %}
+    .paramsSchemaJson({{ route.params_schema }})
+{% endif %}
+{% if route.request_schema %}
+    .requestSchemaJson({{ route.request_schema }})
+{% endif %}
+{% if route.request_id %}
+    .requestId(true)
+{% endif %}
+{% if route.jwt_auth %}
+    .jwtAuth({ key: { type: "secret", secret: {{ route.jwt_auth.secret }} } })
+{% endif %}
+{% if route.compression %}
+    .compression({
+      gzip: {{ route.compression.gzip }},
+      brotli: {{ route.compression.brotli }},
+      minSize: {{ route.compression.min_size }},
+      quality: {{ route.compression.quality }},
+    })
+{% endif %}
+  ,
+  async (_error, request) => {
+{% if route.wait_ms %}
+    await sleep({{ route.wait_ms }});
+{% endif %}
+    return { status_code: 200, content: {{ route.body }}, headers: {% if route.is_text %}TEXT{% else %}JSON_TYPE{% endif %} };
+  },
+);
+{% else %}
+app.{{ route.verb }}({{ route.path }}, {}, async (request) => {
+{% if route.wait_ms %}
+  await sleep({{ route.wait_ms }});
+{% endif %}
+  return { statusCode: 200, content: {{ route.body }}, headers: {% if route.is_text %}TEXT{% else %}JSON_TYPE{% endif %} };
+});
+{% endif %}
+{% endfor %}
+
+const config = {{ server_config }};
+config.host = "{{ host }}";
+config.port = Number(process.env.PORT);
+app.config(config);
+console.log(`Benchmark app ready on {{ host }}:${config.port}`);
+await app.{{ app.run_method }}();

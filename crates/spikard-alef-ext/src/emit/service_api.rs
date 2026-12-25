@@ -1,7 +1,7 @@
 //! A copy of alef's service glue that this extension can rewrite.
 //!
 //! alef writes `service.rs` in a later stage that calls no extension hook
-//! (`generate_service_api_impl` in alef 1.0.3), so a rewrite of that file is not possible. `lib.rs`
+//! (`generate_service_api_impl` in alef), so a rewrite of that file is not possible. `lib.rs`
 //! does pass through `transform_emitted_files`. This module renders the same service glue, adds it
 //! under another file name, and points the `service` module in `lib.rs` at it. alef still writes its
 //! own `service.rs`, but no crate compiles it.

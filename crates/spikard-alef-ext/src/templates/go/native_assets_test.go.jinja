@@ -1,0 +1,393 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"flag"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+const (
+	testLibraryContent = "native library"
+	testStagingDir     = "staging"
+)
+
+// buildArchive returns a release-shaped archive: one directory that holds the shared library.
+func buildArchive(t *testing.T, libraryName string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	archive := tar.NewWriter(gz)
+	headers := []*tar.Header{
+		{Name: testStagingDir + "/", Typeflag: tar.TypeDir, Mode: 0o755},
+		{
+			Name:     testStagingDir + "/" + libraryName,
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+			Size:     int64(len(testLibraryContent)),
+		},
+	}
+	for _, header := range headers {
+		if err := archive.WriteHeader(header); err != nil {
+			t.Fatalf("write tar header %s: %v", header.Name, err)
+		}
+	}
+	if _, err := archive.Write([]byte(testLibraryContent)); err != nil {
+		t.Fatalf("write tar entry: %v", err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatalf("close tar: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("close gzip: %v", err)
+	}
+	return buf.Bytes()
+}
+
+// serveAssets serves files by exact name, answers 404 for every other name, and points
+// cmd/setup at the server. It returns the server's base URL.
+func serveAssets(t *testing.T, files map[string][]byte) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := files[strings.TrimPrefix(r.URL.Path, "/")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv(envOverrideVar, server.URL)
+	return server.URL
+}
+
+// rejectDownloads points cmd/setup at a server that fails the test on any request.
+func rejectDownloads(t *testing.T) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected download of %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv(envOverrideVar, server.URL)
+}
+
+// installablePlatform returns the published platform that cmd/setup accepts on this host.
+func installablePlatform(t *testing.T) string {
+	t.Helper()
+	for _, platform := range publishedPlatforms {
+		if _, err := platformDir(platform); err == nil {
+			return platform
+		}
+	}
+	t.Fatalf("no published platform (%s) runs on %s/%s",
+		strings.Join(publishedPlatforms, ", "), runtime.GOOS, runtime.GOARCH)
+	return ""
+}
+
+// useCacheRoot makes os.UserCacheDir resolve inside a new temporary directory and returns it.
+func useCacheRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	switch runtime.GOOS {
+	case "windows":
+		t.Setenv("LocalAppData", root)
+	case "darwin":
+		t.Setenv("HOME", root)
+	default:
+		t.Setenv("XDG_CACHE_HOME", root)
+	}
+	return root
+}
+
+// useCommands limits PATH to a new directory that holds only an ldd printing lddOutput. Without
+// lddOutput the directory is empty, so cmd/setup finds neither ldd nor the go command.
+func useCommands(t *testing.T, lddOutput string) {
+	t.Helper()
+	dir := t.TempDir()
+	if lddOutput != "" {
+		script := "#!/bin/sh\necho '" + lddOutput + "'\n"
+		if err := os.WriteFile(filepath.Join(dir, "ldd"), []byte(script), 0o755); err != nil {
+			t.Fatalf("write ldd: %v", err)
+		}
+	}
+	t.Setenv("PATH", dir)
+}
+
+// runSetup runs the whole command with args.
+func runSetup(t *testing.T, args ...string) error {
+	t.Helper()
+	originalArgs, originalFlags := os.Args, flag.CommandLine
+	defer func() { os.Args, flag.CommandLine = originalArgs, originalFlags }()
+	os.Args = append([]string{"setup"}, args...)
+	flag.CommandLine = flag.NewFlagSet("setup", flag.ContinueOnError)
+	return run()
+}
+
+// checksumFile returns sidecar content in the format sha256sum writes.
+func checksumFile(archive []byte, assetName string) []byte {
+	return []byte(sha256Hex(archive) + "  " + assetName + "\n")
+}
+
+// corrupted returns a copy of archive with one byte changed.
+func corrupted(archive []byte) []byte {
+	damaged := bytes.Clone(archive)
+	damaged[len(damaged)/2] ^= 0xff
+	return damaged
+}
+
+func assertEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected %s to stay empty, found %d entries", dir, len(entries))
+	}
+}
+
+func assertErrorContains(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected an error containing %q, got nil", want)
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected an error containing %q, got %q", want, err)
+	}
+}
+
+func TestReleaseAssetNameFillsVersionAndPlatform(t *testing.T) {
+	const want = "{{ example_asset }}"
+	if got := releaseAssetName("1.2.3", "{{ example_platform }}"); got != want {
+		t.Fatalf("releaseAssetName = %q, want %q", got, want)
+	}
+}
+
+func TestDownloadAndVerifyInstallsEveryPublishedPlatform(t *testing.T) {
+	if len(publishedPlatforms) == 0 {
+		t.Fatal("publishedPlatforms is empty")
+	}
+	for _, platform := range publishedPlatforms {
+		t.Run(platform, func(t *testing.T) {
+			libraryName := selectedLibFilename("dynamic")
+			archive := buildArchive(t, libraryName)
+			assetName := releaseAssetName(moduleVersion, platform)
+			serveAssets(t, map[string][]byte{
+				assetName:             archive,
+				assetName + ".sha256": checksumFile(archive, assetName),
+			})
+			cacheDir := t.TempDir()
+
+			if err := downloadAndVerify(cacheDir, platform); err != nil {
+				t.Fatalf("downloadAndVerify: %v", err)
+			}
+
+			got, err := os.ReadFile(filepath.Join(cacheDir, libraryName))
+			if err != nil {
+				t.Fatalf("read extracted library: %v", err)
+			}
+			if string(got) != testLibraryContent {
+				t.Fatalf("extracted library = %q, want %q", got, testLibraryContent)
+			}
+		})
+	}
+}
+
+func TestDownloadAndVerifyRejectsIncompleteReleases(t *testing.T) {
+	platform := publishedPlatforms[0]
+	assetName := releaseAssetName(moduleVersion, platform)
+	archive := buildArchive(t, selectedLibFilename("dynamic"))
+	checksum := checksumFile(archive, assetName)
+	for _, test := range []struct {
+		name  string
+		files map[string][]byte
+		// want is the expected error text, where BASE stands for the server's URL.
+		want string
+	}{
+		{
+			name:  "corrupted archive",
+			files: map[string][]byte{assetName: corrupted(archive), assetName + ".sha256": checksum},
+			want:  "checksum mismatch for BASE/" + assetName + ":",
+		},
+		{
+			name:  "missing archive",
+			files: map[string][]byte{assetName + ".sha256": checksum},
+			want:  "GET BASE/" + assetName + ": HTTP 404",
+		},
+		{
+			name:  "missing checksum file",
+			files: map[string][]byte{assetName: archive},
+			want:  "GET BASE/" + assetName + ".sha256: HTTP 404",
+		},
+		{
+			name:  "empty checksum file",
+			files: map[string][]byte{assetName: archive, assetName + ".sha256": {}},
+			want:  "BASE/" + assetName + ".sha256 is empty",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			baseURL := serveAssets(t, test.files)
+			cacheDir := t.TempDir()
+
+			err := downloadAndVerify(cacheDir, platform)
+
+			assertErrorContains(t, err, strings.ReplaceAll(test.want, "BASE", baseURL))
+			assertEmptyDir(t, cacheDir)
+		})
+	}
+}
+
+func TestRequirePublishedPlatformRejectsUnlistedPlatform(t *testing.T) {
+	const unlisted = "plan9-mips"
+	err := requirePublishedPlatform(unlisted)
+
+	assertErrorContains(t, err, unlisted)
+	for _, platform := range publishedPlatforms {
+		assertErrorContains(t, err, platform)
+	}
+}
+
+func TestPlatformDirDetectsMusl(t *testing.T) {
+	base := strings.TrimSuffix(installablePlatform(t), "-musl")
+	muslFiles, err := filepath.Glob("/lib/ld-musl-*.so.1")
+	if err != nil {
+		t.Fatalf("find musl loader: %v", err)
+	}
+	// A musl loader on the host decides the result before ldd is asked.
+	hostHasMusl := len(muslFiles) > 0 || fileExists("/etc/alpine-release")
+	for _, test := range []struct {
+		name string
+		ldd  string
+		musl bool
+	}{
+		{name: "musl ldd", ldd: "musl libc (x86_64)", musl: true},
+		{name: "glibc ldd", ldd: "ldd (GNU libc) 2.39", musl: hostHasMusl},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			useCommands(t, test.ldd)
+			want := base
+			if runtime.GOOS == "linux" && test.musl {
+				want += "-musl"
+			}
+
+			got, err := platformDir("")
+			if err != nil {
+				t.Fatalf("platformDir: %v", err)
+			}
+			if got != want {
+				t.Fatalf("detected platform = %q, want %q", got, want)
+			}
+
+			got, err = platformDir(base)
+			if err != nil {
+				t.Fatalf("platformDir(%q): %v", base, err)
+			}
+			if got != base {
+				t.Fatalf("overridden platform = %q, want %q", got, base)
+			}
+		})
+	}
+}
+
+func TestPlatformDirRejectsPlatformOfAnotherHost(t *testing.T) {
+	_, err := platformDir("plan9-mips")
+
+	assertErrorContains(t, err, `invalid -platform "plan9-mips"`)
+}
+
+// TestRunInstallsFromReleaseOnce runs the whole command twice: the second run must reuse the cache.
+func TestRunInstallsFromReleaseOnce(t *testing.T) {
+	platform := installablePlatform(t)
+	useCacheRoot(t)
+	useCommands(t, "")
+	packageDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(packageDir, "consumer.go"), []byte("package consumer\n"), 0o644); err != nil {
+		t.Fatalf("write consumer package: %v", err)
+	}
+	libraryName := selectedLibFilename("dynamic")
+	archive := buildArchive(t, libraryName)
+	assetName := releaseAssetName(moduleVersion, platform)
+	serveAssets(t, map[string][]byte{
+		assetName:             archive,
+		assetName + ".sha256": checksumFile(archive, assetName),
+	})
+
+	if err := runSetup(t, "-dir", packageDir, "-platform", platform); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+
+	cacheDir, err := nativeCacheDir(platform)
+	if err != nil {
+		t.Fatalf("nativeCacheDir: %v", err)
+	}
+	library, err := os.ReadFile(filepath.Join(cacheDir, libraryName))
+	if err != nil {
+		t.Fatalf("read cached library: %v", err)
+	}
+	if string(library) != testLibraryContent {
+		t.Fatalf("cached library = %q, want %q", library, testLibraryContent)
+	}
+	shim, err := os.ReadFile(filepath.Join(packageDir, shimFilename))
+	if err != nil {
+		t.Fatalf("read shim: %v", err)
+	}
+	for _, want := range []string{
+		"\npackage consumer\n",
+		fmt.Sprintf("#cgo LDFLAGS: -L%q", filepath.ToSlash(cacheDir)),
+		"RequireNativeSetup_" + versionIdent + "\n",
+	} {
+		if !strings.Contains(string(shim), want) {
+			t.Errorf("shim does not contain %q:\n%s", want, shim)
+		}
+	}
+
+	rejectDownloads(t)
+	if err := runSetup(t, "-dir", packageDir, "-platform", platform); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+}
+
+// TestRunFailsOnCorruptedArchive runs the whole command: it must fail and write no file.
+func TestRunFailsOnCorruptedArchive(t *testing.T) {
+	platform := installablePlatform(t)
+	cacheRoot := useCacheRoot(t)
+	packageDir := t.TempDir()
+	archive := buildArchive(t, selectedLibFilename("dynamic"))
+	assetName := releaseAssetName(moduleVersion, platform)
+	serveAssets(t, map[string][]byte{
+		assetName:             corrupted(archive),
+		assetName + ".sha256": checksumFile(archive, assetName),
+	})
+
+	err := runSetup(t, "-dir", packageDir, "-platform", platform)
+
+	assertErrorContains(t, err, "checksum mismatch")
+	assertEmptyDir(t, packageDir)
+	assertEmptyDir(t, cacheRoot)
+}
+
+// TestRunRejectsUnpublishedHostBeforeDownload drops this host from the published list.
+func TestRunRejectsUnpublishedHostBeforeDownload(t *testing.T) {
+	platform := installablePlatform(t)
+	cacheRoot := useCacheRoot(t)
+	packageDir := t.TempDir()
+	original := publishedPlatforms
+	t.Cleanup(func() { publishedPlatforms = original })
+	publishedPlatforms = []string{"plan9-mips"}
+	rejectDownloads(t)
+
+	err := runSetup(t, "-dir", packageDir, "-platform", platform)
+
+	assertErrorContains(t, err, fmt.Sprintf("no prebuilt native library for platform %q", platform))
+	assertEmptyDir(t, packageDir)
+	assertEmptyDir(t, cacheRoot)
+}

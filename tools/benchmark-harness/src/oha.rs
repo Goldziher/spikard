@@ -16,14 +16,13 @@ use serde::Deserialize;
 use crate::cgroup::Group;
 use crate::process::run_tool;
 use crate::results::{Load, Measurement};
-use crate::run::{LoadGenerator, VerifiedWorkload};
+use crate::run::{LoadGenerator, NUMBERS_PER_RUN, VerifiedWorkload};
 use crate::statistics::Percentiles;
 use crate::workload::{Case, PreparedRequest};
 use crate::{Error, client};
 
-/// How many different requests a run has. Far more than the 256 bodies the server's form cache holds.
-const MAX_REQUESTS: u64 = 10_000;
-/// Fewer, but at least one, if their bodies would take more memory than this.
+/// A run has [`NUMBERS_PER_RUN`] different requests, far more than the 256 bodies the server's form cache
+/// holds. It has fewer, but at least one, if their bodies would take more memory than this.
 const MAX_BODY_BYTES: usize = 64 * 1_024 * 1_024;
 /// How much longer than the load oha may take to start, to wait for the last responses and to report.
 const GRACE: Duration = Duration::from_secs(60);
@@ -60,7 +59,7 @@ impl LoadGenerator for Oha<'_> {
 fn requests(case: Case<'_>, first: u64) -> Result<Vec<PreparedRequest>, Error> {
     let mut requests = Vec::new();
     let mut bytes = 0;
-    for sequence in first..first + MAX_REQUESTS {
+    for sequence in first..first + NUMBERS_PER_RUN {
         let request = case.request(sequence)?;
         bytes += request.body.len();
         let repeated = !is_line(&request.body);
@@ -101,6 +100,9 @@ fn arguments(
         Load::FixedRate { concurrency, rate } => {
             option("-q", rate.to_string().into());
             concurrency
+        }
+        Load::EventStreams { .. } | Load::Calls { .. } => {
+            return Err(Error::NotSupported("oha drives only HTTP requests"));
         }
     };
     option("-c", concurrency.to_string().into());

@@ -4,13 +4,14 @@ use super::error::OperationError;
 use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use crate::codegen::{
-    CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
+    Artifacts, CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
     PythonDtoStyle, Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
 };
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::Context;
 use clap::Args;
 use serde::{Deserialize, Serialize};
+use spikard_codegen::CodegenError;
 use std::path::PathBuf;
 
 /// Generate REST handlers from an `OpenAPI` schema.
@@ -21,6 +22,7 @@ use std::path::PathBuf;
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateOpenapiRequest {
     /// Path to the `OpenAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openapi.yaml"))]
@@ -31,10 +33,11 @@ pub struct GenerateOpenapiRequest {
     #[serde(default)]
     pub language: Language,
 
-    /// File to write; without it the code is returned instead (the CLI prints it)
+    /// Directory to write the models, the routes and a file for your handlers to. Later runs keep the
+    /// handlers. Without it the code is returned as one text instead (the CLI prints it)
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/api.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/api"))]
     pub output: Option<ProjectPath>,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
@@ -42,10 +45,26 @@ pub struct GenerateOpenapiRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dto: Option<DtoStyle>,
 
+    /// Fail if the schema has a construct that the code does not carry, instead of returning a warning
+    #[arg(long)]
+    #[serde(default)]
+    pub strict: bool,
+
     /// Report what would be written and write nothing
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -53,7 +72,7 @@ pub struct GenerateOpenapiRequest {
     pub force: bool,
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema, for Rust, Python, TypeScript or Ruby.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -61,6 +80,7 @@ pub struct GenerateOpenapiRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiHandlersRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -70,9 +90,10 @@ pub struct GenerateAsyncapiHandlersRequest {
     #[arg(long = "lang", short = 'l', value_enum)]
     pub language: Language,
 
-    /// File to write
+    /// Directory to write the models, the routes, a file for your handlers and a test of every channel to.
+    /// Later runs keep the handlers
     #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/events.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/events"))]
     pub output: ProjectPath,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
@@ -84,6 +105,17 @@ pub struct GenerateAsyncapiHandlersRequest {
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -99,6 +131,7 @@ pub struct GenerateAsyncapiHandlersRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateJsonrpcRequest {
     /// Path to the `OpenRPC` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openrpc.json"))]
@@ -109,16 +142,28 @@ pub struct GenerateJsonrpcRequest {
     #[serde(default)]
     pub language: Language,
 
-    /// File to write (default: `handlers.<extension of the language>` in the project root)
+    /// Directory to write the models, the dispatcher and a file for your handlers to (default: `rpc` in the
+    /// project root). Later runs keep the handlers
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc"))]
     pub output: Option<ProjectPath>,
 
     /// Report what would be written and write nothing
     #[arg(long)]
     #[serde(default)]
     pub dry_run: bool,
+
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -127,6 +172,8 @@ pub struct GenerateJsonrpcRequest {
 }
 
 /// Generate types, resolvers or the schema from a GraphQL schema.
+///
+/// The generator is a preview outside the stability policy: its output can change in any release.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -134,6 +181,7 @@ pub struct GenerateJsonrpcRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateGraphqlRequest {
     /// Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/schema.graphql"))]
@@ -160,6 +208,17 @@ pub struct GenerateGraphqlRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -174,6 +233,7 @@ pub struct GenerateGraphqlRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateProtobufRequest {
     /// Path to the .proto schema file
     #[cfg_attr(feature = "mcp", schemars(example = &"proto/service.proto"))]
@@ -205,6 +265,17 @@ pub struct GenerateProtobufRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -219,6 +290,7 @@ pub struct GenerateProtobufRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GeneratePhpDtoRequest {
     /// Directory to write the DTO classes to
     #[arg(long, short = 'o', default_value_os_t = default_php_dto_output())]
@@ -230,13 +302,24 @@ pub struct GeneratePhpDtoRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
     pub force: bool,
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Preview: write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -300,6 +383,17 @@ pub struct GenerateSqlRequest {
     #[serde(default)]
     pub dry_run: bool,
 
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
+    #[arg(long)]
+    #[serde(default)]
+    pub check: bool,
+
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
+    #[arg(long)]
+    #[serde(default)]
+    pub diff: bool,
+
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
     #[serde(default)]
@@ -314,6 +408,7 @@ pub struct GenerateSqlRequest {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
+#[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateAsyncapiFixturesRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
@@ -329,67 +424,16 @@ pub struct GenerateAsyncapiFixturesRequest {
     #[serde(default)]
     pub dry_run: bool,
 
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
+    /// Compare the generated files with the schema and write nothing. Fails with `stale_output`, exit code 4,
+    /// if a run would change a file.
     #[arg(long)]
     #[serde(default)]
-    pub force: bool,
-}
+    pub check: bool,
 
-/// Generate a test application from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GenerateAsyncapiTestAppRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Language to generate code for
-    #[arg(long = "lang", short = 'l', value_enum)]
-    pub language: Language,
-
-    /// File to write
-    #[arg(long, short = 'o')]
-    #[cfg_attr(feature = "mcp", schemars(example = &"tests/app.py"))]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
+    /// Return what a run would change as a unified diff, for `patch -p1` in the project root, and write nothing
     #[arg(long)]
     #[serde(default)]
-    pub dry_run: bool,
-
-    /// Replace existing files that Spikard did not generate, and handler skeletons that exist
-    #[arg(long)]
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub struct GenerateAsyncapiBundleRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
-    pub schema: ProjectPath,
-
-    /// Directory to write the fixtures and applications to
-    #[arg(long, short = 'o', default_value_os_t = default_bundle_output())]
-    #[serde(default = "default_bundle_output")]
-    pub output: ProjectPath,
-
-    /// Report what would be written and write nothing
-    #[arg(long)]
-    #[serde(default)]
-    pub dry_run: bool,
+    pub diff: bool,
 
     /// Replace existing files that Spikard did not generate, and handler skeletons that exist
     #[arg(long)]
@@ -409,10 +453,6 @@ fn default_fixtures_output() -> ProjectPath {
     ProjectPath::from("testing_data")
 }
 
-fn default_bundle_output() -> ProjectPath {
-    ProjectPath::from(".")
-}
-
 fn default_api_title() -> String {
     "Generated API".to_string()
 }
@@ -430,13 +470,16 @@ fn default_output(stem: &str, language: Language) -> ProjectPath {
 /// # Errors
 ///
 /// Returns an error if the DTO style does not belong to the language, the schema cannot be parsed or the
-/// output cannot be written.
+/// output cannot be written. With `strict`, also if the code does not carry a construct of the schema.
 pub fn generate_openapi(
     workspace: &Workspace,
     request: &GenerateOpenapiRequest,
 ) -> Result<GenerationResult, OperationError> {
+    const FAILURE: &str = "Failed to generate code from OpenAPI schema";
+
     let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
+    let strict = request.strict;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenApi,
@@ -450,26 +493,34 @@ pub fn generate_openapi(
         },
         dto: Some(dto),
     };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate code from OpenAPI schema",
-        options,
-    )
+    let mut rendered = render(workspace, &request, FAILURE)?;
+    if strict && !rendered.diagnostics.is_empty() {
+        let unsupported = CodegenError::UnsupportedConstructs(std::mem::take(&mut rendered.diagnostics));
+        return Err(OperationError::InvalidInput {
+            path: request.schema_path,
+            error: anyhow::Error::new(unsupported).context(FAILURE),
+        });
+    }
+    finish(workspace, rendered, options)
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema.
 ///
 /// # Errors
 ///
-/// Returns an error if the DTO style does not belong to the language, the schema cannot be parsed or the
-/// output cannot be written.
+/// Returns an error if the language has no `AsyncAPI` generator, the DTO style does not belong to the
+/// language, the schema cannot be parsed or the output cannot be written.
 pub fn generate_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
+    if matches!(request.language, Language::Php | Language::Elixir) {
+        return Err(OperationError::UnsupportedAsyncapiLanguage {
+            language: request.language,
+        });
+    }
     let dto = dto_config(request.language, request.dto)?;
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -496,13 +547,17 @@ pub fn generate_jsonrpc(
     workspace: &Workspace,
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
+    let output = match &request.output {
+        Some(output) => workspace.resolve(output),
+        None => workspace.resolve(&ProjectPath::from("rpc")),
+    }?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenRpc,
         target: CodegenTargetKind::JsonRpcHandlers {
             language: request.language.into(),
-            output: output_or_default(workspace, request.output.as_ref(), "handlers", request.language)?,
+            output,
         },
         dto: None,
     };
@@ -529,7 +584,7 @@ pub fn generate_graphql(
             language: request.language,
         });
     }
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::GraphQL,
@@ -552,12 +607,13 @@ pub fn generate_graphql(
 ///
 /// # Errors
 ///
-/// Returns an error if the schema or an import cannot be parsed or the output cannot be written.
+/// Returns an error if an include directory does not exist, the schema or an import cannot be parsed or the
+/// output cannot be written.
 pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::Protobuf,
@@ -565,7 +621,7 @@ pub fn generate_protobuf(
             language: request.language.into(),
             output: workspace.resolve(&request.output)?,
             target: request.target.as_str().to_string(),
-            include_paths: resolve_all(workspace, &request.include)?,
+            include_paths: inputs(workspace, &request.include)?,
         },
         dto: None,
     };
@@ -581,6 +637,7 @@ pub fn generate_php_dto(
     workspace: &Workspace,
     request: &GeneratePhpDtoRequest,
 ) -> Result<GenerationResult, OperationError> {
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let output = workspace.resolve(&request.output)?;
     let files = PhpDtoGenerator::new()
         .generate_all()
@@ -591,10 +648,10 @@ pub fn generate_php_dto(
             RenderedFile::generated(output.join(filename), description, Language::Php.into(), &code)
         })
         .collect();
-    write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))
+    plan::generate(workspace, files, options)
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
 ///
 /// # Errors
 ///
@@ -607,7 +664,7 @@ pub fn generate_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Resu
     if request.lang.is_empty() {
         return Err(OperationError::MissingValue { option: "lang" });
     }
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.queries)?,
         schema_kind: SchemaKind::Sql,
@@ -636,7 +693,7 @@ pub fn generate_asyncapi_fixtures(
     workspace: &Workspace,
     request: &GenerateAsyncapiFixturesRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
+    let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::AsyncApi,
@@ -653,59 +710,6 @@ pub fn generate_asyncapi_fixtures(
     )
 }
 
-/// Generate a test application from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_test_app(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiTestAppRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncTestApp {
-            language: request.language.into(),
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: None,
-    };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate a test application from AsyncAPI schema",
-        options,
-    )
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-///
-/// # Errors
-///
-/// Returns an error if the schema cannot be parsed or the output cannot be written.
-pub fn generate_asyncapi_bundle(
-    workspace: &Workspace,
-    request: &GenerateAsyncapiBundleRequest,
-) -> Result<GenerationResult, OperationError> {
-    let options = WriteOptions::new(request.dry_run, request.force);
-    let request = CodegenRequest {
-        schema_path: input(workspace, &request.schema)?,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncAll {
-            output: workspace.resolve(&request.output)?,
-        },
-        dto: None,
-    };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate assets from AsyncAPI schema",
-        options,
-    )
-}
-
 /// Render the files of `request` and carry out or report the plan to write them.
 fn generate(
     workspace: &Workspace,
@@ -713,36 +717,40 @@ fn generate(
     failure: &'static str,
     options: WriteOptions,
 ) -> Result<GenerationResult, OperationError> {
+    finish(workspace, render(workspace, request, failure)?, options)
+}
+
+fn render(workspace: &Workspace, request: &CodegenRequest, failure: &'static str) -> Result<Rendered, OperationError> {
     // Rendering reads the schema and writes nothing, so every failure is about the input.
-    let rendered = CodegenEngine::render(request, Some(workspace))
+    CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
             path: request.schema_path.clone(),
             error,
-        })?;
-    match rendered {
-        Rendered::Inline(code) => Ok(GenerationResult {
-            dry_run: options.dry_run,
-            files: Vec::new(),
-            inline_code: Some(code),
-            warnings: Vec::new(),
-        }),
-        Rendered::Files(files) => write_files(workspace, files, options),
-    }
+        })
 }
 
-fn write_files(
+fn finish(
     workspace: &Workspace,
-    files: Vec<RenderedFile>,
+    rendered: Rendered,
     options: WriteOptions,
 ) -> Result<GenerationResult, OperationError> {
-    let files = plan::run(workspace, files, options)?;
-    Ok(GenerationResult {
-        dry_run: options.dry_run,
-        warnings: plan::warnings(&files),
-        files,
-        inline_code: None,
-    })
+    let mut result = match rendered.artifacts {
+        Artifacts::Inline(_) if options.compares() => return Err(OperationError::MissingValue { option: "output" }),
+        Artifacts::Inline(code) => GenerationResult {
+            dry_run: !options.writes(),
+            files: Vec::new(),
+            inline_code: Some(code),
+            up_to_date: None,
+            diff: None,
+            warnings: Vec::new(),
+        },
+        Artifacts::Files(files) => plan::generate(workspace, files, options)?,
+    };
+    result
+        .warnings
+        .extend(rendered.diagnostics.iter().map(ToString::to_string));
+    Ok(result)
 }
 
 fn output_or_default(
@@ -760,10 +768,6 @@ fn output_or_default(
 
 fn inputs(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
     paths.iter().map(|path| input(workspace, path)).collect()
-}
-
-fn resolve_all(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
-    paths.iter().map(|path| Ok(workspace.resolve(path)?)).collect()
 }
 
 fn dto_config(language: Language, dto: Option<DtoStyle>) -> Result<DtoConfig, OperationError> {
@@ -849,6 +853,19 @@ mod tests {
         let error = dto_config(Language::Python, Some(DtoStyle::Zod)).expect_err("zod is not a Python style");
         assert_eq!(error.to_string(), "DTO 'zod' is not supported for Python");
         assert_eq!(error.code(), ErrorCode::UsageError);
+    }
+
+    #[test]
+    fn a_preview_language_has_no_asyncapi_handlers() {
+        for (language, name) in [("php", "PHP"), ("elixir", "Elixir")] {
+            let request = serde_json::from_value(json!({
+                "schema": "chat-service.asyncapi.yaml", "language": language, "output": "events"
+            }))
+            .expect("request");
+            let error = generate_asyncapi_handlers(&schemas(), &request).expect_err("no generator");
+            assert_eq!(error.code(), ErrorCode::UsageError);
+            assert!(error.to_string().ends_with(name), "{error}");
+        }
     }
 
     #[test]
@@ -985,6 +1002,26 @@ mod tests {
 
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);
         assert!(!root.join("api.py").exists());
+    }
+
+    /// The compiler would report the import that it does not find, and not the misspelled directory.
+    #[test]
+    fn a_missing_include_directory_is_an_error() {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(
+            directory.path().join("api.proto"),
+            "syntax = \"proto3\";\nmessage Note {\n  string id = 1;\n}\n",
+        )
+        .expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        let request = serde_json::from_value(json!({ "schema": "api.proto", "output": "api.py", "include": ["prto"] }))
+            .expect("request");
+
+        let error = generate_protobuf(&workspace, &request).expect_err("the directory is missing");
+
+        assert_eq!(error.code(), ErrorCode::InputNotFound);
+        assert!(error.to_string().contains("prto"), "{error}");
+        assert!(!directory.path().join("api.py").exists());
     }
 
     #[test]

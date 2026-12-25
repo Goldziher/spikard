@@ -1,6 +1,6 @@
 {
   "name": "JWT missing required custom claims",
-  "description": "Tests JWT rejection when required custom claims (role, permissions) are missing",
+  "description": "Tests JWT rejection when the role that the route requires is missing",
   "category": "auth",
   "source": {
     "framework": "spikard",
@@ -25,6 +25,9 @@
         "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
         "audience": ["https://api.example.com"],
         "issuer": "https://auth.example.com"
+      },
+      "authorization": {
+        "required_roles": ["admin"]
       }
     }
   },
@@ -42,9 +45,9 @@
       "code": "forbidden",
       "title": "Forbidden",
       "status": 403,
-      "detail": "Required claims 'role' and 'permissions' missing from JWT"
+      "detail": "The authenticated caller does not satisfy this route's authorization requirement"
     }
   },
   "tags": ["auth", "jwt", "custom_claims", "role", "permissions", "403", "security"],
-  "notes": "Tests custom claim validation for authorization. Token is valid but missing required custom claims for admin access."
+  "notes": "Tests custom claim validation for authorization. The token is valid but does not carry the admin role."
 }

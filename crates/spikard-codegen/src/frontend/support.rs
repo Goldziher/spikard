@@ -22,14 +22,15 @@ impl Support {
     /// its bodies.
     pub(super) fn check(&self, api: &Api, diagnostics: &mut Diagnostics) {
         for operation in &api.operations {
-            if let OperationBinding::Http { method, .. } = &operation.binding
-                && !self.methods.contains(method)
-            {
-                diagnostics.push(
-                    DiagnosticKind::Unsupported,
-                    operation.pointer.clone(),
-                    format!("no code is generated for `{method}` operations"),
-                );
+            let skipped = match &operation.binding {
+                OperationBinding::Http { method, .. } if self.methods.contains(method) => None,
+                OperationBinding::Http { method, .. } => {
+                    Some(format!("no code is generated for `{method}` operations"))
+                }
+                OperationBinding::JsonRpc { .. } => Some("no code is generated for JSON-RPC methods".to_owned()),
+            };
+            if let Some(message) = skipped {
+                diagnostics.push(DiagnosticKind::Unsupported, operation.pointer.clone(), message);
                 continue;
             }
             self.check_bodies(operation, diagnostics);

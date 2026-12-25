@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+# Security 1.0.0
+
+require_relative "routes"
+
+# Implement the operations here.
+module Handlers
+  module_function
+
+  # The documented status is 200.
+  def health
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def me
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def admin
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def reports
+    raise NotImplementedError
+  end
+
+  # Needs the token and the API key together.
+  #
+  # The documented status is 201.
+  def replace_report(_body, report_id:)
+    raise NotImplementedError
+  end
+
+  # Credentials are optional.
+  #
+  # The documented status is 200.
+  def feed
+    raise NotImplementedError
+  end
+
+  # The runtime can check the second alternative only.
+  #
+  # The documented status is 200.
+  def either
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def with_oauth(_body, id:, page:)
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def with_oidc
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def with_mtls
+    raise NotImplementedError
+  end
+
+  # The documented status is 200.
+  def with_basic
+    raise NotImplementedError
+  end
+
+  # Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_oauth(_request, _scopes)
+    401
+  end
+
+  # Whether the credentials of `oidc` (OpenID Connect) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_oidc(_request, _scopes)
+    401
+  end
+
+  # Whether the credentials of `partnerKey` (an API key in the query) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_partner_key(_request, _scopes)
+    401
+  end
+
+  # Whether the credentials of `clientCertificate` (mutual TLS) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_client_certificate(_request, _scopes)
+    401
+  end
+
+  # Whether the credentials of `basicAuth` (HTTP Basic) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_basic_auth(_request, _scopes)
+    401
+  end
+end
+
+required = lambda do |variable|
+  value = ENV.fetch(variable, "")
+  raise KeyError, "set the environment variable #{variable}" if value.empty?
+
+  value
+end
+
+# What the runtime needs to check credentials, from the environment.
+SECURITY = Routes::Security.new(
+  bearer_auth: Spikard::JwtAuthConfig.new(
+    enabled: true,
+    algorithm: "HS256",
+    leeway: 0,
+    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  ),
+  # Separated by commas.
+  api_key: required.call("API_KEY_KEYS").split(",").reject(&:empty?)
+)
+
+APP = Routes.create_app(Handlers, SECURITY)
+
+APP.run if $PROGRAM_NAME == __FILE__

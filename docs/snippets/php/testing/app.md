@@ -6,7 +6,8 @@ use Spikard\App;
 use Spikard\Php\ServerConfig;
 
 $port = (int) (getenv('PORT') ?: 8000);
-$app = (new App())->config(ServerConfig::from_json(json_encode(['port' => $port])));
+$app = new App();
+$app->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
 $app->post('/sum', Numbers::class, Calculator::add(...));
 

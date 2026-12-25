@@ -60,9 +60,12 @@ fn json_difference(path: &str, expected: &Value, actual: &Value) -> Option<Strin
     match (expected, actual) {
         (Value::Object(expected), Value::Object(actual)) => expected
             .iter()
-            .find_map(|(name, value)| match actual.get(name) {
-                Some(found) => json_difference(&format!("{path}/{name}"), value, found),
-                None => Some(format!("body has no '{path}/{name}'")),
+            .find_map(|(name, value)| {
+                let path = format!("{path}/{name}");
+                actual.get(name).map_or_else(
+                    || Some(format!("body has no '{path}'")),
+                    |found| json_difference(&path, value, found),
+                )
             })
             .or_else(|| {
                 let extra = actual.keys().find(|name| !expected.contains_key(*name))?;

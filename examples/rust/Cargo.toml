@@ -1,0 +1,78 @@
+[package]
+name = "spikard-examples"
+description = "Runnable Spikard examples with tests"
+publish = false
+autobins = false
+autotests = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true }
+schemars = "1.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+spikard = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true }
+tungstenite = "0.30"
+ureq = { version = "3.6", default-features = false }
+
+[[bin]]
+name = "hello-world"
+path = "hello-world/main.rs"
+test = false
+
+[[bin]]
+name = "validation"
+path = "validation/main.rs"
+test = false
+
+[[bin]]
+name = "auth"
+path = "auth/main.rs"
+test = false
+
+[[bin]]
+name = "lifecycle-hooks"
+path = "lifecycle-hooks/main.rs"
+test = false
+
+[[bin]]
+name = "dependency-injection"
+path = "dependency-injection/main.rs"
+test = false
+
+[[bin]]
+name = "sse"
+path = "sse/main.rs"
+test = false
+
+[[bin]]
+name = "websocket"
+path = "websocket/main.rs"
+test = false
+
+[[bin]]
+name = "error-handling"
+path = "error-handling/main.rs"
+test = false
+
+[[bin]]
+name = "testing"
+path = "testing/main.rs"
+test = false
+
+[[test]]
+name = "examples"
+path = "tests/examples.rs"

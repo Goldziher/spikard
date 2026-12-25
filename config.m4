@@ -15,7 +15,7 @@ if test "$PHP_SPIKARD_PHP" != "no"; then
   dnl Invoke cargo build to compile the Rust FFI library and copy it to modules/.
   AC_CONFIG_COMMANDS([cargo-build], [
     if test -f "crates/spikard-php/Cargo.toml"; then
-      (cd crates/spikard-php && cargo build --release) || exit 1
+      (cd crates/spikard-php && cargo build --release --features extension-module) || exit 1
 
       dnl Detect output filename based on platform
       if test -f "crates/spikard-php/target/release/libspikard_php.dylib"; then

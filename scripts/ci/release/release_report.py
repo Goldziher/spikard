@@ -2,7 +2,7 @@
 
 Reads from the environment:
   NEEDS       the `needs` context as JSON
-  REGISTRIES  the registries this run checks, as a JSON list; the test job of any other registry may be skipped
+  REGISTRIES  the registries this run checks, as a JSON list; the jobs of any other registry may be skipped
 
 A skipped job counts as a failure otherwise: it is skipped when its registry does not serve the version. Writes the
 names to GITHUB_OUTPUT as `failed`.
@@ -17,10 +17,14 @@ from pathlib import Path
 
 import platforms
 
+# Jobs that install from a registry besides its test job. ~keep
+EXTRA_JOBS = {"link-go": "go"}
+
 
 def excused_jobs(registries: list[str], matrix: platforms.Matrix) -> set[str]:
-    """The test jobs of the registries this run was not asked to check."""
-    return {entry.test_job for key, entry in matrix.registries.items() if entry.test_job and key not in registries}
+    """The jobs of the registries this run was not asked to check."""
+    tests = {entry.test_job: key for key, entry in matrix.registries.items() if entry.test_job}
+    return {job for job, key in (tests | EXTRA_JOBS).items() if key not in registries}
 
 
 def unsuccessful(needs: dict[str, dict], excused: set[str]) -> list[str]:

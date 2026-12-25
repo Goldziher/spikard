@@ -12,10 +12,10 @@ use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 use crate::operations::Transport;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
-    FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
-    GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
-    GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
-    InitProjectRequest, InitResult, LanguageSupport, OperationError, ValidateAsyncapiRequest,
+    FeaturesRequest, FileReport, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
+    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GeneratePhpDtoRequest,
+    GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest, InitResult, LanguageSupport,
+    OperationError, ValidateAsyncapiRequest,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -37,7 +37,7 @@ Exit codes:
   1  internal error, such as a failed write
   2  usage error, or a path outside the project root
   3  invalid input: a schema is missing or not valid
-  4  stale output (reserved for generate --check)
+  4  stale output: generate --check found files that a run would change
   5  write conflict: files that spikard did not generate would be overwritten
   6  doctor found a failing check, or could run none
 
@@ -131,23 +131,27 @@ fn parse_host(host: &str) -> Result<IpAddr, &'static str> {
 enum GenerateCommand {
     /// Generate REST handlers from `OpenAPI` schemas
     Openapi(GenerateOpenapiRequest),
-    /// Generate `AsyncAPI` handler scaffolding (SSE/WebSocket)
+    /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema (Rust, Python, TypeScript, Ruby)
     Asyncapi(GenerateAsyncapiHandlersRequest),
     /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas
     Jsonrpc(GenerateJsonrpcRequest),
-    /// Generate GraphQL types, resolvers, or schema
+    /// Generate GraphQL types, resolvers, or schema (preview, outside the stability policy)
     Graphql(GenerateGraphqlRequest),
     /// Generate protobuf messages and gRPC services
     Protobuf(GenerateProtobufRequest),
     /// Generate PHP DTO classes (Request/Response) for Spikard integration
     PhpDto(GeneratePhpDtoRequest),
-    /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries (via scythe)
+    /// Preview: describe the routes of annotated SQL queries in JSON files, without handlers
+    ///
+    /// Writes `handlers.json` (routes), `openapi.json` (`OpenAPI` 3.1) and `spikard-sql.json` (a sidecar that
+    /// maps routes to query functions). The files may change in any release. To get handler skeletons, pass
+    /// `openapi.json` to `spikard generate openapi`. The database access is yours to write.
     Sql(GenerateSqlRequest),
 }
 
 #[derive(Subcommand, Debug)]
 enum TestingCommand {
-    /// AsyncAPI-specific fixture + harness generators
+    /// AsyncAPI-specific fixture generators
     Asyncapi {
         #[command(subcommand)]
         target: AsyncapiTestingTarget,
@@ -158,10 +162,6 @@ enum TestingCommand {
 enum AsyncapiTestingTarget {
     /// Generate test fixtures from message schemas
     Fixtures(GenerateAsyncapiFixturesRequest),
-    /// Generate test application for a specific language
-    TestApp(GenerateAsyncapiTestAppRequest),
-    /// Generate everything (fixtures + test apps for all languages)
-    All(GenerateAsyncapiBundleRequest),
 }
 
 /// Why a command failed.
@@ -457,14 +457,6 @@ fn generate_test_assets(
             tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures");
             operations::generate_asyncapi_fixtures(workspace, request)
         }
-        AsyncapiTestingTarget::TestApp(request) => {
-            tracing::info!(schema = %request.schema, language = %request.language, "generating AsyncAPI test app");
-            operations::generate_asyncapi_test_app(workspace, request)
-        }
-        AsyncapiTestingTarget::All(request) => {
-            tracing::info!(schema = %request.schema, "generating AsyncAPI fixtures and test apps");
-            operations::generate_asyncapi_bundle(workspace, request)
-        }
     }
 }
 
@@ -567,10 +559,15 @@ fn print_result<T: Serialize>(format: OutputFormat, result: &T, text_of: TextOf<
         }
         OutputFormat::Json => to_json(result)?,
     };
-    emit(text.trim_end()).map_err(CliError::Output)
+    if text.is_empty() {
+        return Ok(());
+    }
+    // The last line of a diff can be a space, which stands for an empty line.
+    emit(text.trim_end_matches('\n')).map_err(CliError::Output)
 }
 
-/// Print the result of a generation. Code on stdout may go into a file, so its warnings go to stderr.
+/// Print the result of a generation. Code and diffs on stdout may go into a file, so their warnings go to
+/// stderr.
 fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(), CliError> {
     if format == OutputFormat::Text
         && let Some(warnings) = inline_warnings(result)
@@ -580,9 +577,9 @@ fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(
     print_result(format, result, generation_text)
 }
 
-/// Warnings that the text form of `result` leaves out, because it is the generated code alone.
+/// Warnings that the text form of `result` leaves out, because it is the generated code or the diff alone.
 fn inline_warnings(result: &GenerationResult) -> Option<String> {
-    (result.inline_code.is_some() && !result.warnings.is_empty())
+    ((result.inline_code.is_some() || result.diff.is_some()) && !result.warnings.is_empty())
         .then(|| format!("warning: {}", result.warnings.join("\nwarning: ")))
 }
 
@@ -602,10 +599,17 @@ fn init_text(out: &mut String, result: &InitResult) -> fmt::Result {
 }
 
 fn generation_text(out: &mut String, result: &GenerationResult) -> fmt::Result {
-    match &result.inline_code {
-        Some(code) => writeln!(out, "{code}"),
-        None => files_text(out, result.dry_run, &result.files, &result.warnings),
+    if let Some(code) = &result.inline_code {
+        return writeln!(out, "{code}");
     }
+    if let Some(diff) = &result.diff {
+        return out.write_str(diff);
+    }
+    if result.up_to_date == Some(true) {
+        writeln!(out, "Up to date: {} files checked", result.files.len())?;
+        return files_text(out, false, &[], &result.warnings);
+    }
+    files_text(out, result.dry_run, &result.files, &result.warnings)
 }
 
 fn files_text(out: &mut String, dry_run: bool, files: &[FileReport], warnings: &[String]) -> fmt::Result {
@@ -736,6 +740,8 @@ mod tests {
             dry_run: false,
             files: Vec::new(),
             inline_code: inline_code.map(ToString::to_string),
+            up_to_date: None,
+            diff: None,
             warnings: vec!["first".to_string(), "second".to_string()],
         };
         let text = |result: &GenerationResult| {
@@ -754,6 +760,22 @@ mod tests {
         let files = result(None);
         assert_eq!(text(&files), "warning: first\nwarning: second\n");
         assert_eq!(inline_warnings(&files), None);
+
+        let checked = GenerationResult {
+            up_to_date: Some(true),
+            ..result(None)
+        };
+        assert_eq!(
+            text(&checked),
+            "Up to date: 0 files checked\nwarning: first\nwarning: second\n"
+        );
+
+        let diff = GenerationResult {
+            diff: Some("--- a/x\n".to_string()),
+            ..result(None)
+        };
+        assert_eq!(text(&diff), "--- a/x\n");
+        assert!(inline_warnings(&diff).is_some());
     }
 
     #[test]

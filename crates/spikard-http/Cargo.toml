@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
-license-file.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "High-performance HTTP server for Spikard with tower-http middleware stack"
@@ -14,16 +13,6 @@ categories = ["web-programming::http-server", "web-programming"]
 documentation = "https://docs.rs/spikard-http"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/src/handler_trait_tests.rs"]
-
-[package.metadata.cargo-machete]
-ignored = [
-    "anyhow",
-    "http-body",
-    "jiff",
-    "tokio-stream",
-    "utoipa-redoc",
-    "utoipa-swagger-ui",
-]
 
 [features]
 default = []
@@ -41,9 +30,7 @@ dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
-jiff = "1.1"
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
 tower-http = { workspace = true }
@@ -77,7 +64,6 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 tokio = { version = "1", default-features = false, features = ["rt", "macros", "sync", "time"] }
 
 [dependencies]
-anyhow = "1.0"
 asyncapiv3 = "0.2.1"
 base64.workspace = true
 brotli = "9.1"
@@ -107,14 +93,14 @@ tracing.workspace = true
 url = "2.5"
 urlencoding = "2.1"
 utoipa.workspace = true
-utoipa-redoc.workspace = true
-utoipa-swagger-ui.workspace = true
 uuid = "1.30"
 
 [dev-dependencies]
 chrono = "0.4"
 criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
+# The version axum pins, so that the instruction-count gate measures the lookup that serves requests. ~keep
+matchit = "=0.8.4"
 tempfile = "3.27"
 tracing-subscriber.workspace = true
 

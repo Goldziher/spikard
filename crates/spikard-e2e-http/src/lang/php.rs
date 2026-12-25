@@ -54,10 +54,6 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], pkg_path: &str) -> String {
     let imports = &e2e_config.harness.imports;
     let app_class = e2e_config.harness.app_class_for_lang("php");
-    let register_route_method = e2e_config
-        .harness
-        .register_method_idiomatic("php")
-        .unwrap_or_else(|| "route".to_string());
     let body_schema_setter = &e2e_config.harness.body_schema_setter;
     let method_enum = &e2e_config.harness.method_enum;
     let run_method = e2e_config.harness.run_method_for_lang("php");
@@ -66,8 +62,9 @@ fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], pkg_path:
 
     let header = hash::header(CommentStyle::DoubleSlash);
 
-    let route_builder_import = if imports.is_empty() {
-        "App\\Php".to_string()
+    // The package defines the app class in the root namespace; the extension defines the rest below it.
+    let app_namespace = if imports.is_empty() {
+        "App".to_string()
     } else {
         let module_name = &imports[0];
         module_name
@@ -81,17 +78,17 @@ fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], pkg_path:
             })
             .collect::<Vec<_>>()
             .join("\\")
-            + "\\Php"
     };
+    let route_builder_import = format!("{app_namespace}\\Php");
     let method_enum_import = route_builder_import.clone();
 
     let ctx = context! {
         header => header,
         imports => imports,
         app_class => app_class.as_deref().unwrap_or("App"),
+        app_namespace => app_namespace,
         route_builder_import => route_builder_import,
         route_builder_class => "RouteBuilder",
-        register_route_method => register_route_method.as_str(),
         // ext-php-rs `#[php_impl]` renames methods to camelCase by default
         // (RenameRule::Camel), so the PHP-visible name of `request_schema_json` is
         // `requestSchemaJson`. The snake_case spelling never raised an error only

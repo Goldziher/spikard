@@ -1,5 +1,5 @@
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 const orders = new Map([
   ["1", "open"],
@@ -19,9 +19,12 @@ function notFound() {
 }
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 // A handler that answers with bodies of different shapes needs the explicit response type `unknown`.
-app.get<unknown, unknown>("/orders/{order_id}", {}, async (request) => {
+app.get<unknown>("/orders/{order_id}", async (request) => {
   const status = orders.get(request.params.order_id ?? "");
   if (status === undefined) {
     return notFound();
@@ -29,7 +32,7 @@ app.get<unknown, unknown>("/orders/{order_id}", {}, async (request) => {
   return { content: { status } };
 });
 
-app.delete<unknown, unknown>("/orders/{order_id}", {}, async (request) => {
+app.delete<unknown>("/orders/{order_id}", async (request) => {
   const status = orders.get(request.params.order_id ?? "");
   if (status === undefined) {
     return notFound();

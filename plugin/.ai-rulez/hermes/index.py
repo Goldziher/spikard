@@ -31,9 +31,8 @@ TOOL_NAMES = [
     "generate_php_dto",
     "generate_sql",
     "generate_asyncapi_fixtures",
-    "generate_asyncapi_test_app",
-    "generate_asyncapi_bundle",
     "validate_asyncapi",
+    "doctor",
     "get_features",
 ]
 DISCOVERY_TOOL = "list_tools"

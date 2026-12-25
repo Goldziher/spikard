@@ -1,0 +1,127 @@
+# Unions with and without a discriminator, and `null` as a variant.
+openapi: 3.1.1
+info:
+  title: Shelter API
+  version: 1.0.0
+paths:
+  /pets:
+    post:
+      operationId: createPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Pet"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pet"
+  /adoptions:
+    post:
+      operationId: createAdoption
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Adoption"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Adoption"
+components:
+  schemas:
+    Cat:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { type: string }
+        name: { type: string }
+        indoor: { type: boolean }
+    Dog:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { type: string }
+        name: { type: string }
+        trained: { type: boolean }
+    # The variants accept the same objects, so only the mapping tells them apart.
+    Pet:
+      oneOf:
+        - $ref: "#/components/schemas/Cat"
+        - $ref: "#/components/schemas/Dog"
+      discriminator:
+        propertyName: kind
+        mapping:
+          cat: "#/components/schemas/Cat"
+          kitten: "#/components/schemas/Cat"
+          dog: "#/components/schemas/Dog"
+    CardPayment:
+      type: object
+      required: [method, last4]
+      properties:
+        method: { const: card }
+        last4: { type: string, minLength: 4, maxLength: 4 }
+    CashPayment:
+      type: object
+      required: [method]
+      properties:
+        method: { const: cash }
+    # Without a mapping, the property of each variant has the only value it accepts.
+    Payment:
+      oneOf:
+        - $ref: "#/components/schemas/CardPayment"
+        - $ref: "#/components/schemas/CashPayment"
+      discriminator:
+        propertyName: method
+    Email:
+      type: object
+      required: [address]
+      properties:
+        address: { type: string }
+    Phone:
+      type: object
+      required: [number]
+      properties:
+        number: { type: string }
+        extension: { type: [string, "null"] }
+    Contact:
+      oneOf:
+        - $ref: "#/components/schemas/Email"
+        - $ref: "#/components/schemas/Phone"
+    Reference:
+      anyOf:
+        - type: string
+        - type: integer
+    Adoption:
+      type: object
+      required: [pet, payment, contact, reference]
+      properties:
+        pet:
+          $ref: "#/components/schemas/Pet"
+        payment:
+          $ref: "#/components/schemas/Payment"
+        contact:
+          $ref: "#/components/schemas/Contact"
+        reference:
+          $ref: "#/components/schemas/Reference"
+        secondContact:
+          oneOf:
+            - $ref: "#/components/schemas/Contact"
+            - type: "null"
+        note:
+          anyOf:
+            - type: string
+            - type: "null"
+        shelf:
+          anyOf:
+            - type: string
+            - type: integer
+            - type: "null"

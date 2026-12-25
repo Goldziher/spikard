@@ -51,6 +51,46 @@ function resolveZodToJsonSchema() {
 }
 const zodToJsonSchema = resolveZodToJsonSchema();
 
+/** Route options that set the `RouteBuilder` method of the same name. */
+const MIDDLEWARE_OPTIONS = [
+  'cors',
+  'compression',
+  'bodyLimit',
+  'requestTimeout',
+  'rateLimit',
+  'requestId',
+  'jwtAuth',
+  'apiKeyAuth',
+  'authorization',
+  'lifecycleHooks',
+  'openrpcSpec',
+];
+
+const ROUTE_OPTIONS = new Set(['body', 'query', 'params', ...MIDDLEWARE_OPTIONS]);
+
+const toSnakeCase = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+/** The wire form of a security scheme keeps its names, except that `location` is `in`. */
+const securitySchemeToWire = ({ location, ...scheme }) =>
+  location === undefined ? scheme : { ...scheme, in: location };
+
+/** Convert a `ServerConfig` to the snake_case names the core reads. */
+function configToWire(value) {
+  if (Array.isArray(value)) return value.map(configToWire);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => {
+      // An AsyncAPI document is data: its keys are not configuration names.
+      if (key === 'spec') return [key, entry];
+      if (key === 'securitySchemes' && entry !== null && typeof entry === 'object') {
+        const schemes = Object.entries(entry).map(([name, scheme]) => [name, securitySchemeToWire(scheme)]);
+        return ['security_schemes', Object.fromEntries(schemes)];
+      }
+      return [toSnakeCase(key), configToWire(entry)];
+    }),
+  );
+}
+
 /**
  * Ergonomic, typed-handler App wrapper.
  *
@@ -162,6 +202,10 @@ class App {
     if (!methodEnum) {
       throw new Error(`Unknown HTTP method: ${method}`);
     }
+    const unknown = Object.keys(config).filter((option) => !ROUTE_OPTIONS.has(option));
+    if (unknown.length > 0) {
+      throw new TypeError(`${method} ${path}: unknown route options: ${unknown.join(', ')}`);
+    }
 
     // Create the route builder
     const service = getServiceAndBindings();
@@ -179,6 +223,11 @@ class App {
       const jsonSchema = zodToJsonSchema(config.body);
       builder = builder.requestSchemaJson(jsonSchema);
     }
+    for (const option of MIDDLEWARE_OPTIONS) {
+      if (config[option] !== undefined) {
+        builder = builder[option](config[option]);
+      }
+    }
 
     // Map a user handler return value onto the low-level wire envelope. The
     // native contract deserializes into `spikard::Response { content, status_code,
@@ -195,7 +244,6 @@ class App {
         status_code: 500,
         content: {
           error: 'Internal server error',
-          details: error instanceof Error ? error.message : String(error),
         },
         headers: { 'content-type': 'application/json' },
       };
@@ -270,7 +318,7 @@ class App {
    * Configure the server (host, port, etc.).
    */
   config(config) {
-    this.serviceApp.config(config);
+    this.serviceApp.config(configToWire(config));
   }
 
   /**

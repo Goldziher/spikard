@@ -18,14 +18,15 @@ Compression (gzip, brotli), rate limiting (`RateLimitLayer`, built on governor),
 
 ## Request pipeline
 
-ADR 0028 (proposed) fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
+ADR 0028 fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, decompression and compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
 
-The server does not match that order yet: `pre_validation` and `pre_handler` both run before validation. State which order you mean, and move code towards the ADR.
+The server follows that order. `server/stack.rs` assembles the outer steps and `server/pipeline.rs` runs the ones around the handler; `tests/pipeline_order.rs` checks the order. Add a step there, never around a single route.
 
 ## Lifecycle hooks
 
 - `on_request`, `pre_validation` and `pre_handler` run in that order before the handler, `on_response` after it. `on_error` runs only on a failure.
-- A hook returns `HookResult::Continue` or `HookResult::ShortCircuit`.
+- A request hook returns `HookOutcome::Continue` or `HookOutcome::Respond`, a response hook the response.
+- A hook runs on every route. `lifecycle_hooks` on a route only names hooks that the route relies on.
 - No registered hooks means no hook work on the request path.
 - Hooks are a Rust API; no binding exposes them yet.
 

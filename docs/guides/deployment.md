@@ -23,7 +23,9 @@ either into a container. The `spikard` CLI has no command that serves an applica
 
 === "PHP"
 
-    Copy `App.php` next to your program first, as the [quick start](../getting-started/quickstart.md#run-it) shows.
+    Install the extension and the package first, as [Installation](../getting-started/installation.md) shows. Up to and
+    including 0.18, the published extension has no `app_run` function, so `run()` fails. Build the extension from the
+    source.
 
     --8<-- "snippets/php/run_app.md"
 
@@ -51,6 +53,10 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
+The bindings take the address from their `ServerConfig` too. Only the low-level Python class `spikard.service.App` ignores
+it; use `spikard.App`. Up to and including 0.18, `run()` in Python, Ruby and Elixir ignores `ServerConfig` and always
+listens on `127.0.0.1`.
+
 ### Container image
 
 This image runs the program above. The image sets the address explicitly, so the program keeps `127.0.0.1` everywhere
@@ -71,8 +77,9 @@ USER nobody
 CMD ["your_app"]
 ```
 
-Replace `your_app` with the name of your binary. To try the image without exposing it to your network, publish the port
-on the loopback address of the host:
+Replace `your_app` with the name of your binary. The build needs Rust 1.99 or later, so any `rust` image from that
+version on works. To try the image without exposing it to your network, publish the port on the loopback address of the
+host:
 
 ```bash
 docker build -t your-app .
@@ -144,11 +151,11 @@ terminates TLS and forwards plain HTTP to Spikard. Make sure that clients can re
 
 ### Forwarding headers
 
-Spikard ignores `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Real-IP` and `Forwarded`. It has no setting for trusted
-proxies yet; [#281](https://github.com/Goldziher/spikard/issues/281) will add an opt-in list.
+By default, Spikard ignores `X-Forwarded-For`. It never reads `X-Forwarded-Proto`, `X-Real-IP` or `Forwarded`.
 
 - Behind a proxy, the client address that Spikard sees is the address of the proxy. An address-based rate limit then
-  counts all clients together, so set per-client limits in the proxy.
+  counts all clients together. List the proxy in `trusted_proxies`, and the rate limit reads the client address from
+  `X-Forwarded-For`. See [Rate limits](configuration.md#rate-limits).
 - A handler can still read these headers. Trust them only when the proxy overwrites what the client sent, as the nginx
   example does, and when no client can go around the proxy.
 
@@ -168,17 +175,17 @@ The table shows the defaults of this version next to the defaults planned for 1.
 | CORS | Off | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
 | API documentation pages | Off | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
 | `X-Content-Type-Options: nosniff` | On every response | The same | None |
+| Other security headers | Off | Off | [`security_headers`](../reference/configuration.md#serverconfig) |
 
 Before you expose a service:
 
 - [ ] TLS ends at a proxy or load balancer, and clients cannot reach the Spikard port directly.
 - [ ] `header_read_timeout_ms` and `response_headers_timeout_ms` are not `0`, and the proxy has limits of its own.
 - [ ] `max_body_size` is no larger than your largest valid request.
-- [ ] The proxy sets per-client rate limits. The `per_second` field of `rate_limit` is today the number of seconds
-      between new tokens, not a number of requests per second
-      ([#281](https://github.com/Goldziher/spikard/issues/281)).
-- [ ] Clients send API keys in the header, not in the query string, where proxies can log them
-      ([#284](https://github.com/Goldziher/spikard/issues/284)).
+- [ ] The proxy or `rate_limit` sets per-client limits. With `rate_limit` behind a proxy, `trusted_proxies` lists that
+      proxy.
+- [ ] Clients send API keys in the header. `query_parameter` of the API key settings is not set, because proxies can log
+      the query string.
 - [ ] Secrets come from the environment or a secret store, not from the source code or the image.
 - [ ] The process does not run as root.
 - [ ] You use a [supported version](https://github.com/Goldziher/spikard/blob/main/SECURITY.md#supported-versions).

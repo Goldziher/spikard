@@ -138,7 +138,7 @@ pub fn tables(files: &BTreeMap<Language, ResultFile>) -> String {
         for (language, file) in files {
             for result in file.results.iter().filter(|result| result.category == category) {
                 let Some(overhead) = &result.overhead else { continue };
-                let (Load::ClosedLoop { concurrency } | Load::FixedRate { concurrency, .. }) = result.load;
+                let concurrency = result.load.concurrency();
                 let latency = overhead.latency_us;
                 let cells = [
                     overhead.requests_per_second,
@@ -184,7 +184,7 @@ fn select<'suite>(suite: &'suite WorkloadSuite, ids: &[String]) -> Result<Vec<Ca
 }
 
 /// Check the responses of every app and report all that are wrong, before the first load.
-async fn check(apps: &AppSet, cases: &[Case<'_>], groups: &dyn Groups, logs: &Path) -> Result<(), Error> {
+pub(crate) async fn check(apps: &AppSet, cases: &[Case<'_>], groups: &dyn Groups, logs: &Path) -> Result<(), Error> {
     let Some(first) = cases.first() else { return Ok(()) };
     let mut failures = Vec::new();
     for app in apps.iter() {

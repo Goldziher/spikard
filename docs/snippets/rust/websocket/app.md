@@ -1,7 +1,7 @@
 ```rust
 use serde::Deserialize;
 use serde_json::json;
-use spikard::{App, HandlerError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender};
+use spikard::{App, HandlerError, ServerConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender};
 
 #[derive(Deserialize)]
 struct Guest {
@@ -35,7 +35,8 @@ impl WebSocketHandler for Greeter {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
     // The factory runs for each connection, so every client has a count of its own.
     app.websocket("/greetings", |_: WebSocketContext| async { Ok(Greeter { greeted: 0 }) })?;
     app.run().await?;

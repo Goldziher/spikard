@@ -88,6 +88,9 @@ const TYPES: &[&str] = &[
     "Uint8Array",
 ];
 
+/// Names of numbers, which a member of an `enum` cannot have.
+const NUMBERS: &[&str] = &["Infinity", "NaN"];
+
 const fn case(kind: IdentifierKind) -> Case {
     match kind {
         IdentifierKind::Type | IdentifierKind::Variant => Case::Pascal,
@@ -97,7 +100,9 @@ const fn case(kind: IdentifierKind) -> Case {
 }
 
 fn is_reserved(name: &str, kind: IdentifierKind) -> bool {
-    KEYWORDS.contains(&name) || (kind == IdentifierKind::Type && TYPES.contains(&name))
+    KEYWORDS.contains(&name)
+        || (kind == IdentifierKind::Type && TYPES.contains(&name))
+        || (kind == IdentifierKind::Variant && NUMBERS.contains(&name))
 }
 
 /// `text` as an identifier. A reserved word gets an underscore: `class` is `class_`.
@@ -150,6 +155,8 @@ mod tests {
             ("object", IdentifierKind::Type, "Object_"),
             ("object", IdentifierKind::Variable, "object"),
             ("class", IdentifierKind::Type, "Class"),
+            ("infinity", IdentifierKind::Variant, "Infinity_"),
+            ("NaN", IdentifierKind::Variable, "naN"),
         ] {
             assert_eq!(identifier(text, kind).as_str(), expected);
         }

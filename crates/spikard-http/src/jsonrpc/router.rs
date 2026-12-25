@@ -11,7 +11,7 @@
 //! - Batch request processing with size validation
 //! - Notification handling (requests without IDs)
 //! - Comprehensive error handling for all JSON-RPC error codes
-//! - Thread-safe access via Arc<JsonRpcMethodRegistry>
+//! - Thread-safe access via `Arc<JsonRpcMethodRegistry>`
 //! - Method name validation at routing time (defense in depth)
 //!
 //! # Validation
@@ -108,7 +108,8 @@ impl JsonRpcRouter {
     /// 5. Returning appropriately formatted responses
     ///
     /// An answer with a 4xx or 5xx status is an error response too. A 4xx has the body of the answer in
-    /// `error.data.details`; the body of a 5xx is not sent. For an error of the handler, `details` has the cause only
+    /// `error.data.details`; the body of a 5xx is not sent. For an error, `details` is the problem document when the
+    /// error lists what is wrong or the handler chose the problem, and otherwise its text, with the cause of a 5xx only
     /// when `ServerConfig::expose_error_details` is on.
     ///
     /// The `on_error` hooks run for a call that fails, as they do for an HTTP request, and receive the call with its
@@ -183,7 +184,7 @@ impl JsonRpcRouter {
                 let details = if status.is_client_error() {
                     body
                 } else {
-                    serde_json::json!(error.to_client_problem(expose_details).detail)
+                    error_details(&error, expose_details)
                 };
                 (error, details)
             }
@@ -192,7 +193,7 @@ impl JsonRpcRouter {
                 if error.status().is_server_error() {
                     report_failure(request_data);
                 }
-                let details = serde_json::json!(error.to_client_problem(expose_details).detail);
+                let details = error_details(&error, expose_details);
                 (error, details)
             }
         };
@@ -345,9 +346,9 @@ impl JsonRpcRouter {
 
 /// Builds the request data for one JSON-RPC call.
 ///
-/// The body is the call's `params` value as sent (its shape is not checked here), and `null` when
-/// the call has none. Everything else comes
-/// from the HTTP request that carried the call.
+/// The body is the call's `params` value as sent, serialized as JSON (the route checks it), and `null` when the call
+/// has none. The content type is always `application/json`. Everything else comes from the HTTP request that carried
+/// the call.
 fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> RequestData {
     let params = params.unwrap_or(Value::Null);
     let mut data = http_data.clone();
@@ -381,10 +382,22 @@ async fn body_of(response: HttpResponse) -> Value {
     })
 }
 
+/// The `details` of a failed call: the problem document when the failure lists what is wrong or the handler chose the
+/// problem, and otherwise the text that an HTTP client would get.
+fn error_details(error: &Error, expose_details: bool) -> Value {
+    let problem = error.to_client_problem(expose_details);
+    match error {
+        Error::Validation { .. } | Error::Problem(_) => serde_json::to_value(&problem).unwrap_or(Value::Null),
+        _ => problem.detail.map_or(Value::Null, Value::String),
+    }
+}
+
 /// The JSON-RPC error of a call that its route refused or could not answer.
+///
+/// 422 is the status of a failed schema validation, so it maps to `Invalid params`.
 fn code_and_message(status: StatusCode) -> (i32, &'static str) {
     match status {
-        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => (error_codes::INVALID_PARAMS, "Invalid params"),
+        StatusCode::UNPROCESSABLE_ENTITY => (error_codes::INVALID_PARAMS, "Invalid params"),
         StatusCode::UNAUTHORIZED => (error_codes::UNAUTHORIZED, "Unauthorized"),
         StatusCode::FORBIDDEN => (error_codes::FORBIDDEN, "Forbidden"),
         StatusCode::TOO_MANY_REQUESTS => (error_codes::RATE_LIMITED, "Rate limit exceeded"),

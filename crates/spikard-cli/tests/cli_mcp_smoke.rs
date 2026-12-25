@@ -94,7 +94,7 @@ async fn spikard_mcp_stdio_supports_initialize_list_and_call() -> anyhow::Result
     let tool_names = tools.iter().map(|tool| tool.name.as_ref()).collect::<Vec<_>>();
     assert!(tool_names.contains(&"get_features"));
     assert!(tool_names.contains(&"generate_openapi"));
-    assert!(tool_names.contains(&"generate_asyncapi_bundle"));
+    assert!(tool_names.contains(&"generate_asyncapi_handlers"));
     // `generate_sql` reaches full parity with the `spikard generate sql` CLI command.
     assert!(tool_names.contains(&"generate_sql"));
 
@@ -200,6 +200,7 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
             "mcp-ts-demo",
             vec![
                 "package.json",
+                "pnpm-workspace.yaml",
                 "tsconfig.json",
                 "vitest.config.ts",
                 ".gitignore",

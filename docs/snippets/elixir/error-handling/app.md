@@ -39,10 +39,16 @@ defmodule Orders do
   end
 end
 
-alias Spikard.App
+alias Spikard.{App, ServerConfig}
 
-App.new()
-|> App.get("/orders/{order_id}", &Orders.show/1)
-|> App.delete("/orders/{order_id}", &Orders.cancel/1)
-|> App.run()
+port = String.to_integer(System.get_env("PORT", "8000"))
+
+app =
+  App.new()
+  |> App.config(%ServerConfig{port: port})
+  |> App.get("/orders/{order_id}", &Orders.show/1)
+  |> App.delete("/orders/{order_id}", &Orders.cancel/1)
+
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = App.run(app)
 ```

@@ -11,10 +11,11 @@
 //! - RBS type signatures in comments for optional type checking
 
 use super::GraphQLGenerator;
-use crate::codegen::common::case_conversion::to_snake_case;
+use super::base::{literal_content, type_identifier};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
 use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLSchema, TypeKind};
 use anyhow::Result;
+use spikard_codegen::escape::{IdentifierKind, Language, ruby};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct RubyGenerator;
@@ -53,7 +54,10 @@ impl RubyGenerator {
 
             match type_def.kind {
                 TypeKind::Object => {
-                    rbs.push_str(&format!("  class {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  class {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Schema::Object\n\n");
 
                     for field in &type_def.fields {
@@ -74,7 +78,10 @@ impl RubyGenerator {
                     rbs.push_str("  end\n\n");
                 }
                 TypeKind::InputObject => {
-                    rbs.push_str(&format!("  class {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  class {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Schema::InputObject\n\n");
 
                     for field in &type_def.input_fields {
@@ -95,7 +102,10 @@ impl RubyGenerator {
                     rbs.push_str("  end\n\n");
                 }
                 TypeKind::Enum => {
-                    rbs.push_str(&format!("  class {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  class {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Schema::Enum\n\n");
 
                     for value in &type_def.enum_values {
@@ -105,12 +115,18 @@ impl RubyGenerator {
                     rbs.push_str("  end\n\n");
                 }
                 TypeKind::Scalar => {
-                    rbs.push_str(&format!("  class {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  class {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Types::Relay::Node\n");
                     rbs.push_str("  end\n\n");
                 }
                 TypeKind::Union => {
-                    rbs.push_str(&format!("  class {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  class {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Schema::Union\n\n");
 
                     if !type_def.possible_types.is_empty() {
@@ -120,7 +136,10 @@ impl RubyGenerator {
                     rbs.push_str("  end\n\n");
                 }
                 TypeKind::Interface => {
-                    rbs.push_str(&format!("  module {}\n", type_def.name));
+                    rbs.push_str(&format!(
+                        "  module {}\n",
+                        type_identifier(Language::Ruby, &type_def.name)
+                    ));
                     rbs.push_str("    < GraphQL::Schema::Interface\n\n");
 
                     for field in &type_def.fields {
@@ -156,7 +175,7 @@ impl RubyGenerator {
                 field.list_item_nullable,
             );
 
-            let method_name = to_snake_case(&field.name);
+            let method_name = method_identifier(&field.name);
             if field.arguments.is_empty() {
                 rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
             } else {
@@ -168,7 +187,7 @@ impl RubyGenerator {
                         arg.is_list,
                         arg.list_item_nullable,
                     );
-                    arg_types.push(format!("{}: {}", to_snake_case(&arg.name), arg_type));
+                    arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
                 }
 
                 rbs.push_str(&format!(
@@ -195,7 +214,7 @@ impl RubyGenerator {
                     field.list_item_nullable,
                 );
 
-                let method_name = to_snake_case(&field.name);
+                let method_name = method_identifier(&field.name);
                 if field.arguments.is_empty() {
                     rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
                 } else {
@@ -207,7 +226,7 @@ impl RubyGenerator {
                             arg.is_list,
                             arg.list_item_nullable,
                         );
-                        arg_types.push(format!("{}: {}", to_snake_case(&arg.name), arg_type));
+                        arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
                     }
 
                     rbs.push_str(&format!(
@@ -235,7 +254,7 @@ impl RubyGenerator {
                     field.list_item_nullable,
                 );
 
-                let method_name = to_snake_case(&field.name);
+                let method_name = method_identifier(&field.name);
                 if field.arguments.is_empty() {
                     rbs.push_str(&format!("    def {method_name}: () -> {field_type}\n"));
                 } else {
@@ -247,7 +266,7 @@ impl RubyGenerator {
                             arg.is_list,
                             arg.list_item_nullable,
                         );
-                        arg_types.push(format!("{}: {}", to_snake_case(&arg.name), arg_type));
+                        arg_types.push(format!("{}: {}", method_identifier(&arg.name), arg_type));
                     }
 
                     rbs.push_str(&format!(
@@ -284,11 +303,21 @@ impl RubyGenerator {
     }
 
     fn comment_line(&self, indent: &str, text: &str) -> String {
-        format!("{indent}# {}\n", text.replace('\n', " "))
+        format!("{indent}{}\n", ruby::comment(text, indent.len()))
     }
 
-    fn escape_single_quoted(&self, text: &str) -> String {
-        text.replace('\\', "\\\\").replace('\'', "\\'")
+    fn graphql_name(&self, name: &str) -> String {
+        format!("    graphql_name {}\n", ruby::string_literal(name))
+    }
+
+    /// The first line of a type, with its name in the schema when that is not the Ruby name.
+    fn declaration(&self, keyword: &str, name: &str, parent: &str) -> String {
+        let identifier = type_identifier(Language::Ruby, name);
+        let mut code = format!("  {keyword} {identifier}{parent}\n");
+        if identifier != name && keyword == "class" {
+            code.push_str(&self.graphql_name(name));
+        }
+        code
     }
 
     fn ruby_graphql_type(&self, type_name: &str) -> String {
@@ -302,7 +331,7 @@ impl RubyGenerator {
             "Date" => "GraphQL::Types::ISO8601Date".to_string(),
             "Time" => "GraphQL::Types::ISO8601Time".to_string(),
             "JSON" => "GraphQL::Types::JSON".to_string(),
-            other => format!("Types::{other}"),
+            other => format!("Types::{}", type_identifier(Language::Ruby, other)),
         }
     }
 
@@ -321,15 +350,15 @@ impl RubyGenerator {
 
     fn resolver_signature(&self, field: &GraphQLField) -> String {
         if field.arguments.is_empty() {
-            format!("  def {}\n", to_snake_case(&field.name))
+            format!("  def {}\n", method_identifier(&field.name))
         } else {
             let args = field
                 .arguments
                 .iter()
-                .map(|arg| format!("{}:", to_snake_case(&arg.name)))
+                .map(|arg| format!("{}:", method_identifier(&arg.name)))
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("  def {}({args})\n", to_snake_case(&field.name))
+            format!("  def {}({args})\n", method_identifier(&field.name))
         }
     }
 
@@ -337,7 +366,7 @@ impl RubyGenerator {
         format!(
             "    raise NotImplementedError, 'Implement {}#{}'\n",
             owner,
-            self.escape_single_quoted(&to_snake_case(&field.name))
+            method_identifier(&field.name)
         )
     }
 
@@ -393,7 +422,7 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("GraphQL object type {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  class {} < GraphQL::Schema::Object\n", type_def.name));
+                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Object"));
 
                     for field in &type_def.fields {
                         if field.name.is_empty() {
@@ -411,10 +440,7 @@ impl GraphQLGenerator for RubyGenerator {
                             code.push_str(&format!("    field :{}, {}, {}\n", field.name, field_type, null_option));
 
                             if let Some(reason) = &field.deprecation_reason {
-                                code.push_str(&format!(
-                                    "    deprecation_reason '{}'\n",
-                                    self.escape_single_quoted(reason)
-                                ));
+                                code.push_str(&format!("    deprecation_reason {}\n", ruby::string_literal(reason)));
                             }
                         } else {
                             code.push_str(&format!("    field :{} do\n", field.name));
@@ -450,7 +476,7 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("GraphQL input object {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  class {} < GraphQL::Schema::InputObject\n", type_def.name));
+                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::InputObject"));
 
                     for field in &type_def.input_fields {
                         if field.name.is_empty() {
@@ -483,22 +509,19 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("GraphQL enum {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  class {} < GraphQL::Schema::Enum\n", type_def.name));
+                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Enum"));
 
                     for value in &type_def.enum_values {
                         if let Some(desc) = &value.description {
                             code.push_str(&self.comment_line("    ", desc));
                         }
 
-                        code.push_str(&format!("    value '{}'\n", self.escape_single_quoted(&value.name)));
+                        code.push_str(&format!("    value {}\n", ruby::string_literal(&value.name)));
 
                         if value.is_deprecated
                             && let Some(reason) = &value.deprecation_reason
                         {
-                            code.push_str(&format!(
-                                "    deprecation_reason '{}'\n",
-                                self.escape_single_quoted(reason)
-                            ));
+                            code.push_str(&format!("    deprecation_reason {}\n", ruby::string_literal(reason)));
                         }
                     }
 
@@ -514,11 +537,10 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("Custom GraphQL scalar {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  class {} < GraphQL::Schema::Scalar\n", type_def.name));
-                    code.push_str(&format!(
-                        "    graphql_name '{}'\n",
-                        self.escape_single_quoted(&type_def.name)
-                    ));
+                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Scalar"));
+                    if type_identifier(Language::Ruby, &type_def.name) == type_def.name {
+                        code.push_str(&self.graphql_name(&type_def.name));
+                    }
                     code.push_str("  end\n\n");
                 }
                 TypeKind::Union => {
@@ -531,10 +553,13 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("GraphQL union {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  class {} < GraphQL::Schema::Union\n", type_def.name));
+                    code.push_str(&self.declaration("class", &type_def.name, " < GraphQL::Schema::Union"));
 
                     for possible_type in &type_def.possible_types {
-                        code.push_str(&format!("    possible_type Types::{possible_type}\n"));
+                        code.push_str(&format!(
+                            "    possible_type Types::{}\n",
+                            type_identifier(Language::Ruby, possible_type)
+                        ));
                     }
 
                     code.push_str("  end\n\n");
@@ -549,8 +574,11 @@ impl GraphQLGenerator for RubyGenerator {
                                 .unwrap_or_else(|| format!("GraphQL interface {}.", type_def.name)),
                         ),
                     );
-                    code.push_str(&format!("  module {}\n", type_def.name));
+                    code.push_str(&self.declaration("module", &type_def.name, ""));
                     code.push_str("    include GraphQL::Schema::Interface\n");
+                    if type_identifier(Language::Ruby, &type_def.name) != type_def.name {
+                        code.push_str(&self.graphql_name(&type_def.name));
+                    }
 
                     for field in &type_def.fields {
                         if field.name.is_empty() {
@@ -671,7 +699,7 @@ impl GraphQLGenerator for RubyGenerator {
                 continue;
             }
             code.push_str("  ");
-            code.push_str(line.trim_end());
+            code.push_str(&heredoc_line(line));
             code.push('\n');
         }
         code.push_str("SDL\n");
@@ -686,19 +714,25 @@ impl GraphQLGenerator for RubyGenerator {
     }
 }
 
+fn method_identifier(name: &str) -> String {
+    ruby::identifier(name, IdentifierKind::Function).to_string()
+}
+
+/// A line of the `SDL` heredoc. A line that would end the heredoc has its first letter escaped.
+fn heredoc_line(line: &str) -> String {
+    let line = line.trim_end();
+    if line.trim_start() == "SDL" {
+        line.replace("SDL", "\\x53DL")
+    } else {
+        literal_content(&ruby::string_literal(line)).to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::GraphQLArgument;
-    use std::collections::HashMap;
-
-    #[test]
-    fn test_to_snake_case_via_shared_utility() {
-        assert_eq!(to_snake_case("getUser"), "get_user");
-        assert_eq!(to_snake_case("createUserProfile"), "create_user_profile");
-        assert_eq!(to_snake_case("user"), "user");
-        assert_eq!(to_snake_case("HTTPServer"), "http_server");
-    }
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_type_mapper_ruby_scalars() {
@@ -738,7 +772,7 @@ mod tests {
     #[test]
     fn test_sdl_builder_generates_schema() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -755,7 +789,7 @@ mod tests {
     fn test_generate_types_empty_schema() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -773,7 +807,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -801,7 +835,7 @@ mod tests {
     fn test_generate_resolvers_with_arguments() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "user".to_string(),
                 type_name: "User".to_string(),
@@ -835,7 +869,7 @@ mod tests {
     fn test_generate_schema_definition() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -862,7 +896,7 @@ mod tests {
     fn test_generate_rbs_signatures_empty_schema() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -884,7 +918,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_query() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -909,7 +943,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_arguments() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "user".to_string(),
                 type_name: "User".to_string(),
@@ -942,7 +976,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_mutation() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![GraphQLField {
                 name: "createUser".to_string(),
@@ -977,7 +1011,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_subscription() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![GraphQLField {
@@ -1004,7 +1038,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_list_type() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "users".to_string(),
                 type_name: "User".to_string(),
@@ -1029,7 +1063,7 @@ mod tests {
     fn test_generate_type_signatures_trait_method() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),

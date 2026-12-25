@@ -1,0 +1,113 @@
+{% macro sample(member) %}
+{% if member.sample.is_literal %}{{ literal(member.sample.value) }}{% else %}msgspec.json.decode({{ member.sample.json | string_literal }}, type={{ type(member.ty) }}{% if decodes and "named" in client.sample_types %}, dec_hook=models.decode_union{% endif %}){% endif %}
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if "tests" in client.uses %}
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+from __future__ import annotations
+
+{% if "date" in client.sample_types or "date_time" in client.sample_types %}
+import datetime as dt
+{% endif %}
+import socket
+import time
+from threading import Thread
+{% if client.sample_types | select("in", ["limits", "any", "literal"]) %}
+from typing import (
+{% if "limits" in client.sample_types %}
+    Annotated,
+{% endif %}
+{% if "any" in client.sample_types %}
+    Any,
+{% endif %}
+{% if "literal" in client.sample_types %}
+    Literal,
+{% endif %}
+)
+{% endif %}
+{% if "uuid" in client.sample_types %}
+from uuid import UUID
+{% endif %}
+
+{% if client.sample_types %}
+import msgspec
+{% endif %}
+import pytest
+from spikard import ServerConfig
+
+{% if "named" in client.sample_types %}
+from . import models
+{% endif %}
+from .client import Client
+
+STARTUP_SECONDS = 30
+
+
+@pytest.fixture(scope="module")
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port: int = server.getsockname()[1]
+{% if credentials %}
+    with pytest.MonkeyPatch.context() as environment:
+{% for credential in credentials %}
+        environment.setenv("{{ credential.variable }}", {{ credential.sample | string_literal }})
+{% endfor %}
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+{% else %}
+    from .handlers import app
+{% endif %}
+
+    # The tests replace the configuration of the application, which can have another address.
+    app.config(ServerConfig(port=port))
+    application = Thread(target=app.run, daemon=True)
+    application.start()
+    wait_until_it_listens(application, port)
+    return f"http://127.0.0.1:{port}"
+
+
+def wait_until_it_listens(application: Thread, port: int) -> None:
+    deadline = time.monotonic() + STARTUP_SECONDS
+    while application.is_alive() and time.monotonic() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            time.sleep(0.05)
+        else:
+            return
+    pytest.fail("the application does not accept connections")
+{% for call in client.operations if call.is_tested %}
+
+
+def test_{{ call.name }}(url: str) -> None:
+{% if call.credentials %}
+    client = Client(
+        url,
+        headers={
+{% for header in call.credentials %}
+            {{ header.name | string_literal }}: {{ header.value | string_literal }},
+{% endfor %}
+        },
+    )
+{% else %}
+    client = Client(url)
+{% endif %}
+{% if call.members | rejectattr("sample", "none") %}
+    answer = client.{{ call.name }}(
+{% for member in call.members if member.sample is not none %}
+        {{ member.name }}={{ sample(member) }},
+{% endfor %}
+    )
+{% else %}
+    answer = client.{{ call.name }}()
+{% endif %}
+    assert {% if call.refusals is none %}200 <= answer.status < 500{% else %}200 <= answer.status < 400{% for outcome in call.refusals %} or answer.status == {{ outcome }}{% endfor %}{% endif %}
+
+{% endfor %}
+{% else %}
+# The document has no operation that a test can call.
+{% endif %}

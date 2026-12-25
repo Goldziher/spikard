@@ -22,10 +22,12 @@ use axum::response::Response;
 use serde_json::Value;
 use spikard_core::di::DependencyContainer;
 use spikard_core::{ProblemFieldError, ResponseBody};
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
+#[derive(Clone)]
 pub(crate) struct RouteRuntime {
     pub(crate) route: Route,
     /// The path without type hints, for `RequestData::route`
@@ -68,6 +70,15 @@ impl RouteRuntime {
             container,
             probe,
         }
+    }
+
+    /// The same route for a call whose body holds all of its arguments.
+    ///
+    /// Such a call has no path, query or cookie parameters, so the parameter schema does not apply to it.
+    pub(crate) fn without_parameters(&self) -> Self {
+        let mut runtime = self.clone();
+        runtime.route.parameter_validator = None;
+        runtime
     }
 
     /// Whether a body that is declared as JSON is parsed before the hooks and the handler run.
@@ -179,11 +190,16 @@ fn validate(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Err
     if let Some(validator) = &runtime.route.parameter_validator
         && runtime.capabilities.parameters_validated
     {
+        let headers = if validator.requires_headers() {
+            extract_headers(request.headers())
+        } else {
+            HashMap::new()
+        };
         let validated = validator.validate_and_extract(
             request.query(),
             request.raw_query(),
             request.path_params(),
-            &extract_headers(request.headers()),
+            &headers,
             request.cookies(),
         )?;
         request.set_validated_params(validated);

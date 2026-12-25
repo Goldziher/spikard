@@ -1,9 +1,9 @@
 //! spikard-alef-ext — Alef HTTP extension for the spikard polyglot framework.
 //!
 //! This crate implements [`alef::Extension`] for spikard. It emits the ergonomic
-//! `App` layers and, from the `error_types` in `spikard-http.toml`, the Ruby and
-//! Elixir error classes. Lifecycle hooks and WebSocket/SSE routes are parsed from
-//! that file but no emitter produces output from them.
+//! `App` layers and, from `spikard-http.toml`, the Ruby and Elixir error classes
+//! (`error_types`) and the Go native archive names (`go_native`). Lifecycle hooks and
+//! WebSocket/SSE routes are parsed from that file but no emitter produces output from them.
 //!
 //! # Usage
 //!
@@ -26,7 +26,7 @@ use alef::core::config::Language;
 use alef::core::ir::ApiSurface;
 use alef::core::template_env::TemplateEnv;
 use alef::{Extension, ExtensionConfig};
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use config::HttpExtensionConfig;
 
 /// Alef extension that adds spikard's HTTP-domain IR to the generation pipeline.
@@ -34,8 +34,8 @@ use config::HttpExtensionConfig;
 /// Reads `spikard-http.toml` from the working directory and emits the ergonomic `App`
 /// layers and the error classes.
 pub struct HttpExtension {
-    /// Cached config loaded on first access.
-    config: std::sync::OnceLock<HttpExtensionConfig>,
+    /// Load result cached on first access. A failed load is kept so that generation reports it.
+    config: std::sync::OnceLock<Result<HttpExtensionConfig>>,
 }
 
 impl HttpExtension {
@@ -47,12 +47,11 @@ impl HttpExtension {
         }
     }
 
-    fn loaded_config(&self) -> &HttpExtensionConfig {
-        self.config.get_or_init(|| {
-            HttpExtensionConfig::load_from_alef_toml()
-                .inspect_err(|e| tracing::warn!("spikard-http extension: config load error: {e}"))
-                .unwrap_or_default()
-        })
+    fn loaded_config(&self) -> Result<&HttpExtensionConfig> {
+        self.config
+            .get_or_init(HttpExtensionConfig::load_from_alef_toml)
+            .as_ref()
+            .map_err(|error| anyhow!("{error:#}"))
     }
 }
 
@@ -87,9 +86,9 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Never fails; always returns `Ok(())`.
+    /// Returns an error if `spikard-http.toml` cannot be read or parsed.
     fn augment_surface(&self, _api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
-        let _ = self.loaded_config();
+        self.loaded_config()?;
         Ok(())
     }
 
@@ -97,7 +96,8 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if the per-language emitter fails to render templates.
+    /// Returns an error if `spikard-http.toml` cannot be read or parsed, or if the per-language
+    /// emitter fails to render templates.
     fn emit_for_language(
         &self,
         api: &ApiSurface,
@@ -105,7 +105,7 @@ impl Extension for HttpExtension {
         language: Language,
         _env: &TemplateEnv,
     ) -> Result<Vec<GeneratedFile>> {
-        let cfg = self.loaded_config();
+        let cfg = self.loaded_config()?;
         emit::emit_for_language(api, cfg, language)
     }
 
@@ -122,7 +122,8 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded Elixir `mix.exs` has a form the rewrite does not recognize.
+    /// Returns an error if the scaffolded `composer.json` or the Elixir `mix.exs` has a form the rewrite does not
+    /// recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -143,6 +144,7 @@ impl Extension for HttpExtension {
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
+            Language::Php => emit::php::wire_composer_manifests(files)?,
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::compile_lib_only(files)?;
@@ -168,6 +170,9 @@ impl Extension for HttpExtension {
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
     ///
+    /// Also points the Go native-library installer and link flags at the archives a release publishes;
+    /// see [`emit::go_native::use_release_archives`].
+    ///
     /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
     /// [`emit::service_api`].
     ///
@@ -183,7 +188,8 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if alef output has a form a rewrite does not recognize.
+    /// Returns an error if alef output has a form a rewrite does not recognize, or if
+    /// `spikard-http.toml` cannot be read or parsed for Go.
     fn transform_emitted_files(
         &self,
         api: &ApiSurface,
@@ -197,6 +203,7 @@ impl Extension for HttpExtension {
             Language::Go => {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
+                emit::go_native::use_release_archives(files, self.loaded_config()?)?;
             }
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Ruby => emit::magnus::transform(api, files)?,
@@ -271,10 +278,40 @@ const RUBY_INIT_ADDITIONS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{HttpExtension, NODE_INIT_ADDITIONS, PYTHON_INIT_ADDITIONS, RUBY_INIT_ADDITIONS};
+    use super::{HttpExtension, HttpExtensionConfig, NODE_INIT_ADDITIONS, PYTHON_INIT_ADDITIONS, RUBY_INIT_ADDITIONS};
     use alef::Extension;
     use alef::core::config::Language;
     use alef::core::ir::ApiSurface;
+    use alef::core::template_env::TemplateEnv;
+    use std::sync::OnceLock;
+
+    #[test]
+    fn a_misspelled_config_key_fails_generation_and_is_named() {
+        let ext = HttpExtension {
+            config: OnceLock::from(HttpExtensionConfig::parse(
+                "[go_native]\nasset_names = \"spikard-{version}-{platform}.tar.gz\"\ntargets = []\n",
+            )),
+        };
+        let mut api = ApiSurface::default();
+        let cfg = ext.parse_config(None).unwrap();
+        let env = TemplateEnv::new();
+
+        let errors = [
+            ext.augment_surface(&mut api, &cfg).expect_err("augment_surface"),
+            ext.emit_for_language(&api, &cfg, Language::Go, &env)
+                .expect_err("emit Go"),
+            ext.emit_for_language(&api, &cfg, Language::Ruby, &env)
+                .expect_err("emit Ruby"),
+            ext.transform_emitted_files(&api, &cfg, Language::Go, &mut Vec::new(), &env)
+                .expect_err("transform Go"),
+        ];
+
+        for error in errors {
+            let message = error.to_string();
+            assert!(message.contains("failed to parse spikard-http.toml"), "{message}");
+            assert!(message.contains("asset_names"), "{message}");
+        }
+    }
 
     #[test]
     fn python_additions_expose_ergonomic_surface() {
@@ -380,7 +417,23 @@ mod tests {
             (
                 "php/app.php",
                 include_str!("templates/php/app.php.jinja"),
-                &["authorization", "lifecycleHooks", "openrpcSpec", "applyRouteOptions"],
+                &[
+                    "authorization",
+                    "lifecycleHooks",
+                    "openrpcSpec",
+                    "applyRouteOptions",
+                    "registerRoute",
+                ],
+            ),
+            (
+                "napi/app.cjs",
+                include_str!("templates/napi/app.cjs.jinja"),
+                &["jwtAuth", "authorization", "unknown route options", "configToWire"],
+            ),
+            (
+                "napi/app.d.ts",
+                include_str!("templates/napi/app.d.ts.jinja"),
+                &["jwtAuth", "apiKeyAuth", "authorization", "openrpcSpec"],
             ),
         ];
 

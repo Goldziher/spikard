@@ -3,8 +3,8 @@
 Configure the server in code with `ServerConfig`.
 
 !!! warning "One option has no effect yet"
-    `workers` is accepted but not used. PHP serves one request at a time and rejects
-    `workers` above 1.
+    `run()` does not apply `workers`: only `spikard_http::build_server_runtime` reads it, when you build the Tokio runtime
+    yourself. PHP serves one request at a time and rejects `workers` above 1.
 
 ## Basic ServerConfig
 
@@ -212,5 +212,3 @@ requests a logo image from `cdn.redoc.ly`; the page works if that request is blo
 `/asyncapi.json` exists only when `asyncapi` is set with `enabled` set to `true`. `POST /asyncapi/parse` and
 `POST /asyncapi/validate` also need `enable_dev_endpoints`. They are development tools that parse a spec, and compile a
 schema, sent by the caller, so leave them off in production.
-
-Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

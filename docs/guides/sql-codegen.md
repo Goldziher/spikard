@@ -1,12 +1,18 @@
 # SQL-to-HTTP Codegen
 
-Spikard can turn an annotated SQL schema into a full HTTP layer: typed route metadata, an OpenAPI 3.1 spec, and a per-language sidecar that drives handler-stub generation across every binding.
+Spikard can describe an HTTP API from annotated SQL queries: route metadata, an OpenAPI 3.1 document, and a sidecar that maps each route to a query function. All three are JSON files.
+
+!!! warning "Preview"
+    `spikard generate sql` writes no handlers and runs no queries, and no Spikard package or generator reads
+    `handlers.json` or `spikard-sql.json`. To get handler stubs, pass the `openapi.json` to
+    `spikard generate openapi`, and call your query functions from handlers that you write. The files can change in
+    any release.
 
 The feature builds on [scythe](https://github.com/Goldziher/scythe) — the SQL-to-typed-code compiler used elsewhere in the xberg ecosystem. Scythe parses your SQL into an analyzed-query IR; Spikard reads scythe's IR and overlays its own HTTP vocabulary on top. The split is deliberate: scythe stays library-agnostic (no HTTP concepts), and Spikard owns the entire HTTP grammar.
 
 ## When to use this
 
-You already write SQL queries against a database and want HTTP endpoints that expose them. Annotating each query with one extra line of metadata (`@http GET /users/{id}`) is faster and less drift-prone than maintaining a separate OpenAPI document. The resulting OpenAPI spec is a free byproduct of the generation and feeds straight into Spikard's existing per-language handler-stub generators.
+You already write SQL queries against a database and want HTTP endpoints that expose them. Annotating each query with one extra line of metadata (`@http GET /users/{id}`) is faster and less drift-prone than maintaining a separate OpenAPI document. The resulting OpenAPI document is input for `spikard generate openapi` and for other OpenAPI tools.
 
 ## Quick start
 
@@ -24,10 +30,18 @@ This writes three files to `./generated/`:
 | File               | Purpose                                                            |
 | ------------------ | ------------------------------------------------------------------ |
 | `handlers.json`    | One `RouteMetadata` entry per HTTP-annotated query                 |
-| `openapi.json`     | Vanilla OpenAPI 3.1 document (no `x-*` extensions)                 |
+| `openapi.json`     | OpenAPI 3.1 document without `x-*` extensions                      |
 | `spikard-sql.json` | Per-language sidecar: function names, argument sources, lang types |
 
-Pass `--no-openapi` to skip the OpenAPI emission if you don't need it.
+Pass `--no-openapi` to leave out the OpenAPI document. `--lang` accepts `python`, `typescript`, `rust`, `ruby`, `php` and `elixir`, and changes only the sidecar.
+
+Then generate handler stubs from the OpenAPI document:
+
+```bash
+spikard generate openapi ./generated/openapi.json --lang python --output ./generated/api
+```
+
+`spikard generate sql --help` lists the other options: `--dialect` (default `postgresql`), `--api-title`, `--api-version`, `--decimal-mode`, `--strict`, and `--dry-run`, `--check`, `--diff` and `--force`, which work as in [the other generators](code-generation.md#existing-files).
 
 ## Annotation reference
 
@@ -63,6 +77,8 @@ The scheme is registered once at the OpenAPI spec level and referenced by every 
 
 Override where a SQL parameter is sourced from. Bindings: `path`, `query`, `body`, `header`. Without overrides, Spikard infers: path placeholder match → `path`; GET/DELETE → `query`; POST/PUT/PATCH → `body`.
 
+A `header` parameter appears only in the sidecar today. It is missing from `handlers.json` and `openapi.json`.
+
 ```sql
 -- @http_param id path
 -- @http_param email body
@@ -80,7 +96,7 @@ Status codes to document in the OpenAPI spec. The first code in the list is trea
 
 ### `@http_request_body <name>`
 
-Name for the bundled body object when there are multiple body parameters. Defaults to `payload`. A single body parameter is unwrapped — its name becomes the body's `body_param_name` on `RouteMetadata`.
+A name for the body object of a query with several body parameters. The annotation is accepted, but the generated files do not contain the name today. With exactly one body parameter, `body_param_name` in `handlers.json` holds the name of that parameter.
 
 ### `@http_tags <tag,tag,...>`
 
@@ -99,13 +115,13 @@ Not every scythe `:returns` command maps to HTTP. Spikard enforces the table bel
 | `:one`         | `GET`                               | 200            | Row object                  |
 | `:opt`         | `GET`                               | 200            | Row object or `null`        |
 | `:many`        | `GET`                               | 200            | Array of row objects        |
-| `:grouped`     | `GET`                               | 200            | Array of nested row objects |
+| `:grouped`     | `GET`                               | 200            | Array of row objects        |
 | `:exec`        | `POST` / `PUT` / `PATCH` / `DELETE` | 204            | None                        |
 | `:exec_rows`   | `POST` / `PUT` / `PATCH` / `DELETE` | 200            | `{"rows": <int>}`           |
 | `:exec_result` | — (rejected)                        | —              | —                           |
 | `:batch`       | — (rejected)                        | —              | —                           |
 
-A mismatch (`:one` with `POST`, or `:exec` with `GET`) raises `AnnotationParseError::MethodCommandMismatch` with the source line.
+A mismatch, such as `:one` with `POST` or `:exec` with `GET`, stops the run with an error that names the command and the methods it allows.
 
 ## Worked example
 
@@ -162,14 +178,17 @@ Run the CLI:
 spikard generate sql users.sql --schema schema.sql -o ./out --lang python
 ```
 
-The output of this exact fixture lives at `testing_data/sql_handlers/` for inspection — `expected_handlers.json`, `expected_openapi.json`, and `expected_sidecar.json`.
+The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `testing_data/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by`, `x-generated-from` and `x-generated-files`.
 
 ## What the sidecar carries
 
-`spikard-sql.json` is keyed by language, then by `operation_id`. Each entry tells Spikard's per-language handler-stub generator how to call into the scythe-generated query function:
+`spikard-sql.json` is keyed by language, then by operation ID. Each entry describes the query function that scythe generates for the query. It is meant for your own tools, because no Spikard generator reads it:
 
 ```json
 {
+  "x-generated-by": "spikard",
+  "x-generated-from": "users.sql",
+  "x-generated-files": ["handlers.json", "openapi.json"],
   "by_language": {
     "python": {
       "GetUser": {
@@ -185,7 +204,7 @@ The output of this exact fixture lives at `testing_data/sql_handlers/` for inspe
 }
 ```
 
-The OpenAPI spec stays vanilla so it works with any third-party tooling (Swagger UI, openapi-typescript, etc.); language-specific details only cross via the sidecar.
+The OpenAPI document has no language-specific details, so that other OpenAPI tools can read it. Those details are only in the sidecar.
 
 ## Type mapping
 
@@ -204,7 +223,7 @@ By default, Spikard falls back to `{}` (any JSON) when scythe emits a neutral ty
 
 ## Generated route metadata
 
-Each entry in `handlers.json` is a Spikard `RouteMetadata` (the same type spikard-core consumes for OpenAPI-driven handlers). Fields:
+Each entry in `handlers.json` has the shape of `RouteMetadata` in `spikard-core`. Fields:
 
 - `method` — uppercase HTTP method.
 - `path` — canonical `{name}` form.
@@ -212,18 +231,18 @@ Each entry in `handlers.json` is a Spikard `RouteMetadata` (the same type spikar
 - `parameter_schema` — combined path + query JSON Schema.
 - `request_schema` — body object schema (or `null`).
 - `response_schema` — row / array / `{rows: int}` / `null` per the command table.
-- `body_param_name` — set when a single body parameter exists so the generator preserves the unwrapped UX.
+- `body_param_name` — the name of the body parameter, if there is exactly one.
 - `is_async` — always `true`.
 - `expects_json_body` — `true` for POST/PUT/PATCH when body params exist.
 
-These slot straight into Spikard's runtime alongside any OpenAPI-derived routes.
+No Spikard package has a function that loads this file.
 
 ## How it relates to other codegen targets
 
-`spikard generate sql` is a peer of `spikard generate openapi`, `spikard generate graphql`, etc. — it produces the same `RouteMetadata` shape and feeds the same per-language handler-stub generators. If you already have an OpenAPI document for parts of your API, the two outputs can coexist: emit the SQL portion via `generate sql`, the rest via `generate openapi`, and merge.
+The other subcommands of `spikard generate` write source code from a schema. `sql` writes JSON documents, and its OpenAPI document is the link between them: generate stubs from it with `spikard generate openapi`. Spikard does not merge OpenAPI documents. If you have another one for the rest of your API, generate a separate file from each.
 
 ## Further reading
 
-- [Code Generation guide](code-generation.md) — common architecture across all codegen targets.
+- [Code Generation guide](code-generation.md) — the other generators, and what happens to existing files.
 - [scythe documentation](https://github.com/Goldziher/scythe) — annotation reference for native scythe annotations (`@name`, `@returns`, `@param`, `@nullable`, etc.) and the type system.
-- `testing_data/sql_handlers/` in the Spikard repo — minimal fixture with reference outputs.
+- `testing_data/sql_handlers/` in the Spikard repository — a schema and reference outputs.

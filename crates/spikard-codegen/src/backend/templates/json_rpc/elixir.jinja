@@ -1,0 +1,160 @@
+{% macro flag(value) %}
+{% if value %}true{% else %}false{% endif %}
+{%- endmacro %}
+{% macro module() %}
+{{ (title ~ " json rpc") | identifier("type") }}
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "handlers" %}
+defmodule {{ module() }}.Handlers do
+  @moduledoc "Implement the methods here."
+{% if methods %}
+
+  @behaviour {{ module() }}
+{% endif %}
+{% for method in methods %}
+
+  @impl true
+  def {{ method.name }}(_params) do
+    {{ module() }}.not_implemented({{ method.id | string_literal }})
+  end
+{% endfor %}
+end
+{% else %}
+defmodule {{ module() }} do
+  @moduledoc """
+  Answers JSON-RPC calls with a module that implements the callbacks.
+
+  A callback receives the params by name, as decoded from JSON.
+  """
+
+  require Logger
+
+  @invalid_request -32_600
+  @method_not_found -32_601
+{% if methods %}
+  @invalid_params -32_602
+{% endif %}
+  @internal_error -32_603
+
+  @typedoc "What a method answers with. The caller receives all of an error."
+  @type outcome :: {:ok, term()} | {:error, integer(), String.t(), term()}
+{% for method in methods %}
+
+{% if method.docs is not none %}
+  @doc {{ method.docs | docstring(2) }}
+{% endif %}
+  @callback {{ method.name }}(params :: map()) :: outcome()
+{% endfor %}
+
+  @doc "Answers a decoded call or batch of calls. `nil` means that there is nothing to answer."
+  @spec dispatch(module(), term()) :: map() | [map()] | nil
+  def dispatch(handlers, [_ | _] = calls) do
+    case calls |> Enum.map(&answer(handlers, &1)) |> Enum.reject(&is_nil/1) do
+      [] -> nil
+      answers -> answers
+    end
+  end
+
+  def dispatch(handlers, message), do: answer(handlers, message)
+
+  @doc "The outcome of a method without an implementation."
+  @spec not_implemented(String.t()) :: outcome()
+  def not_implemented(method) do
+    {:error, @method_not_found, "Method not implemented: #{method}", nil}
+  end
+
+  defp answer(handlers, %{"jsonrpc" => "2.0", "method" => method} = message) when is_binary(method) do
+    id = Map.get(message, "id")
+
+    cond do
+      not known?(id) ->
+        reply(nil, {:error, @invalid_request, "Invalid Request", nil})
+
+      Map.has_key?(message, "id") ->
+        reply(id, outcome(handlers, method, Map.get(message, "params", %{})))
+
+      true ->
+        # A call without an id is a notification.
+        outcome(handlers, method, Map.get(message, "params", %{}))
+        nil
+    end
+  end
+
+  defp answer(_handlers, message) do
+    id = if is_map(message), do: Map.get(message, "id")
+    reply(if(known?(id), do: id), {:error, @invalid_request, "Invalid Request", nil})
+  end
+
+  defp known?(id), do: is_nil(id) or is_binary(id) or is_number(id)
+
+  defp reply(id, {:ok, result}), do: %{"jsonrpc" => "2.0", "id" => id, "result" => result}
+
+  defp reply(id, {:error, code, message, data}) do
+    error = %{"code" => code, "message" => message}
+    error = if is_nil(data), do: error, else: Map.put(error, "data", data)
+    %{"jsonrpc" => "2.0", "id" => id, "error" => error}
+  end
+
+  defp outcome(handlers, method, params) do
+    case call(handlers, method, params) do
+      {:ok, _result} = outcome -> outcome
+      {:error, code, message, _data} = outcome when is_integer(code) and is_binary(message) -> outcome
+    end
+  rescue
+    error ->
+      Logger.error(Exception.format(:error, error, __STACKTRACE__))
+      {:error, @internal_error, "Internal error", nil}
+  end
+{% for method in methods %}
+
+  defp call(handlers, {{ method.id | string_literal }}, params) do
+    names = [{% for name in method.names %}{{ name | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]
+    required = [{% for name in method.required %}{{ name | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]
+
+    with {:ok, params} <- named(params, names, {{ flag(method.by_name) }}, {{ flag(method.by_position) }}),
+         :ok <- complete(params, required) do
+      handlers.{{ method.name }}(params)
+    end
+  end
+{% endfor %}
+
+  defp call(_handlers, _method, _params) do
+    {:error, @method_not_found, "Method not found", nil}
+  end
+{% if methods %}
+
+  defp named(params, _names, by_name, _by_position)
+       when is_map(params) and (by_name or map_size(params) == 0),
+       do: {:ok, params}
+
+  defp named(params, names, _by_name, by_position)
+       when is_list(params) and (by_position or params == []) and length(params) <= length(names),
+       do: {:ok, names |> Enum.zip(params) |> Map.new()}
+
+  defp named(_params, _names, _by_name, _by_position) do
+    invalid_params("The method does not accept params of this structure")
+  end
+
+  defp complete(params, required) do
+    case Enum.find(required, &(not is_map_key(params, &1))) do
+      nil -> :ok
+      name -> invalid_params("Missing: #{name}")
+    end
+  end
+
+  # The data is a problem document of RFC 9457.
+  defp invalid_params(detail) do
+    problem = %{
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+
+    {:error, @invalid_params, "Invalid params", problem}
+  end
+{% endif %}
+end
+{% endif %}

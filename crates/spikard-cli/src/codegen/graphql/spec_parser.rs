@@ -4,11 +4,12 @@
 //! and introspection JSON formats, extracting structured data for code generation including
 //! types, fields, arguments, directives, and their relationships.
 
+use crate::codegen::common::graphql_string;
 use anyhow::{Context, Result, anyhow};
 use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -17,7 +18,7 @@ use std::path::Path;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphQLSchema {
     /// Map of type names to their definitions
-    pub types: HashMap<String, GraphQLType>,
+    pub types: BTreeMap<String, GraphQLType>,
     /// Query root type fields
     pub queries: Vec<GraphQLField>,
     /// Mutation root type fields (if mutations are supported)
@@ -277,7 +278,7 @@ pub fn parse_graphql_sdl_string(content: &str) -> Result<GraphQLSchema> {
     let doc: Document<String> = parse_schema(content).map_err(|e| anyhow!("GraphQL parsing error: {e}"))?;
 
     let mut schema = GraphQLSchema {
-        types: HashMap::new(),
+        types: BTreeMap::new(),
         queries: Vec::new(),
         mutations: Vec::new(),
         subscriptions: Vec::new(),
@@ -567,7 +568,7 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
     let subscription_type_name = introspection.subscription_type.as_ref().map(|t| t.name.as_str());
 
     let mut schema = GraphQLSchema {
-        types: HashMap::new(),
+        types: BTreeMap::new(),
         queries: Vec::new(),
         mutations: Vec::new(),
         subscriptions: Vec::new(),
@@ -660,7 +661,50 @@ fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
         ));
     }
 
+    ensure_valid_names(&schema)?;
+
     Ok(schema)
+}
+
+/// The SDL grammar only admits names, but introspection JSON can hold any string.
+fn ensure_valid_names(schema: &GraphQLSchema) -> Result<()> {
+    let types = schema.types.values();
+    let fields = types
+        .clone()
+        .flat_map(|definition| &definition.fields)
+        .chain(&schema.queries)
+        .chain(&schema.mutations)
+        .chain(&schema.subscriptions);
+    let arguments = fields
+        .clone()
+        .flat_map(|field| &field.arguments)
+        .chain(schema.directives.iter().flat_map(|directive| &directive.arguments));
+    let inputs = types.clone().flat_map(|definition| &definition.input_fields);
+
+    let names = types
+        .clone()
+        .flat_map(|definition| std::iter::once(&definition.name).chain(&definition.possible_types))
+        .chain(types.flat_map(|definition| definition.enum_values.iter().map(|value| &value.name)))
+        .chain(fields.flat_map(|field| [&field.name, &field.type_name]))
+        .chain(arguments.flat_map(|argument| [&argument.name, &argument.type_name]))
+        .chain(inputs.flat_map(|input| [&input.name, &input.type_name]))
+        .chain(
+            schema
+                .directives
+                .iter()
+                .flat_map(|directive| std::iter::once(&directive.name).chain(&directive.locations)),
+        );
+    for name in names {
+        if !is_graphql_name(name) {
+            return Err(anyhow!("Invalid GraphQL name in the introspection JSON: {name:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn is_graphql_name(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(|rest| rest.is_ascii_alphanumeric() || rest == '_')
 }
 
 fn introspection_kind_to_type_kind(kind: &str) -> Result<TypeKind> {
@@ -768,9 +812,7 @@ fn format_default_value(value: &graphql_parser::schema::Value<String>) -> String
     match value {
         Value::Int(i) => i.as_i64().map_or_else(|| format!("{i:?}"), |num| format!("{num}")),
         Value::Float(f) => format!("{f}"),
-        Value::String(s) => {
-            format!("\"{}\"", s.replace('"', "\\\""))
-        }
+        Value::String(s) => graphql_string(s),
         Value::Boolean(b) => format!("{b}"),
         Value::Null => "null".to_string(),
         Value::Enum(e) => e.clone(),
@@ -934,6 +976,17 @@ mod tests {
         assert!(!schema.queries.is_empty());
         assert_eq!(schema.queries[0].name, "hello");
         assert!(schema.types.contains_key("User"));
+    }
+
+    #[test]
+    fn types_keep_one_order_across_runs() {
+        let names: Vec<String> = (0..12).rev().map(|index| format!("Type{index:02}")).collect();
+        let types: Vec<String> = names.iter().map(|name| format!("type {name} {{ id: ID! }}")).collect();
+        let sdl = format!("type Query {{ first: Type00 }}\n{}", types.join("\n"));
+        let schema = parse_graphql_sdl_string(&sdl).expect("Failed to parse SDL");
+        let found: Vec<_> = schema.types.keys().filter(|name| name.starts_with("Type")).collect();
+        assert_eq!(found.len(), 12);
+        assert!(found.is_sorted());
     }
 
     #[test]
@@ -1244,6 +1297,38 @@ mod tests {
         assert!(!non_null_list_non_null.is_nullable);
         assert!(non_null_list_non_null.is_list);
         assert!(!non_null_list_non_null.list_item_nullable);
+    }
+
+    #[test]
+    fn an_introspection_name_that_is_no_graphql_name_is_rejected() {
+        for (field, expected) in [
+            ("hello", true),
+            ("hello(): void {}; evil", false),
+            ("", false),
+            ("2fa", false),
+        ] {
+            let document = serde_json::json!({
+                "__schema": {
+                    "queryType": { "name": "Query" },
+                    "types": [{
+                        "kind": "OBJECT",
+                        "name": "Query",
+                        "fields": [{
+                            "name": field,
+                            "args": [],
+                            "type": { "kind": "SCALAR", "name": "String" },
+                            "isDeprecated": false
+                        }]
+                    }],
+                    "directives": []
+                }
+            });
+            assert_eq!(
+                parse_graphql_introspection_value(&document).is_ok(),
+                expected,
+                "{field:?}"
+            );
+        }
     }
 
     #[test]

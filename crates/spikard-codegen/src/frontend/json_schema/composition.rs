@@ -31,6 +31,9 @@ const STRUCTURAL: &[&str] = &[
 /// Keywords that describe an object's members.
 const MEMBERS: &[&str] = &["additionalProperties", "properties", "required"];
 
+/// Keywords that refine a string or a number.
+const FORMATS: &[&str] = &["format", "contentEncoding", "contentMediaType"];
+
 /// Keywords an `allOf` member may not have if its fields are to be merged in place.
 const NOT_MERGEABLE: &[&str] = &["$ref", "allOf", "anyOf", "const", "enum", "items", "oneOf"];
 
@@ -72,7 +75,15 @@ impl<'a> SchemaLowering<'a> {
         }
         self.report_left_out(
             at,
-            &["oneOf", "anyOf", "items", "discriminator", "format"],
+            &[
+                "oneOf",
+                "anyOf",
+                "items",
+                "discriminator",
+                "format",
+                "contentEncoding",
+                "contentMediaType",
+            ],
             "next to `allOf`",
         );
         let has_own_members = at.first_of(MEMBERS).is_some();
@@ -95,6 +106,7 @@ impl<'a> SchemaLowering<'a> {
                 if is_object && member.first_of(NOT_MERGEABLE).is_none() && matches!(member.node, Node::Object(_)) {
                     self.check_keywords(member);
                     self.check_format(member, &["object"]);
+                    self.report_left_out(member, &["discriminator"], "in an `allOf` member");
                     members.push(self.own_member(member, name)?);
                     self.facets(member)?
                 } else {
@@ -204,7 +216,7 @@ impl<'a> SchemaLowering<'a> {
         let inherited = self.declared_types(at, facets)?;
         if let [only] = variants.as_slice() {
             if only.first_of(STRUCTURAL).is_some() || inherited.is_empty() {
-                self.report_left_out(at, &["format"], &format!("next to `{key}`"));
+                self.report_left_out(at, FORMATS, &format!("next to `{key}`"));
                 return self.body(only, name, facets).map(Some);
             }
             // The variant only refines the type declared beside it.
@@ -212,14 +224,14 @@ impl<'a> SchemaLowering<'a> {
             let refinement = self.facets(only)?;
             self.absorb(facets, refinement, &only.pointer);
             if let [declared] = inherited.as_slice() {
-                self.report_left_out(at, &["format"], &format!("next to `{key}`"));
+                self.report_left_out(at, FORMATS, &format!("next to `{key}`"));
                 self.check_format(only, &inherited);
                 return self.typed(only, declared, name).map(Some);
             }
-            self.report_left_out(only, &["format"], "in a variant without a single `type`");
+            self.report_left_out(only, FORMATS, "in a variant without a single `type`");
             return Ok(None);
         }
-        self.report_left_out(at, &["format"], &format!("next to `{key}`"));
+        self.report_left_out(at, FORMATS, &format!("next to `{key}`"));
         if inherited.len() > 1 && variants.iter().any(|variant| variant.first_of(STRUCTURAL).is_none()) {
             self.report_left_out(
                 at,
@@ -275,6 +287,12 @@ impl<'a> SchemaLowering<'a> {
         let Some(declared) = at.get("discriminator") else {
             return Ok(None);
         };
+        // `AsyncAPI` writes only the name of the property.
+        let property = if let Node::String(property) = declared.node {
+            property.clone()
+        } else {
+            declared.required_string("propertyName")?
+        };
         self.report_keys_except(&declared, &[&["propertyName", "mapping"]], "discriminator key");
         let mut mapping = Vec::new();
         for (value, target) in declared.entries_of("mapping")? {
@@ -299,6 +317,14 @@ impl<'a> SchemaLowering<'a> {
         for (index, variant) in variants.iter().enumerate() {
             match variant.type_name() {
                 Some(name) if mapping.iter().any(|entry| entry.type_name == name) => {}
+                Some(name) if mapping.iter().any(|entry| entry.value == name) => self.diagnostics.push(
+                    DiagnosticKind::Conflict,
+                    declared.pointer.clone(),
+                    format!(
+                        "the discriminator value `{name}` is mapped to another schema, so no value selects variant {}",
+                        index + 1
+                    ),
+                ),
                 Some(name) if self.is_component(name) => mapping.push(DiscriminatorMapping {
                     value: name.to_owned(),
                     type_name: name.to_owned(),
@@ -312,10 +338,7 @@ impl<'a> SchemaLowering<'a> {
                 ),
             }
         }
-        Ok(Some(Discriminator {
-            property: declared.required_string("propertyName")?,
-            mapping,
-        }))
+        Ok(Some(Discriminator { property, mapping }))
     }
 
     /// A mapping value is a reference or a bare component name.
@@ -378,7 +401,7 @@ impl<'a> SchemaLowering<'a> {
                 } => {
                     self.merge_fields(&mut merged, fields, &pointer);
                     merged.required.extend(required);
-                    merged.restrict(additional_properties);
+                    self.restrict(&mut merged, additional_properties, &pointer);
                 }
                 Member::Parent { name: parent, pointer } => {
                     self.merge_parent(&mut merged, parent, &pointer, active)?;
@@ -397,6 +420,7 @@ impl<'a> SchemaLowering<'a> {
                 parents: merged.parents,
             };
         }
+        self.absorb_into(name, merged.facets);
         Ok(())
     }
 
@@ -431,9 +455,17 @@ impl<'a> SchemaLowering<'a> {
             return;
         };
         definition.shape = Shape::Alias { target: common.ty };
+        self.absorb_into(name, common.facets);
+    }
+
+    /// Add `inner` to the facets of the definition of `name`. Both apply.
+    fn absorb_into(&mut self, name: &str, inner: Facets) {
+        let Some(definition) = self.types.get_mut(name) else {
+            return;
+        };
         let pointer = definition.pointer.clone();
         let mut facets = std::mem::take(&mut definition.facets);
-        self.absorb(&mut facets, common.facets, &pointer);
+        self.absorb(&mut facets, inner, &pointer);
         if let Some(definition) = self.types.get_mut(name) {
             definition.facets = facets;
         }
@@ -455,14 +487,29 @@ impl<'a> SchemaLowering<'a> {
         active: &mut Vec<String>,
     ) -> Result<()> {
         let target = self.merged_target(&parent, active)?;
-        match self.types.get(&target).map(|definition| definition.shape.clone()) {
+        let shape = self.types.get(&target).map(|definition| definition.shape.clone());
+        if matches!(
+            shape,
+            Some(
+                Shape::Struct { .. }
+                    | Shape::Alias {
+                        target: Type::Map { .. }
+                    }
+            )
+        ) {
+            // The fields are copied, so nothing else says what the parent requires of the whole object.
+            for declared in self.inherited_facets(&Type::Named { name: parent.clone() }) {
+                self.absorb(&mut merged.facets, declared, pointer);
+            }
+        }
+        match shape {
             Some(Shape::Struct {
                 fields,
                 additional_properties,
                 ..
             }) => {
                 self.merge_fields(merged, fields, pointer);
-                merged.restrict(additional_properties);
+                self.restrict(merged, additional_properties, pointer);
                 merged.parents.push(parent);
             }
             Some(Shape::Alias { target }) => self.merge_value(merged, target, pointer),
@@ -477,11 +524,33 @@ impl<'a> SchemaLowering<'a> {
             Type::Any => {}
             Type::Map { values } => {
                 if *values != Schema::new(Type::Any) {
-                    merged.restrict(AdditionalProperties::Typed { values });
+                    self.restrict(merged, AdditionalProperties::Typed { values }, pointer);
                 }
             }
             _ => self.not_an_object(pointer),
         }
+    }
+
+    /// Combine two policies for undeclared properties, keeping the stricter one.
+    fn restrict(&mut self, merged: &mut Merged, other: AdditionalProperties, pointer: &str) {
+        let current = std::mem::take(&mut merged.additional_properties);
+        merged.additional_properties = match (current, other) {
+            (AdditionalProperties::Typed { values: inherited }, AdditionalProperties::Typed { values }) => {
+                let (values, agree) = self.intersect(*values, *inherited, pointer);
+                if !agree {
+                    self.diagnostics.push(
+                        DiagnosticKind::Conflict,
+                        pointer,
+                        "`allOf` declares `additionalProperties` with different types; the last one was used",
+                    );
+                }
+                AdditionalProperties::Typed {
+                    values: Box::new(values),
+                }
+            }
+            (current, other) if strictness(&other) > strictness(&current) => other,
+            (current, _) => current,
+        };
     }
 
     /// Add `fields`, letting a later declaration refine an earlier one of the same name.
@@ -676,15 +745,8 @@ struct Merged {
     required: Vec<String>,
     additional_properties: AdditionalProperties,
     parents: Vec<String>,
-}
-
-impl Merged {
-    /// Combine two policies, keeping the stricter one.
-    fn restrict(&mut self, other: AdditionalProperties) {
-        if strictness(&other) > strictness(&self.additional_properties) {
-            self.additional_properties = other;
-        }
-    }
+    /// What the parents say about the whole object.
+    facets: Facets,
 }
 
 const fn strictness(policy: &AdditionalProperties) -> u8 {

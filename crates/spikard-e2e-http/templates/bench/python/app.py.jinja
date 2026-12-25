@@ -1,0 +1,63 @@
+"""The Python benchmark app."""
+
+import asyncio
+import os
+from datetime import date
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from annotated_types import Ge, Le, MinLen
+from {{ app.import }} import (
+    {{ app.class }},
+    Body,
+    CompressionConfig,
+    JwtConfig,
+    JwtKeySource,
+    Path,
+    Query,
+    Response,
+    ServerConfig,
+)
+
+TEXT = {"content-type": "text/plain; charset=utf-8"}
+JSON = {"content-type": "application/json"}
+{% for route in routes if route.request_schema %}
+
+{{ route.schema_name }} = {{ route.request_schema }}
+{% endfor %}
+
+port = int(os.environ["PORT"])
+app = {{ app.class }}(ServerConfig(host="{{ host }}", port=port))
+{% for route in routes %}
+
+
+@app.{{ route.verb }}(
+    {{ route.path }}{% if route.request_id or route.jwt_auth or route.compression %}, middleware={
+{% if route.request_id %}
+        "request_id": True,
+{% endif %}
+{% if route.jwt_auth %}
+        "jwt_auth": JwtConfig(key=JwtKeySource.secret({{ route.jwt_auth.secret }})),
+{% endif %}
+{% if route.compression %}
+        "compression": CompressionConfig(
+            gzip={{ route.compression.gzip }},
+            brotli={{ route.compression.brotli }},
+            min_size={{ route.compression.min_size }},
+            quality={{ route.compression.quality }}
+        ),
+{% endif %}
+    }{% endif %}
+
+)
+async def {{ route.name }}({{ route.arguments | join(", ") }}):
+{% if route.wait_ms %}
+    await asyncio.sleep({{ route.wait_ms }} / 1000)
+{% endif %}
+    return Response(content={{ route.body }}, headers={% if route.is_text %}TEXT{% else %}JSON{% endif %})
+{% endfor %}
+
+
+if __name__ == "__main__":
+    print(f"Benchmark app ready on {{ host }}:{port}", flush=True)
+    app.{{ app.run_method }}()

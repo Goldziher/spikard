@@ -1,4 +1,5 @@
 use crate::security::{ApiKeyConfig, JwtConfig};
+use crate::tool::ToolInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -236,6 +237,9 @@ pub struct RouteMetadata {
     /// `jsonrpc_method` when present
     #[serde(skip_serializing_if = "Option::is_none")]
     pub openrpc_spec: Option<Value>,
+    /// Exposes this route as a tool. A route without it is in no tool listing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolInfo>,
     /// Optional static response configuration: `{"status": 200, "body": "OK", "content_type": "text/plain"}`
     /// When present, the handler is replaced by a `StaticResponseHandler` that bypasses the full
     /// middleware pipeline for maximum throughput.
@@ -259,6 +263,7 @@ impl Default for RouteMetadata {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,
@@ -464,7 +469,7 @@ impl From<bool> for RequestIdConfig {
 /// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
 /// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
-/// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
+/// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
 /// `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
 /// as an unrecognized field — a config that parses to "no constraint" from real authorization
@@ -866,6 +871,7 @@ mod tests {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,

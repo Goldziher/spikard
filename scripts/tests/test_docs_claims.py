@@ -20,7 +20,9 @@ MINIMUM_COUNTS = {
     "sourced statements": 20,
     "crates outside the stable set": 5,
     "generated binding READMEs": 15,
+    "statements about gRPC or GraphQL": 60,
 }
+NOTICE = '!!! warning "Rust-only preview"\n    No language binding has GraphQL handlers.\n'
 ISSUE = "[#1](https://github.com/Goldziher/spikard/issues/1)"
 
 
@@ -52,6 +54,7 @@ class DocsClaimsTests(unittest.TestCase):
         self.write("docs/index.md", "Experimental.\n")
         self.write("docs/guides/deployment.md", "Not recommended for production.\n")
         self.write("README.md", "# Title\n")
+        self.write("docs/guides/graphql.md", f"# GraphQL\n\n{NOTICE}\nThe handler runs a GraphQL query.\n")
         self.write("crates/spikard-codegen/Cargo.toml", '[package]\nname = "spikard-codegen"\n')
         self.write("crates/spikard-codegen/README.md", "> [!IMPORTANT]\n> **Internal crate.** No promise.\n")
         self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\n')
@@ -211,6 +214,79 @@ class DocsClaimsTests(unittest.TestCase):
         """A page that calls the project ready for production is reported."""
         self.append("docs/index.md", "Spikard is production-ready.\n")
         self.assert_reported("docs/index.md: claims readiness for production: production-ready")
+
+    def test_unlabelled_preview_fails(self) -> None:
+        """A page or README template that offers gRPC or GraphQL without the label is reported."""
+        for page in ("README.md", "docs/index.md", "templates/readme/python.md"):
+            text = (self.root / page).read_text(encoding="utf-8")
+            for claim in (
+                "- **GraphQL** — query execution, introspection",
+                "| **Protocols** | GraphQL endpoints |",
+                "The server also serves\ngRPC.",
+                "Generate the types and serve gRPC methods.",
+                "- **gRPC** support",
+                "GraphQL is available.",
+                "Your gRPC services cannot be slower than this.",
+            ):
+                with self.subTest(page=page, claim=claim):
+                    self.write(page, f"{text}\n{claim}\n")
+                    self.assert_reported(
+                        f"{page}: does not say that gRPC and GraphQL are previews in the Rust crates only"
+                    )
+            self.write(page, text)
+
+    def test_binding_with_preview_handlers_fails(self) -> None:
+        """A page about the protocol cannot give its handlers to a binding, not even below the notice."""
+        page = (self.root / "docs/guides/graphql.md").read_text(encoding="utf-8")
+        for claim in (
+            "Register a GraphQL handler in Python.",
+            "gRPC streaming works across all bindings.",
+            "gRPC works in every binding.",
+            "- Native gRPC support in Python",
+            "GraphQL is available in Python, Ruby and PHP.",
+            "Python GraphQL resolvers run on the event loop.",
+            "gRPC services in Python call your class.",
+            "The Python GraphQL handler, unlike the planned Ruby one, runs queries.",
+            "Python programs cannot fail when they use gRPC.",
+        ):
+            with self.subTest(claim=claim):
+                self.write("docs/guides/graphql.md", f"{page}\n{claim}\n")
+                self.assert_reported("docs/guides/graphql.md: gives a language binding gRPC or GraphQL handlers")
+
+    def test_preview_page_without_notice_fails(self) -> None:
+        """A guide about a preview protocol opens with the notice."""
+        self.write("docs/guides/grpc-start.md", "# gRPC\n\nInstall the tools.\n")
+        self.assert_reported('docs/guides/grpc-start.md: no "Rust-only preview" notice')
+
+    def test_labelled_preview_and_code_generation_pass(self) -> None:
+        """A label, a denial, a plan, and what the generators do are not claims."""
+        self.append(
+            "docs/index.md",
+            "\nServe GraphQL in the Rust crates only. No binding serves gRPC. Python cannot serve GraphQL.\n"
+            "Ruby has no GraphQL handlers. PHP does not run GraphQL queries.\n\n"
+            "- Types and resolver stubs from GraphQL SDL, for Python\n"
+            "- Generate gRPC handlers for Ruby\n\n"
+            "| Item | Status |\n| --- | --- |\n| gRPC handlers in Python | Planned |\n\n"
+            "```text\nGraphQL server in Python\n```\n",
+        )
+        code, output = self.check(self.root)
+        assert code == 0, output
+
+    def test_code_generation_guide_needs_no_label(self) -> None:
+        """The guide about generated code can name both protocols, but cannot give their handlers to a binding."""
+        page = "docs/guides/code-generation.md"
+        generated = (
+            "# Code generation\n\n- **GraphQL**: APIs with resolvers\n\n"
+            "For Python, `types` writes an enum for each GraphQL enum.\n\n"
+            "| Language | Protocol | Missing names |\n| --- | --- | --- |\n| Elixir | GraphQL | `Spikard.Router` |\n"
+        )
+        self.write(page, generated)
+        code, output = self.check(self.root)
+        assert code == 0, output
+        for claim in ("Python serves the GraphQL API.", "Ruby has GraphQL resolvers."):
+            with self.subTest(claim=claim):
+                self.write(page, f"{generated}\n{claim}\n")
+                self.assert_reported(f"{page}: gives a language binding gRPC or GraphQL handlers")
 
     def test_comparison_without_statements_fails(self) -> None:
         """A comparison page without a table exits with its own status."""

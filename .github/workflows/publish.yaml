@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/release/release_plan.py
       # ~keep The same check is part of `mise run docs:check`. validate-versions below does not read prose.
-      - name: Check the version pins in the installation instructions
+      - name: Check the version in README.md and the build files alef skips
         run: python3 scripts/ci/release/version_pins.py
       - name: Check that every manifest has the version
         uses: xberg-io/actions/validate-versions@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -99,11 +99,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: publish-python-${{ matrix.target }}
       - uses: xberg-io/actions/build-python-wheels@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          python-version: "3.14"
           package-dir: packages/python
           manylinux-x86_64-image: manylinux2014
           manylinux-aarch64-image: manylinux2014
@@ -169,10 +168,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: xberg-io/actions/build-python-sdist@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/python
@@ -196,14 +195,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
       - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Generate TypeScript definitions
-        # ~keep napi build emits index.js + index.d.ts as a side effect; both are
-        # ~keep platform-agnostic (the platform binary lives in @spikard/node-<rid>).
+        # ~keep napi build emits index.js as a side effect; it is platform-agnostic
+        # ~keep (the platform binary lives in @spikard/node-<rid>). index.d.ts is
+        # ~keep written by alef and committed: `--dts` sends napi's own definitions to
+        # ~keep the ignored index.native.d.ts, so they do not replace it.
         # ~keep Generated once on linux-x86_64 and shared across publish-node staging.
         # ~keep service.cjs is alef-generated source — committed in the repo, not
         # ~keep produced by napi — so we copy it from the checkout, not from a build
@@ -215,7 +216,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --filter ./crates/spikard-node...
-          pnpm --filter ./crates/spikard-node exec napi build --platform --release
+          pnpm --filter ./crates/spikard-node exec napi build --platform --release --dts index.native.d.ts
           mkdir -p typescript-defs
           cp crates/spikard-node/index.js \
              crates/spikard-node/index.d.ts \
@@ -274,7 +275,7 @@ jobs:
         uses: xberg-io/actions/free-disk-space-linux@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.rust_target || matrix.target }}
           cache-key-prefix: publish-node-${{ matrix.target }}
           configure-musl-cc: ${{ !endsWith(matrix.target, '-musl') }}
@@ -413,7 +414,7 @@ jobs:
         run: python3 scripts/ci/release/tier_versions.py write wasm
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
@@ -479,12 +480,12 @@ jobs:
     env:
       GEM_PLATFORM: ${{ matrix.gem_platform }}
       IMAGE: ${{ matrix.image }}
-      RUST_TOOLCHAIN: "1.99.1"
+      RUST_TOOLCHAIN: "1.101.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - name: Create the output directories
         # ~keep Before a container does: a directory it creates belongs to root.
         shell: bash
@@ -608,7 +609,7 @@ jobs:
           php-version: ${{ matrix.php }}
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.platform.target }}
       - uses: xberg-io/actions/build-php-extension@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -657,7 +658,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Setup Zig for glibc 2.28 floor
         if: contains(matrix.target, '-linux-gnu')
@@ -722,7 +723,7 @@ jobs:
           otp-version: "27"
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - uses: xberg-io/actions/build-elixir-natives@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
@@ -811,7 +812,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - name: Package every crate
         run: >-
           cargo package --locked
@@ -842,7 +843,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Setup Zig for glibc 2.28 floor
         if: contains(matrix.target, '-linux-gnu')
@@ -860,12 +861,55 @@ jobs:
           archive-name: spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
           output-dir: dist/go
           glibc-version: ${{ contains(matrix.target, '-linux-gnu') && '2.28' || '' }}
+      # ~keep Without it, MinGW links the static library for MSVC instead of the DLL.
+      - name: Add the MinGW import library to the archive
+        if: contains(matrix.target, '-windows-')
+        shell: bash
+        env:
+          ARCHIVE: dist/go/spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
+        run: python3 scripts/ci/go/import_library.py "$ARCHIVE"
+      - name: Write the checksum file that cmd/setup requires
+        shell: bash
+        env:
+          ARCHIVE: dist/go/spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
+        run: python3 scripts/ci/go/native_setup.py checksum "$ARCHIVE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-go-ffi-${{ matrix.platform }}
-          path: dist/go/*.tar.gz
+          path: |
+            dist/go/*.tar.gz
+            dist/go/*.tar.gz.sha256
           if-no-files-found: error
           retention-days: 30
+
+  test-go-setup:
+    name: Test cmd/setup (${{ matrix.platform }})
+    # ~keep Publishing waits for this job, so an archive that cmd/setup cannot install is never published.
+    needs: [prepare, build-go-ffi]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: go
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-go-ffi-${{ matrix.platform }}
+          path: dist/staged
+      - name: Install the staged library, link a program and refuse a corrupted archive
+        shell: bash
+        run: python3 scripts/ci/go/native_setup.py staged dist/staged
 
   build-c-ffi:
     name: Build C FFI distribution (${{ matrix.platform }})
@@ -886,7 +930,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Setup Zig for glibc 2.28 floor
         if: contains(matrix.target, '-linux-gnu')
@@ -943,7 +987,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Setup Zig for glibc 2.28 floor
         if: contains(matrix.target, '-linux-gnu')
@@ -979,7 +1023,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-android-ndk@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           targets: aarch64-linux-android,x86_64-linux-android
@@ -1019,7 +1063,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Setup Zig for glibc 2.28 floor
         if: contains(matrix.target, '-linux-gnu')
@@ -1087,11 +1131,8 @@ jobs:
         run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - name: Build
         run: |
           # ~keep A Gradle test that loads spikard_ffi finds it in target/release.
@@ -1234,7 +1275,6 @@ jobs:
         with:
           working-directory: packages/zig
           tag: ${{ needs.prepare.outputs.tag }}
-          zig-version: "0.17.0"
           package-name: spikard-zig
           multi-platform-ffi-dir: ffi-artifacts
           module-name: spikard
@@ -1273,7 +1313,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           target: ${{ matrix.target }}
       - name: Build Dart server native
         shell: bash
@@ -1309,7 +1349,7 @@ jobs:
         run: python3 scripts/ci/release/tier_versions.py write dart
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       # ~keep Dart stays on its setup action (org toolchain policy).
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
       - uses: xberg-io/actions/build-dart-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -1411,7 +1451,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - name: Read the pinned checksum
         id: pin
         env:
@@ -1430,7 +1470,7 @@ jobs:
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: steps.pin.outputs.pinned != 'true'
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/build-swift-artifactbundle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         if: steps.pin.outputs.pinned != 'true'
         with:
@@ -1457,7 +1497,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       - uses: xberg-io/actions/build-swift-package@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/swift
@@ -1487,6 +1527,7 @@ jobs:
       - package-hex
       - package-crates
       - build-go-ffi
+      - test-go-setup
       - build-c-ffi
       - build-java-natives
       - build-android-natives
@@ -1511,7 +1552,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -1552,7 +1593,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       # ~keep cargo has no way to upload a saved archive, so it packages the same commit again.
       - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -1681,12 +1722,12 @@ jobs:
       # ~keep No checkout here, so no mise.toml: the version is mise.toml's Ruby, spelled out.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: ruby=3.4.12
+          tools: ruby=4.0.10
       # ~keep Trusted publishing (OIDC) needs a recent RubyGems; the runner's bundled
       # ~keep version can be too old for configure-rubygems-credentials.
       - name: Update RubyGems for OIDC trusted publishing
         run: gem update --system
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
       - name: Spell the version the way RubyGems does
         id: version
         env:
@@ -1750,9 +1791,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       # ~keep The project applies the vanniktech plugin, whose default task also releases the Central deployment.
       - uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         env:
@@ -1912,7 +1950,7 @@ jobs:
           otp-version: "27"
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
       # ~keep ex_doc reads the compiled modules, so this compiles the NIF before the step that holds the key.
       - name: Build the docs
         working-directory: packages/elixir

@@ -4,12 +4,13 @@
 //! Generated code includes proper type definitions with Promise-based async resolvers
 //! and imports `GraphQLResolveInfo` from the 'graphql' package for introspection support.
 
-use super::{GraphQLGenerator, sanitize_typescript_identifier};
-use crate::codegen::common::escaping::{EscapeContext, escape_template_literal};
+use super::GraphQLGenerator;
+use super::base::{literal_content, type_identifier};
 use crate::codegen::formatters::{Formatter, HeaderMetadata, Import, Section, TypeScriptFormatter};
 use crate::codegen::graphql::sdl::{SdlBuilder, TargetLanguage, TypeMapper};
 use crate::codegen::graphql::spec_parser::{GraphQLField, GraphQLSchema, TypeKind};
 use anyhow::Result;
+use spikard_codegen::escape::{Language, typescript};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct TypeScriptGenerator;
@@ -159,28 +160,17 @@ impl GraphQLGenerator for TypeScriptGenerator {
 
             match type_def.kind {
                 TypeKind::Object => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
-                    code.push_str(&format!("export interface {} {{\n", type_def.name));
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
+                    code.push_str(&format!("export interface {} {{\n", declared_name(&type_def.name)));
 
                     for field in &type_def.fields {
                         if let Some(field_desc) = &field.description {
-                            code.push_str("  /**\n");
-                            for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
-                            }
-                            code.push_str("   */\n");
+                            code.push_str(&format!("  {}\n", typescript::docstring(field_desc, 2)));
                         }
 
                         if let Some(reason) = &field.deprecation_reason {
-                            code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                            code.push_str(&format!("  {}\n", deprecation(reason)));
                         }
 
                         let field_type = self.map_type_with_schema(
@@ -195,27 +185,15 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("}\n\n");
                 }
                 TypeKind::InputObject => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
-                    code.push_str(&format!("export interface {} {{\n", type_def.name));
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
+                    code.push_str(&format!("export interface {} {{\n", declared_name(&type_def.name)));
 
                     for field in &type_def.input_fields {
                         if let Some(field_desc) = &field.description {
-                            code.push_str("  /**\n");
-                            for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
-                            }
-                            code.push_str("   */\n");
+                            code.push_str(&format!("  {}\n", typescript::docstring(field_desc, 2)));
                         }
 
-                        let field_name = sanitize_typescript_identifier(&field.name);
                         let field_type = self.map_type_with_list_item_nullability(
                             &field.type_name,
                             field.is_nullable,
@@ -223,34 +201,23 @@ impl GraphQLGenerator for TypeScriptGenerator {
                             field.list_item_nullable,
                         );
 
-                        code.push_str(&format!("  {field_name}: {field_type};\n"));
+                        code.push_str(&format!("  {}: {field_type};\n", field.name));
                     }
                     code.push_str("}\n\n");
                 }
                 TypeKind::Enum => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
-                    code.push_str(&format!("export enum {} {{\n", type_def.name));
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
+                    code.push_str(&format!("export enum {} {{\n", declared_name(&type_def.name)));
 
                     for value in &type_def.enum_values {
                         if let Some(value_desc) = &value.description {
-                            code.push_str("  /**\n");
-                            for line in value_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
-                            }
-                            code.push_str("   */\n");
+                            code.push_str(&format!("  {}\n", typescript::docstring(value_desc, 2)));
                         }
 
                         if value.is_deprecated {
                             if let Some(reason) = &value.deprecation_reason {
-                                code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                                code.push_str(&format!("  {}\n", deprecation(reason)));
                             } else {
                                 code.push_str("  /** @deprecated */\n");
                             }
@@ -261,54 +228,37 @@ impl GraphQLGenerator for TypeScriptGenerator {
                     code.push_str("}\n\n");
                 }
                 TypeKind::Scalar => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
-                    code.push_str(&format!("export type {} = string;\n\n", type_def.name));
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
+                    code.push_str(&format!("export type {} = string;\n\n", declared_name(&type_def.name)));
                 }
                 TypeKind::Union => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
 
-                    let union_members = type_def.possible_types.join(" | ");
-                    code.push_str(&format!("export type {} = {};\n\n", type_def.name, union_members));
+                    let union_members = type_def
+                        .possible_types
+                        .iter()
+                        .map(|name| declared_name(name))
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    code.push_str(&format!(
+                        "export type {} = {union_members};\n\n",
+                        declared_name(&type_def.name)
+                    ));
                 }
                 TypeKind::Interface => {
-                    code.push_str("/**\n");
-                    if let Some(desc) = &type_def.description {
-                        for line in desc.lines() {
-                            code.push_str(&format!(" * {line}\n"));
-                        }
-                    } else {
-                        code.push_str(&format!(" * {}\n", type_def.name));
-                    }
-                    code.push_str(" */\n");
-                    code.push_str(&format!("export interface {} {{\n", type_def.name));
+                    let summary = type_def.description.as_deref().unwrap_or(&type_def.name);
+                    code.push_str(&format!("{}\n", typescript::docstring(summary, 0)));
+                    code.push_str(&format!("export interface {} {{\n", declared_name(&type_def.name)));
 
                     for field in &type_def.fields {
                         if let Some(field_desc) = &field.description {
-                            code.push_str("  /**\n");
-                            for line in field_desc.lines() {
-                                code.push_str(&format!("   * {line}\n"));
-                            }
-                            code.push_str("   */\n");
+                            code.push_str(&format!("  {}\n", typescript::docstring(field_desc, 2)));
                         }
 
                         if let Some(reason) = &field.deprecation_reason {
-                            code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                            code.push_str(&format!("  {}\n", deprecation(reason)));
                         }
 
                         let field_type = self.map_type_with_schema(
@@ -334,15 +284,11 @@ impl GraphQLGenerator for TypeScriptGenerator {
 
             for field in &schema.queries {
                 if let Some(field_desc) = &field.description {
-                    code.push_str("  /**\n");
-                    for line in field_desc.lines() {
-                        code.push_str(&format!("   * {line}\n"));
-                    }
-                    code.push_str("   */\n");
+                    code.push_str(&format!("  {}\n", typescript::docstring(field_desc, 2)));
                 }
 
                 if let Some(reason) = &field.deprecation_reason {
-                    code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                    code.push_str(&format!("  {}\n", deprecation(reason)));
                 }
 
                 let field_type = self.map_type_with_schema(
@@ -365,15 +311,11 @@ impl GraphQLGenerator for TypeScriptGenerator {
 
             for field in &schema.mutations {
                 if let Some(field_desc) = &field.description {
-                    code.push_str("  /**\n");
-                    for line in field_desc.lines() {
-                        code.push_str(&format!("   * {line}\n"));
-                    }
-                    code.push_str("   */\n");
+                    code.push_str(&format!("  {}\n", typescript::docstring(field_desc, 2)));
                 }
 
                 if let Some(reason) = &field.deprecation_reason {
-                    code.push_str(&format!("  /** @deprecated {reason} */\n"));
+                    code.push_str(&format!("  {}\n", deprecation(reason)));
                 }
 
                 let field_type = self.map_type_with_schema(
@@ -459,7 +401,7 @@ impl GraphQLGenerator for TypeScriptGenerator {
 
         for line in sdl.lines() {
             body.push_str("  ");
-            body.push_str(&escape_template_literal(line, EscapeContext::JavaScript));
+            body.push_str(&template_line(line));
             body.push('\n');
         }
 
@@ -492,11 +434,30 @@ impl GraphQLGenerator for TypeScriptGenerator {
     }
 }
 
+fn declared_name(name: &str) -> String {
+    type_identifier(Language::TypeScript, name)
+}
+
+/// The tag is not part of the text of the schema, so it is added after the escaping.
+fn deprecation(reason: &str) -> String {
+    let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    typescript::docstring(&reason, 2)
+        .as_str()
+        .replacen("/**", "/** @deprecated", 1)
+}
+
+/// A line of a template literal.
+fn template_line(line: &str) -> String {
+    literal_content(&typescript::string_literal(line))
+        .replace('`', "\\`")
+        .replace("${", "\\${")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::{GraphQLArgument, GraphQLField};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_map_type_non_nullable() {
@@ -628,7 +589,7 @@ mod tests {
     fn test_generate_resolvers_empty_schema() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -645,7 +606,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -675,7 +636,7 @@ mod tests {
     fn test_generate_resolvers_with_mutation() {
         let generator = TypeScriptGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![GraphQLField {
                 name: "createUser".to_string(),

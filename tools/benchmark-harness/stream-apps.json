@@ -1,0 +1,14 @@
+{
+  "apps": [
+    {
+      "language": "rust",
+      "directory": "../../target/release/examples",
+      "command": ["./stream_app"],
+      "workers": 1,
+      "package": "stream_app",
+      "tool_versions": { "rustc": ["rustc", "--version"] },
+      "cold_import": null,
+      "protocols": ["sse", "websocket", "json_rpc"]
+    }
+  ]
+}

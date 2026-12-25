@@ -147,7 +147,7 @@ impl ResolvedDependencies {
             .and_then(|value| Arc::clone(value).downcast::<T>().ok())
     }
 
-    /// Get a dependency as Arc<dyn Any> without type checking
+    /// Get a dependency as `Arc<dyn Any>` without type checking
     ///
     /// This is useful when you need to pass dependencies around without
     /// knowing their concrete type.

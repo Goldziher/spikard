@@ -1,9 +1,10 @@
 # Getting Started with gRPC
 
-!!! warning "Preview"
-    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
-    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
-    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
+    The Rust side is not complete either: `spikard-http` exports the `GrpcHandler` trait, but no public function
+    registers a handler with a server, so no package can serve a gRPC method yet.
 
 What works today is code generation: write a `.proto` file and generate typed messages from it.
 

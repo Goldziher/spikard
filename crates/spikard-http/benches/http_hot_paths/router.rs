@@ -1,5 +1,10 @@
-//! Route matching, by route shape and table size, and the two ways a request can miss.
+//! Routing, by route shape and table size, and the two ways a request can miss.
+//!
+//! `router` sends whole requests, in which finding the route is a small part. `route_matching` runs only the
+//! lookup axum does for a request, on the same routes, so the instruction-count gate sees a slower lookup at
+//! its full size.
 
+use crate::counting;
 use crate::support::{RecordingHandler, bench_requests, build_router, runtime, send};
 use axum::Router;
 use axum::body::Body;
@@ -7,10 +12,14 @@ use axum::http::{Method, Request, StatusCode, header};
 use criterion::{BenchmarkId, Criterion};
 use spikard_http::Route;
 use std::collections::HashMap;
+use std::hint::black_box;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
 const TABLE_SIZES: [usize; 3] = [10, 100, 1_000];
+const MATCHING_TABLE_SIZE: usize = 100;
+/// Lookups in one pass over the paths of a `route_matching` benchmark. The gate counts one pass.
+const MATCHING_PATHS: usize = 256;
 
 #[derive(Clone, Copy)]
 enum Shape {
@@ -63,6 +72,11 @@ impl Shape {
     }
 }
 
+/// The path of a request that no route of a table has.
+fn missing_path(size: usize, sequence: usize) -> String {
+    format!("/api/v1/resource-{}/absent-{sequence}", sequence % size)
+}
+
 fn request(method: Method, path: String) -> Request<Body> {
     Request::builder()
         .method(method)
@@ -100,7 +114,59 @@ fn checked_table(runtime: &Runtime, size: usize) -> Router {
     router
 }
 
+/// The routes of a table in the tree axum searches. The server adds each route with a trailing slash too.
+fn matching_table(size: usize) -> matchit::Router<usize> {
+    let mut table = matchit::Router::new();
+    for id in 0..size {
+        let pattern = Shape::ALL[id % Shape::ALL.len()].pattern(id);
+        table
+            .insert(format!("{pattern}/"), id)
+            .expect("the pattern with a slash is valid");
+        table.insert(pattern, id).expect("the pattern is valid");
+    }
+    table
+}
+
+fn bench_matching(criterion: &mut Criterion) {
+    let size = MATCHING_TABLE_SIZE;
+    let table = matching_table(size);
+    let mut group = criterion.benchmark_group("route_matching");
+
+    let mut bench = |label: &str, paths: Vec<(String, Option<usize>)>| {
+        for (path, route) in &paths {
+            assert_eq!(table.at(path).ok().map(|found| *found.value), *route, "{path}");
+        }
+        let mut next = 0;
+        group.bench_function(BenchmarkId::new(label, size), |bencher| {
+            counting::iter(bencher, || {
+                let (path, _) = &paths[next];
+                next = (next + 1) % MATCHING_PATHS;
+                black_box(table.at(black_box(path.as_str()))).is_ok()
+            });
+        });
+    };
+
+    for (offset, shape) in Shape::ALL.into_iter().enumerate() {
+        let ids: Vec<usize> = (offset..size).step_by(Shape::ALL.len()).collect();
+        let paths = (0..MATCHING_PATHS)
+            .map(|sequence| {
+                let id = ids[sequence % ids.len()];
+                (shape.path(id, sequence), Some(id))
+            })
+            .collect();
+        bench(shape.label(), paths);
+    }
+    let missing = (0..MATCHING_PATHS)
+        .map(|sequence| (missing_path(size, sequence), None))
+        .collect();
+    bench("not_found", missing);
+
+    group.finish();
+}
+
 pub fn benches(criterion: &mut Criterion) {
+    bench_matching(criterion);
+
     let runtime = runtime();
     let mut group = criterion.benchmark_group("router");
 
@@ -118,10 +184,7 @@ pub fn benches(criterion: &mut Criterion) {
             );
         }
 
-        let missing = |sequence: usize| {
-            let id = sequence % size;
-            request(Method::GET, format!("/api/v1/resource-{id}/absent-{sequence}"))
-        };
+        let missing = |sequence: usize| request(Method::GET, missing_path(size, sequence));
         let (parts, _) = send(&runtime, &router, missing(0));
         assert_eq!(parts.status, StatusCode::NOT_FOUND);
         bench_requests(

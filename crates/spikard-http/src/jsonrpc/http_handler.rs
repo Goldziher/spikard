@@ -111,10 +111,7 @@ pub async fn handle_jsonrpc(
     body: Result<String, StringRejection>,
 ) -> AxumResponse {
     if !validate_content_type(&headers) {
-        let content_type = headers
-            .get(header::CONTENT_TYPE)
-            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
-        return Error::UnsupportedMediaType { content_type }.into_axum();
+        return unsupported_media_type(&headers).into_axum();
     }
 
     let body = match body {
@@ -151,6 +148,14 @@ pub async fn handle_jsonrpc(
     create_jsonrpc_response(response)
 }
 
+fn unsupported_media_type(headers: &HeaderMap) -> Error {
+    Error::UnsupportedMediaType {
+        content_type: headers
+            .get(header::CONTENT_TYPE)
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()),
+    }
+}
+
 /// Helper function to create RequestData from JSON-RPC HTTP context
 ///
 /// Creates a minimal RequestData with the headers and path of the HTTP request. The body is null
@@ -179,7 +184,8 @@ fn validate_content_type(headers: &HeaderMap) -> bool {
         None => true,
         Some(value) => {
             if let Ok(ct) = value.to_str() {
-                ct.to_lowercase().contains("application/json")
+                let media_type = ct.split(';').next().unwrap_or_default();
+                media_type.trim().eq_ignore_ascii_case("application/json")
             } else {
                 false
             }
@@ -427,6 +433,15 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, "text/plain".parse().unwrap());
         assert!(!validate_content_type(&headers));
+    }
+
+    #[test]
+    fn test_validate_content_type_compares_the_media_type() {
+        for value in ["text/plain; note=application/json", "application/jsonlines"] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, value.parse().unwrap());
+            assert!(!validate_content_type(&headers), "{value}");
+        }
     }
 
     #[test]

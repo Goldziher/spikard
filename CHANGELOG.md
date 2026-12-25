@@ -2,123 +2,130 @@
 
 All notable changes to the Spikard project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Releases from 0.18.0 on have the sections Breaking, Added, Changed, Fixed and Internal, in this order. Read Breaking
+before you upgrade: each entry links its section of a
+[migration guide](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/). Internal holds what changes nothing for
+users, such as build, test and generator work. Older releases keep the form they were published in.
+
+Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
+### Breaking
 
-- **Breaking (fixture authors):** every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
-  - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
-  - A fixture that needs a feature outside its `handler` block names it in `features`.
-  - `request_timeout.sleep_ms` is gone; use the `sleep` behaviour.
-  - `handler.middleware` accepts known settings only; a misspelled one stops generation.
-  - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
-  - A generated harness exits with the list of failures if a route it is expected to register is refused.
-- Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
-- **Breaking:** dependency injection is always compiled in the Rust crates.
-- **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
-- The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
-- The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
-- **Breaking:** every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old shapes.
-- **Breaking:** `HandlerResult` fails with `spikard::HandlerError` instead of `(StatusCode, String)`.
-- **Breaking:** a 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`.
-- **Breaking:** the server and a route take the same authentication settings, `JwtConfig` and `ApiKeyConfig`. `JwtAuthConfig` and `ApiKeyAuthConfig` are gone.
-  - A setting is on when it is present; `enabled` is removed. An unknown field is an error.
-  - `JwtConfig.key`, a `JwtKeySource`, replaces `secret` and `public_key`. In JSON it is an object with a `type`: `secret`, `public_key_pem` or `jwks`.
-  - `JwtConfig.algorithm` is a `JwtAlgorithm`, `audience` is a list, and `leeway_secs` replaces `leeway`.
-  - `ApiKeyConfig.header_name` is optional and defaults to `X-API-Key`.
-- **Breaking:** the server is not built with a route whose CORS policy allows the origin `*` together with credentials, nor with a route that has `authorization` when no `jwt_auth` applies to it. The first rule includes the policy of `WebSocketRoute::cors`, unless `WebSocketConfig::allowed_origins` is set. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) says what to change.
-- **Breaking:** an authentication setting that cannot work stops the server at startup: a key source that cannot verify the configured algorithm, an HMAC secret shorter than 32 bytes, an empty audience or issuer, no API key, an empty API key, an invalid header name or an empty query parameter name.
-- **Breaking:** a token must have an `aud` claim when `JwtConfig.audience` is set, and an `iss` claim when `issuer` is set. With an empty `audience` the claim is not checked, so a token that names an audience is accepted.
-- **Breaking:** API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it.
-- **Breaking:** API keys in `ApiKeyConfig` are `SecretString` values in Rust. Debug output of a configuration shows `[redacted]` in place of JWT secrets and API keys, and serializing a `JwtConfig` or `ApiKeyConfig` leaves them out. The language bindings still take plain strings.
-- **Breaking (Rust):** `spikard_http::jwt_auth_middleware` is no longer public, and `api_key_auth_middleware` takes an `ApiKeyVerifier` as its state.
-- **Breaking:** the body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it.
-- **Breaking:** a dependency that cannot be resolved is a 500 `dependency_error` without the cause; a failed factory answered 503 before.
-- **Breaking:** a binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header.
-- **Breaking:** the fallback of a router passed to `App::merge_axum_router` or `App::attach_axum_router` is not used. Attach a wildcard route instead.
-- **Breaking:** validation failures are in `ProblemDetails::errors`, not in `extensions["errors"]`; the JSON keeps the key `errors`. `ProblemDetails::with_extension("code", ..)` sets the `code` field.
-- **Breaking:** `App::register_graphql_route` and `App::register_graphql_sdl_route` are removed from `spikard` and from every binding, together with `AppError::GraphQL` and the `DynamicSchemaConfig` and `FieldErrorSpec` re-exports. They served fixture schemas. In Rust, mount your own `GraphQLHandler` with `App::route`; the SDL types remain in `spikard_graphql`.
-- **Breaking:** GraphQL schemas are limited by default. This applies to `SchemaConfig`, `QueryOnlyConfig`, `QueryMutationConfig`, `FullSchemaConfig` and `DynamicSchemaConfig` in Rust. To restore the old behavior:
-  - Introspection is off: call `set_introspection_enabled(true)`, or start from `SchemaConfig::development()`.
-  - Query depth is limited to 15: call `set_depth_limit(0)` for no limit.
-  - Query complexity is limited to 1000: call `set_complexity_limit(0)` for no limit.
-  - The other configuration types have no setters: set `introspection_enabled: true` and the limits to `None`. `DynamicSchemaConfig` names its limits `max_depth` and `max_complexity`.
-- **Breaking:** `GraphQLExecutor::new` takes an `async_graphql::Schema::build(...)` builder instead of a finished schema, and applies the default limits. Use `GraphQLExecutor::with_config` to change them, or `GraphQLExecutor::with_introspection` to pass a finished schema.
-- **Breaking:** `GraphQLExecutor::execute` takes a `GraphQLRequestPayload` and a `GraphQLRequestContext`. `DynamicGraphQLHandler::handle` is removed; use `execute_dynamic`.
-- **Breaking:** GraphQL requests that fail before execution answer with an RFC 9457 problem document instead of a GraphQL `errors` array: 400 for malformed JSON or a malformed URL, 422 for a request of the wrong shape, 405, 413, 415 and 500, without the internal cause. There is no switch for the old format.
-- **Breaking:** a GraphQL POST request must have a JSON content type, and `variables` must be an object or `null`.
-- The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB.
-- GraphQL depth, complexity and introspection rejections carry `extensions.code`: `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` and `GRAPHQL_INTROSPECTION_DISABLED`. SDL schemas report disabled introspection as an unknown field, without a code.
-- **Breaking (Rust):** `Handler::call` takes one argument, the `RequestData`, and `HandlerResult` holds a `spikard::HttpResponse` instead of an axum response. The fields of `RequestData` and `SseEvent` are read through accessors. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) shows each change.
-- **Breaking (Rust):** `Handler::capabilities()` replaces `prefers_raw_json_body`, `prefers_parameter_extraction`, `wants_headers`, `wants_cookies`, `wants_request_extensions` and `static_response`.
-- **Breaking (Rust):** `Dependency::resolve` and factory closures receive the request once, as `&RequestData`.
-- **Breaking (Rust):** `RequestContext::json` follows the declared content type: JSON sent as `text/plain` to a route without a request schema answers 400.
-- The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
-- A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
-- **Breaking:** the settings of `ServerConfig` apply to every route: also to static files, the OpenAPI and AsyncAPI documents, `/docs`, `/redoc`, JSON-RPC, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. This covers authentication, the rate limit, the timeout, compression and request IDs. To serve such a route without credentials, set `jwt_auth` or `api_key_auth` per route instead of on the server.
-- **Breaking:** a route with a static response applies its own authentication, authorization, rate limit, CORS, request ID, timeout, compression, schema and lifecycle hooks.
-- **Breaking:** `RateLimitConfig` counts `requests` per `period_ms` (default 100 per 1000 ms). `per_second` and `ip_based` are gone: use `requests`, and `key` with `client_address` (the default) or `global`. `burst` is optional and defaults to `requests`. `max_keys` caps the tracked client addresses, 100,000 by default; new addresses beyond the cap share one bucket. Unknown fields and unusable values are rejected.
-- `ServerConfig.trusted_proxies` lists the reverse proxies whose `X-Forwarded-For` header names the client for rate limiting. It is empty by default, and then the header is ignored.
-- **Breaking:** every JSON Schema, including those for WebSocket messages, SSE events and AsyncAPI payloads, is compiled by `SchemaValidator` with the same limits. Patterns run in linear time, so a `pattern` with lookaround or backreferences is refused when the schema is compiled. `$ref` resolves inside the document only, a schema is at most 1 MiB, and it is read as JSON Schema 2020-12 with `format` checked.
-- **Breaking:** `POST /asyncapi/parse` and `POST /asyncapi/validate` are served only when `AsyncApiConfig::enable_dev_endpoints` is set; `enabled` alone serves `GET /asyncapi.json`.
-- Request bodies are validated without being copied, unless they hold an uploaded file.
-- **Breaking:** static file serving answers 404 for a path with a segment that starts with a dot, such as `.env` or `.git/config`, and for a symlink whose target is outside the configured directory. Set `allow_well_known` or `allow_external_symlinks` on `StaticFilesConfig` to opt out of a rule.
-- **Breaking:** the server does not start when a static files directory does not exist, or when its `route_prefix` is `/` or does not start with `/`.
-- **Breaking (Python):** `StaticFilesConfig` is a frozen dataclass instead of the native class, like the other configuration types. It has no `to_json` method.
-- `StaticFilesConfig` implements `Default` in Rust, so its constructor arguments are optional in the bindings, `directory` and `route_prefix` included. The server refuses to start until both are set.
-- The Swagger UI and ReDoc pages load exact asset versions with integrity hashes, both from `unpkg.com`; ReDoc no longer comes from `cdn.redoc.ly`. If a Content-Security-Policy applies to the pages, allow scripts and styles from `unpkg.com`. The ReDoc page also requests a logo image from `cdn.redoc.ly` and works when that request is blocked.
-- **Breaking:** multipart uploads are limited by `ServerConfig::multipart`, or by the `multipart` setting of a route: at most 100 parts, 10 MiB per file, 1 MiB per text field and a filename of 255 bytes by default. A filename over its limit answers 400, any other excess 413. The whole body must fit in the body limit. A body is parsed as multipart only when its `Content-Type` is `multipart/form-data`.
-- **Breaking:** `ServerConfig::max_body_size` and the body limit of a route apply to every route that reads a body, whatever its content type and schema. The limit of a route replaces the one of the server.
-- Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
-- With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
-- **Breaking:** a WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `ServerConfig::websocket` and `WebSocketRoute::config` change the limits and the allowed origins.
-- WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
-- **Breaking:** every request passes through the same steps in one order, whatever the source of its route is; [Middleware](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline) lists them. The effects:
+- Every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- A 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. The server logs the reason, in the events `JWT authentication failed` and `API key authentication failed`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- The body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- A dependency that cannot be resolved is a 500 `dependency_error` without the cause; a failed factory answered 503 before. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- A binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- The server and a route take the same authentication settings, `JwtConfig` and `ApiKeyConfig`; `JwtAuthConfig` and `ApiKeyAuthConfig` are gone. A setting is on when it is present, `JwtConfig.key` replaces `secret` and `public_key`, and an unknown field is an error. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#authentication-settings))
+- An authentication setting that cannot work stops the server at startup: a key source that cannot verify the configured algorithm, an HMAC secret shorter than 32 bytes, an empty audience or issuer, no API key, an empty API key, an invalid header name or an empty query parameter name. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#authentication-settings))
+- A token must have an `aud` claim when `JwtConfig.audience` is set, and an `iss` claim when `issuer` is set. With an empty `audience` the claim is not checked, so a token that names an audience is accepted. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#authentication-settings))
+- API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#api-keys-in-the-query-string))
+- API keys in `ApiKeyConfig` are `SecretString` values in Rust. Debug output of a configuration shows `[redacted]` in place of JWT secrets and API keys, and serializing a `JwtConfig` or `ApiKeyConfig` leaves them out. The language bindings still take plain strings. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#authentication-settings))
+- Rust: `spikard_http::jwt_auth_middleware` is no longer public, and `api_key_auth_middleware` takes an `ApiKeyVerifier` as its state. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#authentication-settings))
+- `RateLimitConfig` counts `requests` per `period_ms` (default 100 per 1000 ms). `per_second` and `ip_based` are gone: use `requests`, and `key` with `client_address` (the default) or `global`. `burst` is optional and defaults to `requests`. `max_keys` caps the tracked client addresses, 100,000 by default; new addresses beyond the cap share one bucket. Unknown fields and unusable values are rejected. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#rate-limit-settings))
+- The settings of `ServerConfig` apply to every route: also to static files, the OpenAPI and AsyncAPI documents, `/docs`, `/redoc`, JSON-RPC, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. This covers authentication, the rate limit, the timeout, compression and request IDs. To serve such a route without credentials, list it in `ServerConfig::public_routes`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-settings-on-every-route))
+- A route with a static response applies its own authentication, authorization, rate limit, CORS, request ID, timeout, compression, schema and lifecycle hooks. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-settings-on-every-route))
+- The fallback of a router passed to `App::merge_axum_router` or `App::attach_axum_router` is not used. Attach a wildcard route instead. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#router-fallback))
+- `ServerConfig::max_body_size` and the body limit of a route apply to every route that reads a body, whatever its content type and schema. The limit of a route replaces the one of the server. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#request-size-limits))
+- Multipart uploads are limited by `ServerConfig::multipart`, or by the `multipart` setting of a route: at most 100 parts, 10 MiB per file, 1 MiB per text field and a filename of 255 bytes by default. A filename over its limit answers 400, any other excess 413. The whole body must fit in the body limit. A body is parsed as multipart only when its `Content-Type` is `multipart/form-data`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#request-size-limits))
+- A WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `ServerConfig::websocket` and `WebSocketRoute::config` change the limits and the allowed origins. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-limits-and-origins))
+- Every JSON Schema, including those for WebSocket messages, SSE events and AsyncAPI payloads, is compiled by `SchemaValidator` with the same limits. Patterns run in linear time, so a `pattern` with lookaround or backreferences is refused when the schema is compiled. `$ref` resolves inside the document only, a schema is at most 1 MiB, and it is read as JSON Schema 2020-12 with `format` checked. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#json-schema-rules))
+- `POST /asyncapi/parse` and `POST /asyncapi/validate` are served only when `AsyncApiConfig::enable_dev_endpoints` is set; `enabled` alone serves `GET /asyncapi.json`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#asyncapi-development-endpoints))
+- Static file serving answers 404 for a path with a segment that starts with a dot, such as `.env` or `.git/config`, and for a symlink whose target is outside the configured directory. Set `allow_well_known` or `allow_external_symlinks` on `StaticFilesConfig` to opt out of a rule. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#static-files))
+- The server does not start when a static files directory does not exist, or when its `route_prefix` is `/` or does not start with `/`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#static-files))
+- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers` still has no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-configuration-in-bindings))
+- Removed `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#sseevent-in-bindings))
+- Python: `StaticFilesConfig` is a frozen dataclass instead of the native class, like the other configuration types. It has no `to_json` method. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#python-static-files-configuration))
+- PHP: the application class is `Spikard\App`, which Composer loads from the library in `packages/php`. The global class `App`, the directory `packages/php/spikard` and the extension class `Spikard\Php\App` are gone. The methods `registerGraphqlRoute` and `registerGraphqlSdlRoute` of that class have no replacement; their routes were never served. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#php-application-class))
+- `HandlerResult` fails with `spikard::HandlerError` instead of `(StatusCode, String)`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-errors))
+- Validation failures are in `ProblemDetails::errors`, not in `extensions["errors"]`; the JSON keeps the key `errors`. `ProblemDetails::with_extension("code", ..)` sets the `code` field. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-errors))
+- Removed the `ProblemDetails::TYPE_*` constants (use `ProblemCode::type_uri`) and `ProblemDetails::internal_server_error_debug`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-errors))
+- Rust: `Handler::call` takes one argument, the `RequestData`, and `HandlerResult` holds a `spikard::HttpResponse` instead of an axum response. The fields of `RequestData` and `SseEvent` are read through accessors. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-and-request-types))
+- Rust: removed `HandlerResponse` and `RequestContext::request()`. Use `HttpResponse` and `RequestContext::data()`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-and-request-types))
+- Rust: `Handler::capabilities()` replaces `prefers_raw_json_body`, `prefers_parameter_extraction`, `wants_headers`, `wants_cookies`, `wants_request_extensions` and `static_response`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#handler-capabilities))
+- Rust: `Dependency::resolve` and factory closures receive the request once, as `&RequestData`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dependency-resolution))
+- Rust: `RequestContext::json` follows the declared content type: JSON sent as `text/plain` to a route without a request schema answers 400. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#content-type-of-json-bodies))
+- `App::register_graphql_route` and `App::register_graphql_sdl_route` are removed from `spikard` and from every binding, together with `AppError::GraphQL` and the `DynamicSchemaConfig` and `FieldErrorSpec` re-exports. They served fixture schemas. In Rust, mount your own `GraphQLHandler` with `App::route`; the SDL types remain in `spikard_graphql`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-in-rust))
+- `GraphQLExecutor::new` takes an `async_graphql::Schema::build(...)` builder instead of a finished schema, and applies the default limits. Use `GraphQLExecutor::with_config` to change them, or `GraphQLExecutor::with_introspection` to pass a finished schema. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-in-rust))
+- `GraphQLExecutor::execute` takes a `GraphQLRequestPayload` and a `GraphQLRequestContext`. `DynamicGraphQLHandler::handle` is removed; use `execute_dynamic`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-in-rust))
+- A GraphQL POST request must have a JSON content type, and `variables` must be an object or `null`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-in-rust))
+- GraphQL requests that fail before execution answer with an RFC 9457 problem document instead of a GraphQL `errors` array: 400 for malformed JSON or a malformed URL, 422 for a request of the wrong shape, 405, 413, 415 and 500, without the internal cause. There is no switch for the old format. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#error-responses))
+- GraphQL schemas are limited by default: introspection is off, query depth is limited to 15 and query complexity to 1000. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#graphql-limits))
+- Dependency injection is always compiled in the Rust crates, and the Cargo feature `di` of `spikard`, `spikard-core` and `spikard-http` is gone. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dependency-injection-feature))
+- Removed the Cargo features `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`), which gated no code. GraphQL subscriptions are not supported. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#empty-features))
+- `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#fallible-configuration-builder))
+- Removed `spikard_http::Server::init_logging` and the `SPIKARD_WS_TRACE` environment variable. The library no longer installs a `tracing` subscriber; the application does. WebSocket frames are `trace` events with a kind and a size. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#logging-setup))
+- Removed `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#unused-types))
+- Removed the modules `app` and `codegen::quality`, `CodegenEngine::execute_validated` and `cli::run_from_env` of `spikard-cli`, and the module `openapi` of `spikard-codegen` with its document types. `cli::run_from` returns a `CliError`, and the MCP server functions take a `Workspace`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
+- The CLI runs in one project root and refuses paths outside it. `init`, `generate` and `testing` stop instead of replacing a file without the header of Spikard, unless `--force` is given. Several v0.18 generators wrote no such header, among them the JSON-RPC, PHP DTO and SQL generators: run them once with `--force`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#project-root-and-existing-files))
+- `generate asyncapi` and `generate jsonrpc` create their handlers once. A later run keeps the file and reports a warning; `--force` replaces it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#project-root-and-existing-files))
+- `spikard generate` no longer runs language toolchains on its output; `spikard doctor` does. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#checks-after-generation))
+- The CLI exits with a different code for each kind of failure, and writes diagnostics to stderr. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#exit-codes))
+- `spikard generate openapi` renders Rust, Python, TypeScript and Ruby from templates over one representation, which reads OpenAPI 3.0 and 3.1. The output uses the API of the published packages, for example `App` in Python and `RouteBuilder` in Rust. Names of models and handlers can differ from earlier output. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-names-and-text))
+- Every generator escapes names and text the same way. A reserved word gets a trailing underscore, or a raw identifier in Rust. PHP and Ruby literals use double quotes, PHP GraphQL resolver methods are camelCase, PHP Protobuf namespace segments are PascalCase, and a PHP enum case that starts with a digit is `N123` instead of `Value123`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-names-and-text))
+- `--output` of `spikard generate openapi`, and `output` of the MCP tool `generate_openapi`, is a directory instead of a file. Spikard replaces the models, the routes, the client and the tests in it on every run, and creates the handler file once and then leaves it to you. The routes declare what the handlers have to provide, so a new operation without a handler fails the type check (Ruby: when the application starts; Elixir: a compiler warning). ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate asyncapi` writes a directory with models, routes, handlers and a test for every channel, for Rust, Python, TypeScript and Ruby. Later runs replace everything except the handlers. Only the Rust output runs today: the Python, TypeScript and Ruby packages have no WebSocket or SSE routes yet. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate jsonrpc` writes a directory (`--output`, default `rpc`) with models, a dispatcher and a handler file that later runs leave alone. A method without an implementation answers with the JSON-RPC error `-32601`, and params that do not fit answer with `-32602` and an RFC 9457 problem document as data. PHP and Elixir are previews without typed params (#335). ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate protobuf` compiles schemas with `protox`. An import or type name that does not resolve is an error with its position; before, a missing import was skipped. A file without a `syntax` line is proto2 and is rejected. Imports are searched next to the schema and in the `--include` directories, no longer next to each imported file, and cannot contain `..`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#protobuf-schemas))
+- Removed the PHP and Elixir output of `spikard generate asyncapi`, the commands `spikard testing asyncapi test-app` and `spikard testing asyncapi all`, and the MCP tools `generate_asyncapi_test_app` and `generate_asyncapi_bundle`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#asyncapi-commands))
+- Removed the OpenAPI generators `PythonGenerator`, `TypeScriptGenerator`, `RustGenerator` and `RubyGenerator`, the `asyncapi::generators` module and `codegen::common::{case_conversion, escaping, identifier_sanitization}` of `spikard-cli`, and the escaping and case helpers of its GraphQL and Protobuf generators. In `spikard_cli::codegen`, `MessageDef` has no `nested_messages` and `nested_enums`, and `FieldDef` has `oneof` instead of `default_value`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
+- Each option value has one spelling: the SQL dialect aliases and the DTO and decimal mode names with an underscore are gone. The MCP tools compare values case-sensitively. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#option-spellings))
+- The MCP server needs a project root, from `--root`, a `spikard.toml` or the roots of the client. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
+- The HTTP transport of the MCP server requires a bearer token, refuses requests of foreign websites, and listens on loopback addresses unless `--allow-non-loopback` is given. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-over-http))
+- The MCP tools reject unknown arguments, return errors as structured results, and have new result shapes. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-tool-schemas))
+- `spikard.h` no longer defines `SPIKARD_FEATURE_DEFAULT` and `SPIKARD_FEATURE_DI`. Remove guards on them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#feature-macros))
+- `spikard.h` names its generated types `SpikardHandle` and `SpikardErrorCode` instead of `SPIKARDAlefHandle` and `SPIKARDAlefFfiErrorCode`. An invalid argument sets the last-error code 6 instead of 1, and invalid JSON sets 7 instead of 2. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-type-names-and-error-codes))
+- The Dart package needs `json_annotation` 4.12 or later. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dart-json-annotation))
+- The root keywords of a parameter schema apply to every route, also to one whose path has a typed placeholder, such as `{id:int}`. `$defs`, `allOf` and every other keyword beside `type`, `properties` and `required` were dropped, so their rules were not enforced. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#path-parameters))
+- A path placeholder without a type, such as `{id}` or `{*rest}`, is a required string parameter of its route. `validated_params` contains it. A placeholder is required even if the parameter schema marks it `optional`. `/openapi.json` lists every placeholder as a path parameter, typed ones included. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#path-parameters))
+- The server is not built with a route whose CORS policy allows the origin `*` together with credentials, nor with a route that has `authorization` when no `jwt_auth` applies to it. The first rule includes the policy of `WebSocketRoute::cors`, unless `WebSocketConfig::allowed_origins` is set. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#routes-that-cannot-be-served))
+- Every request passes through the same steps in one order, whatever the source of its route is; [Middleware](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline) lists them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#server-settings-on-every-route)) The effects:
   - A setting on a route replaces the one of the server: timeout, body limit, rate limit, compression, request ID and credentials. `request_id` with `enabled: false`, and `compression` with both encodings off, turn off the setting of the server for the route.
   - The rate limit counts a request before its credentials are checked, and every rejection by a later step has the CORS headers of its route.
   - An unknown path, and a method that a path does not accept, get the settings of the server. With `jwt_auth` or `api_key_auth` there, a request without credentials gets 401 instead of 404 or 405.
   - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. The failures are `-32602` for invalid parameters, `-32001` and `-32003` for a request that is not authenticated or not permitted, `-32029` for the rate limit, and `-32603` for the rest. A single call takes one token of the rate limit of the server.
-- **Breaking:** a JSON-RPC call whose handler or hook answers with a 4xx or 5xx status gets an error object instead of a `result`. `error.data.details` has the body of a 4xx.
-- **Breaking:** the hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build. The `on_response` hooks also run for static files, documents, SSE and WebSocket routes, attached routers, gRPC calls and unknown paths.
-- **Breaking:** validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client on every route.
-- **Breaking:** `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns. They run for each JSON-RPC call that fails.
-- **Breaking:** the declared `Content-Type` alone decides how a body is parsed. A form field that occurs more than once is an array, and without a request schema every form value stays text. The body and the content type of a form reach the handler unchanged; its fields are in `RequestData::json`. A multipart body without a boundary answers 400.
-- An empty body on a route with a request schema answers 400 instead of 422.
-- **Breaking:** two routes with the same method and path, and paths that conflict, are an error when the router is built, also with the routes of an attached router. An attached route at the path of a handler route with a trailing slash answers there.
-- **Breaking (Rust):** `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`.
-- A panic anywhere in the request pipeline is a 500 problem with the request ID. A panic in a WebSocket handler closes the connection with code 1011, and a panic in an SSE producer ends that stream. The server logs each of them.
-- `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
-- `max_body_size` applies to a whole gRPC request, and `GrpcConfig::enabled` set to `false` turns gRPC off.
-- A response that is a failure is not compressed.
-- **Breaking:** `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old and the new fields.
+- A JSON-RPC call whose handler or hook answers with a 4xx or 5xx status gets an error object instead of a `result`. `error.data.details` has the body of a 4xx. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
+- The hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build. The `on_response` hooks also run for static files, documents, SSE and WebSocket routes, attached routers, gRPC calls and unknown paths. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#lifecycle-hooks))
+- Validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client on every route. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#lifecycle-hooks))
+- `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns. They run for each JSON-RPC call that fails. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#lifecycle-hooks))
+- The declared `Content-Type` alone decides how a body is parsed. A form field that occurs more than once is an array, and without a request schema every form value stays text. The body and the content type of a form reach the handler unchanged; its fields are in `RequestData::json`. A multipart body without a boundary answers 400. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#request-body-and-headers))
+- Two routes with the same method and path, and paths that conflict, are an error when the router is built, also with the routes of an attached router. An attached route at the path of a handler route with a trailing slash answers there. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#routes-that-cannot-be-served))
+- Rust: `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#building-a-router))
+- `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
   - `header_read_timeout_ms` (10 seconds) closes a connection without a complete request head.
   - `response_headers_timeout_ms` (30 seconds) replaces `request_timeout`, which had no default.
   - `stream_idle_timeout_ms` (60 seconds) closes a response stream, an SSE stream or a WebSocket connection that stays silent. Only events, body chunks and text or binary messages count; keep-alive comments, pings and pongs do not. It also closes a connection whose client takes no data of a response for that long.
   - `shutdown_timeout_ms` (30 seconds) replaces `shutdown_timeout`, and `handle_signals` replaces `graceful_shutdown`.
   - `max_body_size` defaults to 1 MiB instead of 10 MiB, and `None` is that default instead of no limit.
-- **Breaking:** a `request_timeout` of 0 on a route turns the limit off. Before, every request to the route got 408.
-- **Breaking:** a `body_limit` of 0 on a route turns the limit off. Before, every request with a body got 413.
-- **Breaking:** `BackgroundTaskConfig.max_queue_size` limits the tasks that wait for a running one. Before, waiting tasks left the queue, so their number had no limit. With background tasks enabled, a `max_queue_size` or `max_concurrent_tasks` of 0 is an error when the server is built.
-- **Breaking:** the server binds `ServerConfig::port` and no longer reads the port from the environment variable `SPIKARD_SERVER_PORT`.
-- With request IDs off, the response to a failure of the server has a generated `x-request-id`, and the span of the request in the log has the same ID. A failed JSON-RPC call counts as a failure, although it answers 200. Other responses still have no ID.
-- The error of `App::run` includes the cause, such as an address that is in use.
-- **Breaking (Rust):** a WebSocket or SSE route takes a factory that creates one handler or producer for each connection, so two connections never share state. `App::websocket` and `App::sse` take the factory and return a `Result`; `App::websocket_route` and `App::sse_route` take a route with its own settings. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) shows each change.
-- **Breaking (Rust):** `WebSocketHandler` has `on_open`, `on_message` and `on_close`, and sends through a `WebSocketSender`. `SseEventProducer::next_event` and `on_disconnect` take `&mut self`; `on_connect` is gone, use the factory.
-- **Breaking (Rust):** a WebSocket handler gets every message as it arrived, binary messages and text that is not JSON included. `WebSocketRoute::format(MessageFormat::Json)` or a schema makes a route accept JSON text only; the client then gets a problem document for any other message.
-- **Breaking:** a WebSocket connection that ends because its handler failed has close code 1011 with an empty reason. The reason was `internal error`.
-- A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown`, unless it takes no data for half a second.
-- **Breaking:** the answer to a request or a message that does not match its schema lists at most the first 100 failures, or fewer when their locations and messages are longer than 64 KiB.
-- **Breaking:** an SSE event that does not match the schema of its route is not sent. The client got `data: validation_error` in its place. The server logs the location and the kind of each failure, without the data, and the stream goes on.
-- **Breaking (CLI):** the Rust skeleton of `spikard generate asyncapi` registers a factory for each channel, and `register_asyncapi_routes` and `build_app` return a `Result`. A WebSocket message that does not match the generated type gets a problem document; it had no answer before.
+- A `request_timeout` of 0 on a route turns the limit off. Before, every request to the route got 408. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
+- A `body_limit` of 0 on a route turns the limit off. Before, every request with a body got 413. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
+- `BackgroundTaskConfig.max_queue_size` limits the tasks that wait for a running one. Before, waiting tasks left the queue, so their number had no limit. With background tasks enabled, a `max_queue_size` or `max_concurrent_tasks` of 0 is an error when the server is built. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#settings-that-had-no-effect))
+- The server binds `ServerConfig::port` and no longer reads the port from the environment variable `SPIKARD_SERVER_PORT`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#limits-and-timeouts))
+- Rust: a WebSocket or SSE route takes a factory that creates one handler or producer for each connection, so two connections never share state. `App::websocket` and `App::sse` take the factory and return a `Result`; `App::websocket_route` and `App::sse_route` take a route with its own settings. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-and-sse-routes-in-rust))
+- Rust: `WebSocketHandler` has `on_open`, `on_message` and `on_close`, and sends through a `WebSocketSender`. `SseEventProducer::next_event` and `on_disconnect` take `&mut self`; `on_connect` is gone, use the factory. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-and-sse-routes-in-rust))
+- Rust: a WebSocket handler gets every message as it arrived, binary messages and text that is not JSON included. `WebSocketRoute::format(MessageFormat::Json)` or a schema makes a route accept JSON text only; the client then gets a problem document for any other message. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-and-sse-routes-in-rust))
+- A WebSocket connection that ends because its handler failed has close code 1011 with an empty reason. The reason was `internal error`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-graphql-json-rpc-and-grpc))
+- The answer to a request or a message that does not match its schema lists at most the first 100 failures, or fewer when their locations and messages are longer than 64 KiB. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#request-body-and-headers))
+- An SSE event that does not match the schema of its route is not sent. The client got `data: validation_error` in its place. The server logs the location and the kind of each failure, without the data, and the stream goes on. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-and-sse-routes-in-rust))
+- Rust: Removed `StructuredError` and `shield_panic`. Use `ProblemDetails`, and `catch_unwind` in your own code. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#building-a-router))
+- Removed `GraphQLRouteConfig::enable_playground` and `is_playground_enabled`. The setting had no effect. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#settings-that-had-no-effect))
+- Rust: Removed `WebSocketState`, `SseState`, `websocket_handler`, `sse_handler`, `App::websocket_with_schemas` and `App::sse_with_schema`. Use `WebSocketRoute` and `SseRoute`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#websocket-and-sse-routes-in-rust))
 
 ### Added
 
-- `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build. A listed route with `authorization` still needs the token of the server.
-- Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
-
+- `--check` and `--diff` on every `generate` and `testing asyncapi` command and the matching MCP tools. `--check` exits with 4 and lists the stale files if a run would change a file. `--diff` prints the changes as a patch for `patch -p1`. Neither writes a file.
+- `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
+- `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
+- `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. `create_app`, `createApp` and `build_app` take a second argument, `security`, when the document has a scheme that the runtime checks. PHP and Elixir report each secured operation (#331).
+- `spikard generate openapi` prints a warning for each construct that the generated code does not carry. The new `--strict` option makes it fail instead.
+- `spikard doctor` finds the language tools of a project and runs its type checks, linters and builds. It is an MCP tool too.
+- `--format json` prints the document that the matching MCP tool returns, and `--dry-run` prints the planned writes.
+- The default features of `spikard-cli` include the HTTP transport of the MCP server.
+- PHP: `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
+- PHP: `Spikard\App` has the methods `connect`, `trace` and `registerRoute`. A handler of `registerRoute` gets the whole request.
 - `ProblemCode`: the registry of problem codes with status, title and type URI. `ProblemDetails` carries `code` and `errors`.
 - `spikard_http::Error` (`spikard::HandlerError`), `BuildError` and `ServerError`.
 - `GraphQLHandler` and `DynamicGraphQLHandler` accept GET: `query`, `variables` and `operationName` come from the URL. Only a query runs over GET; any other operation answers 405 with `Allow: POST` and is not executed. Register the handler on a GET route to use it.
@@ -127,6 +134,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RequestContext::claims` returns the claims of a verified token.
 - JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
 - `ServerConfig::security_headers` sets `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive of `Content-Security-Policy`. All are off by default, and an invalid value stops the server from being built.
+- `ServerConfig.trusted_proxies` lists the reverse proxies whose `X-Forwarded-For` header names the client for rate limiting. It is empty by default, and then the header is ignored.
+- Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
+- The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
+- Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
+- Rust: `RouteBuilder::tool` marks a route as a tool for agents, with a `ToolInfo`: name, description, title and hints about the effect of a call. `App::route` refuses metadata that is not valid, and building the router fails if two routes have the same tool name. No endpoint lists or calls the tools yet.
+  - `RouteTool` derives the input and output schema from the validators of the route. The input has one property for each part (`path`, `query`, `headers`, `body`), or all members side by side with `flatten_input`. Cookies, `Authorization`, configured API keys and transport headers such as `Host` are never in it. A response schema that is not of an object is put under `result`.
+  - `RouteTool::map_arguments` turns the arguments of a call into the path, query, headers and body of a request. It refuses only what HTTP cannot express; the validators of the route check the rest.
+  - A route is refused as a tool if its schemas have no tool form, for example a parameter of type `["integer", "null"]`, an array outside the query string, `$id` or `$anchor` in the body, or, with `flatten_input`, a name that is both a parameter and a body member. A route that takes uploaded files, by `file_params` or by a `format: binary` field of its body, and one with a path parameter that is not in its path are refused as well.
+- `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build. A listed route with `authorization` still needs the token of the server.
+- Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
 - `App::start` and `Server::start` start the server and return a `ServerHandle` with the bound address, the state, `stop`, `wait` and `shutdown`.
 - `ServerConfig::max_connections` limits the open connections, and `ServerConfig::stop_accept_window_ms` keeps the listener open for a time after a stop. Both are off by default.
 - `RouteBuilder::stream_idle_timeout_ms` sets the idle timeout of one route.
@@ -142,19 +159,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SseConfig::keep_alive_ms` and `SseConfig::keep_alive_text` set the interval and the text of the keep-alive comments; an interval of 0 turns them off. `SseConfig::buffer` limits the events that wait for a slow client. The producer waits while the buffer is full.
 - `WebSocketRoute::from_asyncapi`, `SseRoute::from_asyncapi` and `ChannelSchemas::from_asyncapi` check the messages of a route with the schemas of an AsyncAPI 3 channel. `receive` operations describe the messages of the client and `send` operations those of the server; a reply goes in the other direction. The client gets a 422 problem document for a message that does not match, and the connection stays open.
 
+### Changed
+
+- The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields.
+- The generated Python and Ruby routes answer with the documented status, unless the handler returns a response with its own.
+- The PHP and Elixir OpenAPI generators are labelled as previews. The help of `spikard generate sql` and the MCP tool `generate_sql` say that the command is a preview and writes JSON files without handlers.
+- The header of a generated file names the specification it comes from. Names from a specification are turned into safe file names.
+- GraphQL introspection documents with a name that GraphQL does not allow are rejected.
+- The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
+- The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
+- The docs site has a generated support matrix in place of the hand-written feature parity page. For each binding it shows the tier, oldest runtime, platforms, install channel, exported features and test results. The old address redirects.
+- The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
+- Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
+- `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
+- Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
+- Upgraded the Rust dependencies, including `cookie` 0.18.4.
+- The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB.
+- GraphQL depth, complexity and introspection rejections carry `extensions.code`: `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` and `GRAPHQL_INTROSPECTION_DISABLED`. SDL schemas report disabled introspection as an unknown field, without a code.
+- The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
+- A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
+- `StaticFilesConfig` implements `Default` in Rust, so its constructor arguments are optional in the bindings, `directory` and `route_prefix` included. The server refuses to start until both are set.
+- The Swagger UI and ReDoc pages load exact asset versions with integrity hashes, both from `unpkg.com`; ReDoc no longer comes from `cdn.redoc.ly`. If a Content-Security-Policy applies to the pages, allow scripts and styles from `unpkg.com`. The ReDoc page also requests a logo image from `cdn.redoc.ly` and works when that request is blocked.
+- Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
+- With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
+- WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
+- An empty body on a route with a request schema answers 400 instead of 422.
+- A panic anywhere in the request pipeline is a 500 problem with the request ID. A panic in a WebSocket handler closes the connection with code 1011, and a panic in an SSE producer ends that stream. The server logs each of them.
+- `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
+- `max_body_size` applies to a whole gRPC request, and `GrpcConfig::enabled` set to `false` turns gRPC off.
+- A response that is a failure is not compressed.
+- With request IDs off, the response to a failure of the server has a generated `x-request-id`, and the span of the request in the log has the same ID. A failed JSON-RPC call counts as a failure, although it answers 200. Other responses still have no ID.
+- The error of `App::run` includes the cause, such as an address that is in use.
+- A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown`, unless it takes no data for half a second.
+
 ### Fixed
 
-- A unary or server-streaming gRPC message over `max_message_size` answers 413 instead of 429.
-- Generated Rust JSON-RPC modules log the cause of a failed method instead of returning it to the client. They need the `tracing` crate.
+- Node: `App` applies the route options `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit`, `requestId`, `jwtAuth`, `apiKeyAuth`, `authorization`, `lifecycleHooks` and `openrpcSpec`, and `config` applies every camelCase setting. Update if you set any of these: earlier versions ignored them without an error. An unknown route option now throws a `TypeError`, and a 500 response no longer contains the exception text.
+- The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
+- The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the oldest Java and .NET versions that the packages accept.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
-- `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
-- WebSocket message content and close reasons no longer reach the logs.
-- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
-- PHP: `App::run()` starts the server; the native function it calls was missing. The new `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
-- `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
-- Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
-- `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
-- The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+- JSON-RPC: `params` are validated against the request schema of the route, and its dependencies are resolved. A validation failure answers `-32602` with the problem document as an object in `error.data.details`.
+- JSON-RPC: the request data of a method call always has the content type `application/json`.
+- A unary or server-streaming gRPC message over `max_message_size` answers 413 instead of 429.
+- Generated Rust code returns `HttpResponse` and `HandlerError`. Generated Rust JSON-RPC modules do not send the cause of an internal error to the client.
+- JSON-RPC method handlers can read the claims of the verified token, the request ID, the client address, the cookies and the query of their HTTP request.
 - A GraphQL depth limit above 32 takes effect, up to 64. Before, every query nested more than 32 levels deep was rejected.
 - Disabling GraphQL introspection no longer rejects queries that only mention `__schema` or `__type` in a string, a comment or an alias.
 - Repeated request headers, and values that are not UTF-8, reach a Rust handler.
@@ -165,6 +213,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RateLimitConfig.per_second` was applied as the number of seconds between two requests, so the default allowed one request per 100 seconds after the burst. Limits now follow the configured rate, and idle client addresses are removed from memory.
 - The `loc` and `ctx.unexpected_field` of a validation error name a property exactly, also when its name contains `/`, `~` or a quote.
 - The Swagger UI and ReDoc pages escape the configured spec path and title.
+- `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
+- The same version of `spikard generate` writes the same bytes for the same input on every run and platform. The order of AsyncAPI, GraphQL, Protobuf and OpenRPC types, PHP controllers and Zod schemas changed from run to run.
+- `spikard generate openapi` for TypeScript declares Zod schemas that refer to each other in a cycle; it left them out. A component that is not an object keeps its type instead of `z.unknown()`.
+- `spikard generate openapi` gives a handler without an `operationId` a valid name for a path such as `/user-profiles` in Python, TypeScript and Elixir.
+- `spikard generate openapi` for PHP and Elixir accepts a document with a mutual TLS scheme.
+- Elixir OpenAPI routes and handlers use the same path parameter name.
+- `spikard generate asyncapi` fails with an error that names the channel and the protocol when a protocol is not supported. An unknown protocol was treated as WebSocket.
+- Generated Rust GraphQL resolvers that are not written yet return an error instead of panicking (#337).
+- GraphQL TypeScript input types keep the spelling of their fields; `firstName` was written as `firstname`.
+- GraphQL Python output no longer moves description lines that start with the word `from` or `import` into the import block.
+- `spikard generate protobuf` generates `map` fields, `oneof` members, nested types and the `google/protobuf` types that a schema uses. Before, it dropped them or referred to types that it did not declare. PHP properties of a message or enum type have a default of their type. Python parameters of an optional message or enum type no longer repeat `| None`.
+- `spikard generate protobuf` stops when an `--include` directory does not exist. Before, it left out the imported types without an error.
+- WebSocket message content and close reasons no longer reach the logs.
+- PHP: `App::run()` starts the server; the native function it calls was missing. The raw request body is no longer passed to PHP, where a body of a few MiB exceeded `memory_limit`.
+- `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
+- Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
+- `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
+- The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+- The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
+- An optional query, header or cookie parameter with the same name as a typed placeholder is no longer required.
 - A response of a route with CORS keeps the `Vary` header that the handler sets.
 - A request body that takes longer than one second to arrive is no longer refused. `response_headers_timeout_ms` covers the arrival of the body, and a body that stalls past it answers 408.
 - Headers that an `on_request` hook changes reach authentication, the later steps and the handler.
@@ -179,55 +247,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `validate_message` and `POST /asyncapi/validate` follow a `$ref` inside a message schema, a channel that is a `$ref`, and a reference to a name with an escaped slash, such as `#/channels/orders~1new/messages/NewOrder`.
 - `validate_message` and `POST /asyncapi/validate` return an error for a message whose `$ref` points to nothing. Before, every payload was valid.
 
-### Removed
+### Internal
 
-- **Breaking (Rust):** `StructuredError` and `shield_panic`. Use `ProblemDetails`, and `catch_unwind` in your own code.
-
-- **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
-- **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
-- **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
-- **Breaking:** the `ProblemDetails::TYPE_*` constants (use `ProblemCode::type_uri`) and `ProblemDetails::internal_server_error_debug`.
-- The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
-- The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
-- **Breaking (Rust):** `HandlerResponse` and `RequestContext::request()`. Use `HttpResponse` and `RequestContext::data()`.
-- `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays.
-- **Breaking:** `GraphQLRouteConfig::enable_playground` and `is_playground_enabled`. The setting had no effect.
-- **Breaking (Rust):** `WebSocketState`, `SseState`, `websocket_handler`, `sse_handler`, `App::websocket_with_schemas` and `App::sse_with_schema`. Use `WebSocketRoute` and `SseRoute`.
+- Every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
+  - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
+  - A fixture that needs a feature outside its `handler` block names it in `features`.
+  - `request_timeout.sleep_ms` is gone; use the `sleep` behaviour.
+  - `handler.middleware` accepts known settings only; a misspelled one stops generation.
+  - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
+  - A generated harness exits with the list of failures if a route it is expected to register is refused.
+- Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
+- Removed the leftover `packages/go/v5` module, which contained no Go files.
+- The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
+- Upgraded alef to 1.1.0 (from 1.0.3).
 
 ## [0.18.0] - 2026-12-24
 
 Moves the code generator to alef 1.0 and regenerates every binding, E2E suite and test app.
 
+### Breaking
+
+- Minimum supported versions raised: Python 3.11, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Dart 3.13, macOS 26, Zig 0.17, Rust 1.99. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#minimum-versions))
+- RFC 9457 error `type` URIs moved from `https://spikard.dev/errors/<name>` to `https://goldziher.github.io/spikard/errors/<name>`. Clients that match on `type` must update. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#problem-detail-types))
+- JWT authentication with an empty secret now answers 500 `Invalid JWT configuration`; jsonwebtoken 12 rejects empty HMAC keys. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#empty-jwt-secrets))
+- Java and C# trait-bridge write-back methods return the updated value instead of `void`. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#write-back-methods))
+- Elixir returns structs with defaults as `%Module.Type{}` and internally tagged enums as string-keyed maps. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#elixir-structs-and-enums))
+- Node, WASM and Ruby report an object as busy if a synchronous method is called while an async call holds it. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#concurrent-calls-on-one-object))
+- The C ABI and JNI, and the bindings built on them, run async work and host callbacks on library threads. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#callback-threads))
+- A Python async call in a child forked after the parent used the runtime raises `RuntimeError`. ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#python-after-a-fork))
+- The Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)). ([migration](https://goldziher.github.io/spikard/migration/v0.17-to-v0.18/#swift-problem-details))
+
 ### Changed
 
-- **Breaking:** minimum supported versions raised: Python 3.11, Node.js 22, Ruby 3.3, PHP 8.3, Elixir 1.17, Go 1.27, Android API 24, Dart 3.13, macOS 26, Rust 1.99.
-- **Regenerated with alef 1.0.3** (from 0.109.0). Python option enums subclass `StrEnum`, and the Homebrew smoke tests move from shell scripts to bats suites.
-- **Breaking (alef 1.0):**
-  - Java and C# trait-bridge write-back methods return the updated value instead of `void`.
-  - Elixir returns structs with defaults as `%Module.Type{}` and internally tagged enums as string-keyed maps.
-  - Node, WASM and Ruby report an object as busy if a synchronous method is called while an async call holds it.
-  - The C ABI and JNI, and the bindings built on them, run async work and host callbacks on library threads.
-  - A Python async call in a child forked after the parent used the runtime raises `RuntimeError`.
-- **Breaking:** JWT authentication with an empty secret now answers 500 `Invalid JWT configuration`; jsonwebtoken 12 rejects empty HMAC keys.
+- Python option enums subclass `StrEnum`.
 - Documentation moved to <https://goldziher.github.io/spikard/>; the project no longer owns `spikard.dev`.
-- **Breaking:** RFC 9457 error `type` URIs moved from `https://spikard.dev/errors/<name>` to `https://goldziher.github.io/spikard/errors/<name>`. Clients that match on `type` must update.
 - Upgraded the Rust dependencies across major versions: `jsonschema` 0.67, `jsonwebtoken` 12, `serde-saphyr` 3, `scythe-core` 0.22, `jiff` 1, `lru` 0.19.
 
-### Removed
+### Internal
 
-- **Breaking:** the Swift binding no longer exposes `ProblemDetails`: alef cannot generate its flattened extension map ([xberg-io/alef#1234](https://github.com/xberg-io/alef/issues/1234)).
-
-### Migration
-
-- Upgrade the language runtime to the minimum version under Changed before you upgrade Spikard.
-- Java and C#: use the value that a write-back method returns.
-- Elixir: match structs with defaults as `%Module.Type{}`, and read internally tagged enums with string keys.
-- Node, WASM and Ruby: do not call a synchronous method while an async call on the same object runs.
-- C ABI, JNI and the bindings built on them: make host callbacks safe to run on another thread.
-- Python: start worker processes before the first async call, or with the `spawn` method.
-- JWT: set a secret that is not empty.
-- Error `type` URIs: replace the prefix `https://spikard.dev/errors/` with `https://goldziher.github.io/spikard/errors/`.
-- Swift: decode the problem details JSON with your own type.
+- Regenerated with alef 1.0.3 (from 0.109.0).
+- The Homebrew smoke tests moved from shell scripts to bats suites.
 
 ## [0.17.2] - 2026-10-09
 

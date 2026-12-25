@@ -141,4 +141,4 @@ mise run test:e2e:python
 
 ## Related Documentation
 
-- Design & implementation: `docs/adr/0005-lifecycle-hooks.md`
+- Design for 1.0.0: `docs/adr/0028-define-the-request-pipeline-order.md`

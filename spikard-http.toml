@@ -2,9 +2,18 @@
 # this file from the repository root during generation; it is separate from alef.toml because
 # alef rejects unknown sections. The CI path filters watch it.
 #
-# Only error_types produces output: packages/ruby/lib/spikard/errors.rb and
-# packages/elixir/lib/errors.ex. Regenerate the bindings after editing it. lifecycle_hooks,
-# websocket_routes and sse_routes are parsed, but no emitter generates code from them.
+# error_types produces packages/ruby/lib/spikard/errors.rb and packages/elixir/lib/errors.ex.
+# go_native produces packages/go/cmd/setup/native_assets.go and limits the link flags in
+# packages/go/binding.go. Regenerate the bindings after editing either.
+# lifecycle_hooks, websocket_routes and sse_routes are parsed, but no emitter generates code
+# from them.
+
+# Native library archives a release publishes for Go, each with a `<archive>.sha256` file. The
+# build-go-ffi job in .github/workflows/publish.yaml must build exactly these targets under this
+# name; scripts/ci/go/check_native_assets.py compares them.
+[go_native]
+asset_name = "spikard-go-ffi-{version}-{platform}.tar.gz"
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 
 [[lifecycle_hooks]]
 name = "on_request"

@@ -9,7 +9,7 @@ description = "Alef HTTP extension for the spikard polyglot framework"
 publish = false
 
 [dependencies]
-alef = "1.0.3"
+alef = "1.1.0"
 anyhow = "1"
 heck = "0.5"
 minijinja = "3"

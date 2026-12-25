@@ -134,12 +134,12 @@ class RustCoverageTests(unittest.TestCase):
         """Coverage leaves out the doctests and the crates that are not measured; the second task runs exactly those."""
         config = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
         others, doctests = config["tasks"]["rust:test:uncovered"]["run"]
-        assert "cargo test --locked --workspace {{vars.alef_excludes}}" in config["tasks"]["rust:test"]["run"].replace(
-            " --release", ""
-        )
-        assert others.startswith("cargo test --locked --workspace {{vars.alef_excludes}} --exclude")
+        assert "cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}}" in config["tasks"]["rust:test"][
+            "run"
+        ].replace(" --release", "")
+        assert others.startswith("cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude")
         assert re.findall(r"--exclude (\S+)", others) == list(CORE_CRATES)
-        assert doctests.startswith("cargo test --locked --doc --package")
+        assert doctests.startswith("cargo test --locked --no-fail-fast --doc --package")
         assert re.findall(r"--package (\S+)", doctests) == list(CORE_CRATES)
         assert re.findall(r"--features (\S+)", doctests) == [",".join(rust_coverage.FEATURES)]
 

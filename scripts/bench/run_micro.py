@@ -6,6 +6,8 @@ status alone does not show that anything was measured. This script counts the be
 a result. Without a filter every group must hold exactly the number in EXPECTED; with one, at least one
 benchmark must have run.
 
+After a timed run it also prints what Spikard and each middleware add to a request, from the `stack` group.
+
 Usage (`mise run bench:micro -- <arguments>` passes them on):
     python3 scripts/bench/run_micro.py [FILTER] [--smoke] [--table FILE] [--no-run]
 """
@@ -30,17 +32,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPECTED: dict[str, int] = {
     "extract": 8,
     "parse": 7,
+    "route_matching": 4,
     "router": 15,
     "serialize": 8,
+    "stack": 9,
     "validate": 8,
 }
 
-# `di` is a default feature of the published `spikard` crate, so it is measured with it.
 CARGO_BENCH = [
     *("cargo", "bench", "--locked"),
     *("-p", "spikard-core", "--bench", "core_hot_paths"),
     *("-p", "spikard-http", "--bench", "http_hot_paths"),
-    *("--features", "spikard-http/di"),
 ]
 
 # "<id>  time:   [<low> <estimate> <high>]". An id longer than 23 characters is on the line before. The
@@ -48,6 +50,11 @@ CARGO_BENCH = [
 DURATION = r"[\d.]+ (?:ps|ns|µs|us|ms|s)"
 MEASURED = re.compile(rf"^(?P<id>\S+)?\s+time:\s+\[{DURATION} (?P<estimate>{DURATION}) {DURATION}\]")
 SMOKE_TESTED = re.compile(r"^Testing (?P<id>\S+)$")
+
+NANOSECONDS = {"ps": 0.001, "ns": 1.0, "µs": 1_000.0, "us": 1_000.0, "ms": 1_000_000.0, "s": 1_000_000_000.0}
+
+# The benchmarks that the rest of the `stack` group is compared with.
+REFERENCES = {"axum": "stack/axum", "no middleware": "stack/no_middleware"}
 
 
 @dataclass(frozen=True)
@@ -94,6 +101,31 @@ def markdown_table(results: Iterable[Result]) -> str:
     return "\n".join(["| Benchmark | Time |", "| --- | ---: |", *rows, ""])
 
 
+def nanoseconds(estimate: str) -> float:
+    """Convert an estimate such as `1.24 µs`."""
+    number, unit = estimate.split()
+    return float(number) * NANOSECONDS[unit]
+
+
+def stack_table(results: Iterable[Result]) -> str:
+    """Render what each configuration of the `stack` group adds; empty unless both references were timed."""
+    times = {
+        result.benchmark: nanoseconds(result.estimate)
+        for result in results
+        if result.benchmark.startswith("stack/") and result.estimate is not None
+    }
+    if any(reference not in times for reference in REFERENCES.values()):
+        return ""
+    lines = [
+        f"| Configuration | Time | {' | '.join(f'Over {name}' for name in REFERENCES)} |",
+        "| --- | ---: |" + " ---: |" * len(REFERENCES),
+    ]
+    for benchmark, time in times.items():
+        added = [f"{time - times[reference]:+,.1f} ns" for reference in REFERENCES.values()]
+        lines.append(f"| `{benchmark}` | {time:,.1f} ns | {' | '.join(added)} |")
+    return "\n".join([*lines, ""])
+
+
 def run(command: Sequence[str]) -> tuple[int, list[str]]:
     """Run a command, echo its output as it arrives and return it."""
     lines = []
@@ -135,8 +167,11 @@ def main() -> int:
     if problems:
         return 1
 
+    stack = stack_table(results)
     if arguments.table:
-        arguments.table.write_text(markdown_table(results), encoding="utf-8")
+        tables = [markdown_table(results), *([stack] if stack else [])]
+        arguments.table.write_text("\n".join(tables), encoding="utf-8")
+    sys.stdout.write(stack)
     sys.stdout.write(f"bench:micro: {len(results)} benchmarks ran\n")
     return 0
 

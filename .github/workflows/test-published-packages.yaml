@@ -65,8 +65,6 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       registries: ${{ steps.plan.outputs.registries }}
-      # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
-      versions: ${{ steps.plan.outputs.versions }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,7 +120,7 @@ jobs:
           --version "$VERSION" --wait-minutes "$WAIT_MINUTES" "$REGISTRY"
 
   test-python:
-    name: Test Python package (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    name: Real-binding test of the Python package (${{ matrix.os }}, Python ${{ matrix.python-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.pypi == 'true' }}
     strategy:
@@ -147,22 +145,14 @@ jobs:
           mise-env: ci
           tools: uv python=${{ matrix.python-version }}
 
-      - name: Update pyproject.toml version
+      - name: Install the package and run its suite
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 scripts/ci/release/pin_test_app.py python "$VERSION"
-
-      - name: Install dependencies
-        working-directory: test_apps/python
-        run: uv sync
-
-      - name: Run tests
-        working-directory: test_apps/python
-        run: uv run pytest -v
+        run: python3 scripts/ci/release/published_suite.py python "$VERSION"
 
   test-node:
-    name: Test Node package (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    name: Real-binding test of the Node package (${{ matrix.os }}, Node ${{ matrix.node-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.npm == 'true' }}
     strategy:
@@ -181,25 +171,14 @@ jobs:
         with:
           tools: node=${{ matrix.node-version }} pnpm
 
-      - name: Update package.json version
-        working-directory: test_apps/node
+      - name: Install the package and run its suite
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          jq ".dependencies[\"@spikard/node\"] = \"$VERSION\"" package.json > package.json.tmp
-          mv package.json.tmp package.json
-
-      - name: Install dependencies
-        working-directory: test_apps/node
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Run tests
-        working-directory: test_apps/node
-        run: pnpm test
+        run: python3 scripts/ci/release/published_suite.py node "$VERSION"
 
   test-ruby:
-    name: Test Ruby gem (${{ matrix.os }}, Ruby ${{ matrix.ruby-version }})
+    name: Real-binding test of the Ruby gem (${{ matrix.os }}, Ruby ${{ matrix.ruby-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.rubygems == 'true' }}
     strategy:
@@ -221,22 +200,13 @@ jobs:
       - name: Install Bundler 4.0.0
         run: gem install bundler -v 4.0.0 --no-document
 
-      - name: Update Gemfile version
-        shell: bash
+      - name: Install the package and run its suite
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 scripts/ci/release/pin_test_app.py ruby "$VERSION"
-
-      - name: Install dependencies
-        working-directory: test_apps/ruby
-        run: bundle install
-
-      - name: Run tests
-        working-directory: test_apps/ruby
-        run: bundle exec rspec
+        run: python3 scripts/ci/release/published_suite.py ruby "$VERSION"
 
   test-php:
-    name: Test PHP package (${{ matrix.os }}, PHP ${{ matrix.php-version }})
+    name: Contract test of the PHP package (${{ matrix.os }}, PHP ${{ matrix.php-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.packagist == 'true' }}
     strategy:
@@ -256,28 +226,19 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
 
-      - name: Update composer.json version
-        working-directory: test_apps/php
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: test-published-php-${{ matrix.os }}
+
+      - name: Install the package and run its suite
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          jq ".require[\"goldziher/spikard\"] = \"$VERSION\"" composer.json > composer.json.tmp
-          mv composer.json.tmp composer.json
-
-      - name: Update composer.lock
-        working-directory: test_apps/php
-        run: composer update goldziher/spikard --no-interaction
-
-      - name: Install dependencies
-        working-directory: test_apps/php
-        run: composer install --no-interaction
-
-      - name: Run tests
-        working-directory: test_apps/php
-        run: composer test
+        run: python3 scripts/ci/release/published_suite.py php "$VERSION"
 
   test-rust:
-    name: Test Rust crate (${{ matrix.os }}, Rust ${{ matrix.rust-version }})
+    name: In-process test of the Rust crate (${{ matrix.os }}, Rust ${{ matrix.rust-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.crates == 'true' }}
     strategy:
@@ -297,22 +258,14 @@ jobs:
         with:
           toolchain: ${{ matrix.rust-version }}
 
-      - name: Update Cargo.toml version
+      - name: Install the package and run its suite
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 scripts/ci/release/pin_test_app.py rust "$VERSION"
-
-      - name: Update Cargo.lock
-        working-directory: test_apps/rust
-        run: cargo update
-
-      - name: Run tests
-        working-directory: test_apps/rust
-        run: cargo test
+        run: python3 scripts/ci/release/published_suite.py rust "$VERSION"
 
   test-elixir:
-    name: Test Elixir package (${{ matrix.os }}, Elixir ${{ matrix.elixir-version }} / OTP ${{ matrix.otp-version }})
+    name: Real-binding test of the Elixir package (${{ matrix.os }}, Elixir ${{ matrix.elixir-version }} / OTP ${{ matrix.otp-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.hex == 'true' }}
     strategy:
@@ -336,30 +289,15 @@ jobs:
           elixir-version: ${{ matrix.elixir-version }}
           otp-version: ${{ matrix.otp-version }}
 
-      - name: Update mix.exs dependency version
+      # ~keep The Windows leg loads the library of the package and runs no suite: see `not_on` in published_suite.py.
+      - name: Install the package and run its suite
         shell: bash
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).elixir }}
-        run: python3 scripts/ci/release/pin_test_app.py elixir "$VERSION"
-
-      - name: Install dependencies
-        working-directory: test_apps/elixir
-        run: mix deps.get
-
-      # ~keep Compiling the package downloads the library of this platform from the GitHub release.
-      - name: Load the native library
-        working-directory: test_apps/elixir
-        run: mix run -e 'Spikard.Native.schema_query_only()'
-
-      # ~keep The generated suite starts its server through the `elixir` launcher, a batch file on Windows, and has never
-      # ~keep run there. The Windows leg checks the library only.
-      - name: Run tests
-        if: runner.os != 'Windows'
-        working-directory: test_apps/elixir
-        run: mix test
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py elixir "$VERSION"
 
   test-go:
-    name: Test Go module (${{ matrix.os }})
+    name: Real-binding test of the Go module (${{ matrix.os }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.go == 'true' }}
     strategy:
@@ -377,19 +315,44 @@ jobs:
         with:
           tools: go
 
-      - name: Update go.mod dependency version
-        working-directory: test_apps/go
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).go }}
-        run: |
-          go get "github.com/Goldziher/spikard/packages/go@v$VERSION"
-          go mod tidy
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py go "$VERSION"
 
-      - name: Run tests
-        run: mise run test-apps:go
+  # ~keep The suite of test-go needs a POSIX signal to stop its server, so it cannot run on Windows. This job installs
+  # ~keep and links the module on every platform with an archive.
+  link-go:
+    name: Install and link the Go module with cmd/setup (${{ matrix.platform }})
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.go == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: go
+
+      - name: Install the released library and link a program
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/go/native_setup.py released "$VERSION"
 
   test-wasm:
-    name: Test WASM package (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    name: Contract test of the WASM package (${{ matrix.os }}, Node ${{ matrix.node-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.npm-wasm == 'true' }}
     strategy:
@@ -406,7 +369,7 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-wasm-${{ matrix.os }}
 
       - name: Setup Node and pnpm
@@ -414,20 +377,13 @@ jobs:
         with:
           tools: node=${{ matrix.node-version }} pnpm
 
-      - name: Update package.json version
-        working-directory: test_apps/wasm
-        shell: bash
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).wasm }}
-        run: |
-          jq ".devDependencies[\"@spikard/node-wasm\"] = \"$VERSION\"" package.json > package.json.tmp
-          mv package.json.tmp package.json
-
-      - name: Run tests
-        run: mise run test-apps:wasm
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py wasm "$VERSION"
 
   test-zig:
-    name: Test Zig package (Ubuntu, Zig 0.17)
+    name: Contract test of the Zig package (Ubuntu, Zig 0.17)
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.github-release == 'true' }}
     runs-on: ubuntu-latest
@@ -439,25 +395,11 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-zig
 
       - name: Setup Zig
         uses: xberg-io/actions/setup-zig@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update build.zig.zon dependency version
-        shell: bash
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 scripts/ci/release/pin_test_app.py zig "$VERSION"
-
-      - name: Build mock server
-        run: cd test_apps/rust && cargo build --release --bin mock-server
 
       - name: Build a new project that depends on the released package
         env:
@@ -466,11 +408,13 @@ jobs:
           python3 scripts/ci/release/zig_package.py consume
           "https://github.com/Goldziher/spikard/releases/download/v$VERSION/spikard-zig-v$VERSION.tar.gz"
 
-      - name: Run tests
-        run: mise run test-apps:zig
+      - name: Install the package and run its suite
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py zig "$VERSION"
 
   test-java:
-    name: Test Java package (${{ matrix.os }})
+    name: Real-binding test of the Java package (${{ matrix.os }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.maven-java == 'true' }}
     strategy:
@@ -486,7 +430,7 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-java-${{ matrix.os }}
 
       - name: Setup JDK
@@ -494,17 +438,13 @@ jobs:
         with:
           tools: java
 
-      - name: Update pom.xml dependency version
-        shell: bash
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).java }}
-        run: python3 scripts/ci/release/pin_test_app.py java "$VERSION"
-
-      - name: Run tests
-        run: mise run test-apps:java
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py java "$VERSION"
 
   test-csharp:
-    name: Test C# package (${{ matrix.os }}, .NET ${{ matrix.dotnet-version }})
+    name: Contract test of the C# package (${{ matrix.os }}, .NET ${{ matrix.dotnet-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.nuget == 'true' }}
     strategy:
@@ -521,7 +461,7 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-csharp-${{ matrix.os }}
 
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
@@ -530,22 +470,14 @@ jobs:
         with:
           dotnet-version: ${{ matrix.dotnet-version }}.x
 
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update csproj dependency version
+      - name: Install the package and run its suite
         shell: bash
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).csharp }}
-        run: python3 scripts/ci/release/pin_test_app.py csharp "$VERSION"
-
-      - name: Run tests
-        run: mise run test-apps:csharp
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py csharp "$VERSION"
 
   test-kotlin:
-    name: Test Kotlin package (${{ matrix.os }})
+    name: Contract test of the Kotlin package (${{ matrix.os }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.maven-kotlin == 'true' }}
     strategy:
@@ -561,34 +493,19 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-kotlin-${{ matrix.os }}
 
       - name: Setup Gradle
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
 
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update build.gradle.kts dependency version
-        shell: bash
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin }}
-        run: python3 scripts/ci/release/pin_test_app.py kotlin "$VERSION"
-
-      - name: Build mock server
-        run: cd e2e/rust && cargo build --release --bin mock-server
-
-      - name: Run tests
-        run: mise run test-apps:kotlin
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py kotlin "$VERSION"
 
   test-kotlin-android:
-    name: Test Kotlin Android package (Ubuntu)
+    name: Contract test of the Kotlin Android package (Ubuntu)
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.maven-android == 'true' }}
     runs-on: ubuntu-latest
@@ -600,34 +517,19 @@ jobs:
       - name: Setup Rust
         uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.101.0"
           cache-key-prefix: test-published-kotlin-android
 
       - name: Setup Gradle
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
 
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update build.gradle.kts dependency version
-        shell: bash
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
-        run: python3 scripts/ci/release/pin_test_app.py kotlin_android "$VERSION"
-
-      - name: Build mock server
-        run: cd e2e/rust && cargo build --release --bin mock-server
-
-      - name: Run tests
-        run: mise run test-apps:kotlin_android
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py kotlin_android "$VERSION"
 
   test-dart:
-    name: Test Dart package (${{ matrix.os }}, Dart ${{ matrix.sdk }})
+    name: Real-binding test of the Dart package (${{ matrix.os }}, Dart ${{ matrix.sdk }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.pub == 'true' }}
     strategy:
@@ -641,34 +543,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          cache-key-prefix: test-published-dart-${{ matrix.os }}
-
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ matrix.sdk }}
 
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update pubspec.yaml dependency version
-        shell: bash
+      - name: Install the package and run its suite
         env:
-          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).dart }}
-        run: python3 scripts/ci/release/pin_test_app.py dart "$VERSION"
-
-      - name: Run tests
-        run: mise run test-apps:dart
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/release/published_suite.py dart "$VERSION"
 
   test-swift:
-    name: Test Swift package (macOS)
+    name: Real-binding test of the Swift package (macOS)
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.swift == 'true' }}
     runs-on: macos-26
@@ -677,33 +564,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Rust
-        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          toolchain: "1.99.1"
-          cache-key-prefix: test-published-swift
-
-      - name: Setup mise
-        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          install: "false"
-
-      - name: Update Package.swift dependency version
-        shell: bash
+      - name: Install the package and run its suite
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: python3 scripts/ci/release/pin_test_app.py swift_e2e "$VERSION"
-
-      # ~keep Downloads the bundle and compares it with the checksum in the released Package.swift.
-      - name: Resolve the package
-        working-directory: test_apps/swift_e2e
-        run: swift package resolve
-
-      - name: Build mock server
-        run: cd e2e/rust && cargo build --release --bin mock-server
-
-      - name: Run tests
-        run: mise run test-apps:swift
+        run: python3 scripts/ci/release/published_suite.py swift_e2e "$VERSION"
 
   report:
     name: Report test results
@@ -718,6 +582,7 @@ jobs:
         test-rust,
         test-elixir,
         test-go,
+        link-go,
         test-wasm,
         test-zig,
         test-java,

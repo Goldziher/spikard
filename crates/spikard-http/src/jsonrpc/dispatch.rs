@@ -43,7 +43,11 @@ impl JsonRpcDispatcher {
                 continue;
             };
             methods
-                .register(&info.method_name, Arc::clone(runtime), describe(info))
+                .register(
+                    &info.method_name,
+                    Arc::new(runtime.without_parameters()),
+                    describe(info),
+                )
                 .map_err(|error| BuildError::InvalidJsonRpcMethod {
                     method: info.method_name.clone(),
                     route: format!("{} {}", route.method.as_str(), route.path),

@@ -4,12 +4,13 @@ use super::ElixirDtoStyle;
 use super::base::OpenApiGenerator;
 use super::common::ensure_trailing_newline;
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
     OpenAPI, Operation, Parameter, ParameterData, ParameterSchemaOrContent, ReferenceOr, Schema, SchemaKind,
     StatusCode, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
 use serde_json::{Map, Number, Value};
+use spikard_codegen::backend::{Owner, ProjectFile};
+use spikard_codegen::escape::{IdentifierKind, Language, elixir};
 
 use crate::codegen::SchemaRegistry;
 
@@ -40,6 +41,27 @@ impl ElixirGenerator {
         Self { spec, registry, style }
     }
 
+    /// Generate the router apart from the handlers, which the user completes. The router has a
+    /// callback for every operation, so the compiler warns about a handler that is not defined.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the generator does not support a construct of the schema.
+    pub fn project(&self) -> Result<Vec<ProjectFile>> {
+        let (router, handlers) = self.router_and_handlers()?;
+        let file = |name, owner, code: String| ProjectFile {
+            name,
+            extension: "ex",
+            owner,
+            code: format!("{}\n", code.trim_end()),
+        };
+        let router = format!("{}{}{router}", self.generate_header(), self.generate_models()?);
+        Ok(vec![
+            file("router", Owner::Generator, router),
+            file("handlers", Owner::User, handlers),
+        ])
+    }
+
     fn root_module_name(&self) -> String {
         let base = self
             .spec
@@ -53,18 +75,18 @@ impl ElixirGenerator {
         match base.as_str() {
             "" => "GeneratedApi".to_string(),
             value => {
-                let module = value.to_pascal_case();
+                let module = elixir::identifier(value, IdentifierKind::Type).to_string();
                 if module.ends_with("Api") {
                     module
                 } else {
-                    format!("{module}Api")
+                    elixir::identifier(&format!("{value} api"), IdentifierKind::Type).to_string()
                 }
             }
         }
     }
 
     fn schema_type_name(&self, name: &str) -> String {
-        name.to_snake_case()
+        elixir::identifier(name, IdentifierKind::Variable).to_string()
     }
 
     fn route_path(&self, path: &str) -> String {
@@ -72,14 +94,10 @@ impl ElixirGenerator {
         for segment in path.split('/') {
             if segment.starts_with('{') && segment.ends_with('}') {
                 let name = segment.trim_matches(|c| c == '{' || c == '}');
-                route = route.replace(&format!("{{{name}}}"), &format!(":{}", name.to_snake_case()));
+                route = route.replace(&format!("{{{name}}}"), &format!(":{}", route_parameter(name)));
             }
         }
         route
-    }
-
-    fn escape_string(&self, value: &str) -> String {
-        value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
     }
 
     fn render_elixir_value(&self, value: &Value, indent_level: usize) -> String {
@@ -90,7 +108,7 @@ impl ElixirGenerator {
             Value::Null => "nil".to_string(),
             Value::Bool(boolean) => boolean.to_string(),
             Value::Number(number) => number.to_string(),
-            Value::String(string) => format!("\"{}\"", self.escape_string(string)),
+            Value::String(string) => elixir::string_literal(string).to_string(),
             Value::Array(items) => {
                 if items.is_empty() {
                     "[]".to_string()
@@ -111,8 +129,8 @@ impl ElixirGenerator {
                         .iter()
                         .map(|(key, item)| {
                             format!(
-                                "{child_indent}\"{}\" => {}",
-                                self.escape_string(key),
+                                "{child_indent}{} => {}",
+                                elixir::string_literal(key),
                                 self.render_elixir_value(item, indent_level + 1)
                             )
                         })
@@ -137,19 +155,7 @@ impl ElixirGenerator {
     }
 
     fn safe_required_key(&self, name: &str) -> String {
-        let atom_name = name.to_snake_case();
-
-        if atom_name
-            .chars()
-            .enumerate()
-            .all(|(index, ch)| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_' || (index > 0 && ch == '?'))
-            && !atom_name.is_empty()
-            && !atom_name.starts_with(|c: char| c.is_ascii_digit())
-        {
-            format!(":{atom_name}")
-        } else {
-            "String.t()".to_string()
-        }
+        format!(":{}", elixir::identifier(name, IdentifierKind::Variable))
     }
 
     fn schema_to_typespec(&self, schema: &Schema, nullable: bool) -> String {
@@ -367,8 +373,15 @@ impl ElixirGenerator {
             Parameter::Cookie { parameter_data, .. } => (parameter_data, "get_cookie"),
         };
 
-        let variable = format!("_{}", parameter_data.name.to_snake_case());
-        let access = format!("Spikard.Request.{getter}(request, \"{}\")", parameter_data.name);
+        let variable = format!(
+            "_{}",
+            elixir::identifier(&parameter_data.name, IdentifierKind::Variable)
+        );
+        let key = match parameter {
+            Parameter::Path { .. } => route_parameter(&parameter_data.name),
+            _ => parameter_data.name.clone(),
+        };
+        let access = format!("Spikard.Request.{getter}(request, {})", elixir::string_literal(&key));
         let expression = self.parameter_coercion_expr(parameter_data, &access);
         let binding = format!("    {variable} = {expression}");
         if binding.chars().count() > MAX_LINE_LENGTH {
@@ -395,40 +408,36 @@ impl ElixirGenerator {
     }
 
     fn inline_schema_param_coercion_expr(&self, schema: &Schema, access: &str, name: &str) -> String {
+        let name = elixir::string_literal(name);
         match &schema.schema_kind {
             SchemaKind::Type(Type::String(string_type)) => {
                 let enum_values = string_type
                     .enumeration
                     .iter()
                     .flatten()
-                    .map(|value| format!("\"{}\"", self.escape_string(value)))
+                    .map(|value| elixir::string_literal(value).to_string())
                     .collect::<Vec<_>>();
 
                 if !enum_values.is_empty() {
-                    return format!(
-                        "coerce_enum_param!({}, \"{}\", [{}])",
-                        access,
-                        name,
-                        enum_values.join(", ")
-                    );
+                    return format!("coerce_enum_param!({}, {}, [{}])", access, name, enum_values.join(", "));
                 }
 
                 match &string_type.format {
                     VariantOrUnknownOrEmpty::Item(StringFormat::Date) => {
-                        format!("coerce_date_param!({access}, \"{name}\")")
+                        format!("coerce_date_param!({access}, {name})")
                     }
                     VariantOrUnknownOrEmpty::Item(StringFormat::DateTime) => {
-                        format!("coerce_datetime_param!({access}, \"{name}\")")
+                        format!("coerce_datetime_param!({access}, {name})")
                     }
                     VariantOrUnknownOrEmpty::Unknown(format) if format == "uuid" => {
-                        format!("coerce_uuid_param!({access}, \"{name}\")")
+                        format!("coerce_uuid_param!({access}, {name})")
                     }
                     _ => access.to_string(),
                 }
             }
-            SchemaKind::Type(Type::Integer(_)) => format!("coerce_integer_param!({access}, \"{name}\")"),
-            SchemaKind::Type(Type::Number(_)) => format!("coerce_float_param!({access}, \"{name}\")"),
-            SchemaKind::Type(Type::Boolean(_)) => format!("coerce_boolean_param!({access}, \"{name}\")"),
+            SchemaKind::Type(Type::Integer(_)) => format!("coerce_integer_param!({access}, {name})"),
+            SchemaKind::Type(Type::Number(_)) => format!("coerce_float_param!({access}, {name})"),
+            SchemaKind::Type(Type::Boolean(_)) => format!("coerce_boolean_param!({access}, {name})"),
             _ => access.to_string(),
         }
     }
@@ -602,13 +611,71 @@ impl ElixirGenerator {
         helpers
     }
 
+    /// The rest of the router module, and the module with a stub for every operation.
+    fn router_and_handlers(&self) -> Result<(String, String)> {
+        let module_name = self.root_module_name();
+        let mut router = String::new();
+        let mut handlers = String::new();
+        let mut helper_usage = ElixirParamHelperUsage::default();
+
+        handlers.push_str(&format!(
+            "defmodule {module_name}.Handlers do\n  @moduledoc false\n\n  @behaviour {module_name}.Router\n\n  \
+             alias Spikard.Response\n\n"
+        ));
+
+        self.iter_paths(|path, method, operation| {
+            let operation_id = elixir::identifier(
+                &self.generate_operation_id(path, method, operation),
+                IdentifierKind::Function,
+            )
+            .to_string();
+            let (prelude, options) = self.route_options(&operation_id, operation)?;
+            if !prelude.is_empty() {
+                router.push_str(&prelude);
+            }
+
+            router.push_str(&format!(
+                "  @callback {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
+            ));
+            let route = elixir::string_literal(&self.route_path(path));
+            let handler_ref = format!("&Handlers.{operation_id}/1");
+            if !options.is_empty() {
+                router.push_str(&format!(
+                    "  {}({}, {}, {})",
+                    method,
+                    route,
+                    handler_ref,
+                    options.join(", ")
+                ));
+            } else {
+                router.push_str(&format!("  {method} {route}, {handler_ref}"));
+            }
+            router.push_str("\n\n");
+
+            self.collect_param_helper_usage(operation, &mut helper_usage);
+            handlers.push_str(&self.handler_stub(operation, &operation_id));
+            Ok(())
+        })?;
+
+        while router.ends_with("\n\n") {
+            router.pop();
+        }
+        router.push_str("end\n\n");
+        while handlers.ends_with("\n\n") {
+            handlers.pop();
+        }
+        handlers.push_str(&self.render_param_helpers(&helper_usage));
+        handlers.push_str("end\n");
+        Ok((router, handlers))
+    }
+
     fn handler_stub(&self, operation: &Operation, operation_id: &str) -> String {
         let mut code = String::new();
         let has_request_data = !operation.parameters.is_empty() || operation.request_body.is_some();
         let request_name = if has_request_data { "request" } else { "_request" };
 
         code.push_str(&format!(
-            "  @spec {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
+            "  @impl true\n  @spec {operation_id}(Spikard.Request.t()) :: Spikard.Response.t()\n"
         ));
         code.push_str(&format!("  def {operation_id}({request_name}) do\n"));
 
@@ -684,7 +751,10 @@ impl OpenApiGenerator for ElixirGenerator {
         self.iter_schemas(|name, schema| {
             let type_name = self.schema_type_name(name);
 
-            output.push_str(&format!("  @typedoc \"OpenAPI schema for {name}.\"\n"));
+            output.push_str(&format!(
+                "  @typedoc {}\n",
+                elixir::string_literal(&format!("OpenAPI schema for {name}."))
+            ));
             output.push_str(&format!(
                 "  @type {} :: {}\n",
                 type_name,
@@ -698,54 +768,18 @@ impl OpenApiGenerator for ElixirGenerator {
     }
 
     fn generate_routes(&self) -> Result<String> {
-        let module_name = self.root_module_name();
-        let mut router = String::new();
-        let mut handlers = String::new();
-        let mut helper_usage = ElixirParamHelperUsage::default();
-
-        handlers.push_str(&format!(
-            "defmodule {module_name}.Handlers do\n  @moduledoc false\n\n  alias Spikard.Response\n\n"
-        ));
-
-        self.iter_paths(|path, method, operation| {
-            let operation_id = self.generate_operation_id(path, method, operation);
-            let (prelude, options) = self.route_options(&operation_id, operation)?;
-            if !prelude.is_empty() {
-                router.push_str(&prelude);
-            }
-
-            let route = self.route_path(path);
-            let handler_ref = format!("&Handlers.{operation_id}/1");
-            if options.is_empty() {
-                router.push_str(&format!("  {method} \"{route}\", {handler_ref}"));
-            } else {
-                router.push_str(&format!(
-                    "  {}(\"{}\", {}, {})",
-                    method,
-                    route,
-                    handler_ref,
-                    options.join(", ")
-                ));
-            }
-            router.push_str("\n\n");
-
-            self.collect_param_helper_usage(operation, &mut helper_usage);
-            handlers.push_str(&self.handler_stub(operation, &operation_id));
-            Ok(())
-        })?;
-
-        while router.ends_with("\n\n") {
-            router.pop();
-        }
-        router.push_str("end\n\n");
-        while handlers.ends_with("\n\n") {
-            handlers.pop();
-        }
-        handlers.push_str(&self.render_param_helpers(&helper_usage));
-        handlers.push_str("end\n");
-
+        let (router, handlers) = self.router_and_handlers()?;
         Ok(format!("{router}{handlers}"))
     }
+}
+
+/// The name of a path parameter in a route. It keeps its spelling when it can, because the handler
+/// and the parameter schema look it up by the name in the document.
+fn route_parameter(name: &str) -> String {
+    Language::Elixir
+        .word(name)
+        .unwrap_or_else(|| elixir::identifier(name, IdentifierKind::Variable))
+        .to_string()
 }
 
 #[cfg(test)]
@@ -776,8 +810,8 @@ mod tests {
     fn converts_openapi_paths_to_spikard_paths() {
         let generator = ElixirGenerator::new(OpenAPI::default(), ElixirDtoStyle::Typespecs);
         assert_eq!(
-            generator.route_path("/users/{id}/posts/{post_id}"),
-            "/users/:id/posts/:post_id"
+            generator.route_path("/users/{userId}/posts/{post-id}"),
+            "/users/:userId/posts/:post_id"
         );
     }
 }

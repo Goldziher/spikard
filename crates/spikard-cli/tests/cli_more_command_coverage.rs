@@ -62,6 +62,7 @@ fn cli_init_command_creates_expected_project_structures_for_each_binding() -> Re
             "ts-demo",
             vec![
                 "package.json",
+                "pnpm-workspace.yaml",
                 "tsconfig.json",
                 "vitest.config.ts",
                 ".gitignore",
@@ -209,10 +210,10 @@ fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
 }
 
 #[test]
-fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
+fn cli_generate_asyncapi_writes_a_project() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("events");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -227,8 +228,15 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in [
+        "__init__.py",
+        "models.py",
+        "routes.py",
+        "handlers.py",
+        "test_channels.py",
+    ] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 
@@ -236,7 +244,7 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
 fn cli_generate_openapi_writes_file() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "todo-api.openapi.yaml");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("api");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -251,8 +259,9 @@ fn cli_generate_openapi_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for name in ["models.py", "routes.py", "handlers.py"] {
+        assert!(output.join(name).metadata()?.len() > 0, "{name} is empty");
+    }
     Ok(())
 }
 
@@ -265,11 +274,12 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
         ("ruby", "handlers.rb"),
         ("typescript", "handlers.ts"),
         ("rust", "handlers.rs"),
-        ("php", "handlers.php"),
+        ("php", "Handlers.php"),
+        ("elixir", "handlers.ex"),
     ];
 
     for (lang, filename) in cases {
-        let output = tmp.path().join(filename);
+        let output = tmp.path().join(lang);
         spikard_cli::cli::run_from([
             "spikard",
             "generate",
@@ -282,18 +292,22 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
             "--root",
             tmp.path().to_string_lossy().as_ref(),
         ])?;
-        assert!(output.exists(), "expected {filename} to exist");
-        assert!(output.metadata()?.len() > 0, "expected {filename} to be non-empty");
+        let handlers = output.join(filename);
+        assert!(handlers.exists(), "expected {lang}/{filename} to exist");
+        assert!(
+            handlers.metadata()?.len() > 0,
+            "expected {lang}/{filename} to be non-empty"
+        );
     }
 
     Ok(())
 }
 
 #[test]
-fn cli_generate_jsonrpc_writes_file() -> Result<()> {
+fn cli_generate_jsonrpc_writes_files() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "user-api.openrpc.json");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("rpc");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -308,8 +322,9 @@ fn cli_generate_jsonrpc_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in ["__init__.py", "models.py", "routes.py", "handlers.py"] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 
@@ -362,7 +377,7 @@ import "common/types.proto";
 package example;
 
 message UsesShared {
-  SharedType shared = 1;
+  common.SharedType shared = 1;
 }
 "#,
     )?;

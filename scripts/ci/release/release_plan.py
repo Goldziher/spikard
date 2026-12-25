@@ -31,6 +31,8 @@ import tier_versions
 import verify_registries
 
 REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (rust)", "ci-ok (validate)")
+# These move to REQUIRED_CHECKS when the ruleset on main requires them (ADR 0040). ~keep
+TRIAL_CHECKS = ("ci-ok (bench)",)
 MAIN_BRANCH = "origin/main"
 PAGE_SIZE = 100
 POLL_SECONDS = 60
@@ -112,7 +114,7 @@ def wait_for_checks(read: Callable[[], list[dict]], wait_seconds: float) -> None
         print("required checks: " + ", ".join(f"{name}: {state}" for name, state in states.items()), flush=True)
         failed = [name for name, state in states.items() if state not in {"success", "pending", "missing"}]
         if failed:
-            hint = "; a newer push cancelled CI, so re-run it on this commit" if "cancelled" in states.values() else ""
+            hint = "; CI was cancelled, so re-run it on this commit" if "cancelled" in states.values() else ""
             raise PlanError(f"required checks did not succeed on the tagged commit: {', '.join(failed)}{hint}")
         waiting = [f"{name} is {state}" for name, state in states.items() if state != "success"]
         if not waiting:

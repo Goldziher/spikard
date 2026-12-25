@@ -42,9 +42,9 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "pytest>=8.0.0",
-    "pyrefly>=1.1.1",
-    "ruff>=0.3.0",
+    "pytest>=9.2.0",
+    "pyrefly>=1.5.3",
+    "ruff>=0.17.8",
 ]
 "#
         )

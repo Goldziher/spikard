@@ -159,6 +159,7 @@ fn test_init_typescript_creates_all_files() -> anyhow::Result<()> {
 
     assert!(response.files_created.len() >= 8);
     assert!(project_dir.join("package.json").exists());
+    assert!(project_dir.join("pnpm-workspace.yaml").exists());
     assert!(project_dir.join("tsconfig.json").exists());
     assert!(project_dir.join("vitest.config.ts").exists());
     assert!(project_dir.join(".gitignore").exists());

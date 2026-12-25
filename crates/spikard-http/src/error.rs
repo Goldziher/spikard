@@ -11,7 +11,7 @@ use spikard_core::di::DependencyError;
 use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 use spikard_core::{
     BodyError, HostException, HttpResponse, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError,
-    ResponseBody, ValidationError,
+    ResponseBody, ToolError, ValidationError,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -615,6 +615,9 @@ pub enum BuildError {
         #[source]
         source: std::io::Error,
     },
+    /// A route cannot be exposed as the tool that its metadata describes.
+    #[error(transparent)]
+    Tool(#[from] ToolError),
     /// A setting is invalid.
     #[error(transparent)]
     Config(#[from] ConfigError),

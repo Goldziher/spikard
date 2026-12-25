@@ -5,7 +5,7 @@
     "dart": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated Dart tests take `MOCK_SERVER_URL` first, so `app_harness.dart` is not started.",
     "kotlin": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
     "kotlin_android": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
-    "php": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated PHP tests read `MOCK_SERVER_URL` only, and `app_harness.php` has no routes because the extension cannot serve.",
+    "php": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework. The generated PHP tests read `MOCK_SERVER_URL` only, and `app_harness.php` has no routes. `e2e/ergonomic/php` starts the real server.",
     "rust": "alef generates the Rust suite with in-process handlers; it has no harness.",
     "wasm": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework.",
     "zig": "The suite runs against alef's mock server, which serves the expected response; it checks the client contract, not this framework."
@@ -173,7 +173,7 @@
         "validation_errors"
       ],
       "bindings": ["php"],
-      "reason": "The extension registers no function that runs a server: `App.php` calls `app_run`, and the native `App` has neither a constructor nor `route`. No PHP route is registered until it does."
+      "reason": "`Spikard\\App` serves, but no fixture has run against it, because the generated PHP tests read `MOCK_SERVER_URL` only. No PHP route is registered until they read `SUT_URL`."
     },
     {
       "capability": "server_config",

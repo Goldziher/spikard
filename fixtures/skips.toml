@@ -362,6 +362,12 @@ how = "omitted"
 reason = "alef serves the files with a plain tower-http ServeDir instead of the framework; crates/spikard-http/tests/static_files_confinement.rs runs these fixtures."
 
 [[skip]]
+fixtures = ["20_content_length_mismatch"]
+languages = ["php"]
+how = "omitted"
+reason = "Guzzle 8 throws a RequestException when Content-Length does not match the size of the body."
+
+[[skip]]
 fixtures = ["22_501_not_implemented"]
 languages = ["node", "wasm"]
 how = "omitted"

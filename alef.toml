@@ -1,5 +1,5 @@
 [workspace]
-alef_version = "1.0.3"
+alef_version = "1.1.0"
 languages = [
   "python",
   "node",
@@ -39,6 +39,11 @@ user_owned = [
   # alef writes it only when absent, so it could never carry a hash line and was reported
   # stale on every run forever.
   "rust-toolchain.toml",
+  # The two PHP files below declare no class. alef writes a global `App` to Service.php and an `App` whose
+  # methods all throw to App.php, both in stages no extension hook reaches, and no option turns them off.
+  # spikard-alef-ext emits the one application class, `Spikard\App`, to packages/php/src. ~keep
+  "crates/spikard-php/src/App.php",
+  "crates/spikard-php/src/Service.php",
   # HandlerResult.kt, Request.kt and RequestData.kt were declared here on the grounds that
   # each was "referenced by five e2e/kotlin_android tests". That stopped being true, and
   # nothing caught it, because `user_owned` is exactly the declaration that stops alef
@@ -72,6 +77,10 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  #
+  # The two zig `build.zig` files were listed here too. They hold no hand-written content, and the
+  # frozen test app kept calling `Build.pathFromRoot`, which Zig 0.17 removed, and never ran
+  # asyncapi_test.zig. Only build.zig.zon stays: its URL and hash are set per release. ~keep
   "e2e/csharp/Spikard.E2eTests.csproj",
   "e2e/dart/pubspec.yaml",
   "e2e/elixir/test/test_helper.exs",
@@ -81,7 +90,6 @@ user_owned = [
   "e2e/kotlin_android/build.gradle.kts",
   "e2e/node/package.json",
   "e2e/wasm/package.json",
-  "e2e/zig/build.zig",
   "test_apps/csharp/Spikard.E2eTests.csproj",
   "test_apps/dart/pubspec.yaml",
   "test_apps/elixir/mix.exs",
@@ -94,7 +102,6 @@ user_owned = [
   "test_apps/node/package.json",
   "test_apps/ruby/Gemfile",
   "test_apps/wasm/package.json",
-  "test_apps/zig/build.zig",
   "test_apps/zig/build.zig.zon",
 ]
 
@@ -166,7 +173,19 @@ remove-todos = false
 remove-fixme = false
 remove-docs = false
 use-default-ignores = true
-preserve-patterns = ["SAFETY", "SPDX", "Copyright", "License", "licensed under", "HACK", "WORKAROUND", "NOTE", "~keep"]
+preserve-patterns = [
+  "SAFETY",
+  "SPDX",
+  "Copyright",
+  "License",
+  "licensed under",
+  "HACK",
+  "WORKAROUND",
+  "NOTE",
+  "~keep",
+  "region:",
+  "endregion",
+]
 
 [workspace.poly.typos.extend-words]
 bre = "bre"
@@ -204,7 +223,6 @@ hooks = ["ai-rulez-validate", "ai-rulez-plugin-verify"]
 "scripts/tests/**" = ["S101", "PT018"]
 "scripts/**/*.py" = ["RUF100", "T201"]
 "templates/readme/**" = ["MD057"]
-"docs/reference/feature-parity.md" = ["MD057"]
 "CHANGELOG.md" = ["MD057"]
 "crates/spikard-ffi/**" = ["comment", "doc-comment"]
 "crates/spikard-jni/**" = ["comment", "doc-comment"]
@@ -260,6 +278,7 @@ sources = [
   "crates/spikard-core/src/problem.rs",
   "crates/spikard-core/src/secret.rs",
   "crates/spikard-core/src/security.rs",
+  "crates/spikard-core/src/tool/mod.rs",
 ]
 
 [[crates.source_crates]]
@@ -334,7 +353,8 @@ output = "packages/ruby/sig/"
 [crates.php]
 extension_name = "spikard_php"
 feature_gate = "extension-module"
-exclude_types = ["TestClient"]
+# ~keep `Spikard\App` from spikard-alef-ext is the one application class, so the extension registers none.
+exclude_types = ["App", "TestClient"]
 # ~keep PHP route handlers are registered as request-bound Zend callables, which alef refuses
 # to bridge into `Send + Sync` Rust trait objects by default. spikard's generated bridge stores
 # only a usize index into a per-thread registry, so the callable is never moved across threads:
@@ -370,8 +390,6 @@ custom_rust_modules = ["dispatch"]
 exclude_types = [
   "App",
   "AppError",
-  # ~keep alef emits `TestClient` for wasm, where `spikard_http` does not export it.
-  "TestClient",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
   "FrameOptions",
@@ -429,6 +447,10 @@ package_name = "spikard"
 package = "dev.spikard"
 ffi_style = "panama"
 
+# ~keep Only the versions where the alef default is behind Maven Central.
+[crates.java.dependency_versions]
+"maven:maven-source-plugin" = "3.5.0"
+
 [crates.dart]
 pubspec_name = "spikard"
 lib_name = "spikard"
@@ -450,9 +472,6 @@ package = "dev.spikard"
 [crates.swift]
 module_name = "Spikard"
 package_name = "Spikard"
-# ~keep Swift generation fails on the flattened `HashMap` bag in `ProblemDetails.extensions`
-# (xberg-io/alef#1234). Remove once that is fixed.
-exclude_types = ["ProblemDetails"]
 
 [crates.swift.extra_dependencies]
 spikard-core = { path = "../../../crates/spikard-core" }
@@ -730,6 +749,11 @@ types = [
   "SseEvent",
   "StreamError",
   "TrySendError",
+  "RouteTool",
+  "ToolAnnotations",
+  "ToolDefinition",
+  "ToolError",
+  "ToolRequest",
 ]
 functions = [
   "error_hook",
@@ -759,6 +783,7 @@ functions = [
   "snapshot_http_response_allow_body_errors",
   "snapshot_response",
   "strip_type_hints",
+  "tool_definitions",
   "type_hint_to_schema",
   "validate_cors_request",
   "validate_jsonrpc_method_name",
@@ -789,7 +814,8 @@ e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run python -- uv 
 
 [crates.test.node]
 precondition = "command -v pnpm >/dev/null 2>&1"
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release"
+# ~keep `--dts` keeps napi's own type definitions out of index.d.ts, which alef writes and which is committed.
+before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts"
 command = ":"
 e2e = "python3 crates/spikard-e2e-http/scripts/suite_counts.py run node -- pnpm --filter @spikard/node-e2e-typescript exec vitest run --config vitest.config.ts --reporter dot --reporter junit --outputFile.junit=@REPORTS@/node.xml"
 
@@ -806,7 +832,7 @@ precondition = "command -v php >/dev/null 2>&1"
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
-e2e = "cd e2e/php && composer install --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
+e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
@@ -817,10 +843,8 @@ e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mi
 precondition = "command -v go >/dev/null 2>&1"
 # The go suite's TestMain forks `cmd/harness/harness`, so that binary has to exist before any
 # test runs -- without it every go run dies in TestMain with "fork/exec ...: no such file or
-# directory" before a single assertion executes. It used to be built by a bespoke step in
-# ci-e2e.yaml, which meant `alef test --e2e --lang go` could never pass locally and CI was the
-# only place the suite ran at all. A suite whose setup lives in the CI workflow rather than in
-# its own `before` hook is a suite nobody can reproduce. ~keep
+# directory" before a single assertion executes. It is built in this hook, not in a CI workflow, so
+# that `alef test --e2e --lang go` runs the suite locally and in CI alike. ~keep
 before = "cargo build --release -p spikard-ffi && cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cd e2e/go && go build -o cmd/harness/harness ./cmd/harness/"
 e2e = "cd e2e/go && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run go -- go test ./... -count=1 -v"
 
@@ -1026,7 +1050,6 @@ name = "Spikard"
 
 [crates.e2e.registry.packages.zig]
 name = "spikard"
-hash = "spikard-0.18.0-PLACEHOLDER1234567890abcdefABCDEF0987654321"
 
 [crates.e2e.registry.packages.wasm]
 name = "@spikard/node-wasm"
@@ -1045,6 +1068,7 @@ snippets_dir = "docs/snippets"
 output_pattern = "packages/{language}/README.md"
 
 [crates.readme.languages.python]
+tier = 1
 template = "python.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1052,9 +1076,10 @@ badge_url = "https://img.shields.io/pypi/v/spikard?label=Python&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native Python bindings with async/await support."
 package_manager = ["pip"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
+snippets = { quickstart = "hello-world/app.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
 
 [crates.readme.languages.typescript]
+tier = 1
 template = "language_package.md"
 output_path = "crates/spikard-node/README.md"
 name = "Spikard"
@@ -1063,9 +1088,10 @@ badge_url = "https://img.shields.io/npm/v/@spikard/node?label=TypeScript&color=0
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native NAPI-RS bindings for Node.js with TypeScript type definitions."
 package_manager = ["pnpm"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
 
 [crates.readme.languages.ruby]
+tier = 1
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1073,19 +1099,21 @@ badge_url = "https://img.shields.io/gem/v/spikard?label=Ruby&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Ruby bindings via Magnus with idiomatic Ruby API."
 package_manager = ["rubygems", "bundler"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.php]
+tier = 2
 template = "language_package.md"
 name = "Spikard"
 package_name = "goldziher/spikard"
 badge_url = "https://img.shields.io/packagist/v/goldziher/spikard?label=PHP&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the global `App` class."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the `Spikard\\App` class."
 package_manager = ["composer"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.elixir]
+tier = 2
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1093,9 +1121,10 @@ badge_url = "https://img.shields.io/hexpm/v/spikard?label=Elixir&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Elixir bindings via Rustler NIF with OTP integration."
 package_manager = ["mix"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.ffi]
+tier = 2
 template = "language_package.md"
 output_path = "crates/spikard-ffi/README.md"
 name = "Spikard FFI"
@@ -1107,39 +1136,43 @@ package_manager = ["cargo"]
 snippets = {}
 
 [crates.readme.languages.go]
+tier = 2
 template = "go.md"
 name = "Spikard"
-package_name = "github.com/Goldziher/spikard"
+package_name = "github.com/Goldziher/spikard/packages/go"
 badge_url = "https://img.shields.io/github/v/tag/Goldziher/spikard?label=Go&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings with CGO static linking."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings over cgo."
 package_manager = ["go get"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.java]
+tier = 2
 template = "language_package.md"
 name = "Spikard"
 package_name = "dev.spikard:spikard"
 badge_url = "https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Java&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via JNI/Panama with type-safe API."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via the Panama Foreign Function & Memory API."
 package_manager = ["maven", "gradle"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.csharp]
+tier = 2
 template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/nuget/v/Spikard?label=C%23&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings with full async/await support and .NET 8.0+ compatibility."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings for .NET 10 and later, over the C FFI."
 package_manager = ["nuget"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.kotlin]
+tier = 2
 template = "language_package.md"
 name = "Spikard"
-package_name = "dev.spikard:spikard"
+package_name = "dev.spikard:spikard-kotlin"
 badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM bindings with idiomatic data classes and coroutine-based async."
@@ -1147,6 +1180,7 @@ package_manager = ["gradle", "maven"]
 snippets = {}
 
 [crates.readme.languages.kotlin_android]
+tier = 3
 template = "kotlin_android.md"
 output_path = "packages/kotlin-android/README.md"
 name = "Spikard for Android"
@@ -1157,6 +1191,7 @@ package_manager = ["gradle"]
 snippets = {}
 
 [crates.readme.languages.dart]
+tier = 3
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1167,6 +1202,7 @@ package_manager = ["pub"]
 snippets = {}
 
 [crates.readme.languages.wasm]
+tier = 3
 template = "language_package.md"
 output_path = "crates/spikard-wasm/README.md"
 name = "Spikard WASM"
@@ -1178,6 +1214,7 @@ package_manager = ["pnpm"]
 snippets = {}
 
 [crates.readme.languages.swift]
+tier = 3
 template = "language_package.md"
 name = "Spikard"
 package_name = "Spikard"
@@ -1188,6 +1225,7 @@ package_manager = ["spm"]
 snippets = {}
 
 [crates.readme.languages.zig]
+tier = 3
 template = "language_package.md"
 name = "Spikard"
 package_name = "spikard"
@@ -1206,4 +1244,4 @@ badge_url = "https://img.shields.io/crates/v/spikard?label=Rust&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit built on Axum and Tower-HTTP. Type-safe routing, JSON Schema validation, OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, WebSocket/SSE, lifecycle hooks, and an MCP server. Experimental, pre-1.0."
 package_manager = ["cargo"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }

@@ -1,0 +1,83 @@
+# frozen_string_literal: true
+
+{{ (title ~ " " ~ version) | comment }}
+
+{% if "tests" in client.uses %}
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+{% if "samples" in client.uses %}
+require "json"
+{% endif %}
+require "rbconfig"
+require "socket"
+require_relative "client"
+
+RSpec.describe ApiClient do
+  # The application has no way to stop, so it runs in a process of its own. The program replaces the
+  # configuration of the application, which can have another address.
+  before(:context) do
+    port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
+{% if credentials %}
+    environment = {
+{% for credential in credentials %}
+      "{{ credential.variable }}" => {{ credential.sample | string_literal }}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+    }
+{% endif %}
+    handlers = File.join(__dir__, "handlers")
+    program = "APP.config({port: Integer(ARGV.fetch(0))}).run"
+    command = [RbConfig.ruby, "-r", handlers, "-e", program, port.to_s]
+    @application = Process.spawn({% if credentials %}environment, {% endif %}*command)
+    wait_until_it_listens(port)
+    @url = "http://127.0.0.1:#{port}"
+  end
+
+  after(:context) do
+    if @application
+      Process.kill("KILL", @application)
+      Process.wait(@application)
+    end
+  end
+
+  def wait_until_it_listens(port)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    begin
+      TCPSocket.new("127.0.0.1", port).close
+    rescue SystemCallError
+      @application = nil if Process.wait(@application, Process::WNOHANG)
+      raise "the application ended before it accepted connections" unless @application
+      raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep(0.05)
+      retry
+    end
+  end
+{% for call in client.operations if call.is_tested %}
+
+  it {{ call.id | string_literal }} do
+    client = described_class.new(
+      @url{% if call.credentials %},
+      headers: {
+{% for header in call.credentials %}
+        {{ header.name | string_literal }} => {{ header.value | string_literal }}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+      }{% endif %}
+
+    )
+    answer = client.{{ call.name }}{% if call.members | rejectattr("sample", "none") %}(
+{% for member in call.members if member.sample is not none %}
+      {{ member.name }}: {% if member.sample.is_scalar %}{{ literal(member.sample.value) }}{% else %}JSON.parse({{ member.sample.json | string_literal }}){% endif %}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+    ){% endif %}
+
+    expect(answer.status).to(satisfy { |status| {% if call.refusals is none %}status.between?(200, 499){% else %}status.between?(200, 399){% for outcome in call.refusals %} || status == {{ outcome }}{% endfor %}{% endif %} })
+  end
+{% endfor %}
+end
+{% else %}
+# The document has no operation that a test can call.
+{% endif %}

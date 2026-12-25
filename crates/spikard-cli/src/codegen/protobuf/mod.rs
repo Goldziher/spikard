@@ -1,15 +1,14 @@
-//! Protobuf Schema Definition Language (.proto) specification parsing and code generation
+//! Protobuf (`.proto`) compilation and code generation.
 //!
-//! This module provides parsing and code generation for Protocol Buffer (protobuf) specifications.
-//! Supports proto3 syntax only with message, service, and enum definitions.
+//! [`compiler`] reads proto3 files into the types of [`schema`], and [`generators`] turns those into
+//! code.
 
+mod compiler;
 pub mod generators;
-pub mod spec_parser;
+pub mod schema;
 
-pub use spec_parser::{
-    EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, parse_proto_schema,
-    parse_proto_schema_in_workspace, parse_proto_schema_string,
-};
+pub use compiler::{ProtobufError, parse_proto_schema, parse_proto_schema_in_workspace, parse_proto_schema_string};
+pub use schema::{EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema};
 
 pub use generators::{ProtobufGenerator, ProtobufTarget};
 

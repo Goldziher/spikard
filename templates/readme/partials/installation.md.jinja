@@ -16,7 +16,7 @@ pnpm add {{ package_name }}
 go get {{ package_name }}
 ```
 
-Build with the FFI static library — see [FFI build instructions](https://github.com/Goldziher/spikard#ffi-setup).
+Build with the FFI native library — see [Native library]({{ repository }}/tree/main/packages/go#native-library).
 
 {% elif pm == "maven" %}
 **Maven:**
@@ -84,12 +84,10 @@ gleam add {{ package_name }}
 ```
 
 {% elif pm == "zig" %}
-Add to `build.zig.zon`:
+`zig fetch` downloads the release and writes its URL and hash to `build.zig.zon`:
 
-```zig title="build.zig.zon"
-.dependencies = .{
-    .spikard = .{ .url = "<tarball-url>" },
-};
+```bash
+zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
 ```
 
 {% endif %}
@@ -154,7 +152,7 @@ The [support matrix](https://goldziher.github.io/spikard/reference/support-matri
 {% elif language == "typescript" %}
 - **Node.js {{ facts.minimum.node }}+** required (NAPI-RS native bindings)
 {% elif language == "go" %}
-- **Go {{ facts.minimum.go }}+** required; needs `spikard-ffi` static library at link time
+- **Go {{ facts.minimum.go }}+** required; needs the `spikard-ffi` native library to build and, unless linked statically, to run
 {% elif language == "java" %}
 - **Java {{ facts.minimum.java }}+** required
 {% elif language == "ruby" %}

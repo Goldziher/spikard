@@ -493,33 +493,7 @@ Expected batched resolution order:
 
 ### Fixture-Driven Tests
 
-All fixtures are loaded by `packages/python/tests/test_all_fixtures.py`:
-
-```python
-@pytest.mark.parametrize("fixture_file", glob("testing_data/di/*.json"))
-def test_di_fixture(fixture_file, fixture_app):
-    """Test DI fixture with auto-generated handler"""
-    fixture = load_fixture(fixture_file)
-
-    # Create app with dependencies from fixture
-    app = create_app_with_dependencies(fixture)
-
-    # Make request
-    response = app.test_client().request(
-        method=fixture["request"]["method"],
-        path=fixture["request"]["path"],
-        # ...
-    )
-
-    # Assert response
-    assert response.status_code == fixture["expected_response"]["status_code"]
-    assert response.json() == fixture["expected_response"]["body"]
-
-    # If background cleanup, poll state endpoint
-    if "background" in fixture:
-        state = poll_state(fixture["background"]["state_path"])
-        assert state == fixture["background"]["expected_state"]
-```
+No test suite reads this directory. The suites under `e2e/<lang>/` are generated from `fixtures/di.json`; `mise run fixtures:parity` reports where the two trees differ.
 
 ### Multi-Request Tests
 
@@ -558,12 +532,6 @@ When implementing DI, fixtures should drive development:
 - [ ] **12-15**: Cross-language injection patterns
 - [ ] **16-18**: Advanced features (overrides, mixed caching, hooks)
 
-### TDD Workflow
-
-1. **Red**: Run tests → all fixtures fail (not implemented)
-2. **Green**: Implement DI system → fixtures pass one by one
-3. **Refactor**: Optimize, add observability, polish
-
 ## Fixture Naming Convention
 
 Pattern: `{ordinal}_{descriptive_name}.json`
@@ -583,31 +551,24 @@ All fixtures are designed to work across:
 - **Ruby** - Keyword arguments, blocks, async
 - **Elixir** - Rustler NIF integration, BEAM process model
 
-The test generator will create language-specific implementations that satisfy the same fixtures.
-
 ## Related Documentation
 
-- **Implementation Plan**: `/IMPLEMENTATION_PLAN.md` - Full DI roadmap
 - **ADR-0008**: `/docs/adr/0008-dependency-injection.md` - Design decisions
 - **Master Schema**: `/testing_data/00-FIXTURE-SCHEMA.json` - Fixture schema
-- **Python Tests**: `/packages/python/tests/test_di.py` - Integration tests
 
 ## Contributing
 
 When adding new DI features:
 
-1. Create fixture(s) first (TDD approach)
-2. Update this README with fixture documentation
-3. Run `mise run test` to verify fixtures fail (red)
-4. Implement feature
-5. Run `mise run test` to verify fixtures pass (green)
-6. Document in ADR-0008 and IMPLEMENTATION_PLAN.md
+1. Add the case to `fixtures/di.json`, the file the generated suites are built from
+2. Mirror it in this directory and describe it in this README
+3. Run `mise run e2e:generate` to regenerate `e2e/<lang>/`
+4. Run `mise run fixtures:parity` to check that the two trees agree
 
 ## Questions & Support
 
 For questions about DI fixtures:
 
-- See `IMPLEMENTATION_PLAN.md` for architecture details
 - See `docs/adr/0008-dependency-injection.md` for design rationale
 - Check existing fixtures for patterns
 - Open GitHub issue with `fixture:di` label

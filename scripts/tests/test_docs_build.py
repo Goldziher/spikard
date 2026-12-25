@@ -584,6 +584,13 @@ class SnippetCheckTests(DocsTree):
         self.write("symbols/examples/python/a/app.py", "# region: app\nfrom spikard import NoSuchName\n# endregion\n")
         self.write("symbols/docs/snippets/python/a/app.md", "```python\nfrom spikard import NoSuchName\n```\n")
         page = '--8<-- "snippets/python/a/app.md"\n\n```python\nfrom spikard import {name}\n```\n'
+        self.write(
+            "symbols/docs/other.md",
+            '```typescript\nimport { App } from "@spikard/node";\n```\n\n'
+            '```ruby\nrequire "spikard"\n```\n\n'
+            "```php\n<?php\n\n$app = new App();\n```\n\n"
+            "```rust\nuse spikard::App;\n```\n",
+        )
         for name, expected in (("App", 0), ("NoSuchName", 1)):
             with self.subTest(name=name):
                 self.write("symbols/docs/index.md", page.format(name=name))

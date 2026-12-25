@@ -106,7 +106,8 @@ nuget = "win-arm64"
 # ---- Bindings ----------------------------------------------------------------------------------
 # tier: ADR 0026.
 # build_job: the job in publish.yaml whose matrix has one leg per target. test_job: the job that loads the
-#   artifact on each required target before anything is published; every Tier 1 binding needs one.
+#   artifact on each required target before anything is published; every Tier 1 binding needs one. The job of
+#   another binding covers all its targets.
 # matrix_names: matrix keys whose value is one of the target's names.
 # runtimes: the language versions supported. artifact_runtimes: the versions that get their own artifact, listed
 #   on the matrix axis `runtime_key`.
@@ -180,11 +181,15 @@ assets = ["{prefix}spikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.g
 label = "Go"
 tier = 2
 build_job = "build-go-ffi"
+test_job = "test-go-setup"
 matrix_names = { platform = "native" }
 runtimes = ["1.27"]
 published_test = { job = "test-go", tool = "go" }
 glibc = "2.28"
-assets = ["spikard-go-ffi-{version}-{native}.tar.gz"]
+# ~keep The archive comes first. `[go_native]` in spikard-http.toml, from which alef-ext generates cmd/setup, repeats its
+# ~keep name and the targets; scripts/ci/go/check_native_assets.py compares them.
+# ~keep cmd/setup refuses an archive without its .sha256 file.
+assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-{native}.tar.gz.sha256"]
 
 [bindings.java]
 label = "Java"
@@ -350,3 +355,112 @@ test_job = "test-swift"
 kind = "homebrew"
 stage = "release"
 packages = ["Goldziher/homebrew-tap"]
+
+# ---- Languages ---------------------------------------------------------------------------------
+# One entry per row of docs/reference/support-matrix.md, by the names in templates/readme/partials/tier.md.jinja.
+# natives: the entry of `bindings` whose prebuilt packages it uses. A language without one lists its `platforms`.
+# tier: only for a language that has no entry of its own in `bindings`.
+# runtime: what the minimum version in the package manifest belongs to.
+# otp: the oldest Erlang/OTP version. No manifest states it: Elixir 1.17 itself needs 25.
+# registry: where the package is published.
+# codegen: the level of `spikard generate` for the language at 1.0.0 (ADR 0032). ~keep
+
+[languages.python]
+natives = "python"
+runtime = "Python"
+registry = "pypi"
+codegen = "guaranteed"
+
+[languages.typescript]
+natives = "node"
+runtime = "Node.js"
+registry = "npm"
+codegen = "guaranteed"
+
+[languages.ruby]
+natives = "ruby"
+runtime = "Ruby"
+registry = "rubygems"
+codegen = "guaranteed"
+
+[languages.php]
+natives = "php"
+runtime = "PHP"
+registry = "packagist"
+codegen = "preview"
+
+[languages.elixir]
+natives = "elixir"
+runtime = "Elixir"
+otp = "25"
+registry = "hex"
+codegen = "preview"
+
+[languages.go]
+natives = "go"
+runtime = "Go"
+registry = "go"
+codegen = "none"
+
+[languages.java]
+natives = "java"
+runtime = "Java"
+registry = "maven-java"
+codegen = "none"
+
+# ~keep package-kotlin in publish.yaml puts no native library into the jar.
+[languages.kotlin]
+tier = 2
+platforms = ["none; load the C library"]
+runtime = "JVM"
+registry = "maven-kotlin"
+codegen = "none"
+
+[languages.csharp]
+natives = "csharp"
+runtime = ".NET"
+registry = "nuget"
+codegen = "none"
+
+[languages.ffi]
+natives = "c-ffi"
+runtime = "none"
+registry = "github-release"
+codegen = "none"
+
+[languages.dart]
+natives = "dart"
+runtime = "Dart"
+registry = "pub"
+codegen = "none"
+
+# ~keep The targets that swift-artifactbundle in publish.yaml builds.
+[languages.swift]
+tier = 3
+platforms = ["macOS arm64", "iOS arm64"]
+runtime = "Swift"
+registry = "swift"
+codegen = "none"
+
+# ~keep package-zig in publish.yaml bundles the C packages.
+[languages.zig]
+tier = 3
+natives = "c-ffi"
+runtime = "Zig"
+registry = "github-release"
+codegen = "none"
+
+[languages.wasm]
+tier = 3
+platforms = ["any WebAssembly host"]
+runtime = "Node.js"
+registry = "npm-wasm"
+codegen = "none"
+
+# ~keep The ABIs that build-android-natives in publish.yaml builds.
+[languages.kotlin_android]
+tier = 3
+platforms = ["Android arm64", "Android x86_64"]
+runtime = "Android API 24"
+registry = "maven-android"
+codegen = "none"

@@ -1,7 +1,7 @@
 ```rust
 use axum::http::StatusCode;
 use serde_json::json;
-use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, delete, get};
+use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, ServerConfig, delete, get};
 
 struct Order {
     id: &'static str,
@@ -26,7 +26,8 @@ fn find_order(ctx: &RequestContext) -> Option<&'static Order> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(get("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {
@@ -46,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 StatusCode::CONFLICT,
             )
             .with_detail("A shipped order cannot be cancelled")
+            .with_extension("code", json!("order_shipped"))
             .with_extension("order_id", json!(order.id));
             return Err(HandlerError::from(problem));
         }

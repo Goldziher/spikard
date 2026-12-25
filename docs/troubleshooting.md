@@ -1,6 +1,10 @@
 # Spikard Troubleshooting Guide
 
-This comprehensive guide covers common issues encountered when working with Spikard across OpenAPI, GraphQL, and Protobuf/gRPC protocols. Solutions are organized by problem category with clear error examples, root causes, and prevention strategies.
+This page lists common problems by category, each with its error message, cause and fix.
+
+!!! warning "Rust-only preview"
+    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them, and no package can
+    serve a gRPC method yet.
 
 ## Table of Contents
 
@@ -101,7 +105,7 @@ const response = await fetch("/users", {
 ```
 
 **Root Cause:**
-The GraphQL query contains syntax errors such as mismatched braces, missing colons, or invalid field names.
+The GraphQL query, sent to a Rust service that uses `spikard-graphql`, contains syntax errors such as mismatched braces, missing colons, or invalid field names.
 
 **Solution:**
 
@@ -327,7 +331,7 @@ Generated TypeScript files aren't in the expected location or the module resolut
 spikard generate openapi \
   ./api.yaml \
   --lang typescript \
-  --output ./src/gen.ts
+  --output ./src/gen
 ```
 
 2. Check `tsconfig.json` paths configuration:
@@ -347,15 +351,15 @@ spikard generate openapi \
 
 ```bash
 ls -la src/gen/
-# Should show index.ts, models.ts, etc.
+# Should show models.ts, routes.ts and handlers.ts
 ```
 
 **Prevention Tips:**
 
-- Add generated code directories to `.gitignore`
+- Commit the generated directory: it also holds your handlers
 - Use consistent output paths across the team
 - Document code generation steps in README
-- Add code generation to CI/CD pipeline
+- Run `spikard generate openapi ... --check` in CI
 
 ---
 
@@ -372,32 +376,21 @@ The code generator produced invalid Ruby syntax, often due to schema edge cases 
 
 **Solution:**
 
-1. Check for reserved keywords or special characters:
+1. Update the CLI. Current versions escape reserved words and special characters: a field named `class` becomes `class_` in the Ruby code and keeps its name on the wire.
 
-```yaml
-# PROBLEMATIC
-class: # 'class' is reserved in Ruby
-  type: string
-
-# BETTER
-user_class:
-  type: string
-```
-
-2. Regenerate code with proper escaping:
+2. Regenerate the code:
 
 ```bash
 spikard generate openapi \
   ./api.yaml \
   --lang ruby \
-  --output ./lib/gen.rb
+  --output ./lib/gen
 ```
 
 3. If the issue persists, report the schema pattern to the Spikard team.
 
 **Prevention Tips:**
 
-- Avoid using language-reserved keywords in schema field names
 - Use `snake_case` for field names consistently
 - Run syntax validation immediately after generation
 - Enable strict validation mode during generation
@@ -413,11 +406,12 @@ ImportError: cannot import name 'UserServiceStub' from 'gen.user_pb2_grpc'
 ```
 
 **Root Cause:**
-The gRPC Python code wasn't generated or is out of sync with the `.proto` files.
+The generated Python code is missing or out of sync with the `.proto` files. `protoc` writes these modules for the
+`grpcio` package, not for Spikard.
 
 **Solution:**
 
-1. Regenerate gRPC Python code:
+1. Generate the Python code again:
 
 ```bash
 python -m grpc_tools.protoc \
@@ -834,7 +828,7 @@ const response = await fetch("/api/users", {
 ```
 
 **Root Cause:**
-The request payload exceeds the configured body size limit.
+The request payload exceeds the body limit of the route.
 
 **Solution:**
 
@@ -917,9 +911,7 @@ async def reports() -> dict:
     return {"status": "ok"}
 ```
 
-3. Use background task configuration:
-
-Consider using external task queues (Redis, RabbitMQ, or cloud providers) for deferred processing, as background tasks must complete within the request timeout window.
+3. Move long work to an external task queue, such as one on Redis or RabbitMQ, and answer the request at once.
 
 **Prevention Tips:**
 
@@ -935,12 +927,19 @@ Consider using external task queues (Redis, RabbitMQ, or cloud providers) for de
 
 **Error Message:**
 
-```text
-RuntimeError: No provider registered for type 'Database' in dependency injection container
+```json
+{
+  "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+  "title": "Dependency Resolution Failed",
+  "status": 500,
+  "detail": "A dependency of the route could not be resolved",
+  "code": "dependency_error"
+}
 ```
 
 **Root Cause:**
-A Rust route names a dependency that the server configuration does not provide.
+A Rust route names a dependency that the server configuration does not provide, or its factory failed. The log of the
+server names the dependency.
 
 **Solution:**
 
@@ -954,62 +953,52 @@ create shared objects at module level there.
 
 ---
 
-### Problem 19: Streaming Response Connection Closed
+### Problem 19: Server-Sent Events Stop or Are Missing
 
-**Error Message (Logs):**
+**Symptom:**
 
-```text
-Error: Connection closed while streaming response after sending 1024 bytes
-```
+The stream ends, or the client does not get some of the events.
 
 **Root Cause:**
-The client disconnected before the streaming response completed, or the server encountered an error mid-stream.
+The stream ends when `next_event` of the producer returns `None`, or after 60 seconds without an event. An event that does
+not match the schemas of the `SseRoute` is not sent, and the server logs its failure.
 
 **Solution:**
 
-Handle connection errors gracefully:
-
-Streaming responses require AsyncAPI schema definitions. Define your stream schema in your AsyncAPI spec and let Spikard manage the connection lifecycle. Implement graceful error handling in your event generator and monitor for client disconnects via timeout or network errors.
+Return `None` only when the stream is over, and make each event match the schema. If the events are further apart than 60
+seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Server-Sent Events are available in Rust only; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
-- Implement proper error handling in generators
-- Add heartbeat messages to detect dead connections
-- Set appropriate timeout for streaming responses
-- Test with flaky network conditions
+- The server sends a keep-alive comment every 15 seconds for proxies. It does not count for the idle timeout
+- Set the read timeout of a proxy above 15 seconds
+- Read `SseContext::last_event_id` in the factory, so that a client that connects again gets the events it missed
 
 ---
 
-### Problem 20: Memory Leak with WebSocket Connections
+### Problem 20: Memory Grows with Open WebSocket Connections
 
-**Error Message:**
+**Symptom:**
 
-```text
-MemoryError: Unable to allocate memory for WebSocket buffers.
-Currently tracking 10000 active connections.
-```
+The memory of the process grows with the number of clients and does not go down.
 
 **Root Cause:**
-WebSocket connections aren't properly closed, leading to accumulation of stale connections and memory exhaustion.
+Clients that lose their network do not close the connection. The server closes a connection without a message for 60
+seconds, unless `stream_idle_timeout_ms` is `0`; pings do not count. It accepts 10,000 open connections on each route by
+default, and answers `503` above that.
 
 **Solution:**
 
-Implement connection lifecycle management:
+- Lower `max_connections` in `WebSocketConfig`, or `stream_idle_timeout_ms` in `ServerConfig`
+- Let a client that stays connected send a message at an interval shorter than that timeout
+- Keep the state of a client in its handler, which is dropped with the connection, and stop your own tasks with
+  `WebSocketContext::cancellation`
 
-WebSocket support is managed through AsyncAPI specifications. Define your WebSocket channels in your AsyncAPI schema and let Spikard handle connection lifecycle, timeouts, and resource cleanup automatically. Monitor your deployment metrics to catch memory growth early:
-
-- Track active connection counts
-- Set connection timeouts and limits
-- Implement periodic health checks
-- Monitor process memory and connection pool usage
+WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
-- Set connection limits
-- Implement heartbeat/ping-pong to detect dead connections
-- Add connection timeout
-- Monitor active connection count
-- Close connections on server shutdown
+- Monitor the number of open connections and the memory of the process
 
 ---
 
@@ -1384,7 +1373,7 @@ If you encounter an issue not covered in this guide:
 
 1. Check the [Spikard documentation](https://goldziher.github.io/spikard)
 2. Search [GitHub issues](https://github.com/Goldziher/spikard/issues)
-3. Review [examples directory](https://github.com/Goldziher/spikard/tree/main/examples)
+3. Review the [examples](guides/examples.md)
 4. Ask in the [community Discord](https://discord.gg/pXxagNK2zN)
 5. Report bugs with minimal reproduction case
 

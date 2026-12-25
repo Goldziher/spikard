@@ -10,9 +10,10 @@
     "format": "mise run format"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
-    "oxlint": "^1.87.0",
-    "typescript": "^7.0.2",
+    "@biomejs/biome": "^2.6.12",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
   "engines": {

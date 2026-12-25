@@ -44,6 +44,7 @@ fn build_test_route(path: &str, method: &str, handler_name: &str, expects_json_b
         authorization: None,
         lifecycle_hooks: None,
         openrpc_spec: None,
+        tool: None,
         handler_dependencies: vec![],
     }
 }
@@ -80,6 +81,7 @@ fn build_test_route_with_cors(
         authorization: None,
         lifecycle_hooks: None,
         openrpc_spec: None,
+        tool: None,
         handler_dependencies: vec![],
     }
 }
@@ -109,6 +111,10 @@ fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata()
         ..Default::default()
     });
     route.openrpc_spec = Some(serde_json::json!({ "name": "get.secure" }));
+    route.tool = Some(Arc::new(spikard_core::ToolInfo::new(
+        "get_secure",
+        "Return the secure page.",
+    )));
 
     // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
     let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
@@ -129,6 +135,7 @@ fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata()
     assert_eq!(metadata.authorization, route.authorization);
     assert_eq!(metadata.lifecycle_hooks, route.lifecycle_hooks);
     assert_eq!(metadata.openrpc_spec, route.openrpc_spec);
+    assert_eq!(metadata.tool.as_ref(), route.tool.as_deref());
 
     let registry = spikard_core::SchemaRegistry::new();
     let rebuilt = crate::Route::from_metadata(metadata, &registry).expect("metadata round-trips");
@@ -139,6 +146,7 @@ fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata()
     assert_eq!(rebuilt.authorization, route.authorization);
     assert_eq!(rebuilt.lifecycle_hooks, route.lifecycle_hooks);
     assert_eq!(rebuilt.openrpc_spec, route.openrpc_spec);
+    assert_eq!(rebuilt.tool, route.tool);
 }
 
 #[test]

@@ -13,14 +13,19 @@ publish = false
 [package.metadata.cargo-machete]
 ignored = ["serde"]
 
+[[bin]]
+name = "e2e-mutation"
+path = "src/main.rs"
+
 [dependencies]
-alef = "1.0.3"
+alef = "1.1.0"
 anyhow = "1"
 heck = "0.5"
 minijinja = "3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
+toml = "1.2"
 
 [dev-dependencies]
 async-graphql = "7"
