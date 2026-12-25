@@ -261,10 +261,7 @@ require 'time'
 
 module {module_name}
   def self.build_app
-    app = Spikard::App.new(
-      port: 8000,
-      host: '127.0.0.1'
-    )
+    app = Spikard::App.new(config: {{ port: 8000, host: '127.0.0.1' }})
 
     app.get '/' do |_request|
       {{
@@ -281,7 +278,7 @@ module {module_name}
     end
 
     app.post '/echo' do |request|
-      body = request.body.is_a?(Hash) ? request.body : nil
+      body = request['body'].is_a?(Hash) ? request['body'] : nil
       {{
         echoed: true,
         body: body,
