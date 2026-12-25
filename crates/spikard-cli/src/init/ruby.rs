@@ -255,7 +255,6 @@ app.run
         format!(
             r"# frozen_string_literal: true
 
-require 'json'
 require 'spikard'
 require 'time'
 
@@ -281,20 +280,10 @@ module {module_name}
     end
 
     app.post '/echo' do |request|
-      body = request['body'].is_a?(Hash) ? request['body'] : nil
       {{
         echoed: true,
-        body: body,
+        body: request['body'],
         received_at: Time.now.iso8601
-      }}
-    rescue StandardError => e
-      {{
-        status: 400,
-        body: {{
-          error: 'Invalid request body',
-          code: 'invalid_body',
-          details: e.message
-        }}
       }}
     end
 
@@ -314,34 +303,6 @@ module {module_name}
 
   def self.build_app: () -> Spikard::App
 end
-
-module Spikard
-  class App
-    def initialize: (port: Integer, host: String) -> void
-    def get: (String) -> void
-    def post: (String) -> void
-    def put: (String) -> void
-    def delete: (String) -> void
-    def patch: (String) -> void
-    def run: () -> void
-  end
-
-  class Request
-    def body: Hash[String, untyped] | nil
-    def headers: Hash[String, String]
-    def path: String
-    def method: String
-    def params: Hash[String, String]
-    def json: -> Hash[String, untyped]
-  end
-
-  class Response
-    def self.json: (Hash[String, untyped]) -> Response
-    def self.text: (String) -> Response
-    def self.status: (Integer, untyped) -> Response
-  end
-end
-
 "
         )
     }
@@ -483,10 +444,12 @@ mod tests {
             .find(|f| f.path.to_string_lossy().ends_with(".rbs"))
             .unwrap();
 
-        assert!(rbs.content.contains("module Spikard"));
-        assert!(rbs.content.contains("class App"));
-        assert!(rbs.content.contains("class Request"));
-        assert!(rbs.content.contains("class Response"));
+        assert!(rbs.content.contains("module TestApp\n"));
+        assert!(rbs.content.contains("def self.build_app: () -> Spikard::App\n"));
+        assert!(
+            !rbs.content.contains("module Spikard"),
+            "the gem has the signatures of Spikard itself"
+        );
 
         Ok(())
     }

@@ -192,7 +192,7 @@ fn commands(request: &InitRequest) -> Commands {
             "bundle exec rspec",
         ),
         TargetLanguage::Php => ("composer install", "php bin/server.php".to_string(), "composer test"),
-        TargetLanguage::Elixir => ("mix deps.get", "mix run --no-halt run.exs".to_string(), "mix test"),
+        TargetLanguage::Elixir => ("mix deps.get", "mix run run.exs".to_string(), "mix test"),
     };
     Commands { install, run, test }
 }

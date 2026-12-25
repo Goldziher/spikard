@@ -246,4 +246,4 @@ applications. Start apps using the generated or binding-native entrypoints:
 - Rust: `cargo run`
 - Ruby: `bundle exec ruby bin/server`
 - PHP: `php bin/server.php`
-- Elixir: `mix run --no-halt run.exs`
+- Elixir: `mix run run.exs`

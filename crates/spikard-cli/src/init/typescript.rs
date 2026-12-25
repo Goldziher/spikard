@@ -305,59 +305,48 @@ pnpm format
  * and echo endpoints using the Spikard Node.js bindings.
  */
 
-import { Spikard, get, post, type HandlerFunction } from '__SPIKARD_PACKAGE__';
+import { App } from '__SPIKARD_PACKAGE__';
 
-export const app = new Spikard();
+export const app = new App();
 
 /**
  * Root endpoint - returns welcome message
  */
-const handleRoot: HandlerFunction = async () => {
-	return {
+app.get('/', () => ({
+	content: {
 		message: 'Hello from Spikard TypeScript!',
 		timestamp: new Date().toISOString(),
-	};
-};
-get('/')(handleRoot);
+	},
+}));
 
 /**
- * Health check endpoint
+ * Health check endpoint, exported so that a test can call it without a server
  */
-const handleHealth: HandlerFunction = async () => {
-	return {
+export const health = () => ({
+	content: {
 		status: 'healthy',
 		uptime: process.uptime(),
 		timestamp: new Date().toISOString(),
-	};
-};
-get('/health')(handleHealth);
+	},
+});
+app.get('/health', health);
 
 /**
  * Echo endpoint - returns request body
  */
-const handleEcho: HandlerFunction = async (req) => {
-	try {
-		const body = req.body ? req.json() : null;
-		return {
-			echoed: true,
-			body,
-			receivedAt: new Date().toISOString(),
-		};
-	} catch {
-		return {
-			error: 'Invalid JSON in request body',
-			code: 'invalid_body',
-		};
-	}
-};
-post('/echo')(handleEcho);
-
+app.post('/echo', (request) => ({
+	content: {
+		echoed: true,
+		body: request.body,
+		receivedAt: new Date().toISOString(),
+	},
+}));
 "
         .replace(PACKAGE_PLACEHOLDER, coordinates::TYPESCRIPT.package)
     }
 
     fn generate_server_ts(&self) -> String {
-        r"import { app } from './app';
+        r"import { app } from './app.js';
 
 // The server accepts connections from this machine only, unless HOST names another address.
 const host = process.env.HOST ?? '127.0.0.1';
@@ -365,19 +354,24 @@ const host = process.env.HOST ?? '127.0.0.1';
 console.log(`Starting Spikard TypeScript server on http://${host}:8000`);
 console.log('Press Ctrl+C to stop\n');
 
-app.run({ port: 8000, host });
+app.config({ host, port: 8000 });
+await app.run();
 "
         .to_string()
     }
 
     fn generate_app_spec_ts(&self) -> String {
         r"import { describe, expect, it } from 'vitest';
-import { app } from '../src/app';
+import { app, health } from '../src/app.js';
 
 describe('Spikard App', () => {
 	it('exports a configured app instance', () => {
 		expect(app).toBeDefined();
 		expect(typeof app.run).toBe('function');
+	});
+
+	it('reports that the service is healthy', () => {
+		expect(health().content.status).toBe('healthy');
 	});
 });
 "
@@ -516,15 +510,15 @@ mod tests {
 
         let app_ts = files.iter().find(|f| f.path == PathBuf::from("src/app.ts")).unwrap();
 
-        assert!(app_ts.content.contains("Spikard"));
+        assert!(app_ts.content.contains("new App()"));
         assert!(
             app_ts
                 .content
                 .contains(&format!("from '{}'", coordinates::TYPESCRIPT.package))
         );
-        assert!(app_ts.content.contains("get('/')"));
-        assert!(app_ts.content.contains("get('/health')"));
-        assert!(app_ts.content.contains("post('/echo')"));
+        assert!(app_ts.content.contains("app.get('/', "));
+        assert!(app_ts.content.contains("app.get('/health', health)"));
+        assert!(app_ts.content.contains("app.post('/echo', "));
 
         Ok(())
     }

@@ -195,10 +195,7 @@ fn every_scaffold_tells_an_agent_how_to_go_on() {
             Language::Php,
             ["composer install", "php bin/server.php", "composer test"],
         ),
-        (
-            Language::Elixir,
-            ["mix deps.get", "mix run --no-halt run.exs", "mix test"],
-        ),
+        (Language::Elixir, ["mix deps.get", "mix run run.exs", "mix test"]),
     ] {
         let (_directory, work) = directory();
         init(&work, &["demo", "--lang", language.id()], 0);

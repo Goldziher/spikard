@@ -71,12 +71,21 @@ end
   @moduledoc "Generated Spikard application scaffold."
 
   alias {module_name}.Router
+  alias Spikard.App
 
-  @spec start(keyword()) :: {{:ok, Spikard.server_handle()}} | {{:error, String.t()}}
-  def start(opts \\ []) do
-    defaults = [port: 4000, host: "127.0.0.1"]
-    Spikard.start(Router, Keyword.merge(defaults, opts))
+  @doc "The application. The server settings in `config` replace the defaults."
+  @spec app(keyword()) :: App.t()
+  def app(config \\ []) do
+    defaults = %{{host: "127.0.0.1", port: 4000}}
+
+    [config: Map.merge(defaults, Map.new(config))]
+    |> App.new()
+    |> Router.register()
   end
+
+  @doc "Run the server until it stops."
+  @spec run(keyword()) :: :ok | {{:error, term()}}
+  def run(config \\ []), do: config |> app() |> App.run()
 end
 "#
         )
@@ -87,16 +96,15 @@ end
 
         format!(
             r#"defmodule {module_name}.Router do
-  @moduledoc "Generated Spikard router scaffold."
+  @moduledoc "The routes of the application and their handlers."
 
-  use Spikard.Router
+  alias Spikard.{{App, Request}}
 
-  get("/health", &health/1)
+  @spec register(App.t()) :: App.t()
+  def register(app), do: App.get(app, "/health", &health/1)
 
-  @spec health(Spikard.Request.t()) :: Spikard.Response.t()
-  def health(_request) do
-    Spikard.Response.json(%{{status: "ok"}})
-  end
+  @spec health(Request.t()) :: App.response()
+  def health(_request), do: %{{status_code: 200, content: %{{status: "ok"}}, headers: %{{}}}}
 end
 "#
         )
@@ -109,19 +117,14 @@ end
             r#"defmodule {module_name}.RouterTest do
   use ExUnit.Case, async: true
 
-  alias {module_name}
   alias {module_name}.Router
 
-  test "application module exposes a start function" do
-    assert function_exported?({module_name}, :start, 1)
+  test "the server accepts the routes and the configuration" do
+    assert Spikard.App.into_router({module_name}.app()) == :ok
   end
 
-  test "router exposes the generated health route" do
-    routes = Router.routes()
-
-    assert Enum.any?(routes, fn route ->
-             route.method == "GET" and route.path == "/health"
-           end)
+  test "the health handler reports a running service" do
+    assert Router.health(%Spikard.Request{{}}).content == %{{status: "ok"}}
   end
 end
 "#
@@ -134,8 +137,8 @@ end
         format!(
             r#"# The server accepts connections from this machine only, unless HOST names another address.
 host = System.get_env("HOST", "127.0.0.1")
-{{:ok, _server}} = {module_name}.start(port: 4000, host: host)
-Process.sleep(:infinity)
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = {module_name}.run(host: host)
 "#
         )
     }
@@ -184,7 +187,7 @@ impl ProjectScaffolder for ElixirScaffolder {
             format!("cd {project_name}"),
             "mix deps.get".to_string(),
             "mix test".to_string(),
-            "mix run --no-halt run.exs".to_string(),
+            "mix run run.exs".to_string(),
         ]
     }
 }
