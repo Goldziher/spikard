@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it.
 - **Breaking:** API keys in `ApiKeyConfig` are `SecretString` values in Rust. Debug output of a configuration shows `[redacted]` in place of JWT secrets and API keys, and serializing a `JwtConfig` or `ApiKeyConfig` leaves them out. The language bindings still take plain strings.
 - **Breaking (Rust):** `spikard_http::jwt_auth_middleware` is no longer public, and `api_key_auth_middleware` takes an `ApiKeyVerifier` as its state.
-- **Breaking:** the body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it.
+- **Breaking:** the body of a 500 from a handler or a hook, and the error object of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it.
 - **Breaking:** a dependency that cannot be resolved is a 500 `dependency_error` without the cause; a failed factory answered 503 before.
 - **Breaking:** a binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header.
 - **Breaking:** the fallback of a router passed to `App::merge_axum_router` or `App::attach_axum_router` is not used. Attach a wildcard route instead.
@@ -80,8 +80,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A setting on a route replaces the one of the server: timeout, body limit, rate limit, compression, request ID and credentials. `request_id` with `enabled: false`, and `compression` with both encodings off, turn off the setting of the server for the route.
   - The rate limit counts a request before its credentials are checked, and every rejection by a later step has the CORS headers of its route.
   - An unknown path, and a method that a path does not accept, get the settings of the server. With `jwt_auth` or `api_key_auth` there, a request without credentials gets 401 instead of 404 or 405.
-  - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. The failures are `-32602` for invalid parameters, `-32001` and `-32003` for a request that is not authenticated or not permitted, `-32029` for the rate limit, and `-32603` for the rest. A single call takes one token of the rate limit of the server.
-- **Breaking:** a JSON-RPC call whose handler or hook answers with a 4xx or 5xx status gets an error object instead of a `result`. `error.data.details` has the body of a 4xx.
+  - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. A call to an unknown method needs the credentials of the server. A single call takes one token of the rate limit of the server.
+- **Breaking:** a JSON-RPC call whose handler or hook answers with a 4xx or 5xx status gets an error object instead of a `result`.
+- **Breaking:** the `data` of a JSON-RPC error object is the problem document of the failure, with its registered `code`. It replaces `data.details`. A 429 has the seconds to wait in the member `retry_after`, and the body of a 4xx that the handler answered is in the member `body`, or takes the place of the document if it is one.
+  - The error code follows from the status: `-32602` for 400 and 422, `-32001` for 401, `-32003` for 403, `-32004` for 404, `-32029` for 429, `-32603` for 500 and `-32000` for any other.
+- **Breaking:** a JSON-RPC request with notifications only answers 204 without a body. An `id` of `null` is an identifier, so that call gets an answer.
+- **Breaking:** an invalid item of a JSON-RPC batch gets its own `-32600` error and no longer fails the batch. A call needs `"jsonrpc": "2.0"`. The calls of a batch run at the same time, at most eight, and the answers keep the order of the calls.
+- **Breaking:** a JSON-RPC method name that two routes have, that is not valid or starts with `rpc.`, and a method on a route with path parameters are errors when the router is built.
+- **Breaking:** `JsonRpcMethodInfo::params_schema` validates the `params`. Without it the request schema of the route does.
+- **Breaking:** the handler of a JSON-RPC method sees the HTTP method and the path of its route instead of those of the JSON-RPC endpoint. A panic in it ends that call with `-32603`; before, the whole request answered 500. An answer that is a stream is an error.
 - **Breaking:** the hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build. The `on_response` hooks also run for static files, documents, SSE and WebSocket routes, attached routers, gRPC calls and unknown paths.
 - **Breaking:** validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client on every route.
 - **Breaking:** `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns. They run for each JSON-RPC call that fails.
@@ -91,7 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Rust):** `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`.
 - A panic anywhere in the request pipeline is a 500 problem with the request ID. A panic in a WebSocket handler closes the connection with code 1011, and a panic in an SSE producer ends that stream. The server logs each of them.
 - `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
-- `max_body_size` applies to a whole gRPC request, and `GrpcConfig::enabled` set to `false` turns gRPC off.
+- `max_body_size` applies to a whole gRPC request.
 - A response that is a failure is not compressed.
 - **Breaking:** `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old and the new fields.
   - `header_read_timeout_ms` (10 seconds) closes a connection without a complete request head.
@@ -113,6 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the answer to a request or a message that does not match its schema lists at most the first 100 failures, or fewer when their locations and messages are longer than 64 KiB.
 - **Breaking:** an SSE event that does not match the schema of its route is not sent. The client got `data: validation_error` in its place. The server logs the location and the kind of each failure, without the data, and the stream goes on.
 - **Breaking (CLI):** the Rust skeleton of `spikard generate asyncapi` registers a factory for each channel, and `register_asyncapi_routes` and `build_app` return a `Result`. A WebSocket message that does not match the generated type gets a problem document; it had no answer before.
+- **Breaking (Rust):** gRPC is a preview behind the Cargo feature `unstable-grpc`, which is off by default. `App::grpc_service` and `RouterBuilder::grpc` register a `GrpcService` with its own `GrpcConfig`. No language binding has gRPC handlers.
+- With a gRPC service registered, the built-in server also speaks HTTP/2 without TLS on its port, to a client that starts with the HTTP/2 preface. HTTP/1.1 requests work as before. Without a gRPC service the server speaks HTTP/1.1 only.
+- **Breaking (Rust, `unstable-grpc`):** a gRPC client gets the outcome of a call as a gRPC status. The status of a successful call is in the trailers. A call that fails before its response starts answers HTTP 200 without a body, with `grpc-status` and `grpc-message` in the headers. This includes a refusal by the server: 401 is `UNAUTHENTICATED`, 403 `PERMISSION_DENIED`, 408 `DEADLINE_EXCEEDED`, 413 and 429 `RESOURCE_EXHAUSTED`.
+- **Breaking (Rust, `unstable-grpc`):** a client-streaming or bidirectional gRPC handler reads each message when it arrives. An invalid message is an error of the stream, after the messages before it.
+- **Breaking (Rust, `unstable-grpc`):** `GrpcConfig::max_concurrent_streams`, the keep-alive settings and `request_timeout` take effect. A value of 0 is an error when the router is built.
 
 ### Added
 
@@ -144,12 +156,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A unary or server-streaming gRPC message over `max_message_size` answers 413 instead of 429.
+- A gRPC message over `max_message_size` fails with `RESOURCE_EXHAUSTED`. Hooks and logs see a 413 without `Retry-After` for a unary or server-streaming request.
+- Cookies are read from every `Cookie` header of a request, not only from the first one.
 - Generated Rust JSON-RPC modules log the cause of a failed method instead of returning it to the client. They need the `tracing` crate.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
 - WebSocket message content and close reasons no longer reach the logs.
-- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers` and `grpc` still have no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
+- Python, Ruby and Elixir: `App` applies its `ServerConfig` when it runs; it was ignored before, so check the options your application already sets. `host` must be an IP address: `localhost` now stops the server from starting. `workers` still has no effect. An invalid value raises an error that names the option: `ValueError` in Python, `ArgumentError` in Ruby, `ErlangError` in Elixir. The low-level Python `spikard.service.App` still uses the defaults.
 - PHP: `App::run()` starts the server; the native function it calls was missing. The new `App::config(ServerConfig $config)` sets the server configuration. PHP serves one request at a time, so `workers` must be 1.
 - `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
@@ -183,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking (Rust):** `StructuredError` and `shield_panic`. Use `ProblemDetails`, and `catch_unwind` in your own code.
 
+- **Breaking:** `ServerConfig::grpc`, in Rust and in every binding, and `GrpcConfig::enabled`. They had no effect. In Rust, `GrpcHandler::rpc_mode` is removed too; `GrpcService::method` sets the mode.
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
 - **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
