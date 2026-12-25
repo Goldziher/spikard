@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"os"
 
-	spikard "github.com/Goldziher/spikard"
+	spikard "github.com/Goldziher/spikard/packages/go"
 )
 
 // CreateUser is the request DTO. Non-pointer fields are required; the JSON
