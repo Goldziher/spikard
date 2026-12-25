@@ -6,8 +6,10 @@ import importlib.util
 import io
 import os
 import re
+import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +45,11 @@ BINDING = """\
 #cgo linux,amd64 LDFLAGS: -L${SRCDIR}/.lib/linux-x86_64 -lspikard_ffi
 #cgo linux,arm64 LDFLAGS: -L${SRCDIR}/.lib/linux-aarch64 -lspikard_ffi
 #cgo windows,amd64 LDFLAGS: -L${SRCDIR}/.lib/windows-x86_64 -lspikard_ffi
+"""
+SETUP = """\
+func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {
+\t// Go refuses a backslash in a #cgo line.
+\tcacheDir = filepath.ToSlash(cacheDir)
 """
 
 
@@ -184,7 +191,12 @@ class NativeAssetsTests(CheckCase):
         """Create a tree in which everything agrees."""
         super().setUp()
         self.module = load("check_native_assets")
-        self.files = {self.module.CONFIG: CONFIG, self.module.INSTALLER: INSTALLER, self.module.BINDING: BINDING}
+        self.files = {
+            self.module.CONFIG: CONFIG,
+            self.module.INSTALLER: INSTALLER,
+            self.module.BINDING: BINDING,
+            self.module.SETUP: SETUP,
+        }
         for path in (self.module.MATRIX, self.module.WORKFLOW, self.module.RELEASED_WORKFLOW):
             self.files[path] = (ROOT / path).read_text(encoding="utf-8")
         for path, content in self.files.items():
@@ -218,11 +230,20 @@ class NativeAssetsTests(CheckCase):
             (self.module.INSTALLER, "", "-go-ffi-", "-go-", "name"),
             (self.module.INSTALLER, "", '\t"macos-arm64",\n', "", "platforms"),
             (self.module.BINDING, "", "macos-arm64", "macos-x86_64", "link flags"),
+            (self.module.SETUP, "", "filepath.ToSlash(cacheDir)", "cacheDir", "writes slashes"),
             (self.module.MATRIX, "", ', "spikard-go-ffi-{version}-{native}.tar.gz.sha256"', "", "assets"),
             (publish, "build-go-ffi", "platform: macos-arm64", "platform: macos", "build-go-ffi matrix"),
             (publish, "build-go-ffi", "archive-name: spikard-go-ffi-", "archive-name: spikard-go-v", "archive name"),
             (publish, "build-go-ffi", "            dist/go/*.tar.gz.sha256\n", "", "macos-arm64.tar.gz.sha256"),
-            (publish, "build-go-ffi", "        run: python3", "        run: |\n          # python3", "checksum"),
+            (
+                publish,
+                "build-go-ffi",
+                "        run: python3",
+                "        run: |\n          # python3",
+                "before the upload",
+            ),
+            (publish, "build-go-ffi", "'-windows-'", "'-darwin'", "before the upload"),
+            (publish, "build-go-ffi", "go/import_library.py", "go/other.py", "before the upload"),
             (publish, "test-go-setup", "target: aarch64-apple-darwin", "target: other", "test-go-setup matrix"),
             (publish, "test-go-setup", "native_setup.py staged", "native_setup.py checksum", "runs cmd/setup"),
             (publish, "", "\n  test-go-setup:\n", "\n  other:\n", "test-go-setup"),
@@ -247,7 +268,7 @@ class NativeAssetsTests(CheckCase):
         errors = self.errors()
 
         assert len(errors) == 1, errors
-        assert "writes the checksum before the upload" in errors[0], errors
+        assert "steps before the upload: found ['import library']" in errors[0], errors
 
     def test_checks_the_other_files_when_one_is_missing(self) -> None:
         """A missing installer must not hide a workflow mismatch."""
@@ -367,6 +388,105 @@ class NativeSetupTests(CheckCase):
         assert log[0] == f"get {MODULE}@v1.2.3-rc.100 base=unset"
         assert log[1] == f"run {MODULE}/cmd/setup -force base=unset"
         assert len(log) == 3, log
+
+
+def build_dll(names: list[str], machine: int = 0x8664) -> bytes:
+    """A 64-bit DLL with one section that holds only the export table."""
+    base = 0x1000
+    addresses, text = [], b""
+    for name in names:
+        addresses.append(base + 40 + 4 * len(names) + len(text))
+        text += name.encode() + b"\0"
+    table = struct.pack("<10I", 0, 0, 0, 0, 1, len(names), len(names), 0, base + 40, 0)
+    section = table + struct.pack(f"<{len(names)}I", *addresses) + text
+    optional = struct.pack("<H110xII", 0x20B, base, len(section))
+    coff = struct.pack("<4sHH12xHH", b"PE\0\0", machine, 1, len(optional), 0)
+    row = struct.pack("<8s4I16x", b".edata", len(section), base, len(section), 0x200)
+    headers = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + coff + optional + row
+    return headers.ljust(0x200, b"\0") + section
+
+
+FAKE_DLLTOOL = """\
+#!/bin/sh
+echo "$@" >"$DLLTOOL_LOG"
+cat exports.def >>"$DLLTOOL_LOG"
+[ -n "$DLLTOOL_SILENT" ] || echo "an import library" >import.a
+"""
+
+
+@unittest.skipIf(os.name == "nt", "the stub of dlltool is a POSIX script")
+class ImportLibraryTests(CheckCase):
+    """Run import_library.py with a stub in place of dlltool."""
+
+    def setUp(self) -> None:
+        """Write an archive like the one of the build-go-ffi action."""
+        super().setUp()
+        self.write("bin/dlltool", FAKE_DLLTOOL)
+        (self.root / "bin/dlltool").chmod(0o755)
+        self.archive = self.root / "lib.tar.gz"
+
+    def pack(self, files: dict[str, bytes]) -> None:
+        """Write the archive with one directory."""
+        with tarfile.open(self.archive, "w:gz") as archive:
+            directory = tarfile.TarInfo("staging")
+            directory.type = tarfile.DIRTYPE
+            archive.addfile(directory)
+            for name, data in files.items():
+                member = tarfile.TarInfo(f"staging/{name}")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+
+    def run_script(self, **environment: str) -> subprocess.CompletedProcess[str]:
+        """Add the import library to the archive."""
+        variables = {
+            **os.environ,
+            "PATH": f"{self.root}/bin{os.pathsep}{os.environ['PATH']}",
+            "DLLTOOL_LOG": str(self.root / "log"),
+            **environment,
+        }
+        command = [sys.executable, str(ROOT / "scripts/ci/go/import_library.py"), str(self.archive)]
+        return subprocess.run(command, capture_output=True, text=True, check=False, env=variables)
+
+    def test_adds_the_library_and_keeps_the_other_files(self) -> None:
+        """MinGW finds lib<name>.dll.a before <name>.lib."""
+        files = {"spikard_ffi.dll": build_dll(["spikard_app_new", "spikard_free"]), "spikard_ffi.lib": b"static"}
+        self.pack(files)
+
+        result = self.run_script()
+
+        assert result.returncode == 0, result.stderr
+        with tarfile.open(self.archive, "r:gz") as archive:
+            assert archive.getmember("staging").isdir()
+            found = {file.name: archive.extractfile(file).read() for file in archive.getmembers() if file.isfile()}
+        expected = {**files, "libspikard_ffi.dll.a": b"an import library\n"}
+        assert found == {f"staging/{name}": data for name, data in expected.items()}
+        assert (self.root / "log").read_text(encoding="utf-8").splitlines() == [
+            "-m i386:x86-64 -D spikard_ffi.dll -d exports.def -l import.a",
+            'LIBRARY "spikard_ffi.dll"',
+            "EXPORTS",
+            "  spikard_app_new",
+            "  spikard_free",
+        ]
+        assert "already holds staging/libspikard_ffi.dll.a" in self.run_script().stderr
+
+    def test_each_way_to_fail(self) -> None:
+        """A failure leaves the archive as it was."""
+        dll = build_dll(["spikard_free"])
+        for files, environment, message in (
+            ({"libspikard_ffi.so": b"elf"}, {}, "must hold one .dll file"),
+            ({"a.dll": dll, "b.dll": dll}, {}, "must hold one .dll file"),
+            ({"a.dll": b"text"}, {}, "not a 64-bit DLL"),
+            ({"a.dll": build_dll(["f"], machine=0x14C)}, {}, "unknown machine 0x14c"),
+            ({"a.dll": build_dll([])}, {}, "exports no name"),
+            ({"a.dll": dll}, {"DLLTOOL_SILENT": "1"}, "wrote no import library"),
+        ):
+            with self.subTest(message=message):
+                self.pack(files)
+                before = self.archive.read_bytes()
+                result = self.run_script(**environment)
+                assert result.returncode == 1
+                assert message in result.stderr, result.stderr
+                assert self.archive.read_bytes() == before
 
 
 if __name__ == "__main__":

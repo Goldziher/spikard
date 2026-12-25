@@ -24,10 +24,13 @@ MATRIX = "platforms.toml"
 CONFIG = "spikard-http.toml"
 INSTALLER = "packages/go/cmd/setup/native_assets.go"
 BINDING = "packages/go/binding.go"
+SETUP = "packages/go/cmd/setup/main.go"
 WORKFLOW = ".github/workflows/publish.yaml"
 RELEASED_WORKFLOW = ".github/workflows/test-published-packages.yaml"
 RELEASED_JOB = "link-go"
 NATIVE_SETUP = "scripts/ci/go/native_setup.py"
+IMPORT_LIBRARY = "scripts/ci/go/import_library.py"
+WINDOWS_ONLY = "contains(matrix.target, '-windows-')"
 CHECKSUM_SUFFIX = ".sha256"
 EXAMPLE_VERSION = "1.2.3"
 
@@ -69,6 +72,11 @@ def check_binding(source: str, labels: list[str]) -> list[str]:
     return compare(f"{BINDING} link flags", sorted(linked), expected)
 
 
+def check_setup(source: str) -> list[str]:
+    """Check that cmd/setup writes a Windows path with slashes, because Go refuses a backslash in a #cgo line."""
+    return compare(f"{SETUP} writes slashes", "cacheDir = filepath.ToSlash(cacheDir)" in source, True)
+
+
 def matrix_rows(job: dict) -> list[tuple[str, str]]:
     """The platform and the target of every leg of a job."""
     rows = job.get("strategy", {}).get("matrix", {}).get("include", [])
@@ -82,9 +90,20 @@ def input_of(steps: list[dict], action: str, name: str) -> str:
 
 
 def runs(step: dict, command: str) -> bool:
-    """Whether a step runs a command of native_setup.py. The YAML parser already dropped the comments."""
+    """Whether a step runs a script with these arguments. The YAML parser already dropped the comments."""
     lines = (line.strip() for line in step.get("run", "").splitlines())
-    return any(f"{NATIVE_SETUP} {command} " in line and not line.startswith("#") for line in lines)
+    return any(f"{command} " in line and not line.startswith("#") for line in lines)
+
+
+def order(steps: list[dict]) -> list[str]:
+    """What the steps do to an archive, in order. The import library is for Windows only."""
+    done = []
+    for step in steps:
+        if runs(step, IMPORT_LIBRARY) and step.get("if") == WINDOWS_ONLY:
+            done.append("import library")
+        if runs(step, f"{NATIVE_SETUP} checksum"):
+            done.append("checksum")
+    return done
 
 
 def check_build(jobs: dict, binding: platforms.Binding, asset_name: str, rows: list[tuple[str, str]]) -> list[str]:
@@ -99,7 +118,7 @@ def check_build(jobs: dict, binding: platforms.Binding, asset_name: str, rows: l
     errors = [
         *compare(f"{label} matrix", matrix_rows(job), rows),
         *compare(f"{label} archive name", template, asset_name),
-        *compare(f"{label} writes the checksum before the upload", any(runs(s, "checksum") for s in before), True),
+        *compare(f"{label} steps before the upload", order(before), ["import library", "checksum"]),
     ]
     directory = input_of(steps, "build-go-ffi", "output-dir")
     patterns = input_of(steps, "upload-artifact", "path").split()
@@ -119,7 +138,7 @@ def check_assets(binding: platforms.Binding, asset_name: str, labels: list[str])
 def check_tested(path: str, jobs: dict, name: str, command: str, rows: list[tuple[str, str]]) -> list[str]:
     """Check that a job runs the installer on every target."""
     job = jobs.get(name, {})
-    tested = any(runs(step, command) for step in job.get("steps", []))
+    tested = any(runs(step, f"{NATIVE_SETUP} {command}") for step in job.get("steps", []))
     return [
         *compare(f"{path} {name} matrix", matrix_rows(job), rows),
         *compare(f"{path} {name} runs cmd/setup", tested, True),
@@ -151,6 +170,7 @@ def check(root: Path) -> list[str]:
         CONFIG: lambda source: check_config(source, asset_name, triples),
         INSTALLER: lambda source: check_installer(source, asset_name, labels),
         BINDING: lambda source: check_binding(source, labels),
+        SETUP: check_setup,
         WORKFLOW: check_publish,
         RELEASED_WORKFLOW: check_released,
     }
