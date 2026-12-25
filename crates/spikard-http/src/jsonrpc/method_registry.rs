@@ -309,6 +309,14 @@ impl JsonRpcMethodRegistry {
         methods.clear();
         Ok(())
     }
+
+    /// Poison the lock, as a panic of a thread that holds it does
+    pub(crate) fn poison(&self) {
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = self.methods.write().expect("lock write");
+            panic!("poison the lock");
+        });
+    }
 }
 
 #[cfg(test)]
@@ -317,7 +325,6 @@ mod tests {
     use crate::handler_trait::{HandlerResult, RequestData};
     use axum::body::Body;
     use axum::http::Request;
-    use std::panic;
 
     /// Mock handler for testing
     struct MockHandler;
@@ -560,10 +567,7 @@ mod tests {
     #[test]
     fn test_registry_errors_on_poisoned_lock() {
         let registry = create_test_registry();
-        let _ = panic::catch_unwind(|| {
-            let _guard = registry.methods.write().expect("lock write");
-            panic!("poison the lock");
-        });
+        registry.poison();
 
         let handler = create_mock_handler();
         let err = registry

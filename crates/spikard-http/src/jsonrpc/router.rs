@@ -651,6 +651,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_route_single_hides_a_failed_registry_lookup() {
+        let registry = Arc::new(JsonRpcMethodRegistry::new());
+        registry.poison();
+        let router = JsonRpcRouter::new(registry, true, 100);
+
+        let request = JsonRpcRequest::new("method", None, Some(json!(7)));
+        let response = router
+            .route_single(request, create_test_http_request(), &create_test_request_data())
+            .await;
+
+        let JsonRpcResponseType::Error(error) = response else {
+            panic!("Expected error response");
+        };
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            json!({
+                "jsonrpc": "2.0",
+                "error": { "code": error_codes::INTERNAL_ERROR, "message": "Internal error" },
+                "id": 7
+            })
+        );
+    }
+
+    #[tokio::test]
     async fn test_route_single_notification() {
         let registry = Arc::new(JsonRpcMethodRegistry::new());
 
