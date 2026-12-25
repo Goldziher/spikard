@@ -375,8 +375,22 @@ fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Se
 ```
 
 The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request. No code is generated for a channel that has security requirements, for any other channel with
-the same address, or for a WebSocket channel on which the application only sends; a warning says so.
+address nor the request, so no code is generated for a channel that has security requirements, or for a WebSocket
+channel on which the application only sends. A warning says so.
+
+### Channels That Share an Address
+
+The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/{name}` are the same. In every language:
+
+- When no code can be generated for one of the channels with an address, none of them gets code.
+- When the security requirements of the channels differ, none of them gets code either.
+- Otherwise the first channel gets the code and the others get none.
+
+Each channel without code has its own warning with all the reasons.
+
+Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. The channels get code as
+usual. When their security requirements differ, each of them has a warning that names the other one, unless neither gets
+code.
 
 ### Server-Sent Events Example
 
