@@ -268,6 +268,8 @@ async fn static_files_cache_control_header_is_set_when_configured() {
             route_prefix: "/static".to_string(),
             index_file: true,
             cache_control: Some("max-age=60".to_string()),
+            allow_well_known: false,
+            allow_external_symlinks: false,
         }],
         ..Default::default()
     };

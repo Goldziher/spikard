@@ -130,6 +130,8 @@ fn build_config(static_dir: &Path) -> ServerConfig {
             route_prefix: "/static".to_string(),
             index_file: true,
             cache_control: Some("public, max-age=60".to_string()),
+            allow_well_known: false,
+            allow_external_symlinks: false,
         }],
         rate_limit: Some(
             RateLimitConfig::per_second(100)
@@ -240,6 +242,8 @@ fn router_returns_error_for_invalid_cache_control_header_value() {
             route_prefix: "/static".to_string(),
             index_file: true,
             cache_control: Some("\n".to_string()),
+            allow_well_known: false,
+            allow_external_symlinks: false,
         }],
         ..Default::default()
     };

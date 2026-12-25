@@ -1,0 +1,30 @@
+{
+  "name": "Static file server hides well known by default",
+  "description": "The .well-known directory follows the dotfile rule unless it is allowed.",
+  "category": "static_files",
+  "handler": {
+    "route": "/public/.well-known/security.txt",
+    "method": "GET",
+    "middleware": {
+      "static_files": [
+        {
+          "route_prefix": "/public",
+          "files": [
+            {
+              "path": ".well-known/security.txt",
+              "content": "Contact: mailto:security@example.com"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/public/.well-known/security.txt"
+  },
+  "expected_response": {
+    "status_code": 404
+  },
+  "tags": ["static_files", "security", "middleware"]
+}

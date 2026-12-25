@@ -459,7 +459,7 @@ fn unrouted_requests() -> Vec<Case> {
             directory: env!("CARGO_MANIFEST_DIR").to_string(),
             route_prefix: "/static".to_string(),
             index_file: false,
-            cache_control: None,
+            ..StaticFilesConfig::default()
         }],
         ..ServerConfig::default()
     };

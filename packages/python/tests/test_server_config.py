@@ -85,7 +85,15 @@ def test_run_sends_nested_native_objects(sent_configs: list[str | None]) -> None
         "audience": [],
         "leeway_secs": 5,
     }
-    assert sent["static_files"] == [{"directory": "public", "route_prefix": "/static", "index_file": True}]
+    assert sent["static_files"] == [
+        {
+            "directory": "public",
+            "route_prefix": "/static",
+            "index_file": True,
+            "allow_well_known": False,
+            "allow_external_symlinks": False,
+        }
+    ]
 
 
 def test_run_sends_api_keys_given_as_strings(sent_configs: list[str | None]) -> None:

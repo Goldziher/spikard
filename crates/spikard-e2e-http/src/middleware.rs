@@ -101,7 +101,13 @@ pub const MIDDLEWARE: [MiddlewareSpec; 15] = [
     },
     spec(
         "static_files",
-        &["route_prefix", "files", "index_file", "cache_control"],
+        &[
+            "route_prefix",
+            "files",
+            "index_file",
+            "cache_control",
+            "allow_well_known",
+        ],
     ),
     spec("websocket", &["enabled"]),
 ];

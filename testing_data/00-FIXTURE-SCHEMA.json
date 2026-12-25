@@ -381,6 +381,10 @@
                     "type": "string",
                     "description": "Cache-Control header to apply to all static responses"
                   },
+                  "allow_well_known": {
+                    "type": "boolean",
+                    "description": "Serve the .well-known directory at the top of the static directory"
+                  },
                   "files": {
                     "type": "array",
                     "minItems": 1,

@@ -361,7 +361,8 @@
               "route_prefix": {},
               "files": {},
               "index_file": {},
-              "cache_control": {}
+              "cache_control": {},
+              "allow_well_known": {}
             },
             "additionalProperties": false
           }

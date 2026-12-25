@@ -9,6 +9,7 @@ pub mod grpc_routing;
 pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
 pub(crate) mod request_extraction;
+mod static_files;
 
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};
@@ -19,8 +20,7 @@ use axum::Router as AxumRouter;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path};
-use axum::http::StatusCode;
-use axum::http::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::ALLOW;
 use axum::routing::{MethodRouter, get, post};
 use client_address::TrustedProxies;
 use spikard_core::type_hints;
@@ -33,8 +33,6 @@ use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 use tower_http::request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer};
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
-use tower_http::services::ServeDir;
-use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -145,30 +143,6 @@ async fn enforce_timeout(
     tokio::time::timeout(after, next.run(request))
         .await
         .unwrap_or_else(|_| Error::Timeout { after }.into_axum())
-}
-
-/// Give the bare error responses of `ServeDir` a problem body.
-async fn render_static_file_error(
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    let response = next.run(request).await;
-    let status = response.status();
-    if !status.is_client_error() && !status.is_server_error() {
-        return response;
-    }
-
-    let mut headers = response.into_parts().0.headers;
-    headers.remove(CONTENT_TYPE);
-    headers.remove(CONTENT_LENGTH);
-
-    let mut problem = match status {
-        StatusCode::NOT_FOUND => Error::RouteNotFound.into_axum(),
-        StatusCode::METHOD_NOT_ALLOWED => method_not_allowed().await,
-        status => Error::HandlerStatus(status).into_axum(),
-    };
-    problem.headers_mut().extend(headers);
-    problem
 }
 
 fn handler_result_to_response(result: Result<axum::response::Response, Error>) -> axum::response::Response {
@@ -1186,32 +1160,10 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
     }
 
-    for static_config in &config.static_files {
-        let mut serve_dir = ServeDir::new(&static_config.directory);
-        if static_config.index_file {
-            serve_dir = serve_dir.append_index_html_on_directories(true);
-        }
-
-        let mut static_router = AxumRouter::new()
-            .fallback_service(serve_dir)
-            .layer(axum::middleware::from_fn(render_static_file_error));
-        if let Some(ref cache_control) = static_config.cache_control {
-            let header_value = axum::http::HeaderValue::from_str(cache_control)
-                .map_err(|e| format!("Invalid cache-control header: {}", e))?;
-            static_router = static_router.layer(SetResponseHeaderLayer::overriding(
-                axum::http::header::CACHE_CONTROL,
-                header_value,
-            ));
-        }
-
-        app = app.nest_service(&static_config.route_prefix, static_router);
-
-        tracing::debug!(
-            directory = %static_config.directory,
-            route = %static_config.route_prefix,
-            "Serving static files"
-        );
-    }
+    app = static_files::mount(app, &config.static_files).map_err(|error| match std::error::Error::source(&error) {
+        Some(source) => format!("{error}: {source}"),
+        None => error.to_string(),
+    })?;
 
     if let Some(ref openapi_config) = config.openapi
         && openapi_config.enabled
@@ -1471,7 +1423,8 @@ impl Server {
 mod tests {
     use super::*;
     use crate::{ApiKeyConfig, JwtConfig, JwtKeySource};
-    use axum::http::header::RETRY_AFTER;
+    use axum::http::StatusCode;
+    use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
     use std::pin::Pin;
     use std::sync::Arc;
     use tower::ServiceExt;
@@ -2297,7 +2250,7 @@ mod tests {
                 directory: directory.path().to_string_lossy().into_owned(),
                 route_prefix: "/static".to_string(),
                 index_file: false,
-                cache_control: None,
+                ..Default::default()
             }],
             ..Default::default()
         };

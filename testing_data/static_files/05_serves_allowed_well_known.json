@@ -1,0 +1,35 @@
+{
+  "name": "Static file server serves allowed well known",
+  "description": "The .well-known directory is served when allow_well_known is set.",
+  "category": "static_files",
+  "handler": {
+    "route": "/public/.well-known/security.txt",
+    "method": "GET",
+    "middleware": {
+      "static_files": [
+        {
+          "route_prefix": "/public",
+          "allow_well_known": true,
+          "files": [
+            {
+              "path": ".well-known/security.txt",
+              "content": "Contact: mailto:security@example.com"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/public/.well-known/security.txt"
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": "Contact: mailto:security@example.com",
+    "headers": {
+      "content-type": "text/plain"
+    }
+  },
+  "tags": ["static_files", "well-known", "middleware"]
+}

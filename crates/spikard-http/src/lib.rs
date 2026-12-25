@@ -99,17 +99,52 @@ pub use websocket::{WebSocketHandler, WebSocketState, websocket_handler};
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 
 /// Static file serving configuration
+///
+/// Two rules apply to every request, and a file they exclude is answered with 404 as if it did not exist:
+///
+/// - A path with a segment that starts with a dot, such as `.env` or `.git/config`, is not served. The rule reads the
+///   request path, and on Windows also the target of a symlink. See `allow_well_known`.
+/// - A symlink is followed only if its target is inside `directory`. See `allow_external_symlinks`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StaticFilesConfig {
     /// Directory path to serve
+    ///
+    /// The directory must exist when the server is built. If the path is a symlink, it is resolved then, and a later
+    /// change of the link takes effect at the next start.
     pub directory: String,
-    /// URL path prefix (e.g., "/static")
+    /// URL path prefix (e.g., "/static"); it starts with `/` and is not `/` itself
     pub route_prefix: String,
     /// Fallback to index.html for directories
     #[serde(default = "default_true")]
     pub index_file: bool,
     /// Cache-Control header value
     pub cache_control: Option<String>,
+    /// Serve the `.well-known` directory at the top of `directory` (default: false)
+    ///
+    /// Every other segment that starts with a dot stays excluded, also below `.well-known`. To serve
+    /// `/.well-known/` at the origin instead, use it as the `route_prefix` of a directory of its own; that does not
+    /// need this setting.
+    #[serde(default)]
+    pub allow_well_known: bool,
+    /// Follow symlinks whose target is outside `directory` (default: false)
+    ///
+    /// With this setting, everyone who can create a symlink in the directory decides which files the server publishes.
+    #[serde(default)]
+    pub allow_external_symlinks: bool,
+}
+
+/// `directory` and `route_prefix` have no usable default: the server does not start until both are set.
+impl Default for StaticFilesConfig {
+    fn default() -> Self {
+        Self {
+            directory: String::new(),
+            route_prefix: String::new(),
+            index_file: true,
+            cache_control: None,
+            allow_well_known: false,
+            allow_external_symlinks: false,
+        }
+    }
 }
 
 /// Server configuration
