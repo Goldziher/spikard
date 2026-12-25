@@ -19,7 +19,8 @@ use flate2::read::GzDecoder;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::{
     Claims, CompressionConfig, Handler, HandlerResult, HookResult, JwtConfig, LifecycleHookRef, LifecycleHooks,
-    LifecycleHooksConfig, RateLimitConfig, RequestData, Route, Server, ServerConfig, request_hook, response_hook,
+    LifecycleHooksConfig, RateLimitConfig, RateLimitKey, RequestData, Route, Server, ServerConfig, request_hook,
+    response_hook,
 };
 use std::future::{Future, pending};
 use std::io::Read;
@@ -89,13 +90,7 @@ const CASES: [Case; 9] = [
         refuses: Some(refuses_a_missing_token),
         ..Case::new("jwt_auth", |reply| {
             let config = ServerConfig {
-                jwt_auth: Some(JwtConfig {
-                    secret: JWT_SECRET.to_string(),
-                    algorithm: "HS256".to_string(),
-                    audience: None,
-                    issuer: None,
-                    leeway: 0,
-                }),
+                jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
                 ..no_middleware()
             };
             server(reply, config, None)
@@ -150,11 +145,7 @@ impl Case {
 struct StalledHandler;
 
 impl Handler for StalledHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(pending())
     }
 }
@@ -202,11 +193,11 @@ fn server(reply: &Bytes, config: ServerConfig, hooks: Option<LifecycleHooksConfi
 
 fn rate_limited(reply: &Bytes, burst: u32) -> Router {
     let config = ServerConfig {
-        rate_limit: Some(RateLimitConfig {
-            per_second: 1,
-            burst,
-            ip_based: false,
-        }),
+        rate_limit: Some(
+            RateLimitConfig::per_second(1)
+                .with_burst(burst)
+                .with_key(RateLimitKey::Global),
+        ),
         ..no_middleware()
     };
     server(reply, config, None)
@@ -279,17 +270,7 @@ fn refuses_a_burst(runtime: &Runtime, _router: &Router, reply: &Bytes) {
 }
 
 fn bearer_token() -> String {
-    let claims = Claims {
-        sub: "bench".to_string(),
-        exp: TOKEN_EXPIRY,
-        iat: None,
-        nbf: None,
-        aud: None,
-        iss: None,
-        roles: Vec::new(),
-        scopes: Vec::new(),
-        permissions: Vec::new(),
-    };
+    let claims = Claims::new("bench", TOKEN_EXPIRY);
     let key = EncodingKey::from_secret(JWT_SECRET.as_bytes()).expect("the secret is not empty");
     let token = encode(&Header::default(), &claims, &key).expect("the claims can be signed");
     format!("Bearer {token}")
