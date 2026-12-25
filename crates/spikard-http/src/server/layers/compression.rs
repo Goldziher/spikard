@@ -5,11 +5,11 @@
 
 use super::{Step, StepProbe};
 use crate::CompressionConfig;
-use crate::error::Error;
+use crate::error::{Error, FailureInfo};
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, Version};
 use axum::middleware::Next;
 use axum::response::Response;
 use http_body_util::Limited;
@@ -20,9 +20,11 @@ use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{And, NotForContentType, Predicate, SizeAbove};
 use tower_http::decompression::{DecompressionBody, RequestDecompression};
 
-/// Compresses a response from the minimum size on, but no gRPC message, image or event stream.
-pub(crate) type CompressionPredicate =
-    And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>;
+/// Compresses a response from the minimum size on, but no gRPC message, image, event stream or failure.
+pub(crate) type CompressionPredicate = And<
+    And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>,
+    fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool,
+>;
 
 /// What [`decompress`] needs to know about its endpoint.
 #[derive(Debug, Clone)]
@@ -128,11 +130,17 @@ pub(crate) fn response_layer(config: &CompressionConfig) -> CompressionLayer<Com
     let predicate = SizeAbove::new(min_size)
         .and(NotForContentType::GRPC)
         .and(NotForContentType::IMAGES)
-        .and(NotForContentType::SSE);
+        .and(NotForContentType::SSE)
+        .and(is_not_a_failure as fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool);
     CompressionLayer::new()
         .gzip(config.gzip)
         .br(config.brotli)
         .compress_when(predicate)
+}
+
+/// The `on_error` hooks run outside this step and can replace the body, so they have to receive it uncompressed.
+fn is_not_a_failure(status: StatusCode, _version: Version, _headers: &HeaderMap, extensions: &Extensions) -> bool {
+    !status.is_server_error() && extensions.get::<FailureInfo>().is_none()
 }
 
 #[cfg(test)]
@@ -142,9 +150,10 @@ mod tests {
     use crate::{Route, ServerConfig};
     use axum::Router;
     use axum::body::to_bytes;
+    use axum::http::Request as HttpRequest;
     use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
-    use axum::http::{Request as HttpRequest, StatusCode};
     use axum::middleware::from_fn_with_state;
+    use axum::response::IntoResponse;
     use axum::routing::{get, post};
     use http_body_util::LengthLimitError;
     use std::io::Write;
@@ -170,7 +179,8 @@ mod tests {
         error.is::<LengthLimitError>() || error.source().is_some_and(is_over_limit)
     }
 
-    /// Reads the body as step 10 does: 200 with the text, 413 over the limit, and 400 for a body that is not valid. A length that is still there has to be the one of the body.
+    /// Reads the body as step 10 does: 200 with the text, 413 over the limit, and 400 for a body that is not valid.
+    /// A length that is still there has to be the one of the body.
     async fn read(headers: HeaderMap, body: Body) -> (StatusCode, String) {
         assert!(!headers.contains_key(CONTENT_ENCODING), "{headers:?}");
         match to_bytes(body, usize::MAX).await {
@@ -313,6 +323,36 @@ mod tests {
         for (config, content_type, expected) in cases {
             let coding = response_coding(config.clone(), content_type).await;
             assert_eq!(coding.as_deref(), expected, "{config:?} {content_type}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failure_is_not_compressed() {
+        let answers: [fn() -> Response; 2] = [
+            || (StatusCode::BAD_GATEWAY, "x".repeat(2000)).into_response(),
+            || {
+                Error::BadRequest {
+                    detail: "x".repeat(2000),
+                }
+                .into_axum()
+            },
+        ];
+        for answer in answers {
+            let router = Router::new()
+                .route("/", get(move || async move { answer() }))
+                .layer(response_layer(&CompressionConfig::default()));
+            let request = HttpRequest::get("/")
+                .header(ACCEPT_ENCODING, "gzip, br")
+                .body(Body::empty())
+                .expect("request");
+
+            let response = router.oneshot(request).await.expect("response");
+
+            assert!(
+                !response.headers().contains_key(CONTENT_ENCODING),
+                "{}",
+                response.status()
+            );
         }
     }
 }

@@ -25,6 +25,8 @@ use http_body::Body as _;
 /// its bytes as they arrived; its fields are in [`RequestData::json`]. The content type of a request without a body
 /// matters only for `POST`, `PUT` and `PATCH`.
 ///
+/// An `on_request` hook can set a body. It takes the place of the one that the client sent, which is not read.
+///
 /// # Errors
 ///
 /// Returns [`Error::MalformedBody`], [`Error::ContentLengthMismatch`], [`Error::PayloadTooLarge`],
@@ -33,7 +35,13 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
     runtime.probe.record(super::layers::Step::BodyRead);
 
     let expects_body = matches!(*request.method(), Method::POST | Method::PUT | Method::PATCH);
-    if !expects_body && body.is_end_stream() {
+    let replaced = request.is_body_read();
+    let is_empty = if replaced {
+        request.body().is_empty()
+    } else {
+        body.is_end_stream()
+    };
+    if !expects_body && is_empty {
         request.mark_body_read(Bytes::new());
         return Ok(request);
     }
@@ -43,14 +51,18 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
     if expects_json {
         validate_json_content_type(request.headers())?;
     }
-    let kind = validate_content_type_headers_and_classify(request.headers(), 0)?;
+    let kind = validate_content_type_headers_and_classify(request.headers())?;
 
-    let bytes = read_within_limit(request.headers(), body, runtime.policy.body_limit, |_| {
-        Error::BadRequest {
-            detail: "Failed to read request body".to_string(),
-        }
-    })
-    .await?;
+    let bytes = if replaced {
+        request.body().clone()
+    } else {
+        read_within_limit(request.headers(), body, runtime.policy.body_limit, |_| {
+            Error::BadRequest {
+                detail: "Failed to read request body".to_string(),
+            }
+        })
+        .await?
+    };
     validate_content_length(request.headers(), bytes.len())?;
     request.mark_body_read(bytes);
 
@@ -72,8 +84,10 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
             })?;
             request.set_parsed_body(fields);
         }
-        Some(ContentTypeKind::Json) if runtime.parses_json() => parse_json(&request)?,
-        None if expects_json => parse_json(&request)?,
+        Some(ContentTypeKind::Json) if runtime.parses_json() => {
+            parse_json(&request, route.request_validator.is_some())?
+        }
+        None if expects_json => parse_json(&request, route.request_validator.is_some())?,
         Some(ContentTypeKind::Json | ContentTypeKind::Other) | None => {}
     }
     Ok(request)
@@ -85,13 +99,15 @@ pub(super) fn is_grpc(request: &RequestData) -> bool {
 }
 
 /// Parse the body, so that a malformed one ends the request here. The request keeps the result.
-fn parse_json(request: &RequestData) -> Result<(), Error> {
-    match request.json() {
-        Ok(_) => Ok(()),
-        Err(_) => Err(Error::MalformedBody {
+///
+/// An empty body is `null` for a handler, but it is not the JSON that a schema (`required`) describes.
+fn parse_json(request: &RequestData, required: bool) -> Result<(), Error> {
+    if request.json().is_err() || (required && request.body().is_empty()) {
+        return Err(Error::MalformedBody {
             detail: "Invalid JSON in request body".to_string(),
-        }),
+        });
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -179,8 +195,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_body_that_the_route_cannot_read_is_refused() {
-        let cases: [(Route, Option<&'static str>, &'static str, ProblemCode); 7] = [
+        let cases: [(Route, Option<&'static str>, &'static str, ProblemCode); 9] = [
             (plain(), Some(JSON), "{", ProblemCode::BadRequest),
+            (with_schema(), Some(JSON), "", ProblemCode::BadRequest),
+            (with_schema(), None, "", ProblemCode::BadRequest),
             (with_schema(), None, "{", ProblemCode::BadRequest),
             (plain(), Some("json"), "{}", ProblemCode::BadRequest),
             (plain(), Some("multipart/form-data"), "", ProblemCode::BadRequest),
@@ -259,6 +277,217 @@ mod tests {
             .expect_err("the length is wrong");
 
         assert!(matches!(error, Error::ContentLengthMismatch), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn the_body_of_a_hook_replaces_the_one_of_the_client() {
+        for method in [Method::POST, Method::GET] {
+            let mut head = request(method, Some("text/plain"));
+            head.set_json(json!({"id": 7}));
+
+            let request = read(
+                &runtime(with_schema(), Arc::new(Echo::default())),
+                head,
+                Body::from("abc"),
+            )
+            .await
+            .expect("a JSON body");
+
+            assert_eq!(request.json(), Ok(&json!({"id": 7})));
+            assert_eq!(request.body(), r#"{"id":7}"#);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_body_is_a_problem_with_a_detail() {
+        const LENGTH_MISMATCH: &str = "Content-Length header does not match actual body size";
+        const PART_WITHOUT_NAME: &str = "--x\r\nContent-Disposition: form-data\r\n\r\nvalue\r\n--x--\r\n";
+        const OPEN_PART: &str = "--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nvalue";
+
+        let cases: [(&'static str, Option<usize>, &'static [u8], ProblemCode, &str); 10] = [
+            (
+                JSON,
+                None,
+                b"{\"price\": }",
+                ProblemCode::BadRequest,
+                "Invalid JSON in request body",
+            ),
+            (
+                JSON,
+                None,
+                OPEN_PART.as_bytes(),
+                ProblemCode::BadRequest,
+                "Invalid JSON in request body",
+            ),
+            (
+                "not-a-media-type",
+                None,
+                b"{}",
+                ProblemCode::UnsupportedMediaType,
+                "Unsupported media type",
+            ),
+            (
+                "application/json; charset=utf-16",
+                None,
+                b"{}",
+                ProblemCode::UnsupportedCharset,
+                "Unsupported charset 'utf-16' for JSON. Only UTF-8 is supported.",
+            ),
+            (
+                "multipart/form-data",
+                None,
+                b"",
+                ProblemCode::BadRequest,
+                "multipart/form-data requires 'boundary' parameter",
+            ),
+            (
+                JSON,
+                Some(100),
+                b"{}",
+                ProblemCode::ContentLengthMismatch,
+                LENGTH_MISMATCH,
+            ),
+            (
+                JSON,
+                Some(1),
+                b"{}",
+                ProblemCode::ContentLengthMismatch,
+                LENGTH_MISMATCH,
+            ),
+            (
+                MULTIPART,
+                None,
+                PART_WITHOUT_NAME.as_bytes(),
+                ProblemCode::BadRequest,
+                "Invalid multipart body: a part has no name",
+            ),
+            (
+                MULTIPART,
+                None,
+                OPEN_PART.as_bytes(),
+                ProblemCode::BadRequest,
+                "Invalid multipart body: ",
+            ),
+            (
+                FORM,
+                None,
+                b"tags[]=\xff",
+                ProblemCode::BadRequest,
+                "Invalid form body: ",
+            ),
+        ];
+        for (content_type, length, body, code, expected) in cases {
+            let mut head = request(Method::POST, Some(content_type));
+            if let Some(length) = length {
+                head.headers_mut().insert(CONTENT_LENGTH, HeaderValue::from(length));
+            }
+
+            let error = read(
+                &runtime(with_schema(), Arc::new(Echo::default())),
+                head,
+                Body::from(body),
+            )
+            .await
+            .expect_err("the body is refused");
+
+            assert_eq!(error.code(), code, "{content_type}");
+            let detail = error.to_problem().detail.expect("the problem has a detail");
+            if expected.ends_with(": ") {
+                assert!(
+                    detail.starts_with(expected) && detail.len() > expected.len(),
+                    "{detail}"
+                );
+            } else {
+                assert_eq!(detail, expected, "{content_type}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn every_content_type_is_held_to_the_body_limit() {
+        let mut limited = runtime(plain(), Arc::new(Echo::default()));
+        limited.policy = Arc::new(crate::server::policy::RoutePolicy {
+            body_limit: Some(8),
+            ..super::super::pipeline::testing::policy()
+        });
+        for content_type in [FORM, "text/plain", "application/octet-stream"] {
+            for declared in [None, Some("9")] {
+                let mut head = request(Method::POST, Some(content_type));
+                if let Some(length) = declared {
+                    head.headers_mut()
+                        .insert(CONTENT_LENGTH, HeaderValue::from_static(length));
+                }
+                let error = read(&limited, head, Body::from("123456789"))
+                    .await
+                    .expect_err("the body is too large");
+                assert_eq!(
+                    error.to_problem().detail.as_deref(),
+                    Some("The request body exceeds the limit of 8 bytes"),
+                    "{content_type}"
+                );
+            }
+
+            let accepted = read(
+                &limited,
+                request(Method::POST, Some(content_type)),
+                Body::from("12345678"),
+            )
+            .await;
+            assert!(accepted.is_ok(), "{content_type}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_malformed_content_type_is_a_bad_request() {
+        let malformed = HeaderValue::from_static("not-a-media-type");
+        let non_ascii = HeaderValue::from_bytes(b"application/js\xffon").expect("a valid header value");
+        let cases: [(Method, fn() -> Route, &HeaderValue); 5] = [
+            (Method::GET, plain, &malformed),
+            (Method::POST, plain, &malformed),
+            (Method::GET, plain, &non_ascii),
+            (Method::POST, plain, &non_ascii),
+            (Method::POST, with_schema, &non_ascii),
+        ];
+        for (method, route, content_type) in cases {
+            let mut head = request(method, None);
+            head.headers_mut().insert(CONTENT_TYPE, content_type.clone());
+
+            let error = read(&runtime(route(), Arc::new(Echo::default())), head, Body::from("{}"))
+                .await
+                .expect_err("the header is malformed");
+
+            assert_eq!(error.code(), ProblemCode::BadRequest, "{content_type:?}");
+            assert_eq!(
+                error.to_problem().detail.as_deref(),
+                Some("Invalid Content-Type header")
+            );
+        }
+    }
+
+    /// The limits here are on both sides of the 2 MB that axum applies to its own extractors.
+    #[tokio::test]
+    async fn a_multipart_body_is_held_to_the_configured_limit() {
+        const KIB: usize = 1024;
+        const MIB: usize = 1024 * KIB;
+
+        async fn upload(limit: usize, size: usize) -> Result<RequestData, Error> {
+            let mut body = b"--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\n".to_vec();
+            body.resize(body.len() + size, b'a');
+            body.extend_from_slice(b"\r\n--x--\r\n");
+            let mut runtime = runtime(with_schema(), Arc::new(Echo::default()));
+            runtime.multipart = multipart::MultipartLimits::resolve(&MultipartConfig::default(), None, Some(limit));
+            read(&runtime, request(Method::POST, Some(MULTIPART)), Body::from(body)).await
+        }
+
+        let accepted = upload(4 * MIB, 3 * MIB).await.expect("the body is within the limit");
+        assert_eq!(accepted.json().expect("the parsed parts")["file"]["size"], 3 * MIB);
+
+        let error = upload(KIB, 2 * KIB).await.expect_err("the body is too large");
+        assert_eq!(error.code(), ProblemCode::PayloadTooLarge);
+        assert_eq!(
+            error.to_problem().detail.as_deref(),
+            Some("The request body exceeds the limit of 1024 bytes")
+        );
     }
 
     #[tokio::test]

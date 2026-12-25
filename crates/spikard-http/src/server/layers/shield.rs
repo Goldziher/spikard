@@ -4,6 +4,7 @@ use super::{LayerState, RequestIdCell, Step};
 use crate::error::{Error, FailureInfo};
 use axum::body::Body;
 use axum::extract::{Request, State};
+use axum::http::Extensions;
 use axum::middleware::Next;
 use axum::response::Response;
 use futures::FutureExt;
@@ -34,26 +35,41 @@ pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Re
     extensions.insert(id.clone());
     extensions.insert(span.clone());
 
-    let respond = move |payload: Box<dyn Any + Send + 'static>| panic_response(payload.as_ref(), &id, &span);
+    let respond =
+        move |payload: Box<dyn Any + Send + 'static>| panic_response(payload.as_ref(), Some(&id), Some(&span));
     match CatchPanic::custom(next, respond).oneshot(request).await {
         Ok(response) => response.map(Body::new),
         Err(never) => match never {},
     }
 }
 
-/// The problem of a panic. Step 2 did not get to finish the response, so the request ID is added here.
-fn panic_response(payload: &(dyn Any + Send), id: &RequestIdCell, span: &RequestSpanCell) -> Response {
+/// Answer a panic of `steps` like [`catch_panic`], inside step 7, so that the `on_error` hooks receive it.
+///
+/// `extensions` are those of the request, with the cells of step 1.
+pub(super) async fn catch_panic_for_hooks(
+    extensions: &Extensions,
+    steps: impl Future<Output = Response> + Send,
+) -> Response {
+    match AssertUnwindSafe(steps).catch_unwind().await {
+        Ok(response) => response,
+        Err(payload) => panic_response(payload.as_ref(), extensions.get(), extensions.get()),
+    }
+}
+
+/// The problem of a panic. The step that returns it can be outside step 2, so the request ID is added here.
+fn panic_response(payload: &(dyn Any + Send), id: Option<&RequestIdCell>, span: Option<&RequestSpanCell>) -> Response {
     let error = Error::from_panic(payload);
-    let span = span.0.get().cloned().unwrap_or_else(Span::none);
+    let span = span.and_then(|cell| cell.0.get()).cloned().unwrap_or_else(Span::none);
     span.record("http.response.status_code", error.status().as_u16());
     span.in_scope(|| error.log_failure());
 
+    let id = id.and_then(|cell| cell.0.get());
     let mut problem = error.to_problem();
-    if let Some(id) = id.0.get() {
+    if let Some(id) = id {
         problem = problem.with_request_id(id);
     }
     let mut response = crate::response::into_axum(Error::from(problem).to_response());
-    if let Some(value) = id.0.get().and_then(|id| id.parse().ok()) {
+    if let Some(value) = id.and_then(|id| id.parse().ok()) {
         response.headers_mut().insert("x-request-id", value);
     }
     response.extensions_mut().insert(FailureInfo(Arc::new(error)));

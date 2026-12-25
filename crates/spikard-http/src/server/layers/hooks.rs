@@ -1,5 +1,6 @@
 //! Step 7: the `on_request` hooks, and the boundary that runs the `on_error` hooks.
 
+use super::shield::catch_panic_for_hooks;
 use super::{LayerState, RequestIdCell, Step};
 use crate::error::{Error, FailureInfo};
 use crate::lifecycle::{
@@ -30,8 +31,8 @@ use std::sync::Arc;
 /// 2. writes the headers and the extensions of the returned data back to the request, and puts the data in its
 ///    extensions. The later steps keep the method and the URI of the client;
 /// 3. calls `next`;
-/// 4. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx. A 404 or 405
-///    without a route, and a 4xx that the handler returned, are not failures.
+/// 4. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx, and for a panic. A
+///    404 or 405 without a route, and a 4xx that the handler returned, are not failures.
 ///
 /// A hook that answers skips to the `on_response` hooks, which run here because step 13 does not. `on_error` runs for
 /// its response only when the status is 5xx.
@@ -57,20 +58,24 @@ pub(crate) async fn run(State(state): State<LayerState>, request: Request, next:
     }
 
     let mut seen = data.clone();
-    let outcome = match invalid_path {
-        Some(error) => Err(error),
-        None => run_on_request(&hooks, data, &seen).await,
-    };
-    let response = match outcome {
-        Ok(HookOutcome::Continue(data)) => {
-            let data = write_back(&mut parts, data);
-            seen = data.clone();
-            parts.extensions.insert(data);
-            next.run(Request::from_parts(parts, body)).await
+    let cells = parts.extensions.clone();
+    let steps = async {
+        let outcome = match invalid_path {
+            Some(error) => Err(error),
+            None => run_on_request(&hooks, data, &seen).await,
+        };
+        match outcome {
+            Ok(HookOutcome::Continue(data)) => {
+                let data = write_back(&mut parts, data);
+                seen = data.clone();
+                parts.extensions.insert(data);
+                next.run(Request::from_parts(parts, body)).await
+            }
+            Ok(HookOutcome::Respond(response)) => into_axum(response),
+            Err(error) => error.into_axum(),
         }
-        Ok(HookOutcome::Respond(response)) => into_axum(response),
-        Err(error) => error.into_axum(),
     };
+    let response = catch_panic_for_hooks(&cells, steps).await;
     run_on_error(hooks.on_error_hooks(), response, &seen).await
 }
 
@@ -537,6 +542,57 @@ mod tests {
         let response = send(app(config, get(describe)), request("/unknown")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert!(take(&calls).is_empty());
+    }
+
+    #[tokio::test]
+    async fn on_error_fires_for_a_panic_with_the_request_that_the_hooks_left() {
+        const MARKER: &str = "secret panic text";
+        async fn panics() -> StatusCode {
+            panic!("{MARKER}")
+        }
+
+        let broken = request_hook("audit", |request| async move {
+            assert_ne!(request.path(), "/orders/hook", "{MARKER}");
+            Ok(HookOutcome::Continue(request))
+        });
+        let (hook, calls) = reporter();
+        let config = with_hooks(LifecycleHooks::builder().on_request(broken).on_error(hook).build());
+        let router = app(config, get(panics));
+
+        for path in ["/orders/hook", "/orders/7"] {
+            let cell = RequestIdCell::default();
+            cell.0.set(Arc::from("req-1")).expect("an empty cell");
+            let mut request = request(path);
+            request.extensions_mut().insert(cell);
+
+            let response = send(router.clone(), request).await;
+
+            assert_eq!(take(&calls), [(ProblemCode::InternalServerError, 500)], "{path}");
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(response.headers()["x-reported"], "yes");
+            let body = body_of(response).await;
+            assert!(!body.contains(MARKER), "{body}");
+            let problem: Value = serde_json::from_str(&body).expect("a JSON body");
+            assert_eq!(problem["request_id"], "req-1");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_request_data_has_the_peer_address_and_the_request_id() {
+        let cell = RequestIdCell::default();
+        cell.0.set(Arc::from("req-1")).expect("an empty cell");
+        let peer = SocketAddr::from(([127, 0, 0, 1], 4000));
+        let mut request = request("/orders/7");
+        request.extensions_mut().insert(cell);
+        request.extensions_mut().insert(ConnectInfo(peer));
+        let echo = get(|request: Request| async move {
+            let data = request.extensions().get::<RequestData>().expect("the request data");
+            format!("{:?} {:?}", data.request_id(), data.remote_addr())
+        });
+
+        let response = send(app(ServerConfig::default(), echo), request).await;
+
+        assert_eq!(body_of(response).await, r#"Some("req-1") Some(127.0.0.1:4000)"#);
     }
 
     #[tokio::test]

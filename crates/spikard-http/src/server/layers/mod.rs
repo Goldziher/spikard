@@ -9,6 +9,7 @@
 //! | [`ClientAddress`] | [`select_policy`] | step 6, and [`admit`](super::pipeline::admit) for a JSON-RPC call |
 //! | `BackgroundHandle` | [`select_policy`] | handlers |
 //! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
+//! | `RequestSpanCell` | step 1, empty | step 2 fills it, so that a panic is logged in the span of the request |
 //! | `RequestData` without a body | step 7, after the `on_request` hooks | step 8 adds the claims, step 10 takes it |
 //! | `Claims` | step 8 | services that read the axum request themselves |
 //!
