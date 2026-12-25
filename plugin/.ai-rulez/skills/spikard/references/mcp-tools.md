@@ -14,8 +14,10 @@ The server needs a project root: the roots of the client, `--root`, or a `spikar
 
 - `language`: `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. Required unless `spikard.toml` names one
 - `out`: directory to write to. The default is `out` of `spikard.toml`, else `generated`
-- `stdout`: return the code in `inline_code` and write nothing. Only for a generator that writes one file
+- `stdout`: return the code in `inline_code` and write nothing. Only for the tools that list it
 - `dry_run`: return the action for every file and write nothing
+- `check`: write nothing, and fail with `stale_output` if a run would change a file
+- `diff`: write nothing, and return what a run would change as a patch. Not together with `check`
 - `force`: replace files that Spikard did not generate, and handler skeletons that may have been edited. Ask the user first
 
 ## `init_project`
@@ -33,37 +35,40 @@ Creates a project and returns the files and the next steps. Read [the state of t
 
 Generates everything that `spikard.toml` lists.
 
-- `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_openapi`
 
 - `schema` (required): path to the document
 - `dto`: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP
-- `language`, `out`, `stdout`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `strict`: fail if the schema has something that the code does not carry
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_asyncapi_handlers`
 
+Has no output for PHP and Elixir.
+
 - `schema` (required): path to the document
 - `dto`: as for `generate_openapi`
-- `language`, `out`, `stdout`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_jsonrpc`
 
 - `schema` (required): path to the OpenRPC document
-- `language`, `out`, `stdout`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_graphql`
 
 - `schema` (required): path to SDL or introspection JSON
 - `target`: `all` (default), `types`, `resolvers`, `schema`, or `rbs` for Ruby
-- `language`, `out`, `stdout`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_protobuf`
 
 - `schema` (required): path to the `.proto` file
 - `target`: `all` (default), `messages` or `services`
 - `include`: list of directories for imports
-- `language`, `out`, `stdout`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `out`, `stdout`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `generate_sql`
 
@@ -76,7 +81,7 @@ Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its 
 - `strict`: reject a column type that would become any JSON
 - `no_openapi`: write no OpenAPI document
 - `api_title`, `api_version`: `info` of the OpenAPI document
-- `language`, `out`, `dry_run`, `force`: see [Common parameters](#common-parameters)
+- `language`, `out`, `dry_run`, `check`, `diff`, `force`: see [Common parameters](#common-parameters)
 
 ## `validate`
 

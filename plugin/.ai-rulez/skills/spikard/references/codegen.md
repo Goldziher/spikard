@@ -10,19 +10,19 @@ brew install goldziher/tap/spikard
 
 ## State of the generated code
 
-The generators write models and handler stubs. For every language except Rust, treat a generated application and the registration of its routes as code that does not run with the current packages. The known causes:
+The generators write models and handler stubs. The OpenAPI and OpenRPC output for Python, Ruby and Rust and the AsyncAPI output for Rust use the names that the packages export: complete the handler file. Do not expect this other output to run with the current packages:
 
 - `spikard init`: the applications for Python, TypeScript, PHP and Elixir import names that the packages do not export.
-- OpenAPI: the same is true of the handlers for Python, TypeScript and Elixir. The output for Ruby is a Sinatra application and does not use the `spikard` gem.
-- AsyncAPI: the same is true of the handlers for every language except Rust.
-- OpenRPC: the start-up block at the end of the Python file imports `Spikard`, which does not exist. The output for Ruby uses WEBrick, not the `spikard` gem.
+- OpenAPI: the output for TypeScript can fail the type check, because it imports the types `TypedRequest` and `TypedResponse`. The output for PHP has controllers that no application calls.
+- AsyncAPI: the packages for Python, TypeScript and Ruby have no WebSocket or SSE routes. There is no output for PHP and Elixir.
+- OpenRPC: the output for PHP and Elixir is a dispatcher that no application calls.
 - Elixir: most of the output uses modules that the package does not have.
 
 A command that succeeds and a schema that is valid do not prove that the code runs. Work like this:
 
-1. Generate, and keep the models.
-2. Write the application and the handlers yourself, as in the reference of the language.
-3. Keep your code in other files than the generated ones. The next run replaces those, except the handler skeletons for AsyncAPI and OpenRPC, which only `--force` replaces.
+1. Generate.
+2. Implement the operations in the handler file. If the output is in the list above, keep its models and write the application and the handlers yourself, as in the reference of the language.
+3. Do not edit a file whose header forbids it: the next run replaces it.
 4. Start the application and send a request.
 
 ## Create a project
@@ -52,13 +52,26 @@ spikard generate openapi api/openapi.yaml --lang python --dto msgspec --dry-run
 spikard generate openapi api/openapi.yaml --lang python --dto msgspec
 ```
 
-AsyncAPI 3.0, for WebSocket channels and server-sent events:
+The output directory gets files of two owners. A run replaces the files of Spikard. It creates the handler file once and then leaves it to you, unless you pass `--force`:
+
+| Language | Spikard replaces | You own |
+| --- | --- | --- |
+| Python | `__init__.py`, `models.py`, `routes.py`, `client.py`, `test_operations.py` | `handlers.py` |
+| TypeScript | `models.ts`, `routes.ts`, `client.ts`, `operations.test.ts` | `handlers.ts` |
+| Rust | `mod.rs`, `models.rs`, `routes.rs`, `client.rs`, `tests.rs` | `handlers.rs` |
+| Ruby | `models.rb`, `routes.rb`, `client.rb`, `operations_spec.rb` | `handlers.rb` |
+| PHP | `Models.php`, `Routes.php` | `Handlers.php` |
+| Elixir | `router.ex` | `handlers.ex` |
+
+After a change to the schema, generate again and add the missing operations to the handler file. The type checker, the compiler or the start of the application names them. The generated tests call every operation and fail until you write the handlers.
+
+AsyncAPI 3.0, for WebSocket channels and server-sent events, with the same two owners of the files:
 
 ```bash
-spikard generate asyncapi api/asyncapi.yaml --lang typescript --out src/generated
+spikard generate asyncapi api/asyncapi.yaml --lang rust --out src/generated
 ```
 
-OpenRPC, for JSON-RPC 2.0:
+OpenRPC, for JSON-RPC 2.0, also with a handler file of yours:
 
 ```bash
 spikard generate jsonrpc api/openrpc.json --lang ruby
@@ -104,6 +117,18 @@ spikard generate sql queries --schema schema.sql --lang python
 
 This output has no handler. You write the handler and the database access.
 
+## Check for stale output
+
+After `spikard generate`, `--check` fails with exit code 4 if a run would change a file, and `--diff` prints the changes as a patch. Both write nothing. Use `--check` in CI:
+
+```bash
+spikard generate openapi api/openapi.yaml --lang python
+spikard generate openapi api/openapi.yaml --lang python --check
+spikard generate openapi api/openapi.yaml --lang python --diff
+```
+
+A handler file that you edited is not stale.
+
 ## Project file
 
 `spikard generate` without a kind generates everything that `spikard.toml` lists:
@@ -126,8 +151,10 @@ spikard generate
 | --- | --- |
 | `--lang` | `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. Required unless `spikard.toml` names one |
 | `--out` | Directory to write to. The default is `out` of `spikard.toml`, else `generated`. The command names the files |
-| `--stdout` | Print the code of a generator that writes one file |
+| `--stdout` | OpenAPI, GraphQL and Protobuf: print the code and write nothing |
 | `--dry-run` | Print the plan for every file and write nothing |
+| `--check` | Write nothing, and fail with exit code 4 if a run would change a file |
+| `--diff` | Write nothing, and print what a run would change as a patch. Not together with `--check` |
 | `--force` | Replace files that Spikard did not generate, and the handler skeletons that you may have edited |
 | `--dto` | OpenAPI and AsyncAPI: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP |
 | `--target` | GraphQL: `all`, `types`, `resolvers`, `schema`, or `rbs` for Ruby. Protobuf: `all`, `messages` or `services` |
@@ -135,7 +162,7 @@ spikard generate
 | `--schema` | SQL: a file with the table definitions. Required, repeat it for more |
 | `--dialect` | SQL: `postgresql` (default), `mysql`, `sqlite`, `mssql`, `oracle` or `snowflake` |
 | `--decimal-mode` | SQL: `string-pattern` keeps the precision of a decimal, `number` does not |
-| `--strict` | SQL: reject a column type that would become any JSON |
+| `--strict` | OpenAPI: fail if the schema has something that the code does not carry. SQL: reject a column type that would become any JSON |
 | `--root` | Directory that relative paths start in and that no path leaves |
 | `--format` | `text` or `json` |
 
@@ -151,13 +178,13 @@ With `--format json`, a failed command prints one document. A failed MCP call re
     "code": "write_conflict",
     "message": "...",
     "causes": [],
-    "location": { "path": "generated/openapi_handlers.py", "line": null, "column": null },
+    "location": { "path": "generated/routes.py", "line": null, "column": null, "pointer": null },
     "hint": "..."
   }
 }
 ```
 
-Branch on `code`, not on `message`. Follow `hint` if there is one, else look the code up before you retry:
+A place in a schema is a line and a column, or a JSON Pointer in `pointer`. Branch on `code`, not on `message`. Follow `hint` if there is one, else look the code up before you retry:
 
 ```bash
 spikard explain write_conflict
@@ -168,6 +195,7 @@ spikard explain write_conflict
 | 1 | `internal_error` |
 | 2 | `usage_error`, `path_outside_root`, `path_unresolvable`, `no_project_root` |
 | 3 | `input_not_found`, `invalid_input` |
+| 4 | `stale_output` |
 | 5 | `write_conflict` |
 
 `spikard validate` also exits with 3 for an invalid schema, and `spikard doctor` with 6 when a check failed or none could run.

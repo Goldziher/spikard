@@ -67,7 +67,7 @@ Lifecycle hooks, dependency injection, server-sent events and WebSocket handlers
 
 ## Start from an API schema
 
-Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. Outside Rust, do not expect the project of `spikard init` or generated routes to run with the current packages. Keep the generated models, and write the handlers as in the reference of the language.
+Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. For OpenAPI and OpenRPC in Python, Ruby and Rust, and for AsyncAPI in Rust, complete the generated handler file. Do not expect the project of `spikard init` outside Rust, or other generated routes, to run with the current packages: keep the generated models there, and write the handlers as in the reference of the language.
 
 - [references/codegen.md](references/codegen.md): the commands, their options, the errors and the state of the generated code
 - [references/mcp-tools.md](references/mcp-tools.md): the same operations as MCP tools, with their parameters

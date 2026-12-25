@@ -35,10 +35,12 @@ app.run
 require "dry-struct"
 require "spikard"
 
+# The Dry::Types that the body class names.
 module Types
   include Dry.Types()
 end
 
+# The body of a request to /orders.
 class Order < Dry::Struct
   attribute :item, Types::String
   attribute :quantity, Types::Integer
@@ -155,14 +157,17 @@ The application under test:
 require "dry-struct"
 require "spikard"
 
+# The Dry::Types that the body class names.
 module Types
   include Dry.Types()
 end
 
+# The body of a request to /sum.
 class Numbers < Dry::Struct
   attribute :numbers, Types::Array.of(Types::Integer)
 end
 
+# The handler, which a test can call without a server.
 module Calculator
   def self.add(payload)
     {sum: payload.numbers.sum}
