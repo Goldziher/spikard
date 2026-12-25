@@ -14,7 +14,7 @@ use spikard_http::{
     ApiKeyAuthConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
     HandlerResult, JsonRpcConfig, JwtAuthConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
     Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route, SchemaValidator,
-    ServerConfig, StaticFilesConfig, request_hook, response_hook,
+    ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook, websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -87,6 +87,15 @@ impl Handler for Hang {
         _request_data: RequestData,
     ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(std::future::pending())
+    }
+}
+
+/// A WebSocket handler that never answers a message.
+struct Silent;
+
+impl WebSocketHandler for Silent {
+    async fn handle_message(&self, _message: Value) -> Option<Value> {
+        None
     }
 }
 
@@ -455,6 +464,18 @@ fn denied_requests() -> Vec<Case> {
     ]
 }
 
+fn websocket_without_handshake() -> Case {
+    let router = Router::new()
+        .route("/ws", axum::routing::get(websocket_handler::<Silent>))
+        .with_state(WebSocketState::new(Silent));
+    Case::new(
+        "request for a WebSocket that is not a handshake",
+        router,
+        || Request::get("/ws").body(Body::empty()).expect("request"),
+        ProblemCode::BadRequest,
+    )
+}
+
 /// Requests that no handler of the application receives.
 fn unrouted_requests() -> Vec<Case> {
     let static_files = ServerConfig {
@@ -466,11 +487,12 @@ fn unrouted_requests() -> Vec<Case> {
         }],
         ..ServerConfig::default()
     };
-    let asyncapi = ServerConfig {
+    let asyncapi = || ServerConfig {
         asyncapi: Some(AsyncApiConfig {
             enabled: true,
             spec: None,
         }),
+        max_body_size: Some(8),
         ..ServerConfig::default()
     };
     let jsonrpc = || ServerConfig {
@@ -504,9 +526,15 @@ fn unrouted_requests() -> Vec<Case> {
         ),
         Case::new(
             "malformed JSON for an AsyncAPI endpoint",
-            accepting(get_route(), asyncapi),
+            accepting(get_route(), asyncapi()),
             || post_to("/asyncapi/parse", "application/json", "{"),
             ProblemCode::BadRequest,
+        ),
+        Case::new(
+            "AsyncAPI document larger than the limit of the server",
+            accepting(get_route(), asyncapi()),
+            || post_to("/asyncapi/parse", "application/json", r#"{"asyncapi": "3.0.0"}"#),
+            ProblemCode::PayloadTooLarge,
         ),
         Case::new(
             "JSON-RPC request with another content type",
@@ -520,6 +548,7 @@ fn unrouted_requests() -> Vec<Case> {
             || post_to("/rpc", "application/json", "[1, 2, 3, 4]"),
             ProblemCode::PayloadTooLarge,
         ),
+        websocket_without_handshake(),
     ]
 }
 
@@ -661,7 +690,7 @@ async fn every_rejection_is_a_problem_with_its_code() {
     }
 
     assert!(broken.is_empty(), "{}", broken.join("\n"));
-    assert_eq!(cases.len(), 36);
+    assert_eq!(cases.len(), 38);
 }
 
 #[tokio::test]
