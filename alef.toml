@@ -51,6 +51,11 @@ user_owned = [
   # committed file only loads app.rb, where spikard-alef-ext emits `Spikard::App`, so it holds no
   # generated code that can go stale. Remove this entry once alef fixes the template. ~keep
   "packages/ruby/lib/spikard/service.rb",
+  # The two PHP files below declare no class. alef writes a global `App` to Service.php and an `App` whose
+  # methods all throw to App.php, both in stages no extension hook reaches, and no option turns them off.
+  # spikard-alef-ext emits the one application class, `Spikard\App`, to packages/php/src. ~keep
+  "crates/spikard-php/src/App.php",
+  "crates/spikard-php/src/Service.php",
   # HandlerResult.kt, Request.kt and RequestData.kt were declared here on the grounds that
   # each was "referenced by five e2e/kotlin_android tests". That stopped being true, and
   # nothing caught it, because `user_owned` is exactly the declaration that stops alef
@@ -365,7 +370,8 @@ output = "packages/ruby/sig/"
 [crates.php]
 extension_name = "spikard_php"
 feature_gate = "extension-module"
-exclude_types = ["TestClient"]
+# ~keep `Spikard\App` from spikard-alef-ext is the one application class, so the extension registers none.
+exclude_types = ["App", "TestClient"]
 # ~keep PHP route handlers are registered as request-bound Zend callables, which alef refuses
 # to bridge into `Send + Sync` Rust trait objects by default. spikard's generated bridge stores
 # only a usize index into a per-thread registry, so the callable is never moved across threads:
@@ -811,7 +817,7 @@ precondition = "command -v php >/dev/null 2>&1"
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
-e2e = "cd e2e/php && composer install --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
+e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
@@ -1087,7 +1093,7 @@ name = "Spikard"
 package_name = "goldziher/spikard"
 badge_url = "https://img.shields.io/packagist/v/goldziher/spikard?label=PHP&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the global `App` class."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the `Spikard\\App` class."
 package_manager = ["composer"]
 snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
 

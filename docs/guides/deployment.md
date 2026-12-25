@@ -23,7 +23,7 @@ either into a container. The `spikard` CLI has no command that serves an applica
 
 === "PHP"
 
-    Copy `App.php` next to your program first, as the [quick start](../getting-started/quickstart.md#run-it) shows.
+    Install the extension and the package first, as [Installation](../getting-started/installation.md) shows.
 
     --8<-- "snippets/php/run_app.md"
 

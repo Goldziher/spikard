@@ -52,10 +52,10 @@ has longer programs, also for Elixir, Go, Java and C#.
 
 === "PHP"
 
-    Save the program as `public/app.php`, because it loads `../vendor/autoload.php`. It needs the `spikard_php` extension.
+    Install the `spikard_php` extension and the PHP package (see [Installation](installation.md)). Save the program as
+    `public/app.php`, because it loads `../vendor/autoload.php`. Then run:
 
     ```bash
-    composer require {{ package.php }}
     php -d extension=spikard_php public/app.php
     ```
 

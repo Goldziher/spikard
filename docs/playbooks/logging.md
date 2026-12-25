@@ -43,7 +43,9 @@ trace logs on for the whole server.
 
     declare(strict_types=1);
 
-    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
+    require __DIR__ . '/vendor/autoload.php';
+
+    use Spikard\App;
 
     $app = new App();
 

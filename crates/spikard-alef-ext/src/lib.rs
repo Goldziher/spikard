@@ -126,8 +126,8 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded gemspec, the Elixir `mix.exs`, the Java `pom.xml` or the manifest
-    /// of the C ABI crate has a form the rewrite does not recognize.
+    /// Returns an error if the scaffolded gemspec, `composer.json`, the Elixir `mix.exs`, the Java `pom.xml` or
+    /// the manifest of the C ABI crate has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -149,6 +149,7 @@ impl Extension for HttpExtension {
             Language::Ffi => emit::ffi::use_workspace_lints(files)?,
             Language::Java => emit::java::drop_preview_features(files)?,
             Language::Kotlin => emit::kotlin::drop_sample(files),
+            Language::Php => emit::php::wire_composer_manifests(files)?,
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::rewrite_mix_project(files)?;
@@ -439,7 +440,13 @@ mod tests {
             (
                 "php/app.php",
                 include_str!("templates/php/app.php.jinja"),
-                &["authorization", "lifecycleHooks", "openrpcSpec", "applyRouteOptions"],
+                &[
+                    "authorization",
+                    "lifecycleHooks",
+                    "openrpcSpec",
+                    "applyRouteOptions",
+                    "registerRoute",
+                ],
             ),
         ];
 
