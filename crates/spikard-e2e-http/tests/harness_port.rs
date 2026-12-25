@@ -1,5 +1,7 @@
-//! Every harness reads the port its spawner chose and hands it to the server through the
-//! configuration, so no suite relies on the server reading the environment. ~keep
+//! The harnesses listed in `PORT_WIRING` read the port their spawner chose and pass it to the
+//! server through the configuration. Java is missing because its generated `App` has no `config`
+//! method, so it still needs the server to read `SPIKARD_SERVER_PORT`. These tests check the
+//! generated text, not that a binding applies the configuration it receives. ~keep
 
 use std::path::PathBuf;
 
@@ -80,17 +82,18 @@ fn e2e_config() -> E2eConfig {
     config
 }
 
+/// The crate configuration with the `App.config` exclusion that alef.toml declares, because a
+/// renderer that honours it would drop the call that passes the port. ~keep
+fn crate_config() -> ResolvedCrateConfig {
+    let mut config = ResolvedCrateConfig::default();
+    config.exclude.methods = vec!["App.config".to_owned()];
+    config
+}
+
 /// The text of the one generated file with this name.
 fn harness(language: &str, file_name: &str) -> String {
     let files = E2eHttpExtension::new()
-        .emit_e2e(
-            &groups(),
-            &e2e_config(),
-            &ResolvedCrateConfig::default(),
-            language,
-            &[],
-            &[],
-        )
+        .emit_e2e(&groups(), &e2e_config(), &crate_config(), language, &[], &[])
         .expect("harness renders");
     let mut matching = files.into_iter().filter(|file| file.path.ends_with(file_name));
     let file = matching
