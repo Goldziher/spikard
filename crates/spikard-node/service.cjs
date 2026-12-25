@@ -180,6 +180,10 @@ class App {
   /**
    * Run the HTTP server using the configured routes.
    *
+   * Emits one `info` event, `server started`, with the bound address, the port and
+   * `route_count`. An attached Axum router counts as one route. The application installs the
+   * `tracing` subscriber; without one the event is discarded.
+   *
    * # Errors
    *
    * Returns an error if server construction or execution fails.
