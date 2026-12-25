@@ -581,6 +581,33 @@
     }
   },
   {
+    "id": "delete_with_body",
+    "description": "Tests DELETE with a JSON request body that reaches the handler",
+    "category": "http_methods",
+    "docs": { "topic": "http_methods", "stem": "delete_with_body" },
+    "behaviour": { "kind": "echo", "from": "body" },
+    "http": {
+      "handler": {
+        "route": "/items/{id}",
+        "method": "DELETE",
+        "parameters": { "path": { "id": { "type": "string" } } },
+        "body_schema": {
+          "type": "object",
+          "properties": { "reason": { "type": "string" } },
+          "additionalProperties": false,
+          "required": ["reason"]
+        }
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/items/1",
+        "headers": { "Content-Type": "application/json" },
+        "body": { "reason": "obsolete" }
+      },
+      "expected_response": { "status_code": 200, "body": { "reason": "obsolete" } }
+    }
+  },
+  {
     "id": "head_get_metadata_without_body",
     "description": "Tests HEAD method returns headers without response body",
     "category": "http_methods",
