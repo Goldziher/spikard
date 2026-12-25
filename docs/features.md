@@ -17,7 +17,7 @@ These features are in the Rust crates. A binding has them only where
 - Validation of parameters and JSON bodies: [parameter test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/parameters_full.rs), [validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/validation_coverage.rs)
 - RFC 9457 problem responses: [error reference](reference/errors.md), [error mapper test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/error_mapper.rs)
 - Dependency injection with values and factories: [injection test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/di_integration.rs), [guide](guides/dependency-injection.md)
-- Per-route lifecycle hooks: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
+- Lifecycle hooks that run on every route: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
 - Background tasks that run after the response: [background test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_background_tasks.rs)
 - OpenAPI document with Swagger UI and ReDoc pages: [document test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
 - In-process test client: [test client test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/test_client_from_app.rs), [guide](guides/testing.md)

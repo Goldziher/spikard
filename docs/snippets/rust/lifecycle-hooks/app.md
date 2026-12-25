@@ -1,18 +1,7 @@
 ```rust
 use axum::http::HeaderValue;
 use serde_json::json;
-use spikard::{
-    App, HookOutcome, HttpResponse, LifecycleHookRef, LifecycleHooksConfig, ProblemDetails, RequestContext, get,
-    request_hook, response_hook,
-};
-
-fn hook(name: &str) -> LifecycleHookRef {
-    LifecycleHookRef {
-        name: name.to_string(),
-        handler: name.to_string(),
-        ..LifecycleHookRef::default()
-    }
-}
+use spikard::{App, HookOutcome, HttpResponse, ProblemDetails, RequestContext, get, request_hook, response_hook};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -32,14 +21,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(response)
     }));
 
-    // A hook runs only on the routes that name it.
-    let hooks = LifecycleHooksConfig {
-        on_request: vec![hook("require-tenant")],
-        on_response: vec![hook("add-region")],
-        ..LifecycleHooksConfig::default()
-    };
-
-    app.route(get("/projects").lifecycle_hooks(hooks), |_ctx: RequestContext| async {
+    // The hooks run on every route.
+    app.route(get("/projects"), |_ctx: RequestContext| async {
         Ok(HttpResponse::json(json!({ "projects": ["apollo"] })))
     })?;
     app.route(get("/health"), |_ctx: RequestContext| async {

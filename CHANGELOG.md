@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
   - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
-- **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments.
+- **Breaking:** dependency injection is always compiled in the Rust crates.
 - **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
@@ -75,8 +75,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
 - **Breaking:** a WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `WebSocketState::with_config` changes the limits and the allowed origins.
 - WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
+- **Breaking:** every request passes through the same steps in one order, whatever the source of its route is; [Middleware](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline) lists them. The effects:
+  - A setting on a route replaces the one of the server: timeout, body limit, rate limit, compression, request ID and credentials. `request_id` with `enabled: false`, and `compression` with both encodings off, turn off the setting of the server for the route.
+  - The rate limit counts a request before its credentials are checked, and every rejection by a later step has the CORS headers of its route.
+  - An unknown path, and a method that a path does not accept, get the settings of the server. With `jwt_auth` or `api_key_auth` there, a request without credentials gets 401 instead of 404 or 405.
+  - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. The failures are `-32602` for invalid parameters, `-32001` and `-32003` for a request that is not authenticated or not permitted, `-32029` for the rate limit, and `-32603` for the rest.
+- **Breaking:** the hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build.
+- **Breaking:** validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client.
+- **Breaking:** `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns.
+- **Breaking:** the declared `Content-Type` alone decides how a body is parsed. A form field that occurs more than once is an array, and without a request schema every form value stays text. The body and the content type of a form reach the handler unchanged; its fields are in `RequestData::json`. A multipart body without a boundary answers 400.
+- An empty body on a route with a request schema answers 400 instead of 422.
+- **Breaking:** two routes with the same method and path, and paths that conflict, are an error when the router is built.
+- **Breaking (Rust):** `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`.
+- A panic anywhere in the request pipeline is a 500 problem with the request ID. A panic in a WebSocket handler closes the connection with code 1011, and a panic in an SSE producer ends that stream. The server logs each of them.
+- `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
+- `max_body_size` applies to a whole gRPC request, and `GrpcConfig::enabled` set to `false` turns gRPC off.
+- A response that is a failure is not compressed.
 
 ### Added
+
+- `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build.
+- Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
 
 - `ProblemCode`: the registry of problem codes with status, title and type URI. `ProblemDetails` carries `code` and `errors`.
 - `spikard_http::Error` (`spikard::HandlerError`), `BuildError` and `ServerError`.
@@ -110,8 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RateLimitConfig.per_second` was applied as the number of seconds between two requests, so the default allowed one request per 100 seconds after the burst. Limits now follow the configured rate, and idle client addresses are removed from memory.
 - The `loc` and `ctx.unexpected_field` of a validation error name a property exactly, also when its name contains `/`, `~` or a quote.
 - The Swagger UI and ReDoc pages escape the configured spec path and title.
+- A response of a route with CORS keeps the `Vary` header that the handler sets.
+- A request body that takes longer than one second to arrive is no longer refused. `request_timeout` now covers the arrival of the body, and a body that stalls past it answers 408. Without `request_timeout` there is no time limit, so set one.
+- Headers that an `on_request` hook changes reach authentication, the later steps and the handler.
+- `App::config` keeps the hooks that were registered before it. They run after those of the configuration.
 
 ### Removed
+
+- **Breaking (Rust):** `StructuredError` and `shield_panic`. Use `ProblemDetails`, and `catch_unwind` in your own code.
 
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.

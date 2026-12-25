@@ -46,20 +46,7 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 ## Execution order
 
-Spikard runs the per-route options in a fixed order, whatever order you write them in:
-
-1. Request timeout
-2. Request ID
-3. API key authentication
-4. JWT authentication
-5. Authorization
-6. Rate limit
-7. CORS
-8. Compression
-9. Body limit
-10. Handler
-
-Rust lifecycle hooks of the same kind run in the order you register them.
+Spikard runs the options in a fixed order, whatever order you write them in. [Request pipeline](../concepts/middleware.md#request-pipeline) lists the steps.
 
 ## Testing middleware
 

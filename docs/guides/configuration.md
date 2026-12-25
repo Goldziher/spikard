@@ -96,7 +96,8 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 - The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,
   `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
-  `api_key_auth` set there, each of them needs credentials. To keep a route open, set the credentials per route instead
+  `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in
+  [`public_routes`](../concepts/middleware.md#public-routes)
 
 ## Rate Limits
 
