@@ -440,7 +440,15 @@ def replaced_suites(target: Path) -> list[dict[str, str]]:
     return rules
 
 
-def test_no_generated_suite_has_a_default_address(tmp_path: Path) -> None:
+@pytest.mark.parametrize("tree", ["e2e", "test_apps"])
+@pytest.mark.parametrize("language", sorted(set(LANGUAGES) - contract_suites(REPO_ROOT) - suite_counts.NO_SERVER))
+def test_no_committed_suite_has_a_default_address(language: str, tree: str) -> None:
+    pattern, _ = suite_counts.MARKERS[language]
+    assert list((REPO_ROOT / tree).glob(pattern)), f"no test of {language} was examined"
+    assert suite_counts.url_fallbacks(language, REPO_ROOT / tree) == []
+
+
+def test_the_replacements_remove_every_default_address(tmp_path: Path) -> None:
     paths = {rule["path"] for rule in replaced_suites(tmp_path)}
 
     # This crate renders the Ruby specs, and tests/harness.rs checks them. ~keep
