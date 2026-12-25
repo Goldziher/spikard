@@ -1,10 +1,12 @@
-//! `App::route` refuses a route whose tool metadata cannot be used, and says which route and which field.
+//! `App::route` refuses a route whose tool metadata cannot be used, and says which route and which field. Building the
+//! router refuses two routes with the same tool name.
 
 use axum::http::StatusCode;
 use serde_json::json;
 use spikard::testing::test_client_from_app;
 use spikard::{
-    ApiKeyConfig, App, AppError, HttpResponse, Method, RequestContext, Route, RouteBuilder, ToolInfo, get, post, put,
+    ApiKeyConfig, App, AppError, HttpResponse, Method, RequestContext, Route, RouteBuilder, ServerConfig, ToolInfo,
+    get, post, put,
 };
 use spikard_core::RouteTool;
 
@@ -18,6 +20,18 @@ fn register(route: RouteBuilder) -> Result<(), String> {
         Err(AppError::Route(message)) => Err(message),
         Err(error) => panic!("not a registration error: {error}"),
     }
+}
+
+/// An application with one route for each builder.
+fn app(config: ServerConfig, routes: impl IntoIterator<Item = RouteBuilder>) -> App {
+    let mut app = App::new().config(config);
+    for route in routes {
+        app.route(route, |_ctx: RequestContext| async {
+            Ok(HttpResponse::new(StatusCode::OK))
+        })
+        .expect("each route is valid on its own");
+    }
+    app
 }
 
 fn refusal(message: &str) -> Result<(), String> {
@@ -66,6 +80,36 @@ fn a_route_with_uploaded_files_is_refused_only_as_a_tool() {
     assert_eq!(
         register(route().tool(ToolInfo::new("upload_avatar", "Store an avatar."))),
         refusal("POST /avatars cannot be a tool: it takes uploaded files")
+    );
+}
+
+#[test]
+fn a_route_with_a_file_in_its_body_schema_is_refused_only_as_a_tool() {
+    let route = || {
+        post("/avatars").request_schema_json(json!({
+            "type": "object",
+            "properties": { "avatar": { "type": "string", "format": "binary" }, "name": { "type": "string" } },
+        }))
+    };
+    assert_eq!(register(route()), Ok(()));
+    assert_eq!(
+        register(route().tool(ToolInfo::new("upload_avatar", "Store an avatar."))),
+        refusal("POST /avatars cannot be a tool: it takes uploaded files")
+    );
+}
+
+#[test]
+fn a_path_parameter_that_is_not_in_the_path_is_refused_only_as_a_tool() {
+    let route = || {
+        get("/users/{id}").params_schema_json(json!({
+            "type": "object",
+            "properties": { "user_id": { "type": "string", "source": "path" } },
+        }))
+    };
+    assert_eq!(register(route()), Ok(()));
+    assert_eq!(
+        register(route().tool(ToolInfo::new("get_user", "Return one user."))),
+        refusal("GET /users/{id} cannot be a tool: the path has no placeholder for the path parameter `user_id`")
     );
 }
 
@@ -160,6 +204,63 @@ fn the_api_key_parameters_of_the_route_are_not_part_of_the_tool() {
             "{source}: {message}"
         );
         assert_eq!(register(route.api_key_auth(config)), Ok(()), "{source}");
+    }
+}
+
+#[tokio::test]
+async fn a_tool_name_of_two_routes_is_an_error_of_the_build_with_both_routes() {
+    let duplicate = || {
+        app(
+            ServerConfig::default(),
+            [
+                get("/users").tool(ToolInfo::new("users", "List the users.")),
+                get("/teams").tool(ToolInfo::new("teams", "List the teams.")),
+                post("/users").tool(ToolInfo::new("users", "Create a user.")),
+            ],
+        )
+    };
+    for outcome in [
+        duplicate().into_router().map(drop),
+        duplicate().into_router_and_config().map(drop),
+        duplicate().run().await,
+    ] {
+        let error = outcome.expect_err("two routes have the tool name `users`");
+        assert!(matches!(error, AppError::Server(_)), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "Failed to build server: tool name `users` is used by GET /users and POST /users"
+        );
+    }
+}
+
+#[test]
+fn tool_names_that_differ_only_in_case_are_different() {
+    let routes = [
+        get("/users").tool(ToolInfo::new("users", "List the users.")),
+        post("/users").tool(ToolInfo::new("Users", "Create a user.")),
+    ];
+    assert!(app(ServerConfig::default(), routes).into_router().is_ok());
+}
+
+#[test]
+fn an_api_key_parameter_of_the_server_does_not_refuse_the_build() {
+    for (source, config) in [
+        ("header", ApiKeyConfig::from_keys(["key"]).with_header_name("Token")),
+        ("query", ApiKeyConfig::from_keys(["key"]).with_query_parameter("token")),
+    ] {
+        let config = ServerConfig {
+            api_key_auth: Some(config),
+            ..ServerConfig::default()
+        };
+        let route = get("/users")
+            .params_schema_json(json!({
+                "type": "object",
+                "properties": { "token": { "type": "string", "source": source } },
+                "required": ["token"],
+            }))
+            .tool(ToolInfo::new("list_users", "List the users."));
+        let outcome = app(config, [route]).into_router().map(drop);
+        assert!(outcome.is_ok(), "{source}: {outcome:?}");
     }
 }
 

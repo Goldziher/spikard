@@ -271,7 +271,11 @@ fn check_route(route: &Route, label: &str) -> Result<(), ToolError> {
             reason,
         })
     };
-    if route.file_params.is_some() {
+    let has_file_in_body = route
+        .request_validator
+        .as_ref()
+        .is_some_and(|validator| validator.has_binary_fields());
+    if route.file_params.is_some() || has_file_in_body {
         return unsupported("it takes uploaded files".to_string());
     }
     if matches!(route.method, Method::Connect | Method::Trace) {
@@ -292,6 +296,12 @@ fn check_route(route: &Route, label: &str) -> Result<(), ToolError> {
                 "`{name}` is both a path placeholder and a {kind} parameter; rename one of them"
             ));
         }
+    }
+    let unmatched = validator
+        .part_members(ParameterSource::Path)
+        .find(|(name, _, _)| !path_placeholders(&route.path).any(|placeholder| placeholder == *name));
+    if let Some((name, _, _)) = unmatched {
+        return unsupported(format!("the path has no placeholder for the path parameter `{name}`"));
     }
     Ok(())
 }
@@ -391,6 +401,8 @@ pub enum ToolError {
 mod tests {
     use super::*;
     use crate::parameters::ParameterValidator;
+    use crate::validation::SchemaValidator;
+    use std::sync::Arc;
 
     fn field_error(info: &ToolInfo) -> Option<(&'static str, String)> {
         match info.validate("GET /users") {
@@ -578,12 +590,24 @@ mod tests {
             file_params: Some(json!({ "avatar": { "required": true } })),
             ..Route::default()
         };
+        let upload = |schema: Value| Route {
+            request_validator: Some(Arc::new(SchemaValidator::new(schema).expect("valid schema"))),
+            ..Route::default()
+        };
+        let file = json!({ "type": "string", "format": "binary" });
+        let one_file = upload(json!({ "type": "object", "properties": { "avatar": file } }));
+        let many_files = upload(json!({
+            "type": "object",
+            "properties": { "photos": { "type": "array", "items": file } },
+        }));
         let trace = Route {
             method: Method::Trace,
             ..Route::default()
         };
         for (route, reason) in [
             (files, "GET / cannot be a tool: it takes uploaded files"),
+            (one_file, "GET / cannot be a tool: it takes uploaded files"),
+            (many_files, "GET / cannot be a tool: it takes uploaded files"),
             (
                 trace,
                 "TRACE / cannot be a tool: a tool call cannot stand for a TRACE request",

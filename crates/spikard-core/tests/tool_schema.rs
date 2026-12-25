@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 use spikard_core::parameters::{ParameterSource, ParameterValidator};
 use spikard_core::{Route, RouteMetadata, RouteTool, SchemaRegistry, SchemaValidator, ToolError, ToolInfo};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -36,8 +37,8 @@ fn returning(response: Value) -> Route {
     Route::from_metadata(metadata, &SchemaRegistry::new()).expect("valid route")
 }
 
-fn parameters(properties: &Value) -> Option<Value> {
-    Some(json!({ "type": "object", "properties": properties }))
+fn parameters(properties: &Value) -> Value {
+    json!({ "type": "object", "properties": properties })
 }
 
 fn nested(route: &Route) -> Result<RouteTool, ToolError> {
@@ -72,7 +73,7 @@ fn error(tool: Result<RouteTool, ToolError>) -> String {
 }
 
 /// The `http.handler` of every fixture whose parameters are all in the path, the query, the headers or the cookies.
-/// The others upload files.
+/// The others declare their files or form fields as parameters.
 fn fixture_handlers() -> Vec<(String, Value)> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
     let mut handlers = Vec::new();
@@ -95,6 +96,11 @@ fn fixture_handlers() -> Vec<(String, Value)> {
         }
     }
     handlers
+}
+
+/// Whether the body of a fixture has an uploaded file.
+fn uploads_files(handler: &Value) -> bool {
+    handler["body_schema"].to_string().contains(r#""format":"binary""#)
 }
 
 fn fixture_parameters(handler: &Value) -> Option<Value> {
@@ -154,7 +160,7 @@ fn expected_part(validator: Option<&ParameterValidator>, source: ParameterSource
 fn each_part_of_every_fixture_route_equals_the_schema_of_its_validator() {
     let handlers = fixture_handlers();
     let registry = SchemaRegistry::new();
-    let (mut path, mut query, mut headers, mut body) = (0, 0, 0, 0);
+    let (mut path, mut query, mut headers, mut body, mut uploads) = (0, 0, 0, 0, 0);
     for (id, handler) in &handlers {
         let metadata = RouteMetadata {
             method: handler["method"].as_str().expect("a method").to_string(),
@@ -164,6 +170,15 @@ fn each_part_of_every_fixture_route_equals_the_schema_of_its_validator() {
             ..RouteMetadata::default()
         };
         let route = Route::from_metadata(metadata, &registry).unwrap_or_else(|error| panic!("{id}: {error}"));
+        if uploads_files(handler) {
+            let expected = format!(
+                "{} {} cannot be a tool: it takes uploaded files",
+                route.method, route.path
+            );
+            assert_eq!(error(nested(&route)), expected, "{id}");
+            uploads += 1;
+            continue;
+        }
         let tool = nested(&route).unwrap_or_else(|error| panic!("{id}: {error}"));
         let schema = &tool.definition().input_schema;
         SchemaValidator::new(schema.clone()).unwrap_or_else(|error| panic!("{id}: {error}"));
@@ -208,7 +223,8 @@ fn each_part_of_every_fixture_route_equals_the_schema_of_its_validator() {
         ("path", path, 62),
         ("query", query, 90),
         ("headers", headers, 43),
-        ("body", body, 245),
+        ("body", body, 231),
+        ("uploaded files", uploads, 14),
     ] {
         assert!(count >= least, "{count} routes with {name}, not {least}");
     }
@@ -270,10 +286,10 @@ fn a_route_without_input_is_a_tool_without_arguments() {
 fn a_larger_minimum_length_of_a_path_parameter_stays() {
     let route = route(
         "/users/{id}/{name}",
-        parameters(&json!({
+        Some(parameters(&json!({
             "id": { "type": "string", "minLength": 3, "source": "path" },
             "name": { "type": "string", "minLength": 0, "source": "path" },
-        })),
+        }))),
         None,
     );
     let members = &input(nested(&route))["properties"]["path"]["properties"];
@@ -285,7 +301,7 @@ fn a_larger_minimum_length_of_a_path_parameter_stays() {
 fn a_name_in_the_path_and_the_body_needs_the_nested_input() {
     let route = route(
         "/users/{id}",
-        parameters(&json!({ "id": { "type": "integer", "source": "path" } })),
+        Some(parameters(&json!({ "id": { "type": "integer", "source": "path" } }))),
         Some(json!({ "type": "object", "properties": { "id": { "type": "string" } } })),
     );
     let schema = input(nested(&route));
@@ -523,7 +539,7 @@ fn a_keyword_that_a_tool_schema_cannot_have_is_refused() {
         );
     }
 
-    let mut schema = parameters(&json!({ "a": { "type": "string", "source": "query" } })).expect("a schema");
+    let mut schema = parameters(&json!({ "a": { "type": "string", "source": "query" } }));
     schema["allOf"] = json!([{ "required": ["a"] }]);
     assert_eq!(
         error(nested(&route("/", Some(schema), None))),
@@ -536,13 +552,13 @@ fn a_keyword_that_a_tool_schema_cannot_have_is_refused() {
 fn a_parameter_that_is_read_as_a_string_is_a_string_in_the_tool() {
     let route = route(
         "/",
-        parameters(&json!({
+        Some(parameters(&json!({
             "union": { "type": ["string", "null"], "maxLength": 3, "source": "query" },
             "any": { "anyOf": [{ "type": "integer" }, { "type": "string" }], "source": "query" },
             "untyped": { "source": "header" },
             "list": { "type": "array", "items": { "type": ["string", "integer"] }, "source": "query" },
             "open_list": { "type": "array", "source": "query" },
-        })),
+        }))),
         None,
     );
     let schema = input(nested(&route));
@@ -591,7 +607,7 @@ fn a_parameter_without_a_string_form_is_refused() {
         let mut member = schema;
         member["source"] = json!(source);
         assert_eq!(
-            error(nested(&route("/", parameters(&json!({ "a": member })), None))),
+            error(nested(&route("/", Some(parameters(&json!({ "a": member }))), None))),
             format!("POST /: the {source} schema cannot be used in a tool: `a`: {reason}")
         );
     }
@@ -601,10 +617,10 @@ fn a_parameter_without_a_string_form_is_refused() {
 fn two_names_of_one_header_are_refused() {
     let route = route(
         "/",
-        parameters(&json!({
+        Some(parameters(&json!({
             "x-token": { "type": "string", "source": "header" },
             "x_token": { "type": "string", "source": "header" },
-        })),
+        }))),
         None,
     );
     assert_eq!(
@@ -664,13 +680,76 @@ fn credentials_and_transport_headers_are_not_in_a_tool_schema() {
 fn a_path_name_that_a_query_parameter_uses_is_refused() {
     let route = route(
         "/users/{id}",
-        parameters(&json!({ "id": { "type": "string", "source": "query" } })),
+        Some(parameters(&json!({ "id": { "type": "string", "source": "query" } }))),
         None,
     );
     assert_eq!(
         error(nested(&route)),
         "POST /users/{id} cannot be a tool: `id` is both a path placeholder and a query parameter; rename one of them"
     );
+}
+
+#[test]
+fn a_placeholder_is_required_even_if_its_schema_says_optional() {
+    let route = route(
+        "/users/{id}",
+        Some(parameters(
+            &json!({ "id": { "type": "string", "source": "path", "optional": true } }),
+        )),
+        None,
+    );
+    let tool = nested(&route).expect("the route has a tool form");
+    assert_eq!(
+        tool.definition().input_schema,
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "object",
+                    "properties": { "id": { "type": "string", "minLength": 1 } },
+                    "required": ["id"],
+                    "additionalProperties": false,
+                },
+            },
+            "required": ["path"],
+            "additionalProperties": false,
+        })
+    );
+    assert_eq!(input(flattened(&route))["required"], json!(["id"]));
+
+    // The validator of the route refuses a call without the value, as the schema does. ~keep
+    let request = tool
+        .map_arguments(None)
+        .expect("a missing value is left to the validator");
+    assert!(request.path_params.is_empty());
+    let none = HashMap::new();
+    let errors = route
+        .parameter_validator
+        .as_ref()
+        .expect("a placeholder has a validator")
+        .validate_and_extract(&json!({}), &HashMap::new(), &none, &none, &none)
+        .expect_err("the path value is missing")
+        .errors;
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].error_type, "missing");
+    assert_eq!(errors[0].loc, ["path", "id"]);
+}
+
+#[test]
+fn a_path_parameter_that_is_not_in_the_path_is_refused() {
+    let route = route(
+        "/users/{id}",
+        Some(parameters(
+            &json!({ "user_id": { "type": "string", "source": "path" } }),
+        )),
+        None,
+    );
+    for tool in [nested(&route), flattened(&route)] {
+        assert_eq!(
+            error(tool),
+            "POST /users/{id} cannot be a tool: the path has no placeholder for the path parameter `user_id`"
+        );
+    }
 }
 
 #[test]

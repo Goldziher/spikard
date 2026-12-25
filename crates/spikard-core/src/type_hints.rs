@@ -203,7 +203,7 @@ pub fn auto_generate_parameter_schema(route_path: &str) -> Option<Value> {
 ///
 /// The result is the explicit schema with every keyword it has, such as `$defs`, `allOf` or `additionalProperties`,
 /// plus the auto-generated parameters that it does not declare. A path parameter is required even if the explicit
-/// schema does not say so. An explicit schema that is not an object is ignored.
+/// schema does not say so or marks it `optional`. An explicit schema that is not an object is ignored.
 ///
 /// # Examples
 ///
@@ -244,11 +244,16 @@ pub fn merge_parameter_schemas(auto_schema: &Value, explicit_schema: &Value) -> 
     }
     for name in required_of(auto_schema).into_iter().flatten() {
         // An explicit query, header or cookie parameter can have the name of a placeholder. It stays optional. ~keep
-        let is_path_param = name
+        let Some(path_param) = name
             .as_str()
-            .and_then(|name| properties.get(name))
-            .is_some_and(|param_schema| param_schema.get("source").and_then(Value::as_str) == Some("path"));
-        if is_path_param && !required.contains(name) {
+            .and_then(|name| properties.get_mut(name))
+            .and_then(Value::as_object_mut)
+            .filter(|param_schema| param_schema.get("source").and_then(Value::as_str) == Some("path"))
+        else {
+            continue;
+        };
+        path_param.remove("optional");
+        if !required.contains(name) {
             required.push(name.clone());
         }
     }
@@ -422,6 +427,33 @@ mod tests {
                 "required": ["id"]
             })
         );
+    }
+
+    #[test]
+    fn a_placeholder_that_the_explicit_schema_marks_optional_is_required() {
+        let auto_schema = auto_generate_parameter_schema("/users/{id}").unwrap();
+        for required in [json!([]), json!(["id"])] {
+            let explicit_schema = json!({
+                "type": "object",
+                "properties": {
+                    "id": { "type": "integer", "source": "path", "optional": true },
+                    "limit": { "type": "integer", "source": "query", "optional": true }
+                },
+                "required": required
+            });
+
+            assert_eq!(
+                merge_parameter_schemas(&auto_schema, &explicit_schema),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "id": { "type": "integer", "source": "path" },
+                        "limit": { "type": "integer", "source": "query", "optional": true }
+                    },
+                    "required": ["id"]
+                })
+            );
+        }
     }
 
     #[test]

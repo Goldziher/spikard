@@ -220,7 +220,10 @@ fn parts<'a>(
                 kind,
             });
             part.members.insert(name.to_string(), member);
-            if required.is_some_and(|required| required.iter().any(|entry| entry == name)) {
+            // No URL leaves out a placeholder, whatever the schema says. ~keep
+            if source == ParameterSource::Path
+                || required.is_some_and(|required| required.iter().any(|entry| entry == name))
+            {
                 part.required.push(Value::from(name));
             }
         }
