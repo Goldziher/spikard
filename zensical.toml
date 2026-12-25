@@ -44,6 +44,7 @@ nav = [
     { "Coding Agent Plugins" = "guides/agent-plugins.md" },
     { "SQL Codegen" = "guides/sql-codegen.md" },
     { "Testing" = "guides/testing.md" },
+    { "Examples" = "guides/examples.md" },
     { "GraphQL" = "guides/graphql.md" },
     { "gRPC Getting Started" = "guides/grpc-getting-started.md" },
     { "gRPC Error Handling" = "guides/grpc-error-handling.md" },
@@ -85,7 +86,7 @@ nav = [
   ] },
 
   { "API Reference" = [
-    { "Feature Parity" = "reference/feature-parity.md" },
+    { "Support Matrix" = "reference/support-matrix.md" },
     { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
@@ -140,6 +141,7 @@ nav = [
   { "Troubleshooting" = "troubleshooting.md" },
 
   { "Contributing" = "contributing.md" },
+  { "Promote a Binding" = "contributing/promote-a-binding.md" },
   { "Releasing" = "contributing/releasing.md" },
   { "Changelog" = "changelog.md" },
 ]

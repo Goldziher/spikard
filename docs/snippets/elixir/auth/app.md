@@ -16,9 +16,12 @@ admin =
 
 report = Method.get() |> RouteBuilder.new("/report") |> RouteBuilder.api_key_auth(api_key)
 
-App.new()
-|> App.route(account, fn _request -> %{status_code: 200, content: %{plan: "free"}, headers: %{}} end)
-|> App.route(admin, fn _request -> %{status_code: 200, content: %{users: 3}, headers: %{}} end)
-|> App.route(report, fn _request -> %{status_code: 200, content: %{orders: 12}, headers: %{}} end)
-|> App.run()
+app =
+  App.new()
+  |> App.route(account, fn _request -> %{status_code: 200, content: %{plan: "free"}, headers: %{}} end)
+  |> App.route(admin, fn _request -> %{status_code: 200, content: %{users: 3}, headers: %{}} end)
+  |> App.route(report, fn _request -> %{status_code: 200, content: %{orders: 12}, headers: %{}} end)
+
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = App.run(app)
 ```

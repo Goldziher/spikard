@@ -41,8 +41,11 @@ end
 
 alias Spikard.App
 
-App.new()
-|> App.get("/orders/{order_id}", &Orders.show/1)
-|> App.delete("/orders/{order_id}", &Orders.cancel/1)
-|> App.run()
+app =
+  App.new()
+  |> App.get("/orders/{order_id}", &Orders.show/1)
+  |> App.delete("/orders/{order_id}", &Orders.cancel/1)
+
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = App.run(app)
 ```
