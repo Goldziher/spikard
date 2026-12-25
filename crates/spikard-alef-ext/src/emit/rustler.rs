@@ -146,6 +146,16 @@ fn invalid_option(json: &str) -> Option<String> {
 }
 "#;
 
+const REGISTRATIONS_DOC: &str = "/// - `registrations` — Elixir list of `{method_name, metadata, handler}` tuples\n";
+
+/// Describes the argument that [`PARSE_CONFIG`] accepts. The next line of alef's text explains
+/// `handler`.
+const REGISTRATIONS_AND_CONFIG_DOC: &str =
+    "/// - `registrations` — `{registrations, config_json}`, or only the list to use the default configuration.
+///   `config_json` is the server configuration as JSON, or `nil`. `registrations` is an
+///   Elixir list of `{method_name, metadata, handler}` tuples
+";
+
 const PARSE_REGISTRATIONS: &str = "    // Parse registrations from Elixir term\n";
 
 /// Splits the argument of an entrypoint NIF. The arity stays 1, because alef declares it in
@@ -173,18 +183,34 @@ const CALL_NIF_WITH_CONFIG: &str = "({self.registrations, encode_config(self.con
 
 const HANDLER_MODULE: &str = "  # GenServer for dispatching trait_call messages from Rust.\n";
 
-const ENCODE_CONFIG: &str = "  # Unset options are left out, so the core supplies their defaults.
+/// Elixir helpers that encode the configuration without its `nil` options.
+///
+/// serde uses a field's default for a missing key, but rejects `null` unless the field is an
+/// `Option`. The value of `asyncapi.spec` is a JSON document of the user, where `null` has a meaning.
+const ENCODE_CONFIG: &str = r#"  # Unset options are left out at every level, so the core supplies their defaults.
   defp encode_config(nil), do: nil
 
   defp encode_config(config) do
     config
     |> Jason.encode!()
     |> Jason.decode!()
-    |> Map.reject(fn {_option, value} -> is_nil(value) end)
+    |> drop_unset()
     |> Jason.encode!()
   end
 
-";
+  # The AsyncAPI document belongs to the user, so its nulls are kept.
+  defp drop_unset(%{"spec" => spec} = options) do
+    options |> Map.delete("spec") |> drop_unset() |> Map.put("spec", spec)
+  end
+
+  defp drop_unset(%{} = options) do
+    for {name, value} <- options, not is_nil(value), into: %{}, do: {name, drop_unset(value)}
+  end
+
+  defp drop_unset(values) when is_list(values), do: Enum.map(values, &drop_unset/1)
+  defp drop_unset(value), do: value
+
+"#;
 
 /// Make `Spikard.App.run/1` and `Spikard.App.into_router/1` apply the server configuration.
 ///
@@ -212,6 +238,7 @@ fn apply_config(api: &ApiSurface, files: &mut [GeneratedFile]) -> Result<()> {
 
     let nif = Path::new(NIF_SERVICE);
     replace_exactly(files, nif, NIF_STATIC, &format!("{NIF_STATIC}{SERVER_CONFIG}\n"), 1)?;
+    replace_exactly(files, nif, REGISTRATIONS_DOC, REGISTRATIONS_AND_CONFIG_DOC, entrypoints)?;
     let parse = format!("{PARSE_CONFIG}{PARSE_REGISTRATIONS}");
     replace_exactly(files, nif, PARSE_REGISTRATIONS, &parse, entrypoints)?;
     replace_exactly(files, nif, BUILD_OWNER, BUILD_CONFIGURED_OWNER, entrypoints)?;
@@ -383,6 +410,13 @@ mod tests {
             2,
             "native.ex declares both NIFs with one argument"
         );
+        assert_eq!(
+            glue.content
+                .matches("/// - `registrations` — `{registrations, config_json}`, or only the list")
+                .count(),
+            2,
+            "both NIFs document the argument they accept"
+        );
     }
 
     #[test]
@@ -396,6 +430,7 @@ mod tests {
             assert_eq!(module.matches(&call).count(), 1, "{nif} must receive the configuration");
         }
         assert_eq!(module.matches("defp encode_config(config) do").count(), 1);
+        assert_eq!(module.matches("    |> drop_unset()\n").count(), 1);
     }
 
     #[test]
@@ -441,6 +476,14 @@ mod tests {
 
     #[test]
     fn a_scaffold_without_a_mix_project_is_left_unchanged() {
-        compile_lib_only(&mut []).unwrap();
+        let content = "      elixirc_paths: [\"lib\", \"native/spikard_nif/src\"],\n";
+        let mut files = vec![GeneratedFile {
+            path: PathBuf::from("packages/elixir/.formatter.exs"),
+            content: format!("[\n{content}]\n"),
+            generated_header: false,
+        }];
+        compile_lib_only(&mut files).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].content, format!("[\n{content}]\n"));
     }
 }
