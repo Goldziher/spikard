@@ -131,7 +131,7 @@ fn route_with_authorization_but_no_jwt_auth_is_rejected_at_startup() {
     let error = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
         .expect_err("nothing can authorize a request");
 
-    assert!(error.to_string().contains("jwt_auth"), "{error}");
+    assert!(error.contains("jwt_auth"), "{error}");
 }
 
 #[tokio::test]

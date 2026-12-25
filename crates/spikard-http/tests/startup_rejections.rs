@@ -1,13 +1,15 @@
-//! The configurations that ADR 0030 rejects: each stops the build of the application, before a socket is bound, with an
-//! error that names the setting and the fix.
+//! The configurations that ADR 0030 rejects, each with an error that names the setting and the fix.
+//!
+//! They stop the build of the application, before a socket is bound. The exception is `field_unsupported_by_binding`: it
+//! tests the check alone, which no binding calls yet.
 
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
 use log_capture::CapturedLogs;
 use spikard_http::{
-    AuthorizationConfig, BuildError, ConfigError, CorsConfig, Handler, HandlerResult, HttpResponse, JwtAlgorithm,
-    JwtConfig, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
+    AuthorizationConfig, BackgroundTaskConfig, BuildError, ConfigError, CorsConfig, Handler, HandlerResult,
+    HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -129,6 +131,27 @@ fn wildcard_origin_with_credentials() {
     assert_eq!(
         error.to_string(),
         "routes[GET /orders].cors: a wildcard origin cannot be combined with credentials; list the allowed origins"
+    );
+}
+
+/// The queue would panic for this size.
+#[test]
+fn background_queue_without_a_place() {
+    let error = rejection(
+        |preset| ServerConfig {
+            background_tasks: BackgroundTaskConfig {
+                enabled: true,
+                max_queue_size: 0,
+                ..BackgroundTaskConfig::default()
+            },
+            ..preset
+        },
+        &route(),
+    );
+
+    assert!(
+        matches!(&error, ConfigError::InvalidValue { field, .. } if field == "background_tasks.max_queue_size"),
+        "{error:?}"
     );
 }
 
