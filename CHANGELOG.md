@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Rust):** `RequestContext::json` follows the declared content type: JSON sent as `text/plain` to a route without a request schema answers 400.
 - The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
 - A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
+- **Breaking:** the settings of `ServerConfig` apply to every route: also to static files, the OpenAPI and AsyncAPI documents, `/docs`, `/redoc`, JSON-RPC, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. This covers authentication, the rate limit, the timeout, compression and request IDs. To serve such a route without credentials, set `jwt_auth` or `api_key_auth` per route instead of on the server.
+- **Breaking:** a route with a static response applies its own authentication, authorization, rate limit, CORS, request ID, timeout, compression, schema and lifecycle hooks.
 
 ### Added
 

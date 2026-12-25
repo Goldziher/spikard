@@ -35,7 +35,7 @@ pub use spikard_graphql::{
     schema_query_mutation, schema_query_only,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::server::{Server, security_headers::with_security_headers};
+use spikard_http::server::{Server, build_router_with_attached_routers};
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
@@ -320,6 +320,8 @@ impl App {
 
     /// Attach an existing Axum router to this application, returning ownership.
     ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
     /// as `/{*path}`.
@@ -330,6 +332,8 @@ impl App {
     }
 
     /// Attach an Axum router using a mutable reference for incremental configuration.
+    ///
+    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
     ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
@@ -365,11 +369,8 @@ impl App {
             attached_routers,
             ..
         } = self;
-        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
-        // The router builder adds these headers too, but not to the routers merged above. ~keep
-        let router = with_security_headers(router, &config.security_headers)
-            .map_err(|error| AppError::Server(error.to_string()))?;
+        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
+            .map_err(AppError::Server)?;
         Ok((router, config))
     }
 
@@ -391,19 +392,12 @@ impl App {
             ..
         } = self;
         let route_count = routes.len() + attached_routers.len();
-        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
+        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
+            .map_err(AppError::Server)?;
         Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
-}
-
-fn merge_attached_routers(router: AxumRouter, attached_routers: Vec<AxumRouter>) -> AxumRouter {
-    // ~keep The server router has a fallback, and axum panics when it merges two routers that both have one.
-    attached_routers
-        .into_iter()
-        .fold(router, |router, extra| router.merge(extra.reset_fallback()))
 }
 
 impl Default for App {

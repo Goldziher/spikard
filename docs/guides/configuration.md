@@ -94,11 +94,14 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
   by default. A route that you merge into the router that `App::into_router()` returns gets them only when
   `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
+- The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,
+  `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
+  `api_key_auth` set there, each of them needs credentials. To keep a route open, set the credentials per route instead
 
 ## Rate Limits
 
-No rate limit applies until you set `rate_limit`, in ServerConfig for all routes registered with a handler, or on one
-route. A request over the limit gets a `429` problem document with a `Retry-After` header.
+No rate limit applies until you set `rate_limit`, in ServerConfig for the whole server, or on one route. A request over
+the limit gets a `429` problem document with a `Retry-After` header.
 
 | Field | Meaning | Default |
 | --- | --- | --- |
