@@ -96,8 +96,9 @@ jobs:
               - ".github/workflows/ci-rust.yaml"
             deny:
               - "**/Cargo.toml"
-              - "Cargo.lock"
+              - "**/Cargo.lock"
               - "deny.toml"
+              - "scripts/ci/python/cargo_deny.py"
               - "rust-toolchain.toml"
               - "mise.toml"
               - "mise.lock"

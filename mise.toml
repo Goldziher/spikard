@@ -409,8 +409,8 @@ description = "Check Rust formatting without modifications"
 run = "cargo fmt --all -- --check"
 
 [tasks."rust:deny"]
-description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
-run = "cargo deny --locked --all-features check advisories bans licenses sources"
+description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
+run = "python3 scripts/ci/python/cargo_deny.py"
 
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"

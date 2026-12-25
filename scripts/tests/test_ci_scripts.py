@@ -1,10 +1,11 @@
-"""Tests for the workflow policy check, the ci-ok aggregate and the advisory issues."""
+"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny and the advisory issues."""
 
 from __future__ import annotations
 
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/python"
 sys.path.insert(0, str(SCRIPTS))
 
+import cargo_deny  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
@@ -326,6 +328,53 @@ class RepositoryWorkflowTests(unittest.TestCase):
         analyzed = [language for leg in legs for language in leg["languages"].split(",")]
         assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
         assert len({leg["name"] for leg in legs}) == len(legs)
+
+
+class CargoDenyTests(unittest.TestCase):
+    """Check which manifests cargo-deny reads, with cargo itself replaced."""
+
+    def test_every_shipped_lockfile_is_checked(self) -> None:
+        """Each committed Cargo.lock outside the example and test projects belongs to a checked manifest."""
+        git = shutil.which("git")
+        assert git is not None
+        command = [git, "ls-files", "*Cargo.lock"]
+        listing = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
+        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "test_apps/"))}
+        checked = {path.removesuffix("toml") + "lock" for path in cargo_deny.manifests(ROOT)}
+        assert len(shipped) > 1
+        assert checked == shipped
+
+    def test_only_a_listed_manifest_skips_bans(self) -> None:
+        """Advisories, licenses and sources run for every manifest."""
+        for manifest in cargo_deny.manifests(ROOT):
+            checks = cargo_deny.command(ROOT, manifest)
+            checks = checks[checks.index("check") + 1 :]
+            expected = [c for c in cargo_deny.CHECKS if c != "bans" or manifest not in cargo_deny.WITHOUT_BANS]
+            assert checks == expected
+            assert "advisories" in checks
+
+    def test_a_failure_does_not_hide_later_manifests(self) -> None:
+        """The run fails when the first manifest fails, after it checked all of them."""
+        results = [mock.Mock(returncode=code) for code in (1, 0, 0, 0, 0)]
+        with (
+            mock.patch.object(cargo_deny.shutil, "which", return_value="cargo"),
+            mock.patch.object(cargo_deny.subprocess, "run", side_effect=results) as run,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            assert cargo_deny.main() == 1
+        assert run.call_count == len(cargo_deny.manifests(ROOT)) == len(results)
+        assert "checked 5 manifests, 1 failed" in output.getvalue()
+
+    def test_an_empty_exclude_list_is_an_error(self) -> None:
+        """A moved crate list must not reduce the check to the workspace without notice."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text('[workspace]\nexclude = ["e2e/*"]\n', encoding="utf-8")
+            try:
+                found = cargo_deny.manifests(root)
+            except ValueError as error:
+                found = str(error)
+        assert found == "workspace.exclude in Cargo.toml names no crate"
 
 
 if __name__ == "__main__":
