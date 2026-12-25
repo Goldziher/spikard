@@ -85,6 +85,25 @@ pub struct GenerationResult {
     /// Generated code, if no output file was requested
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inline_code: Option<String>,
+    /// What to check although the run succeeded, such as files that were left as they are
+    pub warnings: Vec<String>,
+}
+
+/// Warnings about the files of a run.
+pub(super) fn warnings(files: &[FileReport]) -> Vec<String> {
+    if files.is_empty() {
+        return vec!["The schema has nothing to generate a file from.".to_string()];
+    }
+    files
+        .iter()
+        .filter(|file| file.action == FileAction::SkipUserOwned)
+        .map(|file| {
+            format!(
+                "'{}' is yours to edit and stays as it is. Pass --force (`force` in MCP) to replace it.",
+                file.path.display()
+            )
+        })
+        .collect()
 }
 
 /// Resolve a file or directory that the operation reads.
@@ -227,6 +246,10 @@ mod tests {
             actions(&second),
             [FileAction::OverwriteGenerated, FileAction::SkipUserOwned]
         );
+        assert!(warnings(&first).is_empty());
+        let warnings = warnings(&second);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("handlers.py"), "{warnings:?}");
 
         let read = |name: &str| fs::read_to_string(workspace.root().join(name)).expect("read file");
         assert!(read("api.py").contains("second"));
