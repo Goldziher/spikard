@@ -74,6 +74,9 @@ jobs:
           - language: ruby
             os: ubuntu-latest
             mise-tools: ruby
+          - language: php
+            # ~keep ext-php-rs bindgen fails on ubuntu-26.04, see ci-bindings.yaml.
+            os: ubuntu-24.04
           - language: elixir
             os: ubuntu-latest
           - language: go
@@ -111,6 +114,12 @@ jobs:
       - name: Setup Node workspace
         if: matrix.language == 'node'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Setup PHP
+        if: matrix.language == 'php'
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          php-version: "8.4"
 
       - name: Setup Elixir
         if: matrix.language == 'elixir'

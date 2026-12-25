@@ -333,6 +333,7 @@ class ReaderTests(unittest.TestCase):
             "python": "e2e.python.tests.test_path_params",
             "node": "tests/path_params.test.ts",
             "java": "dev.spikard.e2e.PathParamsTest",
+            "php": "Spikard.Php.E2e.PathParamsTest",
         }.items():
             with self.subTest(language=language):
                 xml = (
@@ -449,6 +450,7 @@ class RepositoryTests(unittest.TestCase):
             commands = {language: suite.command(run) for language, suite in SUITES.items()}
             assert set(run.go_functions().values()) == set(categories)
         assert commands["java"][-1] == "-Dtest=BodyLimitsTest,GraphqlSchemaTest,PathParamsTest"
+        assert commands["php"][-1] == r"/\\(BodyLimitsTest|GraphqlSchemaTest|PathParamsTest)::/"
         for name in categories:
             java = ROOT / f"e2e/java/src/test/java/dev/spikard/e2e/{mutation_check.pascal(name)}Test.java"
             swift = ROOT / f"e2e/swift_e2e/Tests/SpikardE2ETests/{mutation_check.pascal(name)}Tests.swift"

@@ -293,6 +293,20 @@ SUITES: dict[str, Suite] = {
         ],
         read=lambda run, _: read_rspec(run.reports, run.names),
     ),
+    "php": Suite(
+        directory="e2e/php",
+        setup=(
+            ("composer", "install", "--no-interaction", "--quiet"),
+            ("composer", "install", "--working-dir=../../packages/php", "--no-interaction", "--quiet"),
+        ),
+        command=lambda run: [
+            *("php", "run_tests.php", "--log-junit", f"{run.reports}/php.xml"),
+            *("--filter", rf"/\\({'|'.join(f'{pascal(category)}Test' for category in run.categories)})::/"),
+        ],
+        read=lambda run, _: read_junit(
+            run.reports, lambda name: run.names.find(name.rpartition(".")[2], suffix="Test")
+        ),
+    ),
     "elixir": Suite(
         directory="e2e/elixir",
         setup=(("mix", "deps.get"), ("mix", "deps.compile")),

@@ -145,7 +145,7 @@ jobs:
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
   bindings:
     name: >-
-      ${{ matrix.language }}${{ contains(fromJSON('["php","kotlin","dart","zig","wasm"]'), matrix.language)
+      ${{ matrix.language }}${{ contains(fromJSON('["kotlin","dart","zig","wasm"]'), matrix.language)
       && ' (contract suite)' || '' }}
     needs: changes
     if: needs.changes.outputs.bindings == 'true'
