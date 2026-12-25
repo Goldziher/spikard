@@ -13,7 +13,7 @@ use std::process::Command;
 use tempfile::tempdir;
 
 /// `Post` comes before `User` in the output and both refer to each other, and `Company` is reachable
-/// only through the interface.
+/// only through the interface, which the root type implements too.
 const SCHEMA: &str = r#"
 scalar DateTime
 scalar Money
@@ -38,6 +38,7 @@ type User implements Node {
   name: String!
   posts(first: Int! = 10): [Post!]!
   nick: String @deprecated(reason: "Use name")
+  hash: String
 }
 
 type Post {
@@ -54,9 +55,11 @@ type Company implements Node {
 
 union SearchResult = User | Post
 
-type Query {
+type Query implements Node {
+  id: ID!
   user(id: ID!): User
   allUsers(filter: UserFilter, limit: Int = 20, nameLike: String, role: Role = ADMIN): [User!]!
+  findUsers(filter: UserFilter = { namePrefix: "A", role: ADMIN }): [User!]!
   search(text: String!, limit: Int): [SearchResult!]!
   node(id: ID!): Node
   price(at: DateTime): Money
@@ -80,7 +83,7 @@ def expect(name, expected, actual)
 end
 
 class QueryType
-  AUTHOR = { __type: 'User', id: '1', name: 'Ada' }.freeze
+  AUTHOR = { __type: 'User', id: '1', name: 'Ada', hash: 'a1' }.freeze
   POST = { __type: 'Post', title: 'Notes', author: AUTHOR, related: [nil] }.freeze
 
   def user(id:)
@@ -89,6 +92,10 @@ class QueryType
 
   def all_users(limit:, filter: nil, name_like: nil, role: nil)
     [AUTHOR.merge(name: [filter&.role, limit, name_like.inspect, role].join(' '))]
+  end
+
+  def find_users(filter: nil)
+    [AUTHOR.merge(name: [filter.name_prefix, filter.role].join(' '))]
   end
 
   def search(text:, limit: nil)
@@ -113,14 +120,17 @@ def execute(query)
   result['data']
 end
 
-expect('root fields', %w[user allUsers search node price], AppSchema.query.fields.keys)
+expect('root fields', %w[id user allUsers findUsers search node price], AppSchema.query.fields.keys)
 expect('mutation fields', %w[user], AppSchema.mutation.fields.keys)
 expect('subscription fields', %w[userCreated], AppSchema.subscription.fields.keys)
 expect('list type', '[Post]', Types::Post.fields['related'].type.to_type_signature)
 expect('deprecated field', 'Use name', Types::User.fields['nick'].deprecation_reason)
 expect('deprecated value', 'Use ADMIN', Types::Role.values['ROOT'].deprecation_reason)
 expect('default value', 10, Types::User.fields['posts'].arguments['first'].default_value)
+expect('interfaces of the root type', %w[Node], AppSchema.query.interfaces.map(&:graphql_name))
 raise 'the schema has no definition' if AppSchema.to_definition.empty?
+
+execute(GraphQL::Introspection::INTROSPECTION_QUERY)
 
 expect(
   'cyclic types',
@@ -136,6 +146,16 @@ expect(
   'arguments',
   { 'allUsers' => [{ 'name' => 'GUEST 5 "A" ROOT' }] },
   execute('{ allUsers(filter: {}, limit: 5, nameLike: "A", role: ROOT) { name } }')
+)
+expect(
+  'default of an input object',
+  { 'findUsers' => [{ 'name' => 'A ADMIN' }] },
+  execute('{ findUsers { name } }')
+)
+expect(
+  'field with the name of a built-in method',
+  { 'user' => { 'hash' => 'a1' } },
+  execute('{ user(id: 1) { hash } }')
 )
 expect(
   'union',

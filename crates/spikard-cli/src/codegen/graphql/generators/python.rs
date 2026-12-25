@@ -31,8 +31,8 @@ impl GraphQLGenerator for PythonGenerator {
         let has_structs = schema
             .types
             .values()
-            .any(|t| is_struct(t) && t.name != "Query" && t.name != "Mutation" && t.name != "Subscription");
-        let has_aliases = schema.types.values().any(is_alias);
+            .any(|t| is_struct(t, schema) && t.name != "Query" && t.name != "Mutation" && t.name != "Subscription");
+        let has_aliases = schema.types.values().any(|type_def| is_alias(type_def, schema));
 
         code.push_str("from __future__ import annotations\n");
 
@@ -74,7 +74,7 @@ impl GraphQLGenerator for PythonGenerator {
         }
 
         for type_def in schema.types.values() {
-            if type_def.kind == TypeKind::Scalar && is_alias(type_def) {
+            if type_def.kind == TypeKind::Scalar && is_alias(type_def, schema) {
                 if let Some(desc) = &type_def.description {
                     code.push_str(&format!("{}\n", python::comment(desc, 0)));
                 }
@@ -118,7 +118,7 @@ impl GraphQLGenerator for PythonGenerator {
                     }
                 }
                 code.push_str("\n\n");
-            } else if is_struct(type_def)
+            } else if is_struct(type_def, schema)
                 && type_def.name != "Query"
                 && type_def.name != "Mutation"
                 && type_def.name != "Subscription"
@@ -159,12 +159,13 @@ impl GraphQLGenerator for PythonGenerator {
                 }
                 code.push_str("\n\n");
             } else if matches!(type_def.kind, TypeKind::Union | TypeKind::Interface) {
-                let members = type_def
-                    .possible_types
-                    .iter()
+                let mut members = declared_members(type_def, schema)
                     .map(|name| type_identifier(Language::Python, name))
                     .collect::<Vec<_>>()
                     .join(" | ");
+                if members.is_empty() {
+                    members.push_str("object");
+                }
                 code.push_str(&format!(
                     "{}: TypeAlias = \"{members}\"\n",
                     type_identifier(Language::Python, &type_def.name)
@@ -645,21 +646,28 @@ fn keyword_order(arguments: &[GraphQLArgument]) -> impl Iterator<Item = &GraphQL
     required.chain(arguments.iter().filter(|argument| argument.is_nullable))
 }
 
+/// The members of a union or an interface that have a class. A root type can be a member, but its fields
+/// are resolver functions.
+fn declared_members<'a>(type_def: &'a GraphQLType, schema: &'a GraphQLSchema) -> impl Iterator<Item = &'a String> {
+    let members = type_def.possible_types.iter();
+    members.filter(move |name| schema.types.contains_key(*name))
+}
+
 /// Whether the type is a class with fields. An interface is the union of the types that implement it,
 /// so that a resolver can return each of them, and a class only when there are none.
-fn is_struct(type_def: &GraphQLType) -> bool {
+fn is_struct(type_def: &GraphQLType, schema: &GraphQLSchema) -> bool {
     match type_def.kind {
         TypeKind::Object | TypeKind::InputObject => true,
-        TypeKind::Interface => type_def.possible_types.is_empty(),
+        TypeKind::Interface => declared_members(type_def, schema).next().is_none(),
         _ => false,
     }
 }
 
-fn is_alias(type_def: &GraphQLType) -> bool {
+fn is_alias(type_def: &GraphQLType, schema: &GraphQLSchema) -> bool {
     match type_def.kind {
         TypeKind::Scalar => !matches!(type_def.name.as_str(), "String" | "Int" | "Float" | "Boolean" | "ID"),
         TypeKind::Union => true,
-        TypeKind::Interface => !type_def.possible_types.is_empty(),
+        TypeKind::Interface => declared_members(type_def, schema).next().is_some(),
         _ => false,
     }
 }
@@ -774,6 +782,33 @@ mod tests {
         // The annotation of a scalar is its Python type, so an import would be unused.
         let resolvers = PythonGenerator.generate_resolvers(&schema).unwrap();
         assert_lines(&resolvers, &["from .types import Node, Unused"]);
+    }
+
+    #[test]
+    fn root_types_are_no_members_of_an_alias() {
+        let schema = parse_graphql_sdl_string(
+            r"
+            interface Node { id: ID! }
+            interface Rooted { id: ID! }
+            type User implements Node { id: ID! }
+            union Anything = Query | User
+            union Root = Query
+            type Query implements Node & Rooted { id: ID!, node: Node, rooted: Rooted, any: Anything, root: Root }
+            ",
+        )
+        .unwrap();
+
+        let types = PythonGenerator.generate_types(&schema).unwrap();
+        assert_lines(
+            &types,
+            &[
+                r#"Node: TypeAlias = "User""#,
+                r#"Anything: TypeAlias = "User""#,
+                r#"Root: TypeAlias = "object""#,
+                "class Rooted(Struct, frozen=True, kw_only=True):",
+            ],
+        );
+        assert!(!types.contains("Query"), "{types}");
     }
 
     #[test]
