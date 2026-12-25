@@ -14,6 +14,8 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[3]
 DOCS_PAGE = "docs/reference/platform-support.md"
 TIER_1 = 1
+STAGES = ("registry", "release-assets", "release")
+PRERELEASE_LETTERS = {"alpha": "a", "beta": "b", "rc": "rc"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(?:alpha|beta|rc)\.(0|[1-9]\d*))?")
 
 
@@ -47,6 +49,7 @@ class Registry(NamedTuple):
 
     key: str
     kind: str
+    stage: str
     packages: tuple[str, ...]
     binding: str | None
     assets: tuple[str, ...]
@@ -98,12 +101,38 @@ def load(root: Path = ROOT) -> Matrix:
         binding = entry.get("binding")
         if binding is not None and binding not in bindings:
             raise PlatformError(f"registry {key} names an unknown binding: {binding}")
+        if entry["stage"] not in STAGES:
+            raise PlatformError(f"registry {key} has an unknown stage: {entry['stage']}")
         registries[key] = Registry(
-            key, entry["kind"], tuple(entry["packages"]), binding, tuple(entry.get("assets", [])), entry.get("test_job")
+            key,
+            entry["kind"],
+            entry["stage"],
+            tuple(entry["packages"]),
+            binding,
+            tuple(entry.get("assets", [])),
+            entry.get("test_job"),
         )
     if not (targets and bindings and registries):
         raise PlatformError("platforms.toml lists no targets, bindings or registries")
     return Matrix(targets, bindings, registries)
+
+
+def split_prerelease(version: str) -> tuple[str, str, str]:
+    """Split 1.2.3-rc.4 into the release, the label and the number."""
+    release, _, prerelease = version.partition("-")
+    label, _, number = prerelease.partition(".")
+    return release, label, number
+
+
+def pypi_version(version: str) -> str:
+    """The PEP 440 form: 1.2.3-rc.4 is 1.2.3rc4."""
+    release, label, number = split_prerelease(version)
+    return f"{release}{PRERELEASE_LETTERS[label]}{number}" if label else release
+
+
+def gem_version(version: str) -> str:
+    """The RubyGems form: 1.2.3-rc.4 is 1.2.3.pre.rc.4."""
+    return version.replace("-", ".pre.", 1)
 
 
 def expand_assets(binding: Binding, version: str) -> list[str]:

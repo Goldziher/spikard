@@ -1,8 +1,8 @@
 name: Test Published Packages
 
 on:
-  # ~keep publish.yaml calls this workflow as its last job, so a registry that does not serve the version fails the
-  # ~keep release run itself.
+  # ~keep publish.yaml calls this workflow before and after it creates the GitHub release, so a registry that does not
+  # ~keep serve the version fails the release run itself.
   workflow_call:
     inputs:
       version:
@@ -14,6 +14,11 @@ on:
         required: false
         type: number
         default: 30
+      stages:
+        description: "Comma-separated release stages in platforms.toml whose registries are checked"
+        required: false
+        type: string
+        default: "registry,release-assets,release"
       create_issue:
         description: "Open an issue when a job does not succeed"
         required: false
@@ -30,6 +35,11 @@ on:
         required: false
         type: number
         default: 0
+      stages:
+        description: "Comma-separated release stages in platforms.toml whose registries are checked"
+        required: false
+        type: string
+        default: "registry,release-assets,release"
       create_issue:
         description: "Open an issue when a job does not succeed"
         required: false
@@ -62,8 +72,9 @@ jobs:
       - name: Validate the version and list the registries
         id: plan
         env:
+          STAGES: ${{ inputs.stages }}
           VERSION: ${{ inputs.version }}
-        run: python3 scripts/ci/release/verify_registries.py --version "$VERSION" --plan
+        run: python3 scripts/ci/release/verify_registries.py --version "$VERSION" --stage "$STAGES" --plan
 
   verify:
     name: Verify ${{ matrix.registry }}
@@ -316,7 +327,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # ~keep BEAM stays on its setup action until evaluated for mise.
+      # ~keep BEAM stays on its setup action until evaluated for mise. The action installs Hex and Rebar too.
       - name: Setup Elixir
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
@@ -329,12 +340,6 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           sed -i "s/@version \".*\"/@version \"$VERSION\"/" mix.exs
-
-      - name: Install Hex and Rebar
-        working-directory: test_apps/elixir
-        run: |
-          mix local.hex --force
-          mix local.rebar --force
 
       - name: Install dependencies
         working-directory: test_apps/elixir
@@ -682,6 +687,11 @@ jobs:
           sed -i.bak "s#branch: \"release/swift/[^\"]*\"#branch: \"release/swift/$VERSION\"#" Package.swift
           rm -f Package.swift.bak
 
+      # ~keep Downloads the bundle and compares it with the checksum in the released Package.swift.
+      - name: Resolve the package
+        working-directory: test_apps/swift_e2e
+        run: swift package resolve
+
       - name: Build mock server
         run: cd e2e/rust && cargo build --release --bin mock-server
 
@@ -720,11 +730,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # ~keep A skipped job is a failure: a test is skipped when its registry does not serve the version.
+      # ~keep A skipped test is a failure when its registry was checked: the registry does not serve the version.
       - name: Check that every job succeeded
         id: check
         env:
           NEEDS: ${{ toJSON(needs) }}
+          REGISTRIES: ${{ needs.prepare.outputs.registries }}
         run: python3 scripts/ci/release/release_report.py
 
       - name: Open an issue

@@ -20,7 +20,6 @@ sys.path.insert(0, str(SCRIPTS))
 
 import check_platforms  # noqa: E402
 import platforms  # noqa: E402
-import release_report  # noqa: E402
 import verify_registries  # noqa: E402
 
 VERSION = "1.2.3-rc.4"
@@ -301,6 +300,20 @@ class VerifyRegistriesTests(unittest.TestCase):
                 assert result.returncode == 1
                 assert "must look like" in result.stderr
 
+    def test_the_plan_can_be_limited_to_a_stage(self) -> None:
+        """Each stage has registries, together they are all of them, and an unknown stage fails."""
+        found = []
+        for stage in platforms.STAGES:
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                arguments = ("--version=1.2.3", "--plan", f"--stage={stage}")
+                assert run("verify_registries.py", *arguments, GITHUB_OUTPUT=str(output)).returncode == 0
+                lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+            assert json.loads(lines["registries"])
+            found += json.loads(lines["registries"])
+        assert sorted(found) == sorted(MATRIX.registries)
+        assert run("verify_registries.py", "--version=1.2.3", "--plan", "--stage=registry,none").returncode == 1
+
     def test_the_plan_lists_every_registry(self) -> None:
         """The workflow matrix is the registry table."""
         with tempfile.TemporaryDirectory() as directory:
@@ -313,19 +326,29 @@ class VerifyRegistriesTests(unittest.TestCase):
 class ReleaseReportTests(unittest.TestCase):
     """The summary job."""
 
+    def report(self, results: dict[str, str], registries: list[str]) -> subprocess.CompletedProcess[str]:
+        """Run the summary for the given job results and selected registries."""
+        needs = json.dumps({name: {"result": result} for name, result in results.items()})
+        return run("release_report.py", NEEDS=needs, REGISTRIES=json.dumps(registries))
+
     def test_fails_when_a_job_did_not_run(self) -> None:
         """Skipped and cancelled count as failures, and each is named."""
         for result in ("skipped", "cancelled", "failure"):
             with self.subTest(result=result):
-                needs = {"verify": {"result": "success"}, "test-node": {"result": result}}
-                report = run("release_report.py", NEEDS=json.dumps(needs))
+                report = self.report({"verify": "success", "test-node": result}, ["npm"])
                 assert report.returncode == 1
                 assert f"::error::test-node: {result}" in report.stderr
 
-    def test_passes_only_when_every_job_succeeded(self) -> None:
-        """An empty list is not a pass."""
-        assert release_report.unsuccessful({"verify": {"result": "success"}}) == []
-        assert run("release_report.py", NEEDS="{}").returncode == 1
+    def test_a_test_of_a_registry_that_was_not_selected_may_be_skipped(self) -> None:
+        """It may not fail, and no other job is excused."""
+        assert self.report({"verify": "success", "test-node": "skipped"}, ["pypi"]).returncode == 0
+        assert self.report({"verify": "success", "test-node": "failure"}, ["pypi"]).returncode == 1
+        assert self.report({"verify": "skipped", "test-node": "skipped"}, ["pypi"]).returncode == 1
+
+    def test_nothing_checked_is_not_a_pass(self) -> None:
+        """No job and no registry both fail."""
+        assert self.report({}, ["npm"]).returncode == 1
+        assert self.report({"verify": "success"}, []).returncode == 1
 
 
 class PlatformGemTests(unittest.TestCase):
