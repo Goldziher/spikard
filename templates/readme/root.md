@@ -87,11 +87,11 @@ Each binding ships through its native package manager.
 
 ### Python
 
-{{ 'hello_route.md' | include_snippet('python') }}
+{{ 'hello-world/app.md' | include_snippet('python') }}
 
 ### TypeScript
 
-{{ 'hello_route.md' | include_snippet('typescript') }}
+{{ 'hello-world/app.md' | include_snippet('typescript') }}
 
 The [quick start](https://goldziher.github.io/spikard/getting-started/quickstart/) has the same service in Ruby, PHP and Rust.
 
@@ -125,13 +125,7 @@ Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, Open
 Annotate a SQL query and spikard emits the route, an OpenAPI 3.1 fragment, and a typed handler stub
 that calls into the generated query function:
 
-```sql
--- @name GetUser
--- @returns :one
--- @http GET /users/{id}
--- @http_auth bearer:jwt
-SELECT id, name, email FROM users WHERE id = $1;
-```
+{{ 'get-user/query.md' | include_snippet('sql') }}
 
 Query parsing and type inference come from [scythe](https://github.com/Goldziher/scythe); spikard
 reads scythe's analyzed-query IR and overlays the HTTP vocabulary on top. scythe stays
@@ -195,8 +189,8 @@ Run `mise tasks ls` for the full task catalog.
 <summary><strong>Project status</strong></summary>
 
 - Experimental and pre-1.0 — see the note at the top of this README. APIs change between releases.
-- Every binding package is built from the workspace version, the one the Rust crates use. From 1.0.0, Tier 2 and
-  Tier 3 bindings will publish it as a pre-release. See
+- Every binding package is built from the workspace version, the one the Rust crates use. From 1.0.0, a Tier 2 or
+  Tier 3 package is a pre-release of it, unless its registry reads the version from the release tag. See
   [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/) for the tiers.
 - The [roadmap](https://goldziher.github.io/spikard/roadmap/) lists what 1.0.0 will contain and what comes after it.
 - The generated e2e suites share one set of fixtures, but not all of them exercise the real binding yet

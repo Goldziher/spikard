@@ -51,13 +51,6 @@ Handlers are native async functions integrated with asyncio — full concurrency
 {{ 'run_app.md' | include_snippet('python') }}
 
 <details>
-<summary><strong>Route definition</strong></summary>
-
-{{ 'hello_route.md' | include_snippet('python') }}
-
-</details>
-
-<details>
 <summary><strong>Request handling</strong></summary>
 
 {{ 'request_data.md' | include_snippet('python') }}

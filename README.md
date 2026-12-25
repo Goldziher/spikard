@@ -148,25 +148,19 @@ Each binding ships through its native package manager.
 ### Python
 
 ```python
-from msgspec import Struct
-
 from spikard import App
 
 app = App()
 
 
-class User(Struct):
-    id: int
-    name: str
-
-
-@app.get("/users/{id:int}")
-async def get_user(id: int) -> User:
-    return User(id=id, name="Alice")
+@app.get("/hello/{name}")
+async def hello(name: str) -> dict[str, str]:
+    """Greet the name in the path."""
+    return {"message": f"Hello, {name}!"}
 
 
 if __name__ == "__main__":
-    app.run()  # listens on 127.0.0.1:8000
+    app.run()
 ```
 
 ### TypeScript
@@ -176,11 +170,11 @@ import { App } from "@spikard/node";
 
 const app = new App();
 
-app.get("/users/{id:int}", {}, async (req) => {
-  return { content: { id: Number(req.params.id), name: "Alice" } };
+app.get("/hello/{name}", {}, async (request) => {
+  return { content: { message: `Hello, ${request.params.name}!` } };
 });
 
-app.run(); // listens on 127.0.0.1:8000
+await app.run();
 ```
 
 The [quick start](https://goldziher.github.io/spikard/getting-started/quickstart/) has the same service in Ruby, PHP and Rust.
@@ -285,8 +279,8 @@ Run `mise tasks ls` for the full task catalog.
 <summary><strong>Project status</strong></summary>
 
 - Experimental and pre-1.0 — see the note at the top of this README. APIs change between releases.
-- Every binding package is built from the workspace version, the one the Rust crates use. From 1.0.0, Tier 2 and
-  Tier 3 bindings will publish it as a pre-release. See
+- Every binding package is built from the workspace version, the one the Rust crates use. From 1.0.0, a Tier 2 or
+  Tier 3 package is a pre-release of it, unless its registry reads the version from the release tag. See
   [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/) for the tiers.
 - The [roadmap](https://goldziher.github.io/spikard/roadmap/) lists what 1.0.0 will contain and what comes after it.
 - The generated e2e suites share one set of fixtures, but not all of them exercise the real binding yet

@@ -1,30 +1,29 @@
 # Quick Start
 
-Build the same minimal service in each binding. Choose a tab, copy the snippet, and run.
+Build the same minimal service in each binding. Choose a tab, copy the program, and run it. [Examples](../guides/examples.md)
+has longer programs, also for Elixir, Go, Java and C#.
 
-## Define routes
+## Define a route
 
 === "Python"
 
-    --8<-- "snippets/python/quickstart_routes.md"
+    --8<-- "snippets/python/hello-world/app.md"
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/quickstart_routes.md"
+    --8<-- "snippets/typescript/hello-world/app.md"
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/quickstart_routes.md"
+    --8<-- "snippets/ruby/hello-world/app.md"
 
 === "PHP"
 
-    Save as `app.php`, next to the `App.php` file from [Run it](#run-it):
-
-    --8<-- "snippets/php/quickstart_routes.md"
+    --8<-- "snippets/php/hello-world/app.md"
 
 === "Rust"
 
-    --8<-- "snippets/rust/quickstart_routes.md"
+    --8<-- "snippets/rust/hello-world/app.md"
 
 ## Run it
 
@@ -35,50 +34,51 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
     python app.py
     ```
 
-    Then hit `http://localhost:8000/users/1`
-
 === "TypeScript"
 
-    ```bash
-    pnpm add {{ package.node }} zod
-    pnpm add -D tsx
-    pnpm tsx app.ts
-    ```
+    Save the program as `app.mts`. Node.js 22.18 and later run TypeScript without a build step.
 
-    Then hit `http://localhost:8000/users/1`
+    ```bash
+    pnpm add {{ package.node }}
+    node app.mts
+    ```
 
 === "Ruby"
 
     ```bash
-    gem install {{ package.ruby }} dry-struct
+    gem install {{ package.ruby }}
     ruby app.rb
     ```
 
-    Then hit `http://localhost:8000/users/1`
-
 === "PHP"
 
-    Install the `spikard_php` extension (see [Installation](installation.md)). The extension does not include the `App`
-    class, and Composer does not autoload it. Copy
-    [`packages/php/spikard/App.php`](https://github.com/Goldziher/spikard/blob/main/packages/php/spikard/App.php) from
-    the repository, at the release tag of your extension, into the directory of `app.php`. Then run:
+    Save the program as `public/app.php`, because it loads `../vendor/autoload.php`. It needs the `spikard_php` extension.
 
     ```bash
-    php -d extension=spikard_php app.php
+    composer require {{ package.php }}
+    php -d extension=spikard_php public/app.php
     ```
-
-    Then hit `http://localhost:8000/users/1`
 
 === "Rust"
 
     ```bash
-    cargo add {{ package.rust }} axum schemars serde_json
-    cargo add serde --features derive
+    cargo add {{ package.rust }} axum serde_json
     cargo add tokio --features macros,rt-multi-thread
     cargo run
     ```
 
-    inside your crate/binary, then hit `http://localhost:8000/users/1`
+Then send a request from another terminal:
+
+```bash
+curl http://127.0.0.1:8000/hello/Ada
+```
+
+```json
+{ "message": "Hello, Ada!" }
+```
+
+The PHP program has the fixed path `/hello` and answers `Hello, World!`, because a handler registered with `get`
+receives no request ([#231](https://github.com/Goldziher/spikard/issues/231)).
 
 ## Next steps
 

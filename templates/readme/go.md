@@ -39,40 +39,8 @@ go get {{ package_name }}@latest
 
 ## Quick example
 
-{% if snippets.quickstart %}
 {{ snippets.quickstart | include_snippet(language) }}
 
-{% else %}
-```go
-package main
-
-import (
-	"log"
-
-	spikard "{{ package_name }}"
-)
-
-func main() {
-	app, err := spikard.NewTypedApp()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	err = app.Get("/hello", nil, func(any) (any, error) {
-		return map[string]string{"message": "Hello, World!"}, nil
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	// Run blocks and listens on 127.0.0.1:8000.
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
-}
-```
-
-{% endif %}
 Build:
 
 ```bash

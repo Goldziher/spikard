@@ -23,23 +23,23 @@ No tier is in force before 1.0.0. See [Versioning and stability](concepts/versio
 
 === "Python"
 
-    --8<-- "snippets/python/hello_route.md"
+    --8<-- "snippets/python/hello-world/app.md"
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/hello_route.md"
+    --8<-- "snippets/typescript/hello-world/app.md"
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/hello_route.md"
+    --8<-- "snippets/ruby/hello-world/app.md"
 
 === "PHP"
 
-    --8<-- "snippets/php/hello_route.md"
+    --8<-- "snippets/php/hello-world/app.md"
 
 === "Rust"
 
-    --8<-- "snippets/rust/hello_route.md"
+    --8<-- "snippets/rust/hello-world/app.md"
 
 ## Documentation Map
 
