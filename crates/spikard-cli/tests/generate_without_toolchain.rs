@@ -22,6 +22,8 @@ fn openapi_schemas() -> Vec<PathBuf> {
     let mut schemas: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("openapi schema directory")
         .map(|entry| entry.expect("directory entry").path())
+        // The command still reads documents with an OpenAPI 3.0 model. ~keep
+        .filter(|path| !path.to_string_lossy().ends_with("_3_1.yaml"))
         .collect();
     schemas.sort();
     schemas

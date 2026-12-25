@@ -133,7 +133,7 @@ mod tests {
         let main_go = render_harness_main(&config, &[], "github.com/Goldziher/spikard/packages/go");
 
         assert!(
-            main_go.contains("\t\"syscall\"\n\n\tgo_ \"github.com/Goldziher/spikard/packages/go\"\n)"),
+            main_go.contains("\t\"time\"\n\n\tgo_ \"github.com/Goldziher/spikard/packages/go\"\n)"),
             "binding import must follow the standard library group after one blank line:\n{main_go}"
         );
     }

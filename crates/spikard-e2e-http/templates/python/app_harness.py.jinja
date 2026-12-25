@@ -164,6 +164,7 @@ def _middleware(route):
 _port = int(os.environ.get("SPIKARD_SERVER_PORT", "{{ port }}"))
 app = {{ app_class }}(ServerConfig(host="{{ host }}", port=_port))
 
+_failures = []
 for _route in _ROUTES:
     try:
         app.add_route(
@@ -173,8 +174,10 @@ for _route in _ROUTES:
             middleware=_middleware(_route),
         )
     except Exception as error:  # noqa: BLE001
-        # An unregistered route fails its own test and leaves the others running.
-        print(f"cannot register {_route['id']}: {error}", file=sys.stderr)
+        _failures.append(f"cannot register {_route['id']}: {error}")
+# The binding is expected to drive every route here, so a missing one must not look like a failed test.
+if _failures:
+    sys.exit("\n".join(_failures))
 
 # Start the server.
 print(f"Harness listening on {{ host }}:{_port}")
