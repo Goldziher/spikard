@@ -425,7 +425,7 @@ exclude_types = [
   "WebSocketMessage",
   "MultipartFilePart",
   # ~keep No exported function returns these, so their `_free` functions and accessors could never
-  # receive a handle. scripts/check_ffi_header.py fails on the next such type.
+  # receive a handle. scripts/check_ffi.py fails on the next such type.
   "HandlerResult",
   "HookRegistry",
   "IntoHandler",
