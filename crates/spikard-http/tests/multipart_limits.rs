@@ -12,8 +12,8 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, MultipartConfig, RequestData, Route, RouteMetadata, SchemaRegistry,
-    ServerConfig,
+    CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, HttpResponse, MultipartConfig, RequestData, Route,
+    RouteMetadata, SchemaRegistry, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -83,7 +83,7 @@ async fn send_to(config: ServerConfig, metadata: RouteMetadata, request: Request
     let response = router.oneshot(request).await.expect("the router answers");
     let status = response.status();
     if !status.is_success() {
-        assert_eq!(response.headers()["content-type"], "application/problem+json");
+        assert_eq!(response.headers()["content-type"], CONTENT_TYPE_PROBLEM_JSON);
     }
     let body = response.into_body().collect().await.expect("the body reads").to_bytes();
     (status, serde_json::from_slice(&body).expect("the body is JSON"))
