@@ -1,4 +1,4 @@
-import { App, type CorsConfig, Method, serverConfigDefault } from "@spikard/node";
+import { App, type CorsConfig, Method, RouteBuilder as PackageRouteBuilder, serverConfigDefault } from "@spikard/node";
 import { App as ServiceApp, RouteBuilder } from "@spikard/node/service";
 import { z } from "zod";
 
@@ -46,11 +46,19 @@ app.get("/plain/{id}", {}, async (request) => {
 app.config({ ...serverConfigDefault(), port: 9000, maxBodySize: 1024 });
 
 const service: ServiceApp = app.getServiceApp();
-service.registerRoute(new RouteBuilder(), async (_error, request) => ({ status_code: 200, content: request.body }));
+const raw = new RouteBuilder(Method.Post, "/raw").bodyLimit(1024);
+service.registerRoute(raw, async (_error, request) => ({ status_code: 200, content: request.body }));
+service.registerRoute(new PackageRouteBuilder(Method.Get, "/raw"), async () => ({ status_code: 204 }));
 
 const running: Promise<void> = app.run();
 void running;
 void Method.Get;
+
+// @ts-expect-error the native constructor throws without a method and a path
+new RouteBuilder();
+
+// @ts-expect-error the package entry declares the same constructor
+new PackageRouteBuilder();
 
 // @ts-expect-error an unknown option is a type error
 app.get("/typo", { bodyLimits: 1 }, async () => ({}));

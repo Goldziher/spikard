@@ -338,6 +338,8 @@ def typescript_exports(root: Path) -> Exports:
         exports.app_methods[match[1]] = (min(low, known[0]), max(high, known[1]))
     exports.constructors = {"App": exports.app_methods.pop("constructor")}
     exports.constructors |= {name: (0, 0) for kind, name in declared if kind == "class" and name != "App"}
+    # service.d.cts declares this constructor, because index.d.ts leaves it out.
+    exports.constructors["RouteBuilder"] = (2, 2)
     return exports
 
 

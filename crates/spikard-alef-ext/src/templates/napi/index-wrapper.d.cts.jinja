@@ -3,12 +3,14 @@
  *
  * The runtime merges the native module with the typed `App`, which replaces the native class of that
  * name. An explicit export here takes the place of the one from `./index` in the same way.
+ * `RouteBuilder` is the native class; `./service.cjs` adds the constructor that `./index` omits.
  */
 
 import type { RawHandler } from "./service.cjs";
 
 export * from "./index";
 export { App } from "./app";
+export { RouteBuilder } from "./service.cjs";
 export type {
   Handler,
   HttpMethodName,
