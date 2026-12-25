@@ -82,8 +82,11 @@ z.object({
 {% endfor %}
 })
 {%- endmacro %}
+{# The schemas of the route state the types of the body, the query and the path parameters. #}
 {% macro request(operation) %}
-TypedRequest{% if operation.body is not none %}<{{ type(operation.body.ty) }}{% if not operation.body.required %} | undefined{% endif %}>{% endif %}
+{% set path = operation.parameters | selectattr("location", "eq", "path") %}
+{% set query = operation.parameters | selectattr("location", "eq", "query") %}
+TypedRequest{% if operation.body is not none or path or query %}<{% if operation.body is none %}unknown{% else %}{{ type(operation.body.ty) }}{% if not operation.body.required %} | undefined{% endif %}{% endif %}{% if query %}, z.infer<typeof {{ operation.query_name }}Schema>{% elif path %}, TypedRequest["query"]{% endif %}{% if path %}, z.infer<typeof {{ operation.params_name }}Schema>{% endif %}>{% endif %}
 {%- endmacro %}
 {% macro response(operation) %}
 Promise<TypedResponse{% if operation.response is not none %}<{{ type(operation.response) }}>{% endif %}>

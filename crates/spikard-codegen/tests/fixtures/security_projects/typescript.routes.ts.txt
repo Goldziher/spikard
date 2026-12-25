@@ -51,12 +51,12 @@ export interface Handlers {
   admin(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
   reports(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
   /** Needs the token and the API key together. */
-  replaceReport(request: TypedRequest<models.Reply>): Promise<TypedResponse<models.Reply>>;
+  replaceReport(request: TypedRequest<models.Reply, TypedRequest["query"], z.infer<typeof ReplaceReportParamsSchema>>): Promise<TypedResponse<models.Reply>>;
   /** Credentials are optional. */
   feed(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
   /** The runtime can check the second alternative only. */
   either(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
-  withOauth(request: TypedRequest<models.Reply>): Promise<TypedResponse<models.Reply>>;
+  withOauth(request: TypedRequest<models.Reply, z.infer<typeof WithOauthQuerySchema>, z.infer<typeof WithOauthParamsSchema>>): Promise<TypedResponse<models.Reply>>;
   withOidc(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
   withMtls(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
   withBasic(request: TypedRequest): Promise<TypedResponse<models.Reply>>;

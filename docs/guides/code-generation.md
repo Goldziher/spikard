@@ -118,7 +118,6 @@ spikard generate openapi openapi.yaml --lang python --strict
 What the code enforces depends on the language:
 
 - **Python**: `dataclass` models do not enforce limits such as `minLength`. Use `--dto msgspec` for that. The command reports the difference.
-- **TypeScript**: the Node.js runtime does not check path and query parameters against the generated schemas.
 - **PHP and Elixir**: these generators are previews. They have an OpenAPI 3.0 model of their own, so they can miss the additions of 3.1. The command reports the methods and bodies they leave out, but not every schema construct. A union accepts any value, and no credentials are checked; the command reports both.
 
 ### Unions
@@ -140,6 +139,8 @@ The generated routes check the `security` of each operation, or that of the docu
 | Any other                                       | A function in your handlers                                                            |
 
 A request without the credentials gets the status 401, and one without the roles gets 403.
+
+For TypeScript this needs a version of `@spikard/node` whose `App` accepts the route options `jwtAuth`, `apiKeyAuth` and `authorization`. An older version ignores them and leaves the routes open. The generated code does not pass the type check against such a version, so run `tsc` before you deploy.
 
 Your handlers file reads the secrets from environment variables, named after the scheme. The application does not start when one is not set. For the schemes `bearerAuth` and `apiKey` they are:
 
