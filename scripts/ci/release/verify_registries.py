@@ -1,7 +1,7 @@
 """Check that each registry serves one exact version, with every platform artifact in platforms.toml.
 
-usage: verify_registries.py --version 1.2.3 --plan
-       verify_registries.py --version 1.2.3 [--wait-minutes 30] [registry ...]
+usage: verify_registries.py --version 1.2.3 --plan [--stage registry,release]
+       verify_registries.py --version 1.2.3 [--wait-minutes 30] [--stage registry] [registry ...]
 
 --plan validates the version and writes `version` and `registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
 registry is polled until it is complete or the wait is over. `<registry>=true` goes to GITHUB_OUTPUT as soon as the
@@ -33,7 +33,6 @@ POLL_SECONDS = 30
 DEFAULT_WAIT_MINUTES = 30
 GITHUB_API = "https://api.github.com"
 USER_AGENT = "release-verification"
-PRERELEASE_LETTERS = {"alpha": "a", "beta": "b", "rc": "rc"}
 
 
 class RegistryError(RuntimeError):
@@ -80,27 +79,9 @@ def fetch_json(get: Fetch, url: str) -> dict | list | None:
         raise RegistryError(f"{url} did not answer with JSON") from error
 
 
-def split_prerelease(version: str) -> tuple[str, str, str]:
-    """Split 1.2.3-rc.4 into the release, the label and the number."""
-    release, _, prerelease = version.partition("-")
-    label, _, number = prerelease.partition(".")
-    return release, label, number
-
-
-def pypi_version(version: str) -> str:
-    """The PEP 440 form: 1.2.3-rc.4 is 1.2.3rc4."""
-    release, label, number = split_prerelease(version)
-    return f"{release}{PRERELEASE_LETTERS[label]}{number}" if label else release
-
-
-def gem_version(version: str) -> str:
-    """The RubyGems form: 1.2.3-rc.4 is 1.2.3.pre.rc.4."""
-    return version.replace("-", ".pre.", 1)
-
-
 def check_pypi(get: Fetch, registry: platforms.Registry, version: str, matrix: platforms.Matrix) -> list[Item]:
     """The version, its sdist and one wheel per target."""
-    package, wanted = registry.packages[0], pypi_version(version)
+    package, wanted = registry.packages[0], platforms.pypi_version(version)
     release = fetch_json(get, f"https://pypi.org/pypi/{package}/{wanted}/json")
     files = [file["filename"] for file in release["urls"]] if release else []
     items = [
@@ -133,7 +114,7 @@ def check_npm(get: Fetch, registry: platforms.Registry, version: str, matrix: pl
 
 def check_rubygems(get: Fetch, registry: platforms.Registry, version: str, matrix: platforms.Matrix) -> list[Item]:
     """The source gem and one platform gem per target."""
-    package, wanted = registry.packages[0], gem_version(version)
+    package, wanted = registry.packages[0], platforms.gem_version(version)
     gems = fetch_json(get, f"https://rubygems.org/api/v1/versions/{package}.json") or []
     served = {gem["platform"] for gem in gems if gem["number"] == wanted}
     wanted_platforms = [target.names["gem"] for target in matrix.bindings[registry.binding].targets]
@@ -296,6 +277,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("registries", nargs="*", help="registry names from platforms.toml; all when omitted")
     parser.add_argument("--version", required=True)
     parser.add_argument("--wait-minutes", type=float, default=DEFAULT_WAIT_MINUTES)
+    parser.add_argument("--stage", default="", help="only the registries of these comma-separated stages")
     parser.add_argument("--plan", action="store_true", help="write the version and the registry list, check nothing")
     arguments = parser.parse_args(argv)
     if not platforms.VERSION.fullmatch(arguments.version):
@@ -305,6 +287,11 @@ def main(argv: list[str]) -> int:
     names = arguments.registries or list(matrix.registries)
     if unknown := sorted(set(names) - matrix.registries.keys()):
         print(f"::error::unknown registries: {', '.join(unknown)}", file=sys.stderr)
+        return 1
+    stages = [stage for stage in arguments.stage.split(",") if stage] or list(platforms.STAGES)
+    names = [name for name in names if matrix.registries[name].stage in stages]
+    if set(stages) - set(platforms.STAGES) or not names:
+        print(f"::error::no registry is in the stages {', '.join(stages)}", file=sys.stderr)
         return 1
     if arguments.plan:
         print(f"version {arguments.version}, {len(names)} registries: {', '.join(names)}")

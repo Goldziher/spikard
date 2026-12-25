@@ -210,38 +210,48 @@ assets = ["spikard-cli-{version}-{triple}.{archive}"]
 
 # ---- Registries --------------------------------------------------------------------------------
 # One entry for each place a release is published to. test_job: the job in test-published-packages.yaml that
-# installs from it. ~keep
+# installs from it.
+# stage: when publish.yaml publishes it.
+#   "registry": first, and verified before anything else is published.
+#   "release-assets": second. Its package downloads files from the GitHub release, so it is published right before it.
+#   "release": last. It is the GitHub release itself, or is built from it. ~keep
 
 [registries.pypi]
 kind = "pypi"
+stage = "registry"
 packages = ["spikard"]
 binding = "python"
 test_job = "test-python"
 
 [registries.npm]
 kind = "npm"
+stage = "registry"
 packages = ["@spikard/node"]
 binding = "node"
 test_job = "test-node"
 
 [registries.npm-wasm]
 kind = "npm"
+stage = "registry"
 packages = ["@spikard/node-wasm"]
 test_job = "test-wasm"
 
 [registries.rubygems]
 kind = "rubygems"
+stage = "registry"
 packages = ["spikard"]
 binding = "ruby"
 test_job = "test-ruby"
 
 [registries.packagist]
 kind = "packagist"
+stage = "release-assets"
 packages = ["goldziher/spikard"]
 test_job = "test-php"
 
 [registries.crates]
 kind = "crates"
+stage = "registry"
 packages = [
   "spikard",
   "spikard-cli",
@@ -255,54 +265,64 @@ test_job = "test-rust"
 
 [registries.hex]
 kind = "hex"
+stage = "release-assets"
 packages = ["spikard"]
 test_job = "test-elixir"
 
 [registries.go]
 kind = "go"
+stage = "release-assets"
 packages = ["github.com/Goldziher/spikard/packages/go"]
 test_job = "test-go"
 
 [registries.maven-java]
 kind = "maven"
+stage = "registry"
 packages = ["dev.spikard:spikard"]
 test_job = "test-java"
 
 [registries.maven-kotlin]
 kind = "maven"
+stage = "registry"
 packages = ["dev.spikard:spikard-kotlin"]
 test_job = "test-kotlin"
 
 [registries.maven-android]
 kind = "maven"
+stage = "registry"
 packages = ["dev.spikard:spikard-android"]
 test_job = "test-kotlin-android"
 
 [registries.nuget]
 kind = "nuget"
+stage = "registry"
 packages = ["Spikard"]
 binding = "csharp"
 test_job = "test-csharp"
 
 [registries.pub]
 kind = "pub"
+stage = "registry"
 packages = ["spikard"]
 test_job = "test-dart"
 
 # ~keep Zig is fetched from the release tarball. The `assets` of every binding above are on the same release.
 [registries.github-release]
 kind = "github-release"
+stage = "release"
 packages = ["Goldziher/spikard"]
-assets = ["spikard-zig-v{version}.tar.gz", "Spikard-rs.artifactbundle.zip"]
+assets = ["spikard-zig-v{version}.tar.gz", "Spikard-rs.artifactbundle.zip", "SHA256SUMS"]
 test_job = "test-zig"
 
 # ~keep SwiftPM resolves the package from the release/swift/<version> branch.
 [registries.swift]
 kind = "swift-branch"
+stage = "release"
 packages = ["Goldziher/spikard"]
 test_job = "test-swift"
 
 # ~keep The tap holds the formula; homebrew-bottles in publish.yaml already installs from it, so it has no test job.
 [registries.homebrew]
 kind = "homebrew"
+stage = "release"
 packages = ["Goldziher/homebrew-tap"]
