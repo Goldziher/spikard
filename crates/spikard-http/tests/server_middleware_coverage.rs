@@ -7,12 +7,12 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use axum::routing::{get, post};
 use serde_json::json;
-use spikard_http::server::{build_router_with_attached_routers, build_router_with_handlers_and_config};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig,
-    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, ServerConfig, SseEvent,
-    SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler, WebSocketState,
-    sse_handler, websocket_handler,
+    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, RouteMetadata, RouterBuilder,
+    ServerConfig, SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler,
+    WebSocketState,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -55,7 +55,7 @@ fn route(path: &str) -> Route {
     }
 }
 
-/// A server with every kind of route that Spikard registers, and the attached routers of an application.
+/// A server with every kind of route that Spikard registers, and an attached router.
 fn router(config: ServerConfig, static_dir: &std::path::Path) -> axum::Router {
     let config = ServerConfig {
         openapi: Some(OpenApiConfig {
@@ -84,27 +84,31 @@ fn router(config: ServerConfig, static_dir: &std::path::Path) -> axum::Router {
             Arc::new(StaticResponseHandler::from_parts(200, "ok", None, Vec::new())),
         ),
     ];
-    let attached = vec![
-        axum::Router::new()
-            .route("/attached", get(|| async { "attached" }))
-            .route("/attached/echo", post(|body: String| async move { body }))
-            .route(
-                "/attached/slow",
-                get(|| async {
-                    tokio::time::sleep(Duration::from_secs(30)).await;
-                    "late"
-                }),
-            ),
-        axum::Router::new().route(
-            "/events",
-            get(sse_handler::<OneEvent>).with_state(SseState::new(OneEvent)),
-        ),
-        axum::Router::new().route(
-            "/ws",
-            get(websocket_handler::<Echo>).with_state(WebSocketState::new(Echo)),
-        ),
-    ];
-    build_router_with_attached_routers(routes, config, Vec::new(), attached).expect("router")
+    let attached = axum::Router::new()
+        .route("/attached", get(|| async { "attached" }))
+        .route("/attached/echo", post(|body: String| async move { body }))
+        .route(
+            "/attached/slow",
+            get(|| async {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                "late"
+            }),
+        );
+
+    let mut builder = RouterBuilder::new(config);
+    for (route, handler) in routes {
+        let metadata = RouteMetadata {
+            path: route.path.clone(),
+            handler_name: route.handler_name.clone(),
+            ..RouteMetadata::default()
+        };
+        builder.route(route, metadata, handler).expect("route path");
+    }
+    builder
+        .sse("/events", SseState::new(OneEvent))
+        .websocket("/ws", WebSocketState::new(Echo))
+        .attach(attached);
+    builder.build().expect("router").into_router()
 }
 
 /// One request for every kind of route.

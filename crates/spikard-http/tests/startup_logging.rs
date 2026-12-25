@@ -7,6 +7,7 @@ mod log_capture;
 
 use axum::http::StatusCode;
 use log_capture::{CapturedEvent, CapturedLogs};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, Server, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
@@ -49,7 +50,7 @@ async fn ten_routes_log_one_info_event_to_the_application_subscriber() {
     };
     let routes = routes();
     let route_count = routes.len();
-    let app = Server::with_handlers(config.clone(), routes).expect("router");
+    let app = build_router_with_handlers_and_config(routes, config.clone(), Vec::new()).expect("router");
 
     let server = tokio::spawn(async move {
         Server::run_with_route_count(app, config, route_count)

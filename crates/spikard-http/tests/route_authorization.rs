@@ -1,6 +1,6 @@
 //! Per-route authorization: `Route.authorization` enforces role/scope/permission requirements
-//! against the `Claims` populated by JWT auth. Authorization is layered to run *after* JWT auth
-//! (see `server/mod.rs`'s per-route middleware ordering), so these tests combine both.
+//! against the `Claims` populated by JWT auth. Step 8 of the pipeline (ADR 0028)
+//! authenticates first and then authorizes, so these tests combine both.
 
 #[path = "common/problems.rs"]
 mod problems;
@@ -59,9 +59,8 @@ fn jwt_only_route() -> Route {
     }
 }
 
-/// `authorization` with no `jwt_auth` at all: nothing upstream ever populates the `Claims`
-/// extension `authorization_middleware` reads, so every request must fail closed with 403 from
-/// the authorization layer itself — not 401 from a JWT layer that isn't even present.
+/// `authorization` with no `jwt_auth` at all: no request ever has `Claims`, so every request must
+/// fail closed with 403 from the authorization rule, and not with 401 from a check that is not there.
 fn authz_only_route() -> Route {
     Route {
         method: "GET".parse().unwrap(),
