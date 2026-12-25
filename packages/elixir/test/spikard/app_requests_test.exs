@@ -73,6 +73,49 @@ defmodule Spikard.AppRequestsTest do
     assert {413, _headers, _body} = send_json(:put, url <> "/limited", ~s({"a": "more than 16 bytes"}))
   end
 
+  test "an API key and a request ID of a route apply to that route", %{url: url} do
+    assert {401, _headers, _body} = get(url <> "/guarded")
+    assert {401, _headers, _body} = get(url <> "/guarded", [{"X-Route-Key", "wrong"}])
+
+    assert {200, headers, "guarded"} = get(url <> "/guarded", [{"X-Route-Key", "route-key"}])
+    assert {_name, [_ | _]} = List.keyfind(headers, ~c"x-request-id", 0)
+
+    assert {200, headers, _body} = get(url <> "/items/a-7")
+    refute List.keymember?(headers, ~c"x-request-id", 0)
+  end
+
+  test "the core requires a token on a route with JWT authentication", %{url: url} do
+    assert {401, _headers, _body} = get(url <> "/token")
+  end
+
+  test "the core refuses a request without the role of the route", %{url: url} do
+    assert {403, _headers, _body} = get(url <> "/role")
+  end
+
+  test "the core limits the rate of a route", %{url: url} do
+    assert {200, _headers, _body} = get(url <> "/rate")
+    assert {429, _headers, _body} = get(url <> "/rate")
+  end
+
+  test "the core adds the CORS headers of a route", %{url: url} do
+    origin = {"Origin", "https://example.com"}
+
+    assert {200, headers, _body} = get(url <> "/cors", [origin])
+    assert List.keymember?(headers, ~c"access-control-allow-origin", 0)
+
+    assert {403, _headers, _body} = get(url <> "/cors", [{"Origin", "https://example.org"}])
+  end
+
+  test "the core compresses the responses of a route", %{url: url} do
+    accept = [{"Accept-Encoding", "gzip"}]
+
+    assert {200, headers, _body} = get(url <> "/compressed", accept)
+    assert {~c"content-encoding", ~c"gzip"} in headers
+
+    assert {200, headers, _body} = get(url <> "/items/a-7", accept)
+    refute List.keymember?(headers, ~c"content-encoding", 0)
+  end
+
   test "the core checks the parameters against the schema of the route", %{url: url} do
     headers = [{"X-Request-Source", "cli"}, {"Cookie", "session=abc"}]
 
