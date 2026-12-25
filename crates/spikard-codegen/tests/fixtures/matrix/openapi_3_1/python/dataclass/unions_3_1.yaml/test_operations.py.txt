@@ -11,6 +11,7 @@ from threading import Thread
 
 import msgspec
 import pytest
+from spikard import ServerConfig
 
 from . import models
 from .client import Client
@@ -23,15 +24,13 @@ def url() -> str:
     """The URL of the application, which runs in a thread and ends with the process."""
     with socket.create_server(("127.0.0.1", 0)) as server:
         port: int = server.getsockname()[1]
-    with pytest.MonkeyPatch.context() as environment:
-        # The variable replaces the port of the configuration when the application starts.
-        environment.setenv("SPIKARD_SERVER_PORT", str(port))
-        # The handlers read the environment when they are loaded.
-        from .handlers import app
+    from .handlers import app
 
-        application = Thread(target=app.run, daemon=True)
-        application.start()
-        wait_until_it_listens(application, port)
+    # The tests replace the configuration of the application, which can have another address.
+    app.config(ServerConfig(port=port))
+    application = Thread(target=app.run, daemon=True)
+    application.start()
+    wait_until_it_listens(application, port)
     return f"http://127.0.0.1:{port}"
 
 
