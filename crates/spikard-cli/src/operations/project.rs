@@ -209,7 +209,6 @@ pub enum SpecInput {
 pub enum GeneratedOutput {
     Handlers,
     Fixtures,
-    TestApp,
     Types,
     Resolvers,
     Schema,
@@ -243,7 +242,7 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
     let options = WriteOptions::new(request.dry_run, request.force);
     let files = plan::run(workspace, plan.files, options)?;
     Ok(InitResult {
-        dry_run: options.dry_run,
+        dry_run: !options.writes(),
         warnings: plan::warnings(&files),
         files,
         next_steps: plan.next_steps,
@@ -317,18 +316,22 @@ fn language_support(coordinate: &PackageCoordinate) -> LanguageSupport {
 
 fn generated_outputs(language: Language) -> Vec<InputSupport> {
     use GeneratedOutput::{
-        Fixtures, Handlers, Messages, OpenapiSpec, Resolvers, Routes, Schema, Services, Sidecar, TestApp,
-        TypeSignatures, Types,
+        Fixtures, Handlers, Messages, OpenapiSpec, Resolvers, Routes, Schema, Services, Sidecar, TypeSignatures, Types,
     };
 
     let mut graphql = vec![Types, Resolvers, Schema];
     if language == Language::Ruby {
         graphql.push(TypeSignatures);
     }
+    let (asyncapi, openrpc) = if matches!(language, Language::Php | Language::Elixir) {
+        (vec![Fixtures], vec![Handlers])
+    } else {
+        (vec![Types, Handlers, Fixtures], vec![Types, Handlers])
+    };
     [
         (SpecInput::Openapi, vec![Types, Handlers]),
-        (SpecInput::Asyncapi, vec![Handlers, Fixtures, TestApp]),
-        (SpecInput::Openrpc, vec![Handlers]),
+        (SpecInput::Asyncapi, asyncapi),
+        (SpecInput::Openrpc, openrpc),
         (SpecInput::Graphql, graphql),
         (SpecInput::Protobuf, vec![Messages, Services]),
         (SpecInput::Sql, vec![Routes, OpenapiSpec, Sidecar]),
@@ -374,6 +377,17 @@ mod tests {
                 .iter()
                 .any(|support| support.outputs.contains(&GeneratedOutput::TypeSignatures));
             assert_eq!(has_signatures, language == Language::Ruby, "{language}");
+        }
+    }
+
+    #[test]
+    fn the_previews_generate_no_handlers_for_channels() {
+        for language in Language::ALL {
+            let has_handlers = generated_outputs(language).iter().any(|support| {
+                support.input == SpecInput::Asyncapi && support.outputs.contains(&GeneratedOutput::Handlers)
+            });
+            let is_preview = matches!(language, Language::Php | Language::Elixir);
+            assert_eq!(has_handlers, !is_preview, "{language}");
         }
     }
 

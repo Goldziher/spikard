@@ -1,0 +1,166 @@
+// Security 1.0.0
+
+import { App, type JwtAuthConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { z } from "zod";
+import * as models from "./models.js";
+
+/** The path parameters of replaceReport, for `request.params`. */
+export const ReplaceReportParamsSchema = z.object({
+  reportId: z.string(),
+});
+
+/** The path parameters of withOauth, for `request.params`. */
+export const WithOauthParamsSchema = z.object({
+  id: z.string(),
+});
+
+/** The query parameters of withOauth, for `request.query`. */
+export const WithOauthQuerySchema = z.object({
+  page: z.coerce.number().int(),
+});
+
+/** What the runtime needs to check credentials. */
+export interface Security {
+  /** How to verify the tokens of `bearerAuth`. */
+  bearerAuth: JwtAuthConfig;
+  /** The keys that `apiKey` accepts. */
+  apiKey: string[];
+}
+
+/** What a request can carry to prove who sends it. */
+export type Credentials = Pick<TypedRequest, "headers" | "cookies"> & { query: Record<string, unknown> };
+
+/** The answer to a request that an `authorize` function refuses. Only 200 lets a request in. */
+function refusal(status: number): TypedResponse<never> | undefined {
+  if (status === 200) {
+    return undefined;
+  }
+  const statusCode = status === 403 ? 403 : 401;
+  const title = status === 403 ? "Forbidden" : "Unauthorized";
+  return {
+    statusCode,
+    headers: { "content-type": "application/problem+json" },
+    content: { type: "about:blank", title, status: statusCode } as never,
+  };
+}
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  health(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  me(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  admin(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  reports(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  /** Needs the token and the API key together. */
+  replaceReport(request: TypedRequest<models.Reply, TypedRequest["query"], z.infer<typeof ReplaceReportParamsSchema>>): Promise<TypedResponse<models.Reply>>;
+  /** Credentials are optional. */
+  feed(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  /** The runtime can check the second alternative only. */
+  either(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  withOauth(request: TypedRequest<models.Reply, z.infer<typeof WithOauthQuerySchema>, z.infer<typeof WithOauthParamsSchema>>): Promise<TypedResponse<models.Reply>>;
+  withOidc(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  withMtls(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  withBasic(request: TypedRequest): Promise<TypedResponse<models.Reply>>;
+  /** Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403. */
+  authorizeOauth(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+  /** Whether the credentials of `oidc` (OpenID Connect) allow a request: 200, 401 or 403. */
+  authorizeOidc(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+  /** Whether the credentials of `partnerKey` (an API key in the query) allow a request: 200, 401 or 403. */
+  authorizePartnerKey(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+  /** Whether the credentials of `clientCertificate` (mutual TLS) allow a request: 200, 401 or 403. */
+  authorizeClientCertificate(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+  /** Whether the credentials of `basicAuth` (HTTP Basic) allow a request: 200, 401 or 403. */
+  authorizeBasicAuth(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers, security: Security): App {
+  const app = new App();
+  app.get(
+    "/health",
+    {
+    },
+    (request) => handlers.health(request),
+  );
+  app.get(
+    "/me",
+    {
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.me(request),
+  );
+  app.get(
+    "/admin",
+    {
+      jwtAuth: security.bearerAuth,
+      authorization: { requiredRoles: ["admin"], requireAll: true },
+    },
+    (request) => handlers.admin(request),
+  );
+  app.get(
+    "/reports",
+    {
+      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+    },
+    (request) => handlers.reports(request),
+  );
+  app.put(
+    "/reports/{reportId}",
+    {
+      body: models.ReplySchema,
+      params: ReplaceReportParamsSchema,
+      jwtAuth: security.bearerAuth,
+      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+    },
+    (request) => handlers.replaceReport(request),
+  );
+  app.get(
+    "/feed",
+    {
+    },
+    (request) => handlers.feed(request),
+  );
+  app.get(
+    "/either",
+    {
+      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+    },
+    (request) => handlers.either(request),
+  );
+  app.post(
+    "/oauth/{id}",
+    {
+      body: models.ReplySchema,
+      params: WithOauthParamsSchema,
+      query: WithOauthQuerySchema,
+    },
+    async (request) =>
+      refusal(await handlers.authorizeOauth(request, ["read", "write"])) ??
+      handlers.withOauth(request),
+  );
+  app.get(
+    "/oidc",
+    {
+    },
+    async (request) =>
+      refusal(await handlers.authorizeOidc(request, ["profile"])) ??
+      refusal(await handlers.authorizePartnerKey(request, [])) ??
+      handlers.withOidc(request),
+  );
+  app.get(
+    "/mtls",
+    {
+    },
+    async (request) =>
+      refusal(await handlers.authorizeClientCertificate(request, [])) ??
+      handlers.withMtls(request),
+  );
+  app.get(
+    "/basic",
+    {
+    },
+    async (request) =>
+      refusal(await handlers.authorizeBasicAuth(request, [])) ??
+      handlers.withBasic(request),
+  );
+  return app;
+}

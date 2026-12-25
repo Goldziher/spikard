@@ -1,0 +1,92 @@
+// Security 1.0.0
+
+import { createApp, type Handlers, type Security } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+  // The documented status is 200.
+  async health(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async me(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async admin(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async reports(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 201.
+  /** Needs the token and the API key together. */
+  async replaceReport(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  /** Credentials are optional. */
+  async feed(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  /** The runtime can check the second alternative only. */
+  async either(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async withOauth(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async withOidc(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async withMtls(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 200.
+  async withBasic(_request) {
+    throw new Error("Not implemented");
+  },
+  /** Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403. */
+  async authorizeOauth(_credentials, _scopes) {
+    return 401;
+  },
+  /** Whether the credentials of `oidc` (OpenID Connect) allow a request: 200, 401 or 403. */
+  async authorizeOidc(_credentials, _scopes) {
+    return 401;
+  },
+  /** Whether the credentials of `partnerKey` (an API key in the query) allow a request: 200, 401 or 403. */
+  async authorizePartnerKey(_credentials, _scopes) {
+    return 401;
+  },
+  /** Whether the credentials of `clientCertificate` (mutual TLS) allow a request: 200, 401 or 403. */
+  async authorizeClientCertificate(_credentials, _scopes) {
+    return 401;
+  },
+  /** Whether the credentials of `basicAuth` (HTTP Basic) allow a request: 200, 401 or 403. */
+  async authorizeBasicAuth(_credentials, _scopes) {
+    return 401;
+  },
+};
+
+function required(variable: string): string {
+  const value = process.env[variable];
+  if (!value) {
+    throw new Error(`set the environment variable ${variable}`);
+  }
+  return value;
+}
+
+/** What the runtime needs to check credentials, from the environment. */
+export const security: Security = {
+  bearerAuth: { enabled: true, algorithm: "HS256", leeway: 0, secret: required("BEARER_AUTH_JWT_SECRET") },
+  // Separated by commas.
+  apiKey: required("API_KEY_KEYS").split(",").filter((key) => key !== ""),
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers, security);

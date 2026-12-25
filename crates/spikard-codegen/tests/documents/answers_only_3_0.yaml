@@ -1,0 +1,23 @@
+# No operation has an input, so the files import less.
+openapi: 3.0.4
+info:
+  title: Answers only
+  version: 1.0.0
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      responses:
+        "200":
+          description: The status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+components:
+  schemas:
+    Status:
+      type: object
+      required: [healthy]
+      properties:
+        healthy: { type: boolean }

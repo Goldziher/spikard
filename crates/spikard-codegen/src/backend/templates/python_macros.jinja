@@ -1,0 +1,21 @@
+{% macro literal(value) %}
+{% if value is none %}None{% elif value is true %}True{% elif value is false %}False{% elif value is string %}{{ value | string_literal }}{% else %}{{ value }}{% endif %}
+{%- endmacro %}
+{# The arguments of `msgspec.Meta` for the JSON Schema keywords of each kind of type. #}
+{% set numbers = {"minimum": "ge", "maximum": "le", "exclusiveMinimum": "gt", "exclusiveMaximum": "lt", "multipleOf": "multiple_of"} %}
+{% set texts = {"minLength": "min_length", "maxLength": "max_length", "pattern": "pattern"} %}
+{% set lists = {"minItems": "min_length", "maxItems": "max_length"} %}
+{% set arguments = {"integer": numbers, "number": numbers, "string": texts, "array": lists} %}
+{% macro limits(ty) %}
+{% for keyword, value in ty.limits | items if keyword in arguments[ty.kind] %}{{ arguments[ty.kind][keyword] | identifier("variable") }}={{ literal(value) }}{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}
+{% macro bare(ty) %}
+{% if ty.kind == "null" %}None{% elif ty.kind == "boolean" %}bool{% elif ty.kind == "integer" %}int{% elif ty.kind == "number" %}float{% elif ty.kind == "string" %}str{% elif ty.kind == "bytes" %}bytes{% elif ty.kind == "uuid" %}UUID{% elif ty.kind == "date" %}dt.date{% elif ty.kind == "date_time" %}dt.datetime{% elif ty.kind == "literal" %}Literal[{{ literal(ty.value) }}]{% elif ty.kind == "array" %}list[{{ type(ty.item) }}]{% elif ty.kind == "map" %}dict[str, {{ type(ty.item) }}]{% elif ty.kind == "named" %}{% if part in ["routes", "handlers", "client", "tests"] %}models.{% endif %}{{ ty.name }}{% else %}Any{% endif %}
+{%- endmacro %}
+{% macro type(ty) %}
+{% if ty.limits %}Annotated[{{ bare(ty) }}, msgspec.Meta({{ limits(ty) }})]{% else %}{{ bare(ty) }}{% endif %}{% if ty.nullable %} | None{% endif %}
+{%- endmacro %}
+{# The type of a field, a parameter or a body, which is `None` when it is missing. Python refuses `None | None`. #}
+{% macro value(member) %}
+{{ type(member.ty) }}{% if not member.required and not member.ty.nullable and member.ty.kind != "null" %} | None{% endif %}
+{%- endmacro %}

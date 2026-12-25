@@ -5,7 +5,7 @@
 //! matching the Spikard Request and Response types.
 
 use anyhow::Result;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Field metadata for DTO generation
 #[derive(Debug, Clone)]
@@ -52,8 +52,8 @@ impl PhpDtoGenerator {
     /// # Errors
     ///
     /// Returns an error if the generator does not support a construct of the schema.
-    pub fn generate_all(&self) -> Result<HashMap<String, String>> {
-        let mut generated = HashMap::new();
+    pub fn generate_all(&self) -> Result<BTreeMap<String, String>> {
+        let mut generated = BTreeMap::new();
 
         for definition in &self.metadata {
             let kind = definition.kind.as_str();

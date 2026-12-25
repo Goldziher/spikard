@@ -1,0 +1,74 @@
+{{ (title ~ " " ~ version) | comment }}
+
+{% if "tests" in client.uses %}
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+import { connect, createServer } from "node:net";
+import { beforeAll, expect, test } from "vitest";
+import { Client } from "./client.js";
+
+let url: string;
+
+beforeAll(async () => {
+  const port = await freePort();
+{% for credential in credentials %}
+  process.env["{{ credential.variable }}"] = {{ credential.sample | string_literal }};
+{% endfor %}
+  // The handlers read the environment when they are loaded.
+  const { app } = await import("./handlers.js");
+  app.config({ host: "127.0.0.1", port });
+  // The application has no way to stop. It ends with the process that runs this file.
+  await Promise.race([app.run(), listening(port)]);
+  url = `http://127.0.0.1:${port}`;
+}, 30_000);
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** Wait until the application accepts connections. */
+async function listening(port: number): Promise<void> {
+  for (;;) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => resolve(true));
+      socket.once("error", () => resolve(false));
+      socket.once("connect", () => socket.destroy());
+    });
+    if (accepted) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+{% else %}
+import { test } from "vitest";
+
+test.todo("the document has no operation that a test can call");
+{% endif %}
+{% for call in client.operations if call.is_tested %}
+
+test({{ call.id | string_literal }}, async () => {
+  const client = new Client(url{% if call.credentials %}, {
+    headers: {
+{% for header in call.credentials %}
+      {{ header.name | string_literal }}: {{ header.value | string_literal }},
+{% endfor %}
+    },
+  }{% endif %});
+  const { status } = await client.{{ call.name }}({% if call.members | rejectattr("sample", "none") %}{
+{% for member in call.members if member.sample is not none %}
+    {{ member.name }}: {% if member.sample.is_scalar %}{{ literal(member.sample.value) }}{% else %}JSON.parse({{ member.sample.json | string_literal }}){% endif %},
+{% endfor %}
+  }{% endif %});
+  expect(status).toSatisfy((status: number) => {% if call.refusals is none %}status >= 200 && status < 500{% elif not call.refusals %}status >= 200 && status < 400{% else %}(status >= 200 && status < 400){% for outcome in call.refusals %} || status === {{ outcome }}{% endfor %}{% endif %});
+});
+{% endfor %}

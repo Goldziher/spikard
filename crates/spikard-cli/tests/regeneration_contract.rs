@@ -1,0 +1,310 @@
+//! What a second run of `generate openapi` does to the files of the first one.
+//!
+//! `generated_code_quality` runs the compiler or type checker of every language over a project whose
+//! handlers lack an operation.
+#![cfg(feature = "mcp")]
+
+#[path = "support/cases.rs"]
+mod cases;
+#[path = "support/mcp_stdio.rs"]
+mod mcp_stdio;
+
+use cases::{document, read_tree, run_cli};
+use mcp_stdio::StdioServer;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use tempfile::{TempDir, tempdir};
+
+type Tree = BTreeMap<PathBuf, Vec<u8>>;
+
+/// The generated files of each language, and the file of the user.
+const LAYOUTS: [(&str, &[&str], &str); 6] = [
+    (
+        "python",
+        &[
+            "__init__.py",
+            "models.py",
+            "routes.py",
+            "client.py",
+            "test_operations.py",
+        ],
+        "handlers.py",
+    ),
+    (
+        "typescript",
+        &["models.ts", "routes.ts", "client.ts", "operations.test.ts"],
+        "handlers.ts",
+    ),
+    (
+        "rust",
+        &["mod.rs", "models.rs", "routes.rs", "client.rs", "tests.rs"],
+        "handlers.rs",
+    ),
+    (
+        "ruby",
+        &["models.rb", "routes.rb", "client.rb", "operations_spec.rb"],
+        "handlers.rb",
+    ),
+    ("php", &["Models.php", "Routes.php"], "Handlers.php"),
+    ("elixir", &["router.ex"], "handlers.ex"),
+];
+
+const MINE: &str = "\nwritten by the user\n";
+
+/// A specification with a model and an operation. The second version adds one of each and a property.
+fn specification(second: bool) -> String {
+    let operation = |id: &str, model: &str| {
+        json!({
+            "operationId": id,
+            "responses": { "200": {
+                "description": "Done",
+                "content": { "application/json": { "schema": { "$ref": format!("#/components/schemas/{model}") } } }
+            } }
+        })
+    };
+    let model = |property: &str| json!({ "type": "object", "properties": { property: { "type": "string" } } });
+    let mut specification = json!({
+        "openapi": "3.1.0",
+        "info": { "title": "Notes", "version": "1.0.0" },
+        "paths": { "/notes": { "get": operation("listNotes", "Note") } },
+        "components": { "schemas": { "Note": model("text") } }
+    });
+    if second {
+        specification["paths"]["/tags"] = json!({ "get": operation("listTags", "Tag") });
+        specification["components"]["schemas"]["Note"]["properties"]["title"] = json!({ "type": "string" });
+        specification["components"]["schemas"]["Tag"] = model("name");
+    }
+    specification.to_string()
+}
+
+fn project() -> (TempDir, PathBuf) {
+    let directory = tempdir().expect("temp dir");
+    let work = directory.path().canonicalize().expect("canonical path");
+    std::fs::write(work.join("spikard.toml"), "").expect("mark the root");
+    write_specification(&work, false);
+    (directory, work)
+}
+
+fn write_specification(work: &Path, second: bool) {
+    std::fs::write(work.join("openapi.json"), specification(second)).expect("write specification");
+}
+
+fn generate(work: &Path, language: &str, flags: &[&str]) -> std::process::Output {
+    let mut args = vec![
+        "generate",
+        "openapi",
+        "openapi.json",
+        "--lang",
+        language,
+        "--output",
+        "api",
+    ];
+    args.extend(flags);
+    run_cli(work, &args)
+}
+
+fn succeed(work: &Path, language: &str, flags: &[&str]) -> std::process::Output {
+    let output = generate(work, language, flags);
+    assert!(
+        output.status.success(),
+        "{language} {flags:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+/// The first run, after which the user completes the handlers.
+fn first_run(work: &Path, language: &str, handlers: &str) -> Vec<u8> {
+    succeed(work, language, &[]);
+    let path = work.join("api").join(handlers);
+    let mut content = std::fs::read_to_string(&path).expect("read handlers");
+    content.push_str(MINE);
+    std::fs::write(&path, &content).expect("complete handlers");
+    content.into_bytes()
+}
+
+fn paths(tree: &Tree) -> BTreeSet<&str> {
+    tree.keys().map(|path| path.to_str().expect("UTF-8")).collect()
+}
+
+#[test]
+fn every_language_separates_generated_files_from_the_file_of_the_user() {
+    for (language, generated, handlers) in LAYOUTS {
+        let (_directory, work) = project();
+        succeed(&work, language, &[]);
+        let tree = read_tree(&work.join("api"));
+        let expected: BTreeSet<&str> = generated.iter().copied().chain([handlers]).collect();
+        assert_eq!(paths(&tree), expected, "{language}");
+
+        for (path, content) in &tree {
+            let content = String::from_utf8(content.clone()).expect("UTF-8");
+            let header = content.lines().take(5).collect::<Vec<_>>().join("\n");
+            let expected = if path == Path::new(handlers) {
+                "Handler skeleton generated by Spikard CLI. Edit it"
+            } else {
+                "DO NOT EDIT - Auto-generated by Spikard CLI from openapi.json"
+            };
+            assert!(header.contains(expected), "{language} {}: {header}", path.display());
+        }
+    }
+}
+
+#[test]
+fn a_changed_specification_changes_the_generated_files_and_keeps_the_handlers() {
+    for (language, _, handlers) in LAYOUTS {
+        let (_directory, work) = project();
+        let mine = first_run(&work, language, handlers);
+        let before = read_tree(&work.join("api"));
+
+        write_specification(&work, true);
+        succeed(&work, language, &[]);
+
+        let after = read_tree(&work.join("api"));
+        assert_eq!(after[Path::new(handlers)], mine, "{language}");
+        assert_eq!(paths(&before), paths(&after), "{language}");
+        let changed = after
+            .iter()
+            .filter(|(path, content)| before[*path] != **content)
+            .count();
+        assert!(changed > 0, "{language}: no generated file changed");
+
+        let generated: String = after
+            .iter()
+            .filter(|(path, _)| *path != Path::new(handlers))
+            .map(|(_, content)| String::from_utf8_lossy(content))
+            .collect();
+        let handler = ["listTags", "list_tags"]
+            .into_iter()
+            .find(|name| generated.contains(name));
+        let handler = handler.unwrap_or_else(|| panic!("{language}: the interface lacks the new operation"));
+        let mine = String::from_utf8(mine).expect("UTF-8");
+        assert!(!mine.contains(handler), "{language}: the handlers define `{handler}`");
+    }
+}
+
+#[test]
+fn check_reports_stale_files_and_writes_nothing() {
+    for (language, _, handlers) in LAYOUTS {
+        let (_directory, work) = project();
+        assert_eq!(
+            generate(&work, language, &["--check"]).status.code(),
+            Some(4),
+            "{language}"
+        );
+        assert!(!work.join("api").exists(), "{language}: the check wrote files");
+
+        first_run(&work, language, handlers);
+        succeed(&work, language, &["--check"]);
+
+        write_specification(&work, true);
+        let before = read_tree(&work);
+        let stale = generate(&work, language, &["--check", "--format", "json"]);
+        assert_eq!(stale.status.code(), Some(4), "{language}");
+        assert_eq!(read_tree(&work), before, "{language}: the check wrote files");
+        let error = &document(&stale)["error"];
+        assert_eq!(error["code"], "stale_output", "{language}");
+        let message = error["message"].as_str().expect("message");
+
+        succeed(&work, language, &[]);
+        let after = read_tree(&work);
+        for (path, content) in &after {
+            let name = path.file_name().and_then(|name| name.to_str()).expect("UTF-8");
+            let listed = message.contains(name);
+            assert_eq!(listed, before[path] != *content, "{language} {name}: {message}");
+        }
+        succeed(&work, language, &["--check"]);
+    }
+}
+
+#[test]
+fn the_tool_checks_and_compares_like_the_command() {
+    let (_directory, work) = project();
+    first_run(&work, "python", "handlers.py");
+    write_specification(&work, true);
+    let before = read_tree(&work);
+    let arguments = |option: &str| json!({ "schema": "openapi.json", "output": "api", option: true });
+
+    let mut server = StdioServer::start(&work);
+    let error = server.call_tool_error("generate_openapi", &arguments("check"));
+    let printed = document(&generate(&work, "python", &["--check", "--format", "json"]));
+    assert_eq!(error, printed["error"]);
+    let result = server.call_tool("generate_openapi", &arguments("diff"));
+    server.finish();
+
+    assert_eq!(
+        result,
+        document(&succeed(&work, "python", &["--diff", "--format", "json"]))
+    );
+    assert!(
+        result["diff"]
+            .as_str()
+            .is_some_and(|diff| diff.contains("+++ b/api/routes.py"))
+    );
+    assert_eq!(read_tree(&work), before);
+}
+
+#[test]
+fn check_and_diff_exclude_each_other() {
+    let (_directory, work) = project();
+    let output = generate(&work, "python", &["--check", "--diff"]);
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!work.join("api").exists());
+}
+
+/// Applies the printed difference in `work`, as a user would.
+#[cfg(unix)]
+fn patch(work: &Path, difference: &[u8]) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("patch")
+        .arg("-p1")
+        .current_dir(work)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("patch should start");
+    let mut stdin = child.stdin.take().expect("stdin");
+    stdin.write_all(difference).expect("send the difference");
+    drop(stdin);
+    let output = child.wait_with_output().expect("patch should end");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_difference_applies_with_patch() {
+    for (language, _, handlers) in LAYOUTS {
+        let (_directory, patched) = project();
+        let (_other_directory, generated) = project();
+
+        for second in [false, true] {
+            write_specification(&patched, second);
+            write_specification(&generated, second);
+            let before = read_tree(&patched);
+            let difference = succeed(&patched, language, &["--diff"]).stdout;
+            assert!(!difference.is_empty(), "{language}: nothing differs");
+            assert_eq!(read_tree(&patched), before, "{language}: --diff wrote files");
+
+            patch(&patched, &difference);
+            succeed(&generated, language, &[]);
+            assert_eq!(read_tree(&patched), read_tree(&generated), "{language}");
+            let after = succeed(&patched, language, &["--diff"]).stdout;
+            assert!(after.is_empty(), "{language}: {}", String::from_utf8_lossy(&after));
+
+            for work in [&patched, &generated] {
+                let path = work.join("api").join(handlers);
+                let mut content = std::fs::read_to_string(&path).expect("read handlers");
+                content.push_str(MINE);
+                std::fs::write(&path, content).expect("complete handlers");
+            }
+        }
+    }
+}

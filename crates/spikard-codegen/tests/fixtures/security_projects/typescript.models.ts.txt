@@ -1,0 +1,8 @@
+// Security 1.0.0
+
+import { z } from "zod";
+
+export const ReplySchema = z.object({
+  ok: z.boolean(),
+});
+export type Reply = z.infer<typeof ReplySchema>;

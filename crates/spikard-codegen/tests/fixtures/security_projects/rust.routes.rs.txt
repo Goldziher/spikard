@@ -1,0 +1,323 @@
+// Security 1.0.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Response, StatusCode};
+use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+    /// The documented status is 200.
+    fn health(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn me(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn admin(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn reports(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Needs the token and the API key together.
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `reportId`, from the path
+    ///
+    /// The documented status is 201.
+    fn replace_report(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Credentials are optional.
+    ///
+    /// The documented status is 200.
+    fn feed(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The runtime can check the second alternative only.
+    ///
+    /// The documented status is 200.
+    fn either(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `id`, from the path
+    /// - `page`, from the query
+    ///
+    /// The documented status is 200.
+    fn with_oauth(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn with_oidc(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn with_mtls(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// The documented status is 200.
+    fn with_basic(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403.
+    fn authorize_oauth(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+
+    /// Whether the credentials of `oidc` (OpenID Connect) allow a request: 200, 401 or 403.
+    fn authorize_oidc(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+
+    /// Whether the credentials of `partnerKey` (an API key in the query) allow a request: 200, 401 or 403.
+    fn authorize_partner_key(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+
+    /// Whether the credentials of `clientCertificate` (mutual TLS) allow a request: 200, 401 or 403.
+    fn authorize_client_certificate(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+
+    /// Whether the credentials of `basicAuth` (HTTP Basic) allow a request: 200, 401 or 403.
+    fn authorize_basic_auth(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+}
+
+/// What the runtime needs to check credentials.
+pub struct Security {
+    /// How to verify the tokens of `bearerAuth`.
+    pub bearer_auth: spikard::JwtAuthConfig,
+    /// The keys that `apiKey` accepts.
+    pub api_key: Vec<String>,
+}
+
+fn api_key(header_name: &str, keys: &[String]) -> Result<spikard::ApiKeyAuthConfig, AppError> {
+    serde_json::from_value(serde_json::json!({ "header_name": header_name, "keys": keys }))
+        .map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// What a request can carry to prove who sends it.
+pub struct Credentials {
+    pub headers: std::collections::HashMap<String, String>,
+    pub cookies: std::collections::HashMap<String, String>,
+    pub query: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Credentials {
+    fn of(context: &RequestContext) -> Self {
+        Self {
+            headers: context.headers_map().clone(),
+            cookies: context.cookies_map().clone(),
+            query: context.raw_query_params().clone(),
+        }
+    }
+}
+
+/// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
+fn refusal(status: StatusCode) -> Option<HandlerResult> {
+    let (status, problem) = match status {
+        StatusCode::OK => return None,
+        StatusCode::FORBIDDEN => (
+            StatusCode::FORBIDDEN,
+            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
+        ),
+        _ => (
+            StatusCode::UNAUTHORIZED,
+            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
+        ),
+    };
+    Some(
+        Response::builder()
+            .status(status)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
+    )
+}
+
+fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Get, "/health")
+            .handler_name("health")
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::health(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/me")
+            .handler_name("me")
+            .response_body::<models::Reply>()
+            .jwt_auth(security.bearer_auth.clone()),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::me(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/admin")
+            .handler_name("admin")
+            .response_body::<models::Reply>()
+            .jwt_auth(security.bearer_auth.clone())
+            .authorization(spikard::AuthorizationConfig {
+                required_roles: vec!["admin".to_owned()],
+                require_all: true,
+                ..spikard::AuthorizationConfig::default()
+            }),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::admin(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/reports")
+            .handler_name("reports")
+            .response_body::<models::Reply>()
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::reports(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Put, "/reports/{reportId}")
+            .handler_name("replaceReport")
+            .params_schema_json(parameter_schema("{\"properties\":{\"reportId\":{\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"reportId\"],\"type\":\"object\"}")?)
+            .request_body::<models::Reply>()
+            .response_body::<models::Reply>()
+            .jwt_auth(security.bearer_auth.clone())
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::replace_report(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/feed")
+            .handler_name("feed")
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::feed(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/either")
+            .handler_name("either")
+            .response_body::<models::Reply>()
+            .api_key_auth(api_key("X-Reports-Key", &security.api_key)?),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::either(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/oauth/{id}")
+            .handler_name("withOauth")
+            .params_schema_json(parameter_schema("{\"properties\":{\"id\":{\"source\":\"path\",\"type\":\"string\"},\"page\":{\"source\":\"query\",\"type\":\"integer\"}},\"required\":[\"id\",\"page\"],\"type\":\"object\"}")?)
+            .request_body::<models::Reply>()
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move {
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_oauth(&*handlers, credentials, &["read", "write"]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    Handlers::with_oauth(&*handlers, context).await
+                }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/oidc")
+            .handler_name("withOidc")
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move {
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_oidc(&*handlers, credentials, &["profile"]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_partner_key(&*handlers, credentials, &[]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    Handlers::with_oidc(&*handlers, context).await
+                }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/mtls")
+            .handler_name("withMtls")
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move {
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_client_certificate(&*handlers, credentials, &[]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    Handlers::with_mtls(&*handlers, context).await
+                }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Get, "/basic")
+            .handler_name("withBasic")
+            .response_body::<models::Reply>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move {
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_basic_auth(&*handlers, credentials, &[]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    Handlers::with_basic(&*handlers, context).await
+                }
+            }
+        },
+    )?;
+    Ok(app)
+}

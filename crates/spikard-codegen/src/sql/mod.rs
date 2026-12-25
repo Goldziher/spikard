@@ -8,10 +8,14 @@
     clippy::too_many_lines,
     clippy::similar_names
 )]
-//! SQL-driven HTTP handler generation.
+//! HTTP descriptions of annotated SQL queries.
 //!
 //! Consumes scythe's `AnalyzedQuery` IR (plus the `Catalog` it was analyzed
-//! against) and emits routes, JSON Schema validators, and an OpenAPI 3.1 spec.
+//! against) and emits route metadata, JSON Schemas, an OpenAPI 3.1 spec and a
+//! sidecar. It emits no handler code: handler skeletons come from the OpenAPI
+//! front end ([`crate::frontend`]), which reads the spec, and the query functions
+//! come from scythe.
+//!
 //! The HTTP vocabulary (`@http`, `@http_param`, `@http_auth`, …) lives
 //! entirely in this module — scythe knows nothing about HTTP. Spikard parses
 //! them out of `AnalyzedQuery.custom`.
@@ -55,7 +59,7 @@ pub struct HandlerSet {
     pub sql_routes: Vec<SqlRoute>,
     /// OpenAPI 3.1 spec built from `sql_routes`.
     pub openapi: Value,
-    /// Per-language call info for handler-stub generators.
+    /// Per-language call info for the query functions. No Spikard generator reads it.
     pub sidecar: Sidecar,
 }
 

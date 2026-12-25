@@ -46,6 +46,8 @@ use serde::{Serialize, Serializer};
 
 pub use names::Scope;
 
+pub(crate) use names::spell_out;
+
 use names::Naming;
 
 /// A language code is generated for.
@@ -86,6 +88,17 @@ impl Language {
     #[must_use]
     pub fn identifier(self, text: &str, kind: IdentifierKind) -> Escaped {
         self.naming().identifier(text, kind, None)
+    }
+
+    /// `text` unchanged, when it is one ASCII word. It can still be a keyword, so it is for positions
+    /// that allow those, such as an object key. Use [`Scope::claim_exact`] for a declaration.
+    #[must_use]
+    pub fn word(self, text: &str) -> Option<Escaped> {
+        let mut characters = text.chars();
+        let starts = characters
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic() || first == '_');
+        (starts && characters.all(|rest| rest.is_ascii_alphanumeric() || rest == '_')).then(|| Escaped(text.to_owned()))
     }
 
     /// `text` as a string literal, with its quotes.
@@ -232,6 +245,18 @@ mod tests {
                         "{language:?} {kind:?} {text:?}: {name}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_word_is_kept_or_refused() {
+        for language in Language::ALL {
+            for text in ["a", "_a", "class", "createdAt", "A1"] {
+                assert_eq!(language.word(text).expect(text).as_str(), text);
+            }
+            for text in ["", "1a", "a-b", "a b", "é", "a\n", "a\""] {
+                assert_eq!(language.word(text), None, "{text:?}");
             }
         }
     }

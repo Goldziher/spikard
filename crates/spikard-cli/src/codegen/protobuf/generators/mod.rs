@@ -11,7 +11,7 @@ pub mod ruby;
 pub mod rust_lang;
 pub mod typescript;
 
-use super::spec_parser::ProtobufSchema;
+use super::schema::ProtobufSchema;
 use anyhow::Result;
 
 /// Target specification for Protobuf code generation

@@ -915,86 +915,17 @@ run = ["cargo build --release --package spikard-ffi", "python3 examples/run_test
 description = "Test the script that runs and counts the example tests"
 run = "uv run --no-project --with pytest==9.0.3 pytest examples/tests"
 
-# ---- OpenAPI code generation -------------------------------------------------------------------
+# ---- Code generation -------------------------------------------------------------------
 
-[tasks."codegen:python"]
-description = "Generate Python server code from OpenAPI schema"
-depends = ["build:cli"]
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated Python file"
-'''
-run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang python --output "{{usage.output}}"',
-  'echo "Generated Python code: {{usage.output}}"',
-]
-
-[tasks."codegen:python:format"]
-description = "Format generated Python code with ruff"
-usage = 'arg "<file>" help="Python file to format"'
-run = ['uv run ruff format "{{usage.file}}"', 'uv run ruff check --fix "{{usage.file}}"']
-
-[tasks."codegen:python:lint"]
-description = "Lint generated Python code with ruff and pyrefly"
-usage = 'arg "<file>" help="Python file to lint"'
-run = ['uv run ruff check "{{usage.file}}"', 'uv run pyrefly check "{{usage.file}}"']
-
-[tasks."codegen:python:verify"]
-description = "Generate, format, and validate Python code from OpenAPI schema"
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated Python file"
-'''
-run = [
-  'mise run codegen:python "{{usage.schema}}" "{{usage.output}}"',
-  'mise run codegen:python:format "{{usage.output}}"',
-  'mise run codegen:python:lint "{{usage.output}}"',
-  'echo "Generated Python code validated successfully: {{usage.output}}"',
-]
-
-[tasks."codegen:typescript"]
-description = "Generate TypeScript server code from OpenAPI schema"
-depends = ["build:cli"]
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated TypeScript file"
-'''
-run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang type-script --output "{{usage.output}}"',
-  'echo "Generated TypeScript code: {{usage.output}}"',
-]
-
-[tasks."codegen:typescript:format"]
-description = "Format generated TypeScript code with Biome"
-usage = 'arg "<file>" help="TypeScript file to format"'
-dir = "crates/spikard-node"
-run = 'pnpm biome format --write "{{usage.file}}"'
-
-[tasks."codegen:typescript:lint"]
-description = "Lint generated TypeScript code with oxlint and Biome"
-usage = 'arg "<file>" help="TypeScript file to lint"'
-dir = "crates/spikard-node"
-run = ['pnpm oxlint "{{usage.file}}"', 'pnpm biome check "{{usage.file}}"']
-
-[tasks."codegen:typescript:typecheck"]
-description = "Type check generated TypeScript code with tsc"
-usage = 'arg "<file>" help="TypeScript file to type check"'
-dir = "crates/spikard-node"
-run = 'pnpm tsc --noEmit "{{usage.file}}"'
-
-[tasks."codegen:typescript:verify"]
-description = "Generate, format, and validate TypeScript code from OpenAPI schema"
-usage = '''
-arg "<schema>" help="OpenAPI schema file"
-arg "<output>" help="Generated TypeScript file"
-'''
-run = [
-  'mise run codegen:typescript "{{usage.schema}}" "{{usage.output}}"',
-  'mise run codegen:typescript:format "{{usage.output}}"',
-  'mise run codegen:typescript:lint "{{usage.output}}"',
-  'mise run codegen:typescript:typecheck "{{usage.output}}"',
-  'echo "Generated TypeScript code validated successfully: {{usage.output}}"',
-]
+[tasks."codegen:snapshots"]
+description = "Update the snapshots of the generated code, the JSON schemas of the CLI and the generated parts of docs/mcp.md"
+env = { SPIKARD_UPDATE_SNAPSHOTS = "1", SPIKARD_UPDATE_SCHEMAS = "1" }
+# ~keep One command with --no-fail-fast: a test that fails must not stop the others from writing their files.
+run = """\
+cargo test --locked --no-fail-fast -p spikard-codegen -p spikard-cli \
+  --test matrix_snapshots --test openapi_backends --test openapi_ir_snapshots --test asyncapi_ir_snapshots \
+  --test openrpc_frontend --test openrpc_backends --test determinism --test protobuf_snapshots \
+  --test mcp_tool_schemas --test cli_json_output"""
 
 # ---- Workflows ---------------------------------------------------------------------------------
 

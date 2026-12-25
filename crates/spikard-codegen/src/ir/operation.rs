@@ -78,6 +78,17 @@ pub enum HttpMethod {
 }
 
 impl HttpMethod {
+    pub const ALL: [Self; 8] = [
+        Self::Get,
+        Self::Put,
+        Self::Post,
+        Self::Delete,
+        Self::Options,
+        Self::Head,
+        Self::Patch,
+        Self::Trace,
+    ];
+
     /// Parse the lower-case key of an `OpenAPI` path item.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
@@ -280,9 +291,11 @@ pub enum ResponseCondition {
     StatusClass { class: u16 },
     /// Any status no other response covers.
     Default,
-    /// The result of a JSON-RPC call; `name` is the name of its content descriptor.
+    /// The result of a JSON-RPC call; `name` is the name of its content descriptor. A method without
+    /// it can only be called as a notification, which gets no answer.
     RpcResult { name: String },
-    /// A JSON-RPC error; its `data` is the response content.
+    /// A JSON-RPC error. The response content is its `data`, with the value the document gives as an
+    /// example.
     RpcError { code: i64, message: String },
 }
 

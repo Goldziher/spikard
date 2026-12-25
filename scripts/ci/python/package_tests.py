@@ -141,7 +141,7 @@ SUITES: dict[str, Suite] = {
     "node": Suite(
         ".",
         lambda reports: [
-            *("pnpm", "--filter", "@spikard/node", "run", "test"),
+            *("pnpm", "exec", "vitest", "run", "--root", "crates/spikard-node"),
             *("--reporter=default", "--reporter=junit", f"--outputFile.junit={reports}/node.xml"),
         ],
         read_junit,

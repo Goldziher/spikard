@@ -215,8 +215,8 @@ fn php_generator_creates_controllers_from_paths() {
     let output = generator.generate().expect("generate");
 
     assert!(output.contains("class ProductsController"));
-    assert!(output.contains("#[Route('/products'"));
-    assert!(output.contains("#[Route('/products/{id}'"));
+    assert!(output.contains("#[Route(\"/products\""));
+    assert!(output.contains("#[Route(\"/products/{id}\""));
 }
 
 #[test]
@@ -374,7 +374,9 @@ fn php_openapi_generated_code_validates() {
 fn php_openapi_auth_service_example_validates() {
     let schema_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
-    let output = generate_from_openapi(&schema_path, TargetLanguage::Php, &DtoConfig::default()).expect("generate");
+    let output = generate_from_openapi(&schema_path, TargetLanguage::Php, &DtoConfig::default())
+        .expect("generate")
+        .code;
     let report = QualityValidator::new(TargetLanguage::Php)
         .validate_all(&output)
         .expect("php quality validation should run");
@@ -613,8 +615,8 @@ fn php_generator_uses_semantic_types_for_string_formats_and_enums() {
 
     assert!(output.contains("readonly class UuidValue"));
     assert!(output.contains("enum EventStatus: string"));
-    assert!(output.contains("case Scheduled = 'scheduled';"));
-    assert!(output.contains("case Cancelled = 'cancelled';"));
+    assert!(output.contains("case Scheduled = \"scheduled\";"));
+    assert!(output.contains("case Cancelled = \"cancelled\";"));
     assert!(output.contains("public UuidValue $id"));
     assert!(output.contains("public \\DateTimeImmutable $startsAt"));
     assert!(output.contains("public \\DateTimeImmutable $eventDate"));
@@ -755,8 +757,8 @@ fn php_generator_orders_controllers_by_name_and_escapes_spec_text() {
     assert_eq!(controllers.len(), names.len());
     assert!(controllers.is_sorted(), "{controllers:?}");
     assert!(
-        output.contains("#[Route('/users/it\\'s', methods: ['GET'])]"),
+        output.contains(r#"#[Route("/users/it's", methods: ['GET'])]"#),
         "{output}"
     );
-    assert!(output.contains("     * Match * / everything\n"), "{output}");
+    assert!(output.contains("     * Match *\\/ everything\n"), "{output}");
 }

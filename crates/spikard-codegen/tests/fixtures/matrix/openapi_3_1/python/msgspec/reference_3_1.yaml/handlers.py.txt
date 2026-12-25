@@ -1,0 +1,81 @@
+# Reference API 1.2.0
+
+from __future__ import annotations
+
+import os
+from typing import (
+    Annotated,
+)
+from uuid import UUID
+
+import msgspec
+from spikard import JwtAuthConfig
+
+from . import models
+from .routes import Handlers, Security, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def list_shipments(
+        self,
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None,
+    ) -> list[models.Shipment]:
+        """Shipment collection"""
+        # The documented status is 200.
+        raise NotImplementedError("listShipments")
+
+    async def create_shipment(
+        self,
+        body: models.NewShipment,
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None,
+    ) -> models.Shipment:
+        """Shipment collection"""
+        # The documented status is 201.
+        raise NotImplementedError("createShipment")
+
+    async def head_shipments_shipment_id_label(
+        self,
+        *,
+        shipment_id: UUID,
+    ) -> None:
+        """Whether a label exists"""
+        # The documented status is 204.
+        raise NotImplementedError("HeadShipmentsShipmentIdLabel")
+
+    async def upload_label(
+        self,
+        *,
+        shipment_id: UUID,
+        session: str | None,
+    ) -> None:
+        """Deprecated."""
+        # The documented status is 204.
+        raise NotImplementedError("uploadLabel")
+
+    async def authorize_api_key_auth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `ApiKeyAuth` (an API key in the query) allows a request: 200, 401 or 403."""
+        return 401
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
+    ),
+)
+
+
+app = create_app(ApiHandlers(), security)
+
+if __name__ == "__main__":
+    app.run()

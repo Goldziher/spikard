@@ -1,0 +1,263 @@
+{% macro condition(response) %}
+{% if response.kind == "status" %}answer.status == {{ response.first }}{% else %}{{ response.first }} <= answer.status <= {{ response.last }}{% endif %}
+{%- endmacro %}
+{% macro result(response) %}
+{{ response.type_name }}(status={% if response.kind == "status" %}{{ response.first }}{% else %}answer.status{% endif %}{% if response.body == "json" %}, body=_decode(answer, {{ type(response.ty) }}){% elif response.body == "bytes" %}, body=answer.body{% endif %})
+{%- endmacro %}
+{% macro entries(call, location) %}
+[{% for member in call.members if member.location == location %}({{ member.wire | string_literal }}, {{ member.name }}){% if not loop.last %}, {% endif %}{% endfor %}]
+{%- endmacro %}
+{% macro path(call) %}
+{% for segment in call.path %}{% if segment.name is none %}{{ segment.text | string_literal }}{% else %}_segment({{ segment.text | string_literal }}, {{ segment.name }}){% endif %}{% if not loop.last %} + {% endif %}{% endfor %}
+{%- endmacro %}
+{% macro summary(call, response) %}
+{% if response.docs is not none %}{{ response.docs | docstring(4) }}{% else %}{{ ("The answer " ~ response.label ~ " of " ~ call.id ~ ".") | docstring(4) }}{% endif %}
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+from __future__ import annotations
+
+{% if "date" in client.types or "date_time" in client.types %}
+import datetime as dt
+{% endif %}
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass{% if style == "dataclass" and "bodies" in client.uses %}, fields, is_dataclass{% endif %}
+
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import (
+{% if "limits" in client.types %}
+    Annotated,
+{% endif %}
+{% if "any" in client.types or "answers" in client.uses %}
+    Any,
+{% endif %}
+{% if "literal" in client.types or "statuses" in client.uses %}
+    Literal,
+{% endif %}
+    NamedTuple,
+{% if client.operations %}
+    TypeAlias,
+{% endif %}
+)
+from urllib.parse import quote, urlencode, urlsplit
+{% if "uuid" in client.types %}
+from uuid import UUID
+{% endif %}
+
+import msgspec
+{% if "named" in client.types %}
+
+from . import models
+{% endif %}
+
+
+class ClientError(Exception):
+    """The request could not be sent, or the answer is not a documented one."""
+
+    status: int | None
+    """The status of the answer, if there is one."""
+    body: bytes | None
+    """The body of the answer, if there is one."""
+
+    def __init__(self, message: str, answer: _Answer | None = None) -> None:
+        super().__init__(message)
+        self.status = None if answer is None else answer.status
+        self.body = None if answer is None else answer.body
+{% for call in client.operations %}
+{% for response in call.responses %}
+
+
+@dataclass(frozen=True, slots=True)
+class {{ response.type_name }}:
+    {{ summary(call, response) }}
+
+    status: {% if response.kind == "status" %}Literal[{{ response.first }}]{% else %}int{% endif %}
+
+{% if response.body == "json" %}
+    body: {{ type(response.ty) }}
+{% elif response.body == "bytes" %}
+    body: bytes
+{% endif %}
+{% endfor %}
+
+
+{{ ("The documented answers of " ~ call.id ~ ".") | comment }}
+{{ call.response_name }}: TypeAlias = {% for response in call.responses %}{{ response.type_name }}{% if not loop.last %} | {% endif %}{% endfor %}
+
+{% endfor %}
+
+
+class Client:
+    """Calls the operations of the API."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
+        timeout: float = 30,
+    ) -> None:
+        """A client for the API at `base_url`, such as `https://example.com/v1`.
+
+        Every request has the `headers` and the `query` parameters, such as a credential.
+        """
+        url = urlsplit(base_url)
+        if url.scheme not in ("http", "https") or url.hostname is None:
+            raise ValueError(f"not an HTTP URL: {base_url}")
+        self._is_secure = url.scheme == "https"
+        self._host = url.hostname
+        self._port = url.port or (443 if self._is_secure else 80)
+        self._path = url.path.rstrip("/")
+        self._headers = dict(headers or {})
+        self._query = dict(query or {})
+        self._timeout = timeout
+{% for call in client.operations %}
+
+    def {{ call.name }}(
+        self,
+{% for member in call.members %}
+{% if loop.first %}
+        *,
+{% endif %}
+{% if member.docs is not none %}
+        {{ member.docs | comment(8) }}
+{% endif %}
+        {{ member.name }}: {{ value(member) }}{% if not member.required %} = None{% endif %},
+{% endfor %}
+    ) -> {{ call.response_name }}:
+{% if call.docs is not none %}
+        {{ call.docs | docstring(8) }}
+{% endif %}
+        answer = self._send(
+            "{{ call.method }}",
+            {{ path(call) }},
+{% if call.accept is not none %}
+            accept={{ call.accept | string_literal }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "query") %}
+            query={{ entries(call, "query") }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "header") %}
+            headers={{ entries(call, "header") }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "cookie") %}
+            cookies={{ entries(call, "cookie") }},
+{% endif %}
+{% for member in call.members if member.location == "body" %}
+            content_type={{ member.wire | string_literal }},
+            body={% if member.required %}_encode({{ member.name }}){% else %}None if {{ member.name }} is None else _encode({{ member.name }}){% endif %},
+{% endfor %}
+        )
+{% for response in call.responses %}
+{% if response.kind == "default" %}
+        return {{ result(response) }}
+{% else %}
+        if {{ condition(response) }}:
+            return {{ result(response) }}
+{% endif %}
+{% endfor %}
+{% if not call.has_default %}
+        raise ClientError(f"the status {answer.status} is not documented", answer)
+{% endif %}
+{% endfor %}
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        accept: str | None = None,
+        query: Sequence[tuple[str, object]] = (),
+        headers: Sequence[tuple[str, object]] = (),
+        cookies: Sequence[tuple[str, object]] = (),
+        content_type: str | None = None,
+        body: bytes | None = None,
+    ) -> _Answer:
+        sent = {name.lower(): value for name, value in self._headers.items()}
+        if accept is not None:
+            sent["accept"] = accept
+        sent.update((name.lower(), value) for name, value in _texts(headers))
+        added = [_cookie(name, value) for name, value in _texts(cookies)]
+        if added:
+            sent["cookie"] = "; ".join([sent["cookie"], *added] if "cookie" in sent else added)
+        if body is not None and content_type is not None:
+            sent["content-type"] = content_type
+        search = urlencode([*self._query.items(), *_texts(query)], quote_via=quote)
+        target = f"{self._path}{path}{'?' if search else ''}{search}"
+        connect = HTTPSConnection if self._is_secure else HTTPConnection
+        connection = connect(self._host, self._port, timeout=self._timeout)
+        try:
+            connection.request(method, target, body=body, headers=sent)
+            response = connection.getresponse()
+            return _Answer(response.status, response.read())
+        except (OSError, HTTPException, ValueError) as error:
+            raise ClientError("the request failed") from error
+        finally:
+            connection.close()
+
+
+class _Answer(NamedTuple):
+    status: int
+    body: bytes
+
+
+def _texts(parameters: Sequence[tuple[str, object]]) -> list[tuple[str, str]]:
+    """The parameters as text: none for a value that is missing, and one for every item of a list."""
+    return [
+        (name, _text(item))
+        for name, value in parameters
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+
+
+def _text(value: object) -> str:
+    plain = msgspec.to_builtins(value)
+    return str(plain).lower() if isinstance(plain, bool) else str(plain)
+{% if "path" in client.uses %}
+
+
+def _segment(name: str, value: object) -> str:
+    text = "" if value is None else _text(value)
+    # Clients and servers resolve the dots, which would address another operation.
+    if text in ("", ".", ".."):
+        raise ClientError(f"the parameter {name} is not a segment of a path")
+    return quote(text, safe="")
+{% endif %}
+
+
+def _cookie(name: str, value: str) -> str:
+    if re.fullmatch(r"[!#-+\--:<-\[\]-~]*", value) is None:
+        raise ClientError(f"a cookie cannot hold the value of {name}")
+    return f"{name}={value}"
+{% if "bodies" in client.uses %}
+
+
+def _encode(body: object) -> bytes:
+    return msgspec.json.encode({% if style == "dataclass" %}_plain(body){% else %}body{% endif %})
+{% if style == "dataclass" %}
+
+
+def _plain(value: object) -> object:
+    """Objects as dictionaries, which leave out every optional property that is not set."""
+    if is_dataclass(value):
+        members = [(field, getattr(value, field.name)) for field in fields(value)]
+        return {field.name: _plain(member) for field, member in members if member is not field.default}
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+{% endif %}
+{% endif %}
+{% if "answers" in client.uses %}
+
+
+def _decode(answer: _Answer, expected: Any) -> Any:
+    try:
+        return msgspec.json.decode(answer.body, type=expected{% if decodes and "named" in client.types %}, dec_hook=models.decode_union{% endif %})
+    except msgspec.MsgspecError as error:
+        raise ClientError(f"unexpected body with status {answer.status}", answer) from error
+{% endif %}

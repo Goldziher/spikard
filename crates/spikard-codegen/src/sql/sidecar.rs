@@ -1,11 +1,10 @@
-//! Per-language call metadata that crosses the boundary from spikard's SQL
-//! module to the per-language handler-stub generators.
+//! Per-language call metadata for the query functions behind the SQL routes.
 //!
 //! The OpenAPI spec emitted by [`crate::sql::openapi_from_routes`] stays vanilla
 //! — no `x-*` extensions — so any generic OpenAPI consumer sees a normal
-//! document. The sidecar JSON carries everything spikard's per-language
-//! generators need to replace placeholder stubs with
-//! real bodies that call into scythe-generated query functions.
+//! document. The sidecar JSON describes how a handler can call the
+//! scythe-generated query function of its route. It is output for the tools of
+//! the user: no Spikard generator or package reads it.
 
 use std::collections::BTreeMap;
 
@@ -46,7 +45,7 @@ pub struct SidecarEntry {
     /// (already canonicalised: e.g. `get_user` for Python from `@name GetUser`).
     pub scythe_fn: String,
     /// Module/package path the function lives in (e.g. `queries`,
-    /// `queries.users`). Per-language generators turn this into an import.
+    /// `queries.users`).
     pub scythe_module: String,
     /// Call arguments in the order scythe expects them, with sources tagged so
     /// the generator knows whether to pull from `request.path`,

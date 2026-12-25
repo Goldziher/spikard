@@ -1,11 +1,9 @@
 docs/getting-started/installation.md b3fcc4414165
-docs/guides/code-generation.md 25c6a656fb98
 docs/guides/code-generation.md 4473c80b1913
-docs/guides/code-generation.md 4e162d126fa5
-docs/guides/code-generation.md 9b261af88da0
-docs/guides/code-generation.md bbed1eb2c5f7
+docs/guides/code-generation.md 55c982e64517
+docs/guides/code-generation.md bb00eabe0ea4
 docs/guides/code-generation.md c5424d34eb52
-docs/guides/code-generation.md ef0d73315d68
+docs/guides/code-generation.md f590fc008630
 docs/guides/graphql.md edce40a09614
 docs/guides/protobuf-grpc.md 433a7f0798c2
 docs/guides/protobuf-grpc.md 9bd9b4ac8ee7

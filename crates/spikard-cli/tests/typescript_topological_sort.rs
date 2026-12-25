@@ -2,8 +2,14 @@
 //! Verifies that schemas are generated in topologically sorted order
 //! to avoid "variable used before declaration" errors
 
-use spikard_cli::codegen::{NodeDtoStyle, TypeScriptGenerator};
-use std::fs;
+use spikard_cli::codegen::{DtoConfig, TargetLanguage, generate_from_openapi};
+use std::path::Path;
+
+fn generate_typescript(schema: &Path) -> String {
+    generate_from_openapi(schema, TargetLanguage::TypeScript, &DtoConfig::default())
+        .expect("Failed to generate TypeScript")
+        .code
+}
 
 #[test]
 fn typescript_schema_generation_handles_complex_nested_with_correct_ordering() {
@@ -11,11 +17,7 @@ fn typescript_schema_generation_handles_complex_nested_with_correct_ordering() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../testing_data/openapi_schemas/complex_nested.json"
     );
-    let schema_content = fs::read_to_string(schema_path).expect("Failed to read schema file");
-    let spec: openapiv3::OpenAPI = serde_json::from_str(&schema_content).expect("Failed to parse OpenAPI schema");
-
-    let generator = TypeScriptGenerator::new(spec, NodeDtoStyle::Zod);
-    let output = generator.generate().expect("Failed to generate TypeScript");
+    let output = generate_typescript(Path::new(schema_path));
 
     println!("Generated TypeScript code:\n{output}");
 
@@ -128,10 +130,10 @@ fn typescript_generation_handles_simple_schema_without_cycles() {
         }
     });
 
-    let spec: openapiv3::OpenAPI = serde_json::from_value(simple_spec).expect("Failed to create spec");
-
-    let generator = TypeScriptGenerator::new(spec, NodeDtoStyle::Zod);
-    let output = generator.generate().expect("Failed to generate TypeScript");
+    let directory = tempfile::tempdir().expect("temp dir");
+    let schema_path = directory.path().join("openapi.json");
+    std::fs::write(&schema_path, simple_spec.to_string()).expect("Failed to write schema file");
+    let output = generate_typescript(&schema_path);
 
     assert!(
         output.contains("export const UserSchema"),
@@ -142,17 +144,28 @@ fn typescript_generation_handles_simple_schema_without_cycles() {
     assert!(output.contains("name: z.string()"), "Should have name as string");
 }
 
-fn generate(schemas: &serde_json::Value) -> String {
-    let spec: openapiv3::OpenAPI = serde_json::from_value(serde_json::json!({
+fn generate(document: &serde_json::Value) -> String {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("openapi.json");
+    std::fs::write(&path, document.to_string()).expect("write the document");
+    generate_typescript(&path)
+}
+
+fn generate_schemas(schemas: &serde_json::Value) -> String {
+    generate(&serde_json::json!({
         "openapi": "3.0.0",
         "info": { "title": "Test */ API", "version": "1.0.0" },
         "paths": {},
         "components": { "schemas": schemas }
     }))
-    .expect("Failed to create spec");
-    TypeScriptGenerator::new(spec, NodeDtoStyle::Zod)
-        .generate()
-        .expect("Failed to generate TypeScript")
+}
+
+fn generate_paths(paths: &serde_json::Value) -> String {
+    generate(&serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": paths
+    }))
 }
 
 fn position(output: &str, text: &str) -> usize {
@@ -162,7 +175,7 @@ fn position(output: &str, text: &str) -> usize {
 #[test]
 fn schemas_of_a_cycle_are_declared_and_evaluated_on_first_use() {
     let reference = |name: &str| serde_json::json!({ "$ref": format!("#/components/schemas/{name}") });
-    let output = generate(&serde_json::json!({
+    let output = generate_schemas(&serde_json::json!({
         "Tree": { "type": "object", "properties": {
             "children": { "type": "array", "items": reference("Tree") }
         } },
@@ -171,35 +184,34 @@ fn schemas_of_a_cycle_are_declared_and_evaluated_on_first_use() {
         "Shelf": { "type": "object", "properties": { "book": reference("Book") } }
     }));
 
-    position(
-        &output,
-        "export const TreeSchema: z.ZodTypeAny = z.lazy(() => z.object({",
-    );
-    let author = position(
-        &output,
-        "export const AuthorSchema: z.ZodTypeAny = z.lazy(() => z.object({",
-    );
-    let book = position(&output, "export const BookSchema = z.object({");
+    position(&output, "export const TreeSchema: z.ZodType<Tree> = z.object({");
+    position(&output, "children: z.array(z.lazy(() => TreeSchema)).optional(),");
+    let author = position(&output, "export const AuthorSchema: z.ZodType<Author> = z.object({");
+    position(&output, "book: z.lazy(() => BookSchema).optional(),");
+    let book = position(&output, "export const BookSchema: z.ZodType<Book> = z.object({");
+    position(&output, "author: AuthorSchema.optional(),");
     let shelf = position(&output, "export const ShelfSchema = z.object({");
     assert!(author < book && book < shelf, "{output}");
 }
 
 #[test]
 fn a_component_that_is_not_an_object_keeps_its_type_and_follows_its_variants() {
-    let output = generate(&serde_json::json!({
+    let output = generate_schemas(&serde_json::json!({
         "Animal": { "oneOf": [
             { "$ref": "#/components/schemas/Zebra" },
             { "$ref": "#/components/schemas/Yak" }
         ] },
+        "Switch": { "type": "object", "required": ["status"], "properties": {
+            "status": { "$ref": "#/components/schemas/Status" }
+        } },
         "Yak": { "type": "object", "properties": { "id": { "type": "string" } } },
         "Zebra": { "type": "object", "properties": { "id": { "type": "string" } } },
         "Status": { "type": "string", "enum": ["on", "off"], "nullable": true }
     }));
 
-    position(
-        &output,
-        "export const StatusSchema = z.enum([\"on\", \"off\"]).nullable();",
-    );
+    position(&output, "export const StatusSchema = z.enum([\"on\", \"off\"]);");
+    // Every reference to a nullable component is nullable.
+    position(&output, "status: StatusSchema.nullable(),");
     let animal = position(
         &output,
         "export const AnimalSchema = z.union([ZebraSchema, YakSchema]);",
@@ -210,34 +222,25 @@ fn a_component_that_is_not_an_object_keeps_its_type_and_follows_its_variants() {
 
 #[test]
 fn a_description_stays_inside_its_comment() {
-    let output = generate(&serde_json::json!({
-        "File": { "type": "object", "description": "Any /files/*/meta\nor none", "properties": {} }
+    let output = generate_schemas(&serde_json::json!({
+        "File": { "type": "object", "description": "Any /files/*/meta\nor none", "properties": {
+            "name": { "type": "string" }
+        } }
     }));
-    position(&output, "/** Any /files/* /meta or none */");
-}
-
-fn generate_paths(paths: &serde_json::Value) -> String {
-    let spec: openapiv3::OpenAPI = serde_json::from_value(serde_json::json!({
-        "openapi": "3.0.0",
-        "info": { "title": "Test API", "version": "1.0.0" },
-        "paths": paths
-    }))
-    .expect("Failed to create spec");
-    TypeScriptGenerator::new(spec, NodeDtoStyle::Zod)
-        .generate()
-        .expect("Failed to generate TypeScript")
+    position(&output, "// Test */ API 1.0.0\n");
+    position(&output, "/**\n * Any /files/*\\/meta\n * or none\n */\n");
 }
 
 #[test]
 fn a_summary_and_a_wildcard_path_stay_inside_the_comment_of_their_handler() {
     let output = generate_paths(&serde_json::json!({
-        "/a/*/b": { "get": { "summary": "All */ of\nit", "responses": {} } }
+        "/files/*/meta": { "get": { "summary": "All */ of\nit", "responses": {} } }
     }));
     position(
         &output,
-        "/**\n * All * / of it\n * Route: GET /a/* /b\n */\nexport function get_a_b(_request: Request)",
+        "/**\n * All *\\/ of\n * it\n */\nexport async function getFilesMeta(",
     );
-    position(&output, "route(\"/a/*/b\", { methods: [\"GET\"] })(get_a_b);");
+    position(&output, "  app.get(\n    \"/files/*/meta\",\n");
 }
 
 #[test]
@@ -252,10 +255,9 @@ fn handler_names_and_inline_property_names_are_valid() {
             "delete": { "operationId": "delete", "responses": {} }
         }
     }));
-    position(
-        &output,
-        "export function get_user_profiles(_request: Request): { name?: string; \"user-id\": string } {",
-    );
-    position(&output, "export function _delete(_request: Request)");
-    position(&output, "{ methods: [\"DELETE\"] })(_delete);");
+    position(&output, "export async function getUserProfiles(");
+    position(&output, "  name: z.string().optional(),\n");
+    position(&output, "  \"user-id\": z.string(),\n");
+    position(&output, "export async function delete_(");
+    position(&output, "    delete_,\n");
 }

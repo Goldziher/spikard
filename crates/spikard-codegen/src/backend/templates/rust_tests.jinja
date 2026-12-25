@@ -1,0 +1,86 @@
+{{ (title ~ " " ~ version) | comment }}
+
+{% if "tests" in client.uses %}
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+use axum::body::{Body, Bytes};
+use axum::http::{ {%- if "credentials" in client.uses %}HeaderName, HeaderValue, {% endif %}Request, Response, StatusCode};
+{% if "samples" in client.uses %}
+use serde::de::DeserializeOwned;
+{% endif %}
+use spikard::testing::{SnapshotError, TestServer};
+
+use super::client::{% if "inputs" in client.uses %}{self, Client, Transport}{% else %}{Client, Transport}{% endif %};
+use super::handlers;
+{% if credentials %}
+use super::routes::Security;
+{% endif %}
+
+/// The application of `handlers`, called without a socket.
+struct Application(TestServer);
+
+impl Transport for Application {
+    type Error = SnapshotError;
+
+    async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, Self::Error> {
+        let answer = self.0.call(request.map(Body::from)).await?;
+        let mut response = Response::new(Bytes::from(answer.body));
+        *response.status_mut() = StatusCode::from_u16(answer.status).expect("a status");
+        Ok(response)
+    }
+}
+
+fn connect() -> Client<Application> {
+{% if credentials %}
+    let security = Security {
+{% for credential in credentials %}
+{% if credential.kind == "jwt" %}
+        {{ credential.name }}: spikard::JwtAuthConfig {
+            enabled: true,
+            secret: Some({{ credential.sample | string_literal }}.to_owned()),
+            public_key: None,
+            algorithm: "HS256".to_owned(),
+            audience: None,
+            issuer: None,
+            leeway: 0,
+        },
+{% else %}
+        {{ credential.name }}: vec![{{ credential.sample | string_literal }}.to_owned()],
+{% endif %}
+{% endfor %}
+    };
+{% endif %}
+    let application = handlers::app({% if credentials %}&security{% endif %}).expect("an application");
+    Client::new("", Application(TestServer::from_app(application).expect("a test server")))
+}
+{% if "samples" in client.uses %}
+
+fn sample<T: DeserializeOwned>(json: &str) -> T {
+    serde_json::from_str(json).expect("a value of the documented type")
+}
+{% endif %}
+{% else %}
+// The document has no operation that a test can call.
+{% endif %}
+{% for call in client.operations if call.is_tested %}
+
+#[tokio::test]
+async fn {{ call.name }}() {
+{% if call.members %}
+    let input = client::{{ call.input_name }} {
+{% for member in call.members %}
+        {{ member.name }}: {% if member.sample is not none %}sample({{ member.sample.json | string_literal }}){% else %}None{% endif %},
+{% endfor %}
+    };
+{% endif %}
+    let client = connect(){% for header in call.credentials %}
+
+        .with_header(
+            HeaderName::try_from({{ header.name | string_literal }}).expect("the name of a header"),
+            HeaderValue::from_static({{ header.value | string_literal }}),
+        ){% endfor %};
+    let answer = client.{{ call.name }}({% if call.members %}&input{% endif %}).await.expect("a documented answer");
+    assert!(matches!(answer.status(), {% if call.refusals is none %}200..=499{% else %}200..=399{% for status in call.refusals %} | {{ status }}{% endfor %}{% endif %}), "{answer:?}");
+}
+{% endfor %}

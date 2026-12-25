@@ -30,7 +30,7 @@ fn cli_can_generate_jsonrpc_scaffolding_from_openrpc() {
     let exe = env!("CARGO_BIN_EXE_spikard");
     let dir = tempfile::tempdir().expect("tempdir");
     let schema = copy_schema(dir.path(), "user-api.openrpc.json");
-    let output_path = dir.path().join("jsonrpc.py");
+    let output_path = dir.path().join("rpc");
 
     let output = Command::new(exe)
         .arg("generate")
@@ -50,7 +50,7 @@ fn cli_can_generate_jsonrpc_scaffolding_from_openrpc() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(output_path.exists());
+    assert!(output_path.join("handlers.py").exists());
 }
 
 #[test]

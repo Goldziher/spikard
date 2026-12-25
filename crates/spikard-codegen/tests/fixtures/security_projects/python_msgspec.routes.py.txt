@@ -1,0 +1,237 @@
+# Security 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from typing import (
+    Protocol,
+    TypeVar,
+)
+
+from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, Header, JwtAuthConfig, Query
+
+from . import models
+
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+    # How to verify the tokens of `bearerAuth`.
+    bearer_auth: JwtAuthConfig
+    # The keys that `apiKey` accepts.
+    api_key: list[str]
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+def _refusal(status: int) -> _Response | None:
+    """The answer to a request that an `authorize` function refuses. Only 200 lets a request in."""
+    if status == 200:
+        return None
+    code, title = (403, "Forbidden") if status == 403 else (401, "Unauthorized")
+    return _Response(
+        status_code=code,
+        content={"type": "about:blank", "title": title, "status": code},
+        headers={"content-type": "application/problem+json"},
+    )
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def health(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def me(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def admin(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def reports(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def replace_report(
+        self,
+        body: models.Reply,
+        *,
+        report_id: str,
+    ) -> models.Reply:
+        """Needs the token and the API key together."""
+        # The documented status is 201.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def feed(self) -> models.Reply:
+        """Credentials are optional."""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def either(self) -> models.Reply:
+        """The runtime can check the second alternative only."""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def with_oauth(
+        self,
+        body: models.Reply,
+        *,
+        id: str,
+        page: int,
+    ) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def with_oidc(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def with_mtls(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def with_basic(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authorize_oauth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `oauth` (OAuth 2.0) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authorize_oidc(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `oidc` (OpenID Connect) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authorize_partner_key(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `partnerKey` (an API key in the query) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authorize_client_certificate(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `clientCertificate` (mutual TLS) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authorize_basic_auth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `basicAuth` (HTTP Basic) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers, security: Security) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.get("/health")
+    async def health() -> models.Reply:
+        return await api_handlers.health()
+
+    @app.get("/me", middleware={"jwt_auth": security.bearer_auth})
+    async def me() -> models.Reply:
+        return await api_handlers.me()
+
+    @app.get("/admin", middleware={"jwt_auth": security.bearer_auth, "authorization": AuthorizationConfig(required_roles=["admin"], require_all=True)})
+    async def admin() -> models.Reply:
+        return await api_handlers.admin()
+
+    @app.get("/reports", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    async def reports() -> models.Reply:
+        return await api_handlers.reports()
+
+    @app.put("/reports/{report_id}", middleware={"jwt_auth": security.bearer_auth, "api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    async def replace_report(
+        body: models.Reply,
+        *,
+        report_id: str,
+    ) -> models.Reply:
+        return _answer(201, await api_handlers.replace_report(
+            body,
+            report_id=report_id,
+        ))
+
+    @app.get("/feed")
+    async def feed() -> models.Reply:
+        return await api_handlers.feed()
+
+    @app.get("/either", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+    async def either() -> models.Reply:
+        return await api_handlers.either()
+
+    @app.post("/oauth/{id}")
+    async def with_oauth(
+        body: models.Reply,
+        *,
+        id: str,
+        page: Query[int],
+        authorization: str | None = Header(default=None),  # type: ignore[assignment]
+    ) -> models.Reply:
+        if (refusal := _refusal(await api_handlers.authorize_oauth(authorization, ["read", "write"]))) is not None:
+            return refusal  # type: ignore[return-value]
+        # The runtime passes the values, not the markers of the annotations.
+        return await api_handlers.with_oauth(
+            body,
+            id=id,
+            page=page,  # type: ignore[arg-type]
+        )
+
+    @app.get("/oidc")
+    async def with_oidc(
+        *,
+        authorization: str | None = Header(default=None),  # type: ignore[assignment]
+        partner_key: Query[str | None] = Query(default=None),
+    ) -> models.Reply:
+        if (refusal := _refusal(await api_handlers.authorize_oidc(authorization, ["profile"]))) is not None:
+            return refusal  # type: ignore[return-value]
+        if (refusal := _refusal(await api_handlers.authorize_partner_key(partner_key, []))) is not None:  # type: ignore[arg-type]
+            return refusal  # type: ignore[return-value]
+        return await api_handlers.with_oidc()
+
+    @app.get("/mtls")
+    async def with_mtls() -> models.Reply:
+        if (refusal := _refusal(await api_handlers.authorize_client_certificate(None, []))) is not None:
+            return refusal  # type: ignore[return-value]
+        return await api_handlers.with_mtls()
+
+    @app.get("/basic")
+    async def with_basic(
+        *,
+        authorization: str | None = Header(default=None),  # type: ignore[assignment]
+    ) -> models.Reply:
+        if (refusal := _refusal(await api_handlers.authorize_basic_auth(authorization, []))) is not None:
+            return refusal  # type: ignore[return-value]
+        return await api_handlers.with_basic()
+
+    return app

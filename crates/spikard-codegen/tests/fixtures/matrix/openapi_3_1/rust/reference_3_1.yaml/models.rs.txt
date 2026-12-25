@@ -1,0 +1,203 @@
+// Reference API 1.2.0
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Default: `"created"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ShipmentState {
+    #[serde(rename = "created")]
+    Created,
+    #[serde(rename = "in_transit")]
+    InTransit,
+    #[serde(rename = "delivered")]
+    Delivered,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Address {
+    #[schemars(extend("minLength" = 1))]
+    pub city: String,
+    #[schemars(extend("pattern" = "^[A-Z]{2}$"))]
+    pub country: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum NewShipmentPriority {
+    String(String),
+    Integer(i64),
+}
+
+/// What a client sends to create a shipment
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NewShipment {
+    #[schemars(extend("exclusiveMinimum" = 0, "maximum" = 1000))]
+    pub weight: f64,
+    /// Where to deliver
+    pub address: Address,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maxLength" = 32))]
+    pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<NewShipmentPriority>,
+    #[serde(rename = "callbackAddress", default, skip_serializing_if = "Option::is_none")]
+    pub callback_address: Option<Address>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ShipmentDimensions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ScanEvent {
+    #[schemars(extend("const" = "scan"))]
+    pub kind: String,
+    pub location: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Event {
+    ScanEvent(ScanEvent),
+    DelayEvent(Box<DelayEvent>),
+}
+
+// Not `#[serde(tag = ...)]`, which removes the tag from the variants that declare it.
+impl<'de> Deserialize<'de> for Event {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match value.get("kind").and_then(serde_json::Value::as_str) {
+            Some("scan") => serde_json::from_value(value).map(Self::ScanEvent),
+            Some("DelayEvent") => serde_json::from_value(value).map(Self::DelayEvent),
+            _ => Err(serde::de::Error::custom("the property `kind` selects no variant")),
+        }
+        .map_err(serde::de::Error::custom)
+    }
+}
+
+impl JsonSchema for Event {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Event".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "oneOf": [
+                {
+                    "allOf": [generator.subschema_for::<ScanEvent>()],
+                    "properties": { "kind": { "enum": ["scan"] } },
+                    "required": ["kind"]
+                },
+                {
+                    "allOf": [generator.subschema_for::<Box<DelayEvent>>()],
+                    "properties": { "kind": { "enum": ["DelayEvent"] } },
+                    "required": ["kind"]
+                }
+            ]
+        })
+    }
+}
+
+/// A stored shipment
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Shipment {
+    pub id: uuid::Uuid,
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[schemars(extend("exclusiveMinimum" = 0, "maximum" = 1000))]
+    pub weight: f64,
+    /// Where to deliver
+    pub address: Address,
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(extend("maxLength" = 32))]
+    pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<NewShipmentPriority>,
+    #[serde(rename = "callbackAddress", default, skip_serializing_if = "Option::is_none")]
+    pub callback_address: Option<Address>,
+    pub state: ShipmentState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("uniqueItems" = true))]
+    pub events: Option<Vec<Event>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimensions: Option<ShipmentDimensions>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Resource {
+    pub id: uuid::Uuid,
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum DelayEventReasonVariant1 {
+    #[serde(rename = "weather")]
+    Weather,
+    #[serde(rename = "customs")]
+    Customs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DelayEventReasonVariant2 {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum DelayEventReason {
+    DelayEventReasonVariant1(Option<DelayEventReasonVariant1>),
+    DelayEventReasonVariant2(DelayEventReasonVariant2),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DelayEvent {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<DelayEventReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Box<Event>>,
+}
+
+pub type Labels = std::collections::BTreeMap<String, String>;
+
+pub type Tag = ShipmentState;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ListShipmentsFilter {
+    #[serde(rename = "weightAbove", default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("exclusiveMinimum" = 0))]
+    pub weight_above: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+#[schemars(extend("enum" = [10, 50, 100]))]
+pub struct PageSize(pub i64);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Problem {
+    /// Default: `"about:blank"`.
+    pub r#type: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("maximum" = 599, "minimum" = 100))]
+    pub status: Option<i64>,
+    /// The properties that have no field.
+    #[serde(flatten)]
+    pub additional_properties: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UploadLabelRequest {
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<String>>,
+}

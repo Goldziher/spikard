@@ -44,10 +44,6 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
         ("generate_sql", "output", Option("--output")),
         ("generate_asyncapi_fixtures", "schema", Positional),
         ("generate_asyncapi_fixtures", "output", Option("--output")),
-        ("generate_asyncapi_test_app", "schema", Positional),
-        ("generate_asyncapi_test_app", "output", Option("--output")),
-        ("generate_asyncapi_bundle", "schema", Positional),
-        ("generate_asyncapi_bundle", "output", Option("--output")),
         ("validate_asyncapi", "schema", Positional),
         ("doctor", "directory", Option("--dir")),
     ]
@@ -182,15 +178,15 @@ fn relative_paths_start_at_the_project_around_the_working_directory() {
     let below = work.join("src");
     std::fs::create_dir(&below).expect("create directory");
 
-    let output = run_cli(&below, &["generate", "openapi", "openapi.yaml", "--output", "api.py"]);
+    let output = run_cli(&below, &["generate", "openapi", "openapi.yaml", "--output", "api"]);
 
     assert!(
         output.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(work.join("api.py").is_file());
-    assert!(!below.join("api.py").exists());
+    assert!(work.join("api/routes.py").is_file());
+    assert!(!below.join("api").exists());
 }
 
 #[test]
@@ -202,12 +198,12 @@ fn the_server_uses_the_root_that_the_client_names() {
 
     server.call_tool(
         "generate_openapi",
-        &json!({ "schema": "openapi.yaml", "output": "api.py" }),
+        &json!({ "schema": "openapi.yaml", "output": "api" }),
     );
     let error = server.call_tool_error("generate_php_dto", &json!({ "output": elsewhere.path() }));
 
     assert_eq!(error["code"], "path_outside_root");
-    assert!(work.join("api.py").is_file());
+    assert!(work.join("api/routes.py").is_file());
     server.finish();
 }
 

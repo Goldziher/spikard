@@ -1,0 +1,6 @@
+# The files of a document without operations.
+openapi: 3.1.0
+info:
+  title: No operations
+  version: 1.0.0
+paths: {}

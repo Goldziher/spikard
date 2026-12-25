@@ -4,8 +4,11 @@
 //! and analyzer, builds the handler set via `spikard_codegen::sql`, and renders
 //! `handlers.json` (route list), `openapi.json` (the spec), and
 //! `spikard-sql.json` (sidecar) for the output directory.
+//!
+//! No handler code is written. `spikard generate openapi` turns `openapi.json` into handler skeletons.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -78,12 +81,12 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         RenderedFile::covered_by(
             config.output_dir.join(ROUTES_FILE),
             "SQL-derived route metadata".to_string(),
-            serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
+            &serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
             sidecar_path.clone(),
         ),
         RenderedFile::json_object_covering(
             sidecar_path.clone(),
-            "Per-language sidecar from SQL queries to handlers".to_string(),
+            "Per-language sidecar from routes to query functions".to_string(),
             &sidecar,
             covered,
         ),
@@ -92,7 +95,7 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         files.push(RenderedFile::covered_by(
             config.output_dir.join(OPENAPI_FILE),
             "OpenAPI 3.1 spec derived from SQL annotations".to_string(),
-            serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
+            &serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
             sidecar_path,
         ));
     }
@@ -103,11 +106,11 @@ fn load_catalog(schema_paths: &[PathBuf], dialect: &SqlDialect) -> Result<Catalo
     let mut ddl_strings: Vec<String> = Vec::new();
     for path in schema_paths {
         if path.is_dir() {
-            for entry in fs::read_dir(path).with_context(|| format!("Failed to read schema dir {}", path.display()))? {
-                let entry = entry?;
-                if entry.file_type()?.is_file() && has_sql_extension(&entry.path()) {
-                    ddl_strings.push(fs::read_to_string(entry.path())?);
-                }
+            for file in schema_files(path).with_context(|| format!("Failed to read schema dir {}", path.display()))? {
+                ddl_strings.push(
+                    fs::read_to_string(&file)
+                        .with_context(|| format!("Failed to read schema file {}", file.display()))?,
+                );
             }
         } else {
             ddl_strings.push(
@@ -120,6 +123,20 @@ fn load_catalog(schema_paths: &[PathBuf], dialect: &SqlDialect) -> Result<Catalo
     }
     let refs: Vec<&str> = ddl_strings.iter().map(String::as_str).collect();
     Catalog::from_ddl_with_dialect(&refs, dialect).map_err(|e| anyhow!("Failed to build catalog: {e}"))
+}
+
+/// The SQL files of a directory, sorted: the file system lists them in no particular order, and a
+/// later statement can depend on an earlier one.
+fn schema_files(directory: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && has_sql_extension(&entry.path()) {
+            files.push(entry.path());
+        }
+    }
+    files.sort();
+    Ok(files)
 }
 
 fn load_queries(
@@ -427,6 +444,20 @@ mod tests {
         assert_eq!(chunks.len(), 2);
         assert!(chunks[0].contains("First"));
         assert!(chunks[1].contains("Second"));
+    }
+
+    #[test]
+    fn schema_files_are_read_in_name_order() {
+        let dir = tempdir().unwrap();
+        for name in ["20_posts.sql", "03_users.sql", "10_teams.sql", "notes.txt"] {
+            write(&dir.path().join(name), "");
+        }
+        let names: Vec<_> = schema_files(dir.path())
+            .unwrap()
+            .iter()
+            .map(|file| file.file_name().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["03_users.sql", "10_teams.sql", "20_posts.sql"]);
     }
 
     #[test]

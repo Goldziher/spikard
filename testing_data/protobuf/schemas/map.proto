@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package fixtures.maps;
+
+message Inventory {
+  map<string, int64> stock = 1;
+  // Items by their number
+  map<int32, Item> items = 2;
+  map<bool, Availability> by_flag = 3;
+  repeated Item recent = 4;
+}
+
+message Item {
+  string sku = 1;
+  map<string, string> labels = 2;
+}
+
+enum Availability {
+  AVAILABILITY_UNSPECIFIED = 0;
+  AVAILABILITY_IN_STOCK = 1;
+}

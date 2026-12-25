@@ -104,7 +104,7 @@ The names of these keys differ between clients.
 
 ### Tools
 
-The server exposes fourteen tools.
+The server exposes twelve tools.
 
 #### Project setup
 
@@ -119,9 +119,9 @@ The server exposes fourteen tools.
 | Tool | Read-only | What it does |
 |---|---|---|
 | `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. |
-| `generate_asyncapi_handlers` | no | Generate AsyncAPI handler scaffolding for a target language. |
+| `generate_asyncapi_handlers` | no | Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby. |
 | `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. |
-| `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. |
+| `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy. |
 | `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. |
 | `validate_asyncapi` | yes | Validate an AsyncAPI schema and return its protocol and channel summary. |
 
@@ -129,15 +129,13 @@ The server exposes fourteen tools.
 
 | Tool | Read-only | What it does |
 |---|---|---|
-| `generate_sql` | no | Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe). |
+| `generate_sql` | no | Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL queries, as JSON files. It writes no handlers; pass the OpenAPI document to generate_openapi for handler skeletons. |
 
 #### Testing and integration
 
 | Tool | Read-only | What it does |
 |---|---|---|
 | `generate_asyncapi_fixtures` | no | Generate AsyncAPI test fixtures used by Spikard's codegen-first testing flows. |
-| `generate_asyncapi_test_app` | no | Generate a language-specific AsyncAPI test application. |
-| `generate_asyncapi_bundle` | no | Generate AsyncAPI fixtures and test apps for all supported languages. |
 | `generate_php_dto` | no | Generate the PHP DTO classes used for Spikard integrations. |
 
 `doctor` is the only tool that runs programs. The generators need no language toolchain.
@@ -154,7 +152,9 @@ A tool that writes files plans every file first and returns the plan with one ac
 | `conflict` | Spikard did not generate the file. The run stops before the first write. |
 | `overwrite-forced` | `force` replaces a file that would be skipped or be a conflict. |
 
-`dry_run` returns the plan and writes nothing. `force` replaces files that are not Spikard's. A generator
+`dry_run` returns the plan and writes nothing. The `generate_*` tools also take `check`, which
+fails with the code `stale_output` if a run would change a file, and `diff`, which returns the changes as a patch.
+Neither writes a file. `output` of `generate_openapi`, `generate_asyncapi_handlers` and `generate_jsonrpc` is a directory. `force` replaces files that are not Spikard's. A generator
 without an output path returns the code in `inline_code`, and `warnings` lists what needs a look although
 the run succeeded.
 
@@ -194,14 +194,14 @@ The tools compose into the codegen-first workflow the toolkit is built around. A
 1. **`init_project`** — scaffold a project in the target language and get back the created files.
 2. **`generate_openapi`** — turn an existing OpenAPI document into typed handlers and validators for
    that language.
-3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec, and a
-   typed sidecar. Query parsing and type inference come from
+3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec and a
+   sidecar as JSON, without handlers (preview). Query parsing and type inference come from
    [scythe](https://github.com/Goldziher/scythe); Spikard overlays the HTTP vocabulary. See the
    [SQL codegen guide](guides/sql-codegen.md).
 4. **`validate_asyncapi`** — check an event schema before generating against it, since it is read-only
    and safe to call speculatively.
-5. **`generate_asyncapi_bundle`** — produce fixtures and test apps across every supported language, so
-   cross-language behaviour is verified rather than assumed.
+5. **`generate_asyncapi_handlers`** — turn the event schema into routes, handlers and a test that
+   exchanges one message on every channel.
 
 Because every step writes real files rather than mutating hidden state, the diff is reviewable — the
 agent generates, and a human reads the output before it ships.

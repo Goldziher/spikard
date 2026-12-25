@@ -1,0 +1,220 @@
+{% macro status(response) %}
+{% if response.kind == "status" %}{{ response.first }}{% else %}number{% endif %}
+{%- endmacro %}
+{% macro condition(response) %}
+{% if response.kind == "status" %}status === {{ response.first }}{% else %}status >= {{ response.first }} && status <= {{ response.last }}{% endif %}
+{%- endmacro %}
+{% macro value(response) %}
+{ kind: {{ response.label | string_literal }}, status{% if response.kind == "status" %}: {{ response.first }}{% endif %}{% if response.body == "json" %}, body: decode(answer, {{ schema(response.ty) }}){% elif response.body == "bytes" %}, body: answer.body{% endif %} }
+{%- endmacro %}
+{% macro entries(call, location) %}
+[{% for member in call.members if member.location == location %}[{{ member.wire | string_literal }}, input.{{ member.name }}]{% if not loop.last %}, {% endif %}{% endfor %}]
+{%- endmacro %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if "inline_schemas" in client.uses %}
+import { z } from "zod";
+{% endif %}
+{% if "models" in client.uses %}
+import {% if "model_schemas" not in client.uses %}type {% endif %}* as models from "./models.js";
+{% endif %}
+{% if "inline_schemas" in client.uses or "models" in client.uses %}
+
+{% endif %}
+export interface ClientOptions {
+  /** Headers for every request, such as a credential. */
+  headers?: Record<string, string>;
+  /** Query parameters for every request. */
+  query?: Record<string, string>;
+  /** Sends the requests. The global `fetch` by default. */
+  fetch?: typeof globalThis.fetch;
+}
+
+/** The request could not be sent, or the answer is not a documented one. */
+export class ClientError extends Error {
+  /** The status of the answer, if there is one. */
+  readonly status: number | undefined;
+  /** The body of the answer, if there is one. */
+  readonly body: Uint8Array | undefined;
+
+  constructor(message: string, answer?: Answer, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ClientError";
+    this.status = answer?.status;
+    this.body = answer?.body;
+  }
+}
+{% for call in client.operations %}
+{% if call.members %}
+
+{{ ("The input of " ~ call.id ~ ".") | docstring }}
+export interface {{ call.input_name }} {
+{% for member in call.members %}
+{% if member.docs is not none %}
+  {{ member.docs | docstring(2) }}
+{% endif %}
+  {{ member.name }}{% if not member.required %}?{% endif %}: {{ type(member.ty) }}{% if not member.required %} | undefined{% endif %};
+{% endfor %}
+}
+{% endif %}
+
+{{ ("The documented answers of " ~ call.id ~ ".") | docstring }}
+export type {{ call.response_name }} =
+{% for response in call.responses %}
+{% if response.docs is not none %}
+  {{ response.docs | docstring(2) }}
+{% endif %}
+  | { kind: {{ response.label | string_literal }}; status: {{ status(response) }}{% if response.body == "json" %}; body: {{ type(response.ty) }}{% elif response.body == "bytes" %}; body: Uint8Array{% endif %} }{% if loop.last %};{% endif %}
+
+{% endfor %}
+{% endfor %}
+
+/** Calls the operations of the API. */
+export class Client {
+{% if client.operations %}
+  readonly #baseUrl: string;
+  readonly #options: ClientOptions;
+
+  /** A client for the API at `baseUrl`, such as `https://example.com/v1`. */
+  constructor(baseUrl: string, options: ClientOptions = {}) {
+    this.#baseUrl = baseUrl.replace(/\/+$/, "");
+    this.#options = options;
+  }
+{% else %}
+  // The document has no operation that a client can call.
+  constructor(_baseUrl: string, _options: ClientOptions = {}) {}
+{% endif %}
+{% for call in client.operations %}
+
+{% if call.docs is not none %}
+  {{ call.docs | docstring(2) }}
+{% endif %}
+  async {{ call.name }}({% if call.members %}input: {{ call.input_name }}{% if call.is_optional %} = {}{% endif %}{% endif %}): Promise<{{ call.response_name }}> {
+    const answer = await this.#send({
+      method: "{{ call.method }}",
+      path: [{% for segment in call.path %}{% if segment.name is none %}{{ segment.text | string_literal }}{% else %}segment({{ segment.text | string_literal }}, input.{{ segment.name }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}],
+{% if call.accept is not none %}
+      accept: {{ call.accept | string_literal }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "query") %}
+      query: {{ entries(call, "query") }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "header") %}
+      headers: {{ entries(call, "header") }},
+{% endif %}
+{% if call.members | selectattr("location", "eq", "cookie") %}
+      cookies: {{ entries(call, "cookie") }},
+{% endif %}
+{% for member in call.members if member.location == "body" %}
+      contentType: {{ member.wire | string_literal }},
+      body: input.{{ member.name }},
+{% endfor %}
+    });
+    const { status } = answer;
+{% for response in call.responses %}
+{% if response.kind == "default" %}
+    return {{ value(response) }};
+{% else %}
+    if ({{ condition(response) }}) {
+      return {{ value(response) }};
+    }
+{% endif %}
+{% endfor %}
+{% if not call.has_default %}
+    throw new ClientError(`the status ${status} is not documented`, answer);
+{% endif %}
+  }
+{% endfor %}
+{% if client.operations %}
+
+  async #send(call: Call): Promise<Answer> {
+    const { headers = {}, query = {}, fetch = globalThis.fetch } = this.#options;
+    const parameters = [...Object.entries(query), ...texts(call.query)];
+    const search = parameters.map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
+    const url = `${this.#baseUrl}${call.path.join("")}${search.length > 0 ? "?" : ""}${search.join("&")}`;
+    try {
+      const sent = new Headers(headers);
+      if (call.accept !== undefined) {
+        sent.set("accept", call.accept);
+      }
+      for (const [name, value] of texts(call.headers)) {
+        sent.set(name, value);
+      }
+      const cookies = texts(call.cookies).map(([name, value]) => cookie(name, value));
+      if (cookies.length > 0) {
+        const added = sent.get("cookie");
+        sent.set("cookie", [...(added === null ? [] : [added]), ...cookies].join("; "));
+      }
+      const init: RequestInit = { method: call.method, headers: sent, redirect: "manual" };
+      if (call.contentType !== undefined && call.body !== undefined) {
+        sent.set("content-type", call.contentType);
+        init.body = JSON.stringify(call.body);
+      }
+      const response = await fetch(url, init);
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+    } catch (cause) {
+      throw cause instanceof ClientError ? cause : new ClientError("the request failed", undefined, cause);
+    }
+  }
+{% endif %}
+}
+{% if client.operations %}
+
+type Pairs = ReadonlyArray<readonly [name: string, value: unknown]>;
+
+/** A request without what the client adds to every request. */
+interface Call {
+  method: string;
+  path: string[];
+  accept?: string;
+  query?: Pairs;
+  headers?: Pairs;
+  cookies?: Pairs;
+  contentType?: string;
+  body?: unknown;
+}
+{% endif %}
+
+interface Answer {
+  status: number;
+  body: Uint8Array;
+}
+{% if client.operations %}
+
+/** The parameters as text: none for a value that is missing, and one for every item of an array. */
+function texts(parameters: Pairs = []): Array<[name: string, value: string]> {
+  return parameters.flatMap(([name, value]) =>
+    (Array.isArray(value) ? value : [value])
+      .filter((item) => item !== undefined && item !== null)
+      .map((item): [string, string] => [name, String(item)]),
+  );
+}
+{% if "path" in client.uses %}
+
+function segment(name: string, value: unknown): string {
+  const text = String(value ?? "");
+  // Clients and servers resolve the dots, which would address another operation.
+  if (["", ".", ".."].includes(text)) {
+    throw new ClientError(`the parameter ${name} is not a segment of a path`);
+  }
+  return encodeURIComponent(text);
+}
+{% endif %}
+
+function cookie(name: string, value: string): string {
+  if (!/^[!#-+\--:<-[\]-~]*$/.test(value)) {
+    throw new ClientError(`a cookie cannot hold the value of ${name}`);
+  }
+  return `${name}=${value}`;
+}
+{% endif %}
+{% if "inline_schemas" in client.uses or "model_schemas" in client.uses %}
+
+function decode<T>(answer: Answer, schema: { parse(value: unknown): T }): T {
+  try {
+    return schema.parse(JSON.parse(new TextDecoder().decode(answer.body)));
+  } catch (cause) {
+    throw new ClientError(`unexpected body with status ${answer.status}`, answer, cause);
+  }
+}
+{% endif %}

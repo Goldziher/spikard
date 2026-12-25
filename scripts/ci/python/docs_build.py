@@ -47,7 +47,7 @@ from docs_snippet_check import check_includes
 REPO_ROOT = Path(__file__).resolve().parents[3]
 UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
 # Lower this number when the list gets shorter; `render` says to which one. Never raise it. ~keep
-UNSOURCED_LIMIT = 103
+UNSOURCED_LIMIT = 101
 STAGE = "target/docs-site"
 SITE = "site"
 CONFIG = docs_llms.CONFIG

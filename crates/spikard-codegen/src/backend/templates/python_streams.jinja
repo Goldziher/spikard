@@ -1,0 +1,146 @@
+{% macro body(stream) %}
+{% if stream.received %}
+        # A client sends one of these messages as JSON:
+{% for message in stream.received %}
+        {{ (message.id ~ (" (models." ~ message.model_text ~ ")" if message.model is not none else "")) | comment(8) }}
+{% endfor %}
+{% endif %}
+{% if stream.sent %}
+        # The application sends one of these messages as JSON:
+{% for message in stream.sent %}
+        {{ (message.id ~ (" (models." ~ message.model_text ~ ")" if message.model is not none else "")) | comment(8) }}
+{% endfor %}
+{% endif %}
+        raise NotImplementedError
+{%- endmacro %}
+{% macro method(stream) %}
+{% if stream.kind == "websocket" %}
+    async def {{ stream.name }}(self, socket: WebSocket) -> None:
+{% else %}
+    def {{ stream.name }}(self, stream: SseContext) -> AsyncIterator[SseEvent]:
+{% endif %}
+        {{ (stream.docs if stream.docs is not none else "Serve `" ~ stream.address ~ "`.") | docstring(8) }}
+{{ body(stream) }}
+{%- endmacro %}
+{% set sockets = streams | selectattr("kind", "eq", "websocket") %}
+{% set events = streams | selectattr("kind", "eq", "sse") %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "module" %}
+from .routes import Handlers, create_app
+
+__all__ = ["Handlers", "create_app"]
+{% elif part == "routes" %}
+from __future__ import annotations
+
+from abc import abstractmethod
+{% if events %}
+from collections.abc import AsyncIterator
+{% endif %}
+from typing import Protocol
+
+from spikard import App{% if events %}, SseContext, SseEvent{% endif %}{% if sockets %}, WebSocket{% endif %}
+
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every channel."""
+{% for stream in streams %}
+
+    @abstractmethod
+{{ method(stream) }}
+{% endfor %}
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every channel."""
+    app = App()
+{% for stream in streams %}
+    app.{% if stream.kind == "websocket" %}websocket{% else %}sse{% endif %}({{ stream.address | string_literal }})(api_handlers.{{ stream.name }})
+{% endfor %}
+    return app
+{% elif part == "handlers" %}
+from __future__ import annotations
+
+{% if events %}
+from collections.abc import AsyncIterator
+
+{% endif %}
+{% if streams %}
+from spikard import {% if events %}SseContext, SseEvent{% endif %}{% if events and sockets %}, {% endif %}{% if sockets %}WebSocket{% endif %}
+
+
+{% endif %}
+from .routes import Handlers, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the channels here."""
+{% for stream in streams %}
+
+{{ method(stream) }}
+{% endfor %}
+
+
+app = create_app(ApiHandlers())
+
+if __name__ == "__main__":
+    app.run()
+{% else %}
+{% set tested = streams | rejectattr("test", "none") %}
+{% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
+{% set quiet = tested | rejectattr("sent") %}
+# One test for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the test fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+{% for stream in streams if stream.test is none %}
+#
+{{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no test.") | comment }}
+{% endfor %}
+{% if tested %}
+
+{% if tested | selectattr("sent") %}
+import json
+{% endif %}
+{% if quiet %}
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+{% endif %}
+
+from spikard import TestClient
+
+from .handlers import app
+{% endif %}
+{% if answering %}
+
+# What the runtime answers to a message that does not fit the schema of its channel.
+REFUSAL = {"error": "Message validation failed"}
+{% endif %}
+{% if quiet %}
+
+# How long a refusal can take, in seconds. The application does not answer a message that it accepts.
+QUIET = 0.5
+{% endif %}
+{% for stream in tested %}
+
+
+def test_{{ stream.name }}() -> None:
+{% if stream.kind == "websocket" %}
+    with {% if not stream.sent %}ThreadPoolExecutor(max_workers=1) as pool, {% endif %}TestClient.from_app(app) as client, client.websocket({{ stream.test.path | string_literal }}) as socket:
+{% if stream.test.message is not none %}
+        socket.send_text({{ stream.test.message | string_literal }})
+{% endif %}
+{% if stream.sent %}
+        assert json.loads(socket.receive_text()) != REFUSAL, "the application refused the message"
+{% else %}
+        answer = pool.submit(socket.receive_text)
+        with pytest.raises(TimeoutError):
+            answer.result(timeout=QUIET)
+{% endif %}
+{% else %}
+    with TestClient.from_app(app) as client, client.sse({{ stream.test.path | string_literal }}) as events:
+        json.loads(next(events).data)
+{% endif %}
+{% endfor %}
+{% endif %}

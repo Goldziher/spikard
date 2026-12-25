@@ -4,11 +4,10 @@
 //! Generated code uses type hints compatible with Python 3.11+ and the google.protobuf library.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier};
-use crate::codegen::common::comment_text;
-use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtoType, ProtobufSchema, ServiceDef};
+use super::base::map_proto_type_to_language;
+use crate::codegen::protobuf::schema::{FieldLabel, MessageDef, ProtoType, ProtobufSchema, ServiceDef};
 use anyhow::Result;
-use heck::ToSnakeCase;
+use spikard_codegen::escape::{IdentifierKind, python};
 
 /// Python Protobuf code generator
 #[derive(Default, Debug, Clone, Copy)]
@@ -38,7 +37,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         code.push('\n');
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         for message in schema.messages.values() {
@@ -72,7 +71,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         code.push_str("from google.protobuf import message as _message\n\n");
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         for message in schema.messages.values() {
@@ -104,7 +103,7 @@ impl ProtobufGenerator for PythonProtobufGenerator {
         }
 
         if let Some(package) = &schema.package {
-            code.push_str(&format!("PROTOBUF_PACKAGE = \"{package}\"\n\n"));
+            code.push_str(&format!("PROTOBUF_PACKAGE = {}\n\n", python::string_literal(package)));
         }
 
         if schema.services.is_empty() {
@@ -154,10 +153,13 @@ impl PythonProtobufGenerator {
     fn generate_message_class(&self, message: &MessageDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}(_message.Message):\n", message.name));
+        code.push_str(&format!(
+            "class {}(_message.Message):\n",
+            type_identifier(&message.name)
+        ));
 
         if let Some(desc) = &message.description {
-            code.push_str(&format!("    \"\"\"{}.\"\"\"\n", escape_string(desc, "python")));
+            code.push_str(&format!("    {}\n", python::docstring(&format!("{desc}."), 4)));
         } else {
             code.push_str("    \"\"\"Generated protocol buffer message.\"\"\"\n");
         }
@@ -166,11 +168,11 @@ impl PythonProtobufGenerator {
             code.push_str("    pass\n");
         } else {
             for field in &message.fields {
-                if let Some(desc) = &field.description {
-                    code.push_str(&format!("    # {}\n", comment_text(desc)));
+                if let Some(desc) = &field.documentation() {
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
 
-                let field_name = sanitize_identifier(&field.name, "python");
+                let field_name = python::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
 
@@ -183,22 +185,20 @@ impl PythonProtobufGenerator {
             code.push_str("    def __init__(self");
 
             for field in &message.fields {
-                let field_name = sanitize_identifier(&field.name, "python");
+                let field_name = python::identifier(&field.name, IdentifierKind::Variable);
                 let is_optional = field.label == FieldLabel::Optional;
                 let is_repeated = field.label == FieldLabel::Repeated;
                 let field_type = map_proto_type_to_language(&field.field_type, "python", is_optional, is_repeated);
                 let field_type = Self::normalize_optional_type(field_type);
-                let constructor_type =
-                    if is_repeated || matches!(field.field_type, ProtoType::Message(_) | ProtoType::Enum(_)) {
-                        format!("{field_type} | None")
-                    } else {
-                        field_type
-                    };
+                let constructor_type = if is_repeated || (!is_optional && has_no_literal_default(&field.field_type)) {
+                    format!("{field_type} | None")
+                } else {
+                    field_type.clone()
+                };
 
-                let default_val = if is_repeated
-                    || is_optional
-                    || matches!(field.field_type, ProtoType::Message(_) | ProtoType::Enum(_))
-                {
+                let default_val = if is_repeated || is_optional {
+                    "None".to_string()
+                } else if has_no_literal_default(&field.field_type) {
                     "None".to_string()
                 } else if matches!(field.field_type, ProtoType::String) {
                     "\"\"".to_string()
@@ -221,13 +221,13 @@ impl PythonProtobufGenerator {
 
     /// Generate an enum class definition
     #[allow(dead_code)]
-    fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::spec_parser::EnumDef) -> String {
+    fn generate_enum_class(&self, enum_def: &crate::codegen::protobuf::schema::EnumDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}(int):\n", enum_def.name));
+        code.push_str(&format!("class {}(int):\n", type_identifier(&enum_def.name)));
 
         if let Some(desc) = &enum_def.description {
-            code.push_str(&format!("    \"\"\"{}.\"\"\"\n", escape_string(desc, "python")));
+            code.push_str(&format!("    {}\n", python::docstring(&format!("{desc}."), 4)));
         } else {
             code.push_str("    \"\"\"Protobuf enum type.\"\"\"\n");
         }
@@ -237,9 +237,13 @@ impl PythonProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("    # {}\n", comment_text(desc)));
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
-                code.push_str(&format!("    {} = {}\n", value.name, value.number));
+                code.push_str(&format!(
+                    "    {} = {}\n",
+                    python::identifier(&value.name, IdentifierKind::Constant),
+                    value.number
+                ));
             }
         }
 
@@ -251,20 +255,16 @@ impl PythonProtobufGenerator {
     fn generate_service_class(&self, service: &ServiceDef) -> String {
         let mut code = String::new();
 
-        code.push_str(&format!("class {}Servicer:\n", service.name));
+        code.push_str(&format!(
+            "class {}:\n",
+            type_identifier(&format!("{} servicer", service.name))
+        ));
 
+        let mut summary = format!("Server handler interface for {}.", service.name);
         if let Some(desc) = &service.description {
-            code.push_str(&format!(
-                "    \"\"\"Server handler interface for {}. {}.\"\"\"\n",
-                service.name,
-                escape_string(desc, "python")
-            ));
-        } else {
-            code.push_str(&format!(
-                "    \"\"\"Server handler interface for {}.\"\"\"\n",
-                service.name
-            ));
+            summary.push_str(&format!(" {desc}."));
         }
+        code.push_str(&format!("    {}\n", python::docstring(&summary, 4)));
 
         if service.methods.is_empty() {
             code.push_str("    pass\n");
@@ -273,17 +273,17 @@ impl PythonProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("    # {}\n", comment_text(desc)));
+                    code.push_str(&format!("    {}\n", python::comment(desc, 4)));
                 }
 
-                let method_name = sanitize_identifier(&method.name.to_snake_case(), "python");
-                let request_type = &method.input_type;
-                let response_type = &method.output_type;
+                let method_name = python::identifier(&method.name, IdentifierKind::Function);
+                let request_type = type_identifier(&method.input_type);
+                let response_type = type_identifier(&method.output_type);
 
                 let (async_keyword, return_type) = if method.output_streaming {
                     ("async ".to_string(), format!("AsyncIterator[{response_type}]"))
                 } else {
-                    ("async ".to_string(), response_type.clone())
+                    ("async ".to_string(), response_type)
                 };
 
                 code.push_str(&format!(
@@ -299,10 +299,24 @@ impl PythonProtobufGenerator {
     }
 }
 
+/// Whether a parameter of the type defaults to `None`.
+const fn has_no_literal_default(field_type: &ProtoType) -> bool {
+    matches!(
+        field_type,
+        ProtoType::Message(_) | ProtoType::Enum(_) | ProtoType::Map(..)
+    )
+}
+
+/// The name of a declared type. A qualified reference names its last segment.
+fn type_identifier(name: &str) -> String {
+    let local = name.rsplit('.').next().unwrap_or(name);
+    python::identifier(local, IdentifierKind::Type).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{
+    use crate::codegen::protobuf::schema::{
         EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ServiceDef,
     };
     use std::collections::BTreeMap;
@@ -332,12 +346,10 @@ mod tests {
                     number: (i + 1) as u32,
                     field_type,
                     label,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 })
                 .collect(),
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: None,
         }
     }
@@ -362,6 +374,7 @@ mod tests {
     fn create_service(name: &str, methods: Vec<(&str, &str, &str, bool, bool)>) -> ServiceDef {
         ServiceDef {
             name: name.to_string(),
+            full_name: format!("example.{name}"),
             methods: methods
                 .into_iter()
                 .map(
@@ -408,7 +421,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -416,12 +429,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -457,7 +468,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -465,7 +476,7 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::Optional,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -473,7 +484,7 @@ mod tests {
                     number: 3,
                     field_type: ProtoType::Bool,
                     label: FieldLabel::Repeated,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -481,12 +492,10 @@ mod tests {
                     number: 4,
                     field_type: ProtoType::Bytes,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -527,7 +536,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("Unique product identifier".to_string()),
                 },
                 FieldDef {
@@ -535,7 +544,7 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Double,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("Product price in USD".to_string()),
                 },
                 FieldDef {
@@ -543,12 +552,10 @@ mod tests {
                     number: 3,
                     field_type: ProtoType::Bool,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: Some("Product information".to_string()),
         };
 
@@ -594,6 +601,7 @@ mod tests {
     fn test_generated_services_async() {
         let service = ServiceDef {
             name: "UserService".to_string(),
+            full_name: "example.UserService".to_string(),
             methods: vec![
                 MethodDef {
                     name: "create_user".to_string(),
@@ -675,7 +683,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -683,7 +691,7 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Int64,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -691,7 +699,7 @@ mod tests {
                     number: 3,
                     field_type: ProtoType::Uint32,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -699,7 +707,7 @@ mod tests {
                     number: 4,
                     field_type: ProtoType::Float,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -707,7 +715,7 @@ mod tests {
                     number: 5,
                     field_type: ProtoType::Double,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -715,7 +723,7 @@ mod tests {
                     number: 6,
                     field_type: ProtoType::Bool,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -723,7 +731,7 @@ mod tests {
                     number: 7,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -731,7 +739,7 @@ mod tests {
                     number: 8,
                     field_type: ProtoType::Bytes,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -739,7 +747,7 @@ mod tests {
                     number: 9,
                     field_type: ProtoType::String,
                     label: FieldLabel::Optional,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -747,7 +755,7 @@ mod tests {
                     number: 10,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::Optional,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -755,7 +763,7 @@ mod tests {
                     number: 11,
                     field_type: ProtoType::String,
                     label: FieldLabel::Repeated,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -763,12 +771,10 @@ mod tests {
                     number: 12,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::Repeated,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -922,7 +928,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("Unique user identifier".to_string()),
                 },
                 FieldDef {
@@ -930,12 +936,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Int64,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("Timestamp of creation".to_string()),
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -963,7 +967,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -971,7 +975,7 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::Int32,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -979,12 +983,10 @@ mod tests {
                     number: 3,
                     field_type: ProtoType::String,
                     label: FieldLabel::Optional,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -1019,7 +1021,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
                 FieldDef {
@@ -1027,12 +1029,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -1055,11 +1055,9 @@ mod tests {
                 number: 3,
                 field_type: ProtoType::String,
                 label: FieldLabel::Optional,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -1067,6 +1065,39 @@ mod tests {
         let code = generator.generate_message_class(&message);
 
         assert!(code.contains("email: str | None"));
+    }
+
+    #[test]
+    fn a_parameter_of_a_declared_type_is_a_union_with_none_once() {
+        let field = |name: &str, field_type: ProtoType, label: FieldLabel| FieldDef {
+            name: name.to_string(),
+            number: 1,
+            field_type,
+            label,
+            oneof: None,
+            description: None,
+        };
+        let address = || ProtoType::Message("Address".to_string());
+        let message = MessageDef {
+            name: "User".to_string(),
+            fields: vec![
+                field("home", address(), FieldLabel::None),
+                field("work", address(), FieldLabel::Optional),
+                field("status", ProtoType::Enum("Status".to_string()), FieldLabel::Optional),
+            ],
+            description: None,
+        };
+
+        let code = PythonProtobufGenerator.generate_message_class(&message);
+
+        for parameter in [
+            "home: Address | None = None",
+            "work: Address | None = None",
+            "status: Status | None = None",
+        ] {
+            assert!(code.contains(parameter), "{parameter}:\n{code}");
+        }
+        assert!(!code.contains("None | None"), "{code}");
     }
 
     #[test]
@@ -1078,11 +1109,9 @@ mod tests {
                 number: 4,
                 field_type: ProtoType::String,
                 label: FieldLabel::Repeated,
-                default_value: None,
+                oneof: None,
                 description: None,
             }],
-            nested_messages: std::collections::BTreeMap::new(),
-            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 

@@ -1,20 +1,30 @@
+//! JSON-RPC projects as `spikard generate jsonrpc` writes them.
+//!
+//! `openrpc_backends` in `spikard-codegen` runs the projects of the interpreted languages. Rust needs a
+//! compiler and the real crates, so it runs here.
+
+#[path = "support/quality.rs"]
+mod quality;
+
+use quality::QualityValidator;
 use spikard_cli::codegen::{
     CodegenEngine, CodegenOutcome, CodegenRequest, CodegenTargetKind, SchemaKind, TargetLanguage,
-    generate_openrpc_php_handler_app, generate_openrpc_python_handler_app, generate_openrpc_ruby_handler_app,
-    generate_openrpc_typescript_handler_app, parse_openrpc_schema,
+    generate_project_from_openrpc,
 };
 use std::fs;
-use tempfile::{Builder, tempdir};
+use std::path::{Path, PathBuf};
+use tempfile::tempdir;
 
-fn write_temp_spec(contents: &str, suffix: &str) -> tempfile::NamedTempFile {
-    let mut file = Builder::new().suffix(suffix).tempfile().expect("tempfile");
-    std::io::Write::write_all(&mut file, contents.as_bytes()).expect("write spec");
-    file
-}
+const LANGUAGES: [TargetLanguage; 6] = [
+    TargetLanguage::Python,
+    TargetLanguage::TypeScript,
+    TargetLanguage::Rust,
+    TargetLanguage::Ruby,
+    TargetLanguage::Php,
+    TargetLanguage::Elixir,
+];
 
-#[test]
-fn parse_openrpc_schema_supports_yaml_and_json() {
-    let yaml = r#"
+const YAML: &str = r#"
 openrpc: "1.3.2"
 info:
   title: "Test API"
@@ -35,14 +45,9 @@ methods:
       schema:
         type: integer
 "#;
-    let yaml_file = write_temp_spec(yaml, ".yaml");
-    let yaml_spec = parse_openrpc_schema(yaml_file.path()).expect("parse yaml");
-    assert_eq!(yaml_spec.openrpc, "1.3.2");
-    assert_eq!(yaml_spec.methods.len(), 1);
-    assert_eq!(yaml_spec.methods[0].name, "math.add");
 
-    let json = r#"
-{
+/// The same document as [`YAML`].
+const JSON: &str = r#"{
   "openrpc": "1.3.2",
   "info": { "title": "Test API", "version": "0.1.0" },
   "methods": [
@@ -55,85 +60,237 @@ methods:
       "result": { "name": "sum", "schema": { "type": "integer" } }
     }
   ]
-}
-"#;
-    let json_file = write_temp_spec(json, ".json");
-    let json_spec = parse_openrpc_schema(json_file.path()).expect("parse json");
-    assert_eq!(json_spec.methods[0].name, "math.add");
-}
+}"#;
 
-#[test]
-fn openrpc_generators_include_method_names() {
-    let yaml = r#"
-openrpc: "1.3.2"
-info:
-  title: "Test API"
-  version: "0.1.0"
-methods:
-  - name: "math.add"
-    params: []
-    result:
-      name: "ok"
-      schema:
-        type: object
-"#;
-    let file = write_temp_spec(yaml, ".yaml");
-    let spec = parse_openrpc_schema(file.path()).expect("parse spec");
+/// Appended to the Rust project of [`YAML`].
+const RUST_TESTS: &str = r#"
+#[cfg(test)]
+mod tests {
+    use super::api::{handlers::ApiHandlers, models, routes};
+    use routes::{Handlers, JsonRpcError, dispatch};
+    use serde_json::{Value, json};
 
-    let python = generate_openrpc_python_handler_app(&spec).expect("python generator");
-    assert!(python.contains("math.add"));
-    assert!(python.contains("from spikard import Spikard"));
-    assert!(python.contains("app = Spikard()"));
-    assert!(python.contains("# Call `app.run(...)` to start the JSON-RPC server."));
+    struct Adder;
 
-    let ts = generate_openrpc_typescript_handler_app(&spec).expect("ts generator");
-    assert!(ts.contains("math.add"));
-
-    let ruby = generate_openrpc_ruby_handler_app(&spec).expect("ruby generator");
-    assert!(ruby.contains("math.add"));
-
-    let php = generate_openrpc_php_handler_app(&spec).expect("php generator");
-    assert!(php.contains("math.add"));
-}
-
-#[test]
-fn codegen_engine_writes_openrpc_handlers_to_disk() {
-    let yaml = r#"
-openrpc: "1.3.2"
-info:
-  title: "Test API"
-  version: "0.1.0"
-methods:
-  - name: "math.add"
-    params: []
-    result:
-      name: "ok"
-      schema:
-        type: object
-"#;
-    let spec_file = write_temp_spec(yaml, ".yaml");
-    let out_dir = tempdir().expect("tempdir");
-    let output = out_dir.path().join("nested").join("handlers.py");
-
-    let request = CodegenRequest {
-        schema_path: spec_file.path().to_path_buf(),
-        schema_kind: SchemaKind::OpenRpc,
-        target: CodegenTargetKind::JsonRpcHandlers {
-            language: TargetLanguage::Python,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    let outcome = CodegenEngine::execute(request).expect("engine execute");
-    match outcome {
-        CodegenOutcome::Files(files) => {
-            assert_eq!(files.len(), 1);
-            assert_eq!(files[0].path, output);
+    impl Handlers for Adder {
+        async fn math_add(&self, params: models::MathAddParams) -> Result<i64, JsonRpcError> {
+            if params.x < 0 {
+                return Err(JsonRpcError::new(-32001, "Negative").with_data(json!({ "x": params.x })));
+            }
+            Ok(params.x + params.y)
         }
-        CodegenOutcome::InMemory(_) => panic!("expected file output"),
     }
 
-    let contents = fs::read_to_string(&output).expect("read output");
-    assert!(contents.contains("math.add"));
+    fn call(params: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "math.add", "params": params })
+    }
+
+    fn failure(id: Value, code: i32, message: &str) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+    }
+
+    #[tokio::test]
+    async fn a_method_without_an_implementation_answers_with_an_error() {
+        assert_eq!(
+            dispatch(&ApiHandlers, &call(json!({ "x": 1, "y": 2 }))).await,
+            Some(failure(json!(1), -32601, "Method not implemented: math.add"))
+        );
+    }
+
+    #[tokio::test]
+    async fn params_come_by_name_or_by_position() {
+        let expected = json!({ "jsonrpc": "2.0", "id": 1, "result": 3 });
+        for params in [json!({ "x": 1, "y": 2 }), json!([1, 2])] {
+            assert_eq!(dispatch(&Adder, &call(params)).await, Some(expected.clone()));
+        }
+    }
+
+    #[tokio::test]
+    async fn params_that_do_not_fit_the_schema_are_refused() {
+        for params in [json!({ "x": 1 }), json!([1]), json!([1, 2, 3]), json!(["1", 2]), json!(1), json!(null)] {
+            let answer = dispatch(&Adder, &call(params.clone())).await.expect("an answer");
+            assert_eq!(answer["error"]["code"], -32602, "{params}: {answer}");
+            assert_eq!(answer["error"]["message"], "Invalid params", "{params}: {answer}");
+            let problem = &answer["error"]["data"];
+            assert_eq!(
+                problem["type"], "https://goldziher.github.io/spikard/errors/validation-error",
+                "{params}: {answer}"
+            );
+            assert_eq!(problem["title"], "Request Validation Failed", "{params}: {answer}");
+            assert_eq!(problem["status"], 422, "{params}: {answer}");
+            assert!(problem["detail"].is_string(), "{params}: {answer}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_handler_chooses_its_error() {
+        let mut expected = failure(json!(1), -32001, "Negative");
+        expected["error"]["data"] = json!({ "x": -1 });
+        assert_eq!(dispatch(&Adder, &call(json!([-1, 2]))).await, Some(expected));
+    }
+
+    #[tokio::test]
+    async fn notifications_get_no_answer() {
+        let mut notification = call(json!([1, 2]));
+        notification.as_object_mut().expect("an object").remove("id");
+        assert_eq!(dispatch(&Adder, &notification).await, None);
+        assert_eq!(dispatch(&Adder, &json!([notification])).await, None);
+    }
+
+    #[tokio::test]
+    async fn the_envelope_is_checked() {
+        let invalid = failure(Value::Null, -32600, "Invalid Request");
+        for message in [json!(1), json!([]), json!({ "jsonrpc": "2.0", "id": true, "method": "math.add" })] {
+            assert_eq!(dispatch(&Adder, &message).await, Some(invalid.clone()), "{message}");
+        }
+        assert_eq!(
+            dispatch(&Adder, &json!({ "id": "a", "method": "math.add" })).await,
+            Some(failure(json!("a"), -32600, "Invalid Request"))
+        );
+        assert_eq!(
+            dispatch(&Adder, &json!({ "jsonrpc": "2.0", "id": 2, "method": "nope" })).await,
+            Some(failure(json!(2), -32601, "Method not found"))
+        );
+    }
+
+    #[test]
+    fn the_application_takes_the_handlers() {
+        assert!(super::api::build_app(Adder).is_ok());
+        assert!(super::api::build_app(ApiHandlers).is_ok());
+    }
+}
+"#;
+
+fn testing_data(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testing_data")
+        .join(name)
+}
+
+fn write_project(language: TargetLanguage, schema_path: PathBuf, output: &Path) -> Vec<PathBuf> {
+    let outcome = CodegenEngine::execute(CodegenRequest {
+        schema_path,
+        schema_kind: SchemaKind::OpenRpc,
+        target: CodegenTargetKind::JsonRpcHandlers {
+            language,
+            output: output.to_path_buf(),
+        },
+        dto: None,
+    })
+    .expect("generation should succeed");
+    match outcome {
+        CodegenOutcome::Files(files) => files.into_iter().map(|file| file.path).collect(),
+        CodegenOutcome::InMemory(_) => panic!("expected file output"),
+    }
+}
+
+/// The files of a Rust project as one source text.
+fn as_one_library(directory: &Path) -> String {
+    let read = |name: &str| fs::read_to_string(directory.join(name)).expect("a generated file");
+    let mut module = read("mod.rs");
+    for name in ["handlers", "models", "routes"] {
+        let declaration = format!("pub mod {name};");
+        assert!(module.contains(&declaration), "{module}");
+        module = module.replace(
+            &declaration,
+            &format!("pub mod {name} {{\n{}\n}}", read(&format!("{name}.rs"))),
+        );
+    }
+    format!("pub mod api {{\n{module}\n}}\n")
+}
+
+fn assert_project_passes(language: TargetLanguage) {
+    for schema in [
+        "schemas/user-api.openrpc.json",
+        "openrpc_schemas/calculator.json",
+        "openrpc_schemas/user_service.json",
+    ] {
+        let dir = tempdir().expect("temp dir");
+        let output = dir.path().join("rpc");
+        write_project(language, testing_data(schema), &output);
+        QualityValidator::new(language)
+            .check_project(&output)
+            .unwrap_or_else(|error| panic!("{language:?} {schema}: {error}"));
+    }
+}
+
+#[test]
+fn python_projects_fit_together() {
+    assert_project_passes(TargetLanguage::Python);
+}
+
+#[test]
+fn typescript_projects_fit_together() {
+    assert_project_passes(TargetLanguage::TypeScript);
+}
+
+#[test]
+fn rust_projects_fit_together() {
+    assert_project_passes(TargetLanguage::Rust);
+}
+
+#[test]
+fn ruby_projects_fit_together() {
+    assert_project_passes(TargetLanguage::Ruby);
+}
+
+#[test]
+fn elixir_projects_fit_together() {
+    assert_project_passes(TargetLanguage::Elixir);
+}
+
+#[test]
+fn a_rust_project_answers_calls() {
+    let dir = tempdir().expect("temp dir");
+    let schema = dir.path().join("openrpc.yaml");
+    fs::write(&schema, YAML).expect("write schema");
+    let output = dir.path().join("rpc");
+    write_project(TargetLanguage::Rust, schema, &output);
+    let library = as_one_library(&output) + RUST_TESTS;
+    QualityValidator::new(TargetLanguage::Rust)
+        .run_rust_tests(&library)
+        .unwrap_or_else(|error| panic!("{error}"));
+}
+
+#[test]
+fn json_and_yaml_give_the_same_project() {
+    let dir = tempdir().expect("temp dir");
+    let (yaml, json) = (dir.path().join("openrpc.yaml"), dir.path().join("openrpc.json"));
+    fs::write(&yaml, YAML).expect("write schema");
+    fs::write(&json, JSON).expect("write schema");
+    for language in LANGUAGES {
+        assert_eq!(
+            generate_project_from_openrpc(&yaml, language).expect("YAML"),
+            generate_project_from_openrpc(&json, language).expect("JSON"),
+            "{language:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unsupported_version_is_an_error_that_names_the_file() {
+    let dir = tempdir().expect("temp dir");
+    let schema = dir.path().join("openrpc.json");
+    fs::write(&schema, JSON.replace("1.3.2", "2.0.0")).expect("write schema");
+    let error = generate_project_from_openrpc(&schema, TargetLanguage::Python).expect_err("version 2");
+    assert!(error.to_string().contains("openrpc.json"), "{error}");
+    assert!(format!("{error:#}").contains("OpenRPC 2.0.0"), "{error:#}");
+}
+
+#[test]
+fn the_engine_creates_the_output_directory() {
+    let dir = tempdir().expect("temp dir");
+    let output = dir.path().join("nested").join("rpc");
+    let files = write_project(
+        TargetLanguage::Python,
+        testing_data("openrpc_schemas/calculator.json"),
+        &output,
+    );
+    assert_eq!(
+        files,
+        ["__init__.py", "models.py", "routes.py", "handlers.py"].map(|name| output.join(name))
+    );
+    for file in files {
+        assert!(file.is_file(), "{}", file.display());
+    }
 }

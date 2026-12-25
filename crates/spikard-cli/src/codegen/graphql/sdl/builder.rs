@@ -41,7 +41,7 @@
 //! - **Complete coverage**: Handles Objects, `InputObjects`, Enums, Scalars, Unions, Interfaces
 //! - **Field arguments**: Properly formats field arguments with default values
 
-use crate::codegen::common::{EscapeContext, escape_json_string};
+use crate::codegen::common::graphql_string;
 use crate::codegen::graphql::spec_parser::{
     GraphQLEnumValue, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind,
 };
@@ -287,9 +287,7 @@ impl<'a> SdlBuilder<'a> {
 
             if value.is_deprecated {
                 if let Some(reason) = &value.deprecation_reason {
-                    result.push_str(" @deprecated(reason: \"");
-                    result.push_str(&escape_json_string(reason, EscapeContext::Rust));
-                    result.push_str("\")");
+                    result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
                 } else {
                     result.push_str(" @deprecated");
                 }
@@ -439,9 +437,7 @@ impl<'a> SdlBuilder<'a> {
         ));
 
         if let Some(reason) = &field.deprecation_reason {
-            result.push_str(" @deprecated(reason: \"");
-            result.push_str(&escape_json_string(reason, EscapeContext::Rust));
-            result.push_str("\")");
+            result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
         }
 
         result.push('\n');

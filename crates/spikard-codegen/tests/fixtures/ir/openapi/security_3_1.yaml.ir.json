@@ -1,0 +1,592 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.1.0"
+    },
+    "info": {
+      "title": "Security",
+      "version": "1.0.0"
+    },
+    "types": {
+      "Reply": {
+        "name": "Reply",
+        "origin": "component",
+        "pointer": "/components/schemas/Reply",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "ok",
+              "required": true,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "security_schemes": {
+      "bearerAuth": {
+        "kind": "http_bearer",
+        "format": "JWT"
+      },
+      "apiKey": {
+        "kind": "api_key",
+        "location": "header",
+        "name": "X-Reports-Key"
+      },
+      "partnerKey": {
+        "kind": "api_key",
+        "location": "query",
+        "name": "partner_key"
+      },
+      "basicAuth": {
+        "kind": "http_basic"
+      },
+      "oauth": {
+        "kind": "oauth2",
+        "flows": [
+          {
+            "name": "clientCredentials",
+            "token_url": "https://auth.example.com/token",
+            "scopes": [
+              "read",
+              "write"
+            ]
+          }
+        ]
+      },
+      "oidc": {
+        "kind": "open_id_connect",
+        "url": "https://auth.example.com/.well-known/openid-configuration"
+      },
+      "clientCertificate": {
+        "kind": "mutual_tls"
+      }
+    },
+    "operations": [
+      {
+        "id": "health",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/health"
+        },
+        "pointer": "/paths/~1health/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "No credentials are needed.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1health/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "me",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/me"
+        },
+        "pointer": "/paths/~1me/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "The global requirement applies.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1me/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "bearerAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "admin",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/admin"
+        },
+        "pointer": "/paths/~1admin/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "The token needs a role.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1admin/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "bearerAuth",
+                "scopes": [
+                  "admin"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "reports",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/reports"
+        },
+        "pointer": "/paths/~1reports/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "An API key replaces the token.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1reports/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "apiKey"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "replaceReport",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "PUT",
+          "path": "/reports/{reportId}"
+        },
+        "pointer": "/paths/~1reports~1{reportId}/put",
+        "docs": {
+          "description": "Needs the token and the API key together."
+        },
+        "parameters": [
+          {
+            "name": "reportId",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1reports~1{reportId}/put/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "Reply"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 201
+            },
+            "description": "Replaced.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1reports~1{reportId}/put/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "bearerAuth"
+              },
+              {
+                "scheme": "apiKey"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "feed",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/feed"
+        },
+        "pointer": "/paths/~1feed/get",
+        "docs": {
+          "description": "Credentials are optional."
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Anyone may read.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1feed/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": []
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "bearerAuth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "either",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/either"
+        },
+        "pointer": "/paths/~1either/get",
+        "docs": {
+          "description": "The runtime can check the second alternative only."
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "One alternative is enough.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1either/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "oauth",
+                "scopes": [
+                  "read"
+                ]
+              }
+            ]
+          },
+          {
+            "schemes": [
+              {
+                "scheme": "apiKey"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "withOauth",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "POST",
+          "path": "/oauth/{id}"
+        },
+        "pointer": "/paths/~1oauth~1{id}/post",
+        "parameters": [
+          {
+            "name": "id",
+            "location": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "simple",
+              "explode": false
+            }
+          },
+          {
+            "name": "page",
+            "location": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            }
+          }
+        ],
+        "request_body": {
+          "required": true,
+          "content": [
+            {
+              "content_type": "application/json",
+              "pointer": "/paths/~1oauth~1{id}/post/requestBody/content/application~1json",
+              "schema": {
+                "type": "named",
+                "name": "Reply"
+              }
+            }
+          ]
+        },
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Needs scopes.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1oauth~1{id}/post/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "oauth",
+                "scopes": [
+                  "read",
+                  "write"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "withOidc",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/oidc"
+        },
+        "pointer": "/paths/~1oidc/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Two schemes that the application checks.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1oidc/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "oidc",
+                "scopes": [
+                  "profile"
+                ]
+              },
+              {
+                "scheme": "partnerKey"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "withMtls",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/mtls"
+        },
+        "pointer": "/paths/~1mtls/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Needs a client certificate.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1mtls/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "clientCertificate"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "withBasic",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/basic"
+        },
+        "pointer": "/paths/~1basic/get",
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "Needs a password.",
+            "content": [
+              {
+                "content_type": "application/json",
+                "pointer": "/paths/~1basic/get/responses/200/content/application~1json",
+                "schema": {
+                  "type": "named",
+                  "name": "Reply"
+                }
+              }
+            ]
+          }
+        ],
+        "security": [
+          {
+            "schemes": [
+              {
+                "scheme": "basicAuth"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}

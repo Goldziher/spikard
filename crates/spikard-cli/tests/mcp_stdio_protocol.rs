@@ -43,15 +43,15 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ),
         (
             "generate_openapi",
-            json!({ "schema": schema("todo-api.openapi.yaml"), "output": output("openapi.py") }),
+            json!({ "schema": schema("todo-api.openapi.yaml"), "output": output("openapi") }),
         ),
         (
             "generate_asyncapi_handlers",
-            json!({ "schema": asyncapi, "language": "python", "output": output("asyncapi.py") }),
+            json!({ "schema": asyncapi, "language": "python", "output": output("asyncapi") }),
         ),
         (
             "generate_jsonrpc",
-            json!({ "schema": schema("user-api.openrpc.json"), "output": output("jsonrpc.py") }),
+            json!({ "schema": schema("user-api.openrpc.json"), "output": output("jsonrpc") }),
         ),
         (
             "generate_graphql",
@@ -74,14 +74,6 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         (
             "generate_asyncapi_fixtures",
             json!({ "schema": asyncapi, "output": output("fixtures") }),
-        ),
-        (
-            "generate_asyncapi_test_app",
-            json!({ "schema": asyncapi, "language": "python", "output": output("app.py") }),
-        ),
-        (
-            "generate_asyncapi_bundle",
-            json!({ "schema": asyncapi, "output": output("bundle") }),
         ),
         ("validate_asyncapi", json!({ "schema": asyncapi })),
         ("doctor", json!({ "directory": workdir })),

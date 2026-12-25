@@ -1,0 +1,166 @@
+{% macro result(response) %}
+{{ response.type_name }}.new(status: answer.status{% if response.body == "json" %}, body: decode(answer, {{ type(response.ty, true) }}){% elif response.body == "bytes" %}, body: answer.body{% endif %})
+{%- endmacro %}
+{% macro entries(call, location) %}
+[{% for member in call.members if member.location == location %}[{{ member.wire | string_literal }}, {{ member.name }}]{% if not loop.last %}, {% endif %}{% endfor %}]
+{%- endmacro %}
+{% macro parameters(call) %}
+{% set required = call.members | selectattr("required") %}
+{% set others = call.members | rejectattr("required") %}
+{% for member in required %}{{ member.name }}:{% if others or not loop.last %}, {% endif %}{% endfor %}{% for member in others %}{{ member.name }}: nil{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}
+{% macro path(call) %}
+{% if call.path | length > 1 %}[{% endif %}{% for segment in call.path %}{% if segment.name is none %}{{ segment.text | string_literal }}{% else %}segment({{ segment.text | string_literal }}, {{ segment.name }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if call.path | length > 1 %}].join{% endif %}
+{%- endmacro %}
+{% macro summary(call, response) %}
+{% if response.docs is not none %}{{ response.docs | docstring(2) }}{% else %}{{ ("The answer " ~ response.label ~ " of " ~ call.id ~ ".") | docstring(2) }}{% endif %}
+{%- endmacro %}
+{# The arguments of `perform` for the parameters outside the path. #}
+{% set arguments = {"query": "query", "header": "headers", "cookie": "cookies"} %}
+# frozen_string_literal: true
+
+{{ (title ~ " " ~ version) | comment }}
+
+require "json"
+require "net/http"
+require "uri"
+require_relative "models"
+
+# Calls the operations of the API.
+class ApiClient
+  # The request could not be sent, or the answer is not a documented one.
+  class Error < StandardError
+    # The status and the body of the answer, if there is one.
+    attr_reader :status, :body
+
+    def initialize(message, answer = nil)
+      super(message)
+      @status = answer&.status
+      @body = answer&.body
+    end
+  end
+
+  Answer = Data.define(:status, :body)
+  private_constant :Answer
+{% for call in client.operations %}
+{% for response in call.responses %}
+
+  {{ summary(call, response) }}
+  {{ response.type_name }} = Data.define(:status{% if response.body != "none" %}, :body{% endif %})
+{% endfor %}
+{% endfor %}
+
+  # A client for the API at `base_url`, such as `https://example.com/v1`.
+  #
+  # Every request has the `headers` and the `query` parameters, such as a credential.
+  def initialize(base_url, headers: {}, query: {}, timeout: 30)
+    @url = URI.parse(base_url)
+    raise ArgumentError, "not an HTTP URL: #{base_url}" unless @url.is_a?(URI::HTTP) && @url.hostname
+
+    @headers = headers.transform_keys { |name| name.to_s.downcase }
+    @query = query
+    @timeout = timeout
+  end
+{% for call in client.operations %}
+
+{% if call.docs is not none %}
+  {{ call.docs | docstring(2) }}
+{% endif %}
+{% for member in call.members %}
+{% if member.docs is not none %}
+{% if call.docs is not none or not loop.first %}
+  #
+{% endif %}
+  {{ ("The " ~ member.location ~ " `" ~ member.wire ~ "`: " ~ member.docs) | docstring(2) }}
+{% endif %}
+{% endfor %}
+  def {{ call.name }}{% if call.members %}({{ parameters(call) }}){% endif %}
+
+    answer = perform(
+      "{{ call.method }}",
+      {{ path(call) }}{% if call.accept is not none or call.members | rejectattr("location", "eq", "path") %},{% endif %}
+
+{% if call.accept is not none %}
+      accept: {{ call.accept | string_literal }}{% if call.members | rejectattr("location", "eq", "path") %},{% endif %}
+
+{% endif %}
+{% for location in ["query", "header", "cookie"] if call.members | selectattr("location", "eq", location) %}
+      {{ arguments[location] | identifier("variable") }}: {{ entries(call, location) }}{% if not loop.last or call.members | selectattr("location", "eq", "body") %},{% endif %}
+
+{% endfor %}
+{% for member in call.members if member.location == "body" %}
+      content_type: {{ member.wire | string_literal }},
+      body: {% if member.required %}JSON.generate(Types.plain({{ member.name }})){% else %}{{ member.name }}.nil? ? nil : JSON.generate(Types.plain({{ member.name }})){% endif %}
+
+{% endfor %}
+    )
+{% if call.responses | length == 1 and call.has_default %}
+    {{ result(call.responses[0]) }}
+{% else %}
+    case answer.status
+{% for response in call.responses %}
+{% if response.kind == "default" %}
+    else {{ result(response) }}
+{% else %}
+    when {% if response.kind == "status" %}{{ response.first }}{% else %}{{ response.first }}..{{ response.last }}{% endif %} then {{ result(response) }}
+{% endif %}
+{% endfor %}
+{% if not call.has_default %}
+    else raise Error.new("the status #{answer.status} is not documented", answer)
+{% endif %}
+    end
+{% endif %}
+  end
+{% endfor %}
+
+  private
+
+  def perform(method, path, accept: nil, query: [], headers: [], cookies: [], content_type: nil, body: nil)
+    search = [*@query, *texts(query)].map { |pair| pair.map { |text| URI.encode_uri_component(text.to_s) }.join("=") }
+    target = "#{@url.path.delete_suffix("/")}#{path}#{"?" unless search.empty?}#{search.join("&")}"
+    sent = @headers.merge({ "accept" => accept, "content-type" => (content_type if body) }.compact)
+    texts(headers).each { |name, text| sent[name.downcase] = text }
+    added = texts(cookies).map { |name, text| cookie(name, text) }
+    sent["cookie"] = [sent["cookie"], *added].compact.join("; ") unless added.empty?
+    exchange(method, target, sent, body)
+  end
+
+  def exchange(method, target, headers, body)
+    request = Net::HTTPGenericRequest.new(method, !body.nil?, method != "HEAD", target, headers)
+    options = { use_ssl: @url.scheme == "https", open_timeout: @timeout, read_timeout: @timeout }
+    # `nil` ignores the proxy of the environment.
+    response = Net::HTTP.start(@url.hostname, @url.port, nil, options) { |http| http.request(request, body) }
+    Answer.new(status: response.code.to_i, body: response.body.to_s)
+  rescue StandardError
+    raise Error, "the request failed"
+  end
+
+  # The parameters as text: none for a value that is missing, and one for every item of an array.
+  def texts(parameters)
+    parameters.flat_map { |name, value| [value].flatten.compact.map { |item| [name, item.to_s] } }
+  end
+{% if "path" in client.uses %}
+
+  def segment(name, value)
+    text = value.to_s
+    # Clients and servers resolve the dots, which would address another operation.
+    raise Error, "the parameter #{name} is not a segment of a path" if ["", ".", ".."].include?(text)
+
+    URI.encode_uri_component(text)
+  end
+{% endif %}
+
+  def cookie(name, value)
+    raise Error, "a cookie cannot hold the value of #{name}" unless value.match?(/\A[!#-+\--:<-\[\]-~]*\z/)
+
+    "#{name}=#{value}"
+  end
+{% if "answers" in client.uses %}
+
+  def decode(answer, type)
+    type.call(JSON.parse(answer.body, symbolize_names: true))
+  rescue Dry::Types::CoercionError, JSON::ParserError
+    raise Error.new("unexpected body with status #{answer.status}", answer)
+  end
+{% endif %}
+end
