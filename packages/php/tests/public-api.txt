@@ -1,0 +1,15 @@
+final class Spikard\App
+    __construct(?Spikard\Php\ServerConfig $config = null)
+    config(Spikard\Php\ServerConfig $config): self
+    get(string $path, callable $handler, array $middleware = []): self
+    post(string $path, callable $handler, ?string $body = null, array $middleware = []): self
+    put(string $path, callable $handler, ?string $body = null, array $middleware = []): self
+    patch(string $path, callable $handler, ?string $body = null, array $middleware = []): self
+    delete(string $path, callable $handler, ?string $body = null, array $middleware = []): self
+    head(string $path, callable $handler, array $middleware = []): self
+    options(string $path, callable $handler, array $middleware = []): self
+    connect(string $path, callable $handler, array $middleware = []): self
+    trace(string $path, callable $handler, array $middleware = []): self
+    route(string $method, string $path, callable $handler, ?string $body = null, array $middleware = []): self
+    registerRoute(Spikard\Php\RouteBuilder $builder, callable $handler): self
+    run(): void

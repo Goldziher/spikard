@@ -10,7 +10,7 @@ use Spikard\Php\ServerConfig;
 /**
  * Ergonomic typed-handler application layer for Spikard.
  *
- * Derives JSON Schema from PHP 8.2+ readonly-class DTOs and delegates
+ * Derives JSON Schema from readonly-class DTOs and delegates
  * request validation to the Rust core (422 ProblemDetails on invalid body).
  * Handlers receive hydrated DTO instances — never validate in PHP.
  *
@@ -19,19 +19,36 @@ use Spikard\Php\ServerConfig;
  *
  * Usage:
  *   $app = new \Spikard\App();
- *   $app->post('/users', CreateUser::class, function (CreateUser $user) {
+ *   $app->post('/users', function (CreateUser $user) {
  *       return $user;  // serialized as JSON response body
- *   });
+ *   }, body: CreateUser::class);
  *   $app->run();  // binds 127.0.0.1:8000
  */
 final class App
 {
+    /** The methods a route can have, with the name that RouteBuilder takes. */
+    private const array METHODS = [
+        'GET' => 'Get',
+        'POST' => 'Post',
+        'PUT' => 'Put',
+        'PATCH' => 'Patch',
+        'DELETE' => 'Delete',
+        'HEAD' => 'Head',
+        'OPTIONS' => 'Options',
+        'CONNECT' => 'Connect',
+        'TRACE' => 'Trace',
+    ];
+
+    /** The methods whose routes can declare a request body. */
+    private const array BODY_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
     /** @var list<array{string, list<RouteBuilder>, callable}> */
     private array $registrations = [];
 
-    private ?ServerConfig $config = null;
-
-    public function __construct() {}
+    /**
+     * @param ServerConfig|null $config  The server configuration, see config().
+     */
+    public function __construct(private ?ServerConfig $config = null) {}
 
     /**
      * Set the server configuration. The server uses its defaults without it.
@@ -53,85 +70,157 @@ final class App
 
     /**
      * Register a GET route.
+     *
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function get(string $path, callable $handler, array $options = []): self
+    public function get(string $path, callable $handler, array $middleware = []): self
     {
-        return $this->addRoute('Get', $path, null, $handler, $options);
+        return $this->route('GET', $path, $handler, null, $middleware);
     }
 
     /**
-     * Register a POST route with an optional body DTO class.
+     * Register a POST route.
      *
-     * @param class-string|null $dtoClass  PHP 8.2+ readonly class for body hydration.
-     *                                     Pass null for routes without a request body.
+     * With $body, the core validates the request body against that class and $handler receives an
+     * instance of it. Without $body, $handler receives no argument.
+     *
+     * @param class-string|null    $body        Readonly class for the request body.
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function post(string $path, ?string $dtoClass, callable $handler, array $options = []): self
+    public function post(string $path, callable $handler, ?string $body = null, array $middleware = []): self
     {
-        return $this->addRoute('Post', $path, $dtoClass, $handler, $options);
+        return $this->route('POST', $path, $handler, $body, $middleware);
     }
 
     /**
-     * Register a PUT route with an optional body DTO class.
+     * Register a PUT route.
      *
-     * @param class-string|null $dtoClass
+     * With $body, the core validates the request body against that class and $handler receives an
+     * instance of it. Without $body, $handler receives no argument.
+     *
+     * @param class-string|null    $body        Readonly class for the request body.
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function put(string $path, ?string $dtoClass, callable $handler, array $options = []): self
+    public function put(string $path, callable $handler, ?string $body = null, array $middleware = []): self
     {
-        return $this->addRoute('Put', $path, $dtoClass, $handler, $options);
+        return $this->route('PUT', $path, $handler, $body, $middleware);
     }
 
     /**
-     * Register a PATCH route with an optional body DTO class.
+     * Register a PATCH route.
      *
-     * @param class-string|null $dtoClass
+     * With $body, the core validates the request body against that class and $handler receives an
+     * instance of it. Without $body, $handler receives no argument.
+     *
+     * @param class-string|null    $body        Readonly class for the request body.
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function patch(string $path, ?string $dtoClass, callable $handler, array $options = []): self
+    public function patch(string $path, callable $handler, ?string $body = null, array $middleware = []): self
     {
-        return $this->addRoute('Patch', $path, $dtoClass, $handler, $options);
+        return $this->route('PATCH', $path, $handler, $body, $middleware);
     }
 
     /**
      * Register a DELETE route.
+     *
+     * With $body, the core validates the request body against that class and $handler receives an
+     * instance of it. Without $body, $handler receives no argument.
+     *
+     * @param class-string|null    $body        Readonly class for the request body.
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function delete(string $path, callable $handler, array $options = []): self
+    public function delete(string $path, callable $handler, ?string $body = null, array $middleware = []): self
     {
-        return $this->addRoute('Delete', $path, null, $handler, $options);
+        return $this->route('DELETE', $path, $handler, $body, $middleware);
     }
 
     /**
      * Register a HEAD route.
+     *
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function head(string $path, callable $handler, array $options = []): self
+    public function head(string $path, callable $handler, array $middleware = []): self
     {
-        return $this->addRoute('Head', $path, null, $handler, $options);
+        return $this->route('HEAD', $path, $handler, null, $middleware);
     }
 
     /**
      * Register an OPTIONS route.
+     *
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function options(string $path, callable $handler, array $options = []): self
+    public function options(string $path, callable $handler, array $middleware = []): self
     {
-        return $this->addRoute('Options', $path, null, $handler, $options);
+        return $this->route('OPTIONS', $path, $handler, null, $middleware);
     }
 
     /**
      * Register a CONNECT route.
+     *
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function connect(string $path, callable $handler, array $options = []): self
+    public function connect(string $path, callable $handler, array $middleware = []): self
     {
-        return $this->addRoute('Connect', $path, null, $handler, $options);
+        return $this->route('CONNECT', $path, $handler, null, $middleware);
     }
 
     /**
      * Register a TRACE route.
+     *
+     * @param array<string, mixed> $middleware  Per-route middleware options, as for route().
      */
-    public function trace(string $path, callable $handler, array $options = []): self
+    public function trace(string $path, callable $handler, array $middleware = []): self
     {
-        return $this->addRoute('Trace', $path, null, $handler, $options);
+        return $this->route('TRACE', $path, $handler, null, $middleware);
+    }
+
+    /**
+     * Register a route for any HTTP method.
+     *
+     * Middleware option keys are the names of the RouteBuilder setters: cors, compression, bodyLimit,
+     * requestTimeout, rateLimit, requestId, jwtAuth, apiKeyAuth, authorization, lifecycleHooks and
+     * openrpcSpec.
+     *
+     * @param string               $method      GET, POST, …, in any letter case.
+     * @param class-string|null    $body        Readonly class for the request body. Only POST, PUT,
+     *                                          PATCH and DELETE routes can declare one.
+     * @param array<string, mixed> $middleware  Per-route middleware options.
+     * @throws \InvalidArgumentException  When the method or an option is unknown, or the method takes no body.
+     */
+    public function route(
+        string $method,
+        string $path,
+        callable $handler,
+        ?string $body = null,
+        array $middleware = [],
+    ): self
+    {
+        $verb = strtoupper($method);
+        // RouteBuilder takes an unknown method for GET.
+        if (!isset(self::METHODS[$verb])) {
+            throw new \InvalidArgumentException("Unknown HTTP method: {$method}");
+        }
+        if ($body !== null && !in_array($verb, self::BODY_METHODS, true)) {
+            throw new \InvalidArgumentException("A {$verb} route cannot declare a body: {$path}");
+        }
+
+        $builder = new RouteBuilder(self::METHODS[$verb], $path);
+        if ($body !== null) {
+            $builder = $builder->requestSchemaJson(
+                (string) json_encode(self::deriveJsonSchema($body), JSON_THROW_ON_ERROR),
+            );
+        }
+
+        return $this->registerRoute(
+            self::applyRouteOptions($builder, $middleware),
+            self::makeAdapter($body, $handler),
+        );
     }
 
     /**
      * Register a pre-built RouteBuilder with a handler that gets the whole request.
+     *
+     * Use it for a setting that route() does not have, such as a schema for the parameters.
      *
      * The handler takes the request as an array (`body`, `path_params`, `query_params`, `headers`,
      * …) and returns the response as an array with `status_code`, `content` and `headers`.
@@ -141,28 +230,6 @@ final class App
     public function registerRoute(RouteBuilder $builder, callable $handler): self
     {
         $this->registrations[] = ['route', [$builder], $handler];
-        return $this;
-    }
-
-    /**
-     * Register a route using a pre-built RouteBuilder.
-     *
-     * Low-level escape hatch for advanced configuration (schemas, CORS, etc.).
-     * Use the verb methods (post, get, …) for the ergonomic path.
-     *
-     * @param class-string|null $dtoClass
-     */
-    public function route(RouteBuilder $builder, ?string $dtoClass, callable $handler, array $options = []): self
-    {
-        if ($dtoClass !== null) {
-            $schema = self::deriveJsonSchema($dtoClass);
-            $builder = $builder->requestSchemaJson(
-                (string) json_encode($schema, JSON_THROW_ON_ERROR),
-            );
-        }
-        $builder = self::applyRouteOptions($builder, $options);
-        $adapter = self::makeAdapter($dtoClass, $handler);
-        $this->registrations[] = ['route', [$builder], $adapter];
         return $this;
     }
 
@@ -182,38 +249,6 @@ final class App
     // =========================================================================
     // Private helpers
     // =========================================================================
-
-    /**
-     * Build a RouteBuilder for the given method + path, attach the JSON Schema
-     * derived from $dtoClass (if any), wrap the handler in a request adapter,
-     * and append the registration tuple.
-     *
-     * @param class-string|null $dtoClass
-     */
-    private function addRoute(
-        string $method,
-        string $path,
-        ?string $dtoClass,
-        callable $handler,
-        array $options = [],
-    ): self
-    {
-        $builder = new RouteBuilder($method, $path);
-
-        if ($dtoClass !== null) {
-            $schema = self::deriveJsonSchema($dtoClass);
-            $builder = $builder->requestSchemaJson(
-                (string) json_encode($schema, JSON_THROW_ON_ERROR),
-            );
-        }
-
-        $builder = self::applyRouteOptions($builder, $options);
-
-        $adapter = self::makeAdapter($dtoClass, $handler);
-        $this->registrations[] = ['route', [$builder], $adapter];
-
-        return $this;
-    }
 
     /**
      * Apply per-route middleware options to a RouteBuilder.
@@ -246,7 +281,7 @@ final class App
                 'openrpcSpec' => $builder->openrpcSpec(
                     is_string($value) ? $value : (string) json_encode($value, JSON_THROW_ON_ERROR),
                 ),
-                default => throw new \InvalidArgumentException("Unknown route option: {$key}"),
+                default => throw new \InvalidArgumentException("Unknown middleware option: {$key}"),
             };
         }
 
@@ -254,7 +289,7 @@ final class App
     }
 
     /**
-     * Derive a JSON Schema object from a PHP 8.2+ readonly-class constructor.
+     * Derive a JSON Schema object from a readonly-class constructor.
      *
      * Reflects on the constructor parameters and maps PHP scalar types to
      * JSON Schema types:
