@@ -366,6 +366,10 @@ mod tests {
                 json!({ "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }),
                 json!(0.5),
             ),
+            (
+                json!({ "type": "number", "exclusiveMinimum": 0, "maximum": 0.5 }),
+                json!(0.25),
+            ),
             (json!({ "type": "string" }), json!("string")),
             (json!({ "type": "string", "maxLength": 3 }), json!("str")),
             (json!({ "type": "string", "minLength": 8 }), json!("stringst")),
@@ -383,6 +387,10 @@ mod tests {
             (json!({ "enum": ["first", "second"] }), json!("first")),
             (json!({ "type": "integer", "examples": [5], "default": 6 }), json!(5)),
             (json!({ "type": "integer", "default": 6 }), json!(6)),
+            (
+                json!({ "type": "string", "pattern": "^(?!b).b$", "examples": ["ab"] }),
+                json!("ab"),
+            ),
         ] {
             assert_eq!(sample(&schema, &json!({})), Some(expected), "{schema}");
         }
@@ -419,6 +427,22 @@ mod tests {
     }
 
     #[test]
+    fn an_optional_field_without_a_value_is_left_out() {
+        let schemas = json!({
+            "Node": { "type": "object", "required": ["id"], "minProperties": 2, "properties": {
+                "id": { "type": "integer" },
+                "code": { "type": "string", "pattern": "^(?!a).*$" },
+                "next": { "$ref": "#/components/schemas/Node" },
+                "tags": { "type": "array", "items": { "type": "string" }, "minItems": 2 }
+            } }
+        });
+        assert_eq!(
+            sample(&json!({ "$ref": "#/components/schemas/Node" }), &schemas),
+            Some(json!({ "id": 1, "tags": ["string", "string"] }))
+        );
+    }
+
+    #[test]
     fn a_variant_has_the_tag_that_selects_it() {
         let variant = json!({ "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string" } } });
         let schemas = json!({ "Cat": variant, "Pet": {
@@ -444,7 +468,9 @@ mod tests {
     fn a_schema_without_a_derivable_value_has_none() {
         for schema in [
             json!({ "type": "integer", "minimum": 2, "maximum": 1 }),
+            json!({ "type": "integer", "minimum": 5, "maximum": 7, "multipleOf": 4 }),
             json!({ "type": "string", "pattern": "^(?!a).*$" }),
+            json!({ "type": "string", "format": "date", "maxLength": 3 }),
             json!({ "type": "array", "uniqueItems": true, "minItems": 2, "items": { "type": "string" } }),
         ] {
             assert_eq!(sample(&schema, &json!({})), None, "{schema}");
