@@ -39,8 +39,8 @@ mod types;
 
 pub use api::{Api, ApiInfo, Contact, License, Server, ServerVariable, SpecFormat, SpecSource, Tag};
 pub use operation::{
-    Body, Header, HttpMethod, MediaType, Operation, OperationBinding, Parameter, ParameterEncoding, ParameterLocation,
-    ParameterStyle, ParamsStructure, PartEncoding, Response, ResponseCondition,
+    Body, Header, HttpMethod, MediaKind, MediaType, Operation, OperationBinding, Parameter, ParameterEncoding,
+    ParameterLocation, ParameterStyle, ParamsStructure, PartEncoding, Response, ResponseCondition,
 };
 pub use security::{ApiKeyLocation, OAuthFlow, SchemeUse, SecurityRequirement, SecurityScheme, SecuritySchemeKind};
 pub use stream::{Stream, StreamAction, StreamMessage, StreamOperation, StreamReply, StreamTransport};

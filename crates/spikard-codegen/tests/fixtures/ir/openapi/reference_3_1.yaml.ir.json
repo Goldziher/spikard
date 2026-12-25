@@ -800,6 +800,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1shipments/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "array",
                   "items": {
@@ -810,6 +811,7 @@
               },
               {
                 "content_type": "text/csv",
+                "pointer": "/paths/~1shipments/get/responses/200/content/text~1csv",
                 "schema": {
                   "type": "string"
                 }
@@ -825,6 +827,7 @@
             "content": [
               {
                 "content_type": "application/problem+json",
+                "pointer": "/components/responses/Problem/content/application~1problem+json",
                 "schema": {
                   "type": "named",
                   "name": "Problem"
@@ -840,6 +843,7 @@
             "content": [
               {
                 "content_type": "application/problem+json",
+                "pointer": "/components/responses/Problem/content/application~1problem+json",
                 "schema": {
                   "type": "named",
                   "name": "Problem"
@@ -897,6 +901,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/components/requestBodies/NewShipment/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "NewShipment"
@@ -925,6 +930,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1shipments/post/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Shipment"
@@ -1043,6 +1049,7 @@
           "content": [
             {
               "content_type": "multipart/form-data",
+              "pointer": "/paths/~1shipments~1{shipmentId}~1label/put/requestBody/content/multipart~1form-data",
               "schema": {
                 "type": "named",
                 "name": "UploadLabelRequest"

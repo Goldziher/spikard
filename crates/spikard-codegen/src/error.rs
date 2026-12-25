@@ -1,7 +1,10 @@
 //! Error types for code generation
 
 use std::io;
+
 use thiserror::Error;
+
+use crate::frontend::Diagnostic;
 
 /// Result type for codegen operations
 pub type Result<T> = std::result::Result<T, CodegenError>;
@@ -31,9 +34,21 @@ pub enum CodegenError {
         message: String,
     },
 
+    /// The document is valid, but the generated code would not be faithful to it.
+    #[error("The spec uses constructs that are not fully supported:{}", describe(.0))]
+    UnsupportedConstructs(Vec<Diagnostic>),
+
     #[error("Invalid SQL annotation at line {line}: {message}")]
     InvalidSqlAnnotation { line: usize, message: String },
 
     #[error("Unsupported SQL command for HTTP: {command} cannot be mapped to an HTTP route")]
     UnsupportedSqlCommand { command: String },
+}
+
+fn describe(diagnostics: &[Diagnostic]) -> String {
+    diagnostics.iter().fold(String::new(), |mut text, diagnostic| {
+        text.push_str("\n- ");
+        text.push_str(&diagnostic.to_string());
+        text
+    })
 }

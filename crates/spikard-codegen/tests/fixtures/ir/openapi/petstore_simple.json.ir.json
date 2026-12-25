@@ -678,6 +678,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1pets/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "ListPetsResponse200"
@@ -708,6 +709,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/paths/~1pets/post/requestBody/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "CreatePetRequest"
@@ -725,6 +727,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1pets/post/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Pet"
@@ -786,6 +789,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1pets~1{petId}/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Pet"
@@ -839,6 +843,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/paths/~1pets~1{petId}/put/requestBody/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "UpdatePetRequest"
@@ -856,6 +861,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1pets~1{petId}/put/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "Pet"
@@ -939,6 +945,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1users/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "ListUsersResponse200"
@@ -968,6 +975,7 @@
           "content": [
             {
               "content_type": "application/json",
+              "pointer": "/paths/~1users/post/requestBody/content/application~1json",
               "schema": {
                 "type": "named",
                 "name": "CreateUserRequest"
@@ -985,6 +993,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1users/post/responses/201/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "User"
@@ -1035,6 +1044,7 @@
             "content": [
               {
                 "content_type": "application/json",
+                "pointer": "/paths/~1users~1{userId}/get/responses/200/content/application~1json",
                 "schema": {
                   "type": "named",
                   "name": "User"

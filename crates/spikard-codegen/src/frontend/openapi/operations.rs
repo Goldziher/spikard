@@ -409,6 +409,7 @@ impl<'a> Frontend<'a> {
                 );
                 Ok(MediaType {
                     content_type: content_type.to_owned(),
+                    pointer: at.pointer.clone(),
                     schema: at
                         .get("schema")
                         .map(|schema| self.schemas.lower(&schema, hint))
