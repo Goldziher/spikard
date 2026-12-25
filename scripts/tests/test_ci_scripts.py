@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -326,6 +327,26 @@ class RepositoryWorkflowTests(unittest.TestCase):
         analyzed = [language for leg in legs for language in leg["languages"].split(",")]
         assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
         assert len({leg["name"] for leg in legs}) == len(legs)
+
+    def test_every_rust_pin_is_the_toolchain_file_or_the_msrv(self) -> None:
+        """A pin left behind installs components and targets for a toolchain that cargo then does not use."""
+        channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        msrv = manifest["workspace"]["package"]["rust-version"]
+        files = check_workflows.workflow_files(ROOT)
+        pins = {
+            (path.name, pin)
+            for path in files
+            for pin in re.findall(r'(?:toolchain|TOOLCHAIN): "([\d.]+)"', path.read_text(encoding="utf-8"))
+        }
+        assert {"ci-rust.yaml", "publish.yaml", "action.yml"} <= {name for name, _ in pins}
+        assert {pin for _, pin in pins} == {channel}
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        assert f"cargo +{msrv} check" in tasks["rust:check:msrv"]["run"]
+        lint = (ROOT / ".github/workflows/ci-rust.yaml").read_text(encoding="utf-8")
+        assert re.findall(r"rustup toolchain install (\S+)", lint) == [msrv]
+        published = self.read("test-published-packages.yaml")["jobs"]["test-rust"]["strategy"]["matrix"]
+        assert published["rust-version"] == ["stable", msrv]
 
 
 if __name__ == "__main__":
