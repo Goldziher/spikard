@@ -206,6 +206,134 @@ fn rust_code_has_valid_syntax() {
 }
 
 #[test]
+fn hostile_text_is_escaped_in_every_language() {
+    let address = "/say\"\nevil()";
+    let mut source = document(
+        "ws",
+        &json!({ "a\"\nevil()": {
+            "address": address,
+            "description": "ends \"\"\" and */ here",
+            "messages": { "ask\"\nevil()": { "payload": { "type": "string" } } }
+        } }),
+    );
+    source["info"]["title"] = json!("Test\nevil()");
+    for backend in Backend::ALL {
+        let project = project(backend, &source.to_string());
+        let literal = r#""/say\"\nevil()""#;
+        for code in [file(&project, "routes"), scaffold(&project)] {
+            assert!(code.contains(literal), "{backend:?}\n{code}");
+        }
+        for file in &project.files {
+            let code = &file.code;
+            let is_code = |line: &str| line.trim_start().starts_with("evil()");
+            assert!(!code.lines().any(is_code), "{backend:?} {}\n{code}", file.name);
+            let terminator = match backend {
+                Backend::Python(_) => "ends \"\"\"",
+                Backend::TypeScript => "and */",
+                Backend::Rust | Backend::Ruby => continue,
+            };
+            assert!(!code.contains(terminator), "{backend:?} {}\n{code}", file.name);
+        }
+    }
+}
+
+#[test]
+fn the_model_of_a_message_is_named_in_its_documentation() {
+    let mut source = document(
+        "ws",
+        &json!({ "chat": channel("/chat", &json!({ "$ref": "#/components/schemas/Remark" })) }),
+    );
+    source["components"] = json!({ "schemas": {
+        "Remark": { "type": "object", "properties": { "text": { "type": "string" } } }
+    } });
+    for backend in Backend::ALL {
+        let project = project(backend, &source.to_string());
+        let (name, label) = match backend {
+            Backend::Rust => ("routes", "/// - `note`, which is a [`models::Remark`]"),
+            Backend::Python(_) => ("routes", "# note (models.Remark)"),
+            Backend::TypeScript => ("routes", "// A client sends the message note, a models.Remark."),
+            Backend::Ruby => ("handlers", "# A client sends the message note, a Remark."),
+        };
+        let code = file(&project, name);
+        assert!(code.contains(label), "{backend:?}\n{code}");
+    }
+}
+
+#[test]
+fn a_refused_message_fails_the_generated_test() {
+    // The runtime's answer to a refused message fits this payload, which requires nothing.
+    let payload = json!({ "type": "object", "properties": { "text": { "type": "string" } } });
+    let answering = document("ws", &json!({ "chat": channel("/chat", &payload) }));
+    let mut receiving = answering.clone();
+    receiving["operations"] = json!({
+        "onNote": { "action": "receive", "channel": { "$ref": "#/channels/chat" } }
+    });
+    for backend in Backend::ALL {
+        let (refusal, comparison, silence) = match backend {
+            Backend::Rust => (
+                r#"json!({ "error": "Message validation failed" })"#,
+                "assert_ne!(answer, refusal,",
+                "assert!(refusal.is_err(),",
+            ),
+            Backend::Python(_) => (
+                r#"REFUSAL = {"error": "Message validation failed"}"#,
+                "assert json.loads(socket.receive_text()) != REFUSAL",
+                "with pytest.raises(TimeoutError):",
+            ),
+            Backend::TypeScript => (
+                r#"const REFUSAL = { error: "Message validation failed" };"#,
+                "expect(JSON.parse(await socket.receiveText())).not.toEqual(REFUSAL);",
+                "expect(await Promise.race([socket.receiveText(), quiet])).toBeUndefined();",
+            ),
+            Backend::Ruby => (
+                r#"REFUSAL = { "error" => "Message validation failed" }.freeze"#,
+                "expect(JSON.parse(socket.receive_text)).not_to eq(REFUSAL)",
+                "Timeout.timeout(QUIET) { socket.receive_text } }.to raise_error(Timeout::Error)",
+            ),
+        };
+        let answered = project(backend, &answering.to_string());
+        let code = scaffold(&answered);
+        assert!(
+            code.contains(refusal) && code.contains(comparison),
+            "{backend:?}\n{code}"
+        );
+        assert!(!code.contains(silence), "{backend:?}\n{code}");
+
+        let received = project(backend, &receiving.to_string());
+        let code = scaffold(&received);
+        assert!(code.contains(silence), "{backend:?}\n{code}");
+        assert!(
+            !code.contains(refusal) && !code.contains(comparison),
+            "{backend:?}\n{code}"
+        );
+    }
+}
+
+#[test]
+fn a_reply_on_another_channel_is_reported() {
+    let payload = json!({ "type": "string" });
+    let mut source = document(
+        "ws",
+        &json!({ "answers": channel("/answers", &payload), "asks": channel("/asks", &payload) }),
+    );
+    source["operations"] = json!({
+        "onAnswer": { "action": "receive", "channel": { "$ref": "#/channels/answers" } },
+        "onAsk": {
+            "action": "receive",
+            "channel": { "$ref": "#/channels/asks" },
+            "reply": { "channel": { "$ref": "#/channels/answers" } }
+        }
+    });
+    for backend in Backend::ALL {
+        assert_eq!(
+            messages(&project(backend, &source.to_string())),
+            ["the operation `onAsk` replies on the channel `answers`; the generated code does not send the reply"],
+            "{backend:?}"
+        );
+    }
+}
+
+#[test]
 fn the_direction_of_a_message_follows_the_operations() {
     let mut source = document(
         "ws",
@@ -262,6 +390,31 @@ fn a_channel_that_a_handler_cannot_serve_has_no_code() {
         let python = project(Backend::Python(PythonModels::Dataclass), &source);
         assert!(file(&python, "routes").contains("app.websocket(\"/feed\")"));
     }
+}
+
+#[test]
+fn the_security_of_a_subscription_protects_the_events() {
+    let mut source = document(
+        "https",
+        &json!({ "feed": channel("/feed", &json!({ "type": "string" })) }),
+    );
+    source["operations"] = json!({
+        "publish": { "action": "send", "channel": { "$ref": "#/channels/feed" } },
+        "subscribe": { "action": "receive", "channel": { "$ref": "#/channels/feed" } }
+    });
+    let open = project(Backend::Rust, &source.to_string());
+    assert!(file(&open, "routes").contains("\"/feed\""));
+
+    source["operations"]["subscribe"]["security"] = json!([{ "type": "http", "scheme": "bearer" }]);
+    let secured = project(Backend::Rust, &source.to_string());
+    let routes = file(&secured, "routes");
+    assert!(!routes.contains("\"/feed\""), "{routes}");
+    assert!(
+        messages(&secured)
+            .contains(&"no code is generated for this channel: a handler cannot check its security requirements"),
+        "{:?}",
+        secured.diagnostics
+    );
 }
 
 #[test]

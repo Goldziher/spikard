@@ -2,13 +2,13 @@
 {% if stream.received %}
         # A client sends one of these messages as JSON:
 {% for message in stream.received %}
-        {{ (message.id ~ (" (models." ~ message.model ~ ")" if message.model is not none else "")) | comment(8) }}
+        {{ (message.id ~ (" (models." ~ message.model_text ~ ")" if message.model is not none else "")) | comment(8) }}
 {% endfor %}
 {% endif %}
 {% if stream.sent %}
         # The application sends one of these messages as JSON:
 {% for message in stream.sent %}
-        {{ (message.id ~ (" (models." ~ message.model ~ ")" if message.model is not none else "")) | comment(8) }}
+        {{ (message.id ~ (" (models." ~ message.model_text ~ ")" if message.model is not none else "")) | comment(8) }}
 {% endfor %}
 {% endif %}
         raise NotImplementedError
@@ -88,31 +88,55 @@ if __name__ == "__main__":
     app.run()
 {% else %}
 {% set tested = streams | rejectattr("test", "none") %}
+{% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
+{% set quiet = tested | rejectattr("sent") %}
 # One test for every channel. It connects to the application and exchanges one message. Where the
 # application sends one, the test fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
 {% for stream in streams if stream.test is none %}
 #
 {{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no test.") | comment }}
 {% endfor %}
 {% if tested %}
 
+{% if tested | selectattr("sent") %}
 import json
+{% endif %}
+{% if quiet %}
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+{% endif %}
 
 from spikard import TestClient
 
 from .handlers import app
+{% endif %}
+{% if answering %}
+
+# What the runtime answers to a message that does not fit the schema of its channel.
+REFUSAL = {"error": "Message validation failed"}
+{% endif %}
+{% if quiet %}
+
+# How long a refusal can take, in seconds. The application does not answer a message that it accepts.
+QUIET = 0.5
 {% endif %}
 {% for stream in tested %}
 
 
 def test_{{ stream.name }}() -> None:
 {% if stream.kind == "websocket" %}
-    with TestClient.from_app(app) as client, client.websocket({{ stream.test.path | string_literal }}) as socket:
+    with {% if not stream.sent %}ThreadPoolExecutor(max_workers=1) as pool, {% endif %}TestClient.from_app(app) as client, client.websocket({{ stream.test.path | string_literal }}) as socket:
 {% if stream.test.message is not none %}
         socket.send_text({{ stream.test.message | string_literal }})
 {% endif %}
 {% if stream.sent %}
-        json.loads(socket.receive_text())
+        assert json.loads(socket.receive_text()) != REFUSAL, "the application refused the message"
+{% else %}
+        answer = pool.submit(socket.receive_text)
+        with pytest.raises(TimeoutError):
+            answer.result(timeout=QUIET)
 {% endif %}
 {% else %}
     with TestClient.from_app(app) as client, client.sse({{ stream.test.path | string_literal }}) as events:

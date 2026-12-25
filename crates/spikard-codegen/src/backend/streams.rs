@@ -63,6 +63,8 @@ struct MessageView {
     variant: Escaped,
     /// The model of the payload. `None` for a payload without a name.
     model: Option<Escaped>,
+    /// The name of `model` for a comment. A template cannot join an [`Escaped`] with other text.
+    model_text: Option<String>,
     /// The event name of a server-sent event.
     event: Option<String>,
 }
@@ -134,6 +136,7 @@ impl Builder<'_, '_> {
     fn stream(&mut self, stream: &Stream, functions: &mut Scope, types: &mut Scope) -> Option<StreamView> {
         let received = stream.messages_for(StreamAction::Receive);
         let sent = stream.messages_for(StreamAction::Send);
+        self.report_replies(stream);
         if !self.has_code(stream, &received, &sent) {
             return None;
         }
@@ -194,6 +197,22 @@ impl Builder<'_, '_> {
         false
     }
 
+    /// Report the replies that go to another channel, whose handler does not know of them.
+    fn report_replies(&mut self, stream: &Stream) {
+        for operation in &stream.operations {
+            let target = operation.reply.as_ref().and_then(|reply| reply.stream.as_ref());
+            if let Some(target) = target {
+                self.unsupported(
+                    stream,
+                    format!(
+                        "the operation `{}` replies on the channel `{target}`; the generated code does not send the reply",
+                        operation.id
+                    ),
+                );
+            }
+        }
+    }
+
     /// Report what the document says about the request that opens the channel.
     fn report_request(&mut self, stream: &Stream) {
         if self.profile.streams.has_request {
@@ -220,11 +239,15 @@ impl Builder<'_, '_> {
         let mut variants = Scope::new(self.profile.language);
         messages
             .iter()
-            .map(|message| MessageView {
-                id: message.name.clone(),
-                variant: variants.claim(&message.name, IdentifierKind::Variant),
-                model: self.model(&message.payload),
-                event: message.declared_name.clone(),
+            .map(|message| {
+                let model = self.model(&message.payload);
+                MessageView {
+                    id: message.name.clone(),
+                    variant: variants.claim(&message.name, IdentifierKind::Variant),
+                    model_text: model.as_ref().map(ToString::to_string),
+                    model,
+                    event: message.declared_name.clone(),
+                }
             })
             .collect()
     }

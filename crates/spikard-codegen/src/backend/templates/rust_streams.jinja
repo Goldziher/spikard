@@ -67,7 +67,7 @@ pub trait Handlers: Send + Sync + 'static {
 {% if message.model is none %}
     {{ ("- `" ~ message.id ~ "`") | docstring(4) }}
 {% else %}
-    {{ ("- `" ~ message.id ~ "`, which is a [`models::" ~ message.model ~ "`]") | docstring(4) }}
+    {{ ("- `" ~ message.id ~ "`, which is a [`models::" ~ message.model_text ~ "`]") | docstring(4) }}
 {% endif %}
 {% endfor %}
 {% if stream.sent %}
@@ -196,6 +196,7 @@ pub fn app() -> Result<App, AppError> {
 {% set tested = streams | rejectattr("test", "none") %}
 // One test for every channel. It connects to the application and exchanges one message. Where the
 // application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
 {% for stream in streams if stream.test is none %}
 //
 {{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no test.") | comment }}
@@ -270,6 +271,9 @@ async fn {{ stream.name }}() {
     connection.send_text({{ stream.test.message | string_literal }}).await;
 {% if stream.sent %}
     let answer: Value = timeout(LIMIT, connection.receive_json()).await.expect("an answer in time");
+    // What the runtime answers instead of the handler. A message without required fields accepts it.
+    let refusal = serde_json::json!({ "error": "Message validation failed" });
+    assert_ne!(answer, refusal, "the application refused the message");
     serde_json::from_value::<{{ stream.message_name }}>(answer).expect("a message of the channel");
 {% else %}
     let refusal = timeout(QUIET, connection.receive_json::<Value>()).await;
