@@ -1,4 +1,3 @@
-#![allow(clippy::too_many_arguments)]
 {# The lifetime rule of the callbacks, repeated on each registration function because the header has no other place for it. #}
 {% macro registration_contract() %}
 /// `callback` answers one request: it takes `context` and the request as JSON, and returns the

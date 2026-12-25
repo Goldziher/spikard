@@ -15,7 +15,44 @@ use std::path::Path;
 
 const LIB: &str = "crates/spikard-ffi/src/lib.rs";
 const CBINDGEN: &str = "crates/spikard-ffi/cbindgen.toml";
+const BUILD: &str = "crates/spikard-ffi/build.rs";
+const MANIFEST: &str = "crates/spikard-ffi/Cargo.toml";
 const SOURCES: &str = "crates/spikard-ffi/src";
+
+/// The attribute with which alef turns off the checks of unsafe code.
+const UNCHECKED_UNSAFE: &str = "#![allow(unsafe_op_in_unsafe_fn, unsafe_attr_outside_unsafe)]\n";
+
+/// The replacement for [`UNCHECKED_UNSAFE`]. The style groups stay off: alef renders the same code for
+/// every project and does not follow them.
+const CHECKED_UNSAFE: &str = "\
+#![deny(
+    unsafe_op_in_unsafe_fn,
+    clippy::not_unsafe_ptr_arg_deref,
+    clippy::undocumented_unsafe_blocks
+)]
+#![allow(clippy::pedantic, clippy::nursery)]
+";
+
+/// The first item of the build script, which is a crate of its own and needs its own attribute.
+const BUILD_START: &str = "use std::ffi::OsString;\n";
+const BUILD_START_WITH_LINTS: &str = "#![allow(clippy::pedantic, clippy::nursery)]\n\nuse std::ffi::OsString;\n";
+
+/// The lint tables alef writes in place of the lints of the workspace.
+const LOCAL_LINTS: &str = "\
+# This crate deliberately does not use `[lints]` / `workspace = true`: its C-ABI /
+# PyO3 / napi / ext-php-rs / NIF boundary requires `unsafe` code. Local lint tables
+# avoid inheriting workspace policies that could reject these boundaries, and select
+# the lints this binding can actually satisfy. ~keep
+[lints.clippy]
+dbg_macro = \"deny\"
+print_stderr = \"deny\"
+print_stdout = \"deny\"
+
+[lints.cargo]
+unused_dependencies = \"allow\"
+";
+
+const WORKSPACE_LINTS: &str = "[lints]\nworkspace = true\n";
 
 /// The prefix cbindgen gives every exported type name.
 const TYPE_PREFIX: &str = "SPIKARD";
@@ -131,6 +168,7 @@ pub fn assign_error_codes(api: &mut ApiSurface) -> Result<()> {
 /// Rewrite the generated C ABI crate.
 ///
 /// - Compile the service glue of this extension instead of the one alef renders.
+/// - Turn on the lints for unsafe code.
 /// - Drop the forward declarations no exported function uses.
 /// - Describe the runtime stack size without naming another project's features.
 ///
@@ -149,6 +187,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         file.content = render_service(api)?;
     }
     require_error_codes(files)?;
+    check_unsafe_code(files)?;
     neutralize_runtime_comment(files)?;
     let pointees = pointee_types(files);
     let config = files
@@ -157,6 +196,20 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         .with_context(|| format!("{CBINDGEN}: not among the generated files"))?;
     config.content = drop_unused_declarations(&config.content, &pointees)?;
     Ok(())
+}
+
+/// Make the C ABI crate use the lints of the workspace.
+///
+/// # Errors
+///
+/// Returns an error if alef writes other lint tables.
+pub fn use_workspace_lints(files: &mut [GeneratedFile]) -> Result<()> {
+    replace_exactly(files, Path::new(MANIFEST), LOCAL_LINTS, WORKSPACE_LINTS, 1)
+}
+
+fn check_unsafe_code(files: &mut [GeneratedFile]) -> Result<()> {
+    replace_exactly(files, Path::new(LIB), UNCHECKED_UNSAFE, CHECKED_UNSAFE, 1)?;
+    replace_exactly(files, Path::new(BUILD), BUILD_START, BUILD_START_WITH_LINTS, 1)
 }
 
 /// Fail when the mapping in `lib.rs` reports a named variant as an unknown error.
@@ -363,9 +416,10 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CBINDGEN, ERROR_CODES, LIB, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT, RUNTIME_CONSTANT, assign_error_codes,
-        drop_unused_declarations, hide_consuming_entrypoints, neutralize_runtime_comment, pointee_types,
-        render_service, require_error_codes,
+        BUILD, CBINDGEN, ERROR_CODES, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT,
+        RUNTIME_CONSTANT, UNCHECKED_UNSAFE, assign_error_codes, check_unsafe_code, drop_unused_declarations,
+        hide_consuming_entrypoints, neutralize_runtime_comment, pointee_types, render_service, require_error_codes,
+        use_workspace_lints,
     };
     use crate::emit::service_api::crate_config;
     use alef::cli::registry::try_get_backend;
@@ -681,6 +735,47 @@ mod tests {
                 .starts_with("no error code for spikard::AppError::New(..);")
         );
         assert!(require_error_codes(&[]).is_err());
+    }
+
+    #[test]
+    fn the_crate_checks_unsafe_code_and_uses_the_workspace_lints() {
+        let build = "// header\n\nuse std::ffi::OsString;\nuse std::io;\n";
+        let mut files = vec![
+            file(LIB, &format!("{UNCHECKED_UNSAFE}pub mod service;\n")),
+            file(BUILD, build),
+            file(MANIFEST, &format!("[dev-dependencies]\n\n{LOCAL_LINTS}")),
+        ];
+        check_unsafe_code(&mut files).unwrap();
+        use_workspace_lints(&mut files).unwrap();
+        assert!(files[0].content.starts_with("#![deny(\n    unsafe_op_in_unsafe_fn,\n"));
+        assert!(!files[0].content.contains("allow(unsafe"));
+        assert!(
+            files[1]
+                .content
+                .contains("\n#![allow(clippy::pedantic, clippy::nursery)]\n\nuse std")
+        );
+        assert_eq!(files[2].content, "[dev-dependencies]\n\n[lints]\nworkspace = true\n");
+        assert!(check_unsafe_code(&mut files).is_err());
+        assert!(use_workspace_lints(&mut files).is_err());
+    }
+
+    #[test]
+    fn every_unsafe_block_of_the_service_has_a_safety_comment() {
+        let service = render_service(&service_surface()).unwrap();
+        let mut examined = 0;
+        let mut documented = false;
+        for line in service.lines().map(str::trim) {
+            if line.starts_with("// SAFETY:") {
+                documented = true;
+            } else if !line.starts_with("//") {
+                if line.contains("unsafe { ") || line.starts_with("unsafe impl") {
+                    examined += 1;
+                    assert!(documented, "{line}");
+                }
+                documented = false;
+            }
+        }
+        assert!(examined > 8, "examined {examined}");
     }
 
     #[test]
