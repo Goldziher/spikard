@@ -57,7 +57,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     go get github.com/Goldziher/spikard
     ```
 
-    Requires Go ≥ 1.21.
+    Requires Go ≥ 1.27.
 
 === "Java"
 
@@ -100,7 +100,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
       spikard: ^0.18.0
     ```
 
-    Requires Dart ≥ 3.0.
+    Requires Dart ≥ 3.13.
 
 === "Swift"
 
@@ -110,17 +110,14 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     .package(url: "https://github.com/Goldziher/spikard.git", from: "0.18.0")
     ```
 
-    Requires Swift ≥ 5.9.
+    Requires Swift ≥ 6.2.
 
 === "Zig"
 
-    Add to `build.zig.zon`:
+    Add to your `build.zig.zon`. `zig fetch` downloads the release and writes its URL and hash:
 
-    ```zig
-    .spikard = .{
-        .url = "https://github.com/Goldziher/spikard/archive/v0.18.0.tar.gz",
-        .hash = "...",
-    },
+    ```bash
+    zig fetch --save=spikard https://github.com/Goldziher/spikard/archive/v0.18.0.tar.gz
     ```
 
     Requires Zig 0.17 or later.
