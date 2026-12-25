@@ -1022,7 +1022,7 @@ badge_url = "https://img.shields.io/pypi/v/spikard?label=Python&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native Python bindings with async/await support."
 package_manager = ["pip"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
+snippets = { quickstart = "hello-world/app.md", request_data = "request_data.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md", run_app = "run_app.md" }
 
 [crates.readme.languages.typescript]
 template = "language_package.md"
@@ -1033,7 +1033,7 @@ badge_url = "https://img.shields.io/npm/v/@spikard/node?label=TypeScript&color=0
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Native NAPI-RS bindings for Node.js with TypeScript type definitions."
 package_manager = ["pnpm"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md" }
 
 [crates.readme.languages.ruby]
 template = "language_package.md"
@@ -1043,7 +1043,7 @@ badge_url = "https://img.shields.io/gem/v/spikard?label=Ruby&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Ruby bindings via Magnus with idiomatic Ruby API."
 package_manager = ["rubygems", "bundler"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.php]
 template = "language_package.md"
@@ -1053,7 +1053,7 @@ badge_url = "https://img.shields.io/packagist/v/goldziher/spikard?label=PHP&colo
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. PHP 8.3+ bindings via ext-php-rs. Applications use the `Spikard\\App` class."
 package_manager = ["composer"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
 
 [crates.readme.languages.elixir]
 template = "language_package.md"
@@ -1063,7 +1063,7 @@ badge_url = "https://img.shields.io/hexpm/v/spikard?label=Elixir&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Elixir bindings via Rustler NIF with OTP integration."
 package_manager = ["mix"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.ffi]
 template = "language_package.md"
@@ -1084,7 +1084,7 @@ badge_url = "https://img.shields.io/github/v/tag/Goldziher/spikard?label=Go&colo
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings with CGO static linking."
 package_manager = ["go get"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.java]
 template = "language_package.md"
@@ -1094,7 +1094,7 @@ badge_url = "https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Ja
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via JNI/Panama with type-safe API."
 package_manager = ["maven", "gradle"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.csharp]
 template = "language_package.md"
@@ -1104,7 +1104,7 @@ badge_url = "https://img.shields.io/nuget/v/Spikard?label=C%23&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. .NET bindings with full async/await support and .NET 8.0+ compatibility."
 package_manager = ["nuget"]
-snippets = {}
+snippets = { quickstart = "hello-world/app.md" }
 
 [crates.readme.languages.kotlin]
 template = "language_package.md"
@@ -1166,4 +1166,4 @@ badge_url = "https://img.shields.io/crates/v/spikard?label=Rust&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit built on Axum and Tower-HTTP. Type-safe routing, JSON Schema validation, OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, WebSocket/SSE, lifecycle hooks, and an MCP server. Experimental, pre-1.0."
 package_manager = ["cargo"]
-snippets = { quickstart = "quickstart_routes.md", hello_route = "hello_route.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
+snippets = { quickstart = "hello-world/app.md", routing_basic = "routing_basic.md", validation_basic = "validation_basic.md", middleware_basic = "middleware_basic.md" }
