@@ -217,6 +217,7 @@ tools/benchmark-harness/apps/phalcon/tmp/
 
 # --- Misc ---
 snapshots
+!crates/spikard-cli/tests/snapshots/
 todo.md
 /*_TODO.md
 [Tt][Oo][Dd][Oo]*

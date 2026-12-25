@@ -1,0 +1,3623 @@
+{
+  "doctor": {
+    "inputSchema": {
+      "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": ".",
+          "description": "Root of the project to check"
+        },
+        "languages": {
+          "default": [],
+          "description": "Language to check (default: every language with a manifest in the project). Repeat for multiple.",
+          "items": {
+            "$ref": "#/$defs/Language"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "CheckReport": {
+          "description": "One toolchain check and its result.",
+          "oneOf": [
+            {
+              "description": "The tool ran and succeeded",
+              "properties": {
+                "status": {
+                  "const": "passed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The tool ran and reported problems, or could not be started",
+              "properties": {
+                "output": {
+                  "description": "Output of the tool",
+                  "type": "string"
+                },
+                "status": {
+                  "const": "failed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "output"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "The check did not run",
+              "properties": {
+                "reason": {
+                  "description": "Why it did not run",
+                  "type": "string"
+                },
+                "status": {
+                  "const": "not_run",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "reason"
+              ],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "command": {
+              "description": "Command line of the check, relative to the project root",
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        },
+        "DoctorReport": {
+          "description": "Report over all inspected languages.",
+          "properties": {
+            "languages": {
+              "description": "One entry per inspected language",
+              "items": {
+                "$ref": "#/$defs/LanguageReport"
+              },
+              "type": "array"
+            },
+            "project_dir": {
+              "description": "Project root that was checked",
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_dir",
+            "languages"
+          ],
+          "type": "object"
+        },
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "LanguageReport": {
+          "description": "Tools and checks of one language.",
+          "properties": {
+            "checks": {
+              "description": "Checks of this language",
+              "items": {
+                "$ref": "#/$defs/CheckReport"
+              },
+              "type": "array"
+            },
+            "language": {
+              "$ref": "#/$defs/Language",
+              "description": "Language that was checked"
+            },
+            "tools": {
+              "description": "Tools the doctor looked for",
+              "items": {
+                "$ref": "#/$defs/ToolStatus"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "language",
+            "tools",
+            "checks"
+          ],
+          "type": "object"
+        },
+        "ToolStatus": {
+          "description": "A tool the doctor looked for.",
+          "properties": {
+            "name": {
+              "description": "Executable name",
+              "type": "string"
+            },
+            "path": {
+              "description": "Where it was found, or `None` if it is not available",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "path"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DoctorReport"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_asyncapi_bundle": {
+    "inputSchema": {
+      "$defs": {
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": ".",
+          "description": "Directory to write the fixtures and applications to"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/asyncapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_asyncapi_fixtures": {
+    "inputSchema": {
+      "$defs": {
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": "testing_data",
+          "description": "Directory to write the fixtures to"
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/asyncapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_asyncapi_handlers": {
+    "inputSchema": {
+      "$defs": {
+        "DtoStyle": {
+          "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
+          "enum": [
+            "dataclass",
+            "msgspec",
+            "zod",
+            "dry-schema",
+            "serde",
+            "readonly-class"
+          ],
+          "type": "string"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "dto": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DtoStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How models are declared; each value belongs to one language, and without one the language's default applies"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "File to write",
+          "examples": [
+            "src/events.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/asyncapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "language",
+        "output"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_asyncapi_test_app": {
+    "inputSchema": {
+      "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "File to write",
+          "examples": [
+            "tests/app.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/asyncapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "language",
+        "output"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_graphql": {
+    "inputSchema": {
+      "$defs": {
+        "GraphqlTarget": {
+          "description": "Part of a GraphQL schema to generate code for. `rbs` generates type signatures and exists for Ruby\nonly.",
+          "enum": [
+            "all",
+            "types",
+            "resolvers",
+            "schema",
+            "rbs"
+          ],
+          "type": "string"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "python",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "File to write (default: `generated.<extension of the language>` in the project root)",
+          "examples": [
+            "src/graphql.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)",
+          "examples": [
+            "api/schema.graphql"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/GraphqlTarget",
+          "default": "all",
+          "description": "Part of the schema to generate code for; `rbs` exists for Ruby only"
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_jsonrpc": {
+    "inputSchema": {
+      "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "python",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "File to write (default: `handlers.<extension of the language>` in the project root)",
+          "examples": [
+            "src/rpc.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `OpenRPC` schema file (JSON or YAML)",
+          "examples": [
+            "api/openrpc.json"
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_openapi": {
+    "inputSchema": {
+      "$defs": {
+        "DtoStyle": {
+          "description": "How request and response models are declared; each value belongs to one language.\n\n`dataclass` and `msgspec` belong to Python, `zod` to TypeScript, `dry-schema` to Ruby, `serde` to\nRust and `readonly-class` to PHP.",
+          "enum": [
+            "dataclass",
+            "msgspec",
+            "zod",
+            "dry-schema",
+            "serde",
+            "readonly-class"
+          ],
+          "type": "string"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "dto": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DtoStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How models are declared; each value belongs to one language, and without one the language's default applies"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "python",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "File to write; without it the code is returned instead (the CLI prints it)",
+          "examples": [
+            "src/api.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `OpenAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/openapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_php_dto": {
+    "inputSchema": {
+      "$defs": {
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": "src/Generated",
+          "description": "Directory to write the DTO classes to"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_protobuf": {
+    "inputSchema": {
+      "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        },
+        "ProtobufTarget": {
+          "description": "Part of a Protobuf schema to generate code for.",
+          "enum": [
+            "all",
+            "messages",
+            "services"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "include": {
+          "default": [],
+          "description": "Additional directory used to resolve imported .proto files. Repeat for multiple.",
+          "examples": [
+            [
+              "proto/include"
+            ]
+          ],
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "type": "array"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "python",
+          "description": "Language to generate code for"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "File to write",
+          "examples": [
+            "src/service.py"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the .proto schema file",
+          "examples": [
+            "proto/service.proto"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/ProtobufTarget",
+          "default": "all",
+          "description": "Part of the schema to generate code for"
+        }
+      },
+      "required": [
+        "schema",
+        "output"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "generate_sql": {
+    "inputSchema": {
+      "$defs": {
+        "DecimalMode": {
+          "description": "How SQL decimals appear in JSON: `string-pattern` is lossless, `number` loses precision.",
+          "enum": [
+            "string-pattern",
+            "number"
+          ],
+          "type": "string"
+        },
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        },
+        "SqlDialect": {
+          "description": "SQL dialect of the schema and the queries. Use `postgresql` for engines that share its syntax, such\nas `CockroachDB` and Redshift, and `mysql` for `MariaDB`.",
+          "enum": [
+            "postgresql",
+            "mysql",
+            "sqlite",
+            "mssql",
+            "oracle",
+            "snowflake"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "api_title": {
+          "default": "Generated API",
+          "description": "API title in the `OpenAPI` spec",
+          "type": "string"
+        },
+        "api_version": {
+          "default": "0.1.0",
+          "description": "API version in the `OpenAPI` spec",
+          "type": "string"
+        },
+        "decimal_mode": {
+          "$ref": "#/$defs/DecimalMode",
+          "default": "string-pattern",
+          "description": "How decimals appear in JSON: `string-pattern` is lossless, `number` is lossy"
+        },
+        "dialect": {
+          "$ref": "#/$defs/SqlDialect",
+          "default": "postgresql",
+          "description": "SQL dialect of the schema and the queries"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace existing files that Spikard did not generate, and handler skeletons that exist",
+          "type": "boolean"
+        },
+        "lang": {
+          "description": "Language to write sidecar entries for. Repeat for multiple; at least one is required.",
+          "examples": [
+            [
+              "python",
+              "typescript"
+            ]
+          ],
+          "items": {
+            "$ref": "#/$defs/Language"
+          },
+          "type": "array"
+        },
+        "no_openapi": {
+          "default": false,
+          "description": "Do not write the `OpenAPI` 3.1 spec",
+          "type": "boolean"
+        },
+        "output": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": "generated",
+          "description": "Output directory, created if missing"
+        },
+        "queries": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Directory or single file with `.sql` queries annotated with `-- @http <METHOD> <PATH>` etc.",
+          "examples": [
+            "sql/queries"
+          ]
+        },
+        "schema": {
+          "description": "Path to schema DDL, a file or a directory. Repeat for multiple; at least one is required.",
+          "examples": [
+            [
+              "sql/schema.sql"
+            ]
+          ],
+          "items": {
+            "$ref": "#/$defs/ProjectPath"
+          },
+          "type": "array"
+        },
+        "strict": {
+          "default": false,
+          "description": "Fail on unrecognised neutral types instead of falling back to any JSON",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "queries",
+        "schema",
+        "lang"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "GenerationResult": {
+          "description": "Result of a generation.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the run, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "inline_code": {
+              "description": "Generated code, if no output file was requested",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GenerationResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "get_features": {
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FeatureSummary": {
+          "description": "What this version of Spikard supports.",
+          "properties": {
+            "core": {
+              "$ref": "#/$defs/LanguageSupport",
+              "description": "The Rust crate that every binding wraps"
+            },
+            "documentation_url": {
+              "description": "Address of the documentation",
+              "type": "string"
+            },
+            "language_bindings": {
+              "description": "Every language binding",
+              "items": {
+                "$ref": "#/$defs/LanguageSupport"
+              },
+              "type": "array"
+            },
+            "version": {
+              "description": "Version of the CLI, and of the packages it refers to",
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "core",
+            "language_bindings",
+            "documentation_url"
+          ],
+          "type": "object"
+        },
+        "GeneratedOutput": {
+          "description": "Generated artifact.",
+          "enum": [
+            "handlers",
+            "fixtures",
+            "test-app",
+            "types",
+            "resolvers",
+            "schema",
+            "type-signatures",
+            "messages",
+            "services",
+            "routes",
+            "openapi-spec",
+            "sidecar"
+          ],
+          "type": "string"
+        },
+        "InputSupport": {
+          "description": "What is generated from one kind of schema.",
+          "properties": {
+            "input": {
+              "$ref": "#/$defs/SpecInput",
+              "description": "Kind of schema"
+            },
+            "outputs": {
+              "description": "Generated artifacts",
+              "items": {
+                "$ref": "#/$defs/GeneratedOutput"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "input",
+            "outputs"
+          ],
+          "type": "object"
+        },
+        "LanguageSupport": {
+          "description": "Package and tool support of one language.",
+          "properties": {
+            "generates": {
+              "description": "What is generated for the language from each kind of schema; empty without a generator",
+              "items": {
+                "$ref": "#/$defs/InputSupport"
+              },
+              "type": "array"
+            },
+            "has_generator": {
+              "description": "Whether `spikard generate` supports the language",
+              "type": "boolean"
+            },
+            "has_scaffold": {
+              "description": "Whether `spikard init` supports the language",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "Identifier of the language, as accepted by `--lang` if there is a generator or a scaffold",
+              "type": "string"
+            },
+            "install": {
+              "description": "How to install the package",
+              "type": "string"
+            },
+            "name": {
+              "description": "Name of the language",
+              "type": "string"
+            },
+            "package": {
+              "description": "Package name in the registry",
+              "type": "string"
+            },
+            "registry": {
+              "description": "Registry that serves the package",
+              "type": "string"
+            },
+            "tier": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SupportTier"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Support tier of the binding for 1.0; absent for the Rust core"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "registry",
+            "package",
+            "install",
+            "has_generator",
+            "has_scaffold",
+            "generates"
+          ],
+          "type": "object"
+        },
+        "SpecInput": {
+          "description": "Kind of schema that code is generated from.",
+          "enum": [
+            "openapi",
+            "asyncapi",
+            "openrpc",
+            "graphql",
+            "protobuf",
+            "sql"
+          ],
+          "type": "string"
+        },
+        "SupportTier": {
+          "description": "Support tier of a binding for 1.0 (ADR 0026).",
+          "enum": [
+            "stable",
+            "preview",
+            "experimental"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FeatureSummary"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "init_project": {
+    "inputSchema": {
+      "$defs": {
+        "Language": {
+          "description": "A language that the CLI scaffolds projects and generates code for.",
+          "enum": [
+            "python",
+            "typescript",
+            "rust",
+            "ruby",
+            "php",
+            "elixir"
+          ],
+          "type": "string"
+        },
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "$ref": "#/$defs/ProjectPath",
+          "default": ".",
+          "description": "Directory in which the project directory is created"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Report what would be written and write nothing",
+          "type": "boolean"
+        },
+        "force": {
+          "default": false,
+          "description": "Replace files that exist in the project directory",
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/Language",
+          "default": "python",
+          "description": "Language of the project"
+        },
+        "name": {
+          "description": "Name of the project to create",
+          "examples": [
+            "my_api"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "FileAction": {
+          "description": "What a run does to one file.\n\n`create`: nothing is there. `overwrite-generated`: Spikard generated the file and replaces it.\n`skip-user-owned`: Spikard created the file for the user to edit, so it stays as it is. `conflict`:\nSpikard did not generate the file, so nothing is written at all. `overwrite-forced`: the file would be\nskipped or conflict, and `force` replaces it.",
+          "enum": [
+            "create",
+            "overwrite-generated",
+            "skip-user-owned",
+            "conflict",
+            "overwrite-forced"
+          ],
+          "type": "string"
+        },
+        "FileReport": {
+          "description": "One file of a run or of its plan.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/FileAction",
+              "description": "What happened to the file or, in a dry run, what would happen"
+            },
+            "description": {
+              "description": "What the file is",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "action",
+            "description"
+          ],
+          "type": "object"
+        },
+        "InitResult": {
+          "description": "Result of creating a project.",
+          "properties": {
+            "dry_run": {
+              "description": "Whether this is only the plan and nothing was written",
+              "type": "boolean"
+            },
+            "files": {
+              "description": "Every file of the project, sorted by path",
+              "items": {
+                "$ref": "#/$defs/FileReport"
+              },
+              "type": "array"
+            },
+            "next_steps": {
+              "description": "What to do next, such as installing dependencies",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "warnings": {
+              "description": "What to check although the run succeeded, such as files that were left as they are",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dry_run",
+            "files",
+            "next_steps",
+            "warnings"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InitResult"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  },
+  "validate_asyncapi": {
+    "inputSchema": {
+      "$defs": {
+        "ProjectPath": {
+          "description": "Path of a file or directory in the project. A relative path starts at the project root. A path that\nleaves the root, also through a symbolic link, is refused.",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/ProjectPath",
+          "description": "Path to the `AsyncAPI` schema file (JSON or YAML)",
+          "examples": [
+            "api/asyncapi.yaml"
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "$defs": {
+        "AsyncApiValidationSummary": {
+          "description": "Summary of a valid `AsyncAPI` schema.",
+          "properties": {
+            "api_version": {
+              "description": "Version of the API",
+              "type": "string"
+            },
+            "channel_count": {
+              "description": "Number of channels",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "primary_protocol": {
+              "description": "Protocol of the first server",
+              "type": "string"
+            },
+            "spec_version": {
+              "description": "Version of the `AsyncAPI` specification",
+              "type": "string"
+            },
+            "title": {
+              "description": "Title of the API",
+              "type": "string"
+            }
+          },
+          "required": [
+            "spec_version",
+            "title",
+            "api_version",
+            "primary_protocol",
+            "channel_count"
+          ],
+          "type": "object"
+        },
+        "ErrorCode": {
+          "description": "Kind of a failure. The names are part of the output format and do not change.",
+          "enum": [
+            "usage_error",
+            "path_outside_root",
+            "path_unresolvable",
+            "no_project_root",
+            "input_not_found",
+            "invalid_input",
+            "write_conflict",
+            "internal_error"
+          ],
+          "type": "string"
+        },
+        "ErrorDocument": {
+          "description": "The document that `--format json` prints for a failure, and that an MCP tool returns for it.",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorReport",
+              "description": "The failure"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        },
+        "ErrorLocation": {
+          "description": "Place in a file that an error refers to.",
+          "properties": {
+            "column": {
+              "description": "Column in the line, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Line in the file, starting at 1, if the parser reported one",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "File or directory",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "column"
+          ],
+          "type": "object"
+        },
+        "ErrorReport": {
+          "description": "A failure, in the form that an agent can act on.",
+          "properties": {
+            "causes": {
+              "description": "Why it failed, from the direct cause to the root cause",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "Kind of the failure"
+            },
+            "hint": {
+              "description": "What to do about it",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the failure is, if it is in a file"
+            },
+            "message": {
+              "description": "What failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "causes",
+            "location",
+            "hint"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AsyncApiValidationSummary"
+        },
+        {
+          "$ref": "#/$defs/ErrorDocument"
+        }
+      ],
+      "type": "object"
+    }
+  }
+}
