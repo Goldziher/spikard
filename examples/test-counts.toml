@@ -42,7 +42,7 @@ validation = 3
 [elixir]
 auth = 5
 error-handling = 3
-hello-world = 2
+hello-world = 3
 testing = 2
 validation = 3
 
