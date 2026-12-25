@@ -1,0 +1,126 @@
+//! Every harness reads the port its spawner chose and hands it to the server through the
+//! configuration, so no suite relies on the server reading the environment. ~keep
+
+use std::path::PathBuf;
+
+use alef::{E2eConfig, Extension, FixtureGroup, ResolvedCrateConfig, group_fixtures, load_fixtures};
+use spikard_e2e_http::E2eHttpExtension;
+
+const HARNESS_PORT: u16 = 8123;
+
+/// The harness file of each language, how it reads the port, and how the port reaches the server.
+const PORT_WIRING: [(&str, &str, &str, &str); 8] = [
+    (
+        "python",
+        "app_harness.py",
+        r#"_port = int(os.environ.get("SPIKARD_SERVER_PORT", "8123"))"#,
+        r#"_server = App(ServerConfig(host="127.0.0.1", port=_port))"#,
+    ),
+    (
+        "ruby",
+        "app_harness.rb",
+        r#"port = Integer(ENV.fetch("SPIKARD_SERVER_PORT", "8123"))"#,
+        r#"APP.config(Spikard::ServerConfig.new(host: "127.0.0.1", port: port))"#,
+    ),
+    (
+        "node",
+        "app_harness.mjs",
+        "const _port = process.env.SPIKARD_SERVER_PORT ? Number(process.env.SPIKARD_SERVER_PORT) : 8123;",
+        "config.port = _port;\napp.config(config);",
+    ),
+    (
+        "php",
+        "app_harness.php",
+        "$_port = $_envPort !== false ? (int)$_envPort : 8123;",
+        "$_config->port = $_port;\n$app = $app->config($_config);",
+    ),
+    (
+        "elixir",
+        "app_harness.exs",
+        r#"System.get_env("SPIKARD_SERVER_PORT", "8123") |> String.to_integer()"#,
+        "port: effective_port\n})\n\napp = Spikard.App.config(app, config)",
+    ),
+    (
+        "dart",
+        "app_harness.dart",
+        "final port = int.tryParse(Platform.environment['SPIKARD_SERVER_PORT'] ?? '') ?? 8123;",
+        "app.config(\n    config: await createServerConfigFromJson(\n      json: jsonEncode({'host': host, 'port': port}),",
+    ),
+    (
+        "swift",
+        "main.swift",
+        r#"let effectivePort = ProcessInfo.processInfo.environment["SPIKARD_SERVER_PORT"].flatMap { UInt16($0) } ?? 8123"#,
+        r#"try app.config(host: "127.0.0.1", port: effectivePort)"#,
+    ),
+    // `StartBackground` applies the host and port as a `ServerConfig` before it runs the app. The
+    // Go harness has its own fixed default port. ~keep
+    (
+        "go",
+        "main.go",
+        r#"os.Getenv("SPIKARD_SERVER_PORT")"#,
+        "app.StartBackground(host, port)",
+    ),
+];
+
+fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
+}
+
+fn groups() -> Vec<FixtureGroup> {
+    group_fixtures(&load_fixtures(&fixtures_dir()).expect("fixtures load"))
+}
+
+fn e2e_config() -> E2eConfig {
+    let mut config = E2eConfig {
+        fixtures: fixtures_dir().display().to_string(),
+        ..E2eConfig::default()
+    };
+    config.harness.imports = vec!["spikard".to_owned()];
+    config.harness.port = HARNESS_PORT;
+    config
+}
+
+/// The text of the one generated file with this name.
+fn harness(language: &str, file_name: &str) -> String {
+    let files = E2eHttpExtension::new()
+        .emit_e2e(
+            &groups(),
+            &e2e_config(),
+            &ResolvedCrateConfig::default(),
+            language,
+            &[],
+            &[],
+        )
+        .expect("harness renders");
+    let mut matching = files.into_iter().filter(|file| file.path.ends_with(file_name));
+    let file = matching
+        .next()
+        .unwrap_or_else(|| panic!("{language} emits {file_name}"));
+    assert!(matching.next().is_none(), "{language} emits {file_name} twice");
+    file.content
+}
+
+#[test]
+fn harness_passes_the_allocated_port_through_the_configuration() {
+    for (language, file_name, read, configure) in PORT_WIRING {
+        let content = harness(language, file_name);
+        let read_at = content
+            .find(read)
+            .unwrap_or_else(|| panic!("{language} does not read the port with `{read}`"));
+        let configured_at = content
+            .find(configure)
+            .unwrap_or_else(|| panic!("{language} does not configure the port with `{configure}`"));
+        assert!(
+            read_at < configured_at,
+            "{language} configures the server before it reads the port"
+        );
+    }
+}
+
+#[test]
+fn python_harness_runs_the_app_that_holds_the_configuration() {
+    let content = harness("python", "app_harness.py");
+    assert!(content.contains("from spikard import App, ServerConfig\n"));
+    assert!(content.contains("\napp = _server._app\n"));
+    assert_eq!(content.lines().last(), Some("_server.run()"));
+}

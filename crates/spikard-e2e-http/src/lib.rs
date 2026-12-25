@@ -56,7 +56,7 @@ impl Extension for E2eHttpExtension {
             "go" => lang::go::emit(groups, e2e_config, config),
             "java" => lang::java::emit(groups, e2e_config, config),
             "node" => emit_node(groups, e2e_config),
-            "python" => emit_python(groups, e2e_config, config),
+            "python" => emit_python(groups, e2e_config),
             "php" => lang::php::emit(groups, e2e_config, config),
             "ruby" => lang::ruby::emit(groups, e2e_config, config),
             "elixir" => lang::elixir::emit(groups, e2e_config, config),
@@ -70,11 +70,7 @@ impl Extension for E2eHttpExtension {
 /// Emit Python's server-pattern files: `app_harness.py` (SUT-as-server) and
 /// the server-pattern `conftest.py` that spawns it. Gated identically to
 /// alef's prior emission: HTTP fixtures present and a harness import configured.
-fn emit_python(
-    groups: &[FixtureGroup],
-    e2e_config: &E2eConfig,
-    config: &ResolvedCrateConfig,
-) -> Result<Vec<GeneratedFile>> {
+fn emit_python(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<GeneratedFile>> {
     use std::path::PathBuf;
 
     let has_http = groups.iter().flat_map(|g| g.fixtures.iter()).any(|f| f.http.is_some());
@@ -86,7 +82,7 @@ fn emit_python(
     Ok(vec![
         GeneratedFile {
             path: base.join("app_harness.py"),
-            content: lang::python::render_app_harness(e2e_config, groups, config),
+            content: lang::python::render_app_harness(e2e_config, groups),
             generated_header: true,
         },
         GeneratedFile {

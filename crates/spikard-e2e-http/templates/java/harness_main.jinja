@@ -29,9 +29,8 @@ public class HarnessMain {
     public static void main(String[] args) {
         try {
             // Resolve the port: SPIKARD_SERVER_PORT (set by the spawner when it
-            // allocates a free ephemeral port, honored by the core server) takes
-            // priority, then SUT_URL (e.g., http://127.0.0.1:8000), then the
-            // configured default.
+            // allocates a free ephemeral port) takes priority, then SUT_URL (e.g.,
+            // http://127.0.0.1:8000), then the configured default.
             String spikardServerPort = System.getenv("SPIKARD_SERVER_PORT");
             String sutUrl = System.getenv("SUT_URL");
             int effectivePort;
@@ -154,13 +153,11 @@ public class HarnessMain {
                 }
             }
 
-            // No app.config(...) call: `App.config` is listed in `[crates.exclude] methods`, so
-            // the java binding exposes no configurator, and the port is carried by the
-            // SPIKARD_SERVER_PORT environment variable the spawner already set -- the Rust core
-            // reads it in `spikard-http/src/server/mod.rs`. This mirrors the python harness,
-            // which skips its own config call for exactly the same reason. Calling a two-arg
-            // `config(host, port)` here bound the suite to a convenience only a stale, frozen
-            // App.java ever had. ~keep
+            // The Java `App` has no `config` method: alef's Java service generator emits only
+            // registrations and entrypoints, so `effectivePort` cannot reach the server from
+            // here. Until it can, the server binds the port the Rust core reads from
+            // SPIKARD_SERVER_PORT, or the core default; a port taken from SUT_URL is only
+            // printed. ~keep
 
             // Optionally emit the harness port for debugging, but the test runner
             // does not rely on this message due to Java process-pipe buffering.

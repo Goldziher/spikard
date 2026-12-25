@@ -27,14 +27,15 @@ returning expected responses. It's driven by conftest.py.
 """
 
 import json
+import os
 import sys
 
 {% for import_name in imports %}
 # The e2e harness is low-level fixture infrastructure (generic dict handlers,
-# raw RouteBuilder), so it uses the low-level `.service` App primitive rather
-# than the ergonomic top-level `App` (which introspects typed handlers).
-from {{ import_name }}.service import {{ app_class }}
-from {{ import_name }} import ServerConfig
+# raw RouteBuilder), so it registers routes on the low-level `.service` App that
+# the top-level `App` wraps. The top-level `App` starts the server, because the
+# low-level `run` does not pass the configuration on.
+from {{ import_name }} import {{ app_class }}, ServerConfig
 {% endfor %}
 from {{ route_builder_import }} import {{ route_builder_class }}
 from {{ method_enum_import }} import {{ method_enum_class }}
@@ -45,7 +46,11 @@ _FIXTURES_JSON = r"""{{ fixtures_json }}"""
 _FIXTURES = json.loads(_FIXTURES_JSON)
 
 # Create and configure the app.
-app = {{ app_class }}()
+# SPIKARD_SERVER_PORT is set by the spawner when it allocates a free ephemeral
+# port; fall back to the configured default port otherwise.
+_port = int(os.environ.get("SPIKARD_SERVER_PORT", "{{ port }}"))
+_server = {{ app_class }}(ServerConfig(host="{{ host }}", port=_port))
+app = _server._app
 
 # Register a handler for each fixture.
 for fixture_id, fixture in _FIXTURES.items():
@@ -180,11 +185,7 @@ for fixture_id, fixture in _FIXTURES.items():
             options_builder = {{ route_builder_class }}(options_method, full_route)
             app.{{ register_route_method }}(options_builder)(make_cors_preflight_handler(cors_config))
 
-# Configure and start the server.
-{%- if not skip_app_config %}
-_config = ServerConfig(host="{{ host }}", port={{ port }})
-app.config(_config)
-{%- endif %}
-print(f"Harness listening on {{ host }}:{{ port }}")
+# Start the server.
+print(f"Harness listening on {{ host }}:{_port}")
 sys.stdout.flush()
-app.{{ run_method }}()
+_server.{{ run_method }}()
