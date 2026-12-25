@@ -18,6 +18,9 @@ use std::time::Duration;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
+/// Most entries of [`Error::ResponseValidation`] that one log event lists.
+const MAX_LOGGED_FAILURES: usize = 20;
+
 /// Body of a response whose problem document cannot be serialized.
 const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
 
@@ -123,7 +126,8 @@ pub enum Error {
     /// The response of the handler does not match its schema.
     #[error("the response does not match its schema: {} error(s)", .errors.len())]
     ResponseValidation {
-        /// One entry for each failure; not sent to the client
+        /// One entry for each failure; not sent to the client. The log gets the location and the type only,
+        /// because the other parts can hold data of the response.
         errors: Vec<ProblemFieldError>,
     },
     /// The handler panicked.
@@ -255,17 +259,37 @@ impl Error {
         ProblemDetails::from_code(self.code()).with_detail(detail)
     }
 
+    /// Log a failure of the server with its cause, which [`to_problem`](Self::to_problem) hides. An error with
+    /// another status logs nothing.
+    ///
+    /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
+    pub(crate) fn log_failure(&self) {
+        if !self.status().is_server_error() {
+            return;
+        }
+        let failures = match self {
+            Self::ResponseValidation { errors } => Some(
+                errors
+                    .iter()
+                    .take(MAX_LOGGED_FAILURES)
+                    .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        };
+        tracing::error!(
+            code = self.code().as_str(),
+            error = %self,
+            source = std::error::Error::source(self).map(tracing::field::display),
+            failures = failures.map(tracing::field::debug),
+            "request failed"
+        );
+    }
+
     /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
     pub(crate) fn into_axum(self) -> Response<Body> {
         let status = self.status();
-        if status.is_server_error() {
-            tracing::error!(
-                code = self.code().as_str(),
-                error = %self,
-                source = std::error::Error::source(&self).map(tracing::field::display),
-                "request failed"
-            );
-        }
+        self.log_failure();
 
         let body = self.to_problem().to_json().unwrap_or_else(|error| {
             tracing::error!(%error, "failed to serialize a problem document");
@@ -376,11 +400,13 @@ fn closest_code(status: StatusCode) -> ProblemCode {
     })
 }
 
-/// The problem of a status. RFC 9457 names `about:blank` as the type when the status says everything.
+/// The problem of a status. RFC 9457 names `about:blank` as the type when the status says everything; `code` is
+/// then the registered code that is closest to the status.
 fn problem_for_status(status: StatusCode) -> ProblemDetails {
     general_code(status).map_or_else(
-        || {
-            ProblemDetails::new(
+        || ProblemDetails {
+            code: closest_code(status).as_str().to_string(),
+            ..ProblemDetails::new(
                 "about:blank",
                 status.canonical_reason().unwrap_or("Unknown Status"),
                 status,
@@ -810,12 +836,20 @@ mod tests {
     }
 
     #[test]
-    fn a_status_without_a_code_gives_about_blank() {
-        let problem = Error::HandlerStatus(StatusCode::IM_A_TEAPOT).to_problem();
+    fn a_status_without_a_code_gives_about_blank_and_the_closest_code() {
+        for (status, title, code) in [
+            (StatusCode::IM_A_TEAPOT, "I'm a teapot", ProblemCode::BadRequest),
+            (StatusCode::BAD_GATEWAY, "Bad Gateway", ProblemCode::InternalServerError),
+        ] {
+            let error = Error::HandlerStatus(status);
+            let problem = error.to_problem();
 
-        assert_eq!(problem.type_uri, "about:blank");
-        assert_eq!(problem.title, "I'm a teapot");
-        assert_eq!(problem.status, 418);
+            assert_eq!(problem.type_uri, "about:blank");
+            assert_eq!(problem.title, title);
+            assert_eq!(problem.status, status.as_u16());
+            assert_eq!(problem.code, code.as_str());
+            assert_eq!(error.code(), code);
+        }
     }
 
     #[test]

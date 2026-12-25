@@ -176,6 +176,7 @@ impl JsonRpcRouter {
                 JsonRpcResponseType::Success(JsonRpcResponse::success(result, id))
             }
             Err(error) => {
+                error.log_failure();
                 let id = request.id.unwrap_or(Value::Null);
                 let error_data = serde_json::json!({
                     "details": error.to_problem().detail
