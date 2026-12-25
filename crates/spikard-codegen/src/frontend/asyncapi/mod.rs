@@ -150,7 +150,7 @@ impl Trail {
     ///
     /// One is on the way when the reference names it. Otherwise the reference may name the component
     /// that a declaration refers to as well, which is then every declaration of that component.
-    fn find<'t>(&self, declared: impl Iterator<Item = &'t Self> + Clone) -> Vec<usize> {
+    fn find<'t>(&self, declared: &(impl Iterator<Item = &'t Self> + Clone)) -> Vec<usize> {
         let indices = |matches: &dyn Fn(&Self) -> bool| -> Vec<usize> {
             declared
                 .clone()
@@ -488,7 +488,7 @@ mod tests {
             trail(&["/channels/chat/messages/b", "/components/messages/M"]),
             trail(&["/channels/chat/messages/c"]),
         ];
-        let find = |pointers: &[&str]| trail(pointers).find(declared.iter());
+        let find = |pointers: &[&str]| trail(pointers).find(&declared.iter());
         assert_eq!(
             find(&["/at", "/channels/chat/messages/b", "/components/messages/M"]),
             [1]

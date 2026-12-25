@@ -416,7 +416,7 @@ mod tests {
                 let resolved = resolved.clone();
                 Box::pin(async move {
                     let config: Option<Arc<String>> = resolved.get("config");
-                    let config_value = config.map(|c| (*c).clone()).unwrap_or_default();
+                    let config_value = config.map_or_default(|c| (*c).clone());
 
                     Ok(Arc::new(format!("Service using {config_value}")) as Arc<dyn Any + Send + Sync>)
                 })

@@ -167,16 +167,15 @@ pub trait OpenApiGenerator {
 
     /// Generate operation ID (function/method name) from operation and path
     fn generate_operation_id(&self, path: &str, method: &str, operation: &Operation) -> String {
-        operation
-            .operation_id
-            .as_ref()
-            .map(|id| elixir::identifier(id, IdentifierKind::Function).to_string())
-            .unwrap_or_else(|| {
+        operation.operation_id.as_ref().map_or_else(
+            || {
                 format!(
                     "{}_{}",
                     method,
                     path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
                 )
-            })
+            },
+            |id| elixir::identifier(id, IdentifierKind::Function).to_string(),
+        )
     }
 }

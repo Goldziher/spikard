@@ -130,7 +130,7 @@ fn php_namespace(package: Option<&str>) -> String {
 }
 
 impl PhpProtobufGenerator {
-    /// The declared type, the PHPDoc type and the default value of a property.
+    /// The declared type, the `PHPDoc` type and the default value of a property.
     fn property(field: &FieldDef) -> (String, String, &'static str) {
         let base_type = property_type(&field.field_type);
         match (&field.field_type, field.label) {

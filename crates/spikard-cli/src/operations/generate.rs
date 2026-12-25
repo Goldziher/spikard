@@ -548,10 +548,10 @@ pub fn generate_jsonrpc(
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
     let options = WriteOptions::new(request.dry_run, request.force).comparing(request.check, request.diff)?;
-    let output = match &request.output {
-        Some(output) => workspace.resolve(output),
-        None => workspace.resolve(&ProjectPath::from("rpc")),
-    }?;
+    let output = request.output.as_ref().map_or_else(
+        || workspace.resolve(&ProjectPath::from("rpc")),
+        |output| workspace.resolve(output),
+    )?;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenRpc,

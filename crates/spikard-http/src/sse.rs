@@ -661,7 +661,7 @@ mod tests {
         }));
 
         let deep_value: Option<&str> = event
-            .data
+            .data()
             .get("nested")
             .and_then(|v| v.get("deep"))
             .and_then(|v| v.get("value"))

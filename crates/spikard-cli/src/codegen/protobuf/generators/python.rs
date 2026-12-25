@@ -193,12 +193,10 @@ impl PythonProtobufGenerator {
                 let constructor_type = if is_repeated || (!is_optional && has_no_literal_default(&field.field_type)) {
                     format!("{field_type} | None")
                 } else {
-                    field_type.clone()
+                    field_type
                 };
 
-                let default_val = if is_repeated || is_optional {
-                    "None".to_string()
-                } else if has_no_literal_default(&field.field_type) {
+                let default_val = if is_repeated || is_optional || has_no_literal_default(&field.field_type) {
                     "None".to_string()
                 } else if matches!(field.field_type, ProtoType::String) {
                     "\"\"".to_string()

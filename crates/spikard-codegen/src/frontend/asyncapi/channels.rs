@@ -114,7 +114,7 @@ impl<'a> Frontend<'a> {
         let mut named: Vec<&ServerEntry> = Vec::new();
         for entry in channel.items_of("servers")? {
             let trail = self.resolve_required(&entry, "a server")?.trail;
-            let found = trail.find(servers.iter().map(|server| &server.trail));
+            let found = trail.find(&servers.iter().map(|server| &server.trail));
             if found.is_empty() {
                 return Err(entry.invalid("the server is not one of the document's `servers`"));
             }
@@ -154,24 +154,21 @@ impl<'a> Frontend<'a> {
 
     /// The address with a leading `/`.
     fn address(&mut self, id: &str, at: &At<'a>) -> Result<String> {
-        let address = match at.get("address").filter(|address| address.node != &Node::Null) {
-            Some(address) => {
-                let text = address.string()?;
-                if text.contains(['?', '#']) {
-                    return Err(address.invalid(
-                        "an address has no query and no fragment; describe the query in the `ws` binding of the \
-                         channel or the `http` binding of an operation",
-                    ));
-                }
-                text
+        let address = if let Some(address) = at.get("address").filter(|address| address.node != &Node::Null) {
+            let text = address.string()?;
+            if text.contains(['?', '#']) {
+                return Err(address.invalid(
+                    "an address has no query and no fragment; describe the query in the `ws` binding of the \
+                     channel or the `http` binding of an operation",
+                ));
             }
-            None => {
-                self.conflict(
-                    at,
-                    format!("the channel `{id}` has no address; its key was used as the address"),
-                );
-                id
-            }
+            text
+        } else {
+            self.conflict(
+                at,
+                format!("the channel `{id}` has no address; its key was used as the address"),
+            );
+            id
         };
         Ok(if address.starts_with('/') {
             address.to_owned()
