@@ -176,6 +176,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Swift: the release library targets macOS 13, as `Package.swift` says; it needed macOS 14 before.
 - Dart: `App.run()` starts the server. It panicked on a blocking lock before.
 - The server reads and validates the body of a DELETE request. Before, handlers received no body, and a route with a body schema always answered 422.
+- `spikard generate openapi`: Python routes take the body of a DELETE operation. TypeScript reports a body on a GET, HEAD or OPTIONS operation and leaves it out, because `App` refuses such a route.
 - Python: `async def` handlers run as tasks on one event loop that the application owns. Before, each waiting request held a thread. A request that times out, or whose client disconnects, now cancels the task of its handler.
 - Node: an error thrown through `@spikard/node` has the properties that `index.d.ts` declares.
 - Elixir: every request runs its handler in a process of its own. Requests to one route run at the same time, and a handler that throws, exits or is killed gives a 500 problem response instead of a request that hangs. A request that times out or whose client goes away ends the process of its handler.

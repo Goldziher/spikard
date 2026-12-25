@@ -396,6 +396,35 @@ fn the_routes_answer_with_the_documented_status() {
 }
 
 #[test]
+fn a_delete_operation_takes_its_body() {
+    let source = document(
+        &json!({ "/notes": { "delete": {
+            "operationId": "deleteNotes",
+            "requestBody": {
+                "required": true,
+                "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Selection" } } }
+            },
+            "responses": { "200": { "description": "OK" } }
+        } } }),
+        &json!({ "Selection": {
+            "type": "object",
+            "properties": { "ids": { "type": "array", "items": { "type": "string" } } },
+            "required": ["ids"]
+        } }),
+    );
+    for (backend, body) in [
+        (Backend::Python(PythonModels::Dataclass), "body: Selection"),
+        (Backend::Python(PythonModels::Msgspec), "body: Selection"),
+        (Backend::TypeScript, "body: "),
+        (Backend::Ruby, ", body: "),
+    ] {
+        let generated = generate(backend, &source);
+        assert!(messages(&generated).is_empty(), "{:?}", messages(&generated));
+        assert!(generated.code.contains(body), "`{body}` is not in\n{}", generated.code);
+    }
+}
+
+#[test]
 fn a_construct_without_code_is_an_error_in_strict_mode() {
     let source = document(
         &json!({ "/files": {
@@ -410,13 +439,12 @@ fn a_construct_without_code_is_an_error_in_strict_mode() {
     );
     let typescript = generate(Backend::TypeScript, &source);
     assert!(!typescript.code.contains("traceFiles"));
-    assert_eq!(messages(&typescript).len(), 1);
+    let refused = "the runtime does not pass the body of a `GET` request to the handler";
+    assert_eq!(messages(&typescript).len(), 2);
+    assert!(messages(&typescript).contains(&refused));
     let python = generate(Backend::Python(PythonModels::Dataclass), &source);
     assert!(python.code.contains("async def trace_files()"));
-    assert_eq!(
-        messages(&python),
-        ["the runtime does not pass the body of a `GET` request to the handler"]
-    );
+    assert_eq!(messages(&python), [refused]);
 
     let error = python.strict().expect_err("a diagnostic is an error");
     assert!(matches!(error, CodegenError::UnsupportedConstructs(found) if found.len() == 1));

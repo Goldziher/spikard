@@ -44,7 +44,6 @@ pub(super) const MSGSPEC: Profile = Profile {
         HttpMethod::Head,
         HttpMethod::Options,
         HttpMethod::Trace,
-        HttpMethod::Delete,
     ],
     reserved_types: &[
         "Annotated",

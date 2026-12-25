@@ -41,7 +41,7 @@ pub(super) const PROFILE: Profile = Profile {
         request_bodies: &[MediaKind::Json],
         response_bodies: &[MediaKind::Json],
     },
-    bodiless: &[],
+    bodiless: &[HttpMethod::Get, HttpMethod::Head, HttpMethod::Options],
     reserved_types: &[
         "App",
         "Credentials",
