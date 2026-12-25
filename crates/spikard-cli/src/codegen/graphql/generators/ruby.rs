@@ -732,7 +732,7 @@ fn heredoc_line(line: &str) -> String {
 mod tests {
     use super::*;
     use crate::codegen::graphql::spec_parser::GraphQLArgument;
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_type_mapper_ruby_scalars() {
@@ -772,7 +772,7 @@ mod tests {
     #[test]
     fn test_sdl_builder_generates_schema() {
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -789,7 +789,7 @@ mod tests {
     fn test_generate_types_empty_schema() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -807,7 +807,7 @@ mod tests {
     fn test_generate_resolvers_with_query() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -835,7 +835,7 @@ mod tests {
     fn test_generate_resolvers_with_arguments() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "user".to_string(),
                 type_name: "User".to_string(),
@@ -869,7 +869,7 @@ mod tests {
     fn test_generate_schema_definition() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -896,7 +896,7 @@ mod tests {
     fn test_generate_rbs_signatures_empty_schema() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![],
@@ -918,7 +918,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_query() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),
@@ -943,7 +943,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_arguments() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "user".to_string(),
                 type_name: "User".to_string(),
@@ -976,7 +976,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_mutation() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![GraphQLField {
                 name: "createUser".to_string(),
@@ -1011,7 +1011,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_subscription() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![],
             mutations: vec![],
             subscriptions: vec![GraphQLField {
@@ -1038,7 +1038,7 @@ mod tests {
     fn test_generate_rbs_signatures_with_list_type() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "users".to_string(),
                 type_name: "User".to_string(),
@@ -1063,7 +1063,7 @@ mod tests {
     fn test_generate_type_signatures_trait_method() {
         let generator = RubyGenerator;
         let schema = GraphQLSchema {
-            types: HashMap::new(),
+            types: BTreeMap::new(),
             queries: vec![GraphQLField {
                 name: "hello".to_string(),
                 type_name: "String".to_string(),

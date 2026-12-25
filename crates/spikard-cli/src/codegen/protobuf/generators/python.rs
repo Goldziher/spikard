@@ -313,15 +313,15 @@ mod tests {
     use crate::codegen::protobuf::spec_parser::{
         EnumDef, EnumValue, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ServiceDef,
     };
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     /// Create a basic ProtobufSchema for testing
     fn create_test_schema(package: &str) -> ProtobufSchema {
         ProtobufSchema {
             package: Some(package.to_string()),
-            messages: HashMap::new(),
-            services: HashMap::new(),
-            enums: HashMap::new(),
+            messages: BTreeMap::new(),
+            services: BTreeMap::new(),
+            enums: BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,
@@ -344,8 +344,8 @@ mod tests {
                     description: None,
                 })
                 .collect(),
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: None,
         }
     }
@@ -428,8 +428,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -493,8 +493,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -555,8 +555,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: Some("Product information".to_string()),
         };
 
@@ -775,8 +775,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -942,8 +942,8 @@ mod tests {
                     description: Some("Timestamp of creation".to_string()),
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -991,8 +991,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: None,
         };
 
@@ -1039,8 +1039,8 @@ mod tests {
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -1066,8 +1066,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -1089,8 +1089,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 

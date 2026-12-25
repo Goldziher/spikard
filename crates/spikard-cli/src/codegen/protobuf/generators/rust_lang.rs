@@ -266,7 +266,7 @@ fn type_identifier(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::codegen::protobuf::spec_parser::{FieldDef, MethodDef, ProtoType};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_generate_rust_message_struct() {
@@ -290,8 +290,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: HashMap::new(),
-            nested_enums: HashMap::new(),
+            nested_messages: BTreeMap::new(),
+            nested_enums: BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
