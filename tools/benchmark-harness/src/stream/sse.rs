@@ -15,6 +15,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::client::TIMEOUT;
 use crate::stream::connection::{BoxError, CONNECTING, Connection};
+use crate::stream::driver::{Opening, metered};
 use crate::stream::tally::{Tally, microseconds};
 use crate::stream::{Observation, StreamPlan};
 
@@ -40,13 +41,33 @@ pub(super) async fn run(plan: StreamPlan, address: SocketAddr) -> Observation {
         start: Barrier::new(streams + 1),
         read: Barrier::new(streams + 1),
         leave: Barrier::new(streams + 1),
+        opening: Opening::new(plan.connections),
     });
     let mut tasks = JoinSet::new();
     for index in 0..plan.connections {
         tasks.spawn(client(plan, address, index, Arc::clone(&gates)));
     }
 
-    gates.start.wait().await;
+    gates.start().await;
+    let ((tally, duration, cleanup), mut driver) = metered(follow(plan, address, &gates, tasks)).await;
+    if let Some(utilization) = gates.opening.utilization(driver.threads) {
+        driver.include_window(utilization);
+    }
+    Observation {
+        tally,
+        duration,
+        cleanup,
+        driver,
+    }
+}
+
+/// Wait for the clients, and then for the app to notice that they left.
+async fn follow(
+    plan: StreamPlan,
+    address: SocketAddr,
+    gates: &Gates,
+    mut tasks: JoinSet<Tally>,
+) -> (Tally, Duration, Option<Duration>) {
     let started = Instant::now();
     let mut tally = Tally::default();
     let mut left = None;
@@ -76,11 +97,7 @@ pub(super) async fn run(plan: StreamPlan, address: SocketAddr) -> Observation {
             Err(problem) => tally.unexpected(problem, 1),
         }
     }
-    Observation {
-        tally,
-        duration,
-        cleanup,
-    }
+    (tally, duration, cleanup)
 }
 
 struct Gates {
@@ -91,6 +108,16 @@ struct Gates {
     read: Barrier,
     /// The open streams were counted.
     leave: Barrier,
+    opening: Opening,
+}
+
+impl Gates {
+    /// Wait until all clients are connected.
+    async fn start(&self) {
+        if self.start.wait().await.is_leader() {
+            self.opening.begin();
+        }
+    }
 }
 
 async fn client(plan: StreamPlan, address: SocketAddr, index: u32, gates: Arc<Gates>) -> Tally {
@@ -104,14 +131,14 @@ async fn client(plan: StreamPlan, address: SocketAddr, index: u32, gates: Arc<Ga
         requests: 1,
         ..Tally::default()
     };
-    gates.start.wait().await;
+    gates.start().await;
 
     // It is dropped, which closes the connection, only after the gates.
     let _stream = match connection {
         Ok(Ok(mut connection)) => {
             let mut reader = Reader::new(plan, index, slow);
             let limit = plan.expected_duration() + GRACE;
-            let body = match timeout(limit, reader.read(&mut connection)).await {
+            let body = match timeout(limit, reader.read(&mut connection, &gates.opening)).await {
                 Ok(Ok(body)) => body,
                 Ok(Err(error)) => {
                     reader.tally.unexpected(error.to_string(), 1);
@@ -173,7 +200,7 @@ impl Reader {
     }
 
     /// Read to the end of the stream, or return its body after the events a client reads before it leaves.
-    async fn read(&mut self, connection: &mut Connection) -> Result<Option<Incoming>, BoxError> {
+    async fn read(&mut self, connection: &mut Connection, opening: &Opening) -> Result<Option<Incoming>, BoxError> {
         let StreamPlan {
             events,
             interval,
@@ -204,7 +231,11 @@ impl Reader {
         while let Some(frame) = body.frame().await {
             let Ok(chunk) = frame?.into_data() else { continue };
             let arrived = Instant::now();
+            let waiting = self.next == 0;
             parser.feed(&chunk, |data| self.event(data, sent, arrived));
+            if waiting && self.next > 0 {
+                opening.first_event();
+            }
             if self.plan.read_events.is_some_and(|events| self.next >= events) {
                 return Ok(Some(body));
             }

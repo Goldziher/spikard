@@ -9,10 +9,11 @@ use std::time::Duration;
 use benchmark_harness::Error;
 use benchmark_harness::apps::AppSet;
 use benchmark_harness::cgroup::{Group, Groups, Usage};
+use benchmark_harness::cores::Cores;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::overhead::Origin;
 use benchmark_harness::process;
-use benchmark_harness::results::{NotSupported, ResultFile, Run, SCHEMA_VERSION};
+use benchmark_harness::results::{NotSupported, ResultFile, Run, SCHEMA_VERSION, Sample};
 use benchmark_harness::stream::metrics::Protocol;
 use benchmark_harness::stream::{self, CallPlan, Kind, Observation, Options, StreamPlan, StreamWorkload};
 use serde_json::json;
@@ -130,6 +131,7 @@ async fn should_read_every_event_of_every_stream() {
         tally,
         duration,
         cleanup,
+        driver,
     } = drive(Kind::Events(streams(20)), Fault::None).await;
     assert_eq!(tally.unexpected, BTreeMap::new());
     assert_eq!((tally.requests, tally.messages), (20, 200));
@@ -138,6 +140,10 @@ async fn should_read_every_event_of_every_stream() {
     assert_eq!(tally.jitter_us.len(), 180);
     assert!(duration >= Duration::from_millis(45), "{duration:?}");
     assert_eq!(cleanup, None);
+    assert!(
+        driver.utilization > 0.0 && driver.peak_utilization >= driver.utilization,
+        "{driver:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -288,11 +294,14 @@ fn apps(directory: &Path, arguments: &[&str]) -> AppSet {
 }
 
 async fn run(arguments: &[&str], workloads: &[&str], output: &Path) -> Result<ResultFile, Error> {
+    // Every test of this process shares its limit with the connections of this one.
+    process::raise_open_file_limit().expect("a limit that can be raised");
     let groups = ProcessGroups::new();
     let options = Options {
         workloads: workloads.iter().map(ToString::to_string).collect(),
         runs: 1,
         duration: Duration::from_secs(1),
+        cores: Cores::detect().expect("a core for the driver and one for the app"),
         output: output.to_path_buf(),
     };
     let origin = Origin {
@@ -321,9 +330,20 @@ async fn run(arguments: &[&str], workloads: &[&str], output: &Path) -> Result<Re
     file
 }
 
+/// A machine that is busy with other tests may lack the CPU time for the driver, but every event arrives.
+fn assert_correct_app(sample: &Sample) {
+    assert!(
+        sample
+            .unexpected
+            .keys()
+            .all(|problem| problem == "the load driver was saturated"),
+        "{:?}",
+        sample.unexpected
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn should_report_the_first_event_and_the_memory_of_1000_streams() {
-    process::raise_open_file_limit().expect("a limit that can be raised");
     let directory = tempfile::tempdir().expect("a temporary directory");
     let file = run(&[], &["sse-1000"], directory.path()).await.expect("a correct app");
 
@@ -337,20 +357,13 @@ async fn should_report_the_first_event_and_the_memory_of_1000_streams() {
     assert_eq!(result.load.concurrency(), 1_000);
     assert!(result.app.startup_ms > 0.0);
     let sample = &result.samples[0];
-    // A machine that is busy with other tests may lack the CPU time for the driver, but every event arrives.
-    assert!(
-        sample
-            .unexpected
-            .keys()
-            .all(|problem| problem == "the load driver was saturated"),
-        "{:?}",
-        sample.unexpected
-    );
+    assert_correct_app(sample);
     assert_eq!(sample.request_count, 1_000);
     assert!(sample.latency_us.p50 > 0.0 && sample.latency_us.p99 >= sample.latency_us.p50);
     let stream = sample.stream.as_ref().expect("the metrics of a stream");
     assert_eq!((stream.protocol, stream.message_count), (Protocol::Sse, 50_000));
     assert!(stream.memory_per_connection_bytes > 0.0);
+    assert!(stream.app_cores > 0);
     assert!(stream.driver.cpu_seconds > 0.0 && stream.driver.utilization > 0.0);
     assert!(stream.inter_event_jitter_us.is_some());
 }
@@ -385,6 +398,7 @@ async fn should_list_what_is_not_supported() {
     let file = run(&[], &["sse-disconnect"], directory.path())
         .await
         .expect("a correct app");
+    assert_correct_app(&file.results[0].samples[0]);
     let entry = |language: &str, reason: &str| NotSupported {
         workload: "sse-disconnect".to_string(),
         language: language.to_string(),
@@ -410,7 +424,7 @@ async fn should_not_put_load_on_an_app_that_answers_wrongly() {
         kind: Kind::WebSocketEcho(calls(None)),
     };
     let group = groups.create("unused").expect("a group");
-    match stream::measure(&workload, address, group.as_ref()).await {
+    match stream::measure(&workload, address, group.as_ref(), 1).await {
         // The usage of the group was not read: it has no process, which would be a panic.
         Err(Error::AssertionFailed { workload, problems }) => {
             assert_eq!(workload, "echo");

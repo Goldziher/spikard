@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use benchmark_harness::apps::{AppSet, Language};
 use benchmark_harness::cgroup::DelegatedCgroup;
+use benchmark_harness::cores::Cores;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
@@ -185,11 +186,13 @@ async fn run_streams(arguments: StreamArguments) -> Result<ExitCode, Error> {
         workloads: arguments.workloads,
         runs: arguments.runs.into(),
         duration: Duration::from_secs(arguments.duration),
+        cores: Cores::detect()?,
         output: create(&arguments.output.join(&origin.run.id))?,
     };
     process::raise_open_file_limit()?;
     let groups = DelegatedCgroup::enter()?;
 
+    options.cores.pin_driver()?;
     let file = stream::run(&apps, &options, &groups, &origin).await?;
     println!("{}", stream::table(&file));
     println!(

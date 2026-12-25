@@ -1,10 +1,12 @@
 //! Workloads oha cannot drive: event streams, WebSocket and JSON-RPC, with their own load driver.
 //!
 //! The driver opens every connection itself and compares every message with the expected one. It records
-//! its own CPU time, because it can be what limits a run: such a run is invalid.
+//! its own CPU time, because it can be what limits a run: such a run is invalid. The app has cores of its own,
+//! because a driver that the app deprives of CPU time would look idle.
 
 mod calls;
 mod connection;
+mod driver;
 mod json_rpc;
 pub mod metrics;
 mod sse;
@@ -23,13 +25,14 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 use crate::apps::{AppSet, AppSpec, Language};
 use crate::cgroup::{Group, Groups};
+use crate::cores::Cores;
 use crate::overhead::Origin;
 use crate::process::RunningApp;
 use crate::results::{App, Load, Measurement, NotSupported, ResultFile, Sample, WorkloadResult};
 use crate::statistics::{Percentiles, Spread, to_f64};
 use crate::workload::{Category, WorkloadSuite};
 use metrics::{DriverUsage, Protocol, StreamMetrics};
-use tally::{DriverClock, percentiles};
+use tally::percentiles;
 
 pub use tally::Tally;
 
@@ -123,6 +126,7 @@ pub struct Observation {
     pub duration: Duration,
     /// How long the app took to end the streams of clients that had left.
     pub cleanup: Option<Duration>,
+    pub driver: DriverUsage,
 }
 
 /// How to run the workloads.
@@ -133,6 +137,8 @@ pub struct Options {
     pub runs: usize,
     /// How long a run of messages and answers takes. That of event streams depends on their events.
     pub duration: Duration,
+    /// The apps run on theirs. Call [`Cores::pin_driver`] to keep this process off them.
+    pub cores: Cores,
     /// An existing directory for the result file. The logs of the apps go to `logs` in it.
     pub output: PathBuf,
 }
@@ -225,23 +231,24 @@ impl Kind {
             Self::Events(plan) => Some(Load::EventStreams {
                 concurrency: plan.connections,
                 events: plan.read_events.unwrap_or(plan.events),
-                interval_ms: u64::try_from(plan.interval.as_millis()).unwrap_or(u64::MAX),
+                interval_ms: milliseconds(plan.interval),
                 event_bytes: plan.event_bytes as u64,
                 slow_consumers: plan.slow_consumers,
+                slow_pause_ms: milliseconds(plan.slow_pause),
             }),
-            Self::WebSocketEcho(plan) | Self::JsonRpcEcho(plan) => {
-                let concurrency = plan.connections;
-                Some(
-                    plan.rate
-                        .map_or(Load::ClosedLoop { concurrency }, |rate| Load::FixedRate {
-                            concurrency,
-                            rate,
-                        }),
-                )
-            }
+            Self::WebSocketEcho(plan) | Self::JsonRpcEcho(plan) => Some(Load::Calls {
+                concurrency: plan.connections,
+                message_bytes: plan.message_bytes as u64,
+                batch: plan.batch,
+                rate: plan.rate,
+            }),
             Self::McpToolsList | Self::McpToolsCall => None,
         }
     }
+}
+
+fn milliseconds(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// Every workload of the driver. `duration` is that of the runs of messages and answers.
@@ -301,11 +308,17 @@ pub async fn drive(kind: Kind, address: SocketAddr) -> Result<Observation, Error
 }
 
 /// Run a workload once against an app that just started, and read what the app and the driver used.
+/// `app_cores` is how many cores the app has.
 ///
 /// # Errors
 /// [`Error::AssertionFailed`] if the app already answers wrongly over a few connections, or if a run cannot
 /// be measured.
-pub async fn measure(workload: &StreamWorkload, address: SocketAddr, group: &dyn Group) -> Result<Sample, Error> {
+pub async fn measure(
+    workload: &StreamWorkload,
+    address: SocketAddr,
+    group: &dyn Group,
+    app_cores: usize,
+) -> Result<Sample, Error> {
     let check = drive(workload.kind.check(), address).await?;
     if !check.tally.unexpected.is_empty() || check.tally.messages == 0 {
         let mut problems: Vec<String> = check.tally.unexpected.into_keys().collect();
@@ -319,9 +332,7 @@ pub async fn measure(workload: &StreamWorkload, address: SocketAddr, group: &dyn
     }
 
     let before = group.usage()?;
-    let clock = DriverClock::start();
     let (observation, highest_memory) = watch_memory(group, drive(workload.kind, address)).await?;
-    let driver = clock.stop();
     let after = group.usage()?;
 
     let observation = observation?;
@@ -330,7 +341,7 @@ pub async fn measure(workload: &StreamWorkload, address: SocketAddr, group: &dyn
     Ok(sample(
         workload.kind.protocol(),
         observation,
-        driver,
+        app_cores,
         Measurement {
             duration: Duration::ZERO,
             request_count: 0,
@@ -347,7 +358,7 @@ pub async fn measure(workload: &StreamWorkload, address: SocketAddr, group: &dyn
 fn sample(
     protocol: Protocol,
     observation: Observation,
-    driver: DriverUsage,
+    app_cores: usize,
     usage: Measurement,
     memory_per_connection_bytes: f64,
 ) -> Sample {
@@ -355,6 +366,7 @@ fn sample(
         mut tally,
         duration,
         cleanup,
+        driver,
     } = observation;
     if driver.is_saturated() {
         tally.unexpected("the load driver was saturated", 1);
@@ -371,6 +383,7 @@ fn sample(
         inter_event_jitter_us: (protocol == Protocol::Sse).then(|| percentiles(tally.jitter_us)),
         memory_per_connection_bytes,
         disconnect_cleanup_ms: cleanup.map(|time| time.as_secs_f64() * MILLISECONDS_PER_SECOND),
+        app_cores,
         driver,
     };
     Sample {
@@ -438,8 +451,15 @@ pub async fn run(apps: &AppSet, options: &Options, groups: &dyn Groups, origin: 
             let mut startups = Vec::with_capacity(options.runs);
             for run in 0..options.runs {
                 let name = format!("{language}-{}-{run}", workload.id);
-                let (sample, startup) =
-                    run_once(app, workload, groups, &name, &logs.join(format!("{name}.log"))).await?;
+                let (sample, startup) = run_once(
+                    app,
+                    &options.cores,
+                    workload,
+                    groups,
+                    &name,
+                    &logs.join(format!("{name}.log")),
+                )
+                .await?;
                 samples.push(sample);
                 startups.push(startup.as_secs_f64() * MILLISECONDS_PER_SECOND);
             }
@@ -471,6 +491,7 @@ pub async fn run(apps: &AppSet, options: &Options, groups: &dyn Groups, origin: 
 
 async fn run_once(
     app: &AppSpec,
+    cores: &Cores,
     workload: &StreamWorkload,
     groups: &dyn Groups,
     name: &str,
@@ -482,8 +503,12 @@ async fn run_once(
         .cases()
         .next()
         .ok_or_else(|| Error::UnknownWorkload("any".to_string()))?;
-    let running = RunningApp::start(app, &[], groups, name, probe, log).await?;
-    let sample = measure(workload, running.address(), running.group()).await?;
+    let pinned = AppSpec {
+        command: cores.pin_app(&app.command),
+        ..app.clone()
+    };
+    let running = RunningApp::start(&pinned, &[], groups, name, probe, log).await?;
+    let sample = measure(workload, running.address(), running.group(), cores.app_count()).await?;
     let startup = running.startup();
     running.stop().await?;
     Ok((sample, startup))
@@ -539,7 +564,7 @@ pub fn incomplete(file: &ResultFile) -> Vec<String> {
 pub fn table(file: &ResultFile) -> String {
     let mut text = String::from(
         "Medians. The latency is that of the first event for SSE, and that of a whole answer otherwise.\n\n\
-         | Workload | Language | p50 ms | p99 ms | Messages/s | Jitter p99 ms | KiB/connection | Cleanup ms | Driver CPU |\n\
+         | Workload | Language | p50 ms | p99 ms | Messages/s | Jitter p99 ms | KiB/connection | Cleanup ms | Driver CPU peak |\n\
          | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
     );
     for result in &file.results {
@@ -567,7 +592,7 @@ pub fn table(file: &ResultFile) -> String {
             milliseconds(summary.latency_us.p99),
             stream.messages_per_second.median,
             stream.memory_per_connection_bytes.median / BYTES_PER_KIB,
-            stream.driver_utilization.median * 100.0,
+            stream.driver_peak_utilization.median * 100.0,
         );
     }
     if !file.not_supported.is_empty() {
@@ -588,7 +613,7 @@ pub fn table(file: &ResultFile) -> String {
 mod tests {
     use super::*;
 
-    fn observation() -> Observation {
+    fn observation(driver: DriverUsage) -> Observation {
         let mut tally = Tally {
             requests: 1,
             messages: 10,
@@ -599,10 +624,11 @@ mod tests {
             tally,
             duration: Duration::from_secs(2),
             cleanup: None,
+            driver,
         }
     }
 
-    fn sample_with(driver_cpu: Duration) -> Sample {
+    fn sample_with(driver: DriverUsage) -> Sample {
         let usage = Measurement {
             duration: Duration::ZERO,
             request_count: 0,
@@ -611,19 +637,21 @@ mod tests {
             cpu_time: Duration::from_secs(1),
             peak_memory_bytes: 1_024,
         };
-        let driver = DriverUsage::new(driver_cpu, Duration::from_secs(2), 2);
-        sample(Protocol::WebSocket, observation(), driver, usage, 512.0)
+        sample(Protocol::WebSocket, observation(driver), 1, usage, 512.0)
     }
 
     #[test]
     fn should_invalidate_the_run_of_a_saturated_driver() {
-        let valid = sample_with(Duration::from_secs(1));
+        let mut driver = DriverUsage::new(Duration::from_secs(1), Duration::from_secs(2), 2);
+        let valid = sample_with(driver);
         assert!(valid.valid);
         let metrics = valid.stream.expect("the metrics of a stream");
         assert!((metrics.driver.cpu_seconds - 1.0).abs() < 1e-9);
         assert!((metrics.messages_per_second - 5.0).abs() < 1e-9);
 
-        let saturated = sample_with(Duration::from_secs(4));
+        // Only for a part of the run.
+        driver.include_window(1.0);
+        let saturated = sample_with(driver);
         assert!(!saturated.valid);
         assert_eq!(
             saturated.unexpected,
@@ -643,6 +671,33 @@ mod tests {
         assert_eq!(streams, [100, 1_000, 10_000]);
         let ids: std::collections::BTreeSet<&str> = workloads.iter().map(|workload| workload.id).collect();
         assert_eq!(ids.len(), workloads.len());
+    }
+
+    #[test]
+    fn should_record_all_that_defines_the_load() {
+        let load = |id: &str| {
+            let workload = select(workloads(Duration::ZERO), &[id.to_string()]).expect("a known workload");
+            serde_json::to_value(workload[0].kind.load()).expect("JSON")
+        };
+        assert_eq!(
+            load("sse-slow-consumer"),
+            serde_json::json!({
+                "mode": "event_streams", "concurrency": 100, "events": 500, "interval_ms": 10,
+                "event_bytes": 16_384, "slow_consumers": 10, "slow_pause_ms": 3_000
+            })
+        );
+        assert_eq!(
+            load("json-rpc-batch-64"),
+            serde_json::json!({
+                "mode": "calls", "concurrency": 64, "message_bytes": 128, "batch": 50, "rate": null
+            })
+        );
+        assert_eq!(
+            load("websocket-echo-1000-paced"),
+            serde_json::json!({
+                "mode": "calls", "concurrency": 1_000, "message_bytes": 128, "batch": null, "rate": 10_000.0
+            })
+        );
     }
 
     #[test]

@@ -109,15 +109,19 @@ today, `examples/stream_app.rs`: the bindings do not expose SSE producers or Web
 | `sse-slow-consumer` | 100 streams of 16 KB events. 10 of the clients stop reading for 3 seconds | To the first event |
 | `sse-disconnect` | 1,000 endless streams whose clients leave after 5 events | To the first event |
 | `websocket-echo-1`, `websocket-echo-64` | So many sockets that send again after each echo | Round trip |
-| `websocket-echo-1000-paced` | 1,000 sockets, 10,000 messages per second in all | Round trip, from when the message was due |
+| `websocket-echo-1000-paced` | 1,000 sockets, 10,000 messages per second in all | Round trip, from when the message was due if the last echo came later |
 | `json-rpc-64`, `json-rpc-batch-64` | 64 connections with one call, or a batch of 50, in each request | To the whole answer |
 | `mcp-tools-list`, `mcp-tools-call` | None. Spikard does not serve MCP, so these are listed as not supported | |
 
 - The driver compares every event, echo and result with the expected one. A missing, repeated, misplaced or
   wrong message makes the run invalid. Before each run it sends the same messages over three connections, and
   a wrong answer there stops the whole command.
-- The driver records its own CPU time. A run in which it used 80% or more of what its threads could use is
-  invalid, because the numbers may be those of the driver. The driver and the app share the host.
+- The app runs on a quarter of the logical cores, at least one, and the driver on the others. `taskset` from
+  util-linux sets this, and a host with a single core is refused. Two logical cores can be threads of one
+  physical core, which the harness does not look at.
+- The driver records its own CPU time from when all connections are open. A run in which it used 80% or more
+  of what its threads could use is invalid, because the numbers may be those of the driver. That holds for
+  any 50 ms of the run, and for the time from the start of all streams to the last of their first events.
 - An app is started anew for each run. The memory for each connection is the highest memory of the app during
   the run less that before the first connection, divided by the number of connections. It includes the
   buffers of the sockets.
@@ -148,8 +152,9 @@ in the schema and `SCHEMA_VERSION`, and add the digest to `tests/harness/results
 One unexpected or missing response makes a run invalid. Invalid runs stay in the file, but the summary is the median,
 minimum and maximum of the valid ones, and there is none for fewer than five.
 
-Version 2 of the schema added `not_supported`, the load `event_streams`, and `stream` in samples and
-summaries, which is `null` for the HTTP workloads. For SSE a request is a stream.
+Version 2 of the schema added `not_supported`, the loads `event_streams` and `calls`, and `stream` in samples
+and summaries, which is `null` for the HTTP workloads. For SSE a request is a stream, and for `calls` with a
+`batch` it is a whole batch: `message_count` counts its calls.
 
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
 

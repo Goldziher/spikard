@@ -1,12 +1,9 @@
-//! What the connections of a run observed, and what the driver used meanwhile.
+//! What the connections of a run observed.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
-
-use rustix::time::{ClockId, clock_gettime};
+use std::time::Duration;
 
 use crate::statistics::Percentiles;
-use crate::stream::metrics::DriverUsage;
 
 const MICROSECONDS_PER_SECOND: f64 = 1_000_000.0;
 /// How far a percentile is into the sorted values, in thousandths.
@@ -68,41 +65,6 @@ pub(super) fn percentiles(mut values: Vec<f64>) -> Percentiles<f64> {
     }
 }
 
-/// Measures the CPU time of this process from its creation on.
-pub(super) struct DriverClock {
-    started: Instant,
-    cpu_time: Duration,
-}
-
-impl DriverClock {
-    pub(super) fn start() -> Self {
-        Self {
-            started: Instant::now(),
-            cpu_time: process_cpu_time(),
-        }
-    }
-
-    /// Call it in the runtime that drives the load.
-    pub(super) fn stop(&self) -> DriverUsage {
-        let workers = tokio::runtime::Handle::current().metrics().num_workers();
-        let cores = std::thread::available_parallelism().map_or(workers, std::num::NonZero::get);
-        DriverUsage::new(
-            process_cpu_time().saturating_sub(self.cpu_time),
-            self.started.elapsed(),
-            workers.min(cores),
-        )
-    }
-}
-
-fn process_cpu_time() -> Duration {
-    let time = clock_gettime(ClockId::ProcessCPUTime);
-    // The kernel reports neither a negative time nor a billion nanoseconds.
-    Duration::new(
-        u64::try_from(time.tv_sec).unwrap_or_default(),
-        u32::try_from(time.tv_nsec).unwrap_or_default(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,18 +108,5 @@ mod tests {
         assert_eq!((total.requests, total.messages), (2, 6));
         assert_eq!(total.latencies_us, [2_000.0, 2_000.0]);
         assert_eq!(total.unexpected, BTreeMap::from([("missing events".to_string(), 4)]));
-    }
-
-    #[tokio::test]
-    async fn should_notice_its_own_cpu_time() {
-        let clock = DriverClock::start();
-        let started = Instant::now();
-        let mut value = 0_u64;
-        while started.elapsed() < Duration::from_millis(50) {
-            value = std::hint::black_box(value.wrapping_add(1));
-        }
-        let usage = clock.stop();
-        assert_eq!(usage.threads, 1);
-        assert!(usage.cpu_seconds > 0.0 && usage.utilization > 0.0, "{usage:?}");
     }
 }

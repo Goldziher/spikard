@@ -8,6 +8,7 @@ use tokio::time::{Instant, timeout};
 
 use crate::client::TIMEOUT;
 use crate::stream::connection::{BoxError, CONNECTING, Pace};
+use crate::stream::driver::metered;
 use crate::stream::tally::Tally;
 use crate::stream::{CallPlan, Observation};
 
@@ -50,16 +51,21 @@ where
 
     start.wait().await;
     let started = Instant::now();
-    let mut tally = Tally::default();
-    while let Some(result) = tasks.join_next().await {
-        match result {
-            Ok(connection) => tally.merge(connection),
-            Err(error) => tally.unexpected(format!("a connection failed: {error}"), 1),
+    let (tally, driver) = metered(async move {
+        let mut tally = Tally::default();
+        while let Some(result) = tasks.join_next().await {
+            match result {
+                Ok(connection) => tally.merge(connection),
+                Err(error) => tally.unexpected(format!("a connection failed: {error}"), 1),
+            }
         }
-    }
+        tally
+    })
+    .await;
     Observation {
         tally,
         duration: started.elapsed(),
         cleanup: None,
+        driver,
     }
 }

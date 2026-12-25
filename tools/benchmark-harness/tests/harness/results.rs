@@ -22,7 +22,7 @@ const SCHEMA: &str = include_str!("../../schema/result.schema.json");
 /// has been used.
 const SCHEMA_DIGESTS: [(u32, &str); 2] = [
     (1, "c240ab57a6d3c44d5fbaaa80a735d9538cc730e226465d1bc48bb82619fe63a4"),
-    (2, "6524a699e879cd9bb0d1b7f192b01fafa380625312b16ff186f8edd263239ed0"),
+    (2, "51d5d05624821a24f8621140f3c2ad7d205e45645c118ef3ca7088af3770879d"),
 ];
 
 fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
@@ -107,6 +107,7 @@ fn stream_sample(complete: bool) -> Sample {
             inter_event_jitter_us: complete.then_some(percentiles),
             memory_per_connection_bytes: 20_480.5,
             disconnect_cleanup_ms: complete.then_some(12.5),
+            app_cores: 1,
             driver: DriverUsage::new(Duration::from_secs(1), Duration::from_secs(5), 4),
         }),
         ..sample(1_000, &[])
@@ -135,9 +136,17 @@ fn complete_file() -> ResultFile {
         events: 50,
         interval_ms: 100,
         event_bytes: 64,
-        slow_consumers: 0,
+        slow_consumers: 1,
+        slow_pause_ms: 3_000,
     };
-    let streams = [true, false].map(|complete| result(Category::Raw, load, vec![stream_sample(complete); 5]));
+    let calls = |optional: bool| Load::Calls {
+        concurrency: 64,
+        message_bytes: 128,
+        batch: optional.then_some(50),
+        rate: optional.then_some(10_000.0),
+    };
+    let streams = [(load, true), (load, false), (calls(true), false), (calls(false), false)]
+        .map(|(load, complete)| result(Category::Raw, load, vec![stream_sample(complete); 5]));
     let mut file = file([compared, native].into_iter().chain(streams).collect());
     file.not_supported = vec![not_supported()];
     file
@@ -302,7 +311,7 @@ fn should_summarize_what_only_streams_have() {
     assert_eq!(summary(0).stream, None);
     let stream = summary(2).stream.as_ref().expect("a summary of streams");
     assert!((stream.memory_per_connection_bytes.median - 20_480.5).abs() < 1e-9);
-    assert!((stream.driver_utilization.median - 0.05).abs() < 1e-9);
+    assert!((stream.driver_peak_utilization.median - 0.05).abs() < 1e-9);
     assert_eq!(stream.disconnect_cleanup_ms.map(|spread| spread.max), Some(12.5));
     let stream = summary(3).stream.as_ref().expect("a summary of streams");
     assert_eq!(

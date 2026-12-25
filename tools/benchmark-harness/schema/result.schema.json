@@ -182,12 +182,46 @@
               "minimum": 0
             },
             "slow_consumers": {
-              "description": "How many of the clients stop reading for a while.",
+              "description": "How many of the clients stop reading for a while after the first event.",
               "type": "integer",
               "minimum": 0
+            },
+            "slow_pause_ms": { "description": "How long they stop.", "type": "integer", "minimum": 0 }
+          },
+          "required": [
+            "mode",
+            "concurrency",
+            "events",
+            "interval_ms",
+            "event_bytes",
+            "slow_consumers",
+            "slow_pause_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Each connection sends a WebSocket message or a JSON-RPC request, and waits for the answer before it sends the next. A batch is one request.",
+          "type": "object",
+          "properties": {
+            "mode": { "const": "calls" },
+            "concurrency": { "type": "integer", "minimum": 1 },
+            "message_bytes": {
+              "description": "The length of the text in each message, or in each call of a batch.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "batch": {
+              "description": "How many JSON-RPC calls are in each request. Null if they are not in a batch.",
+              "type": ["integer", "null"],
+              "minimum": 1
+            },
+            "rate": {
+              "description": "Requests per second over all connections. As fast as the answers arrive if null.",
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0
             }
           },
-          "required": ["mode", "concurrency", "events", "interval_ms", "event_bytes", "slow_consumers"],
+          "required": ["mode", "concurrency", "message_bytes", "batch", "rate"],
           "additionalProperties": false
         }
       ]
@@ -266,8 +300,13 @@
           "type": ["number", "null"],
           "minimum": 0
         },
+        "app_cores": {
+          "description": "How many logical cores the app could use. The driver ran on others.",
+          "type": "integer",
+          "minimum": 1
+        },
         "driver": {
-          "description": "What the load driver itself used. A run with a saturated driver is invalid.",
+          "description": "What the load driver itself used from when all connections were open. A run with a saturated driver is invalid.",
           "type": "object",
           "properties": {
             "cpu_seconds": { "type": "number", "minimum": 0 },
@@ -276,9 +315,14 @@
               "description": "The CPU time divided by that of all its threads.",
               "type": "number",
               "minimum": 0
+            },
+            "peak_utilization": {
+              "description": "The utilization of the busiest 50 ms, or of the time to the last first event of the streams. It decides whether the driver was saturated.",
+              "type": "number",
+              "minimum": 0
             }
           },
-          "required": ["cpu_seconds", "threads", "utilization"],
+          "required": ["cpu_seconds", "threads", "utilization", "peak_utilization"],
           "additionalProperties": false
         }
       },
@@ -289,6 +333,7 @@
         "inter_event_jitter_us",
         "memory_per_connection_bytes",
         "disconnect_cleanup_ms",
+        "app_cores",
         "driver"
       ],
       "additionalProperties": false
@@ -407,14 +452,14 @@
         },
         "memory_per_connection_bytes": { "$ref": "#/$defs/spread" },
         "disconnect_cleanup_ms": { "oneOf": [{ "$ref": "#/$defs/spread" }, { "type": "null" }] },
-        "driver_utilization": { "$ref": "#/$defs/spread" }
+        "driver_peak_utilization": { "$ref": "#/$defs/spread" }
       },
       "required": [
         "messages_per_second",
         "inter_event_jitter_us",
         "memory_per_connection_bytes",
         "disconnect_cleanup_ms",
-        "driver_utilization"
+        "driver_peak_utilization"
       ],
       "additionalProperties": false
     }

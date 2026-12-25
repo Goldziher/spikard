@@ -109,8 +109,20 @@ pub enum Load {
         interval_ms: u64,
         /// The length of the text in each event.
         event_bytes: u64,
-        /// How many of the clients stop reading for a while.
+        /// How many of the clients stop reading for a while after the first event.
         slow_consumers: u32,
+        /// How long they stop.
+        slow_pause_ms: u64,
+    },
+    /// Each connection sends a message or a batch, and waits for the answer before it sends the next.
+    Calls {
+        concurrency: u32,
+        /// The length of the text in each message, or in each call of a batch.
+        message_bytes: u64,
+        /// How many JSON-RPC calls are in each request. `None` if they are not in a batch.
+        batch: Option<u32>,
+        /// Requests per second over all connections. As fast as the answers arrive if `None`.
+        rate: Option<f64>,
     },
 }
 
@@ -121,7 +133,8 @@ impl Load {
         match self {
             Self::ClosedLoop { concurrency }
             | Self::FixedRate { concurrency, .. }
-            | Self::EventStreams { concurrency, .. } => *concurrency,
+            | Self::EventStreams { concurrency, .. }
+            | Self::Calls { concurrency, .. } => *concurrency,
         }
     }
 }

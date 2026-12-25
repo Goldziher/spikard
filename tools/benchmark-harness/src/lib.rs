@@ -9,6 +9,7 @@ pub mod apps;
 pub mod assertion;
 pub mod cgroup;
 pub mod client;
+pub mod cores;
 mod error;
 pub mod host;
 pub mod oha;
