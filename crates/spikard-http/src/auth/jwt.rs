@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use super::keys::{self, KeyProvider};
 use super::{BEARER_CHALLENGE, Claims, unauthorized};
-use crate::{ConfigError, JwtConfig};
+use crate::{ConfigError, Error, JwtConfig};
 
 /// Why a request has no verified token. The reason is for the log; the client does not receive it.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -133,6 +133,24 @@ impl JwtVerifier {
             .map(|data| data.claims)
             .map_err(|error| JwtRejection::from(error.kind()))
     }
+
+    /// Verify the bearer token in the headers of a request.
+    ///
+    /// The reason of a rejection is logged with the ID of the request.
+    pub(crate) async fn authenticate(&self, headers: &HeaderMap) -> Result<Claims, Error> {
+        let verified = match bearer_token(headers) {
+            Ok(token) => self.verify(token).await,
+            Err(rejection) => Err(rejection),
+        };
+        verified.map_err(|rejection| {
+            tracing::info!(
+                request_id = headers.get("x-request-id").and_then(|id| id.to_str().ok()),
+                reason = %rejection,
+                "JWT authentication failed"
+            );
+            unauthorized(BEARER_CHALLENGE, rejection.to_string())
+        })
+    }
 }
 
 /// Verify the bearer token of a request and put its [`Claims`] in the extensions of the request.
@@ -141,20 +159,16 @@ impl JwtVerifier {
 /// expects. The reason is logged with the ID of the request.
 pub(crate) async fn jwt_auth_middleware(
     State(verifier): State<Arc<JwtVerifier>>,
-    mut request: Request<Body>,
+    request: Request<Body>,
     next: Next,
 ) -> Response {
-    let token = bearer_token(request.headers());
-    let verified = match token {
-        Ok(token) => verifier.verify(token).await,
-        Err(rejection) => Err(rejection),
-    };
-    match verified {
+    let (mut parts, body) = request.into_parts();
+    match verifier.authenticate(&parts.headers).await {
         Ok(claims) => {
-            request.extensions_mut().insert(claims);
-            next.run(request).await
+            parts.extensions.insert(claims);
+            next.run(Request::from_parts(parts, body)).await
         }
-        Err(rejection) => reject(request.headers(), &rejection),
+        Err(error) => error.into_axum(),
     }
 }
 
@@ -165,15 +179,6 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str, JwtRejection> {
         .ok_or(JwtRejection::MissingHeader)?
         .strip_prefix("Bearer ")
         .ok_or(JwtRejection::NotBearer)
-}
-
-fn reject(headers: &HeaderMap, rejection: &JwtRejection) -> Response {
-    tracing::info!(
-        request_id = headers.get("x-request-id").and_then(|id| id.to_str().ok()),
-        reason = %rejection,
-        "JWT authentication failed"
-    );
-    unauthorized(BEARER_CHALLENGE, rejection.to_string())
 }
 
 #[cfg(test)]

@@ -24,20 +24,28 @@ const BEARER_CHALLENGE: &str = "Bearer";
 /// The `WWW-Authenticate` challenge of a route that needs an API key
 const API_KEY_CHALLENGE: &str = "ApiKey";
 
-/// The 401 response. The reason stays on the server.
-fn unauthorized(challenge: &'static str, reason: impl Into<String>) -> Response {
+/// The 401 error. The reason stays on the server.
+fn unauthorized(challenge: &'static str, reason: impl Into<String>) -> Error {
     Error::Unauthorized {
         reason: reason.into(),
         challenge: HeaderValue::from_static(challenge),
     }
-    .into_axum()
 }
 
-fn forbidden(detail: &str) -> Response {
-    Error::Forbidden {
+/// Check the authorization rules of a route against the verified claims of the caller.
+///
+/// Rules without claims refuse the request, so a route that has rules but no JWT authentication fails closed.
+pub(crate) fn authorize(config: &crate::AuthorizationConfig, claims: Option<&Claims>) -> Result<(), Error> {
+    let detail = match claims {
+        None => "Authorization requires an authenticated caller; no JWT claims were found on this request",
+        Some(claims) if !satisfies_authorization(config, claims) => {
+            "The authenticated caller does not satisfy this route's authorization requirement"
+        }
+        Some(_) => return Ok(()),
+    };
+    Err(Error::Forbidden {
         detail: detail.to_string(),
-    }
-    .into_axum()
+    })
 }
 
 /// Authorization middleware enforcing per-route role/scope/permission requirements.
@@ -61,18 +69,7 @@ pub async fn authorization_middleware(
     request: Request<Body>,
     next: Next,
 ) -> Result<Response, Response> {
-    let Some(claims) = request.extensions().get::<Claims>().cloned() else {
-        return Err(forbidden(
-            "Authorization requires an authenticated caller; no JWT claims were found on this request",
-        ));
-    };
-
-    if !satisfies_authorization(&config, &claims) {
-        return Err(forbidden(
-            "The authenticated caller does not satisfy this route's authorization requirement",
-        ));
-    }
-
+    authorize(&config, request.extensions().get::<Claims>()).map_err(Error::into_axum)?;
     Ok(next.run(request).await)
 }
 
