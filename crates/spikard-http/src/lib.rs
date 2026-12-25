@@ -80,9 +80,9 @@ pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHoo
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
 pub use spikard_core::{
-    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, ParameterValidator,
-    ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route, RouteMetadata,
-    SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
+    ApiKeyConfig, CompressionConfig, CorsConfig, JwtAlgorithm, JwtConfig, JwtKeySource, Method, MultipartConfig,
+    ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError, RateLimitConfig, RateLimitKey, Route,
+    RouteMetadata, SchemaRegistry, SchemaValidator, SecretString, ValidationError, ValidationErrorDetail,
 };
 pub use spikard_core::{
     BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
@@ -162,6 +162,8 @@ pub struct ServerConfig {
     pub enable_request_id: bool,
     /// Maximum request body size in bytes (None = unlimited, not recommended)
     pub max_body_size: Option<usize>,
+    /// Limits for `multipart/form-data` bodies. A route can override them
+    pub multipart: MultipartConfig,
     /// Request timeout in seconds (None = no timeout)
     pub request_timeout: Option<u64>,
     /// Enable compression middleware
@@ -218,6 +220,7 @@ impl Default for ServerConfig {
             workers: 1,
             enable_request_id: false,
             max_body_size: Some(10 * 1024 * 1024),
+            multipart: middleware::multipart::default(),
             request_timeout: None,
             compression: None,
             rate_limit: None,
@@ -337,6 +340,12 @@ impl ServerConfigBuilder {
     /// Set maximum request body size in bytes (None = unlimited, not recommended)
     pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
+        self
+    }
+
+    /// Set the limits for `multipart/form-data` bodies
+    pub fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.config.multipart = multipart;
         self
     }
 

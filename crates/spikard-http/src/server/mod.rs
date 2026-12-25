@@ -14,6 +14,7 @@ mod static_files;
 
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};
+use crate::middleware::multipart::MultipartLimits;
 use crate::rate_limiter::RateLimitLayer;
 use crate::response::into_axum;
 use crate::{CorsConfig, ServerConfig};
@@ -87,6 +88,7 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         static_response: None,
         compression: route.compression.clone(),
         body_limit: route.body_limit,
+        multipart: route.multipart,
         request_timeout_secs: route.request_timeout_secs,
         rate_limit: route.rate_limit.clone(),
         request_id: route.request_id,
@@ -582,16 +584,30 @@ pub fn build_router_with_handlers(
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
 ) -> Result<AxumRouter, String> {
-    build_router_with_handlers_inner(routes, hooks, di_container, true, Arc::default())
+    let defaults = ServerConfig::default();
+    build_router_with_handlers_inner(
+        routes,
+        hooks,
+        di_container,
+        &defaults.multipart,
+        defaults.max_body_size,
+        true,
+        Arc::default(),
+    )
 }
 
 fn build_router_with_handlers_inner(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
+    multipart: &crate::MultipartConfig,
+    max_body_size: Option<usize>,
     enable_http_trace: bool,
     trusted_proxies: Arc<TrustedProxies>,
 ) -> Result<AxumRouter, String> {
+    let multipart_limits = |route: &crate::Route| {
+        MultipartLimits::resolve(multipart, route.multipart.as_ref(), route.body_limit.or(max_body_size))
+    };
     let mut app = AxumRouter::new();
     let mut fast_router = fast_router::FastRouter::new();
 
@@ -630,7 +646,9 @@ fn build_router_with_handlers_inner(
             };
 
             let static_resp = handler.capabilities().static_response;
-            let validating_handler = Arc::new(handler::ValidatingHandler::new(handler, &route));
+            let validating_handler = Arc::new(
+                handler::ValidatingHandler::new(handler, &route).with_multipart_limits(multipart_limits(&route)),
+            );
             handlers_by_method.insert(route.method.clone(), (route, validating_handler, static_resp));
         }
 
@@ -780,6 +798,7 @@ fn build_router_with_handlers_inner(
                 method_router.layer(axum::middleware::from_fn_with_state(
                     crate::middleware::RouteInfo {
                         expects_json_body: route.expects_json_body,
+                        multipart: multipart_limits(&route),
                     },
                     crate::middleware::validate_content_type_middleware,
                 ))
@@ -1086,6 +1105,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         routes,
         hooks,
         config.di_container.clone(),
+        &config.multipart,
+        config.max_body_size,
         config.enable_http_trace,
         Arc::clone(&trusted_proxies),
     )?;
@@ -1420,6 +1441,7 @@ mod tests {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -1454,6 +1476,7 @@ mod tests {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,

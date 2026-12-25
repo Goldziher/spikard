@@ -1,0 +1,36 @@
+{
+  "name": "Multipart part too large",
+  "description": "A file larger than the limit of the route",
+  "category": "multipart",
+  "handler": {
+    "route": "/uploads",
+    "method": "POST",
+    "middleware": {
+      "multipart": {
+        "max_part_size": 16
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "path": "/uploads",
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=alef-boundary"
+    },
+    "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nxxxxxxxxxxxxxxxxx\r\n--alef-boundary--\r\n"
+  },
+  "expected_response": {
+    "status_code": 413,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
+      "title": "Multipart Part Too Large",
+      "status": 413,
+      "detail": "A file is larger than 16 bytes",
+      "code": "multipart_part_too_large"
+    }
+  },
+  "tags": ["multipart", "limits"]
+}

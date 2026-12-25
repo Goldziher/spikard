@@ -1,0 +1,39 @@
+{
+  "name": "Multipart field too large",
+  "description": "A text field larger than the limit of the route",
+  "category": "multipart",
+  "handler": {
+    "route": "/uploads",
+    "method": "POST",
+    "body_schema": {
+      "type": "object"
+    },
+    "middleware": {
+      "multipart": {
+        "max_field_size": 16
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "path": "/uploads",
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=alef-boundary"
+    },
+    "body": "--alef-boundary\r\nContent-Disposition: form-data; name=\"bio\"\r\n\r\nxxxxxxxxxxxxxxxxx\r\n--alef-boundary--\r\n"
+  },
+  "expected_response": {
+    "status_code": 413,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/multipart-field-too-large",
+      "title": "Multipart Field Too Large",
+      "status": 413,
+      "detail": "A text field is larger than 16 bytes",
+      "code": "multipart_field_too_large"
+    }
+  },
+  "tags": ["multipart", "limits"]
+}

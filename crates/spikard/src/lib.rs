@@ -40,8 +40,8 @@ pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
     JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
-    LifecycleHooksConfig, Method, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, Route,
-    RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    LifecycleHooksConfig, Method, MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig,
+    Response, Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
     lifecycle::{HookResult, request_hook, response_hook},
@@ -430,6 +430,7 @@ pub struct RouteBuilder {
     cors: Option<CorsConfig>,
     compression: Option<CompressionConfig>,
     body_limit: Option<usize>,
+    multipart: Option<MultipartConfig>,
     request_timeout_secs: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
@@ -460,6 +461,7 @@ impl RouteBuilder {
             cors: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -548,6 +550,14 @@ impl RouteBuilder {
     #[must_use]
     pub const fn body_limit(mut self, max_bytes: usize) -> Self {
         self.body_limit = Some(max_bytes);
+        self
+    }
+
+    /// Attach per-route limits for `multipart/form-data` bodies. A limit that is `None` inherits the
+    /// server-global one.
+    #[must_use]
+    pub const fn multipart(mut self, multipart: MultipartConfig) -> Self {
+        self.multipart = Some(multipart);
         self
     }
 
@@ -649,6 +659,7 @@ impl RouteBuilder {
             cors: self.cors,
             compression: self.compression,
             body_limit: self.body_limit,
+            multipart: self.multipart,
             request_timeout_secs: self.request_timeout_secs,
             rate_limit: self.rate_limit,
             request_id: self.request_id.map(RequestIdConfig::from),
