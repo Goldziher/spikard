@@ -11,6 +11,9 @@
 //! 3. Calls the inner handler with the enriched request data
 //! 4. Cleans up dependencies after the handler completes (async Drop pattern)
 //!
+//! A dependency that cannot be resolved ends the request with [`Error::Dependency`](crate::Error::Dependency),
+//! and the inner handler is not called.
+//!
 //! # Performance
 //!
 //! - **Zero overhead when no DI**: If no container is provided, DI is skipped entirely
@@ -39,8 +42,8 @@
 
 use crate::handler_trait::{Handler, HandlerResult, RequestData};
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use spikard_core::di::{DependencyContainer, DependencyError};
+use axum::http::Request;
+use spikard_core::di::DependencyContainer;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -174,80 +177,9 @@ impl Handler for DependencyInjectingHandler {
 
             let request = Request::from_parts(parts, axum::body::Body::default());
 
-            let resolved = match container
+            let resolved = container
                 .resolve_for_handler(&required_dependencies, &core_request, &core_request_data)
-                .await
-            {
-                Ok(resolved) => resolved,
-                Err(e) => {
-                    debug!("DI error: {}", e);
-
-                    let (status, json_body) = match e {
-                        DependencyError::NotFound { ref key } => {
-                            let body = serde_json::json!({
-                                "detail": "Required dependency not found",
-                                "errors": [{
-                                    "dependency_key": key,
-                                    "msg": format!("Dependency '{}' is not registered", key),
-                                    "type": "missing_dependency"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                        DependencyError::CircularDependency { ref cycle } => {
-                            let body = serde_json::json!({
-                                "detail": "Circular dependency detected",
-                                "errors": [{
-                                    "cycle": cycle,
-                                    "msg": "Circular dependency detected in dependency graph",
-                                    "type": "circular_dependency"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                        DependencyError::ResolutionFailed { ref message } => {
-                            let body = serde_json::json!({
-                                "detail": "Dependency resolution failed",
-                                "errors": [{
-                                    "msg": message,
-                                    "type": "resolution_failed"
-                                }],
-                                "status": 503,
-                                "title": "Service Unavailable",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::SERVICE_UNAVAILABLE, body)
-                        }
-                        _ => {
-                            let body = serde_json::json!({
-                                "detail": "Dependency resolution failed",
-                                "errors": [{
-                                    "msg": e.to_string(),
-                                    "type": "unknown"
-                                }],
-                                "status": 500,
-                                "title": "Dependency Resolution Failed",
-                                "type": "https://goldziher.github.io/spikard/errors/dependency-error"
-                            });
-                            (StatusCode::INTERNAL_SERVER_ERROR, body)
-                        }
-                    };
-
-                    let response = axum::http::Response::builder()
-                        .status(status)
-                        .header("Content-Type", "application/json")
-                        .body(Body::from(json_body.to_string()))
-                        .unwrap();
-
-                    return Ok(response);
-                }
-            };
+                .await?;
 
             let duration = start.elapsed();
             debug!(
@@ -282,8 +214,9 @@ impl Handler for DependencyInjectingHandler {
 mod tests {
     use super::*;
     use crate::handler_trait::RequestData;
-    use axum::http::Response;
-    use spikard_core::di::ValueDependency;
+    use axum::http::{Response, StatusCode};
+    use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies, ValueDependency};
+    use std::any::Any;
     use std::collections::HashMap;
 
     /// Test handler that checks for dependency presence
@@ -307,6 +240,44 @@ mod tests {
                 }
             })
         }
+    }
+
+    /// Dependency whose resolution always fails
+    struct FailingDependency(DependencyError);
+
+    impl Dependency for FailingDependency {
+        fn resolve(
+            &self,
+            _request: &Request<()>,
+            _request_data: &spikard_core::RequestData,
+            _resolved: &ResolvedDependencies,
+        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
+            let error = self.0.clone();
+            Box::pin(async move { Err(error) })
+        }
+
+        fn key(&self) -> &'static str {
+            "failing"
+        }
+
+        fn depends_on(&self) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    /// The cause of a request that ended because a dependency could not be resolved
+    fn dependency_error(result: HandlerResult) -> DependencyError {
+        match result {
+            Err(crate::Error::Dependency(error)) => error,
+            other => panic!("expected a dependency error, got {other:?}"),
+        }
+    }
+
+    fn assert_not_registered(error: &DependencyError, expected: &str) {
+        assert!(
+            matches!(error, DependencyError::NotFound { key } if key == expected),
+            "{error:?}"
+        );
     }
 
     /// Handler that returns error to test error propagation
@@ -403,9 +374,7 @@ mod tests {
 
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "database");
     }
 
     #[tokio::test]
@@ -516,7 +485,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_di_handler_missing_dependency_json_structure() {
+    async fn test_di_handler_names_the_missing_dependency() {
         let container = DependencyContainer::new();
         let handler = Arc::new(TestHandler);
         let di_handler =
@@ -526,12 +495,7 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-
-        let content_type = response.headers().get("Content-Type").and_then(|v| v.to_str().ok());
-        assert_eq!(content_type, Some("application/json"));
+        assert_not_registered(&dependency_error(result), "missing_service");
     }
 
     #[tokio::test]
@@ -552,9 +516,7 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "cache");
     }
 
     #[tokio::test]
@@ -865,9 +827,7 @@ mod tests {
 
         for handle in handles {
             let result = handle.await.unwrap();
-            assert!(result.is_ok());
-            let response = result.unwrap();
-            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_not_registered(&dependency_error(result), "nonexistent");
         }
     }
 
@@ -939,9 +899,7 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "service_b");
     }
 
     #[tokio::test]
@@ -1069,13 +1027,7 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(
-            response.headers().get("Content-Type").and_then(|v| v.to_str().ok()),
-            Some("application/json")
-        );
+        assert_not_registered(&dependency_error(result), "missing_service");
     }
 
     #[tokio::test]
@@ -1297,12 +1249,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_resolution_failure_returns_service_unavailable() {
+    async fn test_resolution_failure_is_an_internal_error() {
         let mut container = DependencyContainer::new();
         container
             .register(
                 "external_api".to_string(),
-                Arc::new(ValueDependency::new("external_api", "unavailable")),
+                Arc::new(FailingDependency(DependencyError::ResolutionFailed {
+                    message: "connection refused".to_string(),
+                })),
             )
             .unwrap();
 
@@ -1314,7 +1268,11 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
+        let error = dependency_error(result);
+        assert!(
+            matches!(&error, DependencyError::ResolutionFailed { message } if message == "connection refused"),
+            "{error:?}"
+        );
     }
 
     #[tokio::test]
@@ -1335,9 +1293,7 @@ mod tests {
         let request_data = create_request_data();
         let result = di_handler.call(request, request_data).await;
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_not_registered(&dependency_error(result), "missing_a");
     }
 
     #[tokio::test]
@@ -1498,36 +1454,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_circular_dependency_error_json_structure() {
-        let container = DependencyContainer::new();
-        let handler = Arc::new(TestHandler);
+    async fn test_dependency_failure_renders_one_problem_without_the_cause() {
+        const MARKER: &str = "cannot reach db.internal:5432";
+        let causes = [
+            DependencyError::NotFound {
+                key: MARKER.to_string(),
+            },
+            DependencyError::CircularDependency {
+                cycle: vec![MARKER.to_string()],
+            },
+            DependencyError::ResolutionFailed {
+                message: MARKER.to_string(),
+            },
+            DependencyError::TypeMismatch {
+                key: MARKER.to_string(),
+            },
+        ];
 
-        let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["missing".to_string()]);
+        for cause in causes {
+            let mut container = DependencyContainer::new();
+            container
+                .register("failing".to_string(), Arc::new(FailingDependency(cause)))
+                .unwrap();
+            let di_handler = DependencyInjectingHandler::new(
+                Arc::new(TestHandler),
+                Arc::new(container),
+                vec!["failing".to_string()],
+            );
 
-        let request = Request::builder().body(Body::empty()).unwrap();
-        let request_data = create_request_data();
-        let result = di_handler.call(request, request_data).await;
+            let request = Request::builder().body(Body::empty()).unwrap();
+            let error = di_handler
+                .call(request, create_request_data())
+                .await
+                .expect_err("the dependency fails");
+            let response = error.into_axum();
 
-        assert!(result.is_ok());
-        let response = result.unwrap();
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-
-        let content_type = response.headers().get("Content-Type").and_then(|v| v.to_str().ok());
-        assert_eq!(content_type, Some("application/json"));
-
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let json_body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
-
-        assert!(json_body.get("type").is_some(), "type field must be present");
-        assert!(json_body.get("title").is_some(), "title field must be present");
-        assert!(json_body.get("detail").is_some(), "detail field must be present");
-        assert!(json_body.get("status").is_some(), "status field must be present");
-
-        assert_eq!(json_body.get("status").and_then(|v| v.as_i64()), Some(500));
-        assert_eq!(
-            json_body.get("type").and_then(|v| v.as_str()),
-            Some("https://goldziher.github.io/spikard/errors/dependency-error")
-        );
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(
+                response.headers()["content-type"],
+                spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+            );
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(
+                problem,
+                serde_json::json!({
+                    "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+                    "title": "Dependency Resolution Failed",
+                    "status": 500,
+                    "detail": "A dependency of the route could not be resolved",
+                    "code": "dependency_error"
+                })
+            );
+        }
     }
 
     #[tokio::test]
