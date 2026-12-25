@@ -305,29 +305,173 @@ mod tests {
         }
     }
 
-    /// The JVM cannot check a signature, and a call with a missing argument is undefined behaviour. ~keep
+    /// The C functions of [`SERVER_LIB`]. They are compared with these declarations as well as with the
+    /// library, because a library without them still serves an app that only runs. ~keep
+    const SERVER_FUNCTIONS: &str = "
+extern \"C\" fn spikard_app_start(owner: AlefHandle) -> AlefHandle {
+extern \"C\" fn spikard_server_stop(server: AlefHandle, timeout_ms: u64) -> i32 {
+extern \"C\" fn spikard_server_local_addr(server: AlefHandle, buffer: *mut c_char, capacity: usize, needed: *mut usize) -> i32 {
+extern \"C\" fn spikard_server_free(server: AlefHandle) {
+";
+
+    /// The Java layouts of the C function `name`, or `None` if `source` does not declare it. The first
+    /// one is that of the result.
+    fn layouts_of_c_function(source: &str, name: &str) -> Option<Vec<&'static str>> {
+        let (_, declaration) = source.split_once(&format!("extern \"C\" fn {name}("))?;
+        let (signature, _) = declaration.split_once('{').unwrap();
+        let (parameters, result) = split_at_closing_parenthesis(signature);
+        let mut layouts = vec![result.trim().strip_prefix("->").map_or("void", layout_of_rust_type)];
+        let mut depth = 0;
+        for parameter in parameters.split(|character: char| {
+            depth += i32::from(character == '(') - i32::from(character == ')');
+            depth == 0 && character == ','
+        }) {
+            if let Some((_, rust_type)) = parameter.split_once(':') {
+                layouts.push(layout_of_rust_type(rust_type));
+            }
+        }
+        Some(layouts)
+    }
+
+    fn layout_of_rust_type(rust_type: &str) -> &'static str {
+        match rust_type.trim() {
+            "AlefHandle" | "u64" | "i64" | "usize" => "JAVA_LONG",
+            "i32" => "JAVA_INT",
+            pointer
+                if ["*mut ", "*const ", "extern \"C\" fn(", "Option<unsafe extern \"C\" fn("]
+                    .iter()
+                    .any(|prefix| pointer.starts_with(prefix)) =>
+            {
+                "ADDRESS"
+            }
+            other => panic!("no Java layout for the Rust type {other:?}"),
+        }
+    }
+
+    /// Splits the text after an opening parenthesis at the one that closes it.
+    fn split_at_closing_parenthesis(text: &str) -> (&str, &str) {
+        let mut depth = 1;
+        let end = text
+            .find(|character: char| {
+                depth += i32::from(character == '(') - i32::from(character == ')');
+                depth == 0
+            })
+            .unwrap();
+        (&text[..end], &text[end + 1..])
+    }
+
+    /// The source without the white space that depends on where a line breaks.
+    fn compact(source: &str) -> String {
+        source
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+    }
+
+    /// The name and the layouts of each function that the class links, the layout of the result first.
+    fn linked_functions(class: &str) -> Vec<(String, Vec<String>)> {
+        let mut class = compact(class);
+        for (shorthand, constant) in [
+            ("REGISTRATION", "REGISTRATION = "),
+            (
+                "LINKER.downcallHandle(FREE_STRING_ADDRESS",
+                "FREE_STRING_ADDRESS = find(",
+            ),
+        ] {
+            let Some((_, value)) = class.split_once(constant) else {
+                continue;
+            };
+            let (value, _) = value.split_once(';').unwrap();
+            class = if shorthand == "REGISTRATION" {
+                class.replace("\", REGISTRATION)", &format!("\", {value})"))
+            } else {
+                class.replace(shorthand, &format!("link({}", value.trim_end_matches(')')))
+            };
+        }
+        class
+            .split("link(\"")
+            .skip(1)
+            .map(|call| {
+                let (name, arguments) = call.split_once("\", FunctionDescriptor.").unwrap();
+                let (method, layouts) = arguments.split_once('(').unwrap();
+                let (layouts, _) = split_at_closing_parenthesis(layouts);
+                let void = (method == "ofVoid").then_some("void");
+                let layouts = layouts.split(", ").filter(|layout| !layout.is_empty());
+                (
+                    name.to_owned(),
+                    void.into_iter().chain(layouts).map(str::to_owned).collect(),
+                )
+            })
+            .collect()
+    }
+
+    /// The source of the `service` module of the C library, which its `lib.rs` may take from another file
+    /// than `service.rs`. ~keep
+    fn compiled_service(library: &str) -> String {
+        let (before, _) = library.split_once("pub mod service;").unwrap();
+        let file = before
+            .trim_end()
+            .rsplit_once('\n')
+            .and_then(|(_, line)| line.strip_prefix("#[path = \"")?.strip_suffix("\"]"))
+            .unwrap_or("service.rs");
+        let sources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../spikard-ffi/src");
+        std::fs::read_to_string(sources.join(file)).unwrap()
+    }
+
+    /// The JVM cannot check a signature, and a call with other parameters is undefined behaviour. ~keep
     #[test]
     fn the_c_library_takes_the_parameters_the_app_passes() {
-        const SERVICE: &str = include_str!("../../../spikard-ffi/src/service.rs");
-        for (function, layouts) in [
-            ("register_route", "ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG)"),
-            ("get", "ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)"),
-        ] {
-            let (_, declaration) = SERVICE.split_once(&format!("fn spikard_app_{function}(")).unwrap();
-            let (parameters, _) = declaration.split_once(") -> i32 {").unwrap();
-            let names: Vec<&str> = parameters
-                .lines()
-                .filter_map(|line| line.strip_prefix("    ")?.split_once(':'))
-                .map(|(name, _)| name)
-                .collect();
-            let last = if function == "get" { "path" } else { "builder" };
-            assert_eq!(
-                names,
-                ["owner", "callback", "response_free", "context", "context_free", last],
-                "spikard_app_{function}"
-            );
-            assert!(APP_LIB.contains(&format!("FunctionDescriptor.of(JAVA_INT, JAVA_LONG, {layouts}")));
+        const LIBRARY: &str = include_str!("../../../spikard-ffi/src/lib.rs");
+        const HEADER: &str = include_str!("../../../spikard-ffi/include/spikard.h");
+        const ALLOC_STRING: &str = include_str!("../templates/ffi/alloc_string.rs.jinja");
+        let service = compiled_service(LIBRARY);
+        let exported = |name: &str| {
+            [service.as_str(), LIBRARY, ALLOC_STRING]
+                .into_iter()
+                .find_map(|source| layouts_of_c_function(source, name))
+        };
+
+        let functions = linked_functions(APP_LIB);
+        assert_eq!(functions.len(), APP_LIB.matches("static final MethodHandle ").count());
+        for (name, layouts) in functions {
+            let declared = exported(&name).unwrap_or_else(|| panic!("the C library has no {name}"));
+            assert_eq!(layouts, declared, "{name}");
         }
+
+        let functions = linked_functions(SERVER_LIB);
+        assert_eq!(functions.len(), SERVER_FUNCTIONS.matches(" fn ").count());
+        let missing = functions.iter().filter(|(name, _)| exported(name).is_none()).count();
+        let expected = if HEADER.contains("spikard_app_start(") {
+            0
+        } else {
+            functions.len()
+        };
+        assert_eq!(
+            missing, expected,
+            "spikard.h and the sources that this test reads disagree"
+        );
+        for (name, layouts) in functions {
+            let agreed = layouts_of_c_function(SERVER_FUNCTIONS, &name).unwrap();
+            assert_eq!(layouts, agreed, "{name}");
+            if let Some(declared) = exported(&name) {
+                assert_eq!(layouts, declared, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_descriptor_does_not_match_the_c_function() {
+        let functions = linked_functions(SERVER_LIB);
+        let right = &functions[2];
+        assert_eq!(right.0, "spikard_server_local_addr");
+        assert_eq!(right.1, ["JAVA_INT", "JAVA_LONG", "ADDRESS", "JAVA_LONG", "ADDRESS"]);
+        let wrong = linked_functions(
+            "A = AppLib.link(\n    \"spikard_server_local_addr\", FunctionDescriptor.of(ADDRESS, JAVA_LONG));",
+        );
+        let declared = layouts_of_c_function(SERVER_FUNCTIONS, &right.0).unwrap();
+        assert_eq!(right.1, declared);
+        assert_ne!(wrong[0].1, declared);
     }
 
     #[test]
@@ -345,15 +489,31 @@ mod tests {
             // `AppLib.link`, and the field that also needs the address of the function. ~keep
             assert_eq!(linker_calls, if name == "AppLib" { 2 } else { 0 }, "{name}");
         }
-        for source in [APP_LIB, SERVER_LIB] {
-            let links = source.matches(" link(\"").count()
-                + source.matches(" link(\n").count()
-                + source.matches("AppLib.link(\"").count();
-            let fields = source.matches("static final MethodHandle ").count();
-            assert_eq!(
-                links + source.matches("            LINKER.downcallHandle(").count(),
-                fields
-            );
-        }
+        assert_eq!(count_links(APP_LIB), (19, 19, 19));
+        assert_eq!(count_links(SERVER_LIB), (4, 4, 4));
+    }
+
+    /// The number of static method handles, of those that a linked function initializes, and of all calls
+    /// that link a function.
+    fn count_links(source: &str) -> (usize, usize, usize) {
+        let source = compact(source);
+        let fields: Vec<&str> = source.split("static final MethodHandle ").skip(1).collect();
+        let linked = fields
+            .iter()
+            .filter(|field| {
+                let (_, value) = field.split_once(" = ").unwrap();
+                ["link(\"", "AppLib.link(\"", "LINKER.downcallHandle(FREE_STRING_ADDRESS"]
+                    .iter()
+                    .any(|call| value.starts_with(call))
+            })
+            .count();
+        let calls = source.matches("link(\"").count() + source.matches("downcallHandle(FREE_STRING_ADDRESS").count();
+        (fields.len(), linked, calls)
+    }
+
+    #[test]
+    fn a_function_linked_in_a_method_is_counted() {
+        let method = "\n    MethodHandle stop() {\n        return AppLib.link(\n            \"spikard_server_stop\", null);\n    }\n";
+        assert_eq!(count_links(&format!("{SERVER_LIB}{method}")), (4, 4, 5));
     }
 }

@@ -13,6 +13,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /** Starts and stops servers with {@link App#start()}. */
@@ -66,6 +69,65 @@ class ServerTest {
                 App app = appOnPort(taken.getLocalPort())) {
             assertThatIllegalStateException().isThrownBy(app::start).withMessageStartingWith("Failed to start the server");
         }
+    }
+
+    @Test
+    void closingAServerThatHasEndedIsNotAnError() {
+        long handle = startWithoutRoutes();
+        Server server = Server.of(handle, TIMEOUT);
+        assertThat(ServerLib.requestStop(handle, TIMEOUT.toMillis())).isEqualTo(ServerLib.OK);
+        // The library still knows the server, so the second stop is the one that it rejects.
+        assertThat(ServerLib.requestStop(handle, TIMEOUT.toMillis())).isEqualTo(ServerLib.ALREADY_STOPPED);
+        server.close();
+        server.close();
+    }
+
+    @Test
+    void aRequestThatOutlastsTheTimeoutIsAnError() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        try (App app = appOnPort(0); HttpClient client = HttpClient.newHttpClient()) {
+            app.get("/slow", request -> {
+                entered.countDown();
+                release.join();
+                return HELLO;
+            });
+            Server server = app.start();
+            HttpRequest request = HttpRequest.newBuilder(
+                    URI.create("http://127.0.0.1:" + server.address().getPort() + "/slow")).build();
+            client.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+            try {
+                assertThat(entered.await(TIMEOUT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+                assertThatIllegalStateException()
+                        .isThrownBy(() -> server.stop(Duration.ofMillis(50)))
+                        .withMessageStartingWith("Failed to finish the requests in flight within 50 ms");
+            } finally {
+                release.complete(null);
+                // Closing the client would otherwise wait for the request.
+                client.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    void anAddressLongerThanTheBufferIsReadAgain() {
+        long handle = startWithoutRoutes();
+        try {
+            assertThat(ServerLib.localAddress(handle, 1))
+                    .startsWith("127.0.0.1:")
+                    .isEqualTo(ServerLib.localAddress(handle));
+        } finally {
+            ServerLib.stop(handle, TIMEOUT.toMillis());
+        }
+    }
+
+    private static long startWithoutRoutes() {
+        long app = AppLib.configure(
+                AppLib.create(),
+                App.configJson(ServerConfig.builder().withHost("127.0.0.1").withPort(0).build()));
+        long server = ServerLib.start(app);
+        assertThat(server).isNotZero();
+        return server;
     }
 
     private static App appOnPort(final int port) {
