@@ -49,18 +49,24 @@ jobs:
           output-dir: dist/swift
           include-macos-x86_64: "false"
           include-ios-x86_64: "false"
-          receipt-version: ${{ steps.version.outputs.version }}
-      - name: Attest the bundle
+      # ~keep publish.yaml compares these with the sources of the tag. The commit itself can be gone after a squash merge.
+      - name: Record the sources of the bundle
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/ci/release/swift_bundle.py record --version "$VERSION" --bundle dist/swift
+      - name: Attest the bundle and the record of its sources
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ steps.bundle.outputs.bundle-zip }}
+          subject-path: |
+            dist/swift/Spikard-rs.artifactbundle.zip
+            dist/swift/Spikard-rs.artifactbundle.sources.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # ~keep publish.yaml finds the bundle by this name.
           name: swift-bundle-${{ steps.version.outputs.version }}-${{ steps.bundle.outputs.checksum }}
           path: |
-            ${{ steps.bundle.outputs.bundle-zip }}
-            ${{ steps.bundle.outputs.receipt }}
+            dist/swift/Spikard-rs.artifactbundle.zip
+            dist/swift/Spikard-rs.artifactbundle.sources.json
           if-no-files-found: error
           retention-days: 90
       - name: Print the next step

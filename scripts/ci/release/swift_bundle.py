@@ -2,11 +2,14 @@
 
 usage: swift_bundle.py pin --version 1.2.3 --checksum SHA256 [repository-root]
        swift_bundle.py status --version 1.2.3 [--require-pin] [repository-root]
+       swift_bundle.py record --version 1.2.3 --bundle DIR [repository-root]
        swift_bundle.py verify --version 1.2.3 --bundle DIR [repository-root]
 
 SwiftPM reads the checksum from the tagged Package.swift, so it is written before the tag exists (`pin`) and the tag is
-never moved. `status` writes `pinned` and `checksum` to GITHUB_OUTPUT. `verify` checks that DIR holds the pinned bundle
-and that it was built from the Rust and Swift sources of the current commit.
+never moved. `status` writes `pinned` and `checksum` to GITHUB_OUTPUT. `record` writes the git object ids of the
+sources next to the bundle that was built from them. `verify` checks that DIR holds the pinned bundle and that the
+current commit has the same sources. It compares contents, not commits: after a squash merge the commit the bundle was
+built from is on no branch.
 """
 
 from __future__ import annotations
@@ -23,10 +26,9 @@ from release_manifest import SWIFT_BUNDLE, digest
 from verify_registries import write_output
 
 MANIFEST = "Package.swift"
-RECEIPT = SWIFT_BUNDLE.replace(".zip", ".release.json")
+RECORD = SWIFT_BUNDLE.replace(".zip", ".sources.json")
 PLACEHOLDER = "__ALEF_SWIFT_CHECKSUM__"
 SHA256 = re.compile(r"[0-9a-f]{64}")
-COMMIT = re.compile(r"[0-9a-f]{40}")
 BINARY_TARGET = re.compile(
     rf'(?P<url>/releases/download/v(?P<version>[^/"]+)/{re.escape(SWIFT_BUNDLE)}",\s*checksum: ")(?P<checksum>[^"]*)"'
 )
@@ -73,49 +75,64 @@ def status(root: Path, version: str, *, require: bool) -> None:
     write_output("checksum", checksum if pinned else "")
 
 
-def changed_sources(root: Path, source: str) -> list[str]:
-    """The bundle's inputs that differ between the commit it was built from and the current one."""
-    command = ["git", "-C", str(root), "diff", "--name-only", source, "HEAD", "--", *SOURCES]
+def source_objects(root: Path) -> dict[str, str]:
+    """The git object id of each source in the current commit. Equal ids mean equal contents."""
+    command = ["git", "-C", str(root), "ls-tree", "--full-tree", "HEAD", "--", *SOURCES]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode:
-        raise SwiftError(f"cannot compare with the source commit {source}: {result.stderr.strip()}")
-    return result.stdout.splitlines()
+        raise SwiftError(f"cannot read the sources of the current commit: {result.stderr.strip()}")
+    found = {}
+    for line in result.stdout.splitlines():
+        details, name = line.split("\t")
+        found[name] = details.split()[2]
+    if missing := sorted(set(SOURCES) - found.keys()):
+        raise SwiftError(f"the current commit has no {', '.join(missing)}")
+    return found
+
+
+def record(root: Path, version: str, directory: Path) -> None:
+    """Write down which sources the bundle was built from."""
+    read_pin(root, version)
+    if not (directory / SWIFT_BUNDLE).is_file():
+        raise SwiftError(f"{directory} holds no {SWIFT_BUNDLE}")
+    objects = source_objects(root)
+    (directory / RECORD).write_text(json.dumps(objects, indent=2) + "\n", encoding="utf-8")
+    print(f"recorded {len(objects)} sources in {directory / RECORD}")
 
 
 def verify(root: Path, version: str, directory: Path) -> None:
-    """Check the bundle against the manifest and its receipt against the current sources."""
+    """Check the bundle against the manifest, and the sources it was built from against the current ones."""
     checksum, bundle = read_pin(root, version), directory / SWIFT_BUNDLE
     found = digest(bundle)
     if found != checksum:
         raise SwiftError(f"{bundle.name} has the checksum {found}, but {MANIFEST} pins {checksum}")
-    source = json.loads((directory / RECEIPT).read_text(encoding="utf-8"))["source"]
-    if not COMMIT.fullmatch(source):
-        raise SwiftError(f"{RECEIPT} names no source commit")
-    if changed := changed_sources(root, source):
-        raise SwiftError(
-            f"{len(changed)} source files changed since the bundle was built from {source}, first {changed[0]}; "
-            "build the bundle again"
-        )
-    print(f"{bundle.name} matches {MANIFEST} and the sources of {source}")
+    built = json.loads((directory / RECORD).read_text(encoding="utf-8"))
+    current = source_objects(root)
+    if changed := sorted(name for name in current if built.get(name) != current[name]):
+        raise SwiftError(f"changed since the bundle was built: {', '.join(changed)}; build the bundle again")
+    print(f"{bundle.name} matches {MANIFEST} and {len(current)} sources of the current commit")
 
 
 def main(argv: list[str]) -> int:
     """Run one command."""
     parser = argparse.ArgumentParser(description="Pin and verify the Swift bundle.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("pin", "status", "verify"):
+    for name in ("pin", "status", "record", "verify"):
         command = commands.add_parser(name)
         command.add_argument("root", nargs="?", type=Path, default=platforms.ROOT)
         command.add_argument("--version", required=True)
     commands.choices["pin"].add_argument("--checksum", required=True)
     commands.choices["status"].add_argument("--require-pin", action="store_true")
-    commands.choices["verify"].add_argument("--bundle", required=True, type=Path)
+    for name in ("record", "verify"):
+        commands.choices[name].add_argument("--bundle", required=True, type=Path)
     arguments = parser.parse_args(argv)
     try:
         if arguments.command == "pin":
             pin(arguments.root, arguments.version, arguments.checksum)
         elif arguments.command == "status":
             status(arguments.root, arguments.version, require=arguments.require_pin)
+        elif arguments.command == "record":
+            record(arguments.root, arguments.version, arguments.bundle)
         else:
             verify(arguments.root, arguments.version, arguments.bundle)
     except (OSError, SwiftError, ValueError, KeyError) as error:
