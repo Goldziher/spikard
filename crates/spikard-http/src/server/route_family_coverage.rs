@@ -3,7 +3,7 @@
 use super::route_table::RouteFamily;
 use crate::grpc::framing::encode_grpc_message;
 use crate::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRegistry, GrpcRequestData, GrpcResponseData, RpcMode};
-use crate::lifecycle::{HookError, HookOutcome, request_hook};
+use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
     ApiKeyConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
     OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
@@ -153,12 +153,13 @@ fn request(family: RouteFamily) -> Request<Body> {
 
 /// The status and a part of the body that only an endpoint of the family answers with.
 ///
+/// The marker of the JSON-RPC endpoint is a part of a success, because a call that fails is a 200 too.
 /// A handshake cannot succeed without a connection, so the WebSocket endpoint refuses it with 426.
 fn answer(family: RouteFamily) -> (StatusCode, &'static str) {
     match family {
         RouteFamily::User => (StatusCode::OK, "from the user handler"),
         RouteFamily::StaticResponse => (StatusCode::OK, "from the static response"),
-        RouteFamily::JsonRpc => (StatusCode::OK, "call-1"),
+        RouteFamily::JsonRpc => (StatusCode::OK, r#""result":"from the user handler""#),
         RouteFamily::Documentation => (StatusCode::OK, "from the document"),
         RouteFamily::StaticFiles => (StatusCode::OK, "from the file"),
         RouteFamily::ServerSentEvents => (StatusCode::OK, "from the event stream"),
@@ -210,6 +211,18 @@ async fn assert_problem(family: RouteFamily, response: Response, status: StatusC
     assert_eq!(problem["code"], code, "{family:?}");
 }
 
+/// Assert that the response is the one of the endpoint, and return the marker of the family.
+async fn assert_answer(family: RouteFamily, response: Response) -> &'static str {
+    let (status, marker) = answer(family);
+    assert_eq!(response.status(), status, "{family:?}");
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("the body can be read");
+    let body = String::from_utf8_lossy(&body);
+    assert!(body.contains(marker), "{family:?}: {body}");
+    marker
+}
+
 /// Assert that the number of families that a test covered is the number of families there are.
 fn assert_complete(covered: &HashSet<RouteFamily>) {
     assert!(!covered.is_empty());
@@ -223,18 +236,10 @@ async fn an_accepted_request_reaches_the_endpoint_of_its_family() {
     let mut covered = HashSet::new();
     let mut markers = HashSet::new();
     for &family in RouteFamily::ALL {
-        let (status, marker) = answer(family);
-
         let response = send(&application(protected(), files.path()), with_key(request(family))).await;
 
-        assert_eq!(response.status(), status, "{family:?}");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("the body can be read");
-        let body = String::from_utf8_lossy(&body);
-        assert!(body.contains(marker), "{family:?}: {body}");
+        markers.insert(assert_answer(family, response).await);
         covered.insert(family);
-        markers.insert(marker);
     }
     assert_complete(&covered);
     assert_eq!(markers.len(), covered.len());
@@ -266,13 +271,85 @@ async fn every_family_takes_a_token_of_the_rate_limit() {
         let router = application(config.clone(), files.path());
 
         let first = send(&router, request(family)).await;
-        assert_eq!(first.status(), answer(family).0, "{family:?}");
+        assert_answer(family, first).await;
         let second = send(&router, request(family)).await;
 
         assert_problem(family, second, StatusCode::TOO_MANY_REQUESTS, "rate_limited").await;
         covered.insert(family);
     }
     assert_complete(&covered);
+}
+
+#[tokio::test]
+async fn each_call_of_a_batch_takes_one_token() {
+    let files = files();
+    let config = ServerConfig {
+        rate_limit: Some(RateLimitConfig::per_period(2, Duration::from_secs(3600)).with_key(RateLimitKey::Global)),
+        ..ServerConfig::default()
+    };
+    let calls: Vec<_> = (1..=3)
+        .map(|id| json!({"jsonrpc": "2.0", "method": "user.read", "id": id}))
+        .collect();
+    let batch = Request::post("/rpc")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(json!(calls).to_string()))
+        .expect("a valid request");
+
+    let response = send(&application(config, files.path()), batch).await;
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("the body can be read");
+    let answers: Value = serde_json::from_slice(&body).expect("a JSON body");
+    assert_eq!(answers[0]["result"], "from the user handler");
+    assert_eq!(answers[1]["result"], "from the user handler");
+    assert_eq!(answers[2]["error"]["code"], -32029);
+}
+
+#[tokio::test]
+async fn every_family_has_the_response_hooks_once() {
+    let files = files();
+    let sign = response_hook("sign", |mut response| async move {
+        response
+            .headers_mut()
+            .append("x-signed", HeaderValue::from_static("yes"));
+        Ok(response)
+    });
+    let config = ServerConfig {
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_response(sign).build())),
+        ..ServerConfig::default()
+    };
+    let router = application(config, files.path());
+    let mut covered = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let response = send(&router, request(family)).await;
+
+        assert_eq!(response.headers().get_all("x-signed").iter().count(), 1, "{family:?}");
+        assert_answer(family, response).await;
+        covered.insert(family);
+    }
+    assert_complete(&covered);
+}
+
+#[tokio::test]
+async fn a_body_of_an_on_request_hook_reaches_the_jsonrpc_endpoint() {
+    let files = files();
+    let hook = request_hook("call", |mut request| async move {
+        request.set_json(json!({"jsonrpc": "2.0", "method": "user.read", "id": 1}));
+        Ok(HookOutcome::Continue(request))
+    });
+    let config = ServerConfig {
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().on_request(hook).build())),
+        ..ServerConfig::default()
+    };
+    let request = Request::post("/rpc")
+        .header(CONTENT_TYPE, "text/plain")
+        .body(Body::from("not a call"))
+        .expect("a valid request");
+
+    let response = send(&application(config, files.path()), request).await;
+
+    assert_answer(RouteFamily::JsonRpc, response).await;
 }
 
 /// A hook of step 7 that never returns makes every endpoint slow, also one that answers at once.

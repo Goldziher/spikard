@@ -225,16 +225,20 @@ mod tests {
     use crate::auth::ApiKeyVerifier;
     use crate::jsonrpc::method_registry::{JsonRpcMethodRegistry, MethodMetadata, RegistryError};
     use crate::jsonrpc::protocol::error_codes;
+    use crate::lifecycle::{ErrorHook, HookOutcome, error_hook, request_hook};
     use crate::rate_limiter::RateLimiter;
     use crate::server::layers::StepProbe;
     use crate::server::pipeline::testing::{policy, runtime_with};
     use crate::server::policy::RoutePolicy;
-    use crate::{ApiKeyConfig, Handler, HandlerResult, HttpResponse, RateLimitConfig, Route, SchemaValidator};
+    use crate::{
+        ApiKeyConfig, Handler, HandlerResult, HttpResponse, LifecycleHooks, RateLimitConfig, Route, SchemaValidator,
+    };
     use axum::body::Body;
     use axum::http::Request;
     use serde_json::json;
     use std::future::Future;
     use std::pin::Pin;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Helper to create a test state
@@ -624,6 +628,96 @@ mod tests {
         assert_eq!(response[0]["error"]["code"], error_codes::INVALID_PARAMS);
         assert_eq!(response[1]["result"], json!({"amount": 1}));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    type Reported = Arc<Mutex<Vec<StatusCode>>>;
+
+    /// A hook that records the status of each failure.
+    fn record(reported: &Reported) -> Arc<dyn ErrorHook> {
+        let reported = Arc::clone(reported);
+        error_hook("record", move |_code, response| {
+            reported.lock().unwrap().push(response.status());
+            async move { Ok(response) }
+        })
+    }
+
+    #[tokio::test]
+    async fn the_status_of_an_answer_decides_between_result_and_error() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reported = Reported::default();
+        let answer = request_hook("answer", |request| async move {
+            let status = request.json().ok().and_then(|params| params["status"].as_u64());
+            let status = status.map(|status| StatusCode::from_u16(status.try_into().unwrap()).unwrap());
+            Ok(match status {
+                Some(status) => HookOutcome::Respond(HttpResponse::json(json!("the answer")).with_status(status)),
+                None => HookOutcome::Continue(request),
+            })
+        });
+        let hooks = LifecycleHooks::builder()
+            .pre_handler(answer)
+            .on_error(record(&reported));
+        let policy = RoutePolicy {
+            hooks: Arc::new(hooks.build()),
+            ..policy()
+        };
+        let state = state_with(Route::default(), policy, &calls).unwrap();
+        let pay = |status: u16| json!({"jsonrpc": "2.0", "method": "pay", "params": {"status": status}, "id": status});
+        let batch = json!([pay(202), pay(401), pay(403), pay(404), pay(503)]);
+
+        let response = call(&state, RequestData::default(), &batch).await;
+
+        assert_eq!(response[0]["result"], "the answer");
+        for (index, code) in [
+            (1, error_codes::UNAUTHORIZED),
+            (2, error_codes::FORBIDDEN),
+            (3, error_codes::INTERNAL_ERROR),
+        ] {
+            assert_eq!(response[index]["error"]["code"], code);
+            assert_eq!(response[index]["error"]["data"]["details"], "the answer");
+        }
+        assert_eq!(response[4]["error"]["code"], error_codes::INTERNAL_ERROR);
+        assert_ne!(response[4]["error"]["data"]["details"], "the answer");
+        assert_eq!(*reported.lock().unwrap(), [StatusCode::SERVICE_UNAVAILABLE]);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn the_error_hooks_run_for_each_call_that_fails() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reported = Reported::default();
+        let hooks = LifecycleHooks::builder().on_error(record(&reported)).build();
+        let limit = RateLimitConfig {
+            requests: 2,
+            ..RateLimitConfig::default()
+        };
+        let verifier = ApiKeyVerifier::new("api_key_auth", &ApiKeyConfig::from_keys(["secret"])).unwrap();
+        let schema = json!({"type": "object", "required": ["amount"]});
+        let route = Route {
+            request_validator: Some(Arc::new(SchemaValidator::new(schema).unwrap())),
+            ..Route::default()
+        };
+        let policy = RoutePolicy {
+            hooks: Arc::new(hooks),
+            rate_limit: Some(Arc::new(RateLimiter::from_config("rate_limit", &limit).unwrap())),
+            api_key: Some(Arc::new(verifier)),
+            ..policy()
+        };
+        let state = state_with(route, policy, &calls).unwrap();
+        let invalid = json!({"jsonrpc": "2.0", "method": "pay", "params": {}, "id": 1});
+        let mut carrier = RequestData::default();
+        carrier
+            .headers_mut()
+            .insert("x-api-key", header::HeaderValue::from_static("secret"));
+
+        call(&state, RequestData::default(), &invalid).await;
+        call(&state, carrier.clone(), &invalid).await;
+        let limited = call(&state, carrier, &invalid).await;
+
+        assert_eq!(limited["error"]["code"], error_codes::RATE_LIMITED);
+        assert_eq!(
+            *reported.lock().unwrap(),
+            [StatusCode::UNAUTHORIZED, StatusCode::UNPROCESSABLE_ENTITY]
+        );
     }
 
     #[tokio::test]

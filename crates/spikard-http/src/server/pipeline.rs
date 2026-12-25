@@ -2,7 +2,7 @@
 
 use super::body_step;
 use super::layers::on_response::ResponseHooksRan;
-use super::layers::{ClientAddress, Step, StepProbe, auth, rate_limit};
+use super::layers::{Step, StepProbe, auth, rate_limit};
 use super::policy::RoutePolicy;
 use super::request_extraction::extract_headers;
 use super::route_table::template_of;
@@ -25,7 +25,7 @@ use std::sync::Arc;
 pub(crate) struct RouteRuntime {
     pub(crate) route: Route,
     /// The path without type hints, for `RequestData::route`
-    template: Arc<str>,
+    pub(crate) template: Arc<str>,
     /// The handler of the route, or the one that returns its static response
     pub(crate) handler: Arc<dyn Handler>,
     /// Read once from the handler
@@ -208,15 +208,13 @@ async fn call_handler(runtime: &RouteRuntime, mut request: RequestData) -> Handl
 
 /// Run steps 6 and 8 for a call that did not arrive as an HTTP request of its own, and set its claims.
 ///
-/// Uses [`rate_limit::check`] with the [`ClientAddress`] in the extensions of the
-/// request, then [`auth::authenticate`].
+/// Uses [`rate_limit::check_call`] with the extensions of the request, then [`auth::authenticate`].
 ///
 /// # Errors
 ///
 /// Returns [`Error::RateLimited`], [`Error::Unauthorized`] or [`Error::Forbidden`].
 pub(crate) async fn admit(policy: &RoutePolicy, request: &mut RequestData) -> Result<(), Error> {
-    let address = request.extensions().get::<ClientAddress>().copied();
-    rate_limit::check(policy, address.unwrap_or(ClientAddress(None)))?;
+    rate_limit::check_call(policy, request.extensions())?;
 
     match auth::authenticate(policy, request.headers(), request.uri()).await? {
         Some(claims) => request.set_claims(claims),

@@ -41,7 +41,9 @@ use super::method_registry::JsonRpcMethodRegistry;
 use super::protocol::*;
 use crate::error::Error;
 use crate::handler_trait::RequestData;
+use crate::lifecycle::run_error_hooks;
 use crate::response::into_axum;
+use crate::server::layers::hooks::is_failure;
 use crate::server::pipeline::{RouteRuntime, admit, execute};
 use axum::http::StatusCode;
 use serde_json::Value;
@@ -104,6 +106,13 @@ impl JsonRpcRouter {
     /// 4. Converting handler responses to JSON-RPC format
     /// 5. Returning appropriately formatted responses
     ///
+    /// An answer with a 4xx or 5xx status is an error response too. A 4xx has the body of the answer in
+    /// `error.data.details`; the body of a 5xx is not sent.
+    ///
+    /// The `on_error` hooks run for a call that fails, as they do for an HTTP request, and receive the call with its
+    /// `params` as the body. The response they return is not used, because the call answers with an error object. They
+    /// do not run for a call over the rate limit, nor for a 4xx that the handler returned.
+    ///
     /// For notifications, the server MUST NOT send a response.
     /// The response is still generated but marked as not-to-be-sent by the caller.
     ///
@@ -150,38 +159,47 @@ impl JsonRpcRouter {
 
         let _is_notification = request.is_notification();
 
+        let id = request.id.unwrap_or(Value::Null);
         let call_data = request_data_for_call(request_data, request.params);
+        let hooks = runtime.policy.hooks.on_error_hooks();
+        let seen = (!hooks.is_empty()).then(|| {
+            let mut seen = call_data.clone();
+            seen.set_route(Arc::clone(&runtime.template));
+            seen
+        });
 
-        match call_route(&runtime, call_data).await {
+        let (error, details) = match call_route(&runtime, call_data).await {
             Ok(response) => {
-                let body_bytes = axum::body::to_bytes(into_axum(response).into_body(), usize::MAX)
-                    .await
-                    .unwrap_or_default();
-
-                let result = if body_bytes.is_empty() {
-                    Value::Null
+                let status = response.status();
+                let body = body_of(response).await;
+                if !status.is_client_error() && !status.is_server_error() {
+                    return JsonRpcResponseType::Success(JsonRpcResponse::success(body, id));
+                }
+                let error = Error::HandlerStatus(status);
+                let details = if status.is_client_error() {
+                    body
                 } else {
-                    match serde_json::from_slice::<Value>(&body_bytes) {
-                        Ok(json_val) => json_val,
-                        Err(_) => Value::String(
-                            String::from_utf8(body_bytes.to_vec()).unwrap_or_else(|_| "[binary data]".to_string()),
-                        ),
-                    }
+                    serde_json::json!(error.to_problem().detail)
                 };
-
-                let id = request.id.unwrap_or(Value::Null);
-                JsonRpcResponseType::Success(JsonRpcResponse::success(result, id))
+                (error, details)
             }
             Err(error) => {
                 error.log_failure();
-                let id = request.id.unwrap_or(Value::Null);
-                let error_data = serde_json::json!({
-                    "details": error.to_problem().detail
-                });
-                let (code, message) = code_and_message(&error);
-                JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(code, message, error_data, id))
+                let details = serde_json::json!(error.to_problem().detail);
+                (error, details)
             }
+        };
+
+        if let Some(seen) = seen
+            && is_failure(&error)
+            && !matches!(error, Error::RateLimited { .. })
+        {
+            run_error_hooks(hooks, &error, error.to_response(), &seen).await;
         }
+
+        let (code, message) = code_and_message(error.status());
+        let data = serde_json::json!({ "details": details });
+        JsonRpcResponseType::Error(JsonRpcErrorResponse::error_with_data(code, message, data, id))
     }
 
     /// Routes a batch of JSON-RPC requests
@@ -336,9 +354,22 @@ async fn call_route(runtime: &RouteRuntime, mut call: RequestData) -> Result<Htt
     execute(runtime, call).await
 }
 
+/// The body of an answer as a JSON value: text that is not JSON is a string, and no body is `null`.
+async fn body_of(response: HttpResponse) -> Value {
+    let body = axum::body::to_bytes(into_axum(response).into_body(), usize::MAX)
+        .await
+        .unwrap_or_default();
+    if body.is_empty() {
+        return Value::Null;
+    }
+    serde_json::from_slice(&body).unwrap_or_else(|_| {
+        Value::String(String::from_utf8(body.to_vec()).unwrap_or_else(|_| "[binary data]".to_string()))
+    })
+}
+
 /// The JSON-RPC error of a call that its route refused or could not answer.
-fn code_and_message(error: &Error) -> (i32, &'static str) {
-    match error.status() {
+fn code_and_message(status: StatusCode) -> (i32, &'static str) {
+    match status {
         StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => (error_codes::INVALID_PARAMS, "Invalid params"),
         StatusCode::UNAUTHORIZED => (error_codes::UNAUTHORIZED, "Unauthorized"),
         StatusCode::FORBIDDEN => (error_codes::FORBIDDEN, "Forbidden"),

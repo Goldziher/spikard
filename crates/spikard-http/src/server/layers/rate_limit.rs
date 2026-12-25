@@ -2,15 +2,41 @@
 
 use super::{ClientAddress, LayerState, Step};
 use crate::error::Error;
+use crate::rate_limiter::RateLimiter;
 use crate::server::policy::RoutePolicy;
+use crate::server::route_table::RouteFamily;
 use axum::extract::{Request, State};
+use axum::http::Extensions;
 use axum::middleware::Next;
 use axum::response::Response;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The token that a request for the JSON-RPC endpoint took. The first call behind the same limiter uses it.
+#[derive(Clone)]
+pub(crate) struct CarrierToken {
+    limiter: Arc<RateLimiter>,
+    is_used: Arc<AtomicBool>,
+}
+
+impl CarrierToken {
+    fn new(limiter: &Arc<RateLimiter>) -> Self {
+        Self {
+            limiter: Arc::clone(limiter),
+            is_used: Arc::default(),
+        }
+    }
+
+    /// Use the token for a call behind `limiter`. False when it is of another limiter or used already.
+    fn take(&self, limiter: &Arc<RateLimiter>) -> bool {
+        Arc::ptr_eq(&self.limiter, limiter) && !self.is_used.swap(true, Ordering::Relaxed)
+    }
+}
 
 /// Answer 429 when [`check`] refuses the request.
 ///
 /// Records [`Step::RateLimit`]. A request without a [`ClientAddress`] shares one bucket with all others like it.
-pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, next: Next) -> Response {
+pub(crate) async fn enforce(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::RateLimit);
     let address = request
         .extensions()
@@ -21,23 +47,47 @@ pub(crate) async fn enforce(State(state): State<LayerState>, request: Request, n
     if let Err(error) = check(&policy, address) {
         return error.into_axum();
     }
+    if policy.family == RouteFamily::JsonRpc
+        && let Some(limiter) = &policy.rate_limit
+    {
+        request.extensions_mut().insert(CarrierToken::new(limiter));
+    }
     next.run(request).await
 }
 
 /// Take a token of `policy.rate_limit` for the address. A policy without a limiter accepts every request.
 ///
-/// [`admit`](crate::server::pipeline::admit) calls it for each JSON-RPC call.
-///
 /// # Errors
 ///
 /// Returns [`Error::RateLimited`].
-pub(crate) fn check(policy: &RoutePolicy, address: ClientAddress) -> Result<(), Error> {
+fn check(policy: &RoutePolicy, address: ClientAddress) -> Result<(), Error> {
     let Some(limiter) = &policy.rate_limit else {
         return Ok(());
     };
     limiter
         .check(address.0)
         .map_err(|retry_after| Error::RateLimited { retry_after })
+}
+
+/// Take a token for a JSON-RPC call. `extensions` are those of the request that carried it.
+///
+/// The request took a token in step 6 already. It counts for the first call that has the same limiter, so that a
+/// single call costs one token and a batch one for each item.
+///
+/// # Errors
+///
+/// Returns [`Error::RateLimited`].
+pub(crate) fn check_call(policy: &RoutePolicy, extensions: &Extensions) -> Result<(), Error> {
+    let is_paid = policy
+        .rate_limit
+        .as_ref()
+        .zip(extensions.get::<CarrierToken>())
+        .is_some_and(|(limiter, token)| token.take(limiter));
+    if is_paid {
+        return Ok(());
+    }
+    let address = extensions.get::<ClientAddress>().copied();
+    check(policy, address.unwrap_or(ClientAddress(None)))
 }
 
 #[cfg(test)]
