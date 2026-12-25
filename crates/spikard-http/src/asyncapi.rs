@@ -375,7 +375,13 @@ pub struct ValidateRequest {
 /// `POST /asyncapi/parse`
 ///
 /// Accepts a raw AsyncAPI 3.0 spec JSON body, returns structured parse result.
-pub(crate) async fn handle_asyncapi_parse(axum::extract::Json(body): axum::extract::Json<Value>) -> Response {
+pub(crate) async fn handle_asyncapi_parse(
+    body: Result<axum::extract::Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let axum::extract::Json(body) = match body {
+        Ok(body) => body,
+        Err(rejection) => return json_rejection_response(&rejection),
+    };
     match parse_asyncapi_value(&body) {
         Ok(result) => (StatusCode::OK, axum::Json(result)).into_response(),
         Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
@@ -386,8 +392,12 @@ pub(crate) async fn handle_asyncapi_parse(axum::extract::Json(body): axum::extra
 ///
 /// Validates a message payload against the declared channel schema.
 pub(crate) async fn handle_asyncapi_validate(
-    axum::extract::Json(body): axum::extract::Json<ValidateRequest>,
+    body: Result<axum::extract::Json<ValidateRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    let axum::extract::Json(body) = match body {
+        Ok(body) => body,
+        Err(rejection) => return json_rejection_response(&rejection),
+    };
     match validate_message(&body.spec, &body.channel, &body.message, &body.payload) {
         Ok((valid, errors)) => (StatusCode::OK, axum::Json(ValidationResponse { valid, errors })).into_response(),
         Err(error) => problem_response(StatusCode::BAD_REQUEST, &error),
@@ -408,22 +418,14 @@ pub(crate) async fn handle_asyncapi_json(State(state): State<AsyncApiState>) -> 
     }
 }
 
+/// Render a body that the JSON extractor rejects; the detail is the text of axum, for example the parse error.
+fn json_rejection_response(rejection: &axum::extract::rejection::JsonRejection) -> Response {
+    problem_response(rejection.status(), &rejection.body_text())
+}
+
+/// The problem of a client error, with the registered code that is closest to the status.
 fn problem_response(status: StatusCode, detail: &str) -> Response {
-    let body = serde_json::json!({
-        "type": "about:blank",
-        "title": status.canonical_reason().unwrap_or("Error"),
-        "status": status.as_u16(),
-        "detail": detail,
-    });
-    (
-        status,
-        [(
-            axum::http::header::CONTENT_TYPE,
-            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON,
-        )],
-        axum::Json(body),
-    )
-        .into_response()
+    crate::Error::from(crate::Error::HandlerStatus(status).to_problem().with_detail(detail)).into_axum()
 }
 
 #[cfg(test)]
