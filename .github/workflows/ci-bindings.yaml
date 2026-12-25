@@ -130,6 +130,8 @@ jobs:
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
   # ~keep The legs of `ffi-bindings` below use the C library that `ffi` builds. The others are a job of their own, so that
   # ~keep they do not wait for it. Both jobs have the same steps.
+
+  # ~keep The contract suite of Kotlin-Android has no leg and does not run: the support matrix shows "no result" for it.
   bindings:
     name: &binding-name >-
       ${{ matrix.language }}${{ contains(fromJSON('["php","csharp","kotlin","dart","zig","wasm"]'), matrix.language)
@@ -375,6 +377,22 @@ jobs:
       - name: Call each conversion bench once
         if: matrix.language == 'python' || matrix.language == 'node'
         run: mise run bench:binding:${{ matrix.language }} -- --smoke
+
+      # ~keep The Deno build of the package has its own loader, which the Node.js tests do not load. The count is 38 cases
+      # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
+      - name: Run the package tests in Deno
+        if: ${{ !cancelled() && matrix.language == 'wasm' }}
+        working-directory: crates/spikard-wasm
+        shell: bash
+        env:
+          NO_COLOR: "1"
+        run: |
+          pnpm run build:wasm:deno
+          pnpm run test:deno 2>&1 | tee "$RUNNER_TEMP/deno.log"
+          if ! grep -qE '^ok \| 40 passed \| 0 failed \(' "$RUNNER_TEMP/deno.log"; then
+            echo "::error::Deno did not run and pass exactly 40 tests"
+            exit 1
+          fi
 
       # ~keep A leg that failed before its suite ran has no report; the support-matrix job shows it as "no result".
       - name: Keep the E2E reports
