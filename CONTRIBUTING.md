@@ -107,7 +107,7 @@ The first two need the PHP, Elixir, Ruby and Node.js tools listed under [Prerequ
 cargo test --locked -p spikard -p spikard-core -p spikard-http -p spikard-graphql -p spikard-codegen
 ```
 
-CI runs the full suite on every pull request that changes a crate.
+CI runs the full suite on every pull request that changes a crate. It also measures the line coverage of the core Rust crates and compares it with the base commit; `mise run rust:coverage` writes the same report. `mise run bindings:test <language>` runs the package tests of one binding.
 
 The end-to-end suites under `e2e/<lang>/` are generated from `fixtures/`:
 
@@ -192,6 +192,10 @@ See the [Architecture Decision Records](docs/adr/) for the design rationale. ADR
 2. Add a fixture under `fixtures/`, and under `testing_data/` when a Rust test reads it.
 3. Expose it to the bindings through the public API of `crates/spikard` and `alef.toml`, then regenerate.
 4. Update the documentation.
+
+## Promoting a binding
+
+A pull request moves a binding up a tier when CI shows that it meets every criterion of the higher tier. [Promote a binding](docs/contributing/promote-a-binding.md) lists each criterion with the CI job or file that proves it, and open work for each Tier 3 binding. Issues with the [`help wanted`](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) label are open to anyone.
 
 ## Submitting a pull request
 
