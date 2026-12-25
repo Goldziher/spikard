@@ -78,6 +78,8 @@ tower-http = { version = "0.7.1", features = [
     "request-id",
     "compression-gzip",
     "compression-br",
+    "decompression-gzip",
+    "decompression-br",
     "timeout",
     "limit",
     "fs",

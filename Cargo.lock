@@ -4447,7 +4447,6 @@ dependencies = [
 name = "spikard-http"
 version = "0.18.0"
 dependencies = [
- "ahash",
  "anyhow",
  "asyncapiv3",
  "axum",
