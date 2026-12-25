@@ -1,9 +1,12 @@
 //! Load is generated only after the response assertions passed.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use axum::extract::Query;
+use axum::routing::get;
 use benchmark_harness::Error;
 use benchmark_harness::results::{Load, Measurement};
 use benchmark_harness::run::{LoadGenerator, VerifiedWorkload, measure};
@@ -27,19 +30,33 @@ impl LoadGenerator for FakeLoad {
         self.runs.fetch_add(1, Ordering::Relaxed);
         self.last_first_sequence
             .store(workload.first_sequence(), Ordering::Relaxed);
-        Ok(Measurement {
-            duration: Duration::from_secs(1),
-            request_count: REQUESTS_PER_RUN,
-            unexpected: BTreeMap::new(),
-            latency_us: Percentiles {
-                p50: 1.0,
-                p90: 1.0,
-                p99: 1.0,
-                p99_9: 1.0,
-            },
-            cpu_time: Duration::from_millis(1),
-            peak_memory_bytes: 1,
-        })
+        Ok(run_without_errors())
+    }
+}
+
+fn run_without_errors() -> Measurement {
+    Measurement {
+        duration: Duration::from_secs(1),
+        request_count: REQUESTS_PER_RUN,
+        unexpected: BTreeMap::new(),
+        latency_us: Percentiles {
+            p50: 1.0,
+            p90: 1.0,
+            p99: 1.0,
+            p99_9: 1.0,
+        },
+        cpu_time: Duration::from_millis(1),
+        peak_memory_bytes: 1,
+    }
+}
+
+/// Load under which the app starts to give wrong answers with the right status.
+struct BreakingLoad(Arc<AtomicBool>);
+
+impl LoadGenerator for BreakingLoad {
+    async fn run(&self, _workload: &VerifiedWorkload<'_>, _load: Load) -> Result<Measurement, Error> {
+        self.0.store(true, Ordering::Relaxed);
+        Ok(run_without_errors())
     }
 }
 
@@ -87,9 +104,44 @@ async fn should_run_load_when_the_assertions_pass() {
         .await
         .expect("a correct app");
     assert_eq!(samples.len(), 2);
-    assert_eq!(generator.runs.load(Ordering::Relaxed), 2);
-    // Three requests were sent before the load, and ten in the first run.
-    assert_eq!(generator.last_first_sequence.load(Ordering::Relaxed), 13);
+    // The first of the three runs warms the app up.
+    assert_eq!(generator.runs.load(Ordering::Relaxed), 3);
+    // Three requests before the load, and ten and one more in each of the two earlier runs.
+    assert_eq!(generator.last_first_sequence.load(Ordering::Relaxed), 25);
+}
+
+#[tokio::test]
+async fn should_invalidate_a_run_after_which_the_body_is_wrong() {
+    let broken = Arc::new(AtomicBool::new(false));
+    let app_state = Arc::clone(&broken);
+    let answer = move |Query(query): Query<HashMap<String, String>>| {
+        let greeting = if app_state.load(Ordering::Relaxed) {
+            "Bye"
+        } else {
+            "Hello"
+        };
+        async move { format!("{greeting}, {}", query["n"]) }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+    let address = listener.local_addr().expect("a bound address");
+    let router = axum::Router::new().route("/plain-text", get(answer));
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let suite = WorkloadSuite::bundled().expect("a valid workload file");
+    let case = suite.case("plain-text").expect("plain-text");
+    let samples = measure(case, address, LOAD, 1, &BreakingLoad(broken))
+        .await
+        .expect("an app that is correct at first");
+    assert_eq!(samples.len(), 1);
+    assert!(!samples[0].valid);
+    // The warm-up run took 3 to 13, so that the measured one starts at 14.
+    assert_eq!(
+        samples[0].unexpected,
+        BTreeMap::from([(
+            "after the run: body is \"Bye, 24\", expected \"Hello, 24\"".to_string(),
+            1
+        )])
+    );
 }
 
 #[tokio::test]
