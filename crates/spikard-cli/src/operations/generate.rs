@@ -23,6 +23,7 @@ use std::path::PathBuf;
 )]
 pub struct GenerateOpenapiRequest {
     /// Path to the `OpenAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/openapi.yaml"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -33,6 +34,7 @@ pub struct GenerateOpenapiRequest {
     /// File to write; without it the code is returned instead (the CLI prints it)
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/api.py"))]
     pub output: Option<ProjectPath>,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
@@ -61,6 +63,7 @@ pub struct GenerateOpenapiRequest {
 )]
 pub struct GenerateAsyncapiHandlersRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -69,6 +72,7 @@ pub struct GenerateAsyncapiHandlersRequest {
 
     /// File to write
     #[arg(long, short = 'o')]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/events.py"))]
     pub output: ProjectPath,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
@@ -97,6 +101,7 @@ pub struct GenerateAsyncapiHandlersRequest {
 )]
 pub struct GenerateJsonrpcRequest {
     /// Path to the `OpenRPC` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/openrpc.json"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -107,6 +112,7 @@ pub struct GenerateJsonrpcRequest {
     /// File to write (default: `handlers.<extension of the language>` in the project root)
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/rpc.py"))]
     pub output: Option<ProjectPath>,
 
     /// Report what would be written and write nothing
@@ -130,6 +136,7 @@ pub struct GenerateJsonrpcRequest {
 )]
 pub struct GenerateGraphqlRequest {
     /// Path to the GraphQL schema file (.graphql, .gql, or .json for introspection)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/schema.graphql"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -140,6 +147,7 @@ pub struct GenerateGraphqlRequest {
     /// File to write (default: `generated.<extension of the language>` in the project root)
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/graphql.py"))]
     pub output: Option<ProjectPath>,
 
     /// Part of the schema to generate code for; `rbs` exists for Ruby only
@@ -168,6 +176,7 @@ pub struct GenerateGraphqlRequest {
 )]
 pub struct GenerateProtobufRequest {
     /// Path to the .proto schema file
+    #[cfg_attr(feature = "mcp", schemars(example = &"proto/service.proto"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -177,6 +186,7 @@ pub struct GenerateProtobufRequest {
 
     /// File to write
     #[arg(long, short = 'o')]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/service.py"))]
     pub output: ProjectPath,
 
     /// Part of the schema to generate code for
@@ -187,6 +197,7 @@ pub struct GenerateProtobufRequest {
     /// Additional directory used to resolve imported .proto files. Repeat for multiple.
     #[arg(long)]
     #[serde(default)]
+    #[cfg_attr(feature = "mcp", schemars(example = ["proto/include"]))]
     pub include: Vec<ProjectPath>,
 
     /// Report what would be written and write nothing
@@ -236,10 +247,12 @@ pub struct GeneratePhpDtoRequest {
 #[allow(clippy::struct_excessive_bools, reason = "each flag is one independent option")]
 pub struct GenerateSqlRequest {
     /// Directory or single file with `.sql` queries annotated with `-- @http <METHOD> <PATH>` etc.
+    #[cfg_attr(feature = "mcp", schemars(example = &"sql/queries"))]
     pub queries: ProjectPath,
 
     /// Path to schema DDL, a file or a directory. Repeat for multiple; at least one is required.
     #[arg(long, required = true)]
+    #[cfg_attr(feature = "mcp", schemars(example = ["sql/schema.sql"]))]
     pub schema: Vec<ProjectPath>,
 
     /// SQL dialect of the schema and the queries
@@ -254,6 +267,7 @@ pub struct GenerateSqlRequest {
 
     /// Language to write sidecar entries for. Repeat for multiple; at least one is required.
     #[arg(long, value_enum, num_args = 1.., required = true)]
+    #[cfg_attr(feature = "mcp", schemars(example = ["python", "typescript"]))]
     pub lang: Vec<Language>,
 
     /// How decimals appear in JSON: `string-pattern` is lossless, `number` is lossy
@@ -302,6 +316,7 @@ pub struct GenerateSqlRequest {
 )]
 pub struct GenerateAsyncapiFixturesRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 
     /// Directory to write the fixtures to
@@ -330,6 +345,7 @@ pub struct GenerateAsyncapiFixturesRequest {
 )]
 pub struct GenerateAsyncapiTestAppRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 
     /// Language to generate code for
@@ -338,6 +354,7 @@ pub struct GenerateAsyncapiTestAppRequest {
 
     /// File to write
     #[arg(long, short = 'o')]
+    #[cfg_attr(feature = "mcp", schemars(example = &"tests/app.py"))]
     pub output: ProjectPath,
 
     /// Report what would be written and write nothing
@@ -361,6 +378,7 @@ pub struct GenerateAsyncapiTestAppRequest {
 )]
 pub struct GenerateAsyncapiBundleRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 
     /// Directory to write the fixtures and applications to
@@ -707,6 +725,7 @@ fn generate(
             dry_run: options.dry_run,
             files: Vec::new(),
             inline_code: Some(code),
+            warnings: Vec::new(),
         }),
         Rendered::Files(files) => write_files(workspace, files, options),
     }
@@ -717,9 +736,11 @@ fn write_files(
     files: Vec<RenderedFile>,
     options: WriteOptions,
 ) -> Result<GenerationResult, OperationError> {
+    let files = plan::run(workspace, files, options)?;
     Ok(GenerationResult {
         dry_run: options.dry_run,
-        files: plan::run(workspace, files, options)?,
+        warnings: plan::warnings(&files),
+        files,
         inline_code: None,
     })
 }

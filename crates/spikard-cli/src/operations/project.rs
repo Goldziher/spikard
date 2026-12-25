@@ -25,6 +25,7 @@ const DOCUMENTATION_URL: &str = "https://goldziher.github.io/spikard";
 )]
 pub struct InitProjectRequest {
     /// Name of the project to create
+    #[cfg_attr(feature = "mcp", schemars(example = &"my_api"))]
     pub name: String,
 
     /// Language of the project
@@ -58,6 +59,7 @@ pub struct InitProjectRequest {
 )]
 pub struct ValidateAsyncapiRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(example = &"api/asyncapi.yaml"))]
     pub schema: ProjectPath,
 }
 
@@ -89,6 +91,8 @@ pub struct InitResult {
     pub files: Vec<FileReport>,
     /// What to do next, such as installing dependencies
     pub next_steps: Vec<String>,
+    /// What to check although the run succeeded, such as files that were left as they are
+    pub warnings: Vec<String>,
 }
 
 /// Summary of a valid `AsyncAPI` schema.
@@ -232,9 +236,11 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
         _ => OperationError::Failed(error),
     })?;
     let options = WriteOptions::new(request.dry_run, request.force);
+    let files = plan::run(workspace, plan.files, options)?;
     Ok(InitResult {
         dry_run: options.dry_run,
-        files: plan::run(workspace, plan.files, options)?,
+        warnings: plan::warnings(&files),
+        files,
         next_steps: plan.next_steps,
     })
 }

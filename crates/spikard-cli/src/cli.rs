@@ -10,7 +10,7 @@ use crate::mcp::McpServerError;
 use crate::operations::Transport;
 use crate::operations::{
     self, AsyncApiValidationSummary, DoctorRequest, ErrorCode, ErrorDocument, ErrorReport, ExitStatus, FeatureSummary,
-    FeaturesRequest, FileAction, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
+    FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
     GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
     GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
     InitProjectRequest, InitResult, LanguageSupport, OperationError, ValidateAsyncapiRequest,
@@ -519,7 +519,7 @@ fn to_json<T: Serialize>(value: &T) -> Result<String, CliError> {
 }
 
 fn init_text(out: &mut String, result: &InitResult) -> fmt::Result {
-    files_text(out, result.dry_run, &result.files)?;
+    files_text(out, result.dry_run, &result.files, &result.warnings)?;
     if !result.dry_run {
         writeln!(out, "\nNext steps:")?;
         for (index, step) in result.next_steps.iter().enumerate() {
@@ -532,11 +532,11 @@ fn init_text(out: &mut String, result: &InitResult) -> fmt::Result {
 fn generation_text(out: &mut String, result: &GenerationResult) -> fmt::Result {
     match &result.inline_code {
         Some(code) => writeln!(out, "{code}"),
-        None => files_text(out, result.dry_run, &result.files),
+        None => files_text(out, result.dry_run, &result.files, &result.warnings),
     }
 }
 
-fn files_text(out: &mut String, dry_run: bool, files: &[FileReport]) -> fmt::Result {
+fn files_text(out: &mut String, dry_run: bool, files: &[FileReport], warnings: &[String]) -> fmt::Result {
     if dry_run {
         writeln!(out, "Dry run, nothing was written:")?;
     }
@@ -549,11 +549,8 @@ fn files_text(out: &mut String, dry_run: bool, files: &[FileReport]) -> fmt::Res
             file.description
         )?;
     }
-    if files.is_empty() {
-        writeln!(out, "Nothing to write")?;
-    }
-    if files.iter().any(|file| file.action == FileAction::SkipUserOwned) {
-        writeln!(out, "Skipped files are yours to edit. Pass --force to replace them.")?;
+    for warning in warnings {
+        writeln!(out, "warning: {warning}")?;
     }
     Ok(())
 }
