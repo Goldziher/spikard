@@ -121,7 +121,9 @@ def check_build(jobs: dict, binding: platforms.Binding, asset_name: str, rows: l
         *compare(f"{label} steps before the upload", order(before), ["import library", "checksum"]),
     ]
     directory = input_of(steps, "build-go-ffi", "output-dir")
-    patterns = input_of(steps, "upload-artifact", "path").split()
+    lines = (line.strip() for line in input_of(steps, "upload-artifact", "path").splitlines())
+    # The YAML block keeps its comments, and upload-artifact skips them. ~keep
+    patterns = [line for line in lines if line and not line.startswith("#")]
     for file in platforms.expand_assets(binding, EXAMPLE_VERSION):
         uploaded = any(fnmatch(f"{directory}/{file}", pattern) for pattern in patterns)
         errors += compare(f"{label} uploads {file}", uploaded, True)

@@ -270,6 +270,34 @@ class NativeAssetsTests(CheckCase):
         assert len(errors) == 1, errors
         assert "steps before the upload: found ['import library']" in errors[0], errors
 
+    def test_rejects_a_checksum_that_is_written_but_not_uploaded(self) -> None:
+        """The artifact path must cover the checksum file of every archive, and a comment does not."""
+        old = "            dist/go/*.tar.gz.sha256\n"
+        for new in ("", "            # dist/go/*.tar.gz.sha256\n"):
+            with self.subTest(new=new):
+                errors = self.errors_after(self.module.WORKFLOW, old, new, "build-go-ffi")
+                assert len(errors) == 4, errors
+                assert all("build-go-ffi uploads" in error and ".sha256: found False" in error for error in errors)
+
+    def test_rejects_an_empty_config(self) -> None:
+        """No configured targets is an error, not a pass."""
+        self.write(self.module.CONFIG, "")
+
+        errors = self.errors()
+
+        assert len(errors) == 2, errors
+        assert all("[go_native]" in error for error in errors), errors
+
+    def test_labels_match_alef(self) -> None:
+        """The names in platforms.toml equal alef's RustTarget::platform_for(Language::Go)."""
+        targets = self.module.platforms.load(ROOT).bindings["go"].targets
+        assert {target.triple: target.names["native"] for target in targets} == {
+            "aarch64-apple-darwin": "macos-arm64",
+            "aarch64-unknown-linux-gnu": "linux-aarch64",
+            "x86_64-pc-windows-msvc": "windows-x86_64",
+            "x86_64-unknown-linux-gnu": "linux-x86_64",
+        }
+
     def test_checks_the_other_files_when_one_is_missing(self) -> None:
         """A missing installer must not hide a workflow mismatch."""
         (self.root / self.module.INSTALLER).unlink()
