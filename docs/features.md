@@ -45,7 +45,7 @@ A WebSocket handler cannot send a message on its own, and all clients of an SSE 
 
 - GraphQL queries and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route_integration.rs), [guide](guides/graphql.md)
 
-No package can serve a gRPC method yet. See the [gRPC guide](guides/protobuf-grpc.md).
+gRPC is planned as a second preview in the Rust crates only. No package can serve a gRPC method yet: see the [gRPC guide](guides/protobuf-grpc.md).
 
 ## Language bindings
 
