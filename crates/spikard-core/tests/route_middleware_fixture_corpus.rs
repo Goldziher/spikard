@@ -95,8 +95,8 @@ fn try_parse<T: serde::de::DeserializeOwned>(file: &str, id: &str, key: &str, pa
 /// point: an unexpected pass fails just as loudly as an unexpected failure. ~keep
 ///
 /// Empty is the goal state, not an oversight. The four `cors.json` entries that used to live here
-/// spelled their keys `allow_origins`/`allow_methods`/`allow_headers` while both `CorsConfig` and
-/// the whole of `testing_data/cors/` use the `allowed_` prefix, so no canonical per-route CORS
+/// spelled their keys `allow_origins`/`allow_methods`/`allow_headers` while `CorsConfig`
+/// uses the `allowed_` prefix, so no canonical per-route CORS
 /// payload had ever deserialized. The fixtures were corrected rather than the types, because
 /// `allow_credentials` genuinely is `allow_`-prefixed and the `allowed_` collection keys are the
 /// established spelling everywhere else.

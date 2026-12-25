@@ -124,8 +124,9 @@ workflow checks the last three.
 | C FFI | `crates/spikard-ffi/Cargo.toml` (inherits the workspace version) |
 
 `packages/php/composer.json`, `packages/go/go.mod` and `packages/swift/Package.swift` hold no version, because
-those registries read it from a git tag. [#307](https://github.com/Goldziher/spikard/issues/307) tracks the Go module
-path and its tag scheme.
+those registries read it from a git tag. For Go that tag is `packages/go/vX.Y.Z`: the module is
+`github.com/Goldziher/spikard/packages/go`, and the repository root is no module. From version 2, Go requires the major
+version as a `/vN` suffix of the module path.
 
 ## Supported versions
 

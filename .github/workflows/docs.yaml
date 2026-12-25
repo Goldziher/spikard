@@ -14,6 +14,9 @@ on:
       - "crates/**"
       - "packages/**"
       - "fixtures/**"
+      - "testing_data/bench/published/**"
+      - "tools/benchmark-harness/**"
+      - "Cargo.lock"
       - "zensical.toml"
       - "alef.toml"
       - "mise.toml"
@@ -51,7 +54,7 @@ jobs:
   build:
     name: Build docs
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       actions: read
       contents: read
@@ -72,7 +75,7 @@ jobs:
       - name: Install Alef
         uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep docs:build needs only uv, which setup-python-env installed.
+      # ~keep docs:build needs uv, which setup-python-env installed, and cargo, which renders the benchmark tables.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:

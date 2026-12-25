@@ -101,6 +101,9 @@ fn arguments(
             option("-q", rate.to_string().into());
             concurrency
         }
+        Load::EventStreams { .. } | Load::Calls { .. } => {
+            return Err(Error::NotSupported("oha drives only HTTP requests"));
+        }
     };
     option("-c", concurrency.to_string().into());
     option("-z", format!("{}ms", duration.as_millis()).into());

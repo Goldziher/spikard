@@ -2807,38 +2807,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "prost"
-version = "0.14.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
-dependencies = [
- "bytes",
- "prost-derive",
-]
-
-[[package]]
-name = "prost-derive"
-version = "0.14.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
-dependencies = [
- "anyhow",
- "itertools",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "prost-types"
-version = "0.14.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
-dependencies = [
- "prost",
-]
-
-[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3476,7 +3444,6 @@ name = "spikard-core"
 version = "0.18.0"
 dependencies = [
  "anyhow",
- "base64 0.23.1",
  "bytes",
  "http",
  "indexmap",
@@ -3485,11 +3452,8 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "serde_qs",
  "thiserror 2.0.24",
  "tokio",
- "tracing",
- "url",
  "uuid",
 ]
 
@@ -3540,8 +3504,6 @@ dependencies = [
  "lru",
  "mime",
  "multer",
- "prost",
- "prost-types",
  "regex",
  "rustc-hash",
  "serde",
@@ -3560,8 +3522,6 @@ dependencies = [
  "url",
  "urlencoding",
  "utoipa",
- "utoipa-redoc",
- "utoipa-swagger-ui",
  "uuid",
 ]
 
@@ -4263,42 +4223,6 @@ dependencies = [
  "syn 3.0.10",
  "uuid",
 ]
-
-[[package]]
-name = "utoipa-redoc"
-version = "7.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eab923f05c427c0d0729f292d84a74e1c7b34bb97463448fec1492cc4a9e7262"
-dependencies = [
- "axum",
- "serde",
- "serde_json",
- "utoipa",
-]
-
-[[package]]
-name = "utoipa-swagger-ui"
-version = "10.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f1fd2f9615838885c6ff4115fde8a2b58825dc7b4617f78d29c167377a15c92"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "mime_guess",
- "regex",
- "serde",
- "serde_json",
- "url",
- "utoipa",
- "utoipa-swagger-ui-vendored",
- "zip",
-]
-
-[[package]]
-name = "utoipa-swagger-ui-vendored"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "552a64d6a0d251ae28bc021838800943cce60c9ec2e60ff331f54e79f696268f"
 
 [[package]]
 name = "uuid"

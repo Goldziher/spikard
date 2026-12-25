@@ -1,6 +1,6 @@
 //! The error bodies a client receives: RFC 9457 problem details.
 
-use crate::POOL_SIZE;
+use crate::{POOL_SIZE, counting};
 use criterion::{BenchmarkId, Criterion};
 use serde_json::{Value, json};
 use spikard_core::{ProblemDetails, ValidationError, ValidationErrorDetail};
@@ -50,7 +50,9 @@ pub fn benches(criterion: &mut Criterion) {
     assert_eq!(problem["detail"], "No order with id 0");
     let mut detail_cycle = details.iter().cycle();
     group.bench_function(BenchmarkId::new("problem_details", "not_found"), |bencher| {
-        bencher.iter(|| detail_cycle.next().map(|detail| not_found_problem(black_box(detail))));
+        counting::iter(bencher, || {
+            detail_cycle.next().map(|detail| not_found_problem(black_box(detail)))
+        });
     });
 
     for (label, error_count) in [("1_error", 1), ("10_errors", 10)] {
@@ -61,7 +63,9 @@ pub fn benches(criterion: &mut Criterion) {
 
         let mut error_cycle = errors.iter().cycle();
         group.bench_function(BenchmarkId::new("problem_details", label), |bencher| {
-            bencher.iter(|| error_cycle.next().map(|error| validation_problem(black_box(error))));
+            counting::iter(bencher, || {
+                error_cycle.next().map(|error| validation_problem(black_box(error)))
+            });
         });
     }
 

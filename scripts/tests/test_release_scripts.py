@@ -25,6 +25,8 @@ import changelog  # noqa: E402
 import check_platforms  # noqa: E402
 import pin_test_app  # noqa: E402
 import platforms  # noqa: E402
+import published_suite  # noqa: E402
+import release_report  # noqa: E402
 import verify_registries  # noqa: E402
 import version_pins  # noqa: E402
 
@@ -123,6 +125,11 @@ class CheckPlatformsTests(unittest.TestCase):
             with self.subTest(job=name):
                 edit = in_job(name, without_target("aarch64-unknown-linux-musl"))
                 self.assert_rejects(check_platforms.PUBLISH, edit, "missing aarch64-unknown-linux-musl")
+
+    def test_the_go_installer_is_tested_on_every_go_target(self) -> None:
+        """Go is Tier 2 and names a test job, which covers each target of the binding."""
+        edit = in_job("test-go-setup", without_target("x86_64-pc-windows-msvc"))
+        self.assert_rejects(check_platforms.PUBLISH, edit, "test job of go: missing x86_64-pc-windows-msvc")
 
     def test_a_wrong_name_or_runtime_in_a_matrix_fails(self) -> None:
         """The RID and the PHP versions come from the file too."""
@@ -279,22 +286,33 @@ class PinTestAppTests(unittest.TestCase):
         assert steps.index(setup[0]) < next(index for index, step in enumerate(steps) if step.startswith("go build"))
         rehearsal = (ROOT / ".github/workflows/release-rehearsal.yaml").read_text(encoding="utf-8")
         assert "-print-env" not in rehearsal
-        for workflow in (rehearsal, (ROOT / check_platforms.VERIFY).read_text(encoding="utf-8")):
-            assert "mise run test-apps:go" in workflow
+        assert "mise run test-apps:go" in rehearsal
+        build = [" ".join(command) for command in published_suite.APPS["go"].build]
+        assert build == [step for step in steps if step in setup or step.startswith("go build")]
 
     def test_the_php_job_installs_the_extension_before_the_suite(self) -> None:
-        """run_tests.php ends with an error when the extension is missing, and Composer cannot install it."""
+        """run_tests.php ends with an error when the extension is missing, and Composer cannot install it.
+
+        composer.lock holds a PHPUnit that the oldest PHP cannot run, so Composer must resolve again.
+        """
         jobs = yaml.safe_load((ROOT / check_platforms.VERIFY).read_text(encoding="utf-8"))["jobs"]
         steps = [step.get("run", step.get("uses", "")) for step in jobs["test-php"]["steps"]]
-        order = ("setup-php@", "setup-rust@", "test_apps/php/install.sh", "composer update", "mise run test-apps:php")
+        order = ("setup-php@", "setup-rust@", 'published_suite.py php "$VERSION"')
         found = [index for part in order for index, step in enumerate(steps) if part in step]
         assert len(found) == len(order)
         assert found == sorted(found)
+        assert published_suite.APPS["php"].install("1.2.3") == [
+            ["bash", "install.sh", "1.2.3"],
+            ["composer", "update", "--no-interaction"],
+        ]
 
     def test_the_workflow_pins_every_app(self) -> None:
-        """No other substitution is left in the workflow."""
+        """published_suite.py pins the app it is given, and no other substitution is left in the workflow.
+
+        `go get` pins the Go module, so that app needs no pin.
+        """
         text = (ROOT / check_platforms.VERIFY).read_text(encoding="utf-8")
-        assert sorted(re.findall(r"pin_test_app\.py (\w+) ", text)) == sorted(pin_test_app.PINS)
+        assert sorted(re.findall(r"published_suite\.py (\w+) ", text)) == sorted([*pin_test_app.PINS, "go"])
         assert not re.search(r"\b(sed|perl) -", text)
 
     def test_an_unknown_app_or_version_is_refused(self) -> None:
@@ -468,6 +486,15 @@ class ReleaseReportTests(unittest.TestCase):
         assert self.report({"verify": "success", "test-node": "skipped"}, ["pypi"]).returncode == 0
         assert self.report({"verify": "success", "test-node": "failure"}, ["pypi"]).returncode == 1
         assert self.report({"verify": "skipped", "test-node": "skipped"}, ["pypi"]).returncode == 1
+
+    def test_the_go_link_job_follows_the_go_registry(self) -> None:
+        """It has the gate of test-go, and is excused only with it."""
+        jobs = check_platforms.read_workflow(ROOT, check_platforms.VERIFY)["jobs"]
+        for name, registry in release_report.EXTRA_JOBS.items():
+            with self.subTest(job=name):
+                assert jobs[name]["if"] == jobs[MATRIX.registries[registry].test_job]["if"]
+                assert self.report({"verify": "success", name: "skipped"}, ["npm"]).returncode == 0
+                assert self.report({"verify": "success", name: "skipped"}, [registry]).returncode == 1
 
     def test_nothing_checked_is_not_a_pass(self) -> None:
         """No job and no registry both fail."""
