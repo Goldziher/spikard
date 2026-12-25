@@ -275,11 +275,18 @@ class DocsClaimsTests(unittest.TestCase):
     def test_code_generation_guide_needs_no_label(self) -> None:
         """The guide about generated code can name both protocols, but cannot give their handlers to a binding."""
         page = "docs/guides/code-generation.md"
-        self.write(page, "# Code generation\n\n- **GraphQL**: APIs with resolvers\n")
+        generated = (
+            "# Code generation\n\n- **GraphQL**: APIs with resolvers\n\n"
+            "For Python, `types` writes an enum for each GraphQL enum.\n\n"
+            "| Language | Protocol | Missing names |\n| --- | --- | --- |\n| Elixir | GraphQL | `Spikard.Router` |\n"
+        )
+        self.write(page, generated)
         code, output = self.check(self.root)
         assert code == 0, output
-        self.append(page, "\nPython serves the GraphQL API.\n")
-        self.assert_reported(f"{page}: gives a language binding gRPC or GraphQL handlers")
+        for claim in ("Python serves the GraphQL API.", "Ruby has GraphQL resolvers."):
+            with self.subTest(claim=claim):
+                self.write(page, f"{generated}\n{claim}\n")
+                self.assert_reported(f"{page}: gives a language binding gRPC or GraphQL handlers")
 
     def test_comparison_without_statements_fails(self) -> None:
         """A comparison page without a table exits with its own status."""

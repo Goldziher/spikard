@@ -261,14 +261,18 @@ def statements(text: str) -> list[str]:
     return [" ".join(sentence.split()) for unit in UNIT_RE.split(prose) for sentence in SENTENCE_RE.split(unit)]
 
 
-def preview_problem(sentence: str, labelled: bool) -> str | None:
-    """Say what is wrong with one sentence that names gRPC or GraphQL. A labelled page has its label elsewhere."""
+def preview_problem(sentence: str, labelled: bool, about_codegen: bool = False) -> str | None:
+    """Say what is wrong with one sentence that names gRPC or GraphQL. A labelled page has its label elsewhere.
+
+    A page about code generation names a binding with a protocol to say what the generators write, so there the sentence
+    must also offer to serve the protocol.
+    """
     rest = CODEGEN_RE.sub("", sentence)
     if GENERATE_RE.search(rest) and not SERVE_RE.search(rest):
         return None
     if not PROTOCOL_RE.search(rest) or LIMIT_RE.search(rest):
         return None
-    if BINDING_RE.search(rest):
+    if BINDING_RE.search(rest) and (not about_codegen or SERVING_RE.search(rest)):
         return "gives a language binding gRPC or GraphQL handlers"
     return (
         None
@@ -293,7 +297,7 @@ def check_previews(root: Path) -> tuple[int, int, list[str]]:
         if PREVIEW_PAGE_RE.search(page) and not notice:
             problems.append(f'{page}: no "Rust-only preview" notice')
         labelled = notice or page == CODEGEN_PAGE
-        found = ((preview_problem(sentence, labelled), sentence) for sentence in named)
+        found = ((preview_problem(sentence, labelled, page == CODEGEN_PAGE), sentence) for sentence in named)
         problems += [f"{page}: {problem}: {sentence}" for problem, sentence in found if problem]
     return pages, mentions, problems
 
