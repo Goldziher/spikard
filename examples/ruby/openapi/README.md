@@ -41,5 +41,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/orders -H 'conten
 422
 ```
 
-The gem does not check limits such as `minimum` before the handler yet, see
+The gem does not check limits such as `minimum` yet, only the types. `Order` in [`api/models.rb`](api/models.rb) refuses a
+quantity of 0, so the handler does not run, but the request gets status 500 and not 422. See
 [#234](https://github.com/Goldziher/spikard/issues/234).
