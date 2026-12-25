@@ -127,7 +127,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -137,8 +137,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # ~keep mise.ci.toml locks each matrix Python; UV_PYTHON makes uv use that interpreter and
-      # ~keep never fall back to downloading another one.
+      # ~keep mise.ci.toml locks the matrix Pythons except 3.14, which mise installs unlocked. UV_PYTHON makes uv use
+      # ~keep that interpreter and never fall back to downloading another one.
       - name: Install uv and Python
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
@@ -146,13 +146,10 @@ jobs:
           tools: uv python=${{ matrix.python-version }}
 
       - name: Update pyproject.toml version
-        working-directory: test_apps/python
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i.bak "s/spikard==.*/spikard==$VERSION\",/" pyproject.toml
-          rm -f pyproject.toml.bak
+        run: python3 scripts/ci/release/pin_test_app.py python "$VERSION"
 
       - name: Install dependencies
         working-directory: test_apps/python
@@ -223,12 +220,10 @@ jobs:
         run: gem install bundler -v 4.0.0 --no-document
 
       - name: Update Gemfile version
-        working-directory: test_apps/ruby
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i.bak "s/gem 'spikard', '.*/gem 'spikard', '$VERSION'/" Gemfile
-          rm -f Gemfile.bak
+        run: python3 scripts/ci/release/pin_test_app.py ruby "$VERSION"
 
       - name: Install dependencies
         working-directory: test_apps/ruby
@@ -246,7 +241,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26]
-        php-version: ["8.3", "8.4"]
+        php-version: ["8.3", "8.4", "8.5"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -301,13 +296,10 @@ jobs:
           toolchain: ${{ matrix.rust-version }}
 
       - name: Update Cargo.toml version
-        working-directory: test_apps/rust
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i.bak "s/spikard = \".*\"/spikard = \"$VERSION\"/" Cargo.toml
-          rm -f Cargo.toml.bak
+        run: python3 scripts/ci/release/pin_test_app.py rust "$VERSION"
 
       - name: Update Cargo.lock
         working-directory: test_apps/rust
@@ -318,10 +310,18 @@ jobs:
         run: cargo test
 
   test-elixir:
-    name: Test Elixir package (Ubuntu, Elixir 1.18 / OTP 27)
+    name: Test Elixir package (${{ matrix.os }}, Elixir ${{ matrix.elixir-version }} / OTP ${{ matrix.otp-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.hex == 'true' }}
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # ~keep OTP 25 loads the library for NIF 2.16, OTP 27 the one for 2.17.
+        include:
+          - { os: ubuntu-24.04, elixir-version: "1.17", otp-version: "25" }
+          - { os: ubuntu-24.04, elixir-version: "1.18", otp-version: "27" }
+          - { os: windows-latest, elixir-version: "1.18", otp-version: "27" }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -331,21 +331,28 @@ jobs:
       - name: Setup Elixir
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          elixir-version: "1.18"
-          otp-version: "27"
+          elixir-version: ${{ matrix.elixir-version }}
+          otp-version: ${{ matrix.otp-version }}
 
       - name: Update mix.exs dependency version
-        working-directory: test_apps/elixir
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i "s/@version \".*\"/@version \"$VERSION\"/" mix.exs
+        run: python3 scripts/ci/release/pin_test_app.py elixir "$VERSION"
 
       - name: Install dependencies
         working-directory: test_apps/elixir
         run: mix deps.get
 
+      # ~keep Compiling the package downloads the library of this platform from the GitHub release.
+      - name: Load the native library
+        working-directory: test_apps/elixir
+        run: mix run -e 'Spikard.Native.schema_query_only()'
+
+      # ~keep The generated suite starts its server through the `elixir` launcher, a batch file on Windows, and has never
+      # ~keep run there. The Windows leg checks the library only.
       - name: Run tests
+        if: runner.os != 'Windows'
         working-directory: test_apps/elixir
         run: mix test
 
@@ -442,14 +449,10 @@ jobs:
           install: "false"
 
       - name: Update build.zig.zon dependency version
-        working-directory: test_apps/zig
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          NEW_URL="https://github.com/Goldziher/spikard/releases/download/v$VERSION/spikard-zig-v$VERSION.tar.gz"
-          sed -i "s#\.url = \"[^\"]*\"#.url = \"$NEW_URL\"#" build.zig.zon
-          # The placeholder hash is recomputed and injected by `mise run test-apps:zig`
-          # (scripts/ci/zig-inject-dep-hashes.py), so only the URL is updated here.
+        run: python3 scripts/ci/release/pin_test_app.py zig "$VERSION"
 
       - name: Build mock server
         run: cd test_apps/rust && cargo build --release --bin mock-server
@@ -483,23 +486,23 @@ jobs:
           tools: java
 
       - name: Update pom.xml dependency version
-        working-directory: test_apps/java
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          perl -0777 -pi -e "s/(<groupId>dev\.spikard<\/groupId>\s*<artifactId>spikard<\/artifactId>\s*<version>)[^<]+(<\/version>)/\$1$VERSION\$2/" pom.xml
+        run: python3 scripts/ci/release/pin_test_app.py java "$VERSION"
 
       - name: Run tests
         run: mise run test-apps:java
 
   test-csharp:
-    name: Test C# package (${{ matrix.os }})
+    name: Test C# package (${{ matrix.os }}, .NET ${{ matrix.dotnet-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.nuget == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26, windows-latest]
+        dotnet-version: ["10.0"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -516,7 +519,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ matrix.dotnet-version }}.x
 
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -524,13 +527,10 @@ jobs:
           install: "false"
 
       - name: Update csproj dependency version
-        working-directory: test_apps/csharp
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i.bak "s#<PackageReference Include=\"Spikard\" Version=\"[^\"]*\" />#<PackageReference Include=\"Spikard\" Version=\"$VERSION\" />#" Spikard.E2eTests.csproj
-          rm -f Spikard.E2eTests.csproj.bak
+        run: python3 scripts/ci/release/pin_test_app.py csharp "$VERSION"
 
       - name: Run tests
         run: mise run test-apps:csharp
@@ -567,11 +567,10 @@ jobs:
           install: "false"
 
       - name: Update build.gradle.kts dependency version
-        working-directory: test_apps/kotlin
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i "s#dev\.spikard:spikard-kotlin:[^\"]*#dev.spikard:spikard-kotlin:$VERSION#" build.gradle.kts
+        run: python3 scripts/ci/release/pin_test_app.py kotlin "$VERSION"
 
       - name: Build mock server
         run: cd e2e/rust && cargo build --release --bin mock-server
@@ -607,11 +606,10 @@ jobs:
           install: "false"
 
       - name: Update build.gradle.kts dependency version
-        working-directory: test_apps/kotlin_android
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i "s#dev\.spikard:spikard-android:[^\"]*#dev.spikard:spikard-android:$VERSION#g" build.gradle.kts
+        run: python3 scripts/ci/release/pin_test_app.py kotlin_android "$VERSION"
 
       - name: Build mock server
         run: cd e2e/rust && cargo build --release --bin mock-server
@@ -620,13 +618,14 @@ jobs:
         run: mise run test-apps:kotlin_android
 
   test-dart:
-    name: Test Dart package (${{ matrix.os }})
+    name: Test Dart package (${{ matrix.os }}, Dart ${{ matrix.sdk }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.pub == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26]
+        sdk: ["3.13"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -642,6 +641,8 @@ jobs:
       # ~keep Dart stays on its setup action (org toolchain policy).
       - name: Setup Dart
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ matrix.sdk }}
 
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -649,11 +650,10 @@ jobs:
           install: "false"
 
       - name: Update pubspec.yaml dependency version
-        working-directory: test_apps/dart
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i "s/spikard: \^.*/spikard: ^$VERSION/" pubspec.yaml
+        run: python3 scripts/ci/release/pin_test_app.py dart "$VERSION"
 
       - name: Run tests
         run: mise run test-apps:dart
@@ -680,12 +680,10 @@ jobs:
           install: "false"
 
       - name: Update Package.swift dependency version
-        working-directory: test_apps/swift_e2e
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          sed -i.bak "s#branch: \"release/swift/[^\"]*\"#branch: \"release/swift/$VERSION\"#" Package.swift
-          rm -f Package.swift.bak
+        run: python3 scripts/ci/release/pin_test_app.py swift_e2e "$VERSION"
 
       # ~keep Downloads the bundle and compares it with the checksum in the released Package.swift.
       - name: Resolve the package

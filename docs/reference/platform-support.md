@@ -18,6 +18,15 @@ missing. On any other platform, build from source.
 | macOS x86_64, best effort | - | - | - | - | - | - | - | yes | - | - | - |
 | Windows arm64, best effort | - | yes | - | - | - | - | - | yes | - | - | - |
 
+## Oldest glibc
+
+| glibc | Linux glibc packages that need it |
+| --- | --- |
+| 2.17 | Python, TypeScript / Node |
+| 2.28 | Go, Java, C#, C, CLI |
+| 2.36 | Ruby |
+| 2.39 | PHP, Elixir, Dart |
+
 ## Language versions
 
 | Binding | Tier | Versions |

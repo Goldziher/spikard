@@ -174,6 +174,11 @@ def docs_page(matrix: Matrix) -> str:
         cells = ("yes" if target in binding.targets else "-" for binding in bindings)
         suffix = "" if target.required else ", best effort"
         lines.append(f"| {target.label}{suffix} | " + " | ".join(cells) + " |")
+    floors: dict[str, list[str]] = {}
+    for binding in bindings:
+        floors.setdefault(binding.settings["glibc"], []).append(binding.label)
+    lines += ["", "## Oldest glibc", "", "| glibc | Linux glibc packages that need it |", "| --- | --- |"]
+    lines += [f"| {floor} | {', '.join(floors[floor])} |" for floor in sorted(floors)]
     lines += ["", "## Language versions", "", "| Binding | Tier | Versions |", "| --- | --- | --- |"]
     lines += [
         f"| {binding.label} | {binding.tier} | {', '.join(binding.settings['runtimes'])} |"

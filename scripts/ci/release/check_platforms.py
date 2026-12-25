@@ -23,8 +23,13 @@ if TYPE_CHECKING:
 
 PUBLISH = ".github/workflows/publish.yaml"
 VERIFY = ".github/workflows/test-published-packages.yaml"
+MISE = "mise.toml"
 CSHARP = "packages/csharp/Spikard"
 VERIFY_JOB = "verify"
+GLIBC = "linux-gnu"
+# The glibc of what a Linux library is linked on. A runner or image that is not listed has no known version. ~keep
+BUILD_GLIBC = {"ubuntu-24.04": "2.39", "ubuntu-24.04-arm": "2.39", "bookworm": "2.36", "manylinux2014": "2.17"}
+NAPI_CROSS_GLIBC = "2.17"
 REPORT_JOB = "report"
 
 
@@ -72,10 +77,11 @@ def matrix_rows(job: dict) -> list[dict]:
 
 
 def step_input(job: dict, action: str, name: str) -> str:
-    """One input of the step that uses an action, or an empty string."""
+    """One input of the first step that uses an action, or of any step when none is named; else an empty string."""
     for step in job.get("steps", []):
-        if f"/{action}@" in step.get("uses", ""):
-            return str(step.get("with", {}).get(name, ""))
+        inputs = step.get("with", {})
+        if f"/{action}@" in step.get("uses", "") or (not action and name in inputs):
+            return str(inputs.get(name, ""))
     return ""
 
 
@@ -111,6 +117,55 @@ def check_runtime_axis(report: Report, where: str, job: dict, binding: platforms
     for target in binding.targets:
         found = [str(row.get(key)) for row in matrix_rows(job) if row["target"] == target.triple]
         report.same(f"{where}: {key} for {target.triple}", found, runtimes)
+
+
+def linked_glibc(job: dict, row: dict) -> str:
+    """The glibc version a matrix row links against: a pinned floor, else that of its container or runner."""
+    if row.get("use_napi_cross"):
+        return NAPI_CROSS_GLIBC
+    if pinned := re.search(r"\d+\.\d+", step_input(job, "", "glibc-version")):
+        return pinned[0]
+    architecture = row["target"].partition("-")[0]
+    wheel_image = step_input(job, "build-python-wheels", f"manylinux-{architecture}-image")
+    place = wheel_image or str(row.get("image", "")).rpartition("-")[2] or row["os"]
+    return BUILD_GLIBC.get(place, f"unknown ({place})")
+
+
+def check_glibc(report: Report, root: Path, matrix: platforms.Matrix) -> None:
+    """The glibc version on the support page is the one every Linux glibc leg links against."""
+    jobs = read_workflow(root, PUBLISH)["jobs"]
+    for binding in matrix.bindings.values():
+        job = jobs.get(binding.build_job, {})
+        found = {linked_glibc(job, row) for row in matrix_rows(job) if row["target"].endswith(GLIBC)}
+        report.same(f"{PUBLISH}: glibc of {binding.build_job}", found, [binding.settings["glibc"]])
+
+
+def tested_runtimes(root: Path, job: dict, binding: platforms.Binding) -> set[str]:
+    """The language versions that the published-package test of a binding runs on."""
+    test = binding.settings["published_test"]
+    if axis := test.get("axis"):
+        matrix = matrix_of(job)
+        return {str(value) for value in matrix.get(axis, [])} | {
+            str(row[axis]) for row in matrix.get("include", []) if axis in row
+        }
+    tool = test["tool"]
+    if step_input(job, "setup-mise", "tools") != tool:
+        return set()
+    version = tomllib.loads((root / MISE).read_text(encoding="utf-8"))["tools"][tool]
+    listed = (
+        runtime for runtime in binding.settings["runtimes"] if re.search(rf"(^|-){re.escape(runtime)}\.", version)
+    )
+    return set(listed) or {version}
+
+
+def check_runtimes(report: Report, root: Path, matrix: platforms.Matrix) -> None:
+    """Every language version on the support page has a published-package test, and no other one is tested."""
+    jobs = read_workflow(root, VERIFY)["jobs"]
+    for binding in matrix.bindings.values():
+        if binding.settings["runtimes"]:
+            job = jobs.get(binding.settings["published_test"]["job"], {})
+            where = f"{VERIFY}: versions tested for {binding.key}"
+            report.same(where, tested_runtimes(root, job, binding), binding.settings["runtimes"])
 
 
 def check_test_job(report: Report, jobs: dict, binding: platforms.Binding) -> None:
@@ -205,7 +260,9 @@ def check_docs(report: Report, root: Path, matrix: platforms.Matrix) -> None:
 
 CHECKS: tuple[Callable[[Report, Path, platforms.Matrix], None], ...] = (
     check_publish_workflow,
+    check_glibc,
     check_verify_workflow,
+    check_runtimes,
     check_node_metadata,
     check_nuget_metadata,
     check_elixir_metadata,

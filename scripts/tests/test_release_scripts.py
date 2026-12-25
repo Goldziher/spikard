@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 import changelog  # noqa: E402
 import check_platforms  # noqa: E402
+import pin_test_app  # noqa: E402
 import platforms  # noqa: E402
 import verify_registries  # noqa: E402
 import version_pins  # noqa: E402
@@ -33,6 +35,7 @@ CHECKED_FILES = (
     check_platforms.PUBLISH,
     ".github/workflows/publish-pubdev.yaml",
     check_platforms.VERIFY,
+    check_platforms.MISE,
     "crates/spikard-node/package.json",
     "packages/csharp/Spikard/runtime.json.template",
     "packages/csharp/Spikard/Spikard.csproj",
@@ -169,6 +172,37 @@ class CheckPlatformsTests(unittest.TestCase):
             check_platforms.VERIFY, lambda text: text.replace("        test-zig,\n", ""), "needs of report: missing"
         )
 
+    def test_a_language_version_without_a_test_fails(self) -> None:
+        """A version on the support page is one that the published package was installed on."""
+        for job, old, new, message in (
+            ("test-python", ', "3.14"]', "]", "tested for python: missing 3.14"),
+            ("test-php", '"8.4", "8.5"', '"8.4"', "tested for php: missing 8.5"),
+            ("test-elixir", 'elixir-version: "1.17"', 'elixir-version: "1.18"', "tested for elixir: missing 1.17"),
+            ("test-java", "tools: java", "tools: java=21", "tested for java: missing 25"),
+        ):
+            with self.subTest(job=job):
+                edit = in_job(job, lambda text, old=old, new=new: text.replace(old, new, 1))
+                self.assert_rejects(check_platforms.VERIFY, edit, message)
+        self.assert_rejects(
+            check_platforms.MISE,
+            lambda text: re.sub(r'(?m)^go = "[\d.]+"', 'go = "1.28.0"', text),
+            "tested for go: missing 1.27",
+            "not in platforms.toml: 1.28.0",
+        )
+
+    def test_a_build_against_another_glibc_fails(self) -> None:
+        """The support page would promise a system on which the package does not load."""
+        for job, old, new, message in (
+            ("build-node", "use_napi_cross: true", "use_napi_cross: false", "build-node: not in platforms.toml"),
+            ("build-python", "manylinux2014", "manylinux_2_28", "build-python: not in platforms.toml"),
+            ("build-ruby", "ruby:4.0.10-bookworm", "ruby:4.0.10-trixie", "build-ruby: not in platforms.toml"),
+            ("build-php", "os: ubuntu-24.04,", "os: ubuntu-latest,", "build-php: not in platforms.toml"),
+            ("build-cli", 'glibc-version: "2.28"', 'glibc-version: "2.35"', "build-cli: missing 2.28"),
+        ):
+            with self.subTest(job=job):
+                edit = in_job(job, lambda text, old=old, new=new: text.replace(old, new, 1))
+                self.assert_rejects(check_platforms.PUBLISH, edit, f"glibc of {message}")
+
     def test_a_tier_1_binding_cannot_leave_a_target_out(self) -> None:
         """`unsupported` is for Tier 2 and Tier 3."""
         settings = {"tier": 1, "unsupported": {"x86_64-pc-windows-msvc": "reason"}}
@@ -179,6 +213,55 @@ class CheckPlatformsTests(unittest.TestCase):
         else:
             message = "accepted"
         assert "must build every required target" in message
+
+
+class PinTestAppTests(unittest.TestCase):
+    """The published-package tests install the version they are given."""
+
+    def pin(self, app: str, version: str, edit: Callable[[str], str] = str) -> tuple[int, str, str]:
+        """Pin a copy of the committed app. Returns the exit code, the errors and the file."""
+        source = Path("test_apps") / app / pin_test_app.PINS[app].file
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / source
+            target.parent.mkdir(parents=True)
+            target.write_text(edit((ROOT / source).read_text(encoding="utf-8")), encoding="utf-8")
+            result = run("pin_test_app.py", app, version, directory)
+            return result.returncode, result.stderr, target.read_text(encoding="utf-8")
+
+    def test_every_app_names_the_version_and_nothing_else_changes(self) -> None:
+        """The committed apps are the input, so a new layout fails here before it fails in a release."""
+        for app, entry in pin_test_app.PINS.items():
+            with self.subTest(app=app):
+                before = (ROOT / "test_apps" / app / entry.file).read_text(encoding="utf-8").splitlines()
+                code, errors, text = self.pin(app, VERSION)
+                assert (code, errors) == (0, "")
+                changed = [line for line in text.splitlines() if line not in before]
+                assert changed
+                assert all(VERSION in line for line in changed), changed
+                assert len(text.splitlines()) == len(before)
+        assert "pytest>=7.4" in self.pin("python", VERSION)[2]
+        assert tomllib.loads(self.pin("rust", VERSION)[2])["dependencies"]["spikard"]["version"] == f"={VERSION}"
+
+    def test_an_app_without_the_pin_fails(self) -> None:
+        """A replacement that matches nothing would test the version of the committed app."""
+        for app, entry in pin_test_app.PINS.items():
+            with self.subTest(app=app):
+                code, errors, _ = self.pin(
+                    app, VERSION, lambda text, lead=entry.lead: re.sub(lead, "other", text, flags=re.MULTILINE)
+                )
+                assert code == 1
+                assert "found 0" in errors
+
+    def test_the_workflow_pins_every_app(self) -> None:
+        """No other substitution is left in the workflow."""
+        text = (ROOT / check_platforms.VERIFY).read_text(encoding="utf-8")
+        assert sorted(re.findall(r"pin_test_app\.py (\w+) ", text)) == sorted(pin_test_app.PINS)
+        assert not re.search(r"\b(sed|perl) -", text)
+
+    def test_an_unknown_app_or_version_is_refused(self) -> None:
+        """Nothing else reaches a file."""
+        assert run("pin_test_app.py", "cobol", "1.2.3").returncode == 1
+        assert run("pin_test_app.py", "python", '1.2.3", "x').returncode == 1
 
 
 class RuntimeJsonTests(unittest.TestCase):

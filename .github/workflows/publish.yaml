@@ -95,6 +95,8 @@ jobs:
         with:
           python-version: "3.14"
           package-dir: packages/python
+          manylinux-x86_64-image: manylinux2014
+          manylinux-aarch64-image: manylinux2014
           cibw-skip: ${{ matrix.skip }}
           # ~keep The action keeps its own upload for 7 days only.
           upload-artifact: "false"
@@ -227,7 +229,8 @@ jobs:
       matrix:
         include:
           - { os: macos-26, target: aarch64-apple-darwin, rust_target: "", use_napi_cross: false }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, rust_target: "", use_napi_cross: false }
+          # ~keep use_napi_cross links against glibc 2.17 instead of the newer one of the runner.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, rust_target: "", use_napi_cross: true }
           - {
               os: ubuntu-latest,
               target: aarch64-unknown-linux-gnu,
@@ -300,10 +303,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ~keep trixie, not bookworm: the x86_64 glibc binary is linked on the runner and needs its glibc 2.39.
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "node:22-trixie-slim" }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "node:22-trixie-slim" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, image: "node:22-bookworm-slim" }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, image: "node:22-bookworm-slim" }
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, image: "node:22-alpine" }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, image: "node:22-alpine" }
           - { os: macos-26, target: aarch64-apple-darwin }
@@ -582,8 +584,9 @@ jobs:
       fail-fast: false
       matrix:
         php: ["8.3", "8.4", "8.5"]
+        # ~keep The Linux legs name the runner version: its glibc is the one the extension needs.
         platform:
-          - { os: ubuntu-latest, label: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04, label: linux-x86_64, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, label: linux-arm64, target: aarch64-unknown-linux-gnu }
           - { os: macos-26, label: macos-arm64, target: aarch64-apple-darwin }
     steps:
@@ -689,9 +692,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # ~keep The Linux legs name the runner version: its glibc is the one the library needs.
         include:
-          - { os: ubuntu-latest, label: linux-x86_64, target: x86_64-unknown-linux-gnu, nif: "2.16" }
-          - { os: ubuntu-latest, label: linux-x86_64, target: x86_64-unknown-linux-gnu, nif: "2.17" }
+          - { os: ubuntu-24.04, label: linux-x86_64, target: x86_64-unknown-linux-gnu, nif: "2.16" }
+          - { os: ubuntu-24.04, label: linux-x86_64, target: x86_64-unknown-linux-gnu, nif: "2.17" }
           - { os: ubuntu-24.04-arm, label: linux-aarch64, target: aarch64-unknown-linux-gnu, nif: "2.16" }
           - { os: ubuntu-24.04-arm, label: linux-aarch64, target: aarch64-unknown-linux-gnu, nif: "2.17" }
           - { os: macos-26, label: macos-arm64, target: aarch64-apple-darwin, nif: "2.16" }
@@ -1239,8 +1243,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # ~keep The Linux legs name the runner version: its glibc is the one the library needs.
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, rid: linux-x64, lib: libspikard_dart.so }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, rid: linux-x64, lib: libspikard_dart.so }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, rid: linux-arm64, lib: libspikard_dart.so }
           - { os: macos-26, target: aarch64-apple-darwin, rid: macos-arm64, lib: libspikard_dart.dylib }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, rid: windows-x64, lib: spikard_dart.dll }

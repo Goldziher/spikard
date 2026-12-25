@@ -110,6 +110,9 @@ nuget = "win-arm64"
 # matrix_names: matrix keys whose value is one of the target's names.
 # runtimes: the language versions supported. artifact_runtimes: the versions that get their own artifact, listed
 #   on the matrix axis `runtime_key`.
+# published_test: the job in test-published-packages.yaml that installs the package, with the matrix axis that lists
+#   every version in `runtimes`, or the tool whose version in mise.toml is the one tested.
+# glibc: the glibc version the Linux glibc packages are linked against, which is the oldest one they load on.
 # extra: best-effort targets the binding also builds. unsupported: primary targets it cannot build, with the
 #   reason; a Tier 1 binding may not use it.
 # assets: files on the GitHub release, one per target and artifact runtime. ~keep
@@ -120,6 +123,8 @@ tier = 1
 build_job = "build-python"
 test_job = "test-python-wheels"
 runtimes = ["3.11", "3.12", "3.13", "3.14"]
+published_test = { job = "test-python", axis = "python-version" }
+glibc = "2.17"
 
 [bindings.node]
 label = "TypeScript / Node"
@@ -127,6 +132,8 @@ tier = 1
 build_job = "build-node"
 test_job = "test-node-bindings"
 runtimes = ["22", "24"]
+published_test = { job = "test-node", axis = "node-version" }
+glibc = "2.17"
 extra = ["aarch64-pc-windows-msvc"]
 
 [bindings.ruby]
@@ -136,6 +143,8 @@ build_job = "build-ruby"
 test_job = "test-ruby-gems"
 matrix_names = { gem_platform = "gem" }
 runtimes = ["3.3", "3.4", "4.0"]
+published_test = { job = "test-ruby", axis = "ruby-version" }
+glibc = "2.36"
 note = "The platform gems hold a Ruby 4.0 extension. Ruby 3.3 and 3.4 install the source gem, which needs Rust."
 
 [bindings.php]
@@ -143,6 +152,8 @@ label = "PHP"
 tier = 2
 build_job = "build-php"
 runtimes = ["8.3", "8.4", "8.5"]
+published_test = { job = "test-php", axis = "php-version" }
+glibc = "2.39"
 artifact_runtimes = ["8.3", "8.4", "8.5"]
 runtime_key = "php"
 assets = [
@@ -158,6 +169,8 @@ label = "Elixir"
 tier = 2
 build_job = "build-elixir"
 runtimes = ["1.17", "1.18"]
+published_test = { job = "test-elixir", axis = "elixir-version" }
+glibc = "2.39"
 artifact_runtimes = ["2.16", "2.17"]
 runtime_key = "nif"
 # ~keep The names RustlerPrecompiled requests: `prefix` is empty on Windows, `lib` elsewhere, and macOS uses `.so`.
@@ -169,6 +182,8 @@ tier = 2
 build_job = "build-go-ffi"
 matrix_names = { platform = "native" }
 runtimes = ["1.27"]
+published_test = { job = "test-go", tool = "go" }
+glibc = "2.28"
 assets = ["spikard-go-ffi-{version}-{native}.tar.gz"]
 
 [bindings.java]
@@ -177,6 +192,8 @@ tier = 2
 build_job = "build-java-natives"
 matrix_names = { classifier = "native" }
 runtimes = ["25"]
+published_test = { job = "test-java", tool = "java" }
+glibc = "2.28"
 
 [bindings.csharp]
 label = "C#"
@@ -184,6 +201,8 @@ tier = 2
 build_job = "build-csharp-natives"
 matrix_names = { rid = "nuget" }
 runtimes = ["10.0"]
+published_test = { job = "test-csharp", axis = "dotnet-version" }
+glibc = "2.28"
 extra = ["x86_64-apple-darwin", "aarch64-pc-windows-msvc"]
 
 [bindings.c-ffi]
@@ -192,6 +211,7 @@ tier = 2
 build_job = "build-c-ffi"
 matrix_names = { platform = "native" }
 runtimes = []
+glibc = "2.28"
 assets = ["spikard-c-ffi-{version}-{native}.tar.gz"]
 
 [bindings.dart]
@@ -200,6 +220,8 @@ tier = 3
 build_job = "dart-server-natives"
 matrix_names = { rid = "dart" }
 runtimes = ["3.13"]
+published_test = { job = "test-dart", axis = "sdk" }
+glibc = "2.39"
 
 # ~keep Not a language binding: the CLI is built for the same targets as a Tier 2 binding.
 [bindings.cli]
@@ -207,6 +229,7 @@ label = "CLI"
 tier = 2
 build_job = "build-cli"
 runtimes = []
+glibc = "2.28"
 assets = ["spikard-cli-{version}-{triple}.{archive}"]
 
 # ---- Registries --------------------------------------------------------------------------------
