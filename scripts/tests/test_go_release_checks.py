@@ -197,7 +197,7 @@ class NativeAssetsTests(CheckCase):
             self.module.BINDING: BINDING,
             self.module.SETUP: SETUP,
         }
-        for path in (self.module.MATRIX, self.module.WORKFLOW, self.module.RELEASED_WORKFLOW):
+        for path in (self.module.MATRIX, self.module.TIERS, self.module.WORKFLOW, self.module.RELEASED_WORKFLOW):
             self.files[path] = (ROOT / path).read_text(encoding="utf-8")
         for path, content in self.files.items():
             self.write(path, content)

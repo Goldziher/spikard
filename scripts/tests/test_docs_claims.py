@@ -57,9 +57,9 @@ class DocsClaimsTests(unittest.TestCase):
         self.write("docs/guides/graphql.md", f"# GraphQL\n\n{NOTICE}\nThe handler runs a GraphQL query.\n")
         self.write("crates/spikard-codegen/Cargo.toml", '[package]\nname = "spikard-codegen"\n')
         self.write("crates/spikard-codegen/README.md", "> [!IMPORTANT]\n> **Internal crate.** No promise.\n")
-        self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\n')
+        self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntier = 1\ntemplate = "python.md"\n')
         self.write("templates/readme/python.md", f"{{% include '{TIER}' %}}\n")
-        self.write(f"templates/readme/{TIER}", '{% if language in ["python"] %}\n> Tier 1\n{% endif %}\n')
+        self.write(f"templates/readme/{TIER}", "{% if tier == 1 %}\n> Tier 1\n{% endif %}\n")
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the fixture tree."""
@@ -206,9 +206,12 @@ class DocsClaimsTests(unittest.TestCase):
         self.assert_reported("templates/readme/python.md: does not include partials/tier.md.jinja, needed for python")
 
     def test_language_without_tier_fails(self) -> None:
-        """A binding that the tier notice does not name is reported."""
+        """A binding without a tier, or with one that the notice has no text for, is reported."""
+        before = (self.root / "alef.toml").read_text(encoding="utf-8")
         self.append("alef.toml", '[crates.readme.languages.ruby]\ntemplate = "python.md"\n')
-        self.assert_reported("templates/readme/partials/tier.md.jinja: names no tier for ruby")
+        self.assert_reported("alef.toml: the ruby README has no `tier`")
+        self.write("alef.toml", f'{before}[crates.readme.languages.zig]\ntier = 3\ntemplate = "python.md"\n')
+        self.assert_reported("templates/readme/partials/tier.md.jinja: has no text for tier 3, needed for zig")
 
     def test_production_claim_fails(self) -> None:
         """A page that calls the project ready for production is reported."""

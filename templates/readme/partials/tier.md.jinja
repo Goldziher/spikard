@@ -1,16 +1,16 @@
-{% if language in ["python", "typescript", "ruby"] %}
+{# `tier` is the field of the language under `[crates.readme.languages]` in alef.toml. The Rust entry has none. #}{% if tier == 1 %}
 >
 > **Binding tier 1.** The plan is a stable API from 1.0.0. Until then, no tier is in force and any release may break it.
 > See [binding tiers](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
-{% elif language in ["php", "elixir", "go", "java", "kotlin", "csharp"] %}
->
-> **Binding tier 2: preview.** Any release may break this API, also after 1.0.0.
-> See [binding tiers](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
-{% elif language == "ffi" %}
+{% elif tier == 2 and language == "ffi" %}
 >
 > **Binding tier 2: preview.** Any release may break this package, also after 1.0.0. From 1.0.0, the
 > [C ABI rules](https://goldziher.github.io/spikard/concepts/versioning/#c-abi) limit changes to layouts and signatures.
-{% elif language in ["swift", "dart", "zig", "wasm", "kotlin_android"] %}
+{% elif tier == 2 %}
+>
+> **Binding tier 2: preview.** Any release may break this API, also after 1.0.0.
+> See [binding tiers](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
+{% elif tier == 3 %}
 >
 > **Binding tier 3: experimental.** This package has no compatibility promise, also after 1.0.0.
 > See [binding tiers](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).

@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
 import platforms  # noqa: E402
 
 MATRIX = "platforms.toml"
+TIERS = platforms.TIER_TABLE
 CONFIG = "spikard-http.toml"
 INSTALLER = "packages/go/cmd/setup/native_assets.go"
 BINDING = "packages/go/binding.go"

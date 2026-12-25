@@ -161,12 +161,22 @@ class TierVersionTests(unittest.TestCase):
             assert code == 1
             assert message in output, output
 
-    def test_the_platform_matrix_must_agree(self) -> None:
-        """platforms.toml decides what is built, so its tier must be the same."""
-        self.edit("alef.toml", lambda text: text.replace("languages.php]\ntier = 2", "languages.php]\ntier = 1"))
+    def test_a_promotion_adds_the_platforms_of_tier_1(self) -> None:
+        """platforms.toml has no tier of its own, so the same line decides what is built."""
+        before = {target.triple for target in platforms.load(self.root).bindings["java"].targets}
+        self.edit("alef.toml", lambda text: text.replace("languages.java]\ntier = 2", "languages.java]\ntier = 1"))
+        java = platforms.load(self.root).bindings["java"]
+        assert java.tier == 1
+        added = {target.triple for target in java.targets} - before
+        assert added == {"x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"}
+
+    def test_a_second_tier_for_a_language_fails(self) -> None:
+        """A tier in platforms.toml could contradict the one in alef.toml."""
+        assert platforms.load(self.root).bindings["cli"].tier == 2
+        self.edit("platforms.toml", lambda text: text.replace("[bindings.go]\n", "[bindings.go]\ntier = 1\n"))
         code, output = self.run_script("check")
         assert code == 1
-        assert "platforms.toml has php in tier 2, alef.toml in tier 1" in output
+        assert "go has a tier in platforms.toml; alef.toml is the only place for it" in output
 
     def test_a_stale_manifest_or_crate_fails(self) -> None:
         """A manifest with another version is reported, and never overwritten."""

@@ -7,7 +7,7 @@ No page types one of these values. It names a variable instead, and the docs bui
     {{ package.<name> }}    the package coordinate, from the registries in platforms.toml
     {{ runtimes.<name> }}   the language versions supported, from the bindings in platforms.toml
     {{ minimum.<name> }}    the oldest version of a language or its host, from the manifest that enforces it
-    {{ tier.<number> }}     the bindings of a tier, from templates/readme/partials/tier.md.jinja
+    {{ tier.<number> }}     the bindings of a tier, from the `tier` of each README language in alef.toml
 
 platforms.toml is the file the release workflow builds and publishes from. No manifest of the Elixir package states an
 Erlang/OTP version, so `languages.elixir.otp` in platforms.toml does. `problems` reports each value that a second file
@@ -31,7 +31,6 @@ ALEF = "alef.toml"
 TEMPLATES = "templates/readme"
 README = "README.md"
 README_TEMPLATE = f"{TEMPLATES}/root.md"
-TIERS = f"{TEMPLATES}/partials/tier.md.jinja"
 FACTS_PARTIAL = f"{TEMPLATES}/partials/facts.md.jinja"
 SNIPPETS = "docs/snippets"
 TIER_VERSIONS = "scripts/ci/release/tier_versions.py"
@@ -80,7 +79,7 @@ MINIMUMS = {
 }
 # Set when the Kotlin package takes its JVM target from the Java package instead of naming one. ~keep
 KOTLIN_BASELINE = "JvmTarget.fromTarget(jdkBaseline)"
-# What the pages call the languages of the tier partial. ~keep
+# What the pages call the README languages of alef.toml, in the order in which they list them. ~keep
 LABELS = {
     "python": "Python",
     "typescript": "TypeScript/Node",
@@ -100,11 +99,9 @@ LABELS = {
 }
 # Where alef.toml and platforms.toml name a language differently from the variables. ~keep
 README_LANGUAGES = {"typescript": "node", "ffi": "c"}
-TIER_BINDINGS = {"typescript": "node", "ffi": "c-ffi"}
+# The README language of alef.toml that is the core and has no tier. ~keep
+CORE_LANGUAGE = "rust"
 TAG_VERSIONED_RE = re.compile(r"^TAG_VERSIONED = \(([^)]*)\)", re.MULTILINE)
-TIER_RE = re.compile(
-    r"\{% (?:el)?if language (?:in \[(?P<many>[^\]]*)\]|== \"(?P<one>\w+)\") %\}\s*>\s*> \*\*Binding tier (?P<tier>\d)"
-)
 
 
 class FactError(Exception):
@@ -124,15 +121,25 @@ def shorten(version: str) -> str:
     return version.removesuffix(".0") if version.count(".") > 1 else version
 
 
+def readme_languages(root: Path) -> dict[str, dict]:
+    """The README entry of each language in alef.toml."""
+    crates = tomllib.loads(read(root, ALEF)).get("crates", [])
+    return {
+        language: entry for crate in crates for language, entry in crate.get("readme", {}).get("languages", {}).items()
+    }
+
+
 def language_tiers(root: Path) -> dict[str, int]:
-    """The tier of each language that the README notice names."""
-    tiers: dict[str, int] = {}
-    for match in TIER_RE.finditer(read(root, TIERS)):
-        names = re.findall(r'"(\w+)"', match["many"]) if match["many"] else [match["one"]]
-        tiers |= dict.fromkeys(names, int(match["tier"]))
-    if not tiers:
-        raise FactError(f"{TIERS} names no tier")
-    return tiers
+    """The tier of each language binding in alef.toml, which also decides the published version."""
+    entries = {language: entry for language, entry in readme_languages(root).items() if language != CORE_LANGUAGE}
+    if not entries:
+        raise FactError(f"{ALEF} has no README language with a tier")
+    if untiered := sorted(language for language, entry in entries.items() if "tier" not in entry):
+        raise FactError(f"{ALEF}: no `tier` for {', '.join(untiered)}, which sets the published version")
+    tiers = {language: entry["tier"] for language, entry in entries.items()}
+    if unknown := sorted(tiers.keys() - LABELS.keys()):
+        raise FactError(f"{ALEF} has a tier for {', '.join(unknown)}, which the docs have no name for")
+    return {language: tiers[language] for language in LABELS if language in tiers}
 
 
 def tag_versioned(root: Path) -> frozenset[str]:
@@ -140,7 +147,7 @@ def tag_versioned(root: Path) -> frozenset[str]:
     found = TAG_VERSIONED_RE.search(read(root, TIER_VERSIONS))
     names = frozenset(re.findall(r'"(\w+)"', found[1])) if found else frozenset()
     if not names or names - LABELS.keys():
-        raise FactError(f"{TIER_VERSIONS}: TAG_VERSIONED must name languages of {TIERS}")
+        raise FactError(f"{TIER_VERSIONS}: TAG_VERSIONED must name languages of {ALEF}")
     return names
 
 
@@ -195,24 +202,7 @@ def problems(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
             if binding["runtimes"][0] != minimum:
                 manifest = MINIMUMS[name][0]
                 found.append(f"{PLATFORMS}: {name} starts at {binding['runtimes'][0]}, but {manifest} says {minimum}")
-    crates = tomllib.loads(read(root, ALEF)).get("crates", [])
-    readmes = {
-        language: entry for crate in crates for language, entry in crate.get("readme", {}).get("languages", {}).items()
-    }
-    for language, tier in language_tiers(root).items():
-        # tier_versions.py takes the published version from this field. ~keep
-        compared += 1
-        declared = readmes.get(language, {}).get("tier")
-        if declared is None:
-            found.append(f"{ALEF}: the {language} README has no `tier`, which sets the published version")
-        elif declared != tier:
-            found.append(f"{TIERS}: {language} is tier {tier}, but {ALEF} says {declared}")
-        binding = bindings.get(TIER_BINDINGS.get(language, language), platforms["languages"].get(language))
-        if binding is not None:
-            compared += 1
-            if binding["tier"] != tier:
-                found.append(f"{TIERS}: {language} is tier {tier}, but {PLATFORMS} says {binding['tier']}")
-    for language, entry in readmes.items():
+    for language, entry in readme_languages(root).items():
         package = facts.get(f"package.{README_LANGUAGES.get(language, language)}")
         if package is not None:
             compared += 1
