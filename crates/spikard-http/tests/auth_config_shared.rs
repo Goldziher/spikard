@@ -1,6 +1,7 @@
 //! One authentication setting behaves the same for the whole server and for one route.
 
 use axum::http::StatusCode;
+use jsonwebtoken::{EncodingKey, Header, encode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use spikard_http::server::build_router_with_handlers_and_config;
@@ -10,6 +11,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 const FIXTURES: &str = include_str!("../../../fixtures/auth.json");
+const CLAIMS_SECRET: &str = "test-secret-key-do-not-use-in-production";
 
 struct OkHandler;
 
@@ -78,6 +80,16 @@ async fn send(app: axum::Router, path: &str, headers: &[(&str, &str)]) -> (Statu
     (response.status_code(), body)
 }
 
+/// An `Authorization` value with a valid token that has these claims, a subject and an expiry time.
+fn bearer(claims: &Value) -> String {
+    let mut claims = claims.clone();
+    claims["sub"] = json!("user123");
+    claims["exp"] = json!(4_102_444_800_u64);
+    let key = EncodingKey::from_secret(CLAIMS_SECRET.as_bytes()).expect("non-empty secret");
+    let token = encode(&Header::default(), &claims, &key).expect("token encodes");
+    format!("Bearer {token}")
+}
+
 #[tokio::test]
 async fn jwt_same_config_global_and_route() {
     let fixture = fixture("jwt_same_config_global_and_route");
@@ -85,10 +97,7 @@ async fn jwt_same_config_global_and_route() {
     let path = request["path"].as_str().expect("path");
     let bearer = request["headers"]["Authorization"].as_str().expect("token");
     let config: JwtConfig = setting(&fixture, "jwt_auth");
-    let other_secret = JwtConfig {
-        audience: config.audience.clone(),
-        ..JwtConfig::from_secret("another-secret")
-    };
+    let other_secret = JwtConfig::from_secret("another-secret").with_audience(config.audience.clone());
     let other_audience = config.clone().with_audience(["https://other.example.com"]);
 
     let mut statuses = Vec::new();
@@ -112,6 +121,50 @@ async fn jwt_same_config_global_and_route() {
             StatusCode::UNAUTHORIZED
         ]
     );
+}
+
+/// A token without a value for a configured claim is rejected, and a claim without a setting is not checked.
+#[tokio::test]
+async fn jwt_audience_and_issuer_are_checked_only_when_configured() {
+    let audience = "https://api.example.com";
+    let issuer = "https://auth.example.com";
+    let plain = JwtConfig::from_secret(CLAIMS_SECRET);
+    let with_audience = plain.clone().with_audience([audience]);
+    let with_issuer = plain.clone().with_issuer(issuer);
+
+    for (config, claims, expected) in [
+        (&plain, json!({ "aud": [audience], "iss": issuer }), StatusCode::OK),
+        (&plain, json!({}), StatusCode::OK),
+        (&with_audience, json!({ "aud": [audience] }), StatusCode::OK),
+        (&with_audience, json!({ "iss": issuer }), StatusCode::UNAUTHORIZED),
+        (
+            &with_issuer,
+            json!({ "iss": issuer, "aud": [audience] }),
+            StatusCode::OK,
+        ),
+        (&with_issuer, json!({ "aud": [audience] }), StatusCode::UNAUTHORIZED),
+    ] {
+        let bearer = bearer(&claims);
+        for app in both_scopes("/data", Some(config), None) {
+            let (status, body) = send(app.expect("router"), "/data", &[("authorization", bearer.as_str())]).await;
+            assert_eq!(status, expected, "{claims}: {body}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn jwt_audience_is_not_checked_when_unset() {
+    let fixture = fixture("jwt_audience_not_checked_when_unset");
+    let request = &fixture["http"]["request"];
+    let path = request["path"].as_str().expect("path");
+    let bearer = request["headers"]["Authorization"].as_str().expect("token");
+    let config: JwtConfig = setting(&fixture, "jwt_auth");
+    assert!(config.audience.is_empty());
+
+    for app in both_scopes(path, Some(&config), None) {
+        let (status, body) = send(app.expect("router"), path, &[("authorization", bearer)]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
 }
 
 #[tokio::test]

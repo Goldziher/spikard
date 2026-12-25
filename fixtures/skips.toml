@@ -34,7 +34,7 @@ languages = [
 # Number of fixtures per category. Change it together with the fixtures.
 [fixtures]
 asyncapi = 10
-auth = 27
+auth = 29
 background = 3
 background_tasks = 6
 body_limits = 3

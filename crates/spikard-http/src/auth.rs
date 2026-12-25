@@ -97,12 +97,20 @@ pub async fn jwt_auth_middleware(
     }
 
     let mut validation = Validation::new(signature_algorithm(config.algorithm));
-    if !config.audience.is_empty() {
+    // ~keep `set_audience` and `set_issuer` check a claim only when the token has it, so a configured claim is also required.
+    let mut required_claims = vec!["exp"];
+    if config.audience.is_empty() {
+        // ~keep Without this, jsonwebtoken rejects every token that names an audience.
+        validation.validate_aud = false;
+    } else {
         validation.set_audience(&config.audience);
+        required_claims.push("aud");
     }
     if let Some(ref iss) = config.issuer {
         validation.set_issuer(std::slice::from_ref(iss));
+        required_claims.push("iss");
     }
+    validation.set_required_spec_claims(&required_claims);
     validation.leeway = config.leeway_secs;
     validation.validate_nbf = true;
 
