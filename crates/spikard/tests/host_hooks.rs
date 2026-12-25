@@ -445,9 +445,28 @@ async fn an_error_hook_sees_the_exception_and_edits_the_problem() {
 
 #[tokio::test]
 async fn an_error_hook_that_raises_keeps_the_problem() {
-    let hook: ErrorHookFn = Arc::new(|_, _| call_host(|| Err(exception("no network").into())));
-    let mut app = app(&Journal::default());
+    let journal = Journal::default();
+    let hook: ErrorHookFn = {
+        let journal = journal.clone();
+        Arc::new(move |_, _| {
+            let journal = journal.clone();
+            call_host(move || {
+                journal.add("on_error");
+                Err(exception("no network").into())
+            })
+        })
+    };
+    let mut app = app(&journal);
     app.on_error(error_hook("report", hook));
 
-    assert_internal_error(&send(app, "/broken").await);
+    let answer = send(app, "/broken").await;
+
+    assert_internal_error(&answer);
+    assert_eq!(journal.take(), ["on_error"]);
+    let failures = LOGS.events().into_iter().filter(|event| {
+        event.level == Level::ERROR
+            && event.has_message("an on_error hook failed")
+            && event.field("error") == Some("OperationalError: no network")
+    });
+    assert_eq!(failures.count(), 1);
 }
