@@ -208,7 +208,10 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 
 #[cfg(test)]
 mod tests {
-    use super::{PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests, wire_config_m4};
+    use super::{
+        CONFIG_M4_FIXED_BUILD, PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests,
+        wire_config_m4,
+    };
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
     use alef::core::ir::ApiSurface;
@@ -360,22 +363,12 @@ fi
     }
 
     #[test]
-    fn config_m4_builds_the_extension_module() {
-        assert_eq!(
-            COMMITTED_CONFIG_M4
-                .matches("cargo build --release --features extension-module")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
     fn config_m4_builds_the_feature_the_extension_is_gated_on() {
         let manifest = include_str!("../../../spikard-php/Cargo.toml");
         let library = include_str!("../../../spikard-php/src/lib.rs");
         assert!(manifest.contains("\nextension-module = []\n"));
         assert!(library.contains("#![cfg(feature = \"extension-module\")]"));
-        assert!(COMMITTED_CONFIG_M4.contains("cargo build --release --features extension-module)"));
+        assert_eq!(COMMITTED_CONFIG_M4.matches(CONFIG_M4_FIXED_BUILD).count(), 1);
     }
 
     #[test]
