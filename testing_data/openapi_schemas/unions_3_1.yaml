@@ -91,6 +91,7 @@ components:
       required: [number]
       properties:
         number: { type: string }
+        extension: { type: [string, "null"] }
     Contact:
       oneOf:
         - $ref: "#/components/schemas/Email"

@@ -42,6 +42,7 @@ export type Email = z.infer<typeof EmailSchema>;
 
 export const PhoneSchema = z.object({
   number: z.string(),
+  extension: z.string().nullable().optional(),
 });
 export type Phone = z.infer<typeof PhoneSchema>;
 

@@ -486,12 +486,15 @@ impl<'a> Builder<'a, '_> {
             }
         }
         let mut found = Vec::new();
+        let mut seen = BTreeSet::new();
         for variant in variants {
-            self.json_kinds(&variant.ty, 0, &mut found);
+            self.json_kinds(&variant.ty, &mut seen, &mut found);
         }
         let ambiguous = (1..found.len()).any(|index| found[..index].contains(&found[index]));
         if ambiguous && !self.profile.any_union {
-            view.decoded = Some(Value::Object(schema::component(self.api, definition)).to_string());
+            let inlined = schema::component(self.api, definition);
+            self.expect_complete(&inlined, &definition.pointer);
+            view.decoded = Some(Value::Object(inlined.schema).to_string());
             self.uses.insert("decoded");
         }
         let mut names = Scope::new(self.profile.language);
@@ -512,8 +515,19 @@ impl<'a> Builder<'a, '_> {
             .collect();
     }
 
-    /// The JSON types of the values of `ty`, once per variant.
-    fn json_kinds(&self, ty: &'a Type, depth: usize, kinds: &mut Vec<&'static str>) {
+    fn expect_complete(&mut self, inlined: &schema::Inlined, pointer: &str) {
+        if !inlined.complete {
+            self.unsupported(
+                pointer,
+                "the types refer to each other too often to write out their JSON Schema, which accepts any value for \
+                 the innermost ones",
+            );
+        }
+    }
+
+    /// The JSON types of the values of `ty`, once per variant. A named type counts once: a second
+    /// reference to it adds no variant, and a cycle of unions ends.
+    fn json_kinds(&self, ty: &'a Type, seen: &mut BTreeSet<&'a str>, kinds: &mut Vec<&'static str>) {
         let of_value = |value: &Value| match value {
             Value::Null => "null",
             Value::Bool(_) => "boolean",
@@ -533,8 +547,7 @@ impl<'a> Builder<'a, '_> {
             Type::Literal { value } => kinds.push(of_value(value)),
             Type::Array { .. } => kinds.push("array"),
             Type::Map { .. } => kinds.push("object"),
-            // A cycle of unions adds nothing after every type was seen.
-            Type::Named { name } if depth <= self.api.types.len() => {
+            Type::Named { name } if seen.insert(name) => {
                 match self.api.types.get(name).map(|definition| &definition.shape) {
                     Some(Shape::Struct { .. }) => kinds.push("object"),
                     Some(Shape::Enum { values, .. }) => {
@@ -542,10 +555,10 @@ impl<'a> Builder<'a, '_> {
                     }
                     Some(Shape::Union { variants, .. }) => {
                         for variant in variants {
-                            self.json_kinds(&variant.ty, depth + 1, kinds);
+                            self.json_kinds(&variant.ty, seen, kinds);
                         }
                     }
-                    Some(Shape::Alias { target }) => self.json_kinds(target, depth + 1, kinds),
+                    Some(Shape::Alias { target }) => self.json_kinds(target, seen, kinds),
                     None => {}
                 }
             }
@@ -851,7 +864,11 @@ impl<'a> Builder<'a, '_> {
             if location == "path" && matches!(self.profile.inputs, Inputs::Arguments(_)) {
                 *path = path.replace(&format!("{{{}}}", parameter.name), &format!("{{{name}}}"));
             }
-            let mut property = schema::inline(self.api, &parameter.schema);
+            let inlined = schema::inline(self.api, &parameter.schema);
+            if validated {
+                self.expect_complete(&inlined, &operation.pointer);
+            }
+            let mut property = inlined.schema;
             property.insert("source".to_owned(), Value::String(location.to_owned()));
             properties.insert(parameter.name.clone(), Value::Object(property));
             if parameter.required {
