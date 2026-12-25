@@ -6,6 +6,7 @@
 use super::TargetLanguage;
 use super::engine::GeneratedAsset;
 use anyhow::{Context, Result};
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -23,6 +24,8 @@ const GENERATED_MARKERS: [&str; 2] = [
 /// Member that marks a JSON object, because JSON has no comments.
 const JSON_MARKER: &str = "x-generated-by";
 const JSON_MARKER_VALUE: &str = "spikard";
+/// Member that lists the files next to a marked JSON object that its marker also covers.
+const JSON_COVERED: &str = "x-generated-files";
 
 /// Number of lines in which a header is searched.
 const HEADER_LINES: usize = 40;
@@ -47,7 +50,22 @@ impl FileOwner {
             }
             generated |= GENERATED_MARKERS.iter().any(|marker| line.contains(marker));
         }
-        (generated || has_json_marker(content)).then_some(Self::Generated)
+        (generated || marked_json(content).is_some()).then_some(Self::Generated)
+    }
+
+    /// Read the owner of the file `name` from `marker`, the content of the file whose marker may cover it.
+    ///
+    /// The marker alone is not enough: a run that left the file out also wrote it, and what is at the path
+    /// belongs to the user then.
+    #[must_use]
+    pub fn of_covered(name: &OsStr, marker: &str) -> Option<Self> {
+        let document = marked_json(marker)?;
+        let covered = document.get(JSON_COVERED)?.as_array()?;
+        covered
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .any(|file| OsStr::new(file) == name)
+            .then_some(Self::Generated)
     }
 }
 
@@ -97,18 +115,32 @@ impl RenderedFile {
     /// A JSON object that is replaced on every run. The marker becomes its first member.
     #[must_use]
     pub fn json_object(path: PathBuf, description: String, json: &str) -> Self {
+        Self::json_object_covering(path, description, json, &[])
+    }
+
+    /// Like [`RenderedFile::json_object`], with a marker that also covers `files`: the names of files in the
+    /// same directory that are [`RenderedFile::covered_by`] this one.
+    #[must_use]
+    pub fn json_object_covering(path: PathBuf, description: String, json: &str, files: &[&str]) -> Self {
+        let covered = if files.is_empty() {
+            String::new()
+        } else {
+            format!(",\n  \"{JSON_COVERED}\": {}", serde_json::json!(files))
+        };
         let members = json.trim_start().strip_prefix('{').unwrap_or(json);
         let separator = if members.trim() == "}" { "\n" } else { "," };
         Self {
             path,
             description,
-            content: format!("{{\n  \"{JSON_MARKER}\": \"{JSON_MARKER_VALUE}\"{separator}{members}"),
+            content: format!("{{\n  \"{JSON_MARKER}\": \"{JSON_MARKER_VALUE}\"{covered}{separator}{members}"),
             owner: Some(FileOwner::Generated),
             marked_by: None,
         }
     }
 
     /// A file whose format has no place for a marker, covered by the marker of `marked_by`.
+    ///
+    /// The file at `marked_by` has to list it, see [`RenderedFile::json_object_covering`].
     #[must_use]
     pub const fn covered_by(path: PathBuf, description: String, content: String, marked_by: PathBuf) -> Self {
         Self {
@@ -206,13 +238,16 @@ fn must_stay_first(line: &str) -> bool {
         .any(|prefix| line.starts_with(prefix))
 }
 
-fn has_json_marker(content: &str) -> bool {
-    content.trim_start().starts_with('{')
-        && serde_json::from_str::<serde_json::Value>(content).is_ok_and(|document| {
-            document
-                .get(JSON_MARKER)
-                .is_some_and(|marker| marker == JSON_MARKER_VALUE)
-        })
+/// Parse `content` if it is a JSON object with the marker.
+fn marked_json(content: &str) -> Option<serde_json::Value> {
+    if !content.trim_start().starts_with('{') {
+        return None;
+    }
+    let document: serde_json::Value = serde_json::from_str(content).ok()?;
+    let is_marked = document
+        .get(JSON_MARKER)
+        .is_some_and(|marker| marker == JSON_MARKER_VALUE);
+    is_marked.then_some(document)
 }
 
 #[cfg(test)]
@@ -281,5 +316,26 @@ mod tests {
         }
         assert_eq!(FileOwner::of("{ \"b\": 1 }"), None);
         assert_eq!(FileOwner::of("[]"), None);
+    }
+
+    #[test]
+    fn a_json_marker_covers_only_the_files_it_lists() {
+        for json in ["{\n  \"b\": 1\n}", "{}"] {
+            let marker =
+                RenderedFile::json_object_covering(PathBuf::from("file.json"), String::new(), json, &["routes.json"]);
+            assert_eq!(FileOwner::of(&marker.content), Some(FileOwner::Generated));
+            let owner = |name: &str| FileOwner::of_covered(OsStr::new(name), &marker.content);
+            assert_eq!(owner("routes.json"), Some(FileOwner::Generated));
+            assert_eq!(owner("openapi.json"), None);
+        }
+        let without_list = RenderedFile::json_object(PathBuf::from("file.json"), String::new(), "{}");
+        let unmarked = "{ \"x-generated-files\": [\"routes.json\"] }";
+        for content in [without_list.content.as_str(), unmarked, "[]", ""] {
+            assert_eq!(
+                FileOwner::of_covered(OsStr::new("routes.json"), content),
+                None,
+                "{content}"
+            );
+        }
     }
 }

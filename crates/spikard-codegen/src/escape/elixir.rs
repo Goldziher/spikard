@@ -61,6 +61,36 @@ const TYPES: &[&str] = &[
     "Version",
 ];
 
+/// Module attributes that the compiler gives a meaning.
+const ATTRIBUTES: &[&str] = &[
+    "after_compile",
+    "after_verify",
+    "before_compile",
+    "behaviour",
+    "callback",
+    "compile",
+    "deprecated",
+    "derive",
+    "dialyzer",
+    "doc",
+    "enforce_keys",
+    "external_resource",
+    "file",
+    "impl",
+    "macrocallback",
+    "moduledoc",
+    "nifs",
+    "on_definition",
+    "on_load",
+    "opaque",
+    "optional_callbacks",
+    "spec",
+    "type",
+    "typedoc",
+    "typep",
+    "vsn",
+];
+
 const fn case(kind: IdentifierKind) -> Case {
     match kind {
         IdentifierKind::Type => Case::Pascal,
@@ -71,7 +101,9 @@ const fn case(kind: IdentifierKind) -> Case {
 }
 
 fn is_reserved(name: &str, kind: IdentifierKind) -> bool {
-    KEYWORDS.contains(&name) || (kind == IdentifierKind::Type && TYPES.contains(&name))
+    KEYWORDS.contains(&name)
+        || (kind == IdentifierKind::Type && TYPES.contains(&name))
+        || (kind == IdentifierKind::Constant && ATTRIBUTES.contains(&name))
 }
 
 /// `text` as an identifier. A reserved word gets an underscore: `end` is `end_`. A constant is the
@@ -140,6 +172,8 @@ mod tests {
             ("receive", IdentifierKind::Function, "receive_"),
             ("string", IdentifierKind::Type, "String_"),
             ("string", IdentifierKind::Variable, "string"),
+            ("type", IdentifierKind::Constant, "type_"),
+            ("type", IdentifierKind::Variable, "type"),
         ] {
             assert_eq!(identifier(text, kind).as_str(), expected);
         }

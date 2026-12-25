@@ -11,7 +11,7 @@
   },
   "autoload": {
     "psr-4": {
-      "Spikard\\Php\\": "crates/spikard-php/src/"
+      "Spikard\\": "packages/php/src/"
     }
   },
   "scripts": {

@@ -200,6 +200,7 @@ async fn spikard_mcp_stdio_init_project_creates_expected_structures_for_each_bin
             "mcp-ts-demo",
             vec![
                 "package.json",
+                "pnpm-workspace.yaml",
                 "tsconfig.json",
                 "vitest.config.ts",
                 ".gitignore",

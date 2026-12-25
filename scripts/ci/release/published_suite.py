@@ -247,7 +247,8 @@ APPS: dict[str, App] = {
         "php",
         "goldziher/spikard",
         CONTRACT,
-        lambda version: [["bash", "install.sh", version], ["composer", "install", "--no-interaction"]],
+        # ~keep composer.lock holds PHPUnit 13, which PHP 8.3 cannot run.
+        lambda version: [["bash", "install.sh", version], ["composer", "update", "--no-interaction"]],
         from_command(
             r"^installed=(.+)$",
             *("php", "-d", "extension=spikard_php", "-r"),

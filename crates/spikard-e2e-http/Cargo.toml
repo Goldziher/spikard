@@ -18,7 +18,7 @@ name = "e2e-mutation"
 path = "src/main.rs"
 
 [dependencies]
-alef = "1.0.3"
+alef = "1.1.0"
 anyhow = "1"
 heck = "0.5"
 minijinja = "3"

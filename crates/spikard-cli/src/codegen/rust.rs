@@ -2,12 +2,13 @@
 
 use super::RustDtoStyle;
 use super::schema_index::reference_name;
-use crate::codegen::common::{TargetLanguage, sanitize_identifier_snake_case};
+use crate::codegen::common::{TargetLanguage, comment_text, sanitize_identifier_snake_case};
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
     IntegerFormat, OpenAPI, Operation, ReferenceOr, Schema, SchemaKind, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
+use spikard_codegen::escape::rust::string_literal;
 use std::collections::{BTreeSet, HashSet};
 
 #[derive(Debug, Clone)]
@@ -74,8 +75,8 @@ use serde::{{Deserialize, Serialize}};
 use spikard::{{{}}};
 
 ",
-            self.spec.openapi,
-            self.spec.info.title,
+            comment_text(&self.spec.openapi),
+            comment_text(&self.spec.info.title),
             imports.join(", ")
         )
     }
@@ -215,7 +216,10 @@ use spikard::{{{}}};
                     output.push_str("    #[serde(skip_serializing_if = \"Option::is_none\")]\n");
                 }
                 if field.field_name != field.original_name {
-                    output.push_str(&format!("    #[serde(rename = \"{}\")]\n", field.original_name));
+                    output.push_str(&format!(
+                        "    #[serde(rename = {})]\n",
+                        string_literal(&field.original_name)
+                    ));
                 }
 
                 output.push_str(&format!("    pub {}: {},\n", field.field_name, field.type_hint));
@@ -578,9 +582,8 @@ use spikard::{{{}}};
 
         let request_type = self.extract_request_body_type(operation);
         let response_type = self.extract_response_type(operation);
-        let escaped_path = path.replace('"', "\\\"");
 
-        let mut builder = format!("{builder_fn}(\"{escaped_path}\")");
+        let mut builder = format!("{builder_fn}({})", string_literal(path));
         builder.push_str(&format!(".handler_name(\"{handler_name}\")"));
         if let Some(req_ty) = &request_type {
             builder.push_str(&format!(".request_body::<{req_ty}>()"));

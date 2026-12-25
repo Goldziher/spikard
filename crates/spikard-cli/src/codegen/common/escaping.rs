@@ -174,12 +174,40 @@ pub fn escape_template_literal(s: &str, context: EscapeContext) -> String {
 #[must_use]
 pub fn escape_for_docstring(s: &str, context: EscapeContext) -> String {
     match context {
-        EscapeContext::Python => s.replace("\"\"\"", "\" \" \""),
+        EscapeContext::Python => {
+            let text = s.replace('\\', "\\\\").replace("\"\"\"", "\" \" \"");
+            // A quote at the end would run into the closing ones.
+            text.strip_suffix('"')
+                .map_or_else(|| text.clone(), |start| format!("{start}\\\""))
+        }
         EscapeContext::JavaScript => s.replace("*/", "*\\/").replace('\\', "\\\\").replace('"', "\\\""),
         EscapeContext::Ruby => s.replace('\\', "\\\\").replace('"', "\\\""),
         EscapeContext::Php => s.replace("*/", "*\\/").replace('\\', "\\\\").replace('"', "\\\""),
         EscapeContext::Rust => s.replace('\\', "\\\\").replace('"', "\\\""),
     }
+}
+
+/// Put `text` on one line of a comment, without a sequence that ends the comment.
+///
+/// The words stay readable, but not every byte survives: line breaks become spaces, and `*/` and the
+/// PHP closing tag `?>` are taken apart. Use it only for prose, never for a value the code compares.
+///
+/// # Examples
+///
+/// ```no_run
+/// use spikard_cli::codegen::common::escaping::comment_text;
+///
+/// assert_eq!(comment_text("Any /files/*/meta\nsecond line"), "Any /files/* /meta second line");
+/// ```
+#[must_use]
+pub fn comment_text(text: &str) -> String {
+    text.split(['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("*/", "* /")
+        .replace("?>", "? >")
 }
 
 /// Escape a string for use in GraphQL SDL (Schema Definition Language) descriptions.
@@ -321,6 +349,22 @@ mod tests {
             let result = escape_for_docstring("Description with \"\"\" in it", EscapeContext::Python);
             assert!(!result.contains("\"\"\""));
             assert_eq!(result, "Description with \" \" \" in it");
+        }
+
+        #[test]
+        fn a_docstring_keeps_backslashes_and_is_not_closed_by_its_last_quote() {
+            assert_eq!(
+                escape_for_docstring("In C:\\users, say \"hi\"", EscapeContext::Python),
+                "In C:\\\\users, say \"hi\\\""
+            );
+        }
+
+        #[test]
+        fn comment_text_stays_on_one_line_and_inside_its_comment() {
+            assert_eq!(
+                comment_text("one\r\n  two */ three\u{2028}?> four"),
+                "one two * / three ? > four"
+            );
         }
 
         #[test]

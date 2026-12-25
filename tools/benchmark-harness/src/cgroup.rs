@@ -74,8 +74,8 @@ impl DelegatedCgroup {
         if !Path::new(MOUNT).join("cgroup.controllers").exists() {
             return Err(Error::Cgroup(format!("{MOUNT} is not a cgroup v2 hierarchy")));
         }
-        let own = own_group(&read(Path::new(OWN_GROUPS))?)
-            .ok_or_else(|| Error::Cgroup(format!("{OWN_GROUPS} names no cgroup v2")))?;
+        let groups = read(Path::new(OWN_GROUPS))?;
+        let own = own_group(&groups).ok_or_else(|| Error::Cgroup(format!("{OWN_GROUPS} names no cgroup v2")))?;
         let path = Path::new(MOUNT).join(own.trim_start_matches('/'));
 
         // Only the root of the hierarchy has no type, and only there may processes stay.

@@ -34,6 +34,7 @@ TOOL_NAMES = [
     "generate_asyncapi_test_app",
     "generate_asyncapi_bundle",
     "validate_asyncapi",
+    "doctor",
     "get_features",
 ]
 DISCOVERY_TOOL = "list_tools"

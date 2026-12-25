@@ -1,7 +1,13 @@
 # GraphQL
 
 The `spikard-graphql` crate connects an [async-graphql](https://async-graphql.rs/) schema to a Spikard route in
-Rust. No language binding can serve a schema of its own.
+Rust.
+
+!!! warning "Rust-only preview"
+    GraphQL is a preview in the Rust crates only, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding can call a resolver
+    that you write. Some bindings export `registerGraphqlRoute` and `registerGraphqlSdlRoute`: they serve built-in test
+    schemas and fixed data, for the tests of Spikard itself.
 
 ## Serve a schema (Rust)
 

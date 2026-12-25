@@ -1,7 +1,7 @@
 # Examples
 
-Runnable applications, one directory per language and topic. CI starts every example and checks its responses. The SQL
-example has no server: a test of the CLI generates its route.
+Applications, one directory per language and topic, each with tests. The SQL example has no server. Some examples
+[do not work yet](#examples-that-do-not-work-yet).
 
 - [Rust](rust/README.md)
 - [Python](python/README.md)
@@ -15,6 +15,19 @@ example has no server: a test of the CLI generates its route.
 - [SQL](sql/get-user/README.md)
 
 Spikard is experimental and pre-1.0: the examples follow the current source, not the latest release.
+
+## Examples that do not work yet
+
+These examples do not work with the current source. They wait for changes to the packages:
+
+- `go/` and `csharp/`: all. They use handler types, such as `Request`, that the packages do not have.
+- `java/`: the tests. The programs use the existing API, but the tests need `Server`, `App.config` and `App.start`, which
+  the package does not have. The tests do not compile, so no Java program is tested.
+- `elixir/hello-world`, `elixir/error-handling` and the handler test of `elixir/testing`. `Spikard.Request` is named
+  `Spikard.Conn`. The handler test does not compile, so `mise run examples:elixir` fails for all Elixir examples. The
+  programs in `elixir/validation`, `elixir/auth` and `elixir/testing` use only the existing API.
+- `typescript/auth`. The `App` of the package has no authentication options yet, so do not use this program. The types of
+  the package also reject `app.get(path, handler)`, so the type check, and with it `mise run examples:typescript`, fails.
 
 ## Test the examples
 

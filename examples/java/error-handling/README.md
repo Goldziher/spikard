@@ -1,5 +1,8 @@
 # Error handling
 
+> [!WARNING]
+> The tests do not compile with the current source. See [Java examples](../README.md).
+
 The handlers answer a failure with RFC 9457 problem details and the matching status. A handler that throws gets a
 problem from the package.
 

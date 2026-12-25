@@ -118,7 +118,7 @@ def main(argv: list[str]) -> int:
     # A report of an earlier run would hide that this one wrote none. ~keep
     output.unlink(missing_ok=True)
     packages = [argument for name in CORE_CRATES for argument in ("--package", name)]
-    command = ["cargo", "llvm-cov", "--locked", *packages, "--lcov", "--output-path", str(output)]
+    command = ["cargo", "llvm-cov", "--locked", "--no-fail-fast", *packages, "--lcov", "--output-path", str(output)]
     status = subprocess.run(command, cwd=ROOT, check=False).returncode
     if status:
         return status

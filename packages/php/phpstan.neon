@@ -1,0 +1,17 @@
+# The spikard_php extension is not loaded here. Its generated stubs declare the classes that App uses.
+parameters:
+  level: 2
+  paths:
+    - src
+    - phpstan
+  excludePaths:
+    analyse:
+      - phpstan/extension-functions.php
+  scanFiles:
+    - phpstan/extension-functions.php
+    - ../../crates/spikard-php/stubs/spikard_php_extension.php
+    - ../../crates/spikard-php/src/RouteBuilder.php
+  ignoreErrors:
+    # The generated RouteBuilder stub leaves out the constructor of the extension class.
+    - identifier: new.noConstructor
+      path: src/App.php

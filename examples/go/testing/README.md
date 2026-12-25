@@ -1,5 +1,8 @@
 # Testing
 
+> [!WARNING]
+> This program does not work with the current source. See [Go examples](../README.md).
+
 The handler is a function, so a test can call it without a server. A second test serves the app on a free port. Both are
 in `main_test.go`.
 

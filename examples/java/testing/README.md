@@ -1,5 +1,8 @@
 # Testing
 
+> [!WARNING]
+> The tests do not compile with the current source. See [Java examples](../README.md).
+
 The handler is a static method that takes and returns JSON, so a test can call it without a server. A second test serves
 the app on a free port. Both are in `test/TestingTest.java`.
 

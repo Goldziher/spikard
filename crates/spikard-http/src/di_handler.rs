@@ -44,7 +44,7 @@ use spikard_core::di::{DependencyContainer, DependencyError};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use tracing::{debug, info_span, instrument};
+use tracing::{Instrument, debug, info_span, instrument};
 
 /// Handler wrapper that resolves dependencies before calling the inner handler
 ///
@@ -141,15 +141,12 @@ impl Handler for DependencyInjectingHandler {
                 "resolve_dependencies",
                 count = %required_dependencies.len()
             );
-            let _enter = resolution_span.enter();
 
             debug!(
                 "Resolving {} dependencies: {:?}",
                 required_dependencies.len(),
                 required_dependencies
             );
-
-            let start = std::time::Instant::now();
 
             let core_request_data = spikard_core::RequestData {
                 path_params: Arc::clone(&request_data.path_params),
@@ -176,6 +173,7 @@ impl Handler for DependencyInjectingHandler {
 
             let resolved = match container
                 .resolve_for_handler(&required_dependencies, &core_request, &core_request_data)
+                .instrument(resolution_span)
                 .await
             {
                 Ok(resolved) => resolved,
@@ -249,14 +247,7 @@ impl Handler for DependencyInjectingHandler {
                 }
             };
 
-            let duration = start.elapsed();
-            debug!(
-                "Dependencies resolved in {:?} ({} dependencies)",
-                duration,
-                required_dependencies.len()
-            );
-
-            drop(_enter);
+            debug!("Resolved {} dependencies", required_dependencies.len());
 
             let deps = Arc::new(resolved);
             request_data.dependencies = Some(Arc::clone(&deps));
@@ -264,11 +255,8 @@ impl Handler for DependencyInjectingHandler {
             let result = inner.call(request, request_data).await;
 
             if let Ok(deps) = Arc::try_unwrap(deps) {
-                let cleanup_span = info_span!("cleanup_dependencies");
-                let _enter = cleanup_span.enter();
-
                 debug!("Running dependency cleanup tasks");
-                deps.cleanup().await;
+                deps.cleanup().instrument(info_span!("cleanup_dependencies")).await;
             } else {
                 debug!("Skipping cleanup: dependencies still shared");
             }

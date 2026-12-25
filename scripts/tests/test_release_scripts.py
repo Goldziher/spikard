@@ -15,6 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/release"
 sys.path.insert(0, str(SCRIPTS))
@@ -23,6 +25,7 @@ import changelog  # noqa: E402
 import check_platforms  # noqa: E402
 import pin_test_app  # noqa: E402
 import platforms  # noqa: E402
+import published_suite  # noqa: E402
 import release_report  # noqa: E402
 import verify_registries  # noqa: E402
 import version_pins  # noqa: E402
@@ -137,7 +140,7 @@ class CheckPlatformsTests(unittest.TestCase):
 
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
-        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.99.1"', "toolchain: nightly"))
+        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.101.0"', "toolchain: nightly"))
         self.assert_rejects(check_platforms.PUBLISH, nightly, "a nightly toolchain is used on line")
 
     def test_package_metadata_that_misses_a_target_fails(self) -> None:
@@ -258,6 +261,50 @@ class PinTestAppTests(unittest.TestCase):
                 )
                 assert code == 1
                 assert "found 0" in errors
+
+    def test_a_rust_pin_is_found_in_both_forms_of_a_dependency(self) -> None:
+        """alef writes a table when the crate needs a feature, and a string when it does not."""
+        for before, after in (
+            ('spikard = "0.1.2"\n', 'spikard = "=1.2.3"\n'),
+            (
+                'spikard = { version = "0.1.2", features = ["di"] }\n',
+                'spikard = { version = "=1.2.3", features = ["di"] }\n',
+            ),
+        ):
+            with self.subTest(before=before):
+                assert pin_test_app.pin(before, "rust", "1.2.3") == after
+
+    def test_the_go_app_installs_the_library_where_the_module_is_imported(self) -> None:
+        """Go links a program with the flags in its packages, so cmd/setup must write them into the right one."""
+        module, app = "github.com/Goldziher/spikard/packages/go", ROOT / "test_apps/go"
+        users = {path.parent for path in app.rglob("*.go") if f'"{module}"' in path.read_text(encoding="utf-8")}
+        steps = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["test-apps:go"]["run"]
+        setup = [step for step in steps if "/cmd/setup" in step]
+        assert len(setup) == 1
+        assert setup[0].startswith(f"go run {module}/cmd/setup -dir ")
+        assert users == {app / setup[0].split()[-1]}
+        assert steps.index(setup[0]) < next(index for index, step in enumerate(steps) if step.startswith("go build"))
+        rehearsal = (ROOT / ".github/workflows/release-rehearsal.yaml").read_text(encoding="utf-8")
+        assert "-print-env" not in rehearsal
+        assert "mise run test-apps:go" in rehearsal
+        build = [" ".join(command) for command in published_suite.APPS["go"].build]
+        assert build == [step for step in steps if step in setup or step.startswith("go build")]
+
+    def test_the_php_job_installs_the_extension_before_the_suite(self) -> None:
+        """run_tests.php ends with an error when the extension is missing, and Composer cannot install it.
+
+        composer.lock holds a PHPUnit that the oldest PHP cannot run, so Composer must resolve again.
+        """
+        jobs = yaml.safe_load((ROOT / check_platforms.VERIFY).read_text(encoding="utf-8"))["jobs"]
+        steps = [step.get("run", step.get("uses", "")) for step in jobs["test-php"]["steps"]]
+        order = ("setup-php@", "setup-rust@", 'published_suite.py php "$VERSION"')
+        found = [index for part in order for index, step in enumerate(steps) if part in step]
+        assert len(found) == len(order)
+        assert found == sorted(found)
+        assert published_suite.APPS["php"].install("1.2.3") == [
+            ["bash", "install.sh", "1.2.3"],
+            ["composer", "update", "--no-interaction"],
+        ]
 
     def test_the_workflow_pins_every_app(self) -> None:
         """published_suite.py pins the app it is given, and no other substitution is left in the workflow.

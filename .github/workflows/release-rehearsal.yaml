@@ -206,7 +206,7 @@ jobs:
       - uses: ./.github/actions/staged-packages
         with:
           run-id: ${{ needs.build.outputs.run_id }}
-          pattern: "release-ruby-*"
+          pattern: "release-gems-*"
       - name: Install the gem file
         run: |
           python3 scripts/ci/release/pin_test_app.py ruby "$VERSION"
@@ -352,19 +352,14 @@ jobs:
           python3 -m http.server 8099 --bind 127.0.0.1 --directory dist/staged > /dev/null 2>&1 &
           curl --silent --show-error --fail --retry 10 --retry-connrefused --output /dev/null \
             http://127.0.0.1:8099/SHA256SUMS
-      - name: Download the native library with cmd/setup
+      - name: Use the module of this checkout
         working-directory: test_apps/go
         run: |
           go mod edit -replace "github.com/Goldziher/spikard/packages/go=$GITHUB_WORKSPACE/packages/go"
           go mod tidy
-          go run github.com/Goldziher/spikard/packages/go/cmd/setup -print-env > "$RUNNER_TEMP/go-env.sh"
-          cat "$RUNNER_TEMP/go-env.sh"
-          [[ -s "$RUNNER_TEMP/go-env.sh" ]]
+      # ~keep The task runs cmd/setup, which downloads from SPIKARD_GO_NATIVE_BASE_URL.
       - name: Run the tests
-        run: |
-          # shellcheck source=/dev/null
-          source "$RUNNER_TEMP/go-env.sh"
-          mise run test-apps:go
+        run: mise run test-apps:go
 
   install-java:
     name: Install and test the Java package
@@ -422,9 +417,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
@@ -474,9 +466,6 @@ jobs:
       - name: Write the version the package publishes
         run: python3 scripts/ci/release/tier_versions.py write kotlin_android
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-        with:
-          java-version: "25"
-          gradle-version: "9.1.0"
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           install: "false"
@@ -642,7 +631,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.14
+          tools: python
       - uses: ./.github/actions/staged-packages
         with:
           run-id: ${{ needs.build.outputs.run_id }}

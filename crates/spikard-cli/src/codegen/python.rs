@@ -1,5 +1,6 @@
 //! Python code generation from `OpenAPI` schemas
 
+use super::common::{EscapeContext, TargetLanguage, comment_text, escape_for_docstring, operation_function_name};
 use super::schema_index::reference_name;
 use super::{PythonDtoStyle, SchemaRegistry};
 use anyhow::{Result, bail};
@@ -8,6 +9,7 @@ use openapiv3::{
     OpenAPI, Operation, Parameter, ParameterData, ParameterSchemaOrContent, ReferenceOr, Schema, SchemaKind,
     StringFormat, Type, VariantOrUnknownOrEmpty,
 };
+use spikard_codegen::escape::python::string_literal;
 use std::collections::BTreeSet;
 
 pub struct PythonGenerator {
@@ -79,7 +81,8 @@ impl PythonGenerator {
 
 from dataclasses import dataclass
 ",
-                    self.spec.openapi, self.spec.info.title,
+                    comment_text(&self.spec.openapi),
+                    comment_text(&self.spec.info.title),
                 ));
             }
             PythonDtoStyle::Msgspec => {
@@ -91,7 +94,8 @@ from dataclasses import dataclass
 
 import msgspec
 ",
-                    self.spec.openapi, self.spec.info.title,
+                    comment_text(&self.spec.openapi),
+                    comment_text(&self.spec.info.title),
                 ));
             }
         }
@@ -1046,16 +1050,8 @@ import msgspec
     fn generate_route_handler(&self, path: &str, method: &str, operation: &Operation) -> Result<String> {
         let mut output = String::new();
 
-        let func_name = operation.operation_id.as_ref().map_or_else(
-            || {
-                format!(
-                    "{}_{}",
-                    method,
-                    path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
-                )
-            },
-            |id| id.to_snake_case(),
-        );
+        let func_name =
+            operation_function_name(operation.operation_id.as_deref(), method, path, TargetLanguage::Python);
 
         let mut path_params = Vec::new();
         let mut query_params = Vec::new();
@@ -1080,8 +1076,8 @@ import msgspec
         let return_type = self.extract_response_type(operation);
 
         output.push_str(&format!(
-            "@route(\"{}\", methods=[\"{}\"])\n",
-            path,
+            "@route({}, methods=[\"{}\"])\n",
+            string_literal(path),
             method.to_uppercase()
         ));
 
@@ -1112,7 +1108,10 @@ import msgspec
 
         let docstring =
             summarize_operation_doc(operation).unwrap_or_else(|| format!("Handle {} {}.", method.to_uppercase(), path));
-        output.push_str(&format!("    \"\"\"{docstring}\"\"\"\n"));
+        output.push_str(&format!(
+            "    \"\"\"{}\"\"\"\n",
+            escape_for_docstring(&docstring, EscapeContext::Python)
+        ));
 
         output.push_str("    raise NotImplementedError(\"Implement this endpoint\")\n\n");
 
@@ -1163,7 +1162,8 @@ fn summarize_operation_doc(operation: &Operation) -> Option<String> {
 }
 
 fn ensure_sentence(text: &str) -> String {
-    let trimmed = text.trim();
+    let text = escape_for_docstring(text.trim(), EscapeContext::Python);
+    let trimmed = text.as_str();
     if trimmed.ends_with(['.', '!', '?']) {
         trimmed.to_string()
     } else {

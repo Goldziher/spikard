@@ -44,7 +44,7 @@ RSpec.describe Spikard::App do
   end
 
   {
-    "a Hash" => -> (fields) { fields.inspect },
+    "a Hash" => lambda(&:inspect),
     "a JSON string" => -> (fields) { JSON.generate(fields).dump },
     "a ServerConfig" => -> (fields) { "Spikard::ServerConfig.new(**#{fields.inspect})" }
   }.each do |form, source|

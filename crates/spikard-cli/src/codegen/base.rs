@@ -167,13 +167,7 @@ pub trait OpenApiGenerator {
     /// Generate operation ID (function/method name) from operation and path
     fn generate_operation_id(&self, path: &str, method: &str, operation: &Operation) -> String {
         operation.operation_id.as_ref().map_or_else(
-            || {
-                format!(
-                    "{}_{}",
-                    method,
-                    path.replace('/', "_").replace(['{', '}'], "").trim_matches('_')
-                )
-            },
+            || heck::ToSnakeCase::to_snake_case(format!("{method}_{path}").as_str()),
             |id| heck::ToSnakeCase::to_snake_case(id.as_str()),
         )
     }

@@ -56,7 +56,12 @@ nav = [
   { "CLI" = "cli/usage.md" },
   { "MCP Server" = "mcp.md" },
 
-  { "Migration" = [{ "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" }] },
+  { "Migration" = [
+    { "v0.x → v1.0" = "migration/v0.x-to-v1.0.md" },
+    { "v0.17 → v0.18" = "migration/v0.17-to-v0.18.md" },
+    { "v0.16 → v0.17" = "migration/v0.16-to-v0.17.md" },
+    { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
+  ] },
 
   { "Bindings" = [
     { "Python" = "reference/api-python.md" },

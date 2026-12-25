@@ -16,7 +16,7 @@ flate2.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 http.workspace = true
 http-body-util = "0.1"
-hyper = { version = "1.12", features = ["client", "http1"] }
+hyper = { version = "1.13", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 inferno = { version = "0.12.8", default-features = false }
 jsonschema.workspace = true

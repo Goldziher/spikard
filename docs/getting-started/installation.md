@@ -28,15 +28,20 @@ and the fixtures its test suite passes.
 
 === "PHP"
 
+    Requires PHP ≥ 8.3. Install the `spikard_php` extension with [PIE](https://github.com/php/pie):
+
     ```bash
-    composer require {{ package.php }}
+    pie install {{ package.php }}
     ```
 
-    For CI or non-interactive Composer runs:
+    The `Spikard\App` class is a PHP library in `packages/php`. Composer does not install it from Packagist, because
+    the package there is the extension. Clone the repository at the release tag of your extension and add the
+    directory as a path repository:
 
     ```bash
-    composer config allow-plugins.{{ package.php }} true
-    composer require {{ package.php }}
+    git clone --depth 1 --branch <release-tag> https://github.com/Goldziher/spikard.git vendor-src/spikard
+    composer config repositories.spikard path vendor-src/spikard/packages/php
+    composer require {{ package.php }}:@dev
     ```
 
 === "Elixir"
@@ -121,7 +126,7 @@ and the fixtures its test suite passes.
     pnpm add {{ package.wasm }}
     ```
 
-    WASM provides client-side type stubs and serialization helpers for talking to a remote Spikard server. No server-side runtime.
+    This package has codecs, validation and configuration types. It has no server.
 
 === "Rust"
 

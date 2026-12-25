@@ -3,8 +3,9 @@
 Configure the server in code with `ServerConfig`.
 
 !!! warning "Some options have no effect yet"
-    `workers`, `shutdown_timeout` and `grpc` are accepted but not used. PHP serves one request at a time and
-    rejects `workers` above 1.
+    `shutdown_timeout` and `grpc` are accepted but not used. `run()` does not apply `workers` either: only
+    `spikard_http::build_server_runtime` reads it, when you build the Tokio runtime yourself. PHP serves one request at a
+    time and rejects `workers` above 1.
 
 ## Basic ServerConfig
 
@@ -96,5 +97,3 @@ curl http://localhost:8080/health
 
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
-
-Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check the quick examples in README.md.
 
-The Python and TypeScript examples must use only symbols the packages export (see `doc_symbols.py`). With the
-packages built, `--import-python` also imports the Python example, and `--tsc PROJECT` type-checks
+`docs_build.py` renders README.md from templates/readme/root.md and compares the two. This check reads the
+result: the Python and TypeScript examples must use only symbols the packages export (see `doc_symbols.py`).
+With the packages built, `--import-python` also imports the Python example, and `--tsc PROJECT` type-checks
 the TypeScript example inside a directory that has `@spikard/node` and `typescript` installed.
 
 Usage:

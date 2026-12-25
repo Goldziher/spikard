@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::base::sanitize_identifier;
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
+use crate::codegen::common::{EscapeContext, comment_text, escape_quotes};
 
 /// PHP `AsyncAPI` code generator
 pub struct PhpAsyncApiGenerator;
@@ -51,10 +52,10 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
 
                 for channel in channels {
                     let fixture_name = sanitize_identifier(&channel.name);
-                    code.push_str(&format!("// Test channel: {}\n", channel.path));
+                    code.push_str(&format!("// Test channel: {}\n", comment_text(&channel.path)));
                     code.push_str(&format!(
                         "$wsUri = str_replace('http://', 'ws://', $baseUri) . '{}';\n",
-                        channel.path
+                        escape_quotes(&channel.path, EscapeContext::Php)
                     ));
                     code.push_str("echo \"Connecting to {$wsUri}...\\n\";\n\n");
 
@@ -82,8 +83,9 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
 
                 for channel in channels {
                     let fixture_name = sanitize_identifier(&channel.name);
-                    code.push_str(&format!("// Test channel: {}\n", channel.path));
-                    code.push_str(&format!("$sseUri = $baseUri . '{}';\n", channel.path));
+                    code.push_str(&format!("// Test channel: {}\n", comment_text(&channel.path)));
+                    let path = escape_quotes(&channel.path, EscapeContext::Php);
+                    code.push_str(&format!("$sseUri = $baseUri . '{path}';\n"));
                     code.push_str("echo \"Connecting to {$sseUri}...\\n\";\n\n");
 
                     code.push_str("// Open SSE stream\n");
@@ -166,8 +168,11 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     };
                     let payload_type = php_channel_payload_type(channel).unwrap_or_else(|| "array".to_string());
 
-                    code.push_str(&format!("/**\n * WebSocket handler for {}\n", channel.path));
-                    code.push_str(&format!(" * Handles: {message_description}\n */\n"));
+                    code.push_str(&format!(
+                        "/**\n * WebSocket handler for {}\n",
+                        comment_text(&channel.path)
+                    ));
+                    code.push_str(&format!(" * Handles: {}\n */\n", comment_text(&message_description)));
                     code.push_str(&format!(
                         "final class {class_name}Handler implements WebSocketHandlerInterface\n"
                     ));
@@ -189,7 +194,8 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     code.push_str("        $payload = $this->parseMessage($message);\n");
                     code.push_str(&format!(
                         "        // Handle {} received on {}\n",
-                        message_description, channel.path
+                        comment_text(&message_description),
+                        comment_text(&channel.path)
                     ));
                     code.push_str("        unset($payload);\n");
                     code.push_str("    }\n\n");
@@ -234,7 +240,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                             }
                             code.push_str(&format!(
                                 "        throw new RuntimeException('Unsupported message payload for {}');\n",
-                                channel.path
+                                escape_quotes(&channel.path, EscapeContext::Php)
                             ));
                         }
                     }
@@ -257,8 +263,11 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                         channel.messages.join(", ")
                     };
 
-                    code.push_str(&format!("/**\n * SSE event producer for {}\n", channel.path));
-                    code.push_str(&format!(" * Produces: {message_description}\n */\n"));
+                    code.push_str(&format!(
+                        "/**\n * SSE event producer for {}\n",
+                        comment_text(&channel.path)
+                    ));
+                    code.push_str(&format!(" * Produces: {}\n */\n", comment_text(&message_description)));
                     code.push_str(&format!(
                         "final class {class_name}Producer implements SseEventProducerInterface\n"
                     ));
@@ -271,7 +280,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     code.push_str("    {\n");
                     code.push_str(&format!(
                         "        // Implement event generation logic for {}\n",
-                        channel.path
+                        comment_text(&channel.path)
                     ));
                     if let Some(message) = channel
                         .message_definitions
@@ -286,7 +295,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                     } else {
                         code.push_str(&format!(
                             "        yield \"data: \" . json_encode(['channel' => '{}', 'event' => 'replace-me'], JSON_THROW_ON_ERROR) . \"\\n\\n\";\n",
-                            channel.path
+                            escape_quotes(&channel.path, EscapeContext::Php)
                         ));
                     }
                     code.push_str("    }\n");
@@ -316,13 +325,15 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                 "websocket" | "ws" => {
                     code.push_str(&format!(
                         "        $app = $app->addWebSocket('{}', new {}Handler());\n",
-                        channel.path, class_name
+                        escape_quotes(&channel.path, EscapeContext::Php),
+                        class_name
                     ));
                 }
                 "sse" => {
                     code.push_str(&format!(
                         "        $app = $app->addSse('{}', new {}Producer());\n",
-                        channel.path, class_name
+                        escape_quotes(&channel.path, EscapeContext::Php),
+                        class_name
                     ));
                 }
                 _ => {}
@@ -604,7 +615,10 @@ fn generate_named_schema(channel: &ChannelInfo, class_name: &str, schema: &Value
     for (field_name, field_schema) in &properties {
         let is_required = required.iter().any(|required_name| required_name == field_name);
         let expr = schema_to_php_serialize_expr(field_name, field_schema, is_required);
-        code.push_str(&format!("            '{field_name}' => {expr},\n"));
+        code.push_str(&format!(
+            "            '{}' => {expr},\n",
+            escape_quotes(field_name, EscapeContext::Php)
+        ));
     }
     code.push_str("        ];\n");
     code.push_str("    }\n\n");
@@ -691,59 +705,60 @@ fn schema_to_php_doc_type(parent_name: &str, field_name: &str, schema: &Value, r
 }
 
 fn schema_to_php_value_expr(parent_name: &str, field_name: &str, schema: &Value, required: bool) -> String {
+    let key = escape_quotes(field_name, EscapeContext::Php);
     let inner = if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let literals = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("'{value}'"))
+            .map(|value| format!("'{}'", escape_quotes(value, EscapeContext::Php)))
             .collect::<Vec<_>>();
         if literals.is_empty() {
-            format!("self::expectString($payload, '{field_name}')")
+            format!("self::expectString($payload, '{key}')")
         } else {
-            format!(
-                "self::expectStringEnum($payload, '{field_name}', [{}])",
-                literals.join(", ")
-            )
+            format!("self::expectStringEnum($payload, '{key}', [{}])", literals.join(", "))
         }
     } else if let Some(const_value) = schema.get("const").and_then(Value::as_str) {
-        format!("self::expectStringEnum($payload, '{field_name}', ['{const_value}'])")
+        format!(
+            "self::expectStringEnum($payload, '{key}', ['{}'])",
+            escape_quotes(const_value, EscapeContext::Php)
+        )
     } else {
         match schema.get("type").and_then(Value::as_str) {
             Some("string") => match schema.get("format").and_then(Value::as_str) {
-                Some("date" | "date-time") => format!("self::expectDateTime($payload, '{field_name}')"),
-                _ => format!("self::expectString($payload, '{field_name}')"),
+                Some("date" | "date-time") => format!("self::expectDateTime($payload, '{key}')"),
+                _ => format!("self::expectString($payload, '{key}')"),
             },
-            Some("integer") => format!("self::expectInt($payload, '{field_name}')"),
-            Some("number") => format!("self::expectFloat($payload, '{field_name}')"),
-            Some("boolean") => format!("self::expectBool($payload, '{field_name}')"),
+            Some("integer") => format!("self::expectInt($payload, '{key}')"),
+            Some("number") => format!("self::expectFloat($payload, '{key}')"),
+            Some("boolean") => format!("self::expectBool($payload, '{key}')"),
             Some("array") => {
                 if let Some(items) = schema.get("items")
                     && schema_has_named_object_shape(items)
                 {
                     let item_class = format!("{parent_name}{}Item", field_name.to_pascal_case());
                     format!(
-                        "array_map(static fn(array $item): {item_class} => {item_class}::fromArray($item), self::expectHashList($payload, '{field_name}'))"
+                        "array_map(static fn(array $item): {item_class} => {item_class}::fromArray($item), self::expectHashList($payload, '{key}'))"
                     )
                 } else {
-                    format!("self::expectList($payload, '{field_name}')")
+                    format!("self::expectList($payload, '{key}')")
                 }
             }
             Some("object") => {
                 if schema_has_named_object_shape(schema) {
                     let nested_class = format!("{parent_name}{}", field_name.to_pascal_case());
-                    format!("{nested_class}::fromArray(self::expectHash($payload, '{field_name}'))")
+                    format!("{nested_class}::fromArray(self::expectHash($payload, '{key}'))")
                 } else {
-                    format!("self::expectHash($payload, '{field_name}')")
+                    format!("self::expectHash($payload, '{key}')")
                 }
             }
-            _ => format!("$payload['{field_name}'] ?? null"),
+            _ => format!("$payload['{key}'] ?? null"),
         }
     };
 
     if required {
         inner
     } else {
-        format!("array_key_exists('{field_name}', $payload) ? {inner} : null")
+        format!("array_key_exists('{key}', $payload) ? {inner} : null")
     }
 }
 
@@ -805,7 +820,7 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
         Some("string") => match schema.get("format").and_then(Value::as_str) {
             Some("date") => "new DateTimeImmutable('2025-01-01')".to_string(),
             Some("date-time") => "new DateTimeImmutable('2025-01-01T00:00:00Z')".to_string(),
-            _ => format!("'{field_name}'"),
+            _ => format!("'{}'", escape_quotes(field_name, EscapeContext::Php)),
         },
         Some("integer") => "1".to_string(),
         Some("number") => "1.0".to_string(),
@@ -832,7 +847,7 @@ fn schema_to_php_example_expr(parent_name: &str, field_name: &str, schema: &Valu
 
 fn literal_php_value(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("'{value}'"),
+        Value::String(value) => format!("'{}'", escape_quotes(value, EscapeContext::Php)),
         Value::Bool(value) => value.to_string(),
         Value::Number(value) => value.to_string(),
         Value::Null => "null".to_string(),
@@ -928,5 +943,29 @@ mod tests {
 
         let err = generator.generate_test_app(&channels, "mqtt").unwrap_err().to_string();
         assert!(err.contains("Unsupported protocol for PHP test app"));
+    }
+
+    #[test]
+    fn spec_text_is_escaped() {
+        let channels = [ChannelInfo {
+            name: "files".to_string(),
+            path: "/files/*/it's".to_string(),
+            messages: vec!["changed".to_string()],
+            message_definitions: vec![ChannelMessage {
+                name: "changed".to_string(),
+                schema_name: "changed".to_string(),
+                schema: Some(serde_json::json!({
+                    "type": "object",
+                    "properties": {"kind": {"type": "string", "enum": ["it's", "C:\\"]}},
+                    "required": ["kind"]
+                })),
+            }],
+        }];
+        let code = PhpAsyncApiGenerator
+            .generate_handler_app(&channels, "websocket")
+            .expect("the handlers render");
+        assert!(code.contains(" * WebSocket handler for /files/* /it's\n"), "{code}");
+        assert!(code.contains("addWebSocket('/files/*/it\\'s', "), "{code}");
+        assert!(code.contains("['it\\'s', 'C:\\\\']"), "{code}");
     }
 }

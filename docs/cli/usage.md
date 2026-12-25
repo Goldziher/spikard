@@ -40,7 +40,8 @@ Supported languages: `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
 
 !!! warning "Most starter projects do not run"
     The Python, TypeScript, PHP and Elixir starters use names that the published packages do not export, such as
-    `Spikard` in Python. Start from the [quick start](../getting-started/quickstart.md) instead. Some
+    `Spikard` in Python. The Ruby starter runs, but its `/echo` route always answers with an error, because the handler
+    receives no request object. Start from the [quick start](../getting-started/quickstart.md) instead. Some
     [generated handlers](../guides/code-generation.md#generated-code-that-does-not-run) have the same problem.
 
 ## Generate
@@ -67,8 +68,16 @@ spikard generate protobuf user.proto --lang rust --output ./src/generated.rs
 spikard generate php-dto --output ./src/Generated
 ```
 
-Generation runs no language toolchain. Without `--output`, the code goes to stdout and its warnings go to
-stderr.
+Generation runs no language toolchain. What happens without `--output` depends on the target:
+
+| Target | Without `--output` |
+|---|---|
+| `openapi` | Prints the code to stdout and its warnings to stderr |
+| `jsonrpc` | Writes `handlers.<extension>`, such as `handlers.py`, in the project root |
+| `graphql` | Writes `generated.<extension>` in the project root |
+| `php-dto` | Writes to the directory `src/Generated` |
+| `sql` | Writes to the directory `generated` |
+| `asyncapi`, `protobuf` | Fails: the option is required |
 
 ### Existing files
 
@@ -84,7 +93,7 @@ stderr.
 
 ```bash
 spikard testing asyncapi fixtures chat.asyncapi.yaml --output ./testing_data
-spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir
+spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir/app.exs
 spikard testing asyncapi all chat.asyncapi.yaml --output ./generated
 ```
 
@@ -153,8 +162,8 @@ The CLI does not currently provide a generic `run` or `serve` command for
 applications. Start apps using the generated or binding-native entrypoints:
 
 - Python: `uv run python -m my_api.app`
-- TypeScript: `node src/server.ts` or the package's dev script
+- TypeScript: `pnpm dev`
 - Rust: `cargo run`
 - Ruby: `bundle exec ruby bin/server`
 - PHP: `php bin/server.php`
-- Elixir: `mix run run.exs`
+- Elixir: `mix run --no-halt run.exs`
