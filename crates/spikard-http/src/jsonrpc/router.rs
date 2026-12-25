@@ -11,7 +11,7 @@
 //! - Batch request processing with size validation
 //! - Notification handling (requests without IDs)
 //! - Comprehensive error handling for all JSON-RPC error codes
-//! - Thread-safe access via Arc<JsonRpcMethodRegistry>
+//! - Thread-safe access via `Arc<JsonRpcMethodRegistry>`
 //! - Method name validation at routing time (defense in depth)
 //!
 //! # Validation
