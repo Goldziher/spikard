@@ -19,11 +19,14 @@ ratios. It takes about an hour and a half with the default settings.
 
 `smoke` checks every response of every app, puts load on each app with one workload, and fails for one wrong
 or missing response. It prints how many apps passed. It measures nothing, so it needs no cgroup.
+The `apps` job of `.github/workflows/ci-bench.yaml` generates and builds the apps, runs `smoke`, and checks that
+`smoke` rejects an app with a wrong response.
 
 ## Requirements
 
 - The generated apps, built, and the file that lists them (`e2e/bench/apps.json`, or `--apps FILE`).
-- [oha](https://github.com/hatoo/oha) in `PATH`, or `--oha FILE`. The harness was written for version 1.17.
+- [oha](https://github.com/hatoo/oha), which `mise.toml` pins, in `PATH`, or `--oha FILE`. The harness was written
+  for version 1.17.
 - cgroup v2 with Linux 5.19 or later, and systemd. The tasks start the harness with
   `systemd-run --user --scope --property=Delegate=yes`, because it needs a cgroup it may divide.
 - For profiles: `perf` for Rust and TypeScript, `py-spy` for Python, `rbspy` for Ruby, and the permission to
@@ -199,6 +202,19 @@ and summaries, which is `null` for the HTTP workloads. For SSE a request is a st
 `batch` it is a whole batch: `message_count` counts its calls.
 
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
+
+### Results for publication
+
+`.github/workflows/bench-overhead.yaml` runs on the runner whose label you give it. It builds the apps, measures the
+noise floor there, compares the bindings, checks the files as the docs build does, and uploads them as the artifact
+`benchmark-results`. It has no schedule and publishes nothing. Use a host that runs nothing else at the time:
+
+```sh
+gh workflow run bench-overhead.yaml --field runner=<label of the benchmark host>
+```
+
+The three comparisons take about four and a half hours with the default duration. GitHub stops a job on its own
+runners after six.
 
 ## Results page
 

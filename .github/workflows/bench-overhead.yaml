@@ -1,0 +1,135 @@
+name: Bench Overhead
+
+# ~keep Only by hand: a run takes hours, and its numbers mean something only on a host that does nothing else.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Label of the runner on the benchmark host. No other job may use that host during the run
+        required: true
+        type: string
+      duration:
+        description: How many seconds each run of a workload takes
+        required: true
+        default: "10"
+        type: string
+
+# ~keep Two runs on one host would measure each other.
+concurrency:
+  group: bench-overhead
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  MATURIN_PEP517_ARGS: "--locked"
+
+permissions:
+  contents: read
+
+jobs:
+  # ~keep One job, because a noise floor is valid only for the host it was measured on.
+  overhead:
+    name: Binding overhead
+    runs-on: ${{ inputs.runner }}
+    # ~keep Three comparisons of about an hour and a half each, and the builds. GitHub stops a job on its own runners
+    # ~keep after six hours.
+    timeout-minutes: 600
+    env:
+      DURATION: ${{ inputs.duration }}
+    steps:
+      - name: Check the duration
+        run: |
+          if [[ ! "$DURATION" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::The duration must be a whole number of seconds."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ~keep bench:overhead starts the harness in a cgroup of the user's systemd manager, which runs only for a user
+      # ~keep who is logged in or lingers. Check that before the builds.
+      - name: Start the systemd manager of the user
+        run: |
+          if [[ ! -S "/run/user/$(id -u)/bus" ]]; then
+            sudo loginctl enable-linger "$(id -un)"
+            sudo systemctl start "user@$(id -u).service"
+          fi
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          systemd-run --user --scope --quiet --property=Delegate=yes true
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: bench-overhead
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python uv node pnpm ruby oha
+
+      # ~keep No profile is overridden here: the apps get the same optimizations as the published bindings.
+      - name: Build the apps
+        run: mise run bench:apps:build
+
+      - name: Check the responses of the apps
+        run: mise run bench:smoke -- --duration 1
+
+      - name: Measure the noise floor
+        shell: bash
+        run: |
+          for pass in first second; do
+            mise run bench:overhead -- --duration "$DURATION" --output "$RUNNER_TEMP/noise/$pass"
+          done
+          files=()
+          for app in rust python typescript ruby; do
+            files+=("$RUNNER_TEMP"/noise/first/*/"$app.json" "$RUNNER_TEMP"/noise/second/*/"$app.json")
+          done
+          cargo run --locked --release --package benchmark-harness -- noise-floor "${files[@]}" \
+            > "$RUNNER_TEMP/noise-floor.json"
+          cat "$RUNNER_TEMP/noise-floor.json"
+
+      - name: Compare the bindings with Rust
+        shell: bash
+        run: |
+          mise run bench:overhead -- --duration "$DURATION" --noise-floor "$RUNNER_TEMP/noise-floor.json" \
+            --output "$RUNNER_TEMP/overhead"
+
+      # ~keep Renders the page from the four files as the docs build does, so files it would refuse fail here.
+      - name: Check that the results can be published
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/published"
+          for app in rust python typescript ruby; do
+            cp "$RUNNER_TEMP"/overhead/*/"$app.json" "$RUNNER_TEMP/published/"
+          done
+          mise run bench:page -- --results "$RUNNER_TEMP/published"
+          cat benchmark-results/page/results.md >> "$GITHUB_STEP_SUMMARY"
+
+      # ~keep Nothing is published from here. testing_data/bench/published/README.md lists what to check first.
+      - name: Upload the result files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results
+          path: ${{ runner.temp }}/published
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Keep the raw output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-raw-output
+          path: |
+            ${{ runner.temp }}/noise
+            ${{ runner.temp }}/noise-floor.json
+            ${{ runner.temp }}/overhead
+          if-no-files-found: ignore
+          retention-days: 14
