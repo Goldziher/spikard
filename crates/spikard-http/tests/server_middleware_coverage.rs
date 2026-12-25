@@ -10,9 +10,9 @@ use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig,
-    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, RouteMetadata, RouterBuilder,
-    ServerConfig, SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler,
-    WebSocketState,
+    JwtConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, RouteMetadata,
+    RouterBuilder, ServerConfig, SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler,
+    WebSocketHandler, WebSocketState,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -21,6 +21,7 @@ use std::time::Duration;
 use tower::ServiceExt;
 
 const KEY: &str = "coverage-key";
+const JWT_SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
 struct OkHandler;
 
@@ -256,13 +257,22 @@ async fn the_settings_of_a_route_apply_to_its_static_response() {
     assert_eq!(body.as_ref(), b"ok");
 
     let authorized = precomputed(Route {
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         authorization: Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..AuthorizationConfig::default()
         }),
         ..route("/precomputed")
     });
-    let refused = send(&authorized, request(get_precomputed, None)).await;
+    let claims = json!({"sub": "user-1", "exp": jsonwebtoken::get_current_timestamp() + 60});
+    let key = jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()).expect("a usable secret");
+    let token = jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key).expect("the token encodes");
+    let mut without_role = request(get_precomputed, None);
+    without_role.headers_mut().insert(
+        "authorization",
+        format!("Bearer {token}").parse().expect("header value"),
+    );
+    let refused = send(&authorized, without_role).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 
     let limited = precomputed(Route {

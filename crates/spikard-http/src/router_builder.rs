@@ -256,6 +256,7 @@ impl<'a> RouteCollector<'a> {
         } else {
             RouteFamily::User
         };
+        self.config.validate_route(&route)?;
         let template = template_of(&route.path);
         let policy = self.policies.resolve(family, &template, &route)?;
         let method = Method::from(&route.method);

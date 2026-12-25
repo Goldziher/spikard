@@ -59,8 +59,7 @@ fn jwt_only_route() -> Route {
     }
 }
 
-/// `authorization` with no `jwt_auth` at all: no request ever has `Claims`, so every request must
-/// fail closed with 403 from the authorization rule, and not with 401 from a check that is not there.
+/// `authorization` without a `jwt_auth` of its own, so it needs the one of the server.
 fn authz_only_route() -> Route {
     Route {
         method: "GET".parse().unwrap(),
@@ -80,7 +79,6 @@ fn build_router() -> axum::Router {
         vec![
             (admin_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
             (jwt_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
-            (authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
         ],
         config,
         Vec::new(),
@@ -125,16 +123,15 @@ async fn route_with_required_role_accepts_caller_with_it() {
     assert_eq!(response.status_code(), StatusCode::OK);
 }
 
-#[tokio::test]
-async fn route_with_authorization_but_no_claims_fails_closed() {
-    let server = problems::server(build_router());
-    let response = server.get("/authz-only").await;
-    assert_eq!(
-        response.status_code(),
-        StatusCode::FORBIDDEN,
-        "authorization with no upstream JWT auth has no Claims to check and must fail closed \
-         with 403, not silently allow the request through"
-    );
+/// Without any `jwt_auth` no request ever has `Claims`, so the server does not start.
+#[test]
+fn route_with_authorization_but_no_jwt_auth_is_rejected_at_startup() {
+    let routes = vec![(authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>)];
+
+    let error = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+        .expect_err("nothing can authorize a request");
+
+    assert!(error.to_string().contains("jwt_auth"), "{error}");
 }
 
 #[tokio::test]

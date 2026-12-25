@@ -25,6 +25,7 @@ use tower::ServiceExt;
 
 /// Text of a failure that must stay on the server.
 const HIDDEN: &str = "hidden-cause";
+const JWT_SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
 /// A request that the server rejects.
 struct Case {
@@ -380,10 +381,21 @@ fn exceeded_limits() -> Vec<Case> {
     ]
 }
 
+/// A request of a caller without a role.
+fn get_with_token() -> Request<Body> {
+    let claims = json!({"sub": "user-1", "exp": jsonwebtoken::get_current_timestamp() + 60});
+    let key = jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()).expect("a usable secret");
+    let token = jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key).expect("the token encodes");
+    let mut request = get();
+    let value = format!("Bearer {token}").parse().expect("a header value");
+    request.headers_mut().insert("authorization", value);
+    request
+}
+
 /// Requests of callers that may not do what they ask for.
 fn denied_requests() -> Vec<Case> {
     let jwt = Route {
-        jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         ..get_route()
     };
     let api_key = Route {
@@ -391,6 +403,7 @@ fn denied_requests() -> Vec<Case> {
         ..get_route()
     };
     let authorized = Route {
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         authorization: Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..AuthorizationConfig::default()
@@ -422,7 +435,7 @@ fn denied_requests() -> Vec<Case> {
         Case::new(
             "missing role",
             accepting(authorized, ServerConfig::default()),
-            get,
+            get_with_token,
             ProblemCode::Forbidden,
         ),
         Case::new(
