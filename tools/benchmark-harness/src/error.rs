@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use crate::apps::Language;
 use crate::results::SCHEMA_VERSION;
 use crate::template::TemplateError;
 
@@ -36,6 +37,21 @@ pub enum Error {
 
     #[error("cannot describe this host: {0}")]
     Host(String),
+
+    #[error("cannot measure memory and CPU time: {0}")]
+    Cgroup(String),
+
+    #[error("the {language} app failed: {message}")]
+    App { language: Language, message: String },
+
+    #[error("{tool} failed: {message}")]
+    Tool { tool: String, message: String },
+
+    #[error("the apps do not answer as expected, no load was generated:\n{}", .0.join("\n"))]
+    AppsRejected(Vec<String>),
+
+    #[error("there is no workload '{0}'")]
+    UnknownWorkload(String),
 
     #[error("cannot measure the noise floor: {0}")]
     NoiseFloor(&'static str),

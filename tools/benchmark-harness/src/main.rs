@@ -1,0 +1,201 @@
+//! `mise run bench:overhead` and `mise run bench:profile`.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use benchmark_harness::apps::{AppSet, Language};
+use benchmark_harness::cgroup::DelegatedCgroup;
+use benchmark_harness::host::HostInfo;
+use benchmark_harness::results::{ResultFile, Run};
+use benchmark_harness::workload::WorkloadSuite;
+use benchmark_harness::{Error, overhead, process, profile};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+#[derive(Parser)]
+#[command(about = "Runs the shared HTTP workloads against the Spikard benchmark apps")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compare the Python, TypeScript and Ruby apps with the Rust app
+    Overhead(OverheadArguments),
+    /// Record a flamegraph of one app during a workload
+    Profile(ProfileArguments),
+    /// Print the noise floor from the result files of two runs of the same apps
+    NoiseFloor {
+        /// Pairs of files: the first and the second run of an app, then those of the next
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
+}
+
+#[derive(Args)]
+struct CommonArguments {
+    /// The file that lists the benchmark apps
+    #[arg(long, default_value = "e2e/bench/apps.json")]
+    apps: PathBuf,
+    /// The oha program
+    #[arg(long, default_value = "oha")]
+    oha: PathBuf,
+    /// How many seconds each run takes
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..))]
+    duration: u64,
+}
+
+#[derive(Args)]
+struct OverheadArguments {
+    #[command(flatten)]
+    common: CommonArguments,
+    /// Run only this workload; may be repeated
+    #[arg(long = "workload")]
+    workloads: Vec<String>,
+    /// How often each workload is run after the warm-up
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u8).range(5..))]
+    runs: u8,
+    /// A noise floor measured on this host, as printed by `noise-floor`
+    #[arg(long)]
+    noise_floor: Option<PathBuf>,
+    /// The directory to make the directory of this run in
+    #[arg(long, default_value = "benchmark-results/overhead")]
+    output: PathBuf,
+}
+
+#[derive(Args)]
+struct ProfileArguments {
+    #[command(flatten)]
+    common: CommonArguments,
+    #[arg(long)]
+    lang: LanguageArgument,
+    #[arg(long, default_value = "json-echo-1kb")]
+    workload: String,
+    #[arg(long, default_value = "benchmark-results/profile")]
+    output: PathBuf,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum LanguageArgument {
+    Rust,
+    Python,
+    #[value(name = "typescript", alias = "node")]
+    TypeScript,
+    Ruby,
+}
+
+impl From<LanguageArgument> for Language {
+    fn from(argument: LanguageArgument) -> Self {
+        match argument {
+            LanguageArgument::Rust => Self::Rust,
+            LanguageArgument::Python => Self::Python,
+            LanguageArgument::TypeScript => Self::TypeScript,
+            LanguageArgument::Ruby => Self::Ruby,
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Overhead(arguments) => compare(arguments).await,
+        Command::Profile(arguments) => record(arguments).await,
+        Command::NoiseFloor { files } => print_noise_floor(&files),
+    };
+    match result {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn compare(arguments: OverheadArguments) -> Result<ExitCode, Error> {
+    let apps = AppSet::read(&arguments.common.apps)?;
+    let suite = WorkloadSuite::bundled()?;
+    let noise_floor = arguments
+        .noise_floor
+        .map(|path| Ok::<_, Error>(serde_json::from_str(&read(&path)?)?))
+        .transpose()?;
+    let origin = overhead::Origin {
+        run: Run::current(Path::new("."))?,
+        host: HostInfo::detect()?,
+        noise_floor,
+    };
+    let options = overhead::Options {
+        workloads: arguments.workloads,
+        runs: arguments.runs.into(),
+        duration: Duration::from_secs(arguments.common.duration),
+        oha: arguments.common.oha,
+        output: create(&arguments.output.join(&origin.run.id))?,
+    };
+    process::raise_open_file_limit()?;
+    let groups = DelegatedCgroup::enter()?;
+
+    let files = overhead::run(&apps, &suite, &options, &groups, &origin).await?;
+    println!("{}", overhead::tables(&files));
+    println!("{} apps ran. Results: {}", files.len(), options.output.display());
+
+    let incomplete = overhead::incomplete(&files);
+    if incomplete.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    eprintln!("error: fewer than five valid runs:\n{}", incomplete.join("\n"));
+    Ok(ExitCode::FAILURE)
+}
+
+async fn record(arguments: ProfileArguments) -> Result<ExitCode, Error> {
+    let language = Language::from(arguments.lang);
+    let apps = AppSet::read(&arguments.common.apps)?;
+    let app = apps.get(language).ok_or_else(|| Error::App {
+        language,
+        message: "is not listed".to_string(),
+    })?;
+    let suite = WorkloadSuite::bundled()?;
+    let case = suite
+        .case(&arguments.workload)
+        .ok_or(Error::UnknownWorkload(arguments.workload))?;
+    let options = profile::Options {
+        duration: Duration::from_secs(arguments.common.duration),
+        oha: arguments.common.oha,
+        output: create(&arguments.output)?,
+    };
+    process::raise_open_file_limit()?;
+    let groups = DelegatedCgroup::enter()?;
+
+    let image = profile::run(app, case, &options, &groups).await?;
+    println!("Flamegraph: {}", image.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_noise_floor(files: &[PathBuf]) -> Result<ExitCode, Error> {
+    let (pairs, []) = files.as_chunks::<2>() else {
+        return Err(Error::NoiseFloor("the number of files is odd"));
+    };
+    let pairs = pairs
+        .iter()
+        .map(|[first, second]| Ok((ResultFile::parse(&read(first)?)?, ResultFile::parse(&read(second)?)?)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    let noise_floor = ResultFile::noise_floor(&pairs)?;
+    println!("{}", serde_json::to_string_pretty(&noise_floor)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Make a directory and return its absolute path, because the apps run in other directories.
+fn create(directory: &Path) -> Result<PathBuf, Error> {
+    std::fs::create_dir_all(directory)
+        .and_then(|()| directory.canonicalize())
+        .map_err(|source| Error::File {
+            path: directory.to_path_buf(),
+            source,
+        })
+}
+
+fn read(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|source| Error::File {
+        path: path.to_path_buf(),
+        source,
+    })
+}

@@ -41,6 +41,9 @@ impl<'suite> VerifiedWorkload<'suite> {
 /// Sends the requests of a workload and counts every response that is not the expected one.
 pub trait LoadGenerator {
     /// Send requests numbered from [`VerifiedWorkload::first_sequence`] on.
+    ///
+    /// # Errors
+    /// If the load cannot be generated or measured. A wrong response is not an error but counted.
     fn run(
         &self,
         workload: &VerifiedWorkload<'_>,
@@ -85,7 +88,10 @@ pub async fn verify(case: Case<'_>, address: SocketAddr) -> Result<VerifiedWorkl
     }
 }
 
-/// Verify a workload once and then run it `runs` times.
+/// Verify a workload, run it once to warm the app up and then `runs` times.
+///
+/// A load generator may not look at the bodies of the responses, so one more response is compared after
+/// each run. If it is wrong, the run is invalid.
 ///
 /// # Errors
 /// As for [`verify`], in which case `generator` is not called, or if a run fails.
@@ -98,10 +104,20 @@ pub async fn measure<G: LoadGenerator + Sync>(
 ) -> Result<Vec<Sample>, Error> {
     let mut workload = verify(case, address).await?;
     let mut samples = Vec::with_capacity(runs);
-    for _ in 0..runs {
-        let measurement = generator.run(&workload, load).await?;
-        workload.first_sequence += measurement.request_count;
-        samples.push(Sample::new(measurement));
+    for run in 0..=runs {
+        let mut measurement = generator.run(&workload, load).await?;
+        let sequence = workload.first_sequence + measurement.request_count;
+        workload.first_sequence = sequence + 1;
+        for difference in probe(case, address, case.request(sequence)?, &case.expected(sequence)?).await? {
+            *measurement
+                .unexpected
+                .entry(format!("after the run: {difference}"))
+                .or_default() += 1;
+        }
+        let warm_up = run == 0;
+        if !warm_up {
+            samples.push(Sample::new(measurement));
+        }
     }
     Ok(samples)
 }

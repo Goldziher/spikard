@@ -16,7 +16,7 @@ use tokio::net::TcpStream;
 use crate::Error;
 use crate::workload::PreparedRequest;
 
-const TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A response with its body decompressed. The headers are as they were received.
 #[derive(Debug, Clone)]

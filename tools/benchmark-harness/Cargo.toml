@@ -11,15 +11,19 @@ publish = false
 
 [dependencies]
 bytes = "1.12"
+clap.workspace = true
 flate2.workspace = true
 http.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1.12", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+inferno = { version = "0.12.8", default-features = false }
 jsonschema.workspace = true
 jsonwebtoken.workspace = true
+rustix = { version = "1.1", features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
+tempfile = "3.27"
 thiserror.workspace = true
 tokio.workspace = true
 url = "2.5"
@@ -29,7 +33,6 @@ uuid = "1.30"
 axum.workspace = true
 sha2 = "0.11"
 spikard-http.workspace = true
-tempfile = "3.27"
 
 [lints]
 workspace = true
