@@ -127,10 +127,24 @@ mise run bench:instructions -- --base /path/to/base
 
 - It fails if a bench executes over 5% more instructions, if a listed bench does not run, and if nothing was
   compared. It prints how many benches it compared.
+- `route_matching/*` counts only the lookup of a route, in the crate axum uses for it. A lookup is a small part
+  of a request, so a lookup that is 10% slower can stay below 5% in `router/*`, which counts whole requests.
+  Work that Spikard adds around the lookup shows up only in `router/*`.
 - Both sides are built and counted on one machine, so no baseline is stored and a new compiler or processor
   does not look like a regression.
 - To accept a regression, give the bench its own `threshold` in `gate.json` in the pull request that causes
   it, and remove it in the next one.
+
+To check that the gate notices a slower lookup, compare a commit with itself plus a `matchit` that repeats
+one lookup in ten:
+
+1. Copy the source of the locked `matchit` version out of the cargo registry. In `Router::at` in
+   `src/router.rs`, count the calls in a static `AtomicUsize`, and for every tenth call run
+   `std::hint::black_box(self.root.at(path.as_bytes()).is_ok())` first.
+2. Add `matchit = { path = "<the copy>" }` to `[patch.crates-io]` in `Cargo.toml` of this checkout, and run
+   `cargo metadata --offline > /dev/null` to update `Cargo.lock`, because the gate builds with `--locked`.
+3. Run the gate with `--base` set to an unchanged worktree of the same commit. It must fail and name
+   `route_matching/*`. Without the patch it must pass.
 
 ## Binding conversion benches
 

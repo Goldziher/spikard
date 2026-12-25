@@ -1,6 +1,10 @@
 {
   "threshold": 0.05,
   "benches": [
+    { "id": "route_matching/static/100" },
+    { "id": "route_matching/1_param/100" },
+    { "id": "route_matching/3_params/100" },
+    { "id": "route_matching/not_found/100" },
     { "id": "router/static/100" },
     { "id": "router/1_param/100" },
     { "id": "router/1_param/1000" },

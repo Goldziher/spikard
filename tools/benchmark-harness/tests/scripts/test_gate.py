@@ -11,6 +11,7 @@ import re
 import stat
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -105,13 +106,16 @@ class RunGateTests(unittest.TestCase):
         assert summary.read_text(encoding="utf-8") == output
 
     def test_should_fail_a_ten_percent_slowdown_and_name_the_bench(self) -> None:
-        """The bench that did not change is not blamed."""
-        self.counts("base", {"router/static/100": 1_000})
-        self.counts("head", {"router/static/100": 1_100})
+        """A slower lookup disappears in a whole request, so the bench of the lookup alone has to catch it."""
+        self.configure([{"id": "validate/valid"}, {"id": "router/static/100"}, {"id": "route_matching/static/100"}])
+        self.counts("base", {"route_matching/static/100": 1_000, "router/static/100": 20_000})
+        self.counts("head", {"route_matching/static/100": 1_100, "router/static/100": 20_100})
         status, output, errors = self.run_gate()
         assert status == 1
-        assert errors == "instruction gate: router/static/100 executes +10.00% instructions, the limit is +5.0%\n"
-        assert "Compared 2 benches, 1 regressed." in output
+        assert errors == (
+            "instruction gate: route_matching/static/100 executes +10.00% instructions, the limit is +5.0%\n"
+        )
+        assert "Compared 3 benches, 1 regressed." in output
 
     def test_should_accept_a_regression_that_the_configuration_allows(self) -> None:
         """A bench may have its own threshold."""
@@ -209,11 +213,19 @@ class RepositoryTests(unittest.TestCase):
         assert {benchmark.split("/")[0] for benchmark in thresholds} == {
             "extract",
             "parse",
+            "route_matching",
             "router",
             "serialize",
             "validate",
         }
         assert set(thresholds.values()) == {0.05}
+
+    def test_should_match_routes_with_the_crate_axum_uses(self) -> None:
+        """With two versions of matchit in the build, the bench could measure the one that serves no request."""
+        lock = tomllib.loads((REPO_ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+        assert [package["name"] for package in lock["package"]].count("matchit") == 1
+        axum = next(package for package in lock["package"] if package["name"] == "axum")
+        assert "matchit" in axum["dependencies"]
 
     def test_should_find_the_measured_function_in_every_bench_target(self) -> None:
         """Callgrind gets the path of the function, so a renamed module or function would count nothing."""
