@@ -383,14 +383,10 @@ fn run(cli: Cli) -> Result<(), CliError> {
         }
         #[cfg(feature = "mcp")]
         Commands::Mcp(args) => serve_mcp(root, &args),
-        Commands::Generate { target } => print_result(format, &generate(&workspace(root)?, &target)?, generation_text),
+        Commands::Generate { target } => print_generation(format, &generate(&workspace(root)?, &target)?),
         Commands::Testing {
             target: TestingCommand::Asyncapi { target },
-        } => print_result(
-            format,
-            &generate_test_assets(&workspace(root)?, &target)?,
-            generation_text,
-        ),
+        } => print_generation(format, &generate_test_assets(&workspace(root)?, &target)?),
         Commands::ValidateAsyncapi(request) => {
             let summary = operations::validate_asyncapi(&workspace(root)?, &request)?;
             print_result(format, &summary, asyncapi_validation_text)
@@ -575,6 +571,22 @@ fn print_result<T: Serialize>(format: OutputFormat, result: &T, text_of: TextOf<
     emit(text.trim_end()).map_err(CliError::Output)
 }
 
+/// Print the result of a generation. Code on stdout may go into a file, so its warnings go to stderr.
+fn print_generation(format: OutputFormat, result: &GenerationResult) -> Result<(), CliError> {
+    if format == OutputFormat::Text
+        && let Some(warnings) = inline_warnings(result)
+    {
+        emit_error(&warnings);
+    }
+    print_result(format, result, generation_text)
+}
+
+/// Warnings that the text form of `result` leaves out, because it is the generated code alone.
+fn inline_warnings(result: &GenerationResult) -> Option<String> {
+    (result.inline_code.is_some() && !result.warnings.is_empty())
+        .then(|| format!("warning: {}", result.warnings.join("\nwarning: ")))
+}
+
 fn to_json<T: Serialize>(value: &T) -> Result<String, CliError> {
     serde_json::to_string_pretty(value).map_err(|error| CliError::Format(error.into()))
 }
@@ -717,6 +729,32 @@ mod tests {
             .map(|operation| operation.command.to_string())
             .collect();
         assert_eq!(commands, operations);
+    }
+
+    #[test]
+    fn no_warning_is_lost_in_text_mode() {
+        let result = |inline_code: Option<&str>| GenerationResult {
+            dry_run: false,
+            files: Vec::new(),
+            inline_code: inline_code.map(ToString::to_string),
+            warnings: vec!["first".to_string(), "second".to_string()],
+        };
+        let text = |result: &GenerationResult| {
+            let mut text = String::new();
+            generation_text(&mut text, result).expect("write to a string");
+            text
+        };
+
+        let inline = result(Some("code = 1"));
+        assert_eq!(text(&inline), "code = 1\n");
+        assert_eq!(
+            inline_warnings(&inline).as_deref(),
+            Some("warning: first\nwarning: second")
+        );
+
+        let files = result(None);
+        assert_eq!(text(&files), "warning: first\nwarning: second\n");
+        assert_eq!(inline_warnings(&files), None);
     }
 
     #[test]
