@@ -17,6 +17,8 @@ pub(crate) mod pipeline;
 pub(crate) mod policy;
 pub(crate) mod request_extraction;
 mod request_id;
+#[cfg(test)]
+mod route_family_coverage;
 pub(crate) mod route_table;
 pub mod security_headers;
 pub(crate) mod stack;

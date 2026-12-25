@@ -1,0 +1,385 @@
+//! Every route family is behind authentication, the rate limit, the timeout and the body limit (ADR 0028).
+
+use super::route_table::RouteFamily;
+use crate::grpc::framing::encode_grpc_message;
+use crate::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRegistry, GrpcRequestData, GrpcResponseData, RpcMode};
+use crate::lifecycle::{HookError, HookOutcome, request_hook};
+use crate::{
+    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
+    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
+    SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler, WebSocketState,
+};
+use axum::Router as AxumRouter;
+use axum::body::Body;
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderValue, Request, StatusCode};
+use axum::response::Response;
+use axum::routing::get;
+use bytes::Bytes;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use std::future::Future;
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+const API_KEY: &str = "server-key";
+const BODY_LIMIT: usize = 512;
+
+struct UserHandler;
+
+impl Handler for UserHandler {
+    fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async { Ok(HttpResponse::json(json!("from the user handler"))) })
+    }
+}
+
+/// Sends one event.
+struct OneEvent(AtomicBool);
+
+impl SseEventProducer for OneEvent {
+    async fn next_event(&self) -> Option<SseEvent> {
+        let is_first = !self.0.swap(true, Ordering::Relaxed);
+        is_first.then(|| SseEvent::new(json!("from the event stream")))
+    }
+}
+
+struct SilentSocket;
+
+impl WebSocketHandler for SilentSocket {
+    async fn handle_message(&self, _message: Value) -> Option<Value> {
+        None
+    }
+}
+
+struct GrpcEcho;
+
+impl GrpcHandler for GrpcEcho {
+    fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            Ok(GrpcResponseData {
+                payload: request.payload,
+                metadata: tonic::metadata::MetadataMap::new(),
+            })
+        })
+    }
+
+    fn service_name(&self) -> &str {
+        "test.Echo"
+    }
+}
+
+/// An application with a route of every family. `config` has the setting to test.
+fn application(config: ServerConfig, files: &Path) -> AxumRouter {
+    let config = ServerConfig {
+        openapi: Some(OpenApiConfig {
+            enabled: true,
+            title: "from the document".to_string(),
+            ..OpenApiConfig::default()
+        }),
+        jsonrpc: Some(JsonRpcConfig::default()),
+        static_files: vec![StaticFilesConfig {
+            directory: files.to_string_lossy().into_owned(),
+            route_prefix: "/static".to_string(),
+            ..StaticFilesConfig::default()
+        }],
+        ..config
+    };
+    let user = Route {
+        path: "/user".to_string(),
+        jsonrpc_method: Some(JsonRpcMethodInfo {
+            method_name: "user.read".to_string(),
+            description: None,
+            params_schema: None,
+            result_schema: None,
+            deprecated: false,
+            tags: Vec::new(),
+        }),
+        ..Route::default()
+    };
+    let precomputed = Route {
+        path: "/precomputed".to_string(),
+        ..Route::default()
+    };
+    let response = StaticResponseHandler::from_parts(200, "from the static response", None, Vec::new());
+    let mut services = GrpcRegistry::new();
+    services.register("test.Echo", "Echo", Arc::new(GrpcEcho), RpcMode::Unary);
+
+    let mut builder = RouterBuilder::new(config);
+    builder
+        .route(user, RouteMetadata::default(), Arc::new(UserHandler))
+        .and_then(|builder| builder.route(precomputed, RouteMetadata::default(), Arc::new(response)))
+        .expect("valid paths")
+        .sse("/events", SseState::new(OneEvent(AtomicBool::new(false))))
+        .websocket("/socket", WebSocketState::new(SilentSocket))
+        .attach(AxumRouter::new().route("/attached", get(|| async { "from the attached router" })))
+        .grpc(Arc::new(services));
+    builder.build().expect("the application builds").into_router()
+}
+
+/// A request for a route of the family. The `match` has no wildcard, so a new family does not compile without a case.
+fn request(family: RouteFamily) -> Request<Body> {
+    let get = |path: &str| Request::get(path).body(Body::empty());
+    let request = match family {
+        RouteFamily::User => get("/user"),
+        RouteFamily::StaticResponse => get("/precomputed"),
+        RouteFamily::JsonRpc => Request::post("/rpc")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"jsonrpc":"2.0","method":"user.read","id":"call-1"}"#)),
+        RouteFamily::Documentation => get("/openapi.json"),
+        RouteFamily::StaticFiles => get("/static/hello.txt"),
+        RouteFamily::ServerSentEvents => get("/events"),
+        RouteFamily::WebSocket => Request::get("/socket")
+            .header("connection", "upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(Body::empty()),
+        RouteFamily::Attached => get("/attached"),
+        RouteFamily::Grpc => {
+            let message = encode_grpc_message(Bytes::from_static(b"from the call")).expect("a small message");
+            Request::post("/test.Echo/Echo")
+                .header(CONTENT_TYPE, "application/grpc")
+                .body(Body::from(message))
+        }
+        RouteFamily::Fallback => get("/no-such-route"),
+    };
+    request.expect("a valid request")
+}
+
+/// The status and a part of the body that only an endpoint of the family answers with.
+///
+/// A handshake cannot succeed without a connection, so the WebSocket endpoint refuses it with 426.
+fn answer(family: RouteFamily) -> (StatusCode, &'static str) {
+    match family {
+        RouteFamily::User => (StatusCode::OK, "from the user handler"),
+        RouteFamily::StaticResponse => (StatusCode::OK, "from the static response"),
+        RouteFamily::JsonRpc => (StatusCode::OK, "call-1"),
+        RouteFamily::Documentation => (StatusCode::OK, "from the document"),
+        RouteFamily::StaticFiles => (StatusCode::OK, "from the file"),
+        RouteFamily::ServerSentEvents => (StatusCode::OK, "from the event stream"),
+        RouteFamily::WebSocket => (StatusCode::UPGRADE_REQUIRED, "Upgrade Required"),
+        RouteFamily::Attached => (StatusCode::OK, "from the attached router"),
+        RouteFamily::Grpc => (StatusCode::OK, "from the call"),
+        RouteFamily::Fallback => (StatusCode::NOT_FOUND, "not_found"),
+    }
+}
+
+fn with_key(mut request: Request<Body>) -> Request<Body> {
+    request
+        .headers_mut()
+        .insert("x-api-key", HeaderValue::from_static(API_KEY));
+    request
+}
+
+/// The same request with a body over the limit.
+fn oversized(request: Request<Body>) -> Request<Body> {
+    let (mut parts, _) = request.into_parts();
+    parts.headers.insert(CONTENT_LENGTH, HeaderValue::from(BODY_LIMIT + 1));
+    Request::from_parts(parts, Body::from(vec![b' '; BODY_LIMIT + 1]))
+}
+
+fn protected() -> ServerConfig {
+    ServerConfig {
+        api_key_auth: Some(ApiKeyConfig::from_keys([API_KEY])),
+        ..ServerConfig::default()
+    }
+}
+
+fn files() -> TempDir {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    std::fs::write(directory.path().join("hello.txt"), "from the file").expect("the file is written");
+    directory
+}
+
+async fn send(router: &AxumRouter, request: Request<Body>) -> Response {
+    let Ok(response) = router.clone().oneshot(request).await;
+    response
+}
+
+async fn assert_problem(family: RouteFamily, response: Response, status: StatusCode, code: &str) {
+    assert_eq!(response.status(), status, "{family:?}");
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("the body can be read");
+    let problem: Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{family:?}: {error}"));
+    assert_eq!(problem["code"], code, "{family:?}");
+}
+
+/// Assert that the number of families that a test covered is the number of families there are.
+fn assert_complete(covered: &HashSet<RouteFamily>) {
+    assert!(!covered.is_empty());
+    assert_eq!(covered.len(), RouteFamily::ALL.len());
+}
+
+/// Without this, a request that reaches no endpoint would pass the tests of the limits.
+#[tokio::test]
+async fn an_accepted_request_reaches_the_endpoint_of_its_family() {
+    let files = files();
+    let mut covered = HashSet::new();
+    let mut markers = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let (status, marker) = answer(family);
+
+        let response = send(&application(protected(), files.path()), with_key(request(family))).await;
+
+        assert_eq!(response.status(), status, "{family:?}");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("the body can be read");
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.contains(marker), "{family:?}: {body}");
+        covered.insert(family);
+        markers.insert(marker);
+    }
+    assert_complete(&covered);
+    assert_eq!(markers.len(), covered.len());
+}
+
+#[tokio::test]
+async fn every_family_needs_the_credentials_of_the_server() {
+    let files = files();
+    let router = application(protected(), files.path());
+    let mut covered = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let response = send(&router, request(family)).await;
+
+        assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
+        covered.insert(family);
+    }
+    assert_complete(&covered);
+}
+
+#[tokio::test]
+async fn every_family_takes_a_token_of_the_rate_limit() {
+    let files = files();
+    let config = ServerConfig {
+        rate_limit: Some(RateLimitConfig::per_period(1, Duration::from_secs(3600)).with_key(RateLimitKey::Global)),
+        ..ServerConfig::default()
+    };
+    let mut covered = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let router = application(config.clone(), files.path());
+
+        let first = send(&router, request(family)).await;
+        assert_eq!(first.status(), answer(family).0, "{family:?}");
+        let second = send(&router, request(family)).await;
+
+        assert_problem(family, second, StatusCode::TOO_MANY_REQUESTS, "rate_limited").await;
+        covered.insert(family);
+    }
+    assert_complete(&covered);
+}
+
+/// A hook of step 7 that never returns makes every endpoint slow, also one that answers at once.
+#[tokio::test(start_paused = true)]
+async fn every_family_has_the_timeout() {
+    let files = files();
+    let mut hooks = LifecycleHooks::new();
+    hooks.add_on_request(request_hook("stuck", |_request| {
+        std::future::pending::<Result<HookOutcome, HookError>>()
+    }));
+    let config = ServerConfig {
+        request_timeout: Some(1),
+        lifecycle_hooks: Some(Arc::new(hooks)),
+        ..ServerConfig::default()
+    };
+    let router = application(config, files.path());
+    let mut covered = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let response = send(&router, request(family)).await;
+
+        assert_problem(family, response, StatusCode::REQUEST_TIMEOUT, "request_timeout").await;
+        covered.insert(family);
+    }
+    assert_complete(&covered);
+}
+
+#[tokio::test]
+async fn every_family_has_the_body_limit() {
+    let files = files();
+    let config = ServerConfig {
+        max_body_size: Some(BODY_LIMIT),
+        ..ServerConfig::default()
+    };
+    let router = application(config, files.path());
+    let mut covered = HashSet::new();
+    for &family in RouteFamily::ALL {
+        let response = send(&router, oversized(request(family))).await;
+
+        assert_problem(family, response, StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large").await;
+        covered.insert(family);
+    }
+    assert_complete(&covered);
+}
+
+/// The path of a call can match a route of the application that is public.
+#[tokio::test]
+async fn a_grpc_call_does_not_get_the_policy_of_a_route_with_its_path() {
+    let config = ServerConfig {
+        public_routes: vec!["/{service}/{method}".to_string()],
+        ..protected()
+    };
+    let route = Route {
+        path: "/{service}/{method}".to_string(),
+        ..Route::default()
+    };
+    let mut services = GrpcRegistry::new();
+    services.register("test.Echo", "Echo", Arc::new(GrpcEcho), RpcMode::Unary);
+    let mut builder = RouterBuilder::new(config);
+    builder
+        .route(route, RouteMetadata::default(), Arc::new(UserHandler))
+        .expect("a valid path")
+        .grpc(Arc::new(services));
+    let router = builder.build().expect("the application builds").into_router();
+
+    let public = Request::get("/test.Echo/Echo").body(Body::empty()).expect("a request");
+    assert_eq!(send(&router, public).await.status(), StatusCode::OK);
+
+    let call = send(&router, request(RouteFamily::Grpc)).await;
+    assert_problem(RouteFamily::Grpc, call, StatusCode::UNAUTHORIZED, "unauthorized").await;
+    let call = send(&router, with_key(request(RouteFamily::Grpc))).await;
+    assert_eq!(call.status(), StatusCode::OK);
+}
+
+/// The code of a source file, without its comments and its module of tests.
+fn code(path: &Path) -> String {
+    let source = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let code = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap_or_default();
+    code.lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn rust_files(directory: &Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(directory).expect("a source directory") {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            rust_files(&path, found);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn only_the_stack_adds_layers() {
+    // ~keep In two parts, so that this file does not match.
+    let add_layer = concat!(".lay", "er(");
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&sources, &mut files);
+
+    let with_layers: Vec<_> = files
+        .iter()
+        .filter(|path| code(path).contains(add_layer))
+        .map(|path| path.strip_prefix(&sources).expect("a path below src").to_path_buf())
+        .collect();
+
+    assert_eq!(with_layers, [Path::new("server").join("stack.rs")]);
+}
