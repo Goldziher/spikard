@@ -109,3 +109,32 @@ pub fn render_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Proto
 
     Ok(fixtures)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use asyncapiv3::spec::AsyncApiSpec;
+
+    #[test]
+    fn fixtures_follow_the_names_in_the_spec() {
+        let names: Vec<String> = (0..12).map(|index| format!("item{index:02}")).collect();
+        let message = serde_json::json!({"payload": {"type": "object", "properties": {"id": {"type": "string"}}}});
+        let messages: serde_json::Map<_, _> = names.iter().map(|name| (name.clone(), message.clone())).collect();
+        let channels: serde_json::Map<_, _> = names
+            .iter()
+            .map(|name| (name.clone(), serde_json::json!({"address": name, "messages": messages})))
+            .collect();
+        let AsyncApiSpec::V3_0_0(spec) = serde_json::from_value::<AsyncApiSpec>(serde_json::json!({
+            "asyncapi": "3.0.0",
+            "info": { "title": "Order", "version": "1.0.0" },
+            "channels": channels
+        }))
+        .expect("valid asyncapi spec");
+
+        let fixtures = render_fixtures(&spec, Path::new("out"), Protocol::WebSocket).expect("fixtures render");
+        let paths: Vec<_> = fixtures.iter().map(|fixture| fixture.path.clone()).collect();
+
+        assert_eq!(paths.len(), 144);
+        assert!(paths.is_sorted());
+    }
+}
