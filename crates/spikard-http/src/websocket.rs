@@ -329,15 +329,19 @@ fn trace_frame_sent(kind: &'static str, size: usize) {
     );
 }
 
-/// The category of a socket error, without its detail.
+const UTF8_ERROR: &str = "UTF-8 encoding error";
+
+/// The text of a socket error, without the detail of a UTF-8 error.
 ///
-/// The detail can quote bytes the peer sent (a text frame that is not valid UTF-8), and frame
-/// content must not reach the logs. ~keep
-fn socket_error_kind(err: &axum::Error) -> String {
+/// That detail can include a few bytes of the frame (a character cut off at the end of a
+/// fragmented message), and frame content must not reach the logs. Other errors carry only
+/// operating system errors, sizes and fixed protocol text. ~keep
+fn loggable_socket_error(err: &axum::Error) -> String {
     let text = err.to_string();
-    match text.split_once(':') {
-        Some((kind, _detail)) => kind.to_string(),
-        None => text,
+    if text.starts_with(UTF8_ERROR) {
+        UTF8_ERROR.to_string()
+    } else {
+        text
     }
 }
 
@@ -394,7 +398,7 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                             let response_text = serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
 
                             if let Err(e) = send_text(&mut socket, response_text).await {
-                                error!(error.kind = socket_error_kind(&e), "Failed to send response");
+                                error!(error = loggable_socket_error(&e), "Failed to send response");
                                 break;
                             }
                         }
@@ -418,7 +422,7 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                 let size = data.len();
                 trace_frame_received("binary", size);
                 if let Err(e) = socket.send(Message::Binary(data)).await {
-                    error!(error.kind = socket_error_kind(&e), "Failed to send binary response");
+                    error!(error = loggable_socket_error(&e), "Failed to send binary response");
                     break;
                 }
                 trace_frame_sent("binary", size);
@@ -427,7 +431,7 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                 let size = data.len();
                 trace_frame_received("ping", size);
                 if let Err(e) = socket.send(Message::Pong(data)).await {
-                    error!(error.kind = socket_error_kind(&e), "Failed to send pong");
+                    error!(error = loggable_socket_error(&e), "Failed to send pong");
                     break;
                 }
                 trace_frame_sent("pong", size);
@@ -447,7 +451,7 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                 break;
             }
             Err(e) => {
-                error!(error.kind = socket_error_kind(&e), "WebSocket error");
+                error!(error = loggable_socket_error(&e), "WebSocket error");
                 break;
             }
         }
@@ -534,12 +538,15 @@ mod tests {
     }
 
     #[test]
-    fn socket_error_kind_drops_the_detail_after_the_category() {
-        let with_detail = axum::Error::new("UTF-8 encoding error: SENTINEL");
-        let without_detail = axum::Error::new("Connection closed normally");
+    fn loggable_socket_error_drops_only_the_utf8_detail() {
+        let utf8 = axum::Error::new("UTF-8 encoding error: SENTINEL");
+        let capacity = axum::Error::new("Space limit exceeded: Message too long: 9 > 8");
 
-        assert_eq!(socket_error_kind(&with_detail), "UTF-8 encoding error");
-        assert_eq!(socket_error_kind(&without_detail), "Connection closed normally");
+        assert_eq!(loggable_socket_error(&utf8), "UTF-8 encoding error");
+        assert_eq!(
+            loggable_socket_error(&capacity),
+            "Space limit exceeded: Message too long: 9 > 8"
+        );
     }
 
     #[test]
