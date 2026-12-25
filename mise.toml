@@ -22,6 +22,7 @@ zig = "0.17.1"
 "github:polylint/polylint" = "0.39.0"
 "github:Goldziher/adrlint" = "0.5.4"
 cargo-deny = "0.20.2"
+"github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 "github:rustwasm/wasm-pack" = "0.15.2"
 actionlint = "1.7.12"
@@ -389,6 +390,23 @@ run = "cargo fmt --all -- --check"
 description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
 run = "cargo deny --locked --all-features check advisories bans licenses sources"
 
+[tasks."rust:api:install"]
+description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
+# cargo-public-api is installed with cargo, like cargo-edit, and not through mise. ~keep
+run = "cargo install --locked cargo-public-api@0.53.0"
+
+[tasks."rust:api:snapshot"]
+description = "Update the public API snapshots of spikard, spikard-core and spikard-http"
+run = "python3 scripts/check_public_api.py snapshot"
+
+[tasks."rust:api:check"]
+description = "Check the public API against its snapshots and ADR 0027 (arguments after -- go to the script)"
+run = "python3 scripts/check_public_api.py check"
+
+[tasks."rust:semver"]
+description = "Compare the public API with the last published release (arguments after -- go to the script)"
+run = "python3 scripts/check_public_api.py semver"
+
 [tasks."rust:doc"]
 description = "Generate Rust documentation and open in browser"
 run = "cargo doc --no-deps --open"
@@ -716,6 +734,7 @@ description = "Check that workflows pin actions by SHA, set job timeouts and agg
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
+  "uv run --no-project python scripts/tests/test_check_public_api.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------

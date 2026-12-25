@@ -1,12 +1,11 @@
-//! Shared primitives for the Spikard crates: routes, request data, validation, lifecycle hooks
-//! and dependency injection.
+//! HTTP types without a server, shared by the Spikard crates: routes, request data, validation,
+//! problem details, lifecycle hooks and dependency injection.
 //!
 //! # Cargo features
 //!
 //! This crate declares no Cargo features. Every item, dependency injection included, is always
 //! compiled.
 
-pub mod bindings;
 pub mod di;
 pub mod errors;
 pub mod http;
@@ -19,7 +18,6 @@ pub mod schema_registry;
 pub mod type_hints;
 pub mod validation;
 
-pub use bindings::response::{RawResponse, StaticAsset};
 pub use di::{
     Dependency, DependencyContainer, DependencyError, FactoryDependency, FactoryDependencyBuilder,
     ResolvedDependencies, ValueDependency,
