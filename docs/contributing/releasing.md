@@ -27,9 +27,10 @@ The check also compares each version in `runtimes` with the versions that **Test
 `publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
 succeeded.
 
-1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the four `ci-ok` checks
+1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the three `ci-ok` checks
    of that commit must be green. The job waits up to an hour for checks that still run. The version needs a section in
-   `CHANGELOG.md`, and the installation instructions must name it.
+   `CHANGELOG.md`, and `README.md`, `packages/kotlin/build.gradle.kts` and `examples/java/pom.xml` must name it. The docs pages take the version from
+   `Cargo.toml` when the site is built.
 2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
    installed on its own platform and called.
 3. **Gate.** The saved files must be exactly the files that `platforms.toml` expects. A missing, empty, duplicate or
@@ -54,10 +55,19 @@ the gate.
 Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
 `fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
 
+`release-rehearsal.yaml` starts such a run every Monday, or by hand. It then counts the files of every registry, verifies
+their attestations, installs the packages from registries that exist only on the runner and runs the published-package
+tests. `REHEARSALS` in `scripts/ci/release/rehearsal.py` says how each registry is rehearsed. pub.dev gets a dry run, and
+the Homebrew formula is not rehearsed because it is written after the release. A failure opens an issue, or adds a comment
+to the open one.
+
+Until the version is tagged, a rehearsal uses the Swift bundle that `Package.swift` pins and fails when the sources have
+changed since. Once the tag exists, it builds its own bundle, which has no attestation.
+
 ## Release a version
 
-1. On a release branch, run `mise run version:set VERSION`. It updates every manifest, lockfile and installation
-   instruction, and stops at the first step that fails. Then run `mise run docs:check`. The lockfile of `test_apps/rust`
+1. On a release branch, run `mise run version:set VERSION`. It updates every manifest and lockfile, renders
+   `README.md` again, and stops at the first step that fails. Then run `mise run docs:check`. The lockfile of `test_apps/rust`
    stays behind: it needs the new version from crates.io.
 2. Move the entries of `[Unreleased]` in `CHANGELOG.md` below a new heading `## [VERSION] - YYYY-MM-DD`. A section with a
    breaking change needs a `### Migration` text or a link to a page in `docs/migration/`. Use absolute links, because
@@ -79,9 +89,8 @@ Run **Publish Release** by hand on any branch. It builds everything, runs the ga
    is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
 5. Rehearse on the branch, then merge it.
-6. Check that the four `ci-ok` checks of the merged commit are green. The CI workflows cancel a run on `main` when the next
-   push arrives, and the release refuses a cancelled check. Re-run the cancelled workflows of that commit while no newer
-   run is in progress on `main`, because the two runs would cancel each other:
+6. Check that the three `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
+   release refuses a failed or cancelled check, so re-run its workflow on that commit:
 
    ```bash
    gh run list --commit COMMIT
