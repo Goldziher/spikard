@@ -25,6 +25,8 @@ cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 "github:rustwasm/wasm-pack" = "0.15.2"
+# The wasm leg of ci-bindings.yaml runs the package tests in Deno. ~keep
+deno = "2.9.10"
 actionlint = "1.7.12"
 lychee = "0.24.2"
 # The load generator of tools/benchmark-harness. ~keep
@@ -195,6 +197,17 @@ run = "{{vars.alef}} fmt"
 description = "Sync version from Cargo.toml to all manifests"
 run = "{{vars.alef}} sync-versions"
 
+[tasks."alef:replace"]
+description = "Apply the text replacements of alef.toml to the generated tests and reference pages"
+# `alef all` and `alef e2e generate` do not apply them, sync-versions does. They make lines of the Elixir suites shorter,
+# so `mix format` runs again, and the second sync-versions renews the content hashes that `alef verify` reads. ~keep
+run = [
+  "{{vars.alef}} sync-versions",
+  "cd e2e/elixir && mix format",
+  "cd test_apps/elixir && mix format",
+  "{{vars.alef}} sync-versions",
+]
+
 [tasks."alef:docs"]
 description = "Generate API reference documentation"
 run = "{{vars.alef}} docs"
@@ -211,7 +224,7 @@ run = "cargo run --package spikard-alef -- scaffold"
 
 [tasks."e2e:generate"]
 description = "Generate E2E tests for all languages from fixtures"
-run = "{{vars.alef}} e2e generate"
+run = ["{{vars.alef}} e2e generate", { task = "alef:replace" }]
 
 [tasks."e2e:build"]
 description = "Build all language bindings used by e2e suites (release)"
@@ -232,7 +245,7 @@ run = "{{vars.alef}} e2e validate"
 [tasks."e2e:verify"]
 description = "Verify generated e2e tests are up to date"
 alias = "verify:tests"
-run = ["{{vars.alef}} e2e generate", "git diff --exit-code e2e/"]
+run = [{ task = "e2e:generate" }, "git diff --exit-code e2e/"]
 
 [tasks."rust:e2e"]
 description = "Run Rust e2e tests via alef"

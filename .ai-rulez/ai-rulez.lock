@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:795d558f4924dc11a7c5b81b9a819022268416611d94b9964b68afcc14c28950'
+tree = 'sha256:e92e059d08254776d7b89ea62e65994d8eb13066989133c2d617bc2c99663fd2'
 
 [[include]]
 name = 'xberg-bindings'
@@ -101,7 +101,7 @@ digest = 'sha256:fbb459dca3be6c91a4fe1944e844728c53e8856b517c5b122b8b2aeac566f66
 name = 'common-task-commands'
 source = '.ai-rulez/skills/common-task-commands/SKILL.md'
 commit = ''
-digest = 'sha256:3ffdbdb4bc483731fe172af0210168ff5d583a09f3541bc689f7a03f50ae9794'
+digest = 'sha256:e20a40115fb7e436643eed9bf15741d56759feac78dc3e9fc716199032fe5ccb'
 
 [[served]]
 name = 'config-placement'
@@ -347,7 +347,7 @@ digest = 'sha256:dc1054469913bd30f5ba47dcbb2bb5b18cdc883b2bda6295f5d6233b683043e
 kind = 'agent'
 id = 'spikard-developer'
 path = 'agents/spikard-developer.md'
-digest = 'sha256:576770a42fb184e3a721b3c2d1c8abdf5bbca928cd1613ac88dea4db8cc1820c'
+digest = 'sha256:21e3a725e0ce55402d142c8e4f76aa08f6235ab7d412c08ed4755d4466514dea'
 
 [[item]]
 kind = 'command'
@@ -455,7 +455,7 @@ digest = 'sha256:00a8866333fbd9af1e7c7e424e4639f5672c9950f99b0fe6188ecc32543368e
 kind = 'skill'
 id = 'common-task-commands'
 path = 'skills/common-task-commands'
-digest = 'sha256:91359a78b82d2a9c15c9c4d3b962036dec0314e67e062746abd92620441e8ea1'
+digest = 'sha256:94f9a5daf2c8bb44a5432784232e11db1139ba5513d4b618d1aed73c2af8e813'
 
 [[item]]
 kind = 'skill'
