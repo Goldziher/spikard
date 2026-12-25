@@ -57,7 +57,9 @@ A handler sets the status itself. This example answers `400` with an RFC 9457 st
 
     declare(strict_types=1);
 
-    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
+    require __DIR__ . '/vendor/autoload.php';
+
+    use Spikard\App;
 
     $app = new App();
 

@@ -122,7 +122,8 @@ impl Extension for HttpExtension {
     ///
     /// # Errors
     ///
-    /// Returns an error if the scaffolded Elixir `mix.exs` has a form the rewrite does not recognize.
+    /// Returns an error if the scaffolded `composer.json` or the Elixir `mix.exs` has a form the rewrite does not
+    /// recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -143,6 +144,7 @@ impl Extension for HttpExtension {
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
+            Language::Php => emit::php::wire_composer_manifests(files)?,
             Language::Elixir => {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::compile_lib_only(files)?;
@@ -377,7 +379,13 @@ mod tests {
             (
                 "php/app.php",
                 include_str!("templates/php/app.php.jinja"),
-                &["authorization", "lifecycleHooks", "openrpcSpec", "applyRouteOptions"],
+                &[
+                    "authorization",
+                    "lifecycleHooks",
+                    "openrpcSpec",
+                    "applyRouteOptions",
+                    "registerRoute",
+                ],
             ),
         ];
 

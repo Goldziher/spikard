@@ -23,9 +23,9 @@ either into a container. The `spikard` CLI has no command that serves an applica
 
 === "PHP"
 
-    Install the package first, as [Installation](../getting-started/installation.md) shows, and copy
-    `packages/php/spikard/App.php` of the Spikard repository next to your program. Up to and including 0.18, the
-    published extension has no `app_run` function, so `run()` fails. Build the extension from the source.
+    Install the extension and the package first, as [Installation](../getting-started/installation.md) shows. Up to and
+    including 0.18, the published extension has no `app_run` function, so `run()` fails. Build the extension from the
+    source.
 
     --8<-- "snippets/php/run_app.md"
 

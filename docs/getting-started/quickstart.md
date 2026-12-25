@@ -56,12 +56,13 @@ has longer programs, also for Elixir, Go, Java and C#.
 
 === "PHP"
 
-    Save the PHP program in [Deployment](../guides/deployment.md#local-run-options) as `app.php`, next to the `App.php`
-    that it loads. It needs the `spikard_php` extension, built from the source: in the published extension up to and
-    including 0.18, `run()` fails.
+    Install the PHP package and build the `spikard_php` extension from the source (see [Installation](installation.md)):
+    in the published extension up to and including 0.18, `run()` fails. Save the PHP program in
+    [Deployment](../guides/deployment.md#local-run-options) as `public/app.php`, because it loads
+    `../vendor/autoload.php`. Then run:
 
     ```bash
-    php -d extension=spikard_php app.php
+    php -d extension=spikard_php public/app.php
     ```
 
 === "Rust"
