@@ -85,13 +85,16 @@ pub enum Verdict {
 
 /// A median divided by that of the baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Ratio {
     pub ratio: f64,
-    pub verdict: Verdict,
+    /// `None` without a noise floor: the ratio is then a number, not a finding.
+    pub verdict: Option<Verdict>,
 }
 
 /// One app compared with the baseline from the same host.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Comparison {
     pub requests_per_second: Ratio,
     pub latency_us: Percentiles<Ratio>,
@@ -175,33 +178,44 @@ impl NoiseFloor {
 }
 
 impl Comparison {
-    /// Compare an app with the baseline. There is no comparison without a measured noise floor.
+    /// Compare an app with the baseline. There is no verdict without a measured noise floor.
     #[must_use]
-    pub fn new(app: &Summary, baseline: &Summary, noise_floor: &NoiseFloor) -> Self {
+    pub fn new(app: &Summary, baseline: &Summary, noise_floor: Option<&NoiseFloor>) -> Self {
+        let latency_noise = noise_floor.map_or(
+            Percentiles {
+                p50: None,
+                p90: None,
+                p99: None,
+                p99_9: None,
+            },
+            |noise_floor| noise_floor.latency_us.map(Some),
+        );
         Self {
             requests_per_second: Ratio::new(
                 app.requests_per_second.median,
                 baseline.requests_per_second.median,
-                noise_floor.requests_per_second,
+                noise_floor.map(|noise_floor| noise_floor.requests_per_second),
             ),
             latency_us: app
                 .latency_us
                 .zip(baseline.latency_us)
-                .zip(noise_floor.latency_us)
+                .zip(latency_noise)
                 .map(|((app, baseline), noise_floor)| Ratio::new(app.median, baseline.median, noise_floor)),
         }
     }
 }
 
 impl Ratio {
-    fn new(value: f64, baseline: f64, noise_floor: f64) -> Self {
-        let verdict = if relative_difference(value, baseline) <= noise_floor {
-            Verdict::Tie
-        } else if value > baseline {
-            Verdict::Higher
-        } else {
-            Verdict::Lower
-        };
+    fn new(value: f64, baseline: f64, noise_floor: Option<f64>) -> Self {
+        let verdict = noise_floor.map(|noise_floor| {
+            if relative_difference(value, baseline) <= noise_floor {
+                Verdict::Tie
+            } else if value > baseline {
+                Verdict::Higher
+            } else {
+                Verdict::Lower
+            }
+        });
         Self {
             ratio: value / baseline,
             verdict,
@@ -310,29 +324,53 @@ mod tests {
         let floor = NoiseFloor::measure("a-a".to_string(), host(), &pairs).expect("positive medians");
         let baseline = summary(100.0, 10.0);
 
-        let tie = Comparison::new(&summary(125.0, 12.5), &baseline, &floor);
+        let tie = Comparison::new(&summary(125.0, 12.5), &baseline, Some(&floor));
         assert_eq!(
             tie.requests_per_second,
             Ratio {
                 ratio: 1.25,
-                verdict: Verdict::Tie
+                verdict: Some(Verdict::Tie)
             }
         );
-        assert_eq!(tie.latency_us.p99_9.verdict, Verdict::Tie);
+        assert_eq!(tie.latency_us.p99_9.verdict, Some(Verdict::Tie));
 
-        let different = Comparison::new(&summary(50.0, 20.0), &baseline, &floor);
+        let different = Comparison::new(&summary(50.0, 20.0), &baseline, Some(&floor));
         assert_eq!(
             different.requests_per_second,
             Ratio {
                 ratio: 0.5,
-                verdict: Verdict::Lower
+                verdict: Some(Verdict::Lower)
             }
         );
         assert_eq!(
             different.latency_us.p50,
             Ratio {
                 ratio: 2.0,
-                verdict: Verdict::Higher
+                verdict: Some(Verdict::Higher)
+            }
+        );
+    }
+    #[test]
+    fn should_give_a_ratio_but_no_verdict_without_a_noise_floor() {
+        let comparison = Comparison::new(&summary(50.0, 20.0), &summary(100.0, 10.0), None);
+        let half = Ratio {
+            ratio: 0.5,
+            verdict: None,
+        };
+        let double = Ratio {
+            ratio: 2.0,
+            verdict: None,
+        };
+        assert_eq!(
+            comparison,
+            Comparison {
+                requests_per_second: half,
+                latency_us: Percentiles {
+                    p50: double,
+                    p90: double,
+                    p99: double,
+                    p99_9: double,
+                },
             }
         );
     }
