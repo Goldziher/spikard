@@ -6,25 +6,30 @@ brought cases or references back: a tree without testing_data/ stays as it is.
 
 What happens to a file of testing_data/:
 
-* An HTTP case that fixtures/ already has (same name, method, path and expected status) is dropped.
+* An HTTP case that fixtures/ already has (same name, method, path and expected status) is dropped if the
+  fixture says all that the case says. Another notation is no difference, such as `form_data` and an
+  encoded body. If the case states an assertion or a precondition that the fixture lacks or contradicts,
+  it is also converted, and the reason names the fixture and the fields. Two cases never share a fixture.
 * Any other case is converted to the format of fixtures/schema.json and written to
   fixtures/pending/_<category>.json with the reason why no suite runs it. alef and the mock server
   read every other .json file under fixtures/, and skip a name that starts with `_`.
 * An OpenAPI, AsyncAPI, OpenRPC, Protobuf or SQL document and the benchmark workloads move to
   specs/. They are inputs and not cases, and alef would refuse to load them as fixtures.
-* The per-category schemas, the scripts and the READMEs describe the old format and are deleted.
+* The per-category schemas, the scripts and the READMEs describe the old format and are deleted, and so is
+  the script that compared the two trees.
 
 References in tracked files follow: `testing_data/auth/01_jwt_valid_token.json` becomes
 `fixtures/auth.json#jwt_authentication_valid_token`, which `load_fixture` in the spikard-http tests
 reads. References that need a person are listed.
 
 The table on stdout has the number of cases per category before and after. The exit status is 1 if a
-case is lost, a file cannot be classified or a reference is left.
+case is lost, two cases claim one fixture, a file cannot be classified or a mention of testing_data is left.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import shutil
@@ -34,9 +39,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OLD = "testing_data"
+PARITY_CHECK = "scripts/ci/python/fixture_parity_check.py"
 
 HTTP_DIRS = frozenset(
     {
@@ -97,8 +104,21 @@ PROTOCOLS = {
 # the multipart cases also have inline. ~keep
 RETIRED = re.compile(r"(^|/)(README\.md|schema\.json)$|^00-FIXTURE-SCHEMA\.json$|^scripts/|^multipart/files/")
 CASE_KEYS = frozenset(
-    {"name", "description", "category", "source", "tags", "notes", "handler", "request", "expected_response"}
+    {
+        "name",
+        "description",
+        "category",
+        "source",
+        "tags",
+        "notes",
+        "handler",
+        "request",
+        "expected_response",
+        "background",
+    }
 )
+# Fields of a dropped case that the report does not compare with the fixture that stays. ~keep
+NOT_COMPARED = ("name", "description", "category", "source", "tags")
 
 # History, the output of generators, and this script with its tests. ~keep
 NOT_REWRITTEN = (
@@ -107,7 +127,8 @@ NOT_REWRITTEN = (
     "docs/reference/",
     "e2e/",
     "fixtures/",
-    "scripts/fixtures/",
+    PARITY_CHECK,
+    "scripts/corpus/",
     "scripts/tests/test_merge_corpus.py",
     "scripts/tests/test_validate_corpus.py",
     "skills/",
@@ -119,8 +140,16 @@ NOT_REWRITTEN = (
 CLI_OUTPUT = (
     ("crates/spikard-cli/", f"{OLD}/websockets/"),
     ("crates/spikard-cli/", f"{OLD}/sse/"),
+    ("crates/spikard-cli/src/codegen/asyncapi/generators/python.rs", f'parent.parent / \\"{OLD}\\"'),
+    ("crates/spikard-cli/src/codegen/engine.rs", f'output.join("{OLD}")'),
+    ("crates/spikard-cli/src/operations/generate.rs", f'ProjectPath::from("{OLD}")'),
+    ("crates/spikard-cli/tests/cli_asyncapi_smoke.rs", f'dir.path().join("{OLD}")'),
+    ("crates/spikard-cli/tests/snapshots/mcp_tools.json", f'"default": "{OLD}"'),
+    ("docs/cli/usage.md", f"--output ./{OLD}"),
+    ("docs/mcp.md", f'`"{OLD}"` | Directory to write the fixtures to'),
     ("plugin/.ai-rulez/", f"Writes to `{OLD}/`"),
     ("plugin/.ai-rulez/", f"generated_bundle/{OLD}/"),
+    ("plugin/.ai-rulez/", f"`output`: optional, default `{OLD}`"),
 )
 
 
@@ -137,6 +166,10 @@ class Merge:
     before: Counter[tuple[str, str]] = field(default_factory=Counter)
     # Old file -> where each of its cases is now, as (category, id, whether fixtures/ had it).
     targets: dict[str, list[tuple[str, str, bool]]] = field(default_factory=dict)
+    # Old file -> the fixture that covers it, as (category, id).
+    twins: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Old file -> what it says and its twin does not, and the same without a change of notation.
+    raw_differences: dict[str, list[str]] = field(default_factory=dict)
     differences: dict[str, list[str]] = field(default_factory=dict)
     specs: list[str] = field(default_factory=list)
     retired: list[str] = field(default_factory=list)
@@ -176,20 +209,6 @@ def _operation(http: dict[str, Any]) -> tuple[str, str, int]:
     return request["method"], request["path"].partition("?")[0], http["expected_response"]["status_code"]
 
 
-def find_twin(case: dict[str, Any], fixtures: dict[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
-    """Return the fixture that already covers an old HTTP case.
-
-    The name alone is not enough: `url_encoded` and `json_bodies` have different cases with the same name.
-    fixtures/ sometimes has a number after the id for that reason.
-    """
-    same_name = re.compile(re.escape(title_slug(case["name"])) + r"(_\d+)?")
-    for entries in fixtures.values():
-        for entry in entries:
-            if "http" in entry and same_name.fullmatch(entry["id"]) and _operation(entry["http"]) == _operation(case):
-                return entry
-    return None
-
-
 def differences(old: object, new: object, path: str = "") -> list[str]:
     """List every place where a dropped case says something else than the fixture that stays."""
     if isinstance(old, dict) and isinstance(new, dict):
@@ -207,6 +226,171 @@ def differences(old: object, new: object, path: str = "") -> list[str]:
     )
 
 
+def _pairs(values: dict[str, Any]) -> list[tuple[str, str]]:
+    """Return form fields as the sorted pairs of an encoded body."""
+    return sorted(
+        (name, str(item)) for name, value in values.items() for item in (value if isinstance(value, list) else [value])
+    )
+
+
+def _multipart(body: str, content_type: str) -> object:
+    """Return the parts of an encoded multipart body, or the body if it has no known boundary."""
+    boundary = re.search(r'boundary="?([^";]+)', content_type)
+    if boundary is None:
+        return body
+    parts = []
+    for encoded in f"\r\n{body}".split(f"\r\n--{boundary[1]}")[1:]:
+        if encoded.startswith("--"):
+            break
+        head, _, content = encoded.removeprefix("\r\n").partition("\r\n\r\n")
+        headers = {
+            name.lower(): value.strip() for name, _, value in (line.partition(":") for line in head.split("\r\n"))
+        }
+        disposition = dict(re.findall(r'(\w+)="([^"]*)"', headers.pop("content-disposition", "")))
+        parts.append(
+            _part(content=content, **disposition, content_type=headers.pop("content-type", None), headers=headers)
+        )
+    return sorted(parts, key=lambda part: json.dumps(part, sort_keys=True))
+
+
+def _part(**values: object) -> dict[str, object]:
+    return {key: value for key, value in values.items() if value is not None and value != {}}
+
+
+def _old_parts(request: dict[str, Any]) -> object:
+    """Return the `files` and the fields of an old multipart case in the form that `_multipart` has."""
+    fields = {**request.get("form_data", {}), **request.get("data", {})}
+    parts = [_part(name=name, content=value) for name, value in _pairs(fields)]
+    for file in request.get("files") or []:
+        extra = {key: value for key, value in file.items() if key != "field_name"}
+        if extra.get("content_encoding") == "text":
+            del extra["content_encoding"]
+        parts.append(_part(name=file["field_name"], **extra))
+    return sorted(parts, key=lambda part: json.dumps(part, sort_keys=True))
+
+
+def _canonical_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Return a request with one notation for the query, the content type and the body."""
+    path, _, query = request["path"].partition("?")
+    query = query or request.get("query_string", "")
+    headers = {name.lower(): value for name, value in request.get("headers", {}).items()}
+    content_type = headers.pop("content-type", None) or request.get("content_type") or ""
+    media_type = content_type.partition(";")[0].strip().lower()
+    known = {"path", "query_string", "query_params", "headers", "content_type", "body", "form_data", "files", "data"}
+    result = {key: value for key, value in request.items() if key not in known}
+    result |= {"path": path, "headers": headers}
+    if request.get("query_params"):
+        result["query_params"] = request["query_params"]
+    # A case may leave the string out if it has the parameters. ~keep
+    if query or not request.get("query_params"):
+        result["query"] = sorted(parse_qsl(query, keep_blank_values=True))
+    if media_type:
+        result["content_type"] = media_type
+    body = request.get("body")
+    if "files" in request or "data" in request:
+        result["body"] = _old_parts(request)
+    elif "form_data" in request:
+        result["body"] = _pairs(request["form_data"])
+    elif isinstance(body, str) and media_type == "multipart/form-data":
+        result["body"] = _multipart(body, content_type)
+    elif isinstance(body, str) and media_type == "application/x-www-form-urlencoded":
+        result["body"] = sorted(parse_qsl(body, keep_blank_values=True))
+    elif "body" in request:
+        result["body"] = body
+    return result
+
+
+def _legacy_cors(handler: dict[str, Any]) -> dict[str, Any]:
+    """Move `handler.cors` to `handler.middleware.cors`, unless the case has another policy there."""
+    if "cors" not in handler:
+        return handler
+    middleware = handler.get("middleware") or {}
+    if middleware.get("cors", handler["cors"]) != handler["cors"]:
+        return handler
+    moved = {key: value for key, value in handler.items() if key != "cors"}
+    return moved | {"middleware": {**middleware, "cors": handler["cors"]}}
+
+
+def _canonical_handler(handler: dict[str, Any], media_type: str | None) -> dict[str, Any]:
+    result = dict(_legacy_cors(handler))
+    if result.get("content_type") == media_type:
+        result.pop("content_type", None)
+    limit = ((result.get("middleware") or {}).get("body_limit") or {}).get("max_bytes")
+    if result.get("max_body_size") == limit:
+        result.pop("max_body_size", None)
+    if not result.get("parameters"):
+        result.pop("parameters", None)
+    return result
+
+
+def _stream(case: dict[str, Any]) -> dict[str, Any]:
+    """Return the content of a stream. How it is cut into chunks is not visible to a client."""
+    if case.get("behaviour", {}).get("kind") == "stream":
+        behaviour = case["behaviour"]
+        return {"stream": {"content_type": behaviour["content_type"], "content": "".join(behaviour["chunks"])}}
+    if "streaming" not in case:
+        return {}
+    # The old format has a line feed as a backslash and an `n`. ~keep
+    content = "".join(
+        base64.b64decode(chunk["base64"]).decode("latin-1")
+        if chunk["type"] == "bytes"
+        else chunk["value"].replace("\\n", "\n")
+        for chunk in case["streaming"]["chunks"]
+    )
+    return {"stream": {"content_type": case["streaming"]["content_type"], "content": content}}
+
+
+def canonical(case: dict[str, Any]) -> dict[str, Any]:
+    """Return what an HTTP case of either tree states, in one notation."""
+    http = case.get("http", case)
+    request = _canonical_request(http["request"])
+    expected = dict(http["expected_response"])
+    if "headers" in expected:
+        expected["headers"] = {
+            name.lower(): value.lower() if name.lower() == "vary" else value
+            for name, value in expected["headers"].items()
+        }
+    result = {"request": request, "expected_response": expected, **_stream(case)}
+    if http.get("handler"):
+        result["handler"] = _canonical_handler(http["handler"], request.get("content_type"))
+    known = CASE_KEYS - {"background"} | {"streaming", "http", "behaviour", "id", "docs", "features", "skip"}
+    return result | {key: value for key, value in case.items() if key not in known}
+
+
+def match_twins(
+    cases: dict[str, dict[str, Any]], fixtures: dict[str, list[dict[str, Any]]]
+) -> dict[str, dict[str, Any]]:
+    """Return the fixture that already covers each old HTTP case. A fixture covers one case at most.
+
+    The name alone is not enough: `url_encoded` and `json_bodies` have different cases with the same name.
+    fixtures/ sometimes has a number after the id for that reason. The category of the case comes first,
+    then an equal request body, then the fewest differences.
+    """
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for entry in (entry for entries in fixtures.values() for entry in entries if "http" in entry):
+        for identifier in {entry["id"], re.sub(r"_\d+$", "", entry["id"])}:
+            by_id.setdefault(identifier, []).append(entry)
+    candidates = []
+    for source, case in cases.items():
+        for entry in by_id.get(title_slug(case["name"]), []):
+            if _operation(entry["http"]) != _operation(case):
+                continue
+            old, new = canonical(case), canonical(entry)
+            rank = (
+                entry["category"] != source.partition("/")[0],
+                old["request"].get("body") != new["request"].get("body"),
+                len(differences(old, new)),
+            )
+            candidates.append((rank, source, entry["id"], entry))
+    twins: dict[str, dict[str, Any]] = {}
+    claimed: set[str] = set()
+    for _, source, identifier, entry in sorted(candidates, key=lambda candidate: candidate[:3]):
+        if source not in twins and identifier not in claimed:
+            twins[source] = entry
+            claimed.add(identifier)
+    return twins
+
+
 def _behaviour(category: str, http: dict[str, Any]) -> dict[str, Any]:
     """Describe what the handler does. A rejection or a preflight answer comes from the framework."""
     expected = http["expected_response"]
@@ -216,8 +400,14 @@ def _behaviour(category: str, http: dict[str, Any]) -> dict[str, Any]:
     return behaviour | {key: expected[key] for key in ("headers", "body") if key in expected}
 
 
-def convert_http(category: str, name: str, case: dict[str, Any]) -> dict[str, Any]:
-    """Convert an HTTP case that fixtures/ does not have."""
+def convert_http(
+    category: str,
+    name: str,
+    case: dict[str, Any],
+    twin: dict[str, Any] | None = None,
+    differing: list[str] | None = None,
+) -> dict[str, Any]:
+    """Convert an HTTP case that fixtures/ does not have, or has without everything that the case states."""
     unknown = case.keys() - CASE_KEYS
     if unknown:
         message = f"{name} has {sorted(unknown)}, which fixtures/schema.json has no place for"
@@ -232,18 +422,25 @@ def convert_http(category: str, name: str, case: dict[str, Any]) -> dict[str, An
         request = case["request"]
         handler = {"route": request["path"].partition("?")[0], "method": request["method"]}
         pending += " Its handler block was derived from the request."
-    if "cors" in handler:
-        handler["middleware"] = {**handler.get("middleware", {}), "cors": handler.pop("cors")}
+    handler = _legacy_cors(handler)
+    if twin:
+        fields = sorted({".".join(line.partition(":")[0].split("/")[1:3]) for line in differing or []})
+        pending = (
+            f"fixtures/{twin['category']}.json has the active version, `{twin['id']}`, which lacks or contradicts "
+            f"what this case states in: {', '.join(fields)}."
+        )
     http = {"handler": handler, "request": case["request"], "expected_response": case["expected_response"]}
     fixture = {
         "id": title_slug(case["name"]),
         "category": category,
         "description": case["description"],
         "pending": pending,
-        "behaviour": _behaviour(category, http),
+        "behaviour": twin["behaviour"] if twin else _behaviour(category, http),
         "http": http,
     }
-    return fixture | {key: case[key] for key in ("tags", "notes") if key in case}
+    if twin and "features" in twin:
+        fixture["features"] = twin["features"]
+    return fixture | {key: case[key] for key in ("tags", "notes", "background") if key in case}
 
 
 def convert_protocol(protocol: Protocol, relative: str, content: object) -> list[dict[str, Any]]:
@@ -293,6 +490,7 @@ def plan(root: Path) -> Merge:
     for column, tree in (("fixtures", merge.fixtures), ("pending", merge.pending)):
         merge.before.update({(category, column): len(entries) for category, entries in tree.items()})
     old = root / OLD
+    http_cases: dict[str, dict[str, Any]] = {}
     for path in sorted(old.rglob("*")):
         relative = path.relative_to(old).as_posix()
         directory = relative.partition("/")[0]
@@ -303,19 +501,8 @@ def plan(root: Path) -> Merge:
         elif RETIRED.search(relative):
             merge.retired.append(relative)
         elif directory in HTTP_DIRS and re.search(r"\.json(\.disabled)?$", relative):
-            case = read_json(path)
+            http_cases[relative] = read_json(path)
             merge.before[directory, OLD] += 1
-            twin = None if relative.endswith(".disabled") else find_twin(case, merge.fixtures)
-            if twin is None:
-                add_pending(merge, convert_http(directory, relative, case), relative)
-            else:
-                merge.targets[relative] = [(twin["category"], twin["id"], True)]
-                kept = {**twin, **twin["http"]}
-                merge.differences[relative] = [
-                    line
-                    for key in sorted(case.keys() - {"name", "description", "category", "source", "tags", "notes"})
-                    for line in differences({key: case[key]}, {key: kept[key]} if key in kept else {})
-                ]
         elif directory in PROTOCOLS and relative.endswith(".json"):
             protocol = PROTOCOLS[directory]
             for fixture in convert_protocol(protocol, relative, read_json(path)):
@@ -324,7 +511,32 @@ def plan(root: Path) -> Merge:
         else:
             message = f"{OLD}/{relative} is neither a case nor a spec document that this script knows"
             raise MergeError(message)
+    # A disabled case never ran, so it stays visible as a pending one. ~keep
+    enabled = {source: case for source, case in http_cases.items() if not source.endswith(".disabled")}
+    twins = match_twins(enabled, merge.fixtures)
+    for source, case in http_cases.items():
+        place_http(merge, source, case, twins.get(source))
     return merge
+
+
+def place_http(merge: Merge, source: str, case: dict[str, Any], twin: dict[str, Any] | None) -> None:
+    """Drop a case that its twin covers completely, and convert any other."""
+    category = source.partition("/")[0]
+    if twin is None:
+        add_pending(merge, convert_http(category, source, case), source)
+        return
+    merge.twins[source] = (twin["category"], twin["id"])
+    kept = {**twin, **twin["http"]}
+    merge.raw_differences[source] = [
+        line
+        for key in sorted(case.keys() - set(NOT_COMPARED))
+        for line in differences({key: case[key]}, {key: kept[key]} if key in kept else {})
+    ]
+    merge.differences[source] = differing = differences(canonical(case), canonical(twin))
+    if differing:
+        add_pending(merge, convert_http(category, source, case, twin, differing), source)
+    else:
+        merge.targets[source] = [(twin["category"], twin["id"], True)]
 
 
 def lost_cases(
@@ -343,6 +555,21 @@ def lost_cases(
         for category, identifier, twin in targets
         if (category, identifier, twin) not in ids
     ]
+    lost += [
+        f"{OLD}/{source}: its twin {category}/{identifier}"
+        for source, (category, identifier) in merge.twins.items()
+        if (category, identifier, True) not in ids and (category, identifier, True) not in merge.targets.get(source, [])
+    ]
+    owners: dict[tuple[str, str, bool], set[str]] = {}
+    for source, targets in merge.targets.items():
+        twins = [(*merge.twins[source], True)] if source in merge.twins else []
+        for target in [*targets, *twins]:
+            owners.setdefault(target, set()).add(source)
+    lost += [
+        f"{category}/{identifier} stands for more than one case: {', '.join(sorted(sources))}"
+        for (category, identifier, _), sources in sorted(owners.items())
+        if len(sources) > 1
+    ]
     placed = sum(len(targets) for targets in merge.targets.values())
     expected = sum(count for (_, column), count in merge.before.items() if column == OLD)
     if placed != expected:
@@ -358,19 +585,15 @@ def lost_cases(
 
 def counts_table(merge: Merge, fixtures: dict[str, list[Any]], pending: dict[str, list[Any]]) -> str:
     """Render the number of cases per category as Markdown."""
-    twins = Counter(
-        PROTOCOLS[directory].category if directory in PROTOCOLS else directory
-        for source, targets in merge.targets.items()
-        for directory in [source.partition("/")[0]]
-        for _, _, twin in targets
-        if twin
-    )
+    twins = Counter(source.partition("/")[0] for source in merge.twins)
+    kept = Counter(source.partition("/")[0] for source, lines in merge.differences.items() if lines)
     header = [
         "category",
         "before: fixtures/",
         "before: fixtures/pending/",
         f"before: {OLD}/",
         "in both trees",
+        "of them kept in pending/",
         "after: fixtures/",
         "after: fixtures/pending/",
     ]
@@ -381,6 +604,7 @@ def counts_table(merge: Merge, fixtures: dict[str, list[Any]], pending: dict[str
             merge.before[category, "pending"],
             merge.before[category, OLD],
             twins[category],
+            kept[category],
             len(fixtures.get(category, [])),
             len(pending.get(category, [])),
         ]
@@ -413,14 +637,14 @@ def rewrite(text: str, merge: Merge) -> str:
 
 
 def leftovers(name: str, text: str) -> list[str]:
-    """List the lines that still name a path in testing_data/."""
+    """List the lines that still mention testing_data, as a path or as a part of one."""
     found = []
     for number, line in enumerate(text.splitlines(), start=1):
         rest = line
         for prefix, output in CLI_OUTPUT:
             if name.startswith(prefix):
                 rest = rest.replace(output, "")
-        if f"{OLD}/" in rest.replace(f"`{OLD}`/", ""):
+        if re.search(rf"\b{OLD}\b", rest):
             found.append(f"{name}:{number}: {line.strip()[:160]}")
     return found
 
@@ -463,7 +687,7 @@ def rewrite_references(root: Path, merge: Merge, *, apply: bool) -> tuple[list[s
 
 
 def write_tree(root: Path, merge: Merge) -> None:
-    """Write the merged tree and delete testing_data/."""
+    """Write the merged tree, and delete testing_data/ and the script that compared the two trees."""
     old = root / OLD
     for relative in merge.specs:
         target = root / "specs" / relative
@@ -478,6 +702,7 @@ def write_tree(root: Path, merge: Merge) -> None:
         (old / relative).replace(target)
     if old.exists():
         shutil.rmtree(old)
+    (root / PARITY_CHECK).unlink(missing_ok=True)
 
 
 def write_report(path: Path, merge: Merge) -> None:
@@ -487,11 +712,16 @@ def write_report(path: Path, merge: Merge) -> None:
             "now": [
                 f"{'fixtures' if twin else 'fixtures/pending'}/{category}/{name}" for category, name, twin in targets
             ],
-            "differs_from_the_fixture_kept": merge.differences.get(source, []),
+            "twin": "/".join(["fixtures", *merge.twins[source]]) if source in merge.twins else None,
+            "differences": merge.differences.get(source, []),
+            "differences_with_another_notation": merge.raw_differences.get(source, []),
         }
         for source, targets in sorted(merge.targets.items())
     }
-    write_json(path, {"cases": cases, "moved_to_specs": merge.specs, "deleted": merge.retired})
+    write_json(
+        path,
+        {"fields_not_compared": NOT_COMPARED, "cases": cases, "moved_to_specs": merge.specs, "deleted": merge.retired},
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -520,8 +750,10 @@ def main(argv: list[str] | None = None) -> int:
     print(counts_table(merge, fixtures, pending))
     differing = sum(bool(lines) for lines in merge.differences.values())
     print(
-        f"\n{len(merge.differences)} old cases were in both trees; {differing} of them say something fixtures/ does not (see --report)"
+        f"\n{len(merge.twins)} old cases were in both trees: {len(merge.twins) - differing} dropped, {differing} kept in "
+        "fixtures/pending/ because the active fixture does not say the same"
     )
+    print(f"--report lists every difference except in: {', '.join(NOT_COMPARED)}")
     print(f"{len(merge.specs)} spec documents move to specs/, {len(merge.retired)} files of the old format are deleted")
     print(f"{len(changed)} files with references {'rewritten' if arguments.apply else 'to rewrite'}")
     for title, lines in (("lost cases", lost), ("references to fix by hand", remaining)):

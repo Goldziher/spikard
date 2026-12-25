@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("merge_corpus", ROOT / "scripts/fixtures/merge_corpus.py")
+SPEC = importlib.util.spec_from_file_location("merge_corpus", ROOT / "scripts/corpus/merge.py")
 assert SPEC is not None and SPEC.loader is not None
 merge_corpus = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = merge_corpus
@@ -46,8 +46,8 @@ def old_case(name: str, path: str, status: int = 200, **extra: object) -> dict:
     }
 
 
-class MergeCorpusTests(unittest.TestCase):
-    """Convert a small repository."""
+class MergeCorpusCase(unittest.TestCase):
+    """Create a small repository to convert."""
 
     def setUp(self) -> None:
         """Create a repository with both trees."""
@@ -57,7 +57,7 @@ class MergeCorpusTests(unittest.TestCase):
         subprocess.run(["git", "init", "--quiet", str(self.root)], check=True)  # noqa: S607
         self.write("fixtures/json_bodies.json", [fixture("field_missing", "json_bodies", "/items", 422)])
         self.write("fixtures/schema.json", {})
-        self.write("testing_data/json_bodies/01_missing.json", old_case("Field missing", "/items?a=1", 422))
+        self.write("testing_data/json_bodies/01_missing.json", old_case("Field missing", "/items", 422))
 
     def write(self, name: str, value: object) -> None:
         """Write a file, as JSON unless it is text."""
@@ -84,6 +84,134 @@ class MergeCorpusTests(unittest.TestCase):
             if path.is_file() and ".git" not in path.parts
         }
 
+
+class TwinTests(MergeCorpusCase):
+    """Match the cases that are in both trees."""
+
+    def test_should_prefer_the_fixture_of_the_same_category(self) -> None:
+        """Two categories have a case with one name, and the ids are numbered in the order of the files."""
+        first, second = fixture("patch", "http_methods", "/items/1"), fixture("patch_2", "json_bodies", "/items/1")
+        first["http"]["request"]["body"], second["http"]["request"]["body"] = {"price": 80}, {"price": 45}
+        self.write("fixtures/http_methods.json", [first])
+        self.write("fixtures/json_bodies.json", [fixture("field_missing", "json_bodies", "/items", 422), second])
+        for source, price in (("http_methods/06_patch.json", 80), ("json_bodies/24_patch.json", 45)):
+            case = old_case("Patch", "/items/1")
+            case["request"]["body"] = {"price": price}
+            self.write(f"testing_data/{source}", case)
+        merge = merge_corpus.plan(self.root)
+        assert merge.twins["http_methods/06_patch.json"] == ("http_methods", "patch")
+        assert merge.twins["json_bodies/24_patch.json"] == ("json_bodies", "patch_2")
+
+    def test_should_prefer_the_fixture_with_the_same_body(self) -> None:
+        """The number after an id says nothing about the order of the old files."""
+        entries = [fixture("patch", "json_bodies", "/items/1"), fixture("patch_2", "json_bodies", "/items/1")]
+        entries[0]["http"]["request"]["body"], entries[1]["http"]["request"]["body"] = {"price": 80}, {"price": 45}
+        self.write("fixtures/json_bodies.json", [fixture("field_missing", "json_bodies", "/items", 422), *entries])
+        case = old_case("Patch", "/items/1")
+        case["request"]["body"] = {"price": 45}
+        self.write("testing_data/json_bodies/24_patch.json", case)
+        assert merge_corpus.plan(self.root).twins["json_bodies/24_patch.json"] == ("json_bodies", "patch_2")
+
+    def test_should_convert_a_case_whose_twin_is_taken(self) -> None:
+        """A fixture stands for one case at most."""
+        self.write("testing_data/edge_cases/01_missing.json", old_case("Field missing", "/items", 422))
+        status, output, _ = self.merge("--apply")
+        assert status == 0
+        (kept,) = self.read("fixtures/pending/_edge_cases.json")
+        assert kept["id"] == "edge_cases_field_missing"
+        assert "| edge_cases | 0 | 0 | 1 | 0 | 0 | 0 | 1 |" in output
+
+    def test_should_notice_two_cases_that_share_a_fixture(self) -> None:
+        """The number of placed cases is right in that situation, so it needs its own check."""
+        merge = merge_corpus.plan(self.root)
+        merge.before["cors", "testing_data"] += 1
+        merge.targets["cors/01_missing.json"] = merge.targets["json_bodies/01_missing.json"]
+        assert merge_corpus.lost_cases(merge, merge.fixtures, merge.pending) == [
+            "json_bodies/field_missing stands for more than one case: cors/01_missing.json, json_bodies/01_missing.json"
+        ]
+
+    def test_should_keep_what_only_the_old_case_states(self) -> None:
+        """An assertion or a precondition is not dropped with the case."""
+        active = fixture("cleanup", "di", "/items") | {"features": ["dependency_injection"]}
+        active["behaviour"] = {"kind": "read_dependency", "keys": ["db"]}
+        self.write("fixtures/di.json", [active])
+        case = old_case("Cleanup", "/items", background={"expected_state": ["opened", "closed"]}, notes="In reverse")
+        case["handler"]["dependencies"] = {"db": {"cleanup": True}}
+        case["expected_response"]["cookies"] = {"session": {"max_age": 0}}
+        self.write("testing_data/di/10_cleanup.json", case)
+        status, output, _ = self.merge("--apply")
+        assert status == 0
+        assert self.read("fixtures/di.json") == [active]
+        (kept,) = self.read("fixtures/pending/_di.json")
+        assert kept["id"] == "di_cleanup"
+        assert kept["pending"] == (
+            "fixtures/di.json has the active version, `cleanup`, which lacks or contradicts what this case states in: "
+            "background, expected_response.cookies, handler.dependencies."
+        )
+        assert kept["behaviour"] == active["behaviour"]
+        assert kept["features"] == ["dependency_injection"]
+        assert kept["background"] == {"expected_state": ["opened", "closed"]}
+        assert kept["http"]["handler"]["dependencies"] == {"db": {"cleanup": True}}
+        assert kept["http"]["expected_response"]["cookies"] == {"session": {"max_age": 0}}
+        assert kept["notes"] == "In reverse"
+        assert "| di | 1 | 0 | 1 | 1 | 1 | 1 | 1 |" in output
+        assert "2 old cases were in both trees: 1 dropped, 1 kept" in output
+
+    def test_should_drop_a_case_that_differs_only_in_its_notation(self) -> None:
+        """fixtures/ has encoded bodies, the query in the path and the CORS policy under `middleware`."""
+        form, parts = "application/x-www-form-urlencoded", "multipart/form-data"
+        policy = {"allowed_origins": ["https://example.com"]}
+        encoded = (
+            '--b\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\n'
+            'text\r\n--b\r\nContent-Disposition: form-data; name="tags"\r\n\r\nx\r\n--b--\r\n'
+        )
+        file = {"field_name": "f", "filename": "a.txt", "content": "text", "content_type": "text/plain"}
+        pairs = [
+            ("query", {}, {"query_params": {"a": "1"}}, {}, {"query_params": {"a": "1"}, "path": "/query?a=1"}),
+            (
+                "form",
+                {"content_type": form},
+                {"form_data": {"a": ["1", "2"], "b": ""}, "headers": {"Content-Type": form}},
+                {},
+                {"body": "a=1&a=2&b=", "headers": {"content-type": form}},
+            ),
+            (
+                "parts",
+                {"cors": policy},
+                {"files": [file], "data": {"tags": ["x"]}, "content_type": parts},
+                {"middleware": {"cors": policy}},
+                {"body": encoded, "content_type": f"{parts}; boundary=b"},
+            ),
+        ]
+        entries = []
+        for name, handler, request, new_handler, new_request in pairs:
+            case, entry = old_case(name, f"/{name}"), fixture(name, "edge_cases", f"/{name}")
+            case["handler"] |= handler
+            case["request"] |= request
+            entry["http"]["handler"] |= new_handler
+            entry["http"]["request"] |= new_request
+            entries.append(entry)
+            self.write(f"testing_data/edge_cases/{name}.json", case)
+        self.write("fixtures/edge_cases.json", entries)
+        merge = merge_corpus.plan(self.root)
+        assert {source: lines for source, lines in merge.differences.items() if lines} == {}
+        assert len(merge.twins) == 1 + len(pairs)
+        assert merge.pending == {}
+
+    def test_should_keep_an_upload_that_the_fixture_does_not_send(self) -> None:
+        """A notation is only equal if the content is."""
+        case = old_case("Upload", "/files")
+        case["request"]["files"] = [{"field_name": "f", "filename": "a.png", "magic_bytes": "89504e47"}]
+        self.write("testing_data/multipart/17_upload.json", case)
+        self.write("fixtures/multipart.json", [fixture("upload", "multipart", "/files")])
+        assert self.merge("--apply")[0] == 0
+        (kept,) = self.read("fixtures/pending/_multipart.json")
+        assert kept["http"]["request"]["files"] == case["request"]["files"]
+
+
+class MergeCorpusTests(MergeCorpusCase):
+    """Convert a small repository."""
+
     def test_should_drop_a_case_that_fixtures_already_has(self) -> None:
         """The case that stays is the one in fixtures/."""
         before = self.read("fixtures/json_bodies.json")
@@ -92,8 +220,8 @@ class MergeCorpusTests(unittest.TestCase):
         assert self.read("fixtures/json_bodies.json") == before
         assert not (self.root / "testing_data").exists()
         assert not (self.root / "fixtures/pending").exists()
-        assert "| json_bodies | 1 | 0 | 1 | 1 | 1 | 0 |" in output
-        assert "| total | 1 | 0 | 1 | 1 | 1 | 0 |" in output
+        assert "| json_bodies | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in output
+        assert "| total | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in output
 
     def test_should_keep_a_case_that_only_shares_its_name(self) -> None:
         """url_encoded and json_bodies have different cases with one name."""
@@ -105,7 +233,7 @@ class MergeCorpusTests(unittest.TestCase):
         assert kept["http"]["request"]["path"] == "/login"
         assert kept["notes"] == "A form"
         assert kept["behaviour"] == {"kind": "fixed", "status": 200, "body": {"handler": "reached"}}
-        assert "| url_encoded | 0 | 0 | 1 | 0 | 0 | 1 |" in output
+        assert "| url_encoded | 0 | 0 | 1 | 0 | 0 | 0 | 1 |" in output
 
     def test_should_find_a_twin_with_a_number_after_its_id(self) -> None:
         """fixtures/ numbers an id that another category has taken."""
@@ -143,7 +271,7 @@ class MergeCorpusTests(unittest.TestCase):
         ]
         assert kept[0]["jsonrpc"] == {"name": "conflict", "request": {}}
         assert kept[1]["tags"] == ["a"]
-        assert "| jsonrpc | 0 | 0 | 4 | 0 | 0 | 4 |" in output
+        assert "| jsonrpc | 0 | 0 | 4 | 0 | 0 | 0 | 4 |" in output
 
     def test_should_move_spec_documents_and_delete_the_old_schemas(self) -> None:
         """A document keeps its name and its bytes."""
@@ -175,7 +303,7 @@ class MergeCorpusTests(unittest.TestCase):
         status, output, _ = self.merge("--apply")
         assert status == 0
         assert self.files() == before
-        assert "| cors | 0 | 1 | 0 | 0 | 0 | 1 |" in output
+        assert "| cors | 0 | 1 | 0 | 0 | 0 | 0 | 1 |" in output
 
     def test_should_add_cases_that_arrive_after_the_first_run(self) -> None:
         """A branch that is merged later may still have old files."""
@@ -212,17 +340,27 @@ class MergeCorpusTests(unittest.TestCase):
             "fixtures/ fixtures json_bodies: 1 cases before, 0 after",
         ]
 
+    def test_should_delete_the_check_that_compared_the_trees(self) -> None:
+        """There is nothing to compare afterwards."""
+        self.write("scripts/ci/python/fixture_parity_check.py", "testing_data/\n")
+        assert self.merge()[0] == 0
+        assert (self.root / "scripts/ci/python/fixture_parity_check.py").exists()
+        assert self.merge("--apply")[0] == 0
+        assert not (self.root / "scripts/ci/python/fixture_parity_check.py").exists()
+
     def test_should_report_how_a_dropped_case_differs(self) -> None:
         """The report is the record for the pull request."""
-        self.write(
-            "testing_data/json_bodies/01_missing.json", old_case("Field missing", "/items", 422, background={"key": 1})
-        )
+        self.write("testing_data/json_bodies/01_missing.json", old_case("Field missing", "/items", 422, notes="Order"))
         report = self.root / "report.json"
         self.merge("--report", str(report))
-        entry = self.read("report.json")["cases"]["json_bodies/01_missing.json"]
+        written = self.read("report.json")
+        assert "notes" not in written["fields_not_compared"]
+        entry = written["cases"]["json_bodies/01_missing.json"]
         assert entry == {
             "now": ["fixtures/json_bodies/field_missing"],
-            "differs_from_the_fixture_kept": ['/background: only in testing_data/: {"key": 1}'],
+            "twin": "fixtures/json_bodies/field_missing",
+            "differences": [],
+            "differences_with_another_notation": ['/notes: only in testing_data/: "Order"'],
         }
 
     def test_should_rewrite_references(self) -> None:
@@ -253,12 +391,24 @@ class MergeCorpusTests(unittest.TestCase):
 
     def test_should_list_references_that_need_a_person(self) -> None:
         """The output directory of the CLI has the same name and is not a reference."""
-        self.write("a.rs", 'read_dir("../../testing_data/json_bodies");\n')
-        self.write("crates/spikard-cli/a.rs", 'default = "testing_data"; "testing_data/websockets/ping.json"\n')
+        self.write(
+            "a.rs",
+            'read_dir("../../testing_data/json_bodies");\n'
+            'root.join("testing_data").join("schemas");\n'
+            'let fixtures = "specs/schemas";\n',
+        )
+        self.write("a.py", 'SCHEMAS = REPO_ROOT / "testing_data"\n')
+        self.write("crates/spikard-cli/a.rs", '"testing_data/websockets/ping.json"\n')
+        self.write("crates/spikard-cli/src/codegen/engine.rs", 'output.join("testing_data")\n')
+        self.write("crates/spikard-cli/tests/b.rs", 'root.join("testing_data").join("schemas")\n')
         status, _, errors = self.merge("--apply")
         assert status == 1
-        assert "a.rs:1: " in errors
-        assert "crates/spikard-cli" not in errors
+        assert [line.strip().rpartition(": ")[0] for line in errors.splitlines() if line.startswith("  ")] == [
+            "a.py:1",
+            "a.rs:1",
+            "a.rs:2",
+            "crates/spikard-cli/tests/b.rs:1",
+        ]
 
 
 if __name__ == "__main__":
