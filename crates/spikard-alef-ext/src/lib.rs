@@ -191,7 +191,8 @@ impl Extension for HttpExtension {
     /// [`emit::abi`].
     ///
     /// For Java, let the configuration builder take the port as an `int`; see
-    /// [`emit::java::accept_int_port`].
+    /// [`emit::java::accept_int_port`]. Hide the FFI class behind `Spikard`; see
+    /// [`emit::java_ffi::hide_ffi_class`].
     ///
     /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
@@ -221,7 +222,10 @@ impl Extension for HttpExtension {
                 emit::ffi::transform(api, files)?;
                 emit::ffi_string::export_alloc_string(files)?;
             }
-            Language::Java => emit::java::accept_int_port(files)?,
+            Language::Java => {
+                emit::java::accept_int_port(files)?;
+                emit::java_ffi::hide_ffi_class(files)?;
+            }
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => {
                 emit::kotlin::share_value_method_mapper(files)?;

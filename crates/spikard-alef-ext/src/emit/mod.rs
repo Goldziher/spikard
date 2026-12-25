@@ -11,6 +11,7 @@ pub mod go_errors;
 pub mod go_native;
 pub mod go_server;
 pub mod java;
+pub mod java_ffi;
 pub mod jni;
 pub mod kotlin;
 pub mod magnus;
