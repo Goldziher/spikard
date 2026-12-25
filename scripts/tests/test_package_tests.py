@@ -24,7 +24,7 @@ import package_tests  # noqa: E402
 from package_tests import SUITES, Counts  # noqa: E402
 
 WORKFLOW = ".github/workflows/ci-bindings.yaml"
-# ~keep Not a Tier 1 or Tier 2 language package: the C ABI has its own smoke test and the CLI is part of the Rust tests.
+# ~keep The C ABI is Tier 2, but no leg of this workflow counts tests for it. ci-rust.yaml tests the CLI.
 NOT_A_PACKAGE = {"c-ffi", "cli"}
 
 JUNIT = """<testsuites><testsuite name="s"><testsuite name="nested">

@@ -43,6 +43,18 @@ const RELEASE_PLATFORM_HELP: &str = "\"release platform override: \"+strings.Joi
 
 const ALEF_PLATFORM_USAGE: &str = "-platform linux-x86_64-musl # select a release platform";
 
+const LINKER_FLAGS: &str = "func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {\n";
+
+/// go/build reports `malformed #cgo argument` for the backslashes of a Windows cache path.
+const SLASHED_CACHE_DIR: &str =
+    "\t// Go refuses a backslash in a #cgo line.\n\tcacheDir = filepath.ToSlash(cacheDir)\n";
+
+/// The flags of `-print-env`. Go accepts quotes around a whole flag in `CGO_LDFLAGS`, and keeps quotes inside one.
+const ALEF_WINDOWS_ENV_FLAGS: &str = "fmt.Sprintf(\"-L%q -l%s\", cacheDir, ffiLibName)";
+const WINDOWS_ENV_FLAGS: &str = "fmt.Sprintf(`\"-L%s\" -l%s`, cacheDir, ffiLibName)";
+const ALEF_ENV_FLAGS: &str = "fmt.Sprintf(\"-L%q -Wl,-rpath,%q -l%s\", cacheDir, cacheDir, ffiLibName)";
+const ENV_FLAGS: &str = "fmt.Sprintf(`\"-L%s\" \"-Wl,-rpath,%s\" -l%s`, cacheDir, cacheDir, ffiLibName)";
+
 fn go_native(cfg: &HttpExtensionConfig) -> Result<&GoNativeConfig> {
     cfg.go_native
         .as_ref()
@@ -132,6 +144,7 @@ fn find_file<'a>(files: &'a mut [GeneratedFile], suffix: &str) -> Result<&'a mut
 fn rewrite_setup(source: &str, example_platform: &str) -> Result<String> {
     let checked = format!("{PLATFORM_DETECTED}{PLATFORM_CHECK}");
     let usage = format!("-platform {example_platform}      # select a release platform");
+    let slashed = format!("{LINKER_FLAGS}{SLASHED_CACHE_DIR}");
     let mut content = without_asset_prefix(source)?;
     for (from, to) in [
         (ALEF_ASSET_NAME, RELEASE_ASSET_NAME),
@@ -139,6 +152,9 @@ fn rewrite_setup(source: &str, example_platform: &str) -> Result<String> {
         (PLATFORM_DETECTED, checked.as_str()),
         (ALEF_PLATFORM_HELP, RELEASE_PLATFORM_HELP),
         (ALEF_PLATFORM_USAGE, usage.as_str()),
+        (LINKER_FLAGS, slashed.as_str()),
+        (ALEF_WINDOWS_ENV_FLAGS, WINDOWS_ENV_FLAGS),
+        (ALEF_ENV_FLAGS, ENV_FLAGS),
     ] {
         ensure!(
             content.matches(from).count() == 1,
@@ -233,6 +249,13 @@ func run() error {
 func downloadAndVerify() {
 	assetName := fmt.Sprintf("%s-go-v%s-%s.tar.gz", assetPrefix, version, platform)
 }
+
+func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {
+	if runtime.GOOS == "windows" {
+		return fmt.Sprintf("-L%q -l%s", cacheDir, ffiLibName), nil
+	}
+	return fmt.Sprintf("-L%q -Wl,-rpath,%q -l%s", cacheDir, cacheDir, ffiLibName), nil
+}
 "#;
 
     const REWRITTEN_SETUP: &str = r#"//	setup -platform linux-x86_64      # select a release platform
@@ -256,6 +279,15 @@ func run() error {
 // release archives named by assetNameTemplate
 func downloadAndVerify() {
 	assetName := releaseAssetName(version, platform)
+}
+
+func linkerFlags(cacheDir, link string, includeDynamicLibrary bool) (string, error) {
+	// Go refuses a backslash in a #cgo line.
+	cacheDir = filepath.ToSlash(cacheDir)
+	if runtime.GOOS == "windows" {
+		return fmt.Sprintf(`"-L%s" -l%s`, cacheDir, ffiLibName), nil
+	}
+	return fmt.Sprintf(`"-L%s" "-Wl,-rpath,%s" -l%s`, cacheDir, cacheDir, ffiLibName), nil
 }
 "#;
 

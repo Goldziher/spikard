@@ -4,8 +4,8 @@
 //! increase would hide behind it. `mise run bench:allocations:update` measures the budget again.
 //!
 //! The allocation counter covers the process, so this binary holds one test. The numbers depend on the
-//! target and on the Cargo features of the build, so measure through the mise tasks, which select the
-//! same packages as `mise run rust:test`.
+//! target, the Cargo features and the release profile of the build, so measure through the mise tasks,
+//! which select the same packages as `mise run rust:test`.
 
 #[path = "../../spikard-core/tests/common/counting_allocator.rs"]
 mod counting_allocator;

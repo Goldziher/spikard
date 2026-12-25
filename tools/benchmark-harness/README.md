@@ -8,11 +8,17 @@ not published. It runs on Linux.
 mise run bench:overhead                                         # every workload, all four apps
 mise run bench:overhead -- --workload plain-text --duration 5
 mise run bench:profile -- --lang python --workload json-echo-1kb
+mise run bench:streams -- --workload sse-1000                   # what oha cannot drive, see below
+mise run bench:smoke                                            # check the apps, record nothing
+mise run bench:page                                             # render the tables of the docs page
 mise run bench:test                                             # the tests of the harness
 ```
 
 `bench:overhead` writes a result file for each app to `benchmark-results/overhead/<run id>/` and prints the
 ratios. It takes about an hour and a half with the default settings.
+
+`smoke` checks every response of every app, puts load on each app with one workload, and fails for one wrong
+or missing response. It prints how many apps passed. It measures nothing, so it needs no cgroup.
 
 ## Requirements
 
@@ -26,7 +32,46 @@ ratios. It takes about an hour and a half with the default settings.
 
 ## Apps
 
-The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The generator of the apps lists them:
+The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. `alef e2e generate` writes them to
+`e2e/bench/` together with the Rust e2e suite, and lists them in `e2e/bench/apps.json`. Do not edit them: the
+generator is `crates/spikard-e2e-http/src/bench.rs`, with its templates in `templates/bench/`. alef does not
+notice a change of the workload file or the templates, so generate them with the task that clears its cache first:
+
+```sh
+mise run bench:apps:generate
+```
+
+Every route becomes a handler as a user would write it, with the JSON Schemas of the workload file. Then build
+the apps against the bindings of this checkout with `mise run bench:apps:build`, which runs these commands:
+
+```sh
+# The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
+cp Cargo.lock e2e/bench/rust/Cargo.lock
+cargo build --release --manifest-path e2e/bench/rust/Cargo.toml
+uv sync --project e2e/bench/python --reinstall-package spikard
+# The `build` script of the package does not write the index.js that the app imports.
+pnpm install && pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts
+pnpm --dir e2e/bench/typescript install --ignore-workspace
+# The crate of the Ruby binding is outside the workspace, so it does not get the release profile from there.
+(cd packages/ruby && bundle install &&
+  CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=3 \
+  CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile)
+(cd e2e/bench/ruby && bundle install)
+```
+
+What to know when you compare them:
+
+- Every app has one server process with the default Tokio runtime of its binding.
+- The Python app cannot read a query parameter it does not declare, so its `raw` routes with a query declare one
+  string. The other apps validate nothing there.
+- The Ruby binding has its own lock file, `packages/ruby/ext/spikard_rb/native/Cargo.lock`, so the versions of its
+  dependencies can differ from those of the other apps. The published gem is built without the profile above.
+- The Ruby binding runs handlers one at a time, so a wait in a handler holds up all other requests. Expect
+  the runs of `wait-5ms` and `wait-50ms` with many connections to be slow, or invalid because requests time
+  out.
+- `package` of the TypeScript app is the directory of the binding in this checkout, which has its source as well.
+
+An entry of `apps.json` looks like this:
 
 ```json
 {
@@ -47,11 +92,13 @@ The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The gener
 - `directory` is relative to the file. Commands run in it, and `package` is relative to it.
 - `command` starts the app on `127.0.0.1` at the port in the environment variable `PORT`. It must become the
   app. A wrapper such as `uv run` or `pnpm` stays the parent process, and a profiler would attach to it.
-- All apps must have the same number of `workers`.
+- All apps must have the same number of `workers`, which are server processes.
 - A handler takes `${query.NAME}` from the parsed `query_params`. The server leaves `raw_query_params` empty
   on a route without parameters to validate.
 - `cold_import` prints how many milliseconds it took to import spikard in a new process. It is `null` for
   Rust.
+- `protocols` lists what the app serves for the stream workloads: `sse`, `websocket`, `json_rpc`. It may be
+  left out.
 
 `examples/reference_app.rs` is an app that reads the workload file when it starts. The tests use it.
 
@@ -86,6 +133,58 @@ with one run that is not recorded, and measured five times.
 CPU time and peak memory come from a cgroup of the app's own. The peak is that since the app was started,
 and includes page cache and socket buffers.
 
+## Stream workloads
+
+oha cannot drive event streams, WebSockets or batches of JSON-RPC calls, so the harness has a driver of its own.
+
+```sh
+mise run bench:streams -- --workload sse-1000
+```
+
+It reads `stream-apps.json`, or `--apps FILE` in the same format, and writes one file for all apps,
+`benchmark-results/streams/<run id>/streams.json`. The list may lack a language. It has only the Rust app
+today, `examples/stream_app.rs`: the bindings do not expose SSE producers or WebSocket handlers.
+
+| Workload | Load | Latency |
+| --- | --- | --- |
+| `sse-100`, `sse-1000`, `sse-10000` | So many streams that begin at once, with 50 events each, one every 100 ms | To the first event |
+| `sse-slow-consumer` | 100 streams of 16 KB events. 10 of the clients stop reading for 3 seconds | To the first event |
+| `sse-disconnect` | 1,000 endless streams whose clients leave after 5 events | To the first event |
+| `websocket-echo-1`, `websocket-echo-64` | So many sockets that send again after each echo | Round trip |
+| `websocket-echo-1000-paced` | 1,000 sockets, 10,000 messages per second in all | Round trip, from when the message was due if the last echo came later |
+| `json-rpc-64`, `json-rpc-batch-64` | 64 connections with one call, or a batch of 50, in each request | To the whole answer |
+| `mcp-tools-list`, `mcp-tools-call` | None. Spikard does not serve MCP, so these are listed as not supported | |
+
+- The driver compares every event, echo and result with the expected one. A missing, repeated, misplaced or
+  wrong message makes the run invalid. Before each run it sends the same messages over three connections, and
+  a wrong answer there stops the whole command.
+- The app runs on a quarter of the logical cores, at least one, and the driver on the others. `taskset` from
+  util-linux sets this, and a host with a single core is refused. Two logical cores can be threads of one
+  physical core, which the harness does not look at.
+- The driver records its own CPU time from when all connections are open. A run in which it used 80% or more
+  of what its threads could use is invalid, because the numbers may be those of the driver. That holds for
+  any 50 ms of the run, and for the time from the start of all streams to the last of their first events.
+- An app is started anew for each run. The memory for each connection is the highest memory of the app during
+  the run less that before the first connection, divided by the number of connections. It includes the
+  buffers of the sockets.
+- The jitter is how far the time between two events was from the interval, whichever side caused it.
+- `disconnect_cleanup_ms` is the time from when the clients left until the app counts no open stream.
+- A workload an app does not serve is in `not_supported` with the reason, never left out.
+- No verdict is given on the ratios between apps, because the noise floor is that of the HTTP workloads.
+
+An app serves these endpoints:
+
+- `GET /streams/sse?stream=S&events=N&interval_ms=M&bytes=B` streams `N` events with the data
+  `{"stream": S, "sequence": 0, "text": "xx..."}`. The sequence counts up from 0, the text is `B` times `x`,
+  and the app waits `M` milliseconds before each event but the first. Then it ends the stream.
+- `GET /streams/sse/open` answers with the number of streams it has not ended, as JSON.
+- `/streams/websocket` returns each JSON message unchanged.
+- `POST /rpc` has the JSON-RPC method `echo`, which returns its parameters.
+
+`benches/tool_schemas.rs` measures without a network how long it takes to compile the input schema of a large
+agent tool, and to check valid and invalid arguments:
+`cargo bench --package benchmark-harness --bench tool_schemas`.
+
 ## Results
 
 `schema/result.schema.json` describes a result file. `ResultFile::write` checks the file against it first,
@@ -95,7 +194,25 @@ in the schema and `SCHEMA_VERSION`, and add the digest to `tests/harness/results
 One unexpected or missing response makes a run invalid. Invalid runs stay in the file, but the summary is the median,
 minimum and maximum of the valid ones, and there is none for fewer than five.
 
+Version 2 of the schema added `not_supported`, the loads `event_streams` and `calls`, and `stream` in samples
+and summaries, which is `null` for the HTTP workloads. For SSE a request is a stream, and for `calls` with a
+`batch` it is a whole batch: `message_count` counts its calls.
+
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
+
+## Results page
+
+`page` renders the tables of `docs/benchmarks.md` from the published result files in `testing_data/bench/published/` to
+`benchmark-results/page/results.md`, which the page includes. Without result files it renders a sentence that
+nothing is published. The README of that directory says what to do before you publish.
+
+It fails, and leaves no output, if:
+
+- a file is invalid, has an unknown `schema_version`, or a median or ratio that does not follow from its samples;
+- the files are not the four of one run, or the run has no noise floor or no link to a workflow run;
+- a result is of another framework;
+- there is a number with a unit, such as a latency or a percentage, or a table with a number in
+  `docs/benchmarks*.md`. A line with a `|` counts as a table.
 
 ## Noise floor
 

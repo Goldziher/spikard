@@ -201,15 +201,21 @@ def environment() -> dict[str, str]:
     return variables
 
 
-def execute(command: list[str], directory: Path) -> tuple[int, str]:
-    """Run a command, show its output as it comes, and return its status and its output without colours."""
+def execute(command: list[str], directory: Path, variables: dict[str, str] | None = None) -> tuple[int, str]:
+    """Run a command, show its output as it comes, and return its status and its output without colours.
+
+    `variables` replaces `environment()` when the package does not come from this checkout.
+    """
+    variables = environment() if variables is None else variables
+    program = command[0]
+    if "/" not in program:
+        # Windows starts `pnpm.cmd` and `mvn.cmd` only by its full name. ~keep
+        program = shutil.which(program, path=variables.get("PATH")) or program
     lines = []
-    # Windows starts `mvn.cmd` only by its full name. ~keep
-    command = [shutil.which(command[0]) or command[0], *command[1:]]
     with subprocess.Popen(
-        command,
+        [program, *command[1:]],
         cwd=directory,
-        env=environment(),
+        env=variables,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         encoding="utf-8",
@@ -222,7 +228,7 @@ def execute(command: list[str], directory: Path) -> tuple[int, str]:
     return process.returncode, "".join(lines)
 
 
-def run_suite(suite: Suite, root: Path = ROOT) -> tuple[int, Counts]:
+def run_suite(suite: Suite, root: Path = ROOT, variables: dict[str, str] | None = None) -> tuple[int, Counts]:
     """Run a suite and return the runner's status and the counts it reported."""
     with tempfile.TemporaryDirectory(prefix="spikard-package-tests-") as scratch:
         reports = Path(scratch)
@@ -231,7 +237,7 @@ def run_suite(suite: Suite, root: Path = ROOT) -> tuple[int, Counts]:
             # A report of an earlier run would hide that this one ran nothing. ~keep
             for stale in reports.rglob("*.xml"):
                 stale.unlink()
-        status, output = execute(suite.command(reports), root / suite.directory)
+        status, output = execute(suite.command(reports), root / suite.directory, variables)
         try:
             return status, suite.read(reports, output)
         except (CountError, ET.ParseError, json.JSONDecodeError, KeyError) as error:

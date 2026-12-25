@@ -40,7 +40,7 @@ static bool failed(void) {
 }
 
 static bool invalid_handle(void) {
-    return failed() && spikard_last_error_code() == SpikardAlefInvalidHandle;
+    return failed() && spikard_last_error_code() == SpikardErrorCodeInvalidHandle;
 }
 
 static void check_strings(void) {

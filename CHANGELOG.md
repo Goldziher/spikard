@@ -86,6 +86,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Ruby: the gem ships RBS signatures for `Spikard::App`, its parameter types and its errors.
 - `spikard generate openapi` prints a warning for each construct that the generated code does not carry. The new `--strict` option, `strict` in `spikard.toml` and MCP, makes it fail instead.
 - `create_app`, `createApp` and `build_app` of a generated project take a second argument, `security`, when the document has a scheme that the runtime checks (#331).
+- Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
+- The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
+- Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
 
 ### Changed
 
@@ -98,8 +101,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
 - Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
 - `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
-- Upgraded the Rust dependencies, including `cookie` 0.18.4.
 - Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
+- Upgraded the Rust dependencies, including `cookie` 0.18.4.
 - The new Go and C# server APIs need functions that the C ABI does not have yet ([#250](https://github.com/Goldziher/spikard/issues/250), [#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`, and the C# `App` cannot register a handler or start.
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16. It was limited to macOS 26 before.
@@ -107,7 +110,6 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The PHP and Elixir OpenAPI generators are labelled as previews.
 - The header of a generated file names the specification it comes from. Names from a specification are turned into safe file names.
 - GraphQL introspection documents with a name that GraphQL does not allow are rejected.
-- The leftover `packages/go/v5` module, which contained no Go files.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
 
 ### Fixed
@@ -166,6 +168,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
 - `alef sync-versions` updates the version of the Kotlin package, which stayed at 0.17.0-rc.11.
 - The PHP AsyncAPI test app loads the fixture files that Spikard generates.
+- Removed the leftover `packages/go/v5` module, which contained no Go files.
 - The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
 - Upgraded alef to 1.1.0 (from 1.0.3).
 

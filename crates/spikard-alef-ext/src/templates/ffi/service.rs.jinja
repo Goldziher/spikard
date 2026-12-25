@@ -31,7 +31,7 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-const SUCCESS: i32 = AlefFfiErrorCode::SpikardAlefNone as i32;
+const SUCCESS: i32 = AlefFfiErrorCode::SpikardErrorCodeNone as i32;
 
 /// The value that stands for no handle.
 const NO_HANDLE: AlefHandle = 0;

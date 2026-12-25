@@ -532,6 +532,9 @@ run = "python3 scripts/bench/run_micro.py --no-run"
 # ~keep The packages match those of rust:test, because Cargo features and so allocations depend on them.
 [tasks."bench:allocations"]
 description = "Compare the allocations of six requests with crates/spikard-http/tests/allocation_budget.json (x86_64 Linux only; rust:test includes it)"
+# The optimizer can remove an allocation, so the budget holds for one profile: that of Cargo.toml, which rust:test uses
+# locally. ci-rust.yaml and ci-bindings.yaml turn LTO off for their release builds. ~keep
+env = { CARGO_PROFILE_RELEASE_LTO = "fat", CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1" }
 run = "cargo test --locked --workspace --release {{vars.alef_excludes}} --test allocation_budget"
 
 [tasks."bench:allocations:update"]
@@ -588,6 +591,46 @@ run = [
   "cargo build --locked --release --package benchmark-harness",
   "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- profile",
 ]
+
+[tasks."bench:streams"]
+description = "Run the SSE, WebSocket and JSON-RPC workloads against the apps that serve them (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS])"
+# As for bench:overhead, the harness needs a cgroup it may divide. ~keep
+run = [
+  "cargo build --locked --release --package benchmark-harness --examples",
+  "cargo build --locked --release --package benchmark-harness",
+  "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- streams",
+]
+
+[tasks."bench:apps:generate"]
+description = "Generate the benchmark apps in e2e/bench from testing_data/bench/workloads.json"
+# alef's cache does not notice a change of the workload file or of the templates. ~keep
+run = ["{{vars.alef}} cache clear", { task = "e2e:generate" }]
+
+[tasks."bench:apps:build"]
+description = "Build the benchmark apps against the bindings of this checkout"
+# The lock file of the workspace has the dependencies that the Python and TypeScript bindings are built with.
+# The crate of the Ruby binding is outside the workspace: it has its own lock file, and gets the release
+# profile of the workspace from these variables. ~keep
+run = [
+  "cp Cargo.lock e2e/bench/rust/Cargo.lock",
+  "cargo build --release --manifest-path e2e/bench/rust/Cargo.toml",
+  "uv sync --project e2e/bench/python --reinstall-package spikard",
+  "pnpm install",
+  "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
+  "pnpm --dir e2e/bench/typescript install --ignore-workspace",
+  """\
+  cd packages/ruby && bundle install && CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_STRIP=true bundle exec rake compile""",
+  "cd e2e/bench/ruby && bundle install",
+]
+
+[tasks."bench:smoke"]
+description = "Check every response of the benchmark apps and put a short load on each (needs oha; arguments after -- : [--workload ID] [--duration SECONDS])"
+run = "cargo run --locked --release --package benchmark-harness -- smoke"
+
+[tasks."bench:page"]
+description = "Check the published benchmark results and render the tables that docs/benchmarks.md includes"
+run = "cargo run --locked --package benchmark-harness -- page"
 
 # ---- Per-binding checks ------------------------------------------------------------------------
 
@@ -789,6 +832,7 @@ run = "alef snippets list --snippets docs"
 [tasks."docs:snippets:validate"]
 description = "Validate documentation snippets at syntax level"
 run = [
+  { task = "bench:page" },
   "alef snippets audit --docs docs/snippets --snippets docs/snippets",
   """\
   alef snippets gaps --docs docs --snippets docs/snippets --include-base-path docs/snippets \
@@ -833,15 +877,19 @@ uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scr
 
 [tasks."docs:build"]
 description = "Check the documentation sources and build the site"
-run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"
+run = [{ task = "bench:page" }, "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"]
 
 [tasks."docs:serve"]
 description = "Serve documentation locally"
-run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"
+run = [{ task = "bench:page" }, "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"]
 
 [tasks."docs:deploy"]
 description = "Build and deploy documentation"
-run = ["alef docs", "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict"]
+run = [
+  "alef docs",
+  { task = "bench:page" },
+  "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict",
+]
 
 [tasks."docs:lint:links"]
 description = "Check links in docs and READMEs with lychee"
@@ -1025,6 +1073,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
   "python3 scripts/ci/release/tier_versions.py check",
@@ -1034,14 +1083,15 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
+  "uv run --no-project python scripts/tests/test_mutation_check.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
   "uv run --no-project python scripts/tests/test_sanitize_ffi.py",
   "uv run --no-project python scripts/tests/test_check_ffi.py",
   "uv run --no-project python scripts/tests/test_check_jvm_artifacts.py",
-  "uv run --no-project python scripts/tests/test_go_release_checks.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_go_release_checks.py",
   "uv run --no-project python scripts/tests/test_go_c_strings.py",
   "python3 scripts/ci/go/check_module_path.py",
-  "python3 scripts/ci/go/check_native_assets.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/go/check_native_assets.py",
 ]
 
 # ---- Published-package test apps ---------------------------------------------------------------

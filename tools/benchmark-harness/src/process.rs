@@ -193,7 +193,11 @@ pub fn output(command: &[String], directory: &Path) -> Result<String, Error> {
 ///
 /// # Errors
 /// [`Error::Tool`] if it is not installed, fails or takes longer than `timeout`.
-pub async fn run_tool<A: AsRef<OsStr>>(program: &Path, arguments: &[A], timeout: Duration) -> Result<Vec<u8>, Error> {
+pub async fn run_tool<A: AsRef<OsStr> + Sync>(
+    program: &Path,
+    arguments: &[A],
+    timeout: Duration,
+) -> Result<Vec<u8>, Error> {
     let error = |message: String| Error::Tool {
         tool: program.display().to_string(),
         message,

@@ -175,12 +175,12 @@ typedef struct {
 } Failure;
 
 static const Failure failure_table[] = {
-    {ZERO_OWNER, SpikardAlefInvalidHandle, "zero"},
-    {FREED_OWNER, SpikardAlefInvalidHandle, "handle"},
-    {NULL_PATH, SpikardAlefInvalidArgument, "'path'"},
-    {INVALID_PATH, SpikardAlefInvalidArgument, "UTF-8"},
-    {NULL_CALLBACK, SpikardAlefInvalidArgument, "'callback'"},
-    {NULL_RELEASE, SpikardAlefInvalidArgument, "'response_free'"},
+    {ZERO_OWNER, SpikardErrorCodeInvalidHandle, "zero"},
+    {FREED_OWNER, SpikardErrorCodeInvalidHandle, "handle"},
+    {NULL_PATH, SpikardErrorCodeInvalidArgument, "'path'"},
+    {INVALID_PATH, SpikardErrorCodeInvalidArgument, "UTF-8"},
+    {NULL_CALLBACK, SpikardErrorCodeInvalidArgument, "'callback'"},
+    {NULL_RELEASE, SpikardErrorCodeInvalidArgument, "'response_free'"},
     {INVALID_SCHEMA, SpikardAppErrorRoute, "chema"},
 };
 
@@ -257,21 +257,21 @@ static void check_rejected_arguments(void) {
 
     CHECK(app != 0);
     for (i = 0; i < ROUTE_COUNT; i++) {
-        CHECK(routes[i].add(0, answer, release, NULL, NULL, routes[i].path) == SpikardAlefInvalidHandle);
-        CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
-        CHECK(routes[i].add(app, answer, release, NULL, NULL, NULL) == SpikardAlefInvalidArgument);
-        CHECK(failed_with(SpikardAlefInvalidArgument, "'path'"));
+        CHECK(routes[i].add(0, answer, release, NULL, NULL, routes[i].path) == SpikardErrorCodeInvalidHandle);
+        CHECK(failed_with(SpikardErrorCodeInvalidHandle, "zero"));
+        CHECK(routes[i].add(app, answer, release, NULL, NULL, NULL) == SpikardErrorCodeInvalidArgument);
+        CHECK(failed_with(SpikardErrorCodeInvalidArgument, "'path'"));
     }
-    CHECK(spikard_app_register_route(app, answer, release, NULL, NULL, 0) == SpikardAlefInvalidHandle);
-    CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
+    CHECK(spikard_app_register_route(app, answer, release, NULL, NULL, 0) == SpikardErrorCodeInvalidHandle);
+    CHECK(failed_with(SpikardErrorCodeInvalidHandle, "zero"));
     CHECK(spikard_app_config(0, 0) == 0);
-    CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
+    CHECK(failed_with(SpikardErrorCodeInvalidHandle, "zero"));
     CHECK(spikard_app_config(app, 0) == 0);
-    CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
-    CHECK(spikard_app_ep_run(0) == SpikardAlefInvalidHandle);
-    CHECK(failed_with(SpikardAlefInvalidHandle, "zero"));
+    CHECK(failed_with(SpikardErrorCodeInvalidHandle, "zero"));
+    CHECK(spikard_app_ep_run(0) == SpikardErrorCodeInvalidHandle);
+    CHECK(failed_with(SpikardErrorCodeInvalidHandle, "zero"));
     CHECK(spikard_route_builder_new(-1, "/unknown") == 0);
-    CHECK(failed_with(SpikardAlefInvalidArgument, "Method"));
+    CHECK(failed_with(SpikardErrorCodeInvalidArgument, "Method"));
     CHECK(spikard_server_config_from_json(NULL) == 0);
     CHECK(spikard_last_error_code() != 0);
     CHECK(spikard_server_config_from_json("{") == 0);
@@ -404,7 +404,7 @@ static void check_served_contexts(void) {
     }
     CHECK(released(contexts, SERVED_COUNT) == SERVED_COUNT);
     spikard_app_free(server.app);
-    CHECK(failed_with(SpikardAlefInvalidHandle, "handle"));
+    CHECK(failed_with(SpikardErrorCodeInvalidHandle, "handle"));
 }
 
 int main(void) {

@@ -49,8 +49,11 @@ LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 HEADING_RE = re.compile(r"^#+\s+(.+?)\s*$", re.MULTILINE)
 ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+(.*(?:\n[ \t]+(?![-*+] ).*)*)", re.MULTILINE)
 PATH_RE = re.compile(r"[^\s/]*(?:/[^\s/]*)+|[\w.-]+\.(?:csproj|exs|gemspec|json|kts|lock|md|mod|toml|xml|ya?ml|zon)")
-# Names that look like a repository path and are not one: the configuration file of a generated project. ~keep
-NOT_PATHS = frozenset({"spikard.toml"})
+# Names that look like a repository path and are not one: the configuration file of a generated project, and the
+# tag, path and version suffix of the Go module. ~keep
+NOT_PATHS = frozenset(
+    {"spikard.toml", "packages/go/vX.Y.Z", "github.com/Goldziher/spikard/packages/go", "/vN"},
+)
 CRATE_RE = re.compile(r"\bspikard-[a-z0-9-]*[a-z0-9]\b")
 EVIDENCE = re.compile(
     r"^(crates/[^/]+/(tests|examples|include)/|packages/[^/]+/src/test/|e2e/|examples/|docs/(reference|guides|cli|getting-started)/|docs/mcp\.md$)"
