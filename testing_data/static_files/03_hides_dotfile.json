@@ -24,7 +24,14 @@
     "path": "/public/.env"
   },
   "expected_response": {
-    "status_code": 404
+    "status_code": 404,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/not-found",
+      "title": "Resource Not Found",
+      "status": 404,
+      "detail": "No route matches the request",
+      "code": "not_found"
+    }
   },
   "tags": ["static_files", "security", "middleware"]
 }
