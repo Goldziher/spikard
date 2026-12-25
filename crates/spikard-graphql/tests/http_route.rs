@@ -516,13 +516,11 @@ async fn resolver_reads_the_request_headers_and_cookies() {
 async fn resolver_reads_the_verified_claims() {
     let query = json!({ "query": "{ subject }" }).to_string();
     let server = Server::with_server_config(ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: JWT_SECRET.to_string(),
-            algorithm: "HS256".to_string(),
-            audience: Some(vec!["https://api.example.com".to_string()]),
-            issuer: Some("https://auth.example.com".to_string()),
-            leeway: 0,
-        }),
+        jwt_auth: Some(
+            JwtConfig::from_secret(JWT_SECRET)
+                .with_audience(["https://api.example.com"])
+                .with_issuer("https://auth.example.com"),
+        ),
         ..Default::default()
     });
     let authorization = format!("Bearer {JWT_TOKEN}");

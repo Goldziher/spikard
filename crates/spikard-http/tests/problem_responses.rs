@@ -11,11 +11,10 @@ use serde_json::{Value, json};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyAuthConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
-    HandlerResult, HttpResponse, JsonRpcConfig, JwtAuthConfig, JwtConfig, LifecycleHookRef, LifecycleHooks,
-    LifecycleHooksConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route,
-    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
-    websocket_handler,
+    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
+    HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
+    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route, SchemaValidator,
+    ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook, websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -387,23 +386,11 @@ fn exceeded_limits() -> Vec<Case> {
 /// Requests of callers that may not do what they ask for.
 fn denied_requests() -> Vec<Case> {
     let jwt = Route {
-        jwt_auth: Some(JwtAuthConfig {
-            enabled: true,
-            secret: Some("test-secret".to_string()),
-            public_key: None,
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
+        jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
         ..get_route()
     };
     let api_key = Route {
-        api_key_auth: Some(ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["valid-key".to_string()],
-            header_name: "X-API-Key".to_string(),
-        }),
+        api_key_auth: Some(ApiKeyConfig::from_keys(["valid-key"])),
         ..get_route()
     };
     let authorized = Route {
@@ -544,30 +531,6 @@ fn unrouted_requests() -> Vec<Case> {
     ]
 }
 
-fn jwt_without_secret() -> Case {
-    let config = ServerConfig {
-        jwt_auth: Some(JwtConfig {
-            secret: String::new(),
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        }),
-        ..ServerConfig::default()
-    };
-    Case::new(
-        "JWT authentication without a secret",
-        accepting(get_route(), config),
-        || {
-            Request::get("/items")
-                .header("authorization", "Bearer header.payload.signature")
-                .body(Body::empty())
-                .expect("request")
-        },
-        ProblemCode::ConfigurationError,
-    )
-}
-
 /// A route that runs one hook, which fails with a cause, in the given phase.
 fn failing_hook(phase: fn(&mut LifecycleHooksConfig) -> &mut Vec<LifecycleHookRef>) -> Router {
     let request = || request_hook("failing", |_request| async { Err(HIDDEN.to_string()) });
@@ -633,7 +596,6 @@ fn server_failures() -> Vec<Case> {
             get,
             ProblemCode::DependencyError,
         ),
-        jwt_without_secret(),
     ];
     cases.extend(
         [
@@ -857,4 +819,18 @@ async fn a_checked_router_panics_when_an_error_is_not_a_problem() {
     );
 
     call(&checked(router), get()).await;
+}
+
+/// A JWT setting that cannot verify a token stops the server from starting, so no request meets it.
+#[test]
+fn jwt_authentication_without_a_secret_is_a_startup_error() {
+    let config = ServerConfig {
+        jwt_auth: Some(JwtConfig::default()),
+        ..ServerConfig::default()
+    };
+    let routes: Vec<(Route, Arc<dyn Handler>)> = vec![(get_route(), Arc::new(Hang))];
+
+    let error = build_router_with_handlers_and_config(routes, config, Vec::new()).expect_err("the router is not built");
+
+    assert!(error.starts_with("server.jwt_auth"), "{error}");
 }
