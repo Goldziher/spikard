@@ -18,6 +18,7 @@ Rules on the snapshots:
   string-error       no `Result<_, String>` and no `String` as an associated error type
   doc-hidden         no #[doc(hidden)] outside a `__private` module; read from the source, not from the snapshot
   feature-superset   every default item exists with all features
+  untracked-crate    no path from a Spikard crate outside CRATES, because no snapshot shows a change to such an item
 
 Only the rules in ENFORCED fail the check; the others print what they find. A baseline can only shrink: a new
 violation fails, and so does an entry that no longer applies. `check --base REF` also fails when the baseline has an
@@ -35,7 +36,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -60,7 +61,7 @@ ALLOWED_CRATES = frozenset(
         "tower_service",
     }
 )
-RULES = ("foreign-path", "string-error", "doc-hidden", "feature-superset")
+RULES = ("foreign-path", "string-error", "doc-hidden", "feature-superset", "untracked-crate")
 ENFORCED = frozenset({"foreign-path"})
 
 PUBLIC_API_VERSION = "0.53.0"
@@ -94,10 +95,18 @@ RUST_SCOPES = re.compile(r"\bmod\s+(?P<module>\w+)\s*\{|(?P<open>\{)|(?P<close>\
 DOC_HIDDEN = re.compile(r"\bdoc\s*\([^)]*\bhidden\b")
 PRIVATE_MODULE = "__private"
 BEFORE_PRIVATE_MODULE = re.compile(rf"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{PRIVATE_MODULE}\b")
-SEMVER_CRATE = re.compile(r"^\s*Checking (\S+) v\S+ -> v")
+SEMVER_CRATE = re.compile(r"^\s*Checking (\S+) v(\d+)\.\S+ -> v(\d+)\.")
 SEMVER_CHECKS = re.compile(r"^\s*Checked \[[^\]]*\] (\d+) checks")
 
 Snapshots = dict[str, list[str]]
+
+
+class SemverRun(NamedTuple):
+    """What cargo-semver-checks did for one crate."""
+
+    baseline_major: int
+    current_major: int
+    checks: int
 
 
 class GateError(Exception):
@@ -128,7 +137,8 @@ def item_name(line: str) -> str:
         return text.split(" where ")[0]
     text = text.removeprefix("pub ")
     kind = "item"
-    while word := re.match(r"(\w+) ", text):
+    # An ABI is a bare word (`c`), or a quoted string when cargo-public-api has no name for it. ~keep
+    while word := re.match(r'(\w+|"[^"]*") ', text):
         kind, text = word[1], text[word.end() :]
     if kind == "use":
         return f"use {text.split(' = ')[0]}"
@@ -151,6 +161,17 @@ def foreign_paths(line: str) -> set[str]:
         if crate != "spikard" and not crate.startswith("spikard_"):
             found.add(match[0])
     return found
+
+
+def untracked_items(snapshots: Snapshots) -> list[str]:
+    """Return the lines with a path from a Spikard crate that has no snapshot."""
+    tracked = {crate.replace("-", "_") for crate in CRATES}
+    lines = sorted({line for snapshot in snapshots.values() for line in snapshot})
+    return [
+        line
+        for line in lines
+        if any(match[1].startswith("spikard_") and match[1] not in tracked for match in QUALIFIED_PATH.finditer(line))
+    ]
 
 
 def foreign_entries(snapshots: Snapshots) -> set[str]:
@@ -405,6 +426,7 @@ def check_crate(root: Path, crate: str, *, build: bool, base: str | None) -> tup
         "string-error": string_errors(current),
         "doc-hidden": hidden,
         "feature-superset": missing_with_all_features(current),
+        "untracked-crate": untracked_items(current),
     }
     counts = ", ".join(f"{len(current[name])} items with {name} features" for name in FEATURE_SETS)
     known = len(read_lines(spec_dir(root, crate) / BASELINE_NAME))
@@ -470,28 +492,33 @@ def snapshot(root: Path) -> int:
     return 1 if added else 0
 
 
-def semver_counts(lines: Iterable[str]) -> dict[str, int]:
-    """Return the number of checks cargo-semver-checks ran on each crate."""
-    counts: dict[str, int] = {}
+def semver_runs(lines: Iterable[str]) -> dict[str, SemverRun]:
+    """Return the compared major versions and the number of checks for each crate in cargo-semver-checks output."""
+    runs: dict[str, SemverRun] = {}
     crate = ""
     for line in lines:
         if match := SEMVER_CRATE.match(line):
             crate = match[1]
-            counts[crate] = 0
+            runs[crate] = SemverRun(int(match[2]), int(match[3]), 0)
         elif (match := SEMVER_CHECKS.match(line)) and crate:
-            counts[crate] = int(match[1])
-    return counts
+            runs[crate] = runs[crate]._replace(checks=int(match[1]))
+    return runs
 
 
-def semver_verdict(status: int, counts: dict[str, int], *, version: str, allow_breaking: bool) -> list[str]:
+def semver_verdict(status: int, runs: dict[str, SemverRun], *, allow_breaking: bool) -> list[str]:
     """Return why the semver check fails; empty when it passes."""
     if status not in {0, SEMVER_VIOLATION}:
         return [f"cargo semver-checks could not complete: exit status {status}"]
-    if idle := [crate for crate in CRATES if not counts.get(crate)]:
+    if idle := [crate for crate in CRATES if crate not in runs or not runs[crate].checks]:
         return [f"cargo semver-checks ran no check on {', '.join(idle)}"]
     if status == 0:
         return []
-    if not version.startswith("0."):
+    # The exit status does not say which crate broke, so every crate must allow it. ~keep
+    same_major = [run for run in runs.values() if run.current_major <= run.baseline_major]
+    if not same_major:
+        print("The public API has breaking changes, and the version is a new major version.")
+        return []
+    if any(run.current_major for run in same_major):
         return ["the public API has breaking changes; they need a new major version"]
     if allow_breaking:
         print("The public API has breaking changes, and the breaking-change label is set.")
@@ -504,7 +531,8 @@ def semver_verdict(status: int, counts: dict[str, int], *, version: str, allow_b
 def semver(root: Path, *, allow_breaking: bool) -> int:
     """Compare every crate with its last published release."""
     command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(root / "Cargo.toml"), "--color=never"]
-    # Without a release type, a version bump that allows breaking changes skips every check. ~keep
+    # Without a release type, a version bump that allows breaking changes skips every check. semver_verdict accepts
+    # the breaking changes of a new major version. ~keep
     command += ["--release-type=minor", *(f"--package={crate}" for crate in CRATES)]
     lines = []
     try:
@@ -514,11 +542,10 @@ def semver(root: Path, *, allow_breaking: bool) -> int:
                 lines.append(line)
     except FileNotFoundError as error:
         raise GateError("cargo is not installed") from error
-    counts = semver_counts(lines)
-    manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
-    version = manifest["workspace"]["package"]["version"]
-    errors = semver_verdict(process.returncode, counts, version=version, allow_breaking=allow_breaking)
-    print(f"checked {len(counts)} crates with {sum(counts.values())} semver checks, {len(errors)} errors")
+    runs = semver_runs(lines)
+    errors = semver_verdict(process.returncode, runs, allow_breaking=allow_breaking)
+    checks = sum(run.checks for run in runs.values())
+    print(f"checked {len(runs)} crates with {checks} semver checks, {len(errors)} errors")
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)
     return 1 if errors else 0
