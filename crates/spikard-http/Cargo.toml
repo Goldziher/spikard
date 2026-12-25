@@ -35,7 +35,7 @@ jwks = ["dep:ureq"]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = { workspace = true, features = ["multipart", "ws"] }
+axum = { workspace = true, features = ["ws"] }
 axum-test = { version = "21", features = ["ws"] }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
@@ -65,7 +65,6 @@ axum = { version = "0.8", default-features = false, features = [
     "http1",
     "json",
     "matched-path",
-    "multipart",
     "original-uri",
     "query",
     "tower-log",
