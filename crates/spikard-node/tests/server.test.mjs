@@ -1,7 +1,7 @@
 /** Sends requests to an `App` on a real server, which needs the compiled binding. */
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -16,6 +16,12 @@ const RETRY_MS = 200;
 let server;
 let url;
 
+/** The environment of a server process. SPIKARD_SERVER_PORT would override the configured port. */
+const serverEnv = () => {
+  const { SPIKARD_SERVER_PORT: _, ...env } = process.env;
+  return env;
+};
+
 const freePort = async () => {
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");
@@ -28,9 +34,7 @@ const freePort = async () => {
 beforeAll(async () => {
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
-  // SPIKARD_SERVER_PORT would override the configured port.
-  const { SPIKARD_SERVER_PORT: _, ...env } = process.env;
-  server = spawn(process.execPath, [SERVER, String(port)], { env, stdio: "inherit" });
+  server = spawn(process.execPath, [SERVER, String(port)], { env: serverEnv(), stdio: "inherit" });
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     assert.equal(server.exitCode, null, "the server exited before it accepted a connection");
     try {
@@ -134,6 +138,15 @@ test("the native module has every name the package entry exports", () => {
     names.filter((name) => entry[name] === undefined),
     [],
   );
+});
+
+test("a native error has the properties that index.d.ts declares", () => {
+  const { port } = new URL(url);
+  const second = spawnSync(process.execPath, [SERVER, port], { env: serverEnv(), encoding: "utf8", timeout: 30_000 });
+  assert.equal(second.status, 1, second.stderr);
+  assert.match(second.stderr, /\bkind: 'Server'/);
+  assert.match(second.stderr, /\berrorCode: \d/);
+  assert.doesNotMatch(second.stderr, /alef:error-info/);
 });
 
 test("the status, the headers and the content of a response are sent", async () => {

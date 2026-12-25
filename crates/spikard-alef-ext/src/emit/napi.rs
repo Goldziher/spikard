@@ -46,6 +46,9 @@ const STATIC_FILES: &[(&str, &str)] = &[
 ///
 /// alef's own entry cannot be the package root: `index.d.ts` declares the native `App`, no extension
 /// hook sees `index.d.ts` or `index.mjs`, and `index-wrapper.cjs` exports the low-level `App`.
+///
+/// `entry.cjs` applies `binding.cjs` itself. alef adds that call to an `index.js` that `napi build`
+/// wrote only while `package.json` names `./index.mjs`, which [`PACKAGE_JSON_EDITS`] removes.
 const ENTRY_FILES: &[(&str, &str)] = &[
     ("entry.cjs", include_str!("../templates/napi/entry.cjs.jinja")),
     ("entry.d.ts", include_str!("../templates/napi/entry.d.ts.jinja")),
@@ -398,6 +401,7 @@ mod tests {
             VALUE_EXPORTS.len() + 1
         );
         assert_eq!(files["entry.cjs"].matches("\n  App,\n").count(), 1);
+        assert!(files["entry.cjs"].contains("require(\"./binding.cjs\")(require(\"./index.js\"))"));
         assert_eq!(files["entry.d.ts"].matches("export { App } from \"./app\";").count(), 1);
     }
 

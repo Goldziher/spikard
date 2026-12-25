@@ -3,6 +3,7 @@
  *
  * The native module is replaced by a stub that records the registered routes, so the tests that use
  * this need no compiled binding. `server.test.mjs` covers the same `App` on the real server.
+ * Like the `index.js` that napi writes, the stub does not use `binding.cjs`.
  */
 
 import { execFileSync } from "node:child_process";
@@ -19,6 +20,9 @@ const require = createRequire(import.meta.url);
 const NATIVE_STUB = `
 const METHODS = ["Get", "Post", "Put", "Patch", "Delete", "Head", "Options", "Connect", "Trace"];
 const Method = Object.fromEntries(METHODS.map((name) => [name, name]));
+// The form in which the native module throws: the properties are JSON in the message of the cause.
+const nativeError = () =>
+  new Error("refused", { cause: new Error('alef:error-info:{"kind":"Server","errorCode":2}') });
 const SETTERS = [
   "requestSchemaJson", "paramsSchemaJson", "cors", "compression", "bodyLimit", "requestTimeout",
   "rateLimit", "requestId", "jwtAuth", "apiKeyAuth", "authorization", "lifecycleHooks", "openrpcSpec",
@@ -43,11 +47,17 @@ class App {
   config(json) {
     this.configuration = JSON.parse(json);
   }
-  async nativeRun() {}
+  async nativeRun() {
+    if (this.configuration?.host === "invalid") throw nativeError();
+  }
   nativeIntoRouter() {}
 }
 // alef has exported the native class under a second name before.
-module.exports = { App, JsApp: App, Method, RouteBuilder, serverConfigDefault: () => ({}) };
+module.exports = {
+  App, JsApp: App, Method, RouteBuilder,
+  serverConfigDefault: () => ({}),
+  schemaFull: () => { throw nativeError(); },
+};
 `;
 
 /** Directory of an installed package. It does not depend on what the package lists in `exports`. */
