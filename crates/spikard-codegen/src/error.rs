@@ -21,8 +21,9 @@ pub enum CodegenError {
     #[error("Invalid schema: {0}")]
     InvalidSchema(String),
 
-    #[error("Spec is neither valid JSON nor valid YAML: {0}")]
-    SpecSyntax(String),
+    /// The source is the error of `serde_json` or `serde_saphyr`, which has the position.
+    #[error("Spec is neither valid JSON nor valid YAML")]
+    SpecSyntax(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     #[error("Unsupported spec version: {0}")]
     UnsupportedSpecVersion(String),

@@ -47,10 +47,10 @@ struct GenerateConfig {
     out: Option<ProjectPath>,
     /// Schemas for `spikard generate openapi`
     #[serde(default)]
-    openapi: Vec<HandlerTarget>,
+    openapi: Vec<OpenapiTarget>,
     /// Schemas for `spikard generate asyncapi`
     #[serde(default)]
-    asyncapi: Vec<HandlerTarget>,
+    asyncapi: Vec<AsyncapiTarget>,
     /// Schemas for `spikard generate jsonrpc`
     #[serde(default)]
     jsonrpc: Vec<JsonrpcTarget>,
@@ -65,7 +65,7 @@ struct GenerateConfig {
     sql: Vec<SqlTarget>,
 }
 
-/// An `OpenAPI` or `AsyncAPI` schema.
+/// An `OpenAPI` schema.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 #[cfg_attr(
@@ -73,7 +73,31 @@ struct GenerateConfig {
     derive(rmcp::schemars::JsonSchema),
     schemars(crate = "rmcp::schemars")
 )]
-struct HandlerTarget {
+struct OpenapiTarget {
+    /// Path to the schema file (JSON or YAML)
+    #[cfg_attr(feature = "mcp", schemars(with = "ProjectPath"))]
+    schema: Spanned<ProjectPath>,
+    /// Language to generate code for (default: `generate.lang`)
+    lang: Option<Language>,
+    /// Directory to write to (default: `generate.out`)
+    out: Option<ProjectPath>,
+    /// How models are declared; each value belongs to one language
+    #[cfg_attr(feature = "mcp", schemars(with = "Option<DtoStyle>"))]
+    dto: Option<Spanned<DtoStyle>>,
+    /// Fail if the schema has a construct that the code does not carry, instead of returning a warning
+    #[serde(default)]
+    strict: bool,
+}
+
+/// An `AsyncAPI` schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
+struct AsyncapiTarget {
     /// Path to the schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(with = "ProjectPath"))]
     schema: Spanned<ProjectPath>,
@@ -193,6 +217,20 @@ pub(super) enum Target {
     Sql(GenerateSqlRequest),
 }
 
+impl Target {
+    /// The schema of the target; for SQL, the queries.
+    pub(super) const fn schema(&self) -> &ProjectPath {
+        match self {
+            Self::Openapi(request) => &request.schema,
+            Self::Asyncapi(request) => &request.schema,
+            Self::Jsonrpc(request) => &request.schema,
+            Self::Graphql(request) => &request.schema,
+            Self::Protobuf(request) => &request.schema,
+            Self::Sql(request) => &request.queries,
+        }
+    }
+}
+
 /// A `spikard.toml` whose keys and values are known, with its text, so that an error can name the line.
 #[derive(Debug)]
 pub(super) struct ProjectFile {
@@ -253,19 +291,22 @@ impl ProjectFile {
         let config = &self.config.generate;
         let mut targets = Vec::new();
         for target in &config.openapi {
-            let (options, dto) = self.handler_options(workspace, "openapi", target)?;
+            self.check_input(workspace, "openapi.schema", &target.schema)?;
+            let options = self.options("openapi", target.lang, target.out.as_ref(), &target.schema.span())?;
             targets.push(Target::Openapi(GenerateOpenapiRequest {
                 schema: target.schema.get_ref().clone(),
-                dto,
+                dto: self.dto("openapi", options.language, target.dto.as_ref())?,
+                strict: target.strict,
                 stdout: false,
                 options,
             }));
         }
         for target in &config.asyncapi {
-            let (options, dto) = self.handler_options(workspace, "asyncapi", target)?;
+            self.check_input(workspace, "asyncapi.schema", &target.schema)?;
+            let options = self.options("asyncapi", target.lang, target.out.as_ref(), &target.schema.span())?;
             targets.push(Target::Asyncapi(GenerateAsyncapiHandlersRequest {
                 schema: target.schema.get_ref().clone(),
-                dto,
+                dto: self.dto("asyncapi", options.language, target.dto.as_ref())?,
                 stdout: false,
                 options,
             }));
@@ -303,19 +344,18 @@ impl ProjectFile {
         Ok(targets)
     }
 
-    fn handler_options(
+    /// The DTO style of a target, or an error at its place if it does not belong to `language`.
+    fn dto(
         &self,
-        workspace: &Workspace,
         table: &str,
-        target: &HandlerTarget,
-    ) -> Result<(GenerateOptions, Option<DtoStyle>), OperationError> {
-        self.check_input(workspace, &format!("{table}.schema"), &target.schema)?;
-        let options = self.options(table, target.lang, target.out.as_ref(), &target.schema.span())?;
-        if let (Some(language), Some(dto)) = (options.language, &target.dto) {
+        language: Option<Language>,
+        dto: Option<&Spanned<DtoStyle>>,
+    ) -> Result<Option<DtoStyle>, OperationError> {
+        if let (Some(language), Some(dto)) = (language, dto) {
             dto_config(language, Some(*dto.get_ref()))
                 .map_err(|error| self.invalid_key(&format!("{table}.dto"), &dto.span(), &error.to_string()))?;
         }
-        Ok((options, target.dto.as_ref().map(|dto| *dto.get_ref())))
+        Ok(dto.map(|dto| *dto.get_ref()))
     }
 
     fn graphql_request(

@@ -22,13 +22,13 @@ use super::openrpc::{
 };
 use super::rendered::RenderedFile;
 use super::sql::{SqlCodegenConfig, render_sql};
-use super::{DtoConfig, TargetLanguage, detect_primary_protocol};
-use crate::codegen::generate_from_openapi;
+use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_openapi};
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
 use heck::ToKebabCase;
 use scythe_core::dialect::SqlDialect;
+use spikard_codegen::frontend::Diagnostic;
 use spikard_codegen::sql::DecimalMode;
 use std::path::{Path, PathBuf};
 
@@ -126,7 +126,24 @@ pub enum CodegenOutcome {
 
 /// Output of the generators before anything is written
 #[derive(Debug, Clone)]
-pub enum Rendered {
+pub struct Rendered {
+    pub artifacts: Artifacts,
+    /// What the schema contains and the artifacts do not. Only the `OpenAPI` generators report it.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Rendered {
+    const fn files(files: Vec<RenderedFile>) -> Self {
+        Self {
+            artifacts: Artifacts::Files(files),
+            diagnostics: Vec::new(),
+        }
+    }
+}
+
+/// What the generators rendered
+#[derive(Debug, Clone)]
+pub enum Artifacts {
     /// Generated code that no file was requested for
     Inline(String),
     /// Files to write
@@ -147,9 +164,13 @@ impl CodegenEngine {
     /// Returns an error if rendering fails or an output file cannot be written.
     #[allow(clippy::needless_pass_by_value, reason = "a request is made for one run")]
     pub fn execute(request: CodegenRequest) -> Result<CodegenOutcome> {
-        match Self::render(&request, None)? {
-            Rendered::Inline(code) => Ok(CodegenOutcome::InMemory(code)),
-            Rendered::Files(files) => files
+        let rendered = Self::render(&request, None)?;
+        for diagnostic in &rendered.diagnostics {
+            tracing::warn!(schema = %request.schema_path.display(), %diagnostic, "schema is not fully supported");
+        }
+        match rendered.artifacts {
+            Artifacts::Inline(code) => Ok(CodegenOutcome::InMemory(code)),
+            Artifacts::Files(files) => files
                 .into_iter()
                 .map(RenderedFile::write)
                 .collect::<Result<_>>()
@@ -172,51 +193,53 @@ impl CodegenEngine {
         match (&request.schema_kind, &request.target) {
             (SchemaKind::OpenApi, CodegenTargetKind::Server { language, output }) => {
                 let dto = request.dto.clone().unwrap_or_default();
-                let code = generate_from_openapi(&request.schema_path, *language, &dto)?;
-
-                if let Some(path) = output {
-                    Ok(Rendered::Files(vec![RenderedFile::generated(
+                let generated = generate_from_openapi(&request.schema_path, *language, &dto)?;
+                let artifacts = match output {
+                    Some(path) => Artifacts::Files(vec![RenderedFile::generated(
                         path.clone(),
                         format!("{} server handlers", language_name(*language)),
                         *language,
-                        &code,
-                    )]))
-                } else {
-                    Ok(Rendered::Inline(code))
-                }
+                        &generated.code,
+                    )]),
+                    None => Artifacts::Inline(generated.code),
+                };
+                Ok(Rendered {
+                    artifacts,
+                    diagnostics: generated.diagnostics,
+                })
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncFixtures { output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for fixture generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
-                Ok(Rendered::Files(render_fixtures(&spec, output, protocol)?))
+                Ok(Rendered::files(render_fixtures(&spec, output, protocol)?))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncTestApp { language, output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for test app generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
                 let asset = Self::generate_asyncapi_app(&spec, protocol, *language, output)?;
-                Ok(Rendered::Files(vec![asset]))
+                Ok(Rendered::files(vec![asset]))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncHandlers { language, output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for handler generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
                 let asset = Self::generate_asyncapi_handler(&spec, protocol, *language, output)?;
-                Ok(Rendered::Files(vec![asset]))
+                Ok(Rendered::files(vec![asset]))
             }
             (SchemaKind::AsyncApi, CodegenTargetKind::AsyncAll { output }) => {
                 let spec = parse_asyncapi_schema(&request.schema_path)
                     .context("Failed to parse AsyncAPI schema for all-assets generation")?;
                 let protocol = detect_primary_protocol(&spec)?;
                 let assets = Self::generate_asyncapi_bundle(&spec, protocol, output)?;
-                Ok(Rendered::Files(assets))
+                Ok(Rendered::files(assets))
             }
             (SchemaKind::OpenRpc, CodegenTargetKind::JsonRpcHandlers { language, output }) => {
                 let spec = parse_openrpc_schema(&request.schema_path)
                     .context("Failed to parse OpenRPC schema for handler generation")?;
                 let asset = Self::generate_openrpc_handler(&spec, *language, output)?;
-                Ok(Rendered::Files(vec![asset]))
+                Ok(Rendered::files(vec![asset]))
             }
             (
                 SchemaKind::GraphQL,
@@ -227,7 +250,7 @@ impl CodegenEngine {
                 },
             ) => {
                 let assets = Self::generate_graphql_code(&request.schema_path, *language, output, target)?;
-                Ok(Rendered::Files(assets))
+                Ok(Rendered::files(assets))
             }
             (
                 SchemaKind::Protobuf,
@@ -259,7 +282,7 @@ impl CodegenEngine {
                     TargetLanguage::Elixir => super::protobuf::generate_elixir_protobuf(&schema, &proto_target)?,
                 };
 
-                Ok(Rendered::Files(vec![RenderedFile::generated(
+                Ok(Rendered::files(vec![RenderedFile::generated(
                     output.clone(),
                     format!("{} Protobuf code", language_name(*language)),
                     *language,
@@ -292,7 +315,7 @@ impl CodegenEngine {
                     api_title: api_title.clone(),
                     api_version: api_version.clone(),
                 };
-                Ok(Rendered::Files(render_sql(&config, workspace)?))
+                Ok(Rendered::files(render_sql(&config, workspace)?))
             }
             _ => bail!(
                 "Unsupported schema/target combination: {:?} -> {:?}",

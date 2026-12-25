@@ -298,7 +298,7 @@ fn python_dataclass_generation_emits_dataclasses() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(code.contains("@dataclass"), "expected dataclass annotation");
     assert!(code.contains("class HelloResponse"), "expected response class");
     assert!(code.contains("slots=True"), "dataclasses should enable slots");
@@ -316,9 +316,9 @@ fn python_msgspec_generation_emits_structs() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
-        code.contains("class HelloResponse(msgspec.Struct)"),
+        code.contains("class HelloResponse(msgspec.Struct, kw_only=True, omit_defaults=True)"),
         "msgspec struct not generated"
     );
     assert!(code.contains("import msgspec"), "msgspec import missing");
@@ -336,7 +336,7 @@ fn python_nullable_properties_emit_optional_union() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
         code.contains("count: int | None = None"),
         "expected nullable optional dataclass field"
@@ -345,7 +345,7 @@ fn python_nullable_properties_emit_optional_union() -> Result<()> {
 }
 
 #[test]
-fn python_openapi_generation_uses_server_config_startup() -> Result<()> {
+fn python_openapi_generation_registers_routes_and_starts_the_app() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
 
@@ -354,14 +354,14 @@ fn python_openapi_generation_uses_server_config_startup() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
-        code.contains("from spikard.config import ServerConfig"),
-        "expected ServerConfig import in generated startup"
+        code.contains("app = App()\n\n\n@app.get(\"/hello\")\nasync def hello_world() -> HelloResponse:"),
+        "expected the route on the App of the package"
     );
     assert!(
-        code.contains("app.run(config=ServerConfig(host=\"0.0.0.0\", port=8000))"),
-        "expected ServerConfig-based startup in generated python app"
+        code.ends_with("if __name__ == \"__main__\":\n    app.run()\n"),
+        "expected the app to start when the file is run"
     );
     Ok(())
 }
@@ -376,7 +376,7 @@ fn python_openapi_all_of_models_merge_object_fields() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(code.contains("class AuthError"), "expected composed model class");
     assert!(code.contains("title: str"), "expected inherited required field");
     assert!(code.contains("status: int"), "expected inherited integer field");
@@ -395,7 +395,7 @@ fn python_openapi_generated_code_validates() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     let report = QualityValidator::new(TargetLanguage::Python)
         .validate_all(&code)
         .expect("python openapi validation should run");
@@ -418,21 +418,21 @@ fn python_openapi_inline_objects_generate_named_models() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
-        code.contains("class CreateWidgetRequestBody:"),
+        code.contains("class CreateWidgetRequest:"),
         "expected named request body model"
     );
     assert!(
-        code.contains("class CreateWidgetRequestBodyMetadata:"),
+        code.contains("class CreateWidgetRequestMetadata:"),
         "expected nested named model for shaped inline object"
     );
     assert!(
-        code.contains("body: Body[CreateWidgetRequestBody]"),
+        code.contains("body: CreateWidgetRequest,"),
         "route signature should use generated request body model"
     );
     assert!(
-        code.contains(") -> CreateWidgetResponseBody:"),
+        code.contains(") -> CreateWidgetResponse201:"),
         "route return type should use generated response body model"
     );
 
@@ -449,7 +449,7 @@ fn python_openapi_component_inline_objects_generate_named_models() -> Result<()>
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
         code.contains("class OrganizationSettingsIntegrations:"),
         "expected named model for nested component object"
@@ -471,8 +471,8 @@ fn python_openapi_component_inline_objects_generate_named_models() -> Result<()>
         "shaped metadata should use a generated nested model"
     );
     assert!(
-        code.contains("custom_fields: dict[str, object] | None = None"),
-        "free-form nested leaves should remain dicts"
+        code.contains("customFields: dict[str, Any] | None = None"),
+        "free-form nested leaves should remain dicts, under the name on the wire"
     );
 
     Ok(())
@@ -488,25 +488,25 @@ fn python_openapi_parameters_preserve_schema_types() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
-        code.contains("from typing import Literal"),
-        "expected Literal import when enum-backed parameter types are generated"
+        code.contains("ListTasksStatus: TypeAlias = Literal[\"todo\", \"in_progress\", \"done\"]"),
+        "expected a named Literal for the values of an enum parameter"
     );
     assert!(
-        code.contains("project_id: Path[int]"),
+        code.contains("project_id: int,"),
         "path parameters should preserve integer typing"
     );
     assert!(
-        code.contains("status: Query[Literal[\"todo\", \"in_progress\", \"done\"] | None] = Query(default=None)"),
-        "optional enum query parameters should preserve literal typing"
+        code.contains("status: Query[ListTasksStatus | None] = Query(default=None)"),
+        "optional enum query parameters should use the named Literal"
     );
     assert!(
         code.contains("limit: Query[int]"),
         "required integer query parameters should preserve integer typing"
     );
     assert!(
-        code.contains("include_archived: Query[bool | None] = Query(default=None)"),
+        code.contains("includeArchived: Query[bool | None] = Query(default=None)"),
         "optional boolean query parameters should preserve boolean typing"
     );
 
@@ -523,9 +523,9 @@ fn python_openapi_string_formats_use_semantic_types() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &dto)?.code;
     assert!(
-        code.contains("from datetime import date, datetime"),
+        code.contains("import datetime as dt"),
         "expected datetime imports for date/date-time schemas"
     );
     assert!(
@@ -533,20 +533,20 @@ fn python_openapi_string_formats_use_semantic_types() -> Result<()> {
         "expected UUID import for uuid-formatted schemas"
     );
     assert!(
-        code.contains("event_id: Path[UUID]"),
+        code.contains("event_id: UUID,"),
         "uuid path parameters should use UUID typing"
     );
     assert!(code.contains("id: UUID"), "uuid schema fields should use UUID typing");
     assert!(
-        code.contains("starts_at: datetime"),
+        code.contains("startsAt: dt.datetime"),
         "date-time schema fields should use datetime typing"
     );
     assert!(
-        code.contains("event_date: date"),
+        code.contains("eventDate: dt.date"),
         "date schema fields should use date typing"
     );
     assert!(
-        code.contains("raw_payload: bytes"),
+        code.contains("rawPayload: bytes"),
         "byte-formatted string fields should use bytes typing"
     );
 
@@ -563,7 +563,7 @@ fn node_generation_uses_zod_schemas() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
     assert!(
         code.contains("import { z } from \"zod\""),
         "expected Zod import in generated code"
@@ -585,9 +585,9 @@ fn typescript_nullable_properties_emit_nullable_optional_schemas() -> Result<()>
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
     assert!(
-        code.contains("\tcount: z.number().int().nullable().optional(),"),
+        code.contains("  count: z.number().int().nullable().optional(),"),
         "expected nullable + optional zod chain"
     );
     Ok(())
@@ -603,18 +603,23 @@ fn typescript_route_parameters_preserve_schema_types() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
     assert!(
-        code.contains("_project_id: Path<number>"),
-        "integer path parameters should preserve number typing"
+        code.contains("projectId: z.coerce.number().int(),"),
+        "integer path parameters should be read as numbers"
     );
     assert!(
-        code.contains("_status: Query<\"todo\" | \"in_progress\" | \"done\" | undefined>"),
-        "enum query parameters should preserve literal union typing"
+        code.contains("export const ListTasksStatusSchema = z.enum([\"todo\", \"in_progress\", \"done\"]);")
+            && code.contains("status: ListTasksStatusSchema.optional(),"),
+        "enum query parameters should only accept the values of the document"
     );
     assert!(
-        code.contains("_include_archived: Query<boolean | undefined>"),
-        "boolean query parameters should preserve boolean typing"
+        code.contains("value === \"true\" ? true : value === \"false\" ? false : value), z.boolean()).optional(),"),
+        "boolean query parameters should be read as booleans"
+    );
+    assert!(
+        code.contains("params: ListTasksParamsSchema,") && code.contains("query: ListTasksQuerySchema,"),
+        "the route should use the parameter schemas"
     );
 
     Ok(())
@@ -630,7 +635,7 @@ fn typescript_openapi_auth_service_example_validates() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
     let report = QualityValidator::new(TargetLanguage::TypeScript)
         .validate_all(&code)
         .expect("typescript openapi validation should run");
@@ -640,7 +645,7 @@ fn typescript_openapi_auth_service_example_validates() -> Result<()> {
         "generated TypeScript auth-service OpenAPI code should validate cleanly: {report}"
     );
     assert!(
-        !code.contains("Body<z."),
+        code.contains("_request: TypedRequest<GenerateApiKeyRequest>,") && !code.contains("TypedRequest<z."),
         "route body generics should use TypeScript types, not zod expressions"
     );
 
@@ -657,22 +662,24 @@ fn typescript_openapi_auth_service_preserves_semantic_zod_and_union_bodies() -> 
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &dto)?.code;
 
     assert!(
-        code.contains("\tcreated_at: z.string().datetime(),"),
+        code.contains("  createdAt: z.string().datetime({ offset: true }),"),
         "date-time fields should emit semantic zod validators"
     );
     assert!(
-        code.contains("keys: z.array(z.object({"),
+        code.contains("keys: z.array(ApiKeyListResponseKeysItemSchema).optional(),"),
         "shaped array item objects should remain shaped in zod schemas"
     );
     assert!(
-        code.contains("pagination: z.object({"),
+        code.contains("pagination: ApiKeyListResponsePaginationSchema.optional(),"),
         "nested object properties should remain shaped in zod schemas"
     );
     assert!(
-        code.contains("Body<PasswordGrantRequest | ClientCredentialsGrantRequest | RefreshTokenGrantRequest>"),
+        code.contains(
+            "export const IssueTokenRequestSchema = z.union([PasswordGrantRequestSchema, ClientCredentialsGrantRequestSchema, RefreshTokenGrantRequestSchema]);"
+        ) && code.contains("_request: TypedRequest<IssueTokenRequest>,"),
         "oneOf request bodies should preserve union types"
     );
 
@@ -689,7 +696,7 @@ fn ruby_generation_uses_dry_structs() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     assert!(
         code.contains("class HelloResponse < Dry::Struct"),
         "expected Dry::Struct model"
@@ -707,30 +714,30 @@ fn ruby_openapi_inline_objects_generate_named_models() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     assert!(
-        code.contains("class CreateWidgetRequestBody < Dry::Struct"),
+        code.contains("class CreateWidgetRequest < Dry::Struct"),
         "expected named dry-struct request body model"
     );
     assert!(
-        code.contains("class CreateWidgetResponseBody < Dry::Struct"),
+        code.contains("class CreateWidgetResponse201 < Dry::Struct"),
         "expected named dry-struct response body model"
     );
     assert!(
-        code.contains("class CreateWidgetRequestBodyMetadata < Dry::Struct"),
+        code.contains("class CreateWidgetRequestMetadata < Dry::Struct"),
         "nested inline objects should get named dry-struct models"
     );
     assert!(
-        code.contains("attribute :metadata, Types.Instance(CreateWidgetRequestBodyMetadata).optional"),
+        code.contains("attribute? :metadata, ::CreateWidgetRequestMetadata"),
         "parent model should reference the nested generated model"
     );
     assert!(
-        code.contains("# @param body [CreateWidgetRequestBody] Request body"),
-        "route docs should use generated request model type"
+        code.contains("APP.post(\"/widgets\", body: CreateWidgetRequest) do |body|"),
+        "the route should validate the body with the generated request model"
     );
     assert!(
-        code.contains("# @return [CreateWidgetResponseBody] Response body"),
-        "route docs should use generated response model type"
+        code.contains("# The documented status is 201."),
+        "handler docs should name the documented status"
     );
 
     Ok(())
@@ -746,13 +753,13 @@ fn ruby_openapi_component_inline_objects_generate_named_models() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     assert!(
         code.contains("class OrganizationSettingsIntegrations < Dry::Struct"),
         "expected named model for nested component object"
     );
     assert!(
-        code.contains("attribute :integrations, Types.Instance(OrganizationSettingsIntegrations).optional"),
+        code.contains("attribute? :integrations, ::OrganizationSettingsIntegrations"),
         "component field should reference generated nested model"
     );
     assert!(
@@ -760,11 +767,11 @@ fn ruby_openapi_component_inline_objects_generate_named_models() -> Result<()> {
         "expected named model for additional nested component object"
     );
     assert!(
-        code.contains("attribute :notifications, Types.Instance(OrganizationSettingsNotifications).optional"),
+        code.contains("attribute? :notifications, ::OrganizationSettingsNotifications"),
         "nested notifications object should reference generated model"
     );
     assert!(
-        code.contains("attribute :custom_fields, Types::Strict::Hash.optional"),
+        code.contains("attribute? :customFields, Types::Hash.map(Types::Coercible::String, Types::Any)"),
         "free-form nested leaves should remain hashes"
     );
 
@@ -781,25 +788,17 @@ fn ruby_openapi_string_formats_and_enums_use_semantic_types() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     assert!(
-        code.contains("require 'date'"),
-        "expected date support import for semantic date/date-time types"
+        code.contains("attribute :id, Types::String"),
+        "Ruby has no UUID type, so uuid schema fields should be strings"
     );
     assert!(
-        code.contains("UUID = Types::Strict::String"),
-        "expected UUID helper type in generated Types module"
-    );
-    assert!(
-        code.contains("attribute :id, Types::UUID"),
-        "uuid schema fields should use UUID helper type"
-    );
-    assert!(
-        code.contains("attribute :starts_at, Types::ISODateTime"),
+        code.contains("attribute :startsAt, Types::JSON::DateTime"),
         "date-time schema fields should use semantic datetime type"
     );
     assert!(
-        code.contains("attribute :event_date, Types::ISODate"),
+        code.contains("attribute :eventDate, Types::JSON::Date"),
         "date schema fields should use semantic date type"
     );
 
@@ -807,7 +806,7 @@ fn ruby_openapi_string_formats_and_enums_use_semantic_types() -> Result<()> {
 }
 
 #[test]
-fn ruby_openapi_routes_coerce_and_validate_semantic_parameters() -> Result<()> {
+fn ruby_openapi_routes_take_the_parameters_the_runtime_passes() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "route_semantics_openapi.yaml", ROUTE_SEMANTICS_OPENAPI);
 
@@ -816,30 +815,19 @@ fn ruby_openapi_routes_coerce_and_validate_semantic_parameters() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let generated = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
     assert!(
-        code.contains("def coerce_uuid_param!(value, name)"),
-        "expected UUID route coercion helper"
+        generated
+            .code
+            .contains("APP.get(\"/events/{event_id}\") do |event_id:|\n  Handlers.get_event(event_id: event_id)"),
+        "the route should pass the path parameter to the handler"
     );
     assert!(
-        code.contains("def coerce_enum_param!(value, name, allowed)"),
-        "expected enum route coercion helper"
-    );
-    assert!(
-        code.contains("# @param event_id [String] Path parameter (UUID)"),
-        "path parameter docs should preserve UUID semantics"
-    );
-    assert!(
-        code.contains("# @param status [String, nil] Query parameter (enum: scheduled, cancelled; optional)"),
-        "query parameter docs should preserve enum semantics and optionality"
-    );
-    assert!(
-        code.contains("_event_id = coerce_uuid_param!(params.fetch('eventId'), 'eventId')"),
-        "route should coerce path UUID parameters"
-    );
-    assert!(
-        code.contains("_status = params.key?('status') ? coerce_enum_param!(params['status'], 'status', ['scheduled', 'cancelled']) : nil"),
-        "route should coerce and validate optional enum query parameters"
+        generated.diagnostics.iter().any(|diagnostic| diagnostic
+            .message
+            .contains("the parameter `status` is not available to the handler")),
+        "an optional query parameter cannot be passed and should be reported: {:?}",
+        generated.diagnostics
     );
 
     Ok(())
@@ -855,13 +843,13 @@ fn ruby_openapi_string_enums_use_dry_enum_types() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     assert!(
-        code.contains("attribute :type, Types::Strict::String.enum('startup', 'enterprise', 'nonprofit', 'educational', 'personal')"),
+        code.contains("OrganizationType = Types::String.enum(\"startup\", \"enterprise\", \"nonprofit\", \"educational\", \"personal\")"),
         "string enums should use dry-types enum constraints"
     );
     assert!(
-        code.contains("attribute :priority, Types::Strict::String.enum('low', 'medium', 'high', 'critical')"),
+        code.contains("TaskPriority = Types::String.enum(\"low\", \"medium\", \"high\", \"critical\")"),
         "additional enums should use dry-types enum constraints"
     );
 
@@ -878,7 +866,7 @@ fn ruby_openapi_generated_code_validates() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     let report = QualityValidator::new(TargetLanguage::Ruby)
         .validate_all(&code)
         .expect("ruby openapi validation should run");
@@ -901,7 +889,7 @@ fn ruby_openapi_auth_service_example_validates() -> Result<()> {
         ..Default::default()
     };
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &dto)?.code;
     let report = QualityValidator::new(TargetLanguage::Ruby)
         .validate_all(&code)
         .expect("ruby openapi validation should run");
@@ -911,7 +899,7 @@ fn ruby_openapi_auth_service_example_validates() -> Result<()> {
         "generated Ruby auth-service OpenAPI code should validate cleanly: {report}"
     );
     assert!(
-        code.contains("attribute :keys, Types::Strict::Array.of(Types.Instance(ApiKeyListResponseKeysItem))"),
+        code.contains("attribute? :keys, Types::Array.of(::ApiKeyListResponseKeysItem)"),
         "array-of-object properties should use generated named item models"
     );
 
@@ -923,7 +911,7 @@ fn elixir_openapi_generation_uses_spikard_router() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "inline_openapi.yaml", INLINE_OBJECT_OPENAPI);
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?.code;
 
     assert!(
         code.contains("use Spikard.Router"),
@@ -981,7 +969,7 @@ paths:
 "##,
     );
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?.code;
     assert!(code.contains("get(\"/users/:id\""), "expected :param route syntax");
     assert!(
         code.contains("_id = coerce_uuid_param!(Spikard.Request.get_path_param(request, \"id\"), \"id\")")
@@ -997,7 +985,7 @@ fn elixir_openapi_handlers_coerce_semantic_parameters() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "route_semantics_openapi.yaml", ROUTE_SEMANTICS_OPENAPI);
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?.code;
     assert!(
         code.contains("defp coerce_uuid_param!(value, name) do"),
         "expected UUID coercion helper in generated handler module"
@@ -1031,7 +1019,7 @@ fn elixir_openapi_generated_code_validates() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Elixir, &DtoConfig::default())?.code;
     let report = QualityValidator::new(TargetLanguage::Elixir)
         .validate_all(&code)
         .expect("elixir openapi validation should run");
@@ -1050,13 +1038,13 @@ fn rust_generation_uses_spikard_app() -> Result<()> {
     let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
 
     let dto = DtoConfig::default();
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &dto)?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &dto)?.code;
     assert!(
         code.contains("use spikard::{App, AppError"),
         "expected Spikard App import in Rust output"
     );
     assert!(
-        code.contains("app.route(get(\"/hello\")"),
+        code.contains("RouteBuilder::new(Method::Get, \"/hello\")"),
         "expected route registration using Spikard builder"
     );
     Ok(())
@@ -1067,18 +1055,18 @@ fn rust_openapi_auth_service_preserves_named_inline_and_union_request_bodies() -
     let schema_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
 
     assert!(
-        code.contains("pub struct GenerateApiKeyRequestBody"),
+        code.contains("pub struct GenerateApiKeyRequest"),
         "inline object request bodies should generate named Rust structs"
     );
     assert!(
-        code.contains(".request_body::<GenerateApiKeyRequestBody>()"),
+        code.contains(".request_body::<GenerateApiKeyRequest>()"),
         "route metadata should reference the generated inline request body struct"
     );
     assert!(
-        code.contains("pub enum IssueTokenRequestBody"),
+        code.contains("pub enum IssueTokenRequest"),
         "oneOf request bodies should generate a named untagged enum"
     );
     assert!(
@@ -1088,7 +1076,7 @@ fn rust_openapi_auth_service_preserves_named_inline_and_union_request_bodies() -
         "union body enum should preserve component-backed variants"
     );
     assert!(
-        code.contains(".request_body::<IssueTokenRequestBody>()"),
+        code.contains(".request_body::<IssueTokenRequest>()"),
         "route metadata should reference the generated union request body enum"
     );
 
@@ -1100,7 +1088,7 @@ fn rust_openapi_auth_service_generates_named_nested_component_models() -> Result
     let schema_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
 
     assert!(
         code.contains("pub struct ApiKeyListResponseKeysItem"),
@@ -1127,7 +1115,7 @@ fn rust_openapi_auth_service_example_validates() -> Result<()> {
     let schema_path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/auth-service.openapi.yaml");
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
     let report = QualityValidator::new(TargetLanguage::Rust)
         .validate_all(&code)
         .expect("rust openapi validation should run");
@@ -1145,7 +1133,7 @@ fn rust_openapi_string_formats_use_semantic_types() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "string_formats_openapi.yaml", STRING_FORMATS_OPENAPI);
 
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?;
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Rust, &DtoConfig::default())?.code;
 
     assert!(
         code.contains("pub id: uuid::Uuid"),
@@ -1752,10 +1740,24 @@ class _Param:
     def __class_getitem__(cls, item):
         return cls
 
-Body = Path = Query = _Param
+    def __init__(self, *args, **kwargs):
+        pass
+
+Body = Cookie = Header = Path = Query = _Param
 
 class Request:
     ...
+
+class App:
+    def _route(self, *args, **kwargs):
+        def decorator(fn):
+            return fn
+        return decorator
+
+    get = post = put = patch = delete = head = options = trace = _route
+
+    def run(self):
+        pass
 
 class Spikard:
     def __call__(self, *args, **kwargs):
@@ -1798,6 +1800,9 @@ class Response:
         root.join("msgspec.py"),
         r#"
 class Struct:
+    def __init_subclass__(cls, **kwargs):
+        pass
+
     def __init__(self, **kwargs):
         for k, v in kwargs.items():
             setattr(self, k, v)

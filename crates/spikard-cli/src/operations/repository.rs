@@ -2,7 +2,7 @@
 //! [`crate::repository_tools`] does.
 
 use super::error::OperationError;
-use super::generate::{GenerateOptions, finish_single, language, output_file, render, write_files};
+use super::generate::{GenerateOptions, finish, into_files, language, output_file, render, write_files};
 use super::options::Language;
 use super::plan::{GenerationResult, WriteOptions, input};
 use crate::codegen::{CodegenRequest, CodegenTargetKind, PhpDtoGenerator, RenderedFile, SchemaKind};
@@ -77,7 +77,7 @@ pub fn asyncapi_fixtures(
     workspace: &Workspace,
     request: &AsyncapiFixturesRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render(
+    let rendered = render(
         workspace,
         &CodegenRequest {
             schema_path: input(workspace, &request.schema)?,
@@ -89,6 +89,7 @@ pub fn asyncapi_fixtures(
         },
         "Failed to generate fixtures from AsyncAPI schema",
     )?;
+    let (files, _) = into_files(rendered)?;
     write_files(workspace, files, request.output.write())
 }
 
@@ -97,7 +98,7 @@ pub fn asyncapi_test_app(
     request: &AsyncapiTestAppRequest,
 ) -> Result<GenerationResult, OperationError> {
     let language = language(workspace, &request.options)?;
-    let files = render(
+    let rendered = render(
         workspace,
         &CodegenRequest {
             schema_path: input(workspace, &request.schema)?,
@@ -110,14 +111,14 @@ pub fn asyncapi_test_app(
         },
         "Failed to generate a test application from AsyncAPI schema",
     )?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
 pub fn asyncapi_bundle(
     workspace: &Workspace,
     request: &AsyncapiBundleRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render(
+    let rendered = render(
         workspace,
         &CodegenRequest {
             schema_path: input(workspace, &request.schema)?,
@@ -129,6 +130,7 @@ pub fn asyncapi_bundle(
         },
         "Failed to generate assets from AsyncAPI schema",
     )?;
+    let (files, _) = into_files(rendered)?;
     write_files(workspace, files, request.output.write())
 }
 

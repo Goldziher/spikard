@@ -15,7 +15,7 @@ from uuid import UUID
 from spikard import App, Query
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class SlackIntegration:
     webhookUrl: str
     channel: str | None = None
@@ -23,7 +23,7 @@ class SlackIntegration:
     enabled: bool | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class GitHubIntegration:
     accessToken: str
     repository: str | None = None
@@ -31,7 +31,7 @@ class GitHubIntegration:
     enabled: bool | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class DatadogIntegration:
     apiKey: str
     appKey: str | None = None
@@ -39,14 +39,14 @@ class DatadogIntegration:
     enabled: bool | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class OrganizationSettingsIntegrations:
     slack: SlackIntegration | None = None
     github: GitHubIntegration | None = None
     datadog: DatadogIntegration | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class NotificationSettings:
     enabled: bool | None = None
     onTaskCreated: bool | None = None
@@ -54,13 +54,13 @@ class NotificationSettings:
     onTaskCompleted: bool | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class OrganizationSettingsNotifications:
     email: NotificationSettings | None = None
     slack: NotificationSettings | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class OrganizationSettings:
     visibility: OrganizationSettingsVisibility | None = None
     # Default: `false`.
@@ -72,7 +72,7 @@ class OrganizationSettings:
     notifications: OrganizationSettingsNotifications | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class BillingInfo:
     plan: BillingInfoPlan | None = None
     status: BillingInfoStatus | None = None
@@ -81,7 +81,7 @@ class BillingInfo:
     paymentMethod: BillingInfoPaymentMethod | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Member:
     id: UUID
     userId: UUID
@@ -91,7 +91,7 @@ class Member:
     joinedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ProjectMetadata:
     budget: float | None = None
     # Duration in days
@@ -99,7 +99,7 @@ class ProjectMetadata:
     customFields: dict[str, Any] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Milestone:
     id: UUID
     name: str
@@ -108,14 +108,14 @@ class Milestone:
     status: MilestoneStatus | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Timeline:
     startDate: dt.date | None = None
     endDate: dt.date | None = None
     milestones: list[Milestone] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Project:
     id: UUID
     organizationId: UUID | None = None
@@ -131,7 +131,7 @@ class Project:
     updatedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Organization:
     id: UUID
     name: str
@@ -146,14 +146,14 @@ class Organization:
     updatedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class TaskMetadata:
     estimatedHours: float | None = None
     actualHours: float | None = None
     storyPoints: int | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Subtask:
     id: UUID
     title: str
@@ -161,14 +161,14 @@ class Subtask:
     completedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class TaskTimeline:
     startDate: dt.date | None = None
     dueDate: dt.date | None = None
     completedDate: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Task:
     id: UUID
     projectId: UUID | None = None
@@ -187,7 +187,7 @@ class Task:
     updatedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class CreateOrganizationInput:
     name: str
     description: str | None = None
@@ -195,7 +195,7 @@ class CreateOrganizationInput:
     website: str | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class CreateTaskInput:
     title: str
     description: str | None = None

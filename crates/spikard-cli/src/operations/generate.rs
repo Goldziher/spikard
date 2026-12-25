@@ -5,13 +5,15 @@ use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTar
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use super::project_file::{ProjectFile, Target};
 use crate::codegen::{
-    CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoStyle, PythonDtoStyle, Rendered,
-    RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
+    Artifacts, CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoStyle, PythonDtoStyle,
+    Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
 };
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::{Context, anyhow};
 use clap::Args;
 use serde::{Deserialize, Serialize};
+use spikard_codegen::CodegenError;
+use spikard_codegen::frontend::Diagnostic;
 use std::path::PathBuf;
 
 /// Directory that `generate` writes to if neither the request nor `spikard.toml` names one.
@@ -90,6 +92,11 @@ pub struct GenerateOpenapiRequest {
     #[arg(long, value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dto: Option<DtoStyle>,
+
+    /// Fail if the schema has a construct that the code does not carry, instead of returning a warning
+    #[arg(long)]
+    #[serde(default)]
+    pub strict: bool,
 
     /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
     #[arg(long, conflicts_with_all = ["out", "output"])]
@@ -289,14 +296,19 @@ pub fn generate_project(
     let project = ProjectFile::load(workspace)?.ok_or_else(|| OperationError::NoProjectFile {
         root: workspace.root().to_path_buf(),
     })?;
-    let mut files = Vec::new();
+    let (mut files, mut warnings) = (Vec::new(), Vec::new());
     for target in project.targets(workspace)? {
-        files.extend(render_target(workspace, &target)?);
+        let (rendered, diagnostics) = into_files(render_target(workspace, &target)?)?;
+        files.extend(rendered);
+        let schema = target.schema();
+        warnings.extend(diagnostics.iter().map(|diagnostic| format!("'{schema}': {diagnostic}")));
     }
-    write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))
+    let mut result = write_files(workspace, files, WriteOptions::new(request.dry_run, request.force))?;
+    result.warnings.extend(warnings);
+    Ok(result)
 }
 
-fn render_target(workspace: &Workspace, target: &Target) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_target(workspace: &Workspace, target: &Target) -> Result<Rendered, OperationError> {
     match target {
         Target::Openapi(request) => render_openapi(workspace, request),
         Target::Asyncapi(request) => render_asyncapi_handlers(workspace, request),
@@ -332,14 +344,15 @@ impl SpecSource {
     }
 }
 
-/// Render everything that `spikard generate` writes for a schema of `kind` with default options.
+/// Render everything that `spikard generate` writes for a schema of `kind` with default options, and report
+/// what the schema contains and the files do not.
 pub(super) fn render_spec(
     workspace: &Workspace,
     kind: SpecInput,
     source: &SpecSource,
     language: Language,
     out: &ProjectPath,
-) -> Result<Vec<RenderedFile>, OperationError> {
+) -> Result<(Vec<RenderedFile>, Vec<Diagnostic>), OperationError> {
     let schema = source.schema.clone();
     let options = GenerateOptions {
         language: Some(language),
@@ -351,6 +364,7 @@ pub(super) fn render_spec(
         SpecInput::Openapi => Target::Openapi(GenerateOpenapiRequest {
             schema,
             dto,
+            strict: false,
             stdout,
             options,
         }),
@@ -390,7 +404,7 @@ pub(super) fn render_spec(
             options,
         }),
     };
-    render_target(workspace, &target)
+    into_files(render_target(workspace, &target)?)
 }
 
 /// Generate REST handlers from an `OpenAPI` schema.
@@ -398,34 +412,45 @@ pub(super) fn render_spec(
 /// # Errors
 ///
 /// Returns an error if no language is given, the DTO style does not belong to it, the schema cannot be
-/// parsed or the output cannot be written.
+/// parsed or the output cannot be written. With `strict`, also if the code does not carry a construct of the
+/// schema.
 pub fn generate_openapi(
     workspace: &Workspace,
     request: &GenerateOpenapiRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render_openapi(workspace, request)?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    let rendered = render_openapi(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
-fn render_openapi(
-    workspace: &Workspace,
-    request: &GenerateOpenapiRequest,
-) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_openapi(workspace: &Workspace, request: &GenerateOpenapiRequest) -> Result<Rendered, OperationError> {
+    const FAILURE: &str = "Failed to generate code from OpenAPI schema";
+
     let language = language(workspace, &request.options)?;
     let dto = dto_config(language, request.dto)?;
-    render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::OpenApi,
-            target: CodegenTargetKind::Server {
-                language: language.into(),
-                output: Some(output_file(workspace, &request.options, "openapi_handlers", language)?),
-            },
-            dto: Some(dto),
+    // Without a file, the generator returns the code as one text.
+    let output = if request.stdout {
+        None
+    } else {
+        Some(output_file(workspace, &request.options, "openapi_handlers", language)?)
+    };
+    let codegen = CodegenRequest {
+        schema_path: input(workspace, &request.schema)?,
+        schema_kind: SchemaKind::OpenApi,
+        target: CodegenTargetKind::Server {
+            language: language.into(),
+            output,
         },
-        "Failed to generate code from OpenAPI schema",
-    )
+        dto: Some(dto),
+    };
+    let rendered = render(workspace, &codegen, FAILURE)?;
+    if request.strict && !rendered.diagnostics.is_empty() {
+        let unsupported = CodegenError::UnsupportedConstructs(rendered.diagnostics);
+        return Err(OperationError::InvalidInput {
+            path: codegen.schema_path,
+            error: anyhow::Error::new(unsupported).context(FAILURE),
+        });
+    }
+    Ok(rendered)
 }
 
 /// Generate handler scaffolding from an `AsyncAPI` schema.
@@ -438,14 +463,14 @@ pub fn generate_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render_asyncapi_handlers(workspace, request)?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    let rendered = render_asyncapi_handlers(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
 fn render_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
-) -> Result<Vec<RenderedFile>, OperationError> {
+) -> Result<Rendered, OperationError> {
     let language = language(workspace, &request.options)?;
     let dto = dto_config(language, request.dto)?;
     render(
@@ -472,14 +497,11 @@ pub fn generate_jsonrpc(
     workspace: &Workspace,
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render_jsonrpc(workspace, request)?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    let rendered = render_jsonrpc(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
-fn render_jsonrpc(
-    workspace: &Workspace,
-    request: &GenerateJsonrpcRequest,
-) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_jsonrpc(workspace: &Workspace, request: &GenerateJsonrpcRequest) -> Result<Rendered, OperationError> {
     let language = language(workspace, &request.options)?;
     render(
         workspace,
@@ -506,14 +528,11 @@ pub fn generate_graphql(
     workspace: &Workspace,
     request: &GenerateGraphqlRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render_graphql(workspace, request)?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    let rendered = render_graphql(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
-fn render_graphql(
-    workspace: &Workspace,
-    request: &GenerateGraphqlRequest,
-) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_graphql(workspace: &Workspace, request: &GenerateGraphqlRequest) -> Result<Rendered, OperationError> {
     let language = language(workspace, &request.options)?;
     check_graphql_target(language, request.target)?;
     let extension = if request.target == GraphqlTarget::Rbs {
@@ -547,14 +566,11 @@ pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
 ) -> Result<GenerationResult, OperationError> {
-    let files = render_protobuf(workspace, request)?;
-    finish_single(workspace, files, request.stdout, &request.options)
+    let rendered = render_protobuf(workspace, request)?;
+    finish(workspace, rendered, request.stdout, &request.options)
 }
 
-fn render_protobuf(
-    workspace: &Workspace,
-    request: &GenerateProtobufRequest,
-) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_protobuf(workspace: &Workspace, request: &GenerateProtobufRequest) -> Result<Rendered, OperationError> {
     let language = language(workspace, &request.options)?;
     render(
         workspace,
@@ -580,11 +596,11 @@ fn render_protobuf(
 /// Returns an error if no schema or no language is given, the SQL cannot be analysed or the output
 /// cannot be written.
 pub fn generate_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<GenerationResult, OperationError> {
-    let files = render_sql(workspace, request)?;
-    write_files(workspace, files, request.options.write())
+    let rendered = render_sql(workspace, request)?;
+    finish(workspace, rendered, false, &request.options)
 }
 
-fn render_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<Vec<RenderedFile>, OperationError> {
+fn render_sql(workspace: &Workspace, request: &GenerateSqlRequest) -> Result<Rendered, OperationError> {
     if request.schema.is_empty() {
         return Err(OperationError::MissingValue { option: "schema" });
     }
@@ -682,40 +698,60 @@ pub(super) fn render(
     workspace: &Workspace,
     request: &CodegenRequest,
     failure: &'static str,
-) -> Result<Vec<RenderedFile>, OperationError> {
-    let rendered = CodegenEngine::render(request, Some(workspace))
+) -> Result<Rendered, OperationError> {
+    CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
             path: request.schema_path.clone(),
             error,
-        })?;
-    match rendered {
-        Rendered::Files(files) => Ok(files),
-        Rendered::Inline(_) => Err(OperationError::Failed(anyhow!(
+        })
+}
+
+/// The files of a rendering that has a destination, and what they leave out.
+pub(super) fn into_files(rendered: Rendered) -> Result<(Vec<RenderedFile>, Vec<Diagnostic>), OperationError> {
+    match rendered.artifacts {
+        Artifacts::Files(files) => Ok((files, rendered.diagnostics)),
+        Artifacts::Inline(_) => Err(OperationError::Failed(anyhow!(
             "the generator returned code without a file name"
         ))),
     }
 }
 
-/// Write the files of a command that usually has one, or return the code of the one file.
-pub(super) fn finish_single(
+/// Write what a command rendered or, for `stdout`, return the code.
+pub(super) fn finish(
     workspace: &Workspace,
-    files: Vec<RenderedFile>,
+    rendered: Rendered,
     stdout: bool,
     options: &GenerateOptions,
 ) -> Result<GenerationResult, OperationError> {
-    if !stdout {
-        return write_files(workspace, files, options.write());
-    }
+    let warnings: Vec<String> = rendered.diagnostics.iter().map(ToString::to_string).collect();
+    let mut result = if stdout {
+        inline(rendered.artifacts, options)?
+    } else {
+        let (files, _) = into_files(rendered)?;
+        write_files(workspace, files, options.write())?
+    };
+    result.warnings.extend(warnings);
+    Ok(result)
+}
+
+/// The code of a rendering that is one text or one file.
+fn inline(artifacts: Artifacts, options: &GenerateOptions) -> Result<GenerationResult, OperationError> {
     if options.out.is_some() || options.output.is_some() {
         return Err(OperationError::StdoutAndDirectory);
     }
-    let [file] = <[RenderedFile; 1]>::try_from(files)
-        .map_err(|files| OperationError::StdoutNeedsOneFile { files: files.len() })?;
+    let code = match artifacts {
+        Artifacts::Inline(code) => code,
+        Artifacts::Files(files) => {
+            let [file] = <[RenderedFile; 1]>::try_from(files)
+                .map_err(|files| OperationError::StdoutNeedsOneFile { files: files.len() })?;
+            file.content
+        }
+    };
     Ok(GenerationResult {
         dry_run: options.dry_run,
         files: Vec::new(),
-        inline_code: Some(file.content),
+        inline_code: Some(code),
         warnings: Vec::new(),
     })
 }

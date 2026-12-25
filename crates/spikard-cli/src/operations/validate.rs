@@ -12,23 +12,8 @@ use super::spec;
 use crate::workspace::{ProjectPath, Workspace};
 use clap::Args;
 use serde::{Deserialize, Serialize};
-use spikard_codegen::CodegenError;
-use spikard_codegen::frontend::{Diagnostic, Support, openapi};
-use spikard_codegen::ir::{HttpMethod, MediaKind};
+use spikard_codegen::frontend::Diagnostic;
 use std::path::{Path, PathBuf};
-
-/// What every `OpenAPI` generator handles. It skips the rest without an error.
-const OPENAPI_SUPPORT: Support = Support {
-    methods: &[
-        HttpMethod::Get,
-        HttpMethod::Post,
-        HttpMethod::Put,
-        HttpMethod::Delete,
-        HttpMethod::Patch,
-    ],
-    request_bodies: &[MediaKind::Json],
-    response_bodies: &[MediaKind::Json],
-};
 
 /// Check whether code can be generated from a schema, and write nothing.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
@@ -176,9 +161,16 @@ pub fn validate(workspace: &Workspace, request: &ValidateRequest) -> Result<Vali
         .map_or_else(|| Language::ALL.to_vec(), |language| vec![language]);
 
     let mut diagnostics: Vec<SpecDiagnostic> = Vec::new();
+    let mut warnings: Vec<SpecDiagnostic> = Vec::new();
     for language in &languages {
-        let Err(error) = render_spec(workspace, kind, &source, *language, &".".into()) else {
-            continue;
+        let error = match render_spec(workspace, kind, &source, *language, &".".into()) {
+            Ok((_, unsupported)) => {
+                for diagnostic in unsupported {
+                    warn(&mut warnings, &path, *language, diagnostic);
+                }
+                continue;
+            }
+            Err(error) => error,
         };
         let code = error.code();
         let error = match error {
@@ -199,9 +191,7 @@ pub fn validate(workspace: &Workspace, request: &ValidateRequest) -> Result<Vali
         }
     }
     let valid = diagnostics.is_empty();
-    if kind == SpecInput::Openapi {
-        diagnostics.extend(openapi_warnings(&path, &text, valid, &languages));
-    }
+    diagnostics.extend(warnings);
     Ok(ValidationResult {
         kind,
         path,
@@ -235,24 +225,22 @@ fn message(error: &anyhow::Error, language: Language) -> String {
     causes.join(": ").replace(&format!(" for {language} "), " for ")
 }
 
-/// What the generated code leaves out or takes differently, although the generators accept the document.
-fn openapi_warnings(path: &Path, text: &str, valid: bool, languages: &[Language]) -> Vec<SpecDiagnostic> {
-    let warning = |pointer: String, message: String| SpecDiagnostic {
-        severity: Severity::Warning,
-        message,
-        location: SpecLocation::at_pointer(path, pointer),
-        languages: languages.to_vec(),
-    };
-    match openapi::parse(text) {
-        Ok(parsed) => parsed
-            .supported_by(&OPENAPI_SUPPORT)
-            .diagnostics
-            .into_iter()
-            .map(|Diagnostic { pointer, message, .. }| warning(pointer, message))
-            .collect(),
-        // The generators found an error already, which is most likely the same.
-        Err(_) if !valid => Vec::new(),
-        Err(CodegenError::InvalidSpec { pointer, message }) => vec![warning(pointer, message)],
-        Err(error) => vec![warning(String::new(), error.to_string())],
+/// Add what the code for `language` leaves out or takes differently, although the generator accepts the
+/// document. The same finding of several generators is one diagnostic.
+fn warn(warnings: &mut Vec<SpecDiagnostic>, path: &Path, language: Language, diagnostic: Diagnostic) {
+    let Diagnostic { pointer, message, .. } = diagnostic;
+    let location = SpecLocation::at_pointer(path, pointer);
+    if let Some(known) = warnings
+        .iter_mut()
+        .find(|known| known.message == message && known.location == location)
+    {
+        known.languages.push(language);
+    } else {
+        warnings.push(SpecDiagnostic {
+            severity: Severity::Warning,
+            message,
+            location,
+            languages: vec![language],
+        });
     }
 }

@@ -2,8 +2,14 @@
 //! Verifies that schemas are generated in topologically sorted order
 //! to avoid "variable used before declaration" errors
 
-use spikard_cli::codegen::{NodeDtoStyle, TypeScriptGenerator};
-use std::fs;
+use spikard_cli::codegen::{DtoConfig, TargetLanguage, generate_from_openapi};
+use std::path::Path;
+
+fn generate_typescript(schema: &Path) -> String {
+    generate_from_openapi(schema, TargetLanguage::TypeScript, &DtoConfig::default())
+        .expect("Failed to generate TypeScript")
+        .code
+}
 
 #[test]
 fn typescript_schema_generation_handles_complex_nested_with_correct_ordering() {
@@ -11,11 +17,7 @@ fn typescript_schema_generation_handles_complex_nested_with_correct_ordering() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../testing_data/openapi_schemas/complex_nested.json"
     );
-    let schema_content = fs::read_to_string(schema_path).expect("Failed to read schema file");
-    let spec: openapiv3::OpenAPI = serde_json::from_str(&schema_content).expect("Failed to parse OpenAPI schema");
-
-    let generator = TypeScriptGenerator::new(spec, NodeDtoStyle::Zod);
-    let output = generator.generate().expect("Failed to generate TypeScript");
+    let output = generate_typescript(Path::new(schema_path));
 
     println!("Generated TypeScript code:\n{output}");
 
@@ -128,10 +130,10 @@ fn typescript_generation_handles_simple_schema_without_cycles() {
         }
     });
 
-    let spec: openapiv3::OpenAPI = serde_json::from_value(simple_spec).expect("Failed to create spec");
-
-    let generator = TypeScriptGenerator::new(spec, NodeDtoStyle::Zod);
-    let output = generator.generate().expect("Failed to generate TypeScript");
+    let directory = tempfile::tempdir().expect("temp dir");
+    let schema_path = directory.path().join("openapi.json");
+    std::fs::write(&schema_path, simple_spec.to_string()).expect("Failed to write schema file");
+    let output = generate_typescript(&schema_path);
 
     assert!(
         output.contains("export const UserSchema"),

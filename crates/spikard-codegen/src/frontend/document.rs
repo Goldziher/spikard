@@ -28,10 +28,10 @@ pub(super) enum Node {
 impl Node {
     /// Parse JSON, or YAML 1.2 when `text` is not a JSON object.
     pub(super) fn parse(text: &str) -> Result<Self> {
-        let json_error = if text.trim_start().starts_with('{') {
+        let json_error: Option<Box<dyn std::error::Error + Send + Sync>> = if text.trim_start().starts_with('{') {
             match serde_json::from_str(text) {
                 Ok(node) => return Ok(node),
-                Err(error) => Some(error),
+                Err(error) => Some(error.into()),
             }
         } else {
             None
@@ -41,7 +41,7 @@ impl Node {
         match serde_saphyr::from_str_with_options(text, options) {
             Ok(node) => Ok(node),
             Err(yaml_error) => Err(CodegenError::SpecSyntax(
-                json_error.map_or_else(|| yaml_error.to_string(), |error| error.to_string()),
+                json_error.unwrap_or_else(|| yaml_error.into()),
             )),
         }
     }

@@ -245,14 +245,14 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
         Some(from) => Some(schema_source(workspace, from, &target)?),
         None => None,
     };
-    let (schema, generated) = match source {
+    let (schema, generated, unsupported) = match source {
         Some((kind, schema, path)) => {
             let source = SpecSource::of(ProjectPath::from(path));
             let out = ProjectPath::from(target.join(GENERATED_DIRECTORY));
-            let files = render_spec(workspace, kind, &source, request.language, &out)?;
-            (Some(schema), files)
+            let (files, diagnostics) = render_spec(workspace, kind, &source, request.language, &out)?;
+            (Some(schema), files, diagnostics)
         }
-        None => (None, Vec::new()),
+        None => (None, Vec::new(), Vec::new()),
     };
     let mut plan = InitEngine::plan(&InitRequest {
         project_dir: target.clone(),
@@ -266,9 +266,11 @@ pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Resu
     let options = WriteOptions::new(request.dry_run, request.force);
     let kept = KEPT_FILES.map(|name| target.join(name));
     let files = plan::run_in_directory(workspace, plan.files, options, &target, &kept)?;
+    let mut warnings = plan::warnings(&files);
+    warnings.extend(unsupported.iter().map(ToString::to_string));
     Ok(InitResult {
         dry_run: options.dry_run,
-        warnings: plan::warnings(&files),
+        warnings,
         files,
         next_steps: next_steps(workspace, &target, plan.next_steps, request.from.is_some()),
     })

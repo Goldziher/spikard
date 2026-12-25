@@ -24,7 +24,9 @@ pub enum Language {
     TypeScript,
     Rust,
     Ruby,
+    #[value(help = "Preview: the generated code may change in any release")]
     Php,
+    #[value(help = "Preview: the generated code may change in any release")]
     Elixir,
 }
 

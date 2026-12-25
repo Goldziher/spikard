@@ -14,12 +14,12 @@ from uuid import UUID
 from spikard import App
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Party:
     name: str
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Payment:
     kind: PaymentKind
     amount: float
@@ -36,7 +36,7 @@ class Payment:
     receipt: bytes | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Problem:
     title: str
 
