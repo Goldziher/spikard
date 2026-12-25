@@ -1,0 +1,146 @@
+"""Check the policies every GitHub Actions workflow in this repository follows.
+
+1. Every `uses:` names a 40-character commit SHA with a trailing version comment. Local actions (`./…`) are
+   exempt; a `docker://` image needs a sha256 digest.
+2. Every job that runs on a runner has `timeout-minutes`.
+3. Every workflow with a `ci-ok` job runs on every pull request (no `paths` or `branches-ignore` filter on the
+   trigger), and that job runs `always()` and needs every other job.
+
+usage: check_workflows.py [repository-root]
+
+Exits 1 when a policy is broken and when nothing was examined, so a moved directory cannot pass silently.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+AGGREGATE_JOB = "ci-ok"
+SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
+DIGEST_PIN = re.compile(r"docker://[^@\s]+@sha256:[0-9a-f]{64}")
+VERSION_COMMENT = re.compile(r"\s#\s*v?\d+(\.\d+)*\b")
+PATH_FILTERS = ("paths", "paths-ignore", "branches-ignore")
+
+
+def workflow_files(root: Path) -> list[Path]:
+    """Every workflow and local action file under .github."""
+    github = root / ".github"
+    found = [*github.glob("workflows/*.yml"), *github.glob("workflows/*.yaml")]
+    found += [*github.glob("actions/**/action.yml"), *github.glob("actions/**/action.yaml")]
+    return sorted(found)
+
+
+def uses_nodes(node: yaml.Node | None) -> list[yaml.ScalarNode]:
+    """Every scalar under a `uses` key, whatever YAML style it is written in."""
+    if isinstance(node, yaml.SequenceNode):
+        return [found for item in node.value for found in uses_nodes(item)]
+    if not isinstance(node, yaml.MappingNode):
+        return []
+    found = []
+    for key, value in node.value:
+        if key.value == "uses" and isinstance(value, yaml.ScalarNode):
+            found.append(value)
+        else:
+            found += uses_nodes(value)
+    return found
+
+
+def pin_error(reference: str, line: str) -> str | None:
+    """Why a reference is not pinned, or None when it is."""
+    if reference.startswith("./"):
+        return None
+    if reference.startswith("docker://"):
+        return None if DIGEST_PIN.fullmatch(reference) else f"{reference} is not pinned to a sha256 digest"
+    if not SHA_PIN.fullmatch(reference):
+        return f"{reference} is not pinned to a 40-character commit SHA"
+    if not VERSION_COMMENT.search(line):
+        return f"{reference} has no trailing version comment, which Dependabot reads"
+    return None
+
+
+def check_pins(path: str, text: str) -> tuple[int, list[str]]:
+    """The number of `uses:` lines in a file, and one error for each that is not pinned."""
+    lines = text.splitlines()
+    nodes = uses_nodes(yaml.compose(text, Loader=yaml.SafeLoader))
+    errors = []
+    for node in nodes:
+        number = node.start_mark.line
+        problem = pin_error(node.value, lines[number])
+        if problem:
+            errors.append(f"{path}:{number + 1}: {problem}")
+    return len(nodes), errors
+
+
+def check_timeouts(path: str, jobs: dict) -> list[str]:
+    """One error for each job on a runner without a limit."""
+    # A job that calls a reusable workflow cannot set timeout-minutes. ~keep
+    return [
+        f"{path}: job {name} has no timeout-minutes"
+        for name, job in jobs.items()
+        if "uses" not in job and "timeout-minutes" not in job
+    ]
+
+
+def as_list(value: object) -> list:
+    """Return a scalar-or-list YAML value as a list."""
+    return value if isinstance(value, list) else [value] if value else []
+
+
+def check_aggregate(path: str, workflow: dict) -> list[str]:
+    """One error for each way a pull request could miss the aggregate or a job could escape it."""
+    jobs = workflow["jobs"]
+    aggregate = jobs[AGGREGATE_JOB]
+    # YAML 1.1 reads the bare key `on` as the boolean True. ~keep
+    triggers = workflow.get("on", workflow.get(True))
+    errors = []
+    if "pull_request" not in triggers:
+        errors.append(f"{path}: {AGGREGATE_JOB} needs a pull_request trigger")
+    elif isinstance(triggers, dict):
+        errors += [
+            f"{path}: pull_request has a {key} filter, so {AGGREGATE_JOB} reports nothing on the pull requests it skips"
+            for key in PATH_FILTERS
+            if key in (triggers["pull_request"] or {})
+        ]
+    if "always()" not in str(aggregate.get("if", "")):
+        errors.append(f"{path}: {AGGREGATE_JOB} must run with if: always()")
+    missing = sorted(set(jobs) - {AGGREGATE_JOB} - set(as_list(aggregate.get("needs"))))
+    if missing:
+        errors.append(f"{path}: {AGGREGATE_JOB} does not need {', '.join(missing)}")
+    return errors
+
+
+def main(argv: list[str]) -> int:
+    """Check every workflow file and print what was examined."""
+    root = Path(argv[1]) if len(argv) > 1 else Path.cwd()
+    files = workflow_files(root)
+    uses = jobs_seen = aggregates = 0
+    errors = []
+    for file in files:
+        path, text = file.relative_to(root).as_posix(), file.read_text(encoding="utf-8")
+        count, problems = check_pins(path, text)
+        uses += count
+        errors += problems
+        workflow = yaml.safe_load(text)
+        jobs = workflow.get("jobs", {})
+        jobs_seen += len(jobs)
+        errors += check_timeouts(path, jobs)
+        if AGGREGATE_JOB in jobs:
+            aggregates += 1
+            errors += check_aggregate(path, workflow)
+    print(
+        f"examined {uses} uses: lines, {jobs_seen} jobs and {aggregates} {AGGREGATE_JOB} jobs in {len(files)} files, "
+        f"found {len(errors)} errors"
+    )
+    if not uses:
+        errors.append(f"no uses: line found under {root}/.github; the check examined nothing")
+    for error in errors:
+        print(f"::error::{error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
