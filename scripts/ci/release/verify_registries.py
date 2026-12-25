@@ -4,6 +4,7 @@ usage: verify_registries.py --version 1.2.3 --plan [--stage registry,release]
        verify_registries.py --version 1.2.3 [--wait-minutes 30] [--stage registry] [registry ...]
 
 The version is the workspace version. Each registry is asked for the version its binding publishes: see tier_versions.py.
+A pre-release is not on Homebrew, so that registry is left out for one.
 
 --plan validates the version and writes `version` and `registries` (a JSON list) to GITHUB_OUTPUT. Otherwise each
 registry is polled until it is complete or the wait is over. `<registry>=true` goes to GITHUB_OUTPUT as soon as the
@@ -33,6 +34,8 @@ import tier_versions
 HTTP_NOT_FOUND = (404, 410)
 REQUEST_SECONDS = 30
 POLL_SECONDS = 30
+# publish.yaml leaves these out for a pre-release: the tap has one formula, which must stay the stable version. ~keep
+STABLE_ONLY = frozenset({"homebrew"})
 DEFAULT_WAIT_MINUTES = 30
 GITHUB_API = "https://api.github.com"
 USER_AGENT = "release-verification"
@@ -296,6 +299,10 @@ def main(argv: list[str]) -> int:
     if unknown := sorted(set(names) - matrix.registries.keys()):
         print(f"::error::unknown registries: {', '.join(unknown)}", file=sys.stderr)
         return 1
+    if "-" in arguments.version:
+        skipped = [name for name in names if name in STABLE_ONLY]
+        names = [name for name in names if name not in STABLE_ONLY]
+        print(f"{arguments.version} is a pre-release, so these are not checked: {', '.join(skipped) or 'none'}")
     stages = [stage for stage in arguments.stage.split(",") if stage] or list(platforms.STAGES)
     names = [name for name in names if matrix.registries[name].stage in stages]
     if set(stages) - set(platforms.STAGES) or not names:

@@ -464,6 +464,41 @@ class VerifyRegistriesTests(unittest.TestCase):
             lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
         assert (lines["version"], json.loads(lines["registries"])) == ("0.9.0", list(MATRIX.registries))
 
+    def test_a_candidate_is_not_expected_on_homebrew(self) -> None:
+        """publish.yaml writes the formula for a stable version only, so nothing may wait for it."""
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            result = run("verify_registries.py", "--version=1.0.0-rc.1", "--plan", GITHUB_OUTPUT=str(output))
+            lines = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+        assert "not checked: homebrew" in result.stdout
+        expected = [name for name in MATRIX.registries if name != "homebrew"]
+        assert json.loads(lines["registries"]) == expected
+        assert run("verify_registries.py", "--version=1.0.0-rc.1", "--plan", "homebrew").returncode == 1
+
+
+class HomebrewFormulaTests(unittest.TestCase):
+    """The formula that update-homebrew-formula.sh writes."""
+
+    def test_the_binary_runs_on_the_oldest_macos_of_the_bottle(self) -> None:
+        """The bottle action refuses a binary for a newer macOS than its floor, macOS 15 by default."""
+        with tempfile.TemporaryDirectory() as directory:
+            formula = Path(directory) / "Formula/spikard.rb"
+            formula.parent.mkdir()
+            formula.write_text("old", encoding="utf-8")
+            values = {"TAG": "v1.2.3", "VERSION": "1.2.3", "TAP_DIR": directory, "REVISION": "a" * 40}
+            script = str(ROOT / "scripts/publish/update-homebrew-formula.sh")
+            subprocess.run(["bash", script], env={**os.environ, **values}, check=True, capture_output=True)  # noqa: S607
+            text = formula.read_text(encoding="utf-8")
+        assert 'version "1.2.3"' in text
+        target = text.index('ENV["MACOSX_DEPLOYMENT_TARGET"] = "15.0" if OS.mac?')
+        assert text.index("def install") < target < text.index('system "cargo", "install"')
+        publish = yaml.safe_load((ROOT / ".github/workflows/publish.yaml").read_text(encoding="utf-8"))["jobs"]
+        steps = publish["homebrew-bottles"]["steps"]
+        build = next(step for step in steps if "homebrew-build-bottles@" in step.get("uses", ""))
+        assert "bottle-floor" not in build["with"], "another floor needs another deployment target"
+        tags = [leg["bottle_tag"] for leg in publish["homebrew-bottles"]["strategy"]["matrix"]["include"]]
+        assert tags == ["arm64_sequoia", "x86_64_linux", "arm64_linux"]
+
 
 class ReleaseReportTests(unittest.TestCase):
     """The summary job."""
