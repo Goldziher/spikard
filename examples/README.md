@@ -1,6 +1,7 @@
 # Examples
 
-Runnable applications, one directory per language and topic. CI starts every example and checks its responses.
+Runnable applications, one directory per language and topic. CI starts every example and checks its responses. The SQL
+example has no server: a test of the CLI generates its route.
 
 - [Rust](rust/README.md)
 - [Python](python/README.md)
@@ -11,6 +12,7 @@ Runnable applications, one directory per language and topic. CI starts every exa
 - [Go](go/README.md)
 - [Java](java/README.md)
 - [C#](csharp/README.md)
+- [SQL](sql/get-user/README.md)
 
 Spikard is experimental and pre-1.0: the examples follow the current source, not the latest release.
 
@@ -55,4 +57,7 @@ app = App()
 # endregion
 ```
 
-Rust, TypeScript, PHP, Go, Java and C# use `//` instead of `#`. A name is unique within its file, and regions do not nest.
+Use the comment syntax of the file: `#`, `//` or `--`. A name has lower-case letters, digits, `-` and `_`, and is unique
+within `<language>/<topic>/`. The region `app` of `python/hello-world/` becomes
+`docs/snippets/python/hello-world/app.md`: run `mise run docs:render` after you change a region, and include the file in a
+page. The docs build fails on a region that no page includes.
