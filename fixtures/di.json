@@ -7,6 +7,10 @@
       "topic": "di",
       "stem": "value_dependency_injection_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["app_name", "version", "max_connections"]
+    },
     "http": {
       "handler": {
         "route": "/api/config",
@@ -35,6 +39,10 @@
       "topic": "di",
       "stem": "factory_dependency_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["timestamp"]
+    },
     "http": {
       "handler": {
         "route": "/api/timestamp",
@@ -60,6 +68,10 @@
     "docs": {
       "topic": "di",
       "stem": "async_factory_dependency_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["pool_status", "max_size"]
     },
     "http": {
       "handler": {
@@ -87,6 +99,10 @@
     "docs": {
       "topic": "di",
       "stem": "nested_dependencies_3_levels_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["auth_enabled", "has_db", "has_cache"]
     },
     "http": {
       "handler": {
@@ -116,6 +132,10 @@
       "topic": "di",
       "stem": "singleton_dependency_caching_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["counter_id", "count"]
+    },
     "http": {
       "handler": {
         "route": "/api/app-counter",
@@ -143,6 +163,10 @@
       "topic": "di",
       "stem": "per_request_dependency_caching_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["first_id", "second_id"]
+    },
     "http": {
       "handler": {
         "route": "/api/request-id",
@@ -169,6 +193,10 @@
     "docs": {
       "topic": "di",
       "stem": "circular_dependency_detection_error"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["service_a"]
     },
     "http": {
       "handler": {
@@ -206,6 +234,10 @@
       "topic": "di",
       "stem": "missing_dependency_error"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["non_existent_service"]
+    },
     "http": {
       "handler": {
         "route": "/api/missing-dep",
@@ -241,6 +273,10 @@
     "docs": {
       "topic": "di",
       "stem": "type_mismatch_in_dependency_resolution_error"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["config"]
     },
     "http": {
       "handler": {
@@ -280,6 +316,10 @@
       "topic": "di",
       "stem": "resource_cleanup_after_request_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["session_id", "status"]
+    },
     "http": {
       "handler": {
         "route": "/api/cleanup-test",
@@ -307,6 +347,10 @@
       "topic": "di",
       "stem": "multiple_dependencies_with_cleanup_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["session_active"]
+    },
     "http": {
       "handler": {
         "route": "/api/multi-cleanup-test",
@@ -332,6 +376,10 @@
     "docs": {
       "topic": "di",
       "stem": "python_type_annotation_based_injection_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["pool_type", "cache_type"]
     },
     "http": {
       "handler": {
@@ -360,6 +408,10 @@
       "topic": "di",
       "stem": "python_parameter_name_based_injection_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["db_status", "cache_status"]
+    },
     "http": {
       "handler": {
         "route": "/api/python-name-inject",
@@ -386,6 +438,10 @@
     "docs": {
       "topic": "di",
       "stem": "node_js_object_destructuring_injection_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["db_name", "log_level"]
     },
     "http": {
       "handler": {
@@ -414,6 +470,10 @@
       "topic": "di",
       "stem": "ruby_keyword_argument_injection_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["adapter", "user_id"]
+    },
     "http": {
       "handler": {
         "route": "/api/ruby-kwargs",
@@ -440,6 +500,10 @@
     "docs": {
       "topic": "di",
       "stem": "route_level_dependency_override_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["mode", "strict"]
     },
     "http": {
       "handler": {
@@ -468,6 +532,10 @@
       "topic": "di",
       "stem": "mixed_singleton_and_per_request_caching_success"
     },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["app_name", "pool_id", "context_id"]
+    },
     "http": {
       "handler": {
         "route": "/api/mixed-caching",
@@ -495,6 +563,10 @@
     "docs": {
       "topic": "di",
       "stem": "dependency_injection_in_lifecycle_hooks_success"
+    },
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["authenticated", "logged"]
     },
     "http": {
       "handler": {
@@ -539,5 +611,36 @@
       }
     },
     "tags": ["dependency_injection", "lifecycle_hooks", "integration", "advanced"]
+  },
+  {
+    "id": "negative_control_di",
+    "description": "Negative control for di: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "di",
+    "behaviour": {
+      "kind": "read_dependency",
+      "keys": ["app_name", "version", "max_connections"]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/config",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/config"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "app_name": "SpikardApp",
+          "version": "1.0.0",
+          "max_connections": 100
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

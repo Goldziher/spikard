@@ -33,7 +33,10 @@
     }
   },
   "expected_response": {
-    "status_code": 200
+    "status_code": 200,
+    "body": {
+      "session_id": "abc123xyz789"
+    }
   },
   "tags": ["cookies", "samesite", "strict", "security", "validation", "success"]
 }

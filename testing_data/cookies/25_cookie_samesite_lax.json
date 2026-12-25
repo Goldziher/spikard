@@ -33,7 +33,10 @@
     }
   },
   "expected_response": {
-    "status_code": 200
+    "status_code": 200,
+    "body": {
+      "tracking": "track123"
+    }
   },
   "tags": ["cookies", "samesite", "lax", "security", "validation", "success"]
 }

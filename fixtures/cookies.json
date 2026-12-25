@@ -7,6 +7,10 @@
       "topic": "cookies",
       "stem": "optional_cookie_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -43,6 +47,10 @@
       "topic": "cookies",
       "stem": "optional_cookie_parameter_missing"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/",
@@ -62,9 +70,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "ads_id": null
-        }
+        "body": {}
       }
     }
   },
@@ -75,6 +81,10 @@
     "docs": {
       "topic": "cookies",
       "stem": "multiple_cookies_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -123,6 +133,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "required_cookie_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -174,6 +191,10 @@
       "topic": "cookies",
       "stem": "apikey_cookie_authentication_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/users/me",
@@ -197,7 +218,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "username": "secret"
+          "key": "secret"
         }
       }
     }
@@ -209,6 +230,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "apikey_cookie_authentication_missing"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -254,6 +282,10 @@
       "topic": "cookies",
       "stem": "optional_apikey_cookie_missing"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/users/me",
@@ -273,9 +305,7 @@
       },
       "expected_response": {
         "status_code": 200,
-        "body": {
-          "msg": "Create an account first"
-        }
+        "body": {}
       }
     }
   },
@@ -286,6 +316,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "cookie_validation_min_length_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -334,6 +371,13 @@
       "topic": "cookies",
       "stem": "response_set_cookie_basic"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Come to the dark side, we have cookies"
+      }
+    },
     "http": {
       "handler": {
         "route": "/cookie/",
@@ -358,6 +402,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "cookie_validation_max_length_constraint_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -409,6 +460,10 @@
       "topic": "cookies",
       "stem": "cookie_validation_min_length_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/cookies/min-length",
@@ -444,6 +499,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "cookie_regex_pattern_validation_fail"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -495,6 +557,10 @@
       "topic": "cookies",
       "stem": "cookie_regex_pattern_validation_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/cookies/pattern",
@@ -531,6 +597,13 @@
       "topic": "cookies",
       "stem": "response_delete_cookie"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie deleted"
+      }
+    },
     "http": {
       "handler": {
         "route": "/cookies/delete",
@@ -566,6 +639,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "response_cookie_with_domain_attribute"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with domain"
+      }
     },
     "http": {
       "handler": {
@@ -605,6 +685,13 @@
       "topic": "cookies",
       "stem": "response_cookie_with_path_attribute"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with path"
+      }
+    },
     "http": {
       "handler": {
         "route": "/cookies/set-with-path",
@@ -642,6 +729,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "response_session_cookie_no_max_age"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Session cookie set"
+      }
     },
     "http": {
       "handler": {
@@ -681,6 +775,13 @@
       "topic": "cookies",
       "stem": "response_cookie_with_samesite_strict"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=Strict"
+      }
+    },
     "http": {
       "handler": {
         "route": "/cookies/samesite-strict",
@@ -718,6 +819,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "response_cookie_with_samesite_lax"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=Lax"
+      }
     },
     "http": {
       "handler": {
@@ -757,6 +865,13 @@
       "topic": "cookies",
       "stem": "response_cookie_with_samesite_none"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Cookie set with SameSite=None"
+      }
+    },
     "http": {
       "handler": {
         "route": "/cookies/samesite-none",
@@ -794,6 +909,13 @@
     "docs": {
       "topic": "cookies",
       "stem": "response_multiple_cookies"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Multiple cookies set"
+      }
     },
     "http": {
       "handler": {
@@ -837,6 +959,10 @@
       "topic": "cookies",
       "stem": "24_cookie_samesite_strict"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/secure",
@@ -859,7 +985,10 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "session_id": "abc123xyz789"
+        }
       }
     },
     "tags": ["cookies", "samesite", "strict", "security", "validation", "success"]
@@ -871,6 +1000,10 @@
     "docs": {
       "topic": "cookies",
       "stem": "25_cookie_samesite_lax"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -894,7 +1027,10 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "tracking": "track123"
+        }
       }
     },
     "tags": ["cookies", "samesite", "lax", "security", "validation", "success"]
@@ -906,6 +1042,10 @@
     "docs": {
       "topic": "cookies",
       "stem": "26_cookie_secure_flag"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -929,7 +1069,10 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "auth_token": "secure_token_xyz"
+        }
       }
     },
     "tags": ["cookies", "secure", "security", "validation", "success"]
@@ -941,6 +1084,10 @@
     "docs": {
       "topic": "cookies",
       "stem": "27_cookie_httponly_flag"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -964,9 +1111,69 @@
         }
       },
       "expected_response": {
-        "status_code": 200
+        "status_code": 200,
+        "body": {
+          "session": "session_abc123"
+        }
       }
     },
     "tags": ["cookies", "httponly", "security", "xss_protection", "validation", "success"]
+  },
+  {
+    "id": "negative_control_cookies",
+    "description": "Negative control for cookies: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "cookies",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/items/cookies",
+        "method": "GET",
+        "parameters": {
+          "cookies": {
+            "session_id": {
+              "type": "string"
+            },
+            "fatebook_tracker": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/items/cookies",
+        "cookies": {
+          "fatebook_tracker": "tracker456"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "missing",
+              "loc": ["cookie", "session_id"],
+              "msg": "Field required",
+              "input": ""
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

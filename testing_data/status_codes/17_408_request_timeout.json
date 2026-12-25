@@ -18,6 +18,11 @@
       },
       "additionalProperties": false,
       "required": ["data"]
+    },
+    "middleware": {
+      "request_timeout": {
+        "seconds": 1
+      }
     }
   },
   "request": {

@@ -11,6 +11,13 @@
       "languages": ["dart", "java", "kotlin", "ruby", "php", "swift"],
       "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Net::HTTP, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder."
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/ws",
@@ -406,5 +413,52 @@
       }
     },
     "tags": ["websocket", "no_response", "fire_and_forget"]
+  },
+  {
+    "id": "negative_control_websocket",
+    "description": "Negative control for websocket: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "websocket",
+    "skip": {
+      "languages": ["dart", "java", "kotlin", "ruby", "php", "swift"],
+      "reason": "The HTTP clients used by these languages' e2e suites (dart:io HttpClient, java.net.http, OkHttp, Net::HTTP, Guzzle, URLSession) cannot read a non-final 101 Switching Protocols response, so the WebSocket upgrade handshake is excluded for them rather than emitted as a skipped placeholder."
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/ws",
+        "method": "GET",
+        "middleware": {
+          "websocket": {
+            "enabled": true
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/ws",
+        "headers": {
+          "Upgrade": "websocket",
+          "Connection": "Upgrade",
+          "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+          "Sec-WebSocket-Version": "13"
+        }
+      },
+      "expected_response": {
+        "status_code": 101,
+        "headers": {
+          "Upgrade": "websocket",
+          "Connection": "Upgrade",
+          "Sec-WebSocket-Accept": "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

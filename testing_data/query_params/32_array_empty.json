@@ -13,7 +13,9 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": []
+    "body": {
+      "tags": []
+    }
   },
   "notes": "Optional array query parameter with default [], no values provided returns empty array",
   "handler": {

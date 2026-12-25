@@ -7,6 +7,14 @@
       "topic": "grpc",
       "stem": "grpc_unary_call_success"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Hello World"
+      }
+    },
     "http": {
       "handler": {
         "route": "/helloworld.Greeter/SayHello",
@@ -52,6 +60,15 @@
     "docs": {
       "topic": "grpc",
       "stem": "grpc_call_with_metadata"
+    },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "id": "resource-1",
+        "data": "result"
+      }
     },
     "http": {
       "handler": {
@@ -103,6 +120,12 @@
       "topic": "grpc",
       "stem": "grpc_error_not_found"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "raise",
+      "error": "NOT_FOUND",
+      "message": "Item not found"
+    },
     "http": {
       "handler": {
         "route": "/api.Service/GetItem",
@@ -149,6 +172,12 @@
     "docs": {
       "topic": "grpc",
       "stem": "grpc_error_invalid_argument"
+    },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "raise",
+      "error": "INVALID_ARGUMENT",
+      "message": "Value must be non-negative"
     },
     "http": {
       "handler": {
@@ -198,6 +227,12 @@
       "topic": "grpc",
       "stem": "grpc_deadline_exceeded"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "raise",
+      "error": "DEADLINE_EXCEEDED",
+      "message": "Operation exceeded deadline"
+    },
     "http": {
       "handler": {
         "route": "/api.Service/SlowOperation",
@@ -245,6 +280,15 @@
     "docs": {
       "topic": "grpc",
       "stem": "grpc_request_with_custom_metadata"
+    },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "request_id": "req-12345",
+        "processed": true
+      }
     },
     "http": {
       "handler": {
@@ -303,6 +347,14 @@
       "topic": "grpc",
       "stem": "grpc_config_max_message_size"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "received_size": 19
+      }
+    },
     "http": {
       "handler": {
         "route": "/api.Service/SendLargeMessage",
@@ -349,6 +401,11 @@
       "topic": "grpc",
       "stem": "grpc_config_compression_enabled"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200
+    },
     "http": {
       "handler": {
         "route": "/api.Service/GetCompressedData",
@@ -394,6 +451,11 @@
       "topic": "grpc",
       "stem": "grpc_config_request_timeout"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200
+    },
     "http": {
       "handler": {
         "route": "/api.Service/TimedOperation",
@@ -438,6 +500,11 @@
       "topic": "grpc",
       "stem": "grpc_config_keepalive_settings"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200
+    },
     "http": {
       "handler": {
         "route": "/api.Service/LongRunning",
@@ -480,6 +547,15 @@
     "docs": {
       "topic": "grpc",
       "stem": "grpc_request_service_name_field"
+    },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Hello World",
+        "service": "helloworld.Greeter"
+      }
     },
     "http": {
       "handler": {
@@ -528,6 +604,15 @@
       "topic": "grpc",
       "stem": "grpc_request_method_name_field"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "data": "result",
+        "method": "GetData"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api.Service/GetData",
@@ -575,6 +660,14 @@
       "topic": "grpc",
       "stem": "grpc_response_with_metadata_trailers"
     },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "result": "success"
+      }
+    },
     "http": {
       "handler": {
         "route": "/api.Service/MetadataResponse",
@@ -613,5 +706,56 @@
       }
     },
     "tags": ["grpc", "metadata", "trailers", "response"]
+  },
+  {
+    "id": "negative_control_grpc",
+    "description": "Negative control for grpc: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "grpc",
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "message": "Hello World"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/helloworld.Greeter/SayHello",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["name"]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/helloworld.Greeter/SayHello",
+        "headers": {
+          "Content-Type": "application/grpc",
+          "te": "trailers"
+        },
+        "body": {
+          "name": "World"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "content-type": "application/grpc",
+          "grpc-status": "0",
+          "x-replayed-expectation": "<<absent>>"
+        },
+        "body": {
+          "message": "Hello World"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

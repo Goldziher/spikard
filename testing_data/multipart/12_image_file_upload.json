@@ -36,9 +36,12 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "filename": "photo.jpg",
-      "content_type": "image/jpeg",
-      "size": 22
+      "image": {
+        "filename": "photo.jpg",
+        "size": 29,
+        "content": "JPEG placeholder content here",
+        "content_type": "image/jpeg"
+      }
     }
   },
   "notes": "Image file with image/jpeg content type"

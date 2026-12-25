@@ -18,6 +18,11 @@
           "type": "string"
         }
       }
+    },
+    "middleware": {
+      "body_limit": {
+        "max_bytes": 1024
+      }
     }
   },
   "request": {

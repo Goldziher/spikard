@@ -16,6 +16,8 @@ use anyhow::Result;
 use minijinja::{Environment, context};
 use std::path::PathBuf;
 
+use crate::harness::{HarnessRoute, routes_json};
+
 /// Build the private template environment holding the Dart HTTP templates.
 fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
@@ -45,69 +47,13 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 
 /// Render the server-pattern `app_harness.dart` that spawns the SUT HTTP server.
 ///
-/// Ported verbatim from alef's `dart/project.rs::render_app_harness`.
+/// `routes` comes from [`crate::harness::routes`].
 #[must_use]
-fn render_app_harness(groups: &[FixtureGroup], e2e_config: &E2eConfig, pkg_name: &str) -> String {
-    let mut fixtures_map = serde_json::Map::new();
-
-    for group in groups {
-        for fixture in &group.fixtures {
-            if let Some(http) = &fixture.http {
-                let mut fixture_obj = serde_json::Map::new();
-
-                let mut http_obj = serde_json::Map::new();
-
-                let mut handler_obj = serde_json::Map::new();
-                handler_obj.insert("route".to_string(), serde_json::json!(http.handler.route));
-                handler_obj.insert("method".to_string(), serde_json::json!(http.handler.method.as_str()));
-                if let Some(body_schema) = &http.handler.body_schema {
-                    handler_obj.insert("body_schema".to_string(), body_schema.clone());
-                } else {
-                    handler_obj.insert("body_schema".to_string(), serde_json::Value::Null);
-                }
-                // Forward the fixture's middleware block so the template can wire real
-                // RouteBuilder calls (cors/compression/bodyLimit/requestTimeout) instead
-                // of only ever returning the fixture's expected response. ~keep
-                if let Some(middleware) = &http.handler.middleware
-                    && let Ok(middleware_json) = serde_json::to_value(middleware)
-                {
-                    handler_obj.insert("middleware".to_string(), middleware_json);
-                }
-                http_obj.insert("handler".to_string(), serde_json::Value::Object(handler_obj));
-
-                let mut response_obj = serde_json::Map::new();
-                response_obj.insert(
-                    "status_code".to_string(),
-                    serde_json::json!(http.expected_response.status_code),
-                );
-                if let Some(body) = &http.expected_response.body {
-                    response_obj.insert("body".to_string(), body.clone());
-                } else {
-                    response_obj.insert("body".to_string(), serde_json::Value::Null);
-                }
-
-                let headers: serde_json::Map<String, serde_json::Value> = http
-                    .expected_response
-                    .headers
-                    .iter()
-                    .map(|(k, v)| (k.clone(), serde_json::json!(v)))
-                    .collect();
-                response_obj.insert("headers".to_string(), serde_json::Value::Object(headers));
-
-                http_obj.insert("expected_response".to_string(), serde_json::Value::Object(response_obj));
-
-                fixture_obj.insert("http".to_string(), serde_json::Value::Object(http_obj));
-                fixtures_map.insert(fixture.id.clone(), serde_json::Value::Object(fixture_obj));
-            }
-        }
-    }
-
-    let fixtures_json = serde_json::to_string(&fixtures_map).unwrap_or_else(|_| "{}".to_string());
-
+fn render_app_harness(routes: &[HarnessRoute], e2e_config: &E2eConfig, pkg_name: &str) -> String {
     let bridge_module = format!("{pkg_name}_bridge_generated");
 
     let ctx = context! {
-        fixtures_json => fixtures_json,
+        routes_json => routes_json(routes),
         pkg_name => pkg_name,
         bridge_module => bridge_module,
         host => &e2e_config.harness.host,
@@ -134,6 +80,7 @@ pub fn emit(
         return Ok(Vec::new());
     }
 
+    let routes = crate::harness::routes("dart", groups, e2e_config)?;
     let dart_pkg = e2e_config.resolve_package("dart");
     let pkg_name = dart_pkg
         .as_ref()
@@ -145,7 +92,7 @@ pub fn emit(
 
     Ok(vec![GeneratedFile {
         path: output_base.join("app_harness.dart"),
-        content: render_app_harness(groups, e2e_config, &pkg_name),
+        content: render_app_harness(&routes, e2e_config, &pkg_name),
         generated_header: true,
     }])
 }

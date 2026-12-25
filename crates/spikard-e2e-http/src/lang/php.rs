@@ -14,10 +14,11 @@
 use alef::GeneratedFile;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
-use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
 use minijinja::{Environment, context};
 use std::path::PathBuf;
+
+use crate::harness::{HarnessRoute, routes_json};
 
 /// Build the private template environment holding the PHP HTTP templates.
 fn make_env() -> Environment<'static> {
@@ -48,52 +49,9 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
 
 /// Render the server-pattern `app_harness.php` that spawns the SUT HTTP server.
 ///
-/// Ported verbatim from alef's `php/project.rs::render_app_harness`.
+/// `routes` comes from [`crate::harness::routes`].
 #[must_use]
-fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup], pkg_path: &str) -> String {
-    use serde_json::json;
-
-    let mut fixtures_map = serde_json::Map::new();
-
-    for group in groups {
-        for fixture in &group.fixtures {
-            if fixture.http.is_none() {
-                continue;
-            }
-            let http_data = fixture.http.as_ref().unwrap();
-            // Forward the fixture's middleware block (compression/body_limit/
-            // request_timeout/cors) so the template can wire real RouteBuilder calls
-            // instead of only ever returning the fixture's expected response. ~keep
-            let middleware_json = http_data
-                .handler
-                .middleware
-                .as_ref()
-                .and_then(|m| serde_json::to_value(m).ok())
-                .unwrap_or(serde_json::Value::Null);
-            let fixture_json = json!({
-                "http": {
-                    "handler": {
-                        "route": &http_data.handler.route,
-                        "method": &http_data.handler.method,
-                        "body_schema": http_data.handler.body_schema.clone(),
-                        "middleware": middleware_json,
-                    },
-                    "request": {
-                        "path": &http_data.request.path,
-                    },
-                    "expected_response": {
-                        "status_code": http_data.expected_response.status_code,
-                        "body": &http_data.expected_response.body,
-                        "headers": &http_data.expected_response.headers,
-                    }
-                }
-            });
-            fixtures_map.insert(fixture.id.clone(), fixture_json);
-        }
-    }
-
-    let fixtures_json = serde_json::to_string(&fixtures_map).unwrap_or_default();
-
+fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], pkg_path: &str) -> String {
     let imports = &e2e_config.harness.imports;
     let app_class = e2e_config.harness.app_class_for_lang("php");
     let register_route_method = e2e_config
@@ -147,7 +105,7 @@ fn render_app_harness(e2e_config: &E2eConfig, groups: &[FixtureGroup], pkg_path:
         host => host,
         port => port,
         pkg_path => pkg_path,
-        fixtures_json => fixtures_json,
+        routes_json => routes_json(routes),
     };
 
     let env = make_env();
@@ -174,6 +132,7 @@ pub fn emit(
         return Ok(Vec::new());
     }
 
+    let routes = crate::harness::routes("php", groups, e2e_config)?;
     let php_pkg = e2e_config.resolve_package("php");
     let pkg_path = php_pkg
         .as_ref()
@@ -185,7 +144,7 @@ pub fn emit(
 
     Ok(vec![GeneratedFile {
         path: output_base.join("app_harness.php"),
-        content: render_app_harness(e2e_config, groups, &pkg_path),
+        content: render_app_harness(e2e_config, &routes, &pkg_path),
         generated_header: true,
     }])
 }

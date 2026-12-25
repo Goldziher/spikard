@@ -12,9 +12,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": {
-      "strange_header": null
-    }
+    "body": {}
   },
   "notes": "Optional header returns None when not provided",
   "handler": {

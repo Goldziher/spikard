@@ -7,6 +7,14 @@
       "topic": "server_config",
       "stem": "server_default_configuration"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "message": "Server is running with default config"
+      }
+    },
     "http": {
       "handler": {
         "route": "/status",
@@ -24,10 +32,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "defaults"
-    ]
+    "tags": ["server_config", "defaults"]
   },
   {
     "id": "server_custom_host_port",
@@ -36,6 +41,15 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_custom_host_port"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "host": "127.0.0.1",
+        "port": 9000
+      }
     },
     "http": {
       "handler": {
@@ -54,11 +68,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "host",
-      "port"
-    ]
+    "tags": ["server_config", "host", "port"]
   },
   {
     "id": "server_worker_count_configuration",
@@ -67,6 +77,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_worker_count_configuration"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "workers": 4
+      }
     },
     "http": {
       "handler": {
@@ -84,10 +102,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "workers"
-    ]
+    "tags": ["server_config", "workers"]
   },
   {
     "id": "server_max_body_size_configuration",
@@ -96,6 +111,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_max_body_size_configuration"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "received": 1
+      }
     },
     "http": {
       "handler": {
@@ -108,9 +131,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "data"
-          ]
+          "required": ["data"]
         }
       },
       "request": {
@@ -130,10 +151,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "max_body_size"
-    ]
+    "tags": ["server_config", "max_body_size"]
   },
   {
     "id": "server_request_id_enabled",
@@ -142,6 +160,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_request_id_enabled"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "has_request_id": true
+      }
     },
     "http": {
       "handler": {
@@ -162,10 +188,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "request_id"
-    ]
+    "tags": ["server_config", "request_id"]
   },
   {
     "id": "server_compression_enabled",
@@ -174,6 +197,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_compression_enabled"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "compressed": true
+      }
     },
     "http": {
       "handler": {
@@ -197,10 +228,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "compression"
-    ]
+    "tags": ["server_config", "compression"]
   },
   {
     "id": "server_static_files_configuration",
@@ -209,6 +237,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_static_files_configuration"
+    },
+    "features": ["static_files"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -233,10 +269,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "static_files"
-    ]
+    "tags": ["server_config", "static_files"]
   },
   {
     "id": "server_jwt_and_api_key_auth_combined",
@@ -245,6 +278,13 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_jwt_and_api_key_auth_combined"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "authenticated": true
+      }
     },
     "http": {
       "handler": {
@@ -269,10 +309,7 @@
           "api_key_auth": {
             "enabled": true,
             "header_name": "X-API-Key",
-            "keys": [
-              "sk_test_123456",
-              "sk_test_789012"
-            ]
+            "keys": ["sk_test_123456", "sk_test_789012"]
           }
         }
       },
@@ -290,12 +327,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "auth",
-      "jwt",
-      "api_key"
-    ]
+    "tags": ["server_config", "auth", "jwt", "api_key"]
   },
   {
     "id": "server_rate_limit_configuration",
@@ -304,6 +336,13 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_rate_limit_configuration"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "limited": false
+      }
     },
     "http": {
       "handler": {
@@ -327,10 +366,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "rate_limit"
-    ]
+    "tags": ["server_config", "rate_limit"]
   },
   {
     "id": "server_request_timeout_setting",
@@ -339,6 +375,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_request_timeout_setting"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "timeout_ms": 30000
+      }
     },
     "http": {
       "handler": {
@@ -356,10 +400,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "timeout"
-    ]
+    "tags": ["server_config", "timeout"]
   },
   {
     "id": "server_graceful_shutdown_enabled",
@@ -368,6 +409,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_graceful_shutdown_enabled"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "graceful_shutdown": true
+      }
     },
     "http": {
       "handler": {
@@ -385,10 +434,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "graceful_shutdown"
-    ]
+    "tags": ["server_config", "graceful_shutdown"]
   },
   {
     "id": "server_shutdown_timeout_setting",
@@ -397,6 +443,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_shutdown_timeout_setting"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "shutdown_timeout_secs": 30
+      }
     },
     "http": {
       "handler": {
@@ -414,10 +468,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "shutdown_timeout"
-    ]
+    "tags": ["server_config", "shutdown_timeout"]
   },
   {
     "id": "server_enable_http_trace_logging",
@@ -426,6 +477,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_enable_http_trace_logging"
+    },
+    "features": ["server_config"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "trace_enabled": true
+      }
     },
     "http": {
       "handler": {
@@ -443,10 +502,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "trace_logging"
-    ]
+    "tags": ["server_config", "trace_logging"]
   },
   {
     "id": "server_openapi_integration",
@@ -455,6 +511,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_openapi_integration"
+    },
+    "features": ["openapi"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -475,10 +539,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "openapi"
-    ]
+    "tags": ["server_config", "openapi"]
   },
   {
     "id": "server_grpc_integration",
@@ -487,6 +548,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_grpc_integration"
+    },
+    "features": ["grpc"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -512,10 +581,7 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "grpc"
-    ]
+    "tags": ["server_config", "grpc"]
   },
   {
     "id": "server_background_tasks_configuration",
@@ -524,6 +590,14 @@
     "docs": {
       "topic": "server_config",
       "stem": "server_background_tasks_configuration"
+    },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -541,9 +615,47 @@
         }
       }
     },
-    "tags": [
-      "server_config",
-      "background_tasks"
-    ]
+    "tags": ["server_config", "background_tasks"]
+  },
+  {
+    "id": "negative_control_server_config",
+    "description": "Negative control for server_config: the handler answers 200, so only the framework can produce the 401; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "server_config",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/secure",
+        "method": "GET",
+        "middleware": {
+          "jwt_auth": {
+            "enabled": true,
+            "algorithm": "HS256",
+            "secret": "test-secret"
+          },
+          "api_key_auth": {
+            "enabled": true,
+            "header_name": "X-API-Key",
+            "keys": ["sk_test_123456", "sk_test_789012"]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/secure"
+      },
+      "expected_response": {
+        "status_code": 401,
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

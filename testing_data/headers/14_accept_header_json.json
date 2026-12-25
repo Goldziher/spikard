@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "accept": "application/json"
+      "Accept": "application/json"
     }
   },
   "notes": "Accept header for content negotiation",

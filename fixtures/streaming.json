@@ -7,6 +7,15 @@
       "topic": "streaming",
       "stem": "stream_json_lines"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "application/x-ndjson",
+      "chunks": [
+        "{\"index\":0,\"payload\":\"alpha\"}\n",
+        "{\"index\":1,\"payload\":\"beta\"}\n",
+        "{\"index\":2,\"payload\":\"gamma\"}\n"
+      ]
+    },
     "http": {
       "handler": {
         "route": "/stream/json-lines",
@@ -33,6 +42,11 @@
     "docs": {
       "topic": "streaming",
       "stem": "chunked_csv_export"
+    },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/csv",
+      "chunks": ["id,name,value\n", "1,Alice,42\n", "2,Bob,7\n"]
     },
     "http": {
       "handler": {
@@ -61,6 +75,11 @@
       "topic": "streaming",
       "stem": "binary_log_download"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "application/octet-stream",
+      "chunks": ["LOG:\u0000\u0001\u0002\u0003|", "TAIL|\u0007\n"]
+    },
     "http": {
       "handler": {
         "route": "/stream/logfile",
@@ -79,5 +98,38 @@
       }
     },
     "tags": ["streaming", "binary", "chunked"]
+  },
+  {
+    "id": "negative_control_streaming",
+    "description": "Negative control for streaming: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "streaming",
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "application/x-ndjson",
+      "chunks": [
+        "{\"index\":0,\"payload\":\"alpha\"}\n",
+        "{\"index\":1,\"payload\":\"beta\"}\n",
+        "{\"index\":2,\"payload\":\"gamma\"}\n"
+      ]
+    },
+    "http": {
+      "handler": {
+        "route": "/stream/json-lines",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/stream/json-lines"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": "{\"index\":0,\"payload\":\"alpha\"}\\n{\"index\":1,\"payload\":\"beta\"}\\n{\"index\":2,\"payload\":\"gamma\"}\\n",
+        "headers": {
+          "content-type": "application/x-ndjson",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

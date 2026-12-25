@@ -7,6 +7,10 @@
       "topic": "path_params",
       "stem": "string_path_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/str/{item_id}",
@@ -39,6 +43,10 @@
       "topic": "path_params",
       "stem": "integer_path_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/int/{item_id}",
@@ -70,6 +78,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "integer_path_parameter_invalid_string"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -114,6 +129,10 @@
       "topic": "path_params",
       "stem": "float_path_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/float/{item_id}",
@@ -145,6 +164,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "uuid_path_parameter_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -179,6 +202,10 @@
       "topic": "path_params",
       "stem": "integer_path_parameter_with_gt_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/param-gt/{item_id}",
@@ -211,6 +238,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "integer_path_parameter_with_gt_constraint_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -259,6 +293,13 @@
       "topic": "path_params",
       "stem": "string_path_parameter_with_min_length_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/path/param-minlength/{item_id}",
@@ -306,6 +347,10 @@
       "topic": "path_params",
       "stem": "enum_path_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/models/{model_name}",
@@ -338,6 +383,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "enum_path_parameter_invalid_value"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -386,6 +438,10 @@
       "topic": "path_params",
       "stem": "path_type_parameter_file_path"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/files/{file_path:path}",
@@ -417,6 +473,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "multiple_path_parameters_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -463,6 +523,10 @@
       "topic": "path_params",
       "stem": "boolean_path_parameter_true"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/bool/{item_id}",
@@ -495,6 +559,10 @@
       "topic": "path_params",
       "stem": "boolean_path_parameter_numeric_1"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/bool/{item_id}",
@@ -526,6 +594,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "integer_path_parameter_with_ge_constraint_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -560,6 +632,10 @@
       "topic": "path_params",
       "stem": "integer_path_parameter_with_le_constraint_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/param-le/{item_id}",
@@ -592,6 +668,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "integer_path_parameter_with_lt_constraint_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -626,6 +706,10 @@
       "topic": "path_params",
       "stem": "integer_path_parameter_with_combined_lt_and_gt_constraints_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/path/param-lt-gt/{item_id}",
@@ -659,6 +743,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "string_path_parameter_with_max_length_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -707,6 +798,10 @@
       "topic": "path_params",
       "stem": "date_path_parameter_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/date/{date_param}",
@@ -739,6 +834,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "20_uuid_v3_path_param_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -775,6 +874,10 @@
       "topic": "path_params",
       "stem": "21_uuid_v5_path_param_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/items/{id}",
@@ -810,6 +913,10 @@
       "topic": "path_params",
       "stem": "24_date_format_path_param_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/events/{date}",
@@ -843,6 +950,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "25_date_format_invalid_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -893,6 +1007,10 @@
       "topic": "path_params",
       "stem": "27_datetime_format_path_param_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/bookings/{timestamp}",
@@ -926,6 +1044,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "28_duration_format_path_param_success"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
     },
     "http": {
       "handler": {
@@ -961,6 +1083,10 @@
       "topic": "path_params",
       "stem": "29_decimal_path_param_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/prices/{amount}",
@@ -995,6 +1121,10 @@
       "topic": "path_params",
       "stem": "30_string_minlength_path_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/users/{username}",
@@ -1028,6 +1158,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "31_string_minlength_path_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1078,6 +1215,13 @@
       "topic": "path_params",
       "stem": "32_string_maxlength_path_failure"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/users/{username}",
@@ -1127,6 +1271,10 @@
       "topic": "path_params",
       "stem": "33_string_pattern_path_success"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/repos/{owner}/{repo}",
@@ -1165,6 +1313,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "34_string_pattern_path_failure"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1215,6 +1370,10 @@
       "topic": "path_params",
       "stem": "35_negative_integer_path_param"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/offset/{value}",
@@ -1248,6 +1407,10 @@
       "topic": "path_params",
       "stem": "path_parameter_with_type_syntax_uuid"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "path_params"
+    },
     "http": {
       "handler": {
         "route": "/type-syntax/items/{id:uuid}",
@@ -1272,6 +1435,10 @@
     "docs": {
       "topic": "path_params",
       "stem": "path_parameter_with_type_syntax_integer"
+    },
+    "behaviour": {
+      "kind": "echo",
+      "from": "path_params"
     },
     "http": {
       "handler": {
@@ -1298,6 +1465,10 @@
       "topic": "path_params",
       "stem": "path_parameter_type_syntax_with_override"
     },
+    "behaviour": {
+      "kind": "echo",
+      "from": "params"
+    },
     "http": {
       "handler": {
         "route": "/type-syntax/items-count/{count:int}",
@@ -1319,7 +1490,7 @@
       "expected_response": {
         "status_code": 200,
         "body": {
-          "count": "50"
+          "count": 50
         }
       }
     }
@@ -1331,6 +1502,13 @@
     "docs": {
       "topic": "path_params",
       "stem": "path_parameter_type_syntax_invalid_uuid"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
@@ -1359,5 +1537,55 @@
         }
       }
     }
+  },
+  {
+    "id": "negative_control_path_params",
+    "description": "Negative control for path_params: the handler answers 200, so only the framework can produce the 422; replaying the expected response would leak the x-replayed-expectation header",
+    "category": "path_params",
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/path/int/{item_id}",
+        "method": "GET",
+        "parameters": {
+          "path": {
+            "item_id": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/path/int/foobar"
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "int_parsing",
+              "loc": ["path", "item_id"],
+              "msg": "Input should be a valid integer, unable to parse string as an integer",
+              "input": "foobar"
+            }
+          ]
+        },
+        "headers": {
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

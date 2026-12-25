@@ -7,6 +7,11 @@
       "topic": "sse",
       "stem": "sse_simple_event_stream"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["data: hello\n\n"]
+    },
     "http": {
       "handler": {
         "route": "/events",
@@ -37,6 +42,11 @@
       "topic": "sse",
       "stem": "sse_event_with_type_field"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["event: update\ndata: hello\n\n"]
+    },
     "http": {
       "handler": {
         "route": "/events/typed",
@@ -65,6 +75,11 @@
     "docs": {
       "topic": "sse",
       "stem": "sse_event_with_id_field"
+    },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["id: 1\ndata: hello\n\n"]
     },
     "http": {
       "handler": {
@@ -95,6 +110,11 @@
       "topic": "sse",
       "stem": "sse_event_with_retry_field"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["retry: 3000\ndata: hello\n\n"]
+    },
     "http": {
       "handler": {
         "route": "/events/with-retry",
@@ -123,6 +143,11 @@
     "docs": {
       "topic": "sse",
       "stem": "sse_event_with_data_and_metadata"
+    },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["event: update\nid: 1\ndata: {\"value\":1}\n\n"]
     },
     "http": {
       "handler": {
@@ -153,6 +178,11 @@
       "topic": "sse",
       "stem": "sse_event_with_all_fields"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["event: update\nid: 1\nretry: 3000\ndata: hello\n\n"]
+    },
     "http": {
       "handler": {
         "route": "/events/complete",
@@ -181,6 +211,11 @@
     "docs": {
       "topic": "sse",
       "stem": "sse_multiple_events_stream"
+    },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["data: first\n\n", "data: second\n\n", "data: third\n\n"]
     },
     "http": {
       "handler": {
@@ -211,6 +246,11 @@
       "topic": "sse",
       "stem": "sse_event_retry_5000_milliseconds"
     },
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["retry: 5000\ndata: hello\n\n"]
+    },
     "http": {
       "handler": {
         "route": "/events/retry-5s",
@@ -231,5 +271,37 @@
       }
     },
     "tags": ["sse", "retry", "interval", "streaming"]
+  },
+  {
+    "id": "negative_control_sse",
+    "description": "Negative control for sse: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "sse",
+    "behaviour": {
+      "kind": "stream",
+      "content_type": "text/event-stream",
+      "chunks": ["data: hello\n\n"]
+    },
+    "http": {
+      "handler": {
+        "route": "/events",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/events",
+        "headers": {
+          "Accept": "text/event-stream"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "headers": {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

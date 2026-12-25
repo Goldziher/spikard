@@ -4,7 +4,12 @@
   "category": "request_id",
   "handler": {
     "route": "/request-id/preserved",
-    "method": "GET"
+    "method": "GET",
+    "middleware": {
+      "request_id": {
+        "enabled": true
+      }
+    }
   },
   "request": {
     "method": "GET",

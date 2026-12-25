@@ -7,6 +7,14 @@
       "topic": "background",
       "stem": "background_event_logging"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/events",
@@ -46,6 +54,14 @@
       "topic": "background",
       "stem": "background_event_logging_second_payload"
     },
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
     "http": {
       "handler": {
         "route": "/background/events",
@@ -76,5 +92,49 @@
       }
     },
     "tags": ["background", "async"]
+  },
+  {
+    "id": "negative_control_background",
+    "description": "Negative control for background: replaying the expected response would leak the x-replayed-expectation header",
+    "category": "background",
+    "features": ["background_tasks"],
+    "behaviour": {
+      "kind": "fixed",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      }
+    },
+    "http": {
+      "handler": {
+        "route": "/background/events",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": ["event"],
+          "additionalProperties": false
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/background/events",
+        "body": {
+          "event": "alpha"
+        }
+      },
+      "expected_response": {
+        "status_code": 202,
+        "headers": {
+          "content-type": "application/json",
+          "x-replayed-expectation": "<<absent>>"
+        }
+      }
+    },
+    "tags": ["negative-control"]
   }
 ]

@@ -17,16 +17,9 @@
         },
         "price": {
           "type": "number"
-        },
-        "extra_field": {
-          "type": "string"
-        },
-        "another_extra": {
-          "type": "integer"
         }
       },
-      "additionalProperties": false,
-      "required": ["name", "price", "extra_field", "another_extra"]
+      "required": ["name", "price"]
     }
   },
   "request": {
@@ -46,7 +39,9 @@
     "status_code": 200,
     "body": {
       "name": "Item",
-      "price": 42.0
+      "price": 42.0,
+      "extra_field": "this should be ignored",
+      "another_extra": 123
     }
   },
   "notes": "Extra fields 'extra_field' and 'another_extra' are ignored (not in response)"

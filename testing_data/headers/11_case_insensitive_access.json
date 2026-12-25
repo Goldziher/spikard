@@ -18,6 +18,14 @@
       },
       "additionalProperties": false,
       "required": ["test"]
+    },
+    "parameters": {
+      "headers": {
+        "Content-Type": {
+          "type": "string",
+          "required": true
+        }
+      }
     }
   },
   "request": {
@@ -33,9 +41,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "content_type_lower": "application/json",
-      "content_type_upper": "application/json",
-      "content_type_mixed": "application/json"
+      "Content-Type": "application/json"
     }
   },
   "notes": "Headers should be accessible with any case variation"

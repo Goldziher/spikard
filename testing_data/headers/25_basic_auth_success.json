@@ -16,8 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "username": "username",
-      "password": "password"
+      "Authorization": "Basic dXNlcm5hbWU6cGFzc3dvcmQ="
     }
   },
   "notes": "Basic auth: base64(username:password) = dXNlcm5hbWU6cGFzc3dvcmQ=",

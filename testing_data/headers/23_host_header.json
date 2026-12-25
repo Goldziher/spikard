@@ -16,7 +16,7 @@
   "expected_response": {
     "status_code": 200,
     "body": {
-      "host": "example.com:8080"
+      "Host": "example.com:8080"
     }
   },
   "notes": "Host header with port number",

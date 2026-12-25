@@ -37,7 +37,11 @@
     }
   },
   "expected_response": {
-    "status_code": 201
+    "status_code": 201,
+    "body": {
+      "name": "John Doe",
+      "email": "john@example.com"
+    }
   },
   "tags": ["json_bodies", "anyOf", "composition", "validation", "success"]
 }

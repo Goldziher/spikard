@@ -12,7 +12,7 @@
   },
   "expected_response": {
     "status_code": 200,
-    "body": "foo bar None"
+    "body": {}
   },
   "handler": {
     "route": "/query/int/optional",
