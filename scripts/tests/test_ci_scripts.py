@@ -1,4 +1,4 @@
-"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny and the advisory issues."""
+"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny, the advisory issues and the native build."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +29,7 @@ import check_public_api  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
+import native_build  # noqa: E402
 
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 CODEQL_LANGUAGES = {
@@ -291,6 +292,65 @@ class FileAdvisoryIssuesTests(unittest.TestCase):
         assert file_issues(None, []) == []
 
 
+class NativeBuildTests(unittest.TestCase):
+    """Build both parts, or use the files of another job."""
+
+    def setUp(self) -> None:
+        """An empty checkout."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def run_script(self, *names: str, prebuilt: str = "", status: int = 0) -> tuple[int, list[list[str]], str]:
+        """The exit code, the cargo commands and the output."""
+        output = io.StringIO()
+        cargo = mock.Mock(return_value=mock.Mock(returncode=status))
+        with (
+            mock.patch.object(native_build.subprocess, "run", cargo),
+            mock.patch.dict(os.environ, {native_build.PREBUILT: prebuilt}),
+            redirect_stdout(output),
+            redirect_stderr(output),
+        ):
+            code = native_build.main(["native_build.py", *names], self.root)
+        return code, [call.args[0] for call in cargo.call_args_list], output.getvalue()
+
+    def write(self, *names: str) -> list[Path]:
+        """Create the files of a build, without the executable bit."""
+        paths = [self.root / file for name in names for file in native_build.BUILDS[name].files]
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"built")
+            path.chmod(0o644)
+        return paths
+
+    def test_builds_what_it_is_asked_for(self) -> None:
+        """Without the variable, cargo runs once for each part, and its failure is the result."""
+        builds = native_build.BUILDS
+        assert self.run_script("ffi", "mock-server")[:2] == (0, [builds["ffi"].command, builds["mock-server"].command])
+        assert self.run_script("ffi", "mock-server", status=101)[:2] == (101, [builds["ffi"].command])
+
+    def test_prebuilt_files_are_used_and_made_executable(self) -> None:
+        """Nothing is compiled a second time."""
+        paths = self.write("ffi", "mock-server")
+        code, commands, _ = self.run_script("ffi", "mock-server", prebuilt="1")
+        assert (code, commands) == (0, [])
+        assert all(os.access(path, os.X_OK) for path in paths)
+
+    def test_a_missing_or_empty_prebuilt_file_fails(self) -> None:
+        """A silent build would hide that the shared job is not used."""
+        self.write("ffi")
+        code, commands, output = self.run_script("ffi", "mock-server", prebuilt="1")
+        assert (code, commands) == (1, [])
+        assert "there is no e2e/rust/target/release/mock-server" in output
+        self.write("mock-server")[0].write_bytes(b"")
+        assert self.run_script("mock-server", prebuilt="1")[0] == 1
+
+    def test_an_unknown_part_fails(self) -> None:
+        """A typo builds nothing."""
+        assert self.run_script("fii")[0] == 2
+        assert self.run_script()[0] == 2
+
+
 class RepositoryWorkflowTests(unittest.TestCase):
     """Check what one workflow of this repository relies on in another."""
 
@@ -369,6 +429,30 @@ class RepositoryWorkflowTests(unittest.TestCase):
         legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_the_shared_native_code_is_compiled_once(self) -> None:
+        """No Linux leg compiles the C library or the mock server, in a step or in the `before` command of its suite."""
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        steps = jobs["bindings"]["steps"]
+        crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        legs = jobs["bindings"]["strategy"]["matrix"]["include"]
+        linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu") and leg["language"] not in ("rust", "php")]
+        assert linux
+        for language in linux:
+            with self.subTest(language=language):
+                before = crates[language.replace("-", "_")]["before"]
+                assert "native_build.py" in before
+                assert "-p spikard-ffi" not in before
+                assert "--bin mock-server" not in before
+        builds = [step for step in steps if "spikard-ffi" in str(step) or "native_build.py" in str(step)]
+        assert [step["if"] for step in builds] == ["matrix.language == 'swift'"]
+        uploaded = next(step["with"] for step in jobs["native"]["steps"] if "upload-artifact" in step.get("uses", ""))
+        downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
+        assert uploaded["name"] == downloaded["name"]
+        files = [file for build in native_build.BUILDS.values() for file in build.files]
+        assert uploaded["path"].split() == [file.replace(".dylib", ".so") for file in files]
+        suite = next(step for step in steps if step.get("run") == "mise run ${{ matrix.language }}:e2e")
+        assert "runner.os == 'Linux'" in suite["env"][native_build.PREBUILT]
 
     def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
         """No language is analyzed twice: the second upload would replace the first."""
