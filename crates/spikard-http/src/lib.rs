@@ -20,6 +20,8 @@ pub mod auth;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod background;
 pub mod config;
+#[cfg(not(target_arch = "wasm32"))]
+mod connection;
 pub mod cors;
 pub mod di_handler;
 pub mod error;
@@ -51,8 +53,8 @@ pub mod websocket;
 mod handler_trait_tests;
 
 pub use asyncapi::{
-    AsyncApiConfig, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation, ValidateRequest, ValidationResponse,
-    parse_asyncapi_value, validate_message,
+    AsyncApiConfig, AsyncApiError, ChannelSchemas, ParseResult, ParsedChannel, ParsedMessage, ParsedOperation,
+    ValidateRequest, ValidationResponse, parse_asyncapi_value, validate_message,
 };
 pub use auth::{ApiKeyVerifier, Claims, api_key_auth_middleware, authorization_middleware};
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,6 +62,8 @@ pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata
 #[cfg(not(target_arch = "wasm32"))]
 pub use config::build_server_runtime;
 pub use config::{ResponseValidationMode, ServerConfig, ServerConfigBuilder, StaticFilesConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use connection::{Cancellation, ConnectionId};
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use error::ServerError;
@@ -98,11 +102,14 @@ pub use spikard_core::{
     InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use sse::{SseConfig, SseEvent, SseEventProducer, SseState, sse_handler};
+pub use sse::{SseConfig, SseContext, SseEvent, SseEventProducer, SseProducerFactory, SseRoute};
 #[cfg(not(target_arch = "wasm32"))]
 pub use testing::{ResponseSnapshot, SnapshotError, snapshot_response};
 #[cfg(not(target_arch = "wasm32"))]
-pub use websocket::{WebSocketConfig, WebSocketHandler, WebSocketState, websocket_handler};
+pub use websocket::{
+    CloseFrame, CloseReason, InvalidCloseFrame, MessageFormat, WebSocketConfig, WebSocketContext, WebSocketHandler,
+    WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError, WebSocketSender,
+};
 
 /// Reexport from spikard_core for convenience
 pub use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;

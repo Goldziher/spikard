@@ -13,7 +13,7 @@ pub(crate) use resolve::ServerLimits;
 
 use crate::{ApiKeyConfig, CompressionConfig, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig, middleware};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{BackgroundTaskConfig, SecurityHeadersConfig};
+use crate::{BackgroundTaskConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::runtime::Runtime;
@@ -197,6 +197,12 @@ pub struct ServerConfig {
     /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
     #[cfg(not(target_arch = "wasm32"))]
     pub security_headers: SecurityHeadersConfig,
+    /// Settings of the WebSocket routes. A route with settings of its own uses none of these.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub websocket: WebSocketConfig,
+    /// Settings of the routes that send server-sent events. A route with settings of its own uses none of these.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub sse: SseConfig,
     /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -241,6 +247,10 @@ impl Default for ServerConfig {
             response_validation: ResponseValidationMode::Off,
             #[cfg(not(target_arch = "wasm32"))]
             security_headers: SecurityHeadersConfig::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            websocket: WebSocketConfig::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            sse: SseConfig::default(),
             di_container: None,
         }
     }

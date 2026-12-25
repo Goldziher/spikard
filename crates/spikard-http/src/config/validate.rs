@@ -34,6 +34,8 @@ impl ServerConfig {
                 RateLimiter::from_config("rate_limit", config)?;
             }
             check_background_tasks(&self.background_tasks)?;
+            self.websocket.check("websocket")?;
+            self.sse.check("sse")?;
         }
         if let Some(config) = &self.jwt_auth {
             JwtVerifier::from_config("server.jwt_auth", config)?;
@@ -143,7 +145,7 @@ mod tests {
     use super::*;
     use crate::{
         ApiKeyConfig, AuthorizationConfig, CompressionConfig, CorsConfig, JwtConfig, RateLimitConfig,
-        SecurityHeadersConfig,
+        SecurityHeadersConfig, SseConfig, WebSocketConfig,
     };
 
     const SECRET: &str = "a-test-secret-that-has-32-bytes!";
@@ -258,6 +260,38 @@ mod tests {
                 "server.api_key_auth",
                 ServerConfig {
                     api_key_auth: Some(ApiKeyConfig::default()),
+                    ..ServerConfig::default()
+                },
+            ),
+        ];
+
+        for (field, config) in cases {
+            let error = config.validate().expect_err(field);
+
+            assert!(error.to_string().starts_with(field), "{field}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_settings_of_connection_routes_are_checked() {
+        let cases = [
+            (
+                "websocket.send_buffer",
+                ServerConfig {
+                    websocket: WebSocketConfig {
+                        send_buffer: Some(0),
+                        ..WebSocketConfig::default()
+                    },
+                    ..ServerConfig::default()
+                },
+            ),
+            (
+                "sse.buffer",
+                ServerConfig {
+                    sse: SseConfig {
+                        buffer: Some(0),
+                        ..SseConfig::default()
+                    },
                     ..ServerConfig::default()
                 },
             ),

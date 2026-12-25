@@ -19,12 +19,12 @@ use crate::server::security_headers::SecurityHeaders;
 use crate::server::stack::Stack;
 use crate::server::{Step, static_files};
 use crate::service::{AppResources, AppService};
-use crate::sse::{SseEventProducer, SseState, sse_handler};
-use crate::websocket::{WebSocketHandler, WebSocketState, websocket_handler};
+use crate::sse::{ErasedSseRoute, SseProducerFactory, SseRoute};
+use crate::websocket::{ErasedWebSocketRoute, WebSocketHandlerFactory, WebSocketRoute};
 use crate::{Handler, JsonRpcConfig, JsonRpcMethodInfo, Route, RouteMetadata, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::http::Method;
-use axum::routing::{MethodRouter, get, post};
+use axum::routing::{MethodRouter, post};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -35,11 +35,10 @@ struct HandlerRoute {
     handler: Arc<dyn Handler>,
 }
 
-/// An SSE or WebSocket route.
-struct ConnectionRoute {
-    family: RouteFamily,
-    template: String,
-    service: MethodRouter,
+/// A route whose connections stay open.
+enum ConnectionRoute {
+    Sse(ErasedSseRoute),
+    WebSocket(ErasedWebSocketRoute),
 }
 
 /// Collects the routes of an application, from every source, and builds one [`AppService`] from them.
@@ -93,29 +92,15 @@ impl RouterBuilder {
         Ok(self)
     }
 
-    /// Add a route that sends server-sent events. [`build`](Self::build) checks the path.
-    pub fn sse<P>(&mut self, path: impl AsRef<str>, state: SseState<P>) -> &mut Self
-    where
-        P: SseEventProducer + 'static,
-    {
-        self.connections.push(ConnectionRoute {
-            family: RouteFamily::ServerSentEvents,
-            template: template_of(path.as_ref()),
-            service: get(sse_handler::<P>).with_state(state),
-        });
+    /// Add a route that sends server-sent events. [`build`](Self::build) checks the path and the settings.
+    pub fn sse<F: SseProducerFactory>(&mut self, route: SseRoute<F>) -> &mut Self {
+        self.connections.push(ConnectionRoute::Sse(route.erase()));
         self
     }
 
-    /// Add a route that accepts WebSocket connections. [`build`](Self::build) checks the path.
-    pub fn websocket<H>(&mut self, path: impl AsRef<str>, state: WebSocketState<H>) -> &mut Self
-    where
-        H: WebSocketHandler + 'static,
-    {
-        self.connections.push(ConnectionRoute {
-            family: RouteFamily::WebSocket,
-            template: template_of(path.as_ref()),
-            service: get(websocket_handler::<H>).with_state(state),
-        });
+    /// Add a route that accepts WebSocket connections. [`build`](Self::build) checks the path and the settings.
+    pub fn websocket<F: WebSocketHandlerFactory>(&mut self, route: WebSocketRoute<F>) -> &mut Self {
+        self.connections.push(ConnectionRoute::WebSocket(route.erase()));
         self
     }
 
@@ -175,13 +160,8 @@ impl RouterBuilder {
         let mut routes = RouteCollector::new(&config, probe.clone())?;
         let supplied_openrpc = api_documents::supplied_openrpc(handlers.iter().map(|handler| &handler.route))?;
         let metadata = routes.add_handlers(handlers)?;
-        for ConnectionRoute {
-            family,
-            template,
-            service,
-        } in connections
-        {
-            routes.add_service(family, Some(Method::GET), template, service)?;
+        for route in connections {
+            routes.add_connection(route)?;
         }
         for router in attached {
             routes.table.attach(router);
@@ -279,6 +259,23 @@ impl<'a> RouteCollector<'a> {
         })?;
         self.methods.extend(jsonrpc_method.map(|method| (method, runtime)));
         Ok(())
+    }
+
+    fn add_connection(&mut self, route: ConnectionRoute) -> Result<(), BuildError> {
+        let config = self.config;
+        let (family, template, service) = match route {
+            ConnectionRoute::Sse(route) => (
+                RouteFamily::ServerSentEvents,
+                route.template(),
+                route.into_service(&config.sse)?,
+            ),
+            ConnectionRoute::WebSocket(route) => (
+                RouteFamily::WebSocket,
+                route.template(),
+                route.into_service(&config.websocket)?,
+            ),
+        };
+        self.add_service(family, Some(Method::GET), template, service)
     }
 
     fn add_service(

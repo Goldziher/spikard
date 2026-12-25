@@ -5,7 +5,7 @@ use crate::{
     ApiKeyConfig, CompressionConfig, ConfigError, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{BackgroundTaskConfig, SecurityHeadersConfig};
+use crate::{BackgroundTaskConfig, SecurityHeadersConfig, SseConfig, WebSocketConfig};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, FactoryDependency, ValueDependency};
 use std::time::Duration;
 
@@ -90,6 +90,20 @@ impl ServerConfigBuilder {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn security_headers(mut self, security_headers: SecurityHeadersConfig) -> Self {
         self.config.security_headers = security_headers;
+        self
+    }
+
+    /// Set the settings of the WebSocket routes that have none of their own
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn websocket(mut self, websocket: WebSocketConfig) -> Self {
+        self.config.websocket = websocket;
+        self
+    }
+
+    /// Set the settings of the routes that send server-sent events and have none of their own
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sse(mut self, sse: SseConfig) -> Self {
+        self.config.sse = sse;
         self
     }
 

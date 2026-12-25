@@ -9,6 +9,10 @@
 //!
 //! All business logic lives here. Language bindings only wire config and convert types.
 
+mod schemas;
+
+pub use schemas::{AsyncApiError, ChannelSchemas};
+
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};

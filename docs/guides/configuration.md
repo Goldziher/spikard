@@ -114,6 +114,28 @@ The whole multipart body must also fit in `max_body_size`, or in the body limit 
 
 Spikard parses a body as multipart only when its `Content-Type` is `multipart/form-data`.
 
+- `websocket` and `sse` – settings of the WebSocket and the SSE routes, which are a Rust API. Each limit counts for one
+  route. A route with settings of its own uses none of these.
+
+| Setting of `websocket` | Default | `0` |
+| --- | --- | --- |
+| `max_frame_size` | 64 KiB; a larger frame closes the connection with code 1009 | no limit |
+| `max_message_size` | 1 MiB; a larger message closes the connection with code 1009 | no limit |
+| `send_buffer` | 64 messages that wait for a slow client | not valid |
+| `ping_interval_ms` | 30,000 | no pings |
+| `max_connections` | 10,000; one more answers 503 | no limit |
+| `allowed_origins` | the CORS policy of the route, or the same origin if there is none | |
+| `subprotocols` | none | |
+
+| Setting of `sse` | Default | `0` |
+| --- | --- | --- |
+| `keep_alive_ms` | 15,000 | no comments |
+| `keep_alive_text` | `keep-alive`, without a line break | |
+| `buffer` | 16 events that wait for a slow client | not valid |
+| `max_connections` | 10,000; one more answers 503 | no limit |
+
+Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
+
 ## Middleware Defaults
 
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
