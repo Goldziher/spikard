@@ -4,7 +4,8 @@
 //! smallest Spikard server, and every other benchmark changes one setting of that server. The request and the
 //! reply are the same in all of them. `mise run bench:micro` prints what each adds to the first two.
 //!
-//! A `Case` proves on the router it times that its middleware runs, and that no other one does.
+//! Each `Case` checks that its middleware runs, and that no other one that marks the response does. The rate
+//! limiter is checked on a router that differs from the timed one only in its burst.
 
 use crate::support::{KB, RecordingHandler, bench_requests, json_document, runtime, send};
 use axum::Router;
@@ -24,6 +25,7 @@ use std::future::{Future, pending};
 use std::io::Read;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::runtime::Runtime;
 
 const PATH: &str = "/stack";
@@ -219,16 +221,22 @@ fn with_hooks(reply: &Bytes, registered: LifecycleHooks, named: LifecycleHooksCo
     server(reply, config, Some(named))
 }
 
+/// The response hook sets its header only if the request hook ran before it, so the header shows both.
 fn hooked(reply: &Bytes) -> Router {
+    let request_hook_ran = Arc::new(AtomicBool::new(false));
+    let ran = Arc::clone(&request_hook_ran);
     let registered = LifecycleHooks::builder()
-        .on_request(request_hook(HOOK_NAME, |request| async move {
-            Ok(HookResult::Continue(request))
+        .on_request(request_hook(HOOK_NAME, move |request| {
+            ran.store(true, Ordering::Relaxed);
+            async move { Ok(HookResult::Continue(request)) }
         }))
-        .on_response(response_hook(HOOK_NAME, |mut response| async move {
-            response
-                .headers_mut()
-                .insert(HOOK_HEADER, HeaderValue::from_static("ran"));
-            Ok(HookResult::Continue(response))
+        .on_response(response_hook(HOOK_NAME, move |mut response| {
+            if request_hook_ran.swap(false, Ordering::Relaxed) {
+                response
+                    .headers_mut()
+                    .insert(HOOK_HEADER, HeaderValue::from_static("ran"));
+            }
+            async move { Ok(HookResult::Continue(response)) }
         }))
         .build();
     let hook = LifecycleHookRef {
