@@ -6,7 +6,7 @@ MCP server.
 ## Install
 
 ```bash
-npm install -g @spikard/cli
+brew install goldziher/tap/spikard
 ```
 
 [Installation](../getting-started/installation.md#cli) lists the other ways.

@@ -11,8 +11,10 @@ What works today is code generation: write a `.proto` file and generate typed me
 ## 1. Install the tools
 
 ```bash
-npm install -g @spikard/cli
+brew install goldziher/tap/spikard
 ```
+
+[Installation](../getting-started/installation.md#cli) lists the other ways.
 
 ## 2. Write a .proto file
 

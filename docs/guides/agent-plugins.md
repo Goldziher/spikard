@@ -1,19 +1,29 @@
 # Coding agent plugins
 
-Spikard bundles one public skill with six reference files for Claude Code, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins 1.0 and Copilot. Pi installs the public skill and does not expose MCP.
+The Spikard plugin gives a coding agent the public skill `spikard`, which shows how to build a service in Python, TypeScript, Ruby and Rust, and a connection to the Spikard MCP server.
 
 ## The Spikard CLI
 
 The MCP server is part of the Spikard CLI. The plugin starts the first of these that works:
 
 1. The `spikard` command on `PATH`.
-2. `@spikard/cli` from npm, through `npx`, in the version of the plugin. This needs Node.js and no installation.
+2. `@spikard/cli` from npm, through `npx`, in the version of the plugin. This needs Node.js and no installation. The package is not published yet, so install the command until then.
 
-If neither works, the launcher says so and lists the ways to [install the CLI](../getting-started/installation.md#cli), for example `npm install -g @spikard/cli`. The framework bindings do not contain it. The launcher is part of the MCP configuration, so it does not depend on the working directory of the client. It needs `sh` on `PATH`; on Windows, Git Bash and WSL have one.
+If neither works, the launcher says so and lists the ways to [install the CLI](../getting-started/installation.md#cli), for example `brew install goldziher/tap/spikard`. The framework bindings do not contain it. The launcher is part of the MCP configuration, so it does not depend on the working directory of the client. It needs `sh` on `PATH`; on Windows, Git Bash and WSL have one.
 
 Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. The server has twelve tools, including SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key is needed, and stdio needs no authentication.
 
-## Install from Git or a checkout
+## Install
+
+You can install the plugin in these clients.
+
+| Client | Source | What was tested |
+| --- | --- | --- |
+| Claude Code | This repository as a marketplace | The install command, with a local copy of the marketplace |
+| OpenCode | Checkout, or `@goldziher/opencode-spikard` on npm | CI registers the skill and the MCP server with the OpenCode SDK, from the checkout |
+| Hermes | Checkout, or `spikard-hermes-plugin` on PyPI | CI installs the directory of the checkout and finds the skill and the tool |
+
+Both registry packages have version 0.17.2, which is older than this page and does not have the skill and the launcher that it describes.
 
 Claude Code:
 
@@ -22,26 +32,19 @@ Claude Code:
 /plugin install spikard@spikard
 ```
 
-Codex: add `Goldziher/spikard` as a marketplace in its plugin manager, then install `spikard`. Both `.codex-plugin/plugin.json` and portable `plugin.json` are generated. The root marketplace index registers the curated child plugin rather than repository maintainer instructions.
+OpenCode: add the absolute path of `plugin/.opencode/plugins/spikard.js` in a checkout to the `plugin` array of `opencode.json`. The skill has the name `spikard/spikard`.
 
-OpenCode uses the package name `@goldziher/opencode-spikard` after publication; for a checkout add the absolute `plugin/.opencode/plugins/spikard.js` path to `opencode.json`'s `plugin` array. It registers the namespaced `spikard/spikard` skill.
+Hermes: copy `plugin/.hermes/plugins/spikard` to `$HERMES_HOME/plugins/spikard` and enable `spikard` in the plugin settings. The tool `spikard_call` takes `tool` and `tool_arguments`; its tool `list_tools` returns the schemas of the server.
 
-Pi:
+## Other clients
 
-```bash
-pi install /absolute/path/to/spikard/plugin
-# After the first npm publication:
-pi install npm:@goldziher/opencode-spikard
-```
+The repository also has generated manifests for Codex, Cursor, Gemini, Kimi, Pi, Factory, Copilot and Agent Plugins 1.0, in `plugin/`. No installation of them is tested, so this page gives no command. For such a client:
 
-Gemini: `gemini extensions install /absolute/path/to/spikard/plugin`. Hermes: copy `plugin/.hermes/plugins/spikard` into `$HERMES_HOME/plugins/spikard` and enable `spikard` in the Hermes plugin settings, or install the generated wheel. Its `spikard_call` tool accepts `tool` and optional `tool_arguments`; `list_tools` discovers the installed server schemas. Skills and all supporting resources ship with both forms.
-
-Cursor: install the portable plugin from `plugin/.cursor-plugin/plugin.json`, or import the Cursor team marketplace produced by the release workflow. Kimi reads `plugin/kimi.plugin.json`; CLI installation requires a client version that supports plugins. Factory reads `plugin/.factory-plugin/plugin.json`, Copilot and Agent Plugins use `plugin/plugin.json`. Match the client version's native installation UI to the generated manifest, then confirm `spikard` is discovered before invoking it.
-
-Standalone skills: copy `skills/spikard` into the client's skills directory, retaining the entire `references/` folder. This provides instructions only; configure the local MCP server separately if the client supports it.
+1. Copy the directory `skills/spikard`, with its `references/`, to the skills directory of the client.
+2. If the client supports MCP, add the [server](../mcp.md) to its configuration. Pi has the skill only.
 
 ## Maintain and publish
 
-Author product content in `plugin/.ai-rulez/`; repository governance stays in `.ai-rulez/`. Both use a separate `config.plugins.toml` layer. Run `mise run plugin:generate`, `mise run ai:check`, and the public resource/native SDK tests before committing. Public `skills/` bytes are generated from the curated native bundle, with ownership hashes and drift checks.
+Author product content in `plugin/.ai-rulez/`; repository governance stays in `.ai-rulez/`. Both use a separate `config.plugins.toml` layer. The programs of the skill come from `examples/`. Run `mise run plugin:generate`, `mise run ai:check`, and the public resource/native SDK tests before committing. Public `skills/` bytes are generated from the curated native bundle, with ownership hashes and drift checks.
 
-The [publishing setup](https://github.com/Goldziher/spikard/blob/main/.github/PLUGIN-PUBLISHING.md) describes GitHub artifacts, npm and PyPI trusted publishers. Until the new packages are first published, use the checkout paths above. Registry versions are immutable; a subsequent changed bundle needs a new version.
+The [publishing setup](https://github.com/Goldziher/spikard/blob/main/.github/PLUGIN-PUBLISHING.md) describes GitHub artifacts, npm and PyPI trusted publishers. Registry versions are immutable; a subsequent changed bundle needs a new version.

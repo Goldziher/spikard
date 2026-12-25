@@ -66,7 +66,7 @@ Each binding ships through its native package manager.
 | Target | Package | Install |
 | --- | --- | --- |
 | Rust | `{{ package.rust }}` on crates.io | `cargo add {{ package.rust }}` |
-| CLI | `@spikard/cli` on npm | `npm install -g @spikard/cli`, `brew install goldziher/tap/spikard` or `cargo binstall spikard-cli` |
+| CLI | `spikard-cli` on crates.io | `brew install goldziher/tap/spikard`, `cargo binstall spikard-cli`, or `npm install -g @spikard/cli` once it is published |
 | Python | `{{ package.python }}` on PyPI | `pip install {{ package.python }}` |
 | Node.js | `{{ package.node }}` on npm | `pnpm add {{ package.node }}` |
 | WASM | `{{ package.wasm }}` on npm | `pnpm add {{ package.wasm }}` |
@@ -119,7 +119,7 @@ See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the fu
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+The Spikard plugin installs in Claude Code, OpenCode and Hermes. It has the `skills/spikard` skill, which shows an agent how to build a service in Python, TypeScript, Ruby and Rust, and connects the agent to the MCP server. Other clients can use the skill from a checkout. See the [installation guide](docs/guides/agent-plugins.md).
 
 ## SQL to HTTP
 
