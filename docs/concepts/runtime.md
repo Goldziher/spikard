@@ -32,7 +32,8 @@ A server that is told to stop ends in this order:
 
 All of this has to fit in `shutdown_timeout_ms`, 30 seconds by default. After that the server aborts what is left and
 reports an error: `ServerError::DrainTimeout` with the number of aborted connections, or `ServerError::Background` for
-tasks. A second signal aborts at once.
+tasks. A second signal aborts at once. A WebSocket handler that is still running is dropped, and its `on_disconnect` has
+one second.
 
 An open event stream or WebSocket therefore delays the end until the timeout. Close such connections in your handler if
 the server has to end sooner.

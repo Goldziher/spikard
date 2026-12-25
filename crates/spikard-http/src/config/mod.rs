@@ -8,6 +8,7 @@ mod resolve;
 mod validate;
 
 pub use builder::ServerConfigBuilder;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use resolve::ServerLimits;
 
 use crate::{ApiKeyConfig, CompressionConfig, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig, middleware};
@@ -121,7 +122,8 @@ pub struct ServerConfig {
     /// Milliseconds that a response stream, an SSE stream or a WebSocket connection may stay silent (default: 60000). It
     /// is closed after that. 0 turns the limit off
     ///
-    /// Keep-alive comments, pings and pongs do not count as activity.
+    /// Keep-alive comments, pings and pongs do not count as activity. A connection is also closed when its client takes
+    /// no data of a response for that long.
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum number of open connections (default: 0, no limit). More connections wait until one is closed
     pub max_connections: Option<u32>,
@@ -266,6 +268,8 @@ impl ServerConfig {
     /// Compared with the default, a body can have 64 MiB and 1000 multipart parts, a response can take five minutes and
     /// a stream can stay silent for an hour. The client receives the cause of a failure, and a response that does not
     /// match its schema is logged. The address, the authentication and every other setting are those of the default.
+    ///
+    /// GraphQL introspection stays off: build the schema with `SchemaConfig::development()` to turn it on.
     ///
     /// Do not use it for a server that others can reach. The server logs a warning when it is built with it.
     #[must_use]

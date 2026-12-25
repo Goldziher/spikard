@@ -66,11 +66,13 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 
 - `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
   does not start. With port `0` the system chooses a free port; in Rust, the handle of `App::start` has it
-- `max_body_size` – limit for a request body in bytes. A larger one answers 413
+- `max_body_size` – limit for a request body in bytes. A larger one answers 413. A route can have its own limit, and `0`
+  turns it off there too
 - `header_read_timeout_ms` – how long a client may take to send the headers of a request. Then the connection closes
 - `response_headers_timeout_ms` – how long a request may take until its response starts. Then it answers 408
 - `stream_idle_timeout_ms` – how long a response stream, an SSE stream or a WebSocket connection may stay silent. Then
-  it closes. Keep-alive comments, pings and pongs do not count
+  it closes. Keep-alive comments, pings and pongs do not count. A connection also closes when the client takes no data of
+  a response for that long
 - `max_connections` – how many connections may be open at the same time. Further ones wait
 - `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them. See
   [Stopping a server](../concepts/runtime.md#stopping-a-server)
@@ -95,6 +97,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `stop_accept_window_ms` | 0 |
 
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
+It does not turn GraphQL introspection on: use [`SchemaConfig::development()`](graphql.md) for the schema as well.
 
 - `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
   off. In Rust, a route can override each limit with `RouteBuilder::multipart`.

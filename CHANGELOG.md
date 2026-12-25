@@ -96,10 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `ServerConfig` has new limits. `None` is the default of a limit, and 0 turns it off. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old and the new fields.
   - `header_read_timeout_ms` (10 seconds) closes a connection without a complete request head.
   - `response_headers_timeout_ms` (30 seconds) replaces `request_timeout`, which had no default.
-  - `stream_idle_timeout_ms` (60 seconds) closes a response stream, an SSE stream or a WebSocket connection that stays silent. Only events, body chunks and text or binary messages count; keep-alive comments, pings and pongs do not.
+  - `stream_idle_timeout_ms` (60 seconds) closes a response stream, an SSE stream or a WebSocket connection that stays silent. Only events, body chunks and text or binary messages count; keep-alive comments, pings and pongs do not. It also closes a connection whose client takes no data of a response for that long.
   - `shutdown_timeout_ms` (30 seconds) replaces `shutdown_timeout`, and `handle_signals` replaces `graceful_shutdown`.
   - `max_body_size` defaults to 1 MiB instead of 10 MiB, and `None` is that default instead of no limit.
 - **Breaking:** a `request_timeout` of 0 on a route turns the limit off. Before, every request to the route got 408.
+- **Breaking:** a `body_limit` of 0 on a route turns the limit off. Before, every request with a body got 413.
+- **Breaking:** `BackgroundTaskConfig.max_queue_size` limits the tasks that wait for a running one. Before, waiting tasks left the queue, so their number had no limit. With background tasks enabled, a `max_queue_size` or `max_concurrent_tasks` of 0 is an error when the server is built.
 - **Breaking:** the server binds `ServerConfig::port` and no longer reads the port from the environment variable `SPIKARD_SERVER_PORT`.
 - With request IDs off, the response to a failure of the server has a generated `x-request-id`, and the span of the request in the log has the same ID. A failed JSON-RPC call counts as a failure, although it answers 200. Other responses still have no ID.
 - The error of `App::run` includes the cause, such as an address that is in use.
@@ -152,7 +154,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A request body that takes longer than one second to arrive is no longer refused. `response_headers_timeout_ms` covers the arrival of the body, and a body that stalls past it answers 408.
 - Headers that an `on_request` hook changes reach authentication, the later steps and the handler.
 - `App::config` keeps the hooks that were registered before it. They run after those of the configuration.
-- A stop finishes the requests in progress and the queued background tasks, and ends within `shutdown_timeout_ms`. An open event stream no longer keeps the server running.
+- A stop finishes the requests in progress and the queued background tasks, and ends within `shutdown_timeout_ms`. An open event stream no longer keeps the server running, and a WebSocket handler that does not return is dropped.
 - A stop with background tasks enabled no longer waits a second when no task is queued, and the results of finished background tasks no longer stay in memory until the server ends.
 - `CompressionConfig.quality` sets the quality of the compressed responses, on the server and per route. Before, each encoding used its default level. A quality over 11, or over 9 when only gzip is on, is an error when the server is built.
 
