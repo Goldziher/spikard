@@ -201,6 +201,9 @@ Version 2 of the schema added `not_supported`, the loads `event_streams` and `ca
 and summaries, which is `null` for the HTTP workloads. For SSE a request is a stream, and for `calls` with a
 `batch` it is a whole batch: `message_count` counts its calls.
 
+`bench:overhead` writes the files and then fails if a result has no summary. With `--allow-incomplete` it lists these
+results and succeeds, unless an app has no complete result at all.
+
 `overhead` holds the medians of a binding divided by those of the Rust app from the same run.
 
 ### Results for publication
@@ -212,6 +215,9 @@ noise floor there, compares the bindings, checks the files as the docs build doe
 ```sh
 gh workflow run bench-overhead.yaml --field runner=<label of the benchmark host>
 ```
+
+It passes `--allow-incomplete`, because the Ruby app cannot finish every wait workload, and warns about each result
+that is missing. The page shows `no result` for these.
 
 The three comparisons take about four and a half hours with the default duration. GitHub stops a job on its own
 runners after six.
@@ -242,7 +248,8 @@ To measure it on a host:
 1. Run `mise run bench:overhead` twice without changing anything, and again for more pairs.
 2. Pass the files of each app from both runs to
    `cargo run --release --package benchmark-harness -- noise-floor <first>/rust.json <second>/rust.json ...`,
-   and save what it prints.
+   and save what it prints. It refuses results without a summary. With `--allow-incomplete` it leaves out and lists
+   those that have none in either file of a pair.
 3. Pass that file to the later runs with `--noise-floor FILE`.
 
 It is valid for the host it was measured on. A file with the noise floor of another host is refused, and a new

@@ -82,25 +82,28 @@ jobs:
       - name: Check the responses of the apps
         run: mise run bench:smoke -- --duration 1
 
+      # ~keep The Ruby binding runs handlers one at a time, so its waits with many connections time out. The page shows
+      # ~keep these as "no result". An app without any complete result still fails.
       - name: Measure the noise floor
         shell: bash
         run: |
           for pass in first second; do
-            mise run bench:overhead -- --duration "$DURATION" --output "$RUNNER_TEMP/noise/$pass"
+            mise run bench:overhead -- --allow-incomplete --duration "$DURATION" --output "$RUNNER_TEMP/noise/$pass"
           done
           files=()
           for app in rust python typescript ruby; do
             files+=("$RUNNER_TEMP"/noise/first/*/"$app.json" "$RUNNER_TEMP"/noise/second/*/"$app.json")
           done
-          cargo run --locked --release --package benchmark-harness -- noise-floor "${files[@]}" \
+          cargo run --locked --release --package benchmark-harness -- noise-floor --allow-incomplete "${files[@]}" \
             > "$RUNNER_TEMP/noise-floor.json"
           cat "$RUNNER_TEMP/noise-floor.json"
 
       - name: Compare the bindings with Rust
         shell: bash
         run: |
-          mise run bench:overhead -- --duration "$DURATION" --noise-floor "$RUNNER_TEMP/noise-floor.json" \
-            --output "$RUNNER_TEMP/overhead"
+          mise run bench:overhead -- --allow-incomplete --duration "$DURATION" \
+            --noise-floor "$RUNNER_TEMP/noise-floor.json" --output "$RUNNER_TEMP/overhead" 2>&1 |
+            sed 's/^incomplete: /::warning::Fewer than five valid runs, so no result: /'
 
       # ~keep Renders the page from the four files as the docs build does, so files it would refuse fail here.
       - name: Check that the results can be published

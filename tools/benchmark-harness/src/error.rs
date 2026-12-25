@@ -59,6 +59,9 @@ pub enum Error {
     #[error("the apps did not answer every request of the load as expected:\n{}", .0.join("\n"))]
     LoadFailed(Vec<String>),
 
+    #[error("fewer than five valid runs:\n{}", .0.join("\n"))]
+    Incomplete(Vec<String>),
+
     #[error("there is no workload '{0}'")]
     UnknownWorkload(String),
 
