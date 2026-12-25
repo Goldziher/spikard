@@ -27,7 +27,7 @@ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8000/o
 ```
 
 ```text
-404 application/problem+json
+404 application/problem+json; charset=utf-8
 ```
 
 Order 2 has been shipped, so cancelling it gets status 409:
