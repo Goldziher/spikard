@@ -128,7 +128,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
 
 /// Give every service entrypoint a `config_json` parameter and apply it to the `App` it builds.
 ///
-/// The parameter is optional, because alef's `service.py` calls the entrypoints without it.
+/// The parameter is optional, because the type stub alef writes for the entrypoints does not have it.
 fn accept_config(api: &ApiSurface, files: &mut [GeneratedFile]) -> Result<()> {
     let entrypoints: usize = api.services.iter().map(|service| service.entrypoints.len()).sum();
     if entrypoints == 0 {
@@ -309,10 +309,30 @@ mod tests {
     fn the_ergonomic_app_passes_its_configuration_to_both_entrypoints() {
         let (_, app) = STATIC_FILES.iter().find(|(path, _)| *path == "app.py").unwrap();
         for call in [
-            "app_run(self._app._registrations, _config_json(self._config))",
-            "app_into_router(self._app._registrations, _config_json(self._config))",
+            "app_run(self._registrations, _config_json(self._config))",
+            "app_into_router(self._registrations, _config_json(self._config))",
         ] {
             assert_eq!(app.matches(call).count(), 1, "app.py must call {call}");
         }
+    }
+
+    #[test]
+    fn app_py_is_the_only_file_that_defines_an_app() {
+        let config: toml::Value = toml::from_str(ALEF_TOML).unwrap();
+        let owned = config["workspace"]["ownership"]["user_owned"].as_array().unwrap();
+        assert!(
+            owned
+                .iter()
+                .any(|path| path.as_str() == Some("packages/python/spikard/service.py"))
+        );
+        let service = include_str!("../../../../packages/python/spikard/service.py");
+        assert!(service.contains("from .app import App"));
+
+        let sources = STATIC_FILES.iter().copied().chain([("service.py", service)]);
+        let defining: Vec<&str> = sources
+            .filter(|(_, source)| source.lines().any(|line| line.trim_start().starts_with("class App")))
+            .map(|(path, _)| path)
+            .collect();
+        assert_eq!(defining, ["app.py"]);
     }
 }
