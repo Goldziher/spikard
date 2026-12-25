@@ -58,6 +58,7 @@ jobs:
               - "*"
               - ".github/**"
               - ".cargo/**"
+              - ".config/**"
               - "mise-tasks/**"
               - ".ai-rulez/**"
               - "crates/**"

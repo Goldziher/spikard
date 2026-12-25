@@ -1,0 +1,24 @@
+# scripts/ci/python/rust_tests.py and rust_coverage.py run the Rust tests with cargo-nextest and read this report. ~keep
+[profile.default.junit]
+path = "junit.xml"
+# An ignored test counts as a known test, so the scripts can compare the report with the list that cargo prints. ~keep
+report-skipped = "ignored"
+
+# These tests run cargo on a generated project, in one shared target directory. The locks in spikard-cli's
+# tests/support/quality.rs and graphql_codegen_integration.rs hold only within a process, and nextest starts one per
+# test. ~keep
+[test-groups]
+generated-cargo = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = """
+package(=spikard-cli) & (
+  test(=asyncapi_test_app_rust_passes_quality_gates)
+  | test(=rust_openapi_auth_service_example_validates)
+  | test(=test_rust_generated_graphql_validates)
+  | test(=test_rust_generated_graphql_with_interface_validates)
+  | test(=test_rust_generated_graphql_with_subscription_validates)
+  | test(=test_rust_quality_validator_accepts_valid_code)
+)
+"""
+test-group = "generated-cargo"

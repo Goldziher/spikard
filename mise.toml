@@ -54,6 +54,7 @@ description = "Install all dependencies and setup development environment"
 run = [
   "mise install",
   { task = "rust:install" },
+  { task = "rust:nextest:install" },
   "python3 scripts/setup_bindings.py",
   { task = "governance:hooks:install" },
 ]
@@ -359,7 +360,10 @@ run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
-cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
+status=0
+python3 scripts/ci/python/rust_tests.py --workspace --release {{vars.alef_excludes}} || status=$?
+cargo test --locked --no-fail-fast --doc --workspace --release {{vars.alef_excludes}} || status=$?
+exit "$status"
 """
 
 [tasks."rust:test:ci"]
@@ -384,11 +388,9 @@ description = "Run the Rust tests that rust:coverage leaves out: the doctests, a
 # ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
 run = [
   """\
-  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+  python3 scripts/ci/python/rust_tests.py --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
-  """\
-  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
-    --package spikard-core --package spikard-graphql --package spikard-http""",
+  "cargo test --locked --no-fail-fast --doc --workspace {{vars.alef_excludes}}",
 ]
 
 [tasks."rust:check:msrv"]
@@ -424,6 +426,11 @@ run = "cargo fmt --all -- --check"
 [tasks."rust:deny"]
 description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
 run = "python3 scripts/ci/python/cargo_deny.py"
+
+[tasks."rust:nextest:install"]
+description = "Install the cargo-nextest release that runs the Rust tests"
+# cargo-nextest is installed with cargo, like cargo-public-api: mise.lock has no entry for it. ~keep
+run = "cargo install --locked cargo-nextest@0.9.154"
 
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
@@ -944,6 +951,7 @@ run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
+  "uv run --no-project python scripts/tests/test_rust_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_published_suite.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
