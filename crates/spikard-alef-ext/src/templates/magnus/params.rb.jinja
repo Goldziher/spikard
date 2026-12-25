@@ -4,15 +4,11 @@
 #
 # +Spikard::App+ does not read these types from a handler yet. It binds the keywords of a handler to path
 # and query values by name, and a plain keyword default such as +limit: 10+ applies when the query leaves
-# the value out. For headers and cookies use +Spikard::App#register_route+, whose handler receives the
-# whole request:
+# the value out. Headers and cookies are in the request, the last positional argument of a handler:
 #
-#   builder = Spikard::RouteBuilder.new(:Get, "/items")
-#   app.register_route(builder, lambda do |request|
-#     agent = request["headers"]["user-agent"]
-#     session = request["cookies"]["session"]
-#     { status_code: 200, content: { agent: agent, session: session }, headers: {} }
-#   end)
+#   app.get("/items") do |request|
+#     { agent: request["headers"]["user-agent"], session: request["cookies"]["session"] }
+#   end
 
 module Spikard
   # Base class for all parameter wrappers.

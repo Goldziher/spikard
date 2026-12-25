@@ -1,0 +1,160 @@
+# frozen_string_literal: true
+
+require_relative "../../lib/spikard"
+
+# Snapshots of the public API. A change here is a change for users: list it in CHANGELOG.md.
+RSpec.describe Spikard do
+  let(:constants) do
+    %i[
+      ApiKeyAuthConfig
+      ApiKeyConfig
+      App
+      AppError
+      AsyncApiConfig
+      AuthenticationError
+      AuthorizationConfig
+      AuthorizationError
+      BackgroundJobMetadata
+      BackgroundTaskConfig
+      Body
+      BuildingFailedError
+      ComplexityLimitExceededError
+      CompressionConfig
+      ContactInfo
+      Cookie
+      CorsConfig
+      DecodeError
+      DepthLimitExceededError
+      DynamicSchemaConfig
+      ExecutionError
+      FieldErrorSpec
+      FullSchemaConfig
+      GraphQLError
+      GraphQLErrorInfo
+      GraphQLRouteConfig
+      GraphQLSubscriptionSnapshot
+      GrpcConfig
+      Header
+      HookRegistry
+      InternalError
+      Introspection
+      IntrospectionDisabledError
+      InvalidInputError
+      JsonError
+      JsonRpcConfig
+      JsonRpcMethodInfo
+      JwtAuthConfig
+      JwtConfig
+      LicenseInfo
+      LifecycleHookRef
+      LifecycleHooksConfig
+      NotFoundError
+      OpenApiConfig
+      ParamBase
+      ParseError
+      ParseRequest
+      ParseResult
+      ParsedChannel
+      ParsedMessage
+      ParsedOperation
+      Path
+      ProblemDetails
+      Query
+      QueryMutationConfig
+      QueryOnlyConfig
+      RateLimitConfig
+      RateLimitExceededError
+      RequestHandlingError
+      RequestIdConfig
+      Response
+      ResponseSnapshot
+      RouteError
+      SchemaBuildError
+      SchemaConfig
+      SchemaError
+      SecuritySchemeInfo
+      SecuritySchemeInfoApiKey
+      SecuritySchemeInfoHttp
+      SerializationError
+      ServerConfig
+      ServerError
+      ServerInfo
+      SseEvent
+      StaticFilesConfig
+      TestClient
+      TestingSseEvent
+      UploadFile
+      VERSION
+      ValidateRequest
+      ValidationError
+      ValidationResponse
+      WebSocketMessage
+    ]
+  end
+
+  let(:app_methods) do
+    {
+      "add_route" => "method, path, handler, body_type:, middleware:",
+      "config" => "config",
+      "connect" => "path, middleware:, &block",
+      "delete" => "path, body:, middleware:, &block",
+      "get" => "path, middleware:, &block",
+      "head" => "path, middleware:, &block",
+      "into_router" => "",
+      "options" => "path, middleware:, &block",
+      "patch" => "path, body:, middleware:, &block",
+      "post" => "path, body:, middleware:, &block",
+      "put" => "path, body:, middleware:, &block",
+      "route" => "method, path, body:, middleware:, &block",
+      "run" => "",
+      "trace" => "path, middleware:, &block"
+    }
+  end
+
+  # The constants reachable from `namespace` without its private ones, by full name.
+  def reachable(namespace)
+    namespace.constants(false).flat_map do |name|
+      value = namespace.const_get(name, false)
+      path = "#{namespace.name}::#{name}"
+      value.is_a?(Module) && value.name == path ? [path, *reachable(value)] : [path]
+    end
+  end
+
+  def signature(method)
+    prefix = {block: "&", rest: "*", keyrest: "**"}
+    suffix = {key: ":", keyreq: ":"}
+    method.parameters.map { |kind, name| "#{prefix[kind]}#{name}#{suffix[kind]}" }.join(", ")
+  end
+
+  it "exports the listed constants" do
+    expect(described_class.constants(false)).to(match_array(constants))
+  end
+
+  it "exports one App" do
+    expect(reachable(described_class).grep(/::App\z/)).to(eq(["Spikard::App"]))
+  end
+
+  it "gives App the listed public methods" do
+    methods = Spikard::App.public_instance_methods(false)
+    signatures = methods.to_h { |name| [name.to_s, signature(Spikard::App.instance_method(name))] }
+
+    expect(signatures).to(eq(app_methods))
+    expect(signature(Spikard::App.instance_method(:initialize))).to(eq("config:"))
+  end
+
+  it "has no public module function that runs an application" do
+    expect(described_class.singleton_methods(false)).to(
+      match_array(%i[schema_full schema_query_mutation schema_query_only])
+    )
+  end
+
+  it "keeps the native service functions private" do
+    expect(described_class.const_get(:Native).singleton_methods(false)).to(match_array(%i[app_run app_into_router]))
+    expect { Spikard::Native }.to(raise_error(NameError, /private constant Spikard::Native referenced/))
+  end
+
+  it "keeps the route builder private" do
+    expect(described_class.const_get(:RouteBuilder)).to(be_a(Class))
+    expect { Spikard::RouteBuilder }.to(raise_error(NameError, /private constant Spikard::RouteBuilder referenced/))
+  end
+end

@@ -256,10 +256,26 @@ const ALEF_LAST_IMPORT: &str = "use std::sync::Arc;";
 /// The Rust helpers that read the server configuration. This is plain Rust, not rendered.
 const CONFIG_HELPERS: &str = include_str!("../templates/magnus/service_config.rs.jinja");
 
-/// Make the service entrypoints accept a server configuration as an optional second argument.
+/// The call that registers a native service function on the `Spikard` module, as alef renders it.
+fn alef_registration(entrypoint: &str) -> String {
+    format!("module.define_module_function(\"{entrypoint}\", function!(service::{entrypoint}, 1))?;")
+}
+
+/// The replacement for [`alef_registration`].
 ///
-/// It stays optional so that `Spikard.app_run(registrations)` keeps working.
-fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
+/// It registers the function on `Spikard::Native`, which `app.rb` makes a private constant, so
+/// `Spikard::App` is the only public way to run an application. `define_module` returns the module when
+/// it exists already.
+fn internal_registration(entrypoint: &str) -> String {
+    format!(
+        "module.define_module(\"Native\")?.define_module_function(\"{entrypoint}\", \
+         function!(service::{entrypoint}, -1))?;"
+    )
+}
+
+/// Move the service entrypoints to the internal module `Spikard::Native`, and make them accept a
+/// server configuration as an optional second argument.
+fn rewrite_entrypoints(files: &mut [GeneratedFile]) -> Result<()> {
     let source = Path::new(NATIVE_SOURCE_DIR);
     let service = source.join(service_api::SERVICE_FILE);
     let library = source.join("lib.rs");
@@ -281,8 +297,8 @@ fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
         replace_exactly(
             files,
             &library,
-            &format!("function!(service::{entrypoint}, 1)"),
-            &format!("function!(service::{entrypoint}, -1)"),
+            &alef_registration(entrypoint),
+            &internal_registration(entrypoint),
             1,
         )?;
     }
@@ -292,8 +308,8 @@ fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
 /// Rewrite the Ruby bindings.
 ///
 /// Compiles the service glue from [`service_api::SERVICE_FILE`] (see [`service_api::take_over`]) and
-/// makes its entrypoints apply the server configuration. Does nothing for an API surface without
-/// services.
+/// makes its entrypoints internal functions that apply the server configuration. Does nothing for an
+/// API surface without services.
 ///
 /// # Errors
 ///
@@ -303,7 +319,7 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
         return Ok(());
     }
     service_api::take_over(api, Language::Ruby, files)?;
-    accept_server_config(files)
+    rewrite_entrypoints(files)
 }
 
 /// Emit Ruby HTTP extension files.
@@ -378,8 +394,8 @@ pub fn wire_steep_libraries(files: &mut [GeneratedFile]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ENTRYPOINTS, NATIVE_SOURCE_DIR, STEEP_LIBRARIES, VERBS, accept_server_config, emit, rewrite_gemspec, transform,
-        wire_steep_libraries,
+        ENTRYPOINTS, NATIVE_SOURCE_DIR, STEEP_LIBRARIES, VERBS, alef_registration, emit, internal_registration,
+        rewrite_entrypoints, rewrite_gemspec, transform, wire_steep_libraries,
     };
     use crate::config::HttpExtensionConfig;
     use crate::emit::service_api::SERVICE_FILE;
@@ -459,17 +475,13 @@ mod tests {
     #[test]
     fn every_entrypoint_applies_the_server_configuration() {
         let mut files = native_sources(alef_service());
-        accept_server_config(&mut files).unwrap();
+        rewrite_entrypoints(&mut files).unwrap();
 
         let library = &files[0].content;
         let service = &files[1].content;
         for entrypoint in ENTRYPOINTS {
-            assert_eq!(
-                library
-                    .matches(&format!("function!(service::{entrypoint}, -1)"))
-                    .count(),
-                1
-            );
+            assert_eq!(library.matches(&internal_registration(entrypoint)).count(), 1);
+            assert_eq!(library.matches(&alef_registration(entrypoint)).count(), 0);
             assert_eq!(
                 service
                     .matches(&format!("pub fn {entrypoint}(ruby: &Ruby, args: &[Value]) -> "))
@@ -491,7 +503,7 @@ mod tests {
     #[test]
     fn an_unknown_entrypoint_form_stops_generation() {
         let service = alef_service().replace("pub fn app_run(registrations: Value)", "pub fn app_run(items: Value)");
-        let error = accept_server_config(&mut native_sources(service)).unwrap_err();
+        let error = rewrite_entrypoints(&mut native_sources(service)).unwrap_err();
         assert!(
             error
                 .to_string()
@@ -517,10 +529,20 @@ mod tests {
         for entrypoint in ENTRYPOINTS {
             assert_eq!(
                 app.content
-                    .matches(&format!("Spikard.{entrypoint}(@registrations, @config)"))
+                    .matches(&format!("Native.{entrypoint}(@registrations, @config)"))
                     .count(),
                 1
             );
+        }
+    }
+
+    /// magnus finds the class with `Object.const_get("Spikard::RouteBuilder")`, which ignores visibility.
+    #[test]
+    fn the_native_functions_and_the_route_builder_are_private() {
+        let app = emitted("packages/ruby/lib/spikard/app.rb");
+        assert_eq!(app.matches("  private_constant :Native, :RouteBuilder\n").count(), 1);
+        for qualified in ["Spikard::RouteBuilder", "Spikard.app_"] {
+            assert!(!app.contains(qualified), "{qualified} is not reachable");
         }
     }
 

@@ -3,10 +3,10 @@
 # Ergonomic typed-handler application layer for Spikard.
 #
 # This module provides the public +App+ — the ergonomic, FastAPI-style entry
-# point for the Ruby binding. It collects the route registrations that the native
-# +Spikard.app_run+ hands to the Rust core, and provides:
+# point for the Ruby binding. It collects the route registrations that the private
+# +Spikard::Native.app_run+ hands to the Rust core, and provides:
 #
-# - verb methods (+get+, +post+, +put+, +patch+, +delete+, +head+, +options+);
+# - verb methods (+get+, +post+, +put+, +patch+, +delete+, +head+, +options+, +trace+, +connect+);
 # - automatic parameter extraction and validation via Method#parameters introspection;
 # - a per-route Ruby adapter that bridges the Rust +handler_bridge+ contract:
 #   the bridge calls +adapter.call(request_data_hash)+ with one positional hash
@@ -25,6 +25,9 @@ require_relative "params"
 require_relative "introspection"
 
 module Spikard
+  # +App+ is the one application class. The native functions and the route builder below it are internal.
+  private_constant :Native, :RouteBuilder
+
   # Ergonomic application with typed handlers and DTO binding.
   #
   # @example
@@ -38,6 +41,8 @@ module Spikard
   #   app.post("/users", body: CreateUser) do |user|
   #     user
   #   end
+  #
+  #   app.get("/agent") { |request| { agent: request["headers"]["user-agent"] } }
   #
   #   app.run
   class App
@@ -71,7 +76,7 @@ module Spikard
     SPECIAL_PARAM_NAMES = Set.new(%w[self]).freeze
 
     # Middleware keys whose value is forwarded as-is to the identically named
-    # +Spikard::RouteBuilder+ setter. +:openrpc_spec+ is handled separately because its
+    # +RouteBuilder+ setter. +:openrpc_spec+ is handled separately because its
     # setter takes a JSON string rather than a native config object. ~keep
     ROUTE_MIDDLEWARE_SETTERS = %i[
       cors
@@ -93,9 +98,7 @@ module Spikard
     ROUTE_MIDDLEWARE_KEYS = (ROUTE_MIDDLEWARE_SETTERS + [:openrpc_spec]).to_set.freeze
 
     # +config+ is the server configuration; see +#config+ for the accepted forms.
-    def initialize(config = nil)
-      # Create a low-level App via the native extension interface
-      # The low-level App is already available in the Spikard namespace
+    def initialize(config: nil)
       @registrations = []
       @config = config
     end
@@ -116,10 +119,18 @@ module Spikard
     # auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec) — see
     # +ROUTE_MIDDLEWARE_KEYS+ for the accepted keys.
     #
-    # An error keeps its class, so an unsupported method or middleware key raises ArgumentError.
+    # +handler+ is called with the converted body when +body_type+ is given, then with the request
+    # Hash. It gets only as many of the two as it declares positional parameters. Its keywords are
+    # bound to path and query values by name.
+    #
+    # An error keeps its class. An unsupported method or middleware key, and a body type for a method
+    # that takes no body, raise ArgumentError.
     def add_route(method, path, handler, body_type: nil, middleware: nil)
       method_upper = method.upcase
       raise ArgumentError, "Unsupported HTTP method: #{method.inspect}" unless VALID_METHODS.include?(method_upper)
+      if body_type && Introspection::BODYLESS_METHODS.include?(method_upper)
+        raise ArgumentError, "#{method_upper} takes no body"
+      end
 
       spec = Introspection.introspect(handler, method_upper, path, body_type)
 
@@ -136,15 +147,6 @@ module Spikard
       handler
     rescue StandardError => e
       raise e.exception("Failed to register route #{method} #{path}: #{e.message}")
-    end
-
-    # Register a handler for a +Spikard::RouteBuilder+ and return self.
-    #
-    # The handler is called with the request Hash and returns the response envelope,
-    # +{ status_code:, content:, headers: }+. Nothing is bound or converted.
-    def register_route(builder, handler)
-      @registrations.push(["route", [builder], handler])
-      self
     end
 
     # Register a GET route.
@@ -192,36 +194,41 @@ module Spikard
       add_route("CONNECT", path, block, middleware: middleware)
     end
 
-    # Register a route with an explicit HTTP method (defaults to GET).
-    def route(path, method: "GET", body: nil, middleware: nil, &block)
+    # Register a route for any supported HTTP method, for example +"DELETE"+.
+    def route(method, path, body: nil, middleware: nil, &block)
       add_route(method, path, block, body_type: body, middleware: middleware)
     end
 
     # Run the HTTP server using the configured routes.
     def run
-      Spikard.app_run(@registrations, @config)
+      Native.app_run(@registrations, @config)
     end
 
     # Build the underlying Axum router (for embedding/testing).
     def into_router
-      Spikard.app_into_router(@registrations, @config)
+      Native.app_into_router(@registrations, @config)
     end
 
     private
 
+    # Register a handler for a +RouteBuilder+ and return self.
+    #
+    # The handler is called with the request Hash and returns the response envelope,
+    # +{ status_code:, content:, headers: }+. Nothing is bound or converted.
+    def register_route(builder, handler)
+      @registrations.push(["route", [builder], handler])
+      self
+    end
+
     # Create a RouteBuilder with request and params schemas attached for Rust-side validation.
     def create_route_builder_with_schemas(native_method, path, spec)
-      builder = Spikard::RouteBuilder.new(native_method, path)
+      builder = RouteBuilder.new(native_method, path)
       builder = builder.handler_name(spec.handler.respond_to?(:name) ? spec.handler.name.to_s : "handler")
 
-      # Attach request schema for body validation if a body parameter exists.
-      # Introspection.introspect only sets body_param_name for body-capable
-      # methods, so no HTTP-method re-check is needed here.
-      if spec.body_param_name
-        request_schema = Introspection.derive_json_schema(spec.body_type)
-        if request_schema
-          builder = builder.request_schema_json(JSON.dump(request_schema))
-        end
+      # Validate a declared body, also when the handler does not take it.
+      request_schema = Introspection.derive_json_schema(spec.body_type)
+      if request_schema
+        builder = builder.request_schema_json(JSON.dump(request_schema))
       end
 
       # Attach params schema for query/path/header/cookie validation
@@ -291,16 +298,16 @@ module Spikard
 
     # Build positional and keyword arguments for handler invocation.
     #
-    # If body_type is provided, the hydrated body DTO is the FIRST positional arg.
-    # Remaining bindings become keyword args (path, query, header, cookie by name).
+    # The positional arguments are the hydrated body DTO, then the request Hash, as the
+    # handler declares them. Remaining bindings become keyword args (path, query, header, cookie by name).
     def build_call_args(request_dict, spec)
-      [body_args(request_dict, spec), keyword_args(request_dict, spec)]
+      [positional_args(request_dict, spec), keyword_args(request_dict, spec)]
     end
 
-    def body_args(request_dict, spec)
-      return [] unless spec.body_param_name && spec.body_type
-
-      [convert_value(request_dict["body"], spec.body_type)]
+    def positional_args(request_dict, spec)
+      spec.arguments.map do |argument|
+        argument == :body ? convert_value(request_dict["body"], spec.body_type) : request_dict
+      end
     end
 
     def keyword_args(request_dict, spec)

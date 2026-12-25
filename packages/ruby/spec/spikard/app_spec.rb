@@ -19,11 +19,18 @@ RSpec.describe Spikard::App do
     end
   end
 
-  it "registers a handler for a route builder" do
-    builder = Spikard::RouteBuilder.new(:Get, "/items")
+  it "registers a handler with #route" do
+    handler = proc { |removal, request, id:| [removal, request, id] }
 
-    expect(app.register_route(builder, -> (_request) { {} })).to(be(app))
+    expect(app.route("DELETE", "/items/{id}", body: Hash, &handler)).to(be(handler))
     expect { app.into_router }.not_to(raise_error)
+  end
+
+  %w[GET HEAD OPTIONS TRACE CONNECT].each do |verb|
+    it "raises ArgumentError for a body on #{verb}" do
+      expect { app.route(verb, "/items", body: Hash) { {} } }
+        .to(raise_error(ArgumentError, %r{Failed to register route #{verb} /items: #{verb} takes no body}))
+    end
   end
 
   it "registers a Method object" do
@@ -36,8 +43,25 @@ RSpec.describe Spikard::App do
   end
 
   it "raises ArgumentError for an unsupported HTTP method" do
-    expect { app.route("/items", method: "FETCH") { {} } }
+    expect { app.route("FETCH", "/items") { {} } }
       .to(raise_error(ArgumentError, /Unsupported HTTP method: "FETCH"/))
+  end
+
+  {
+    "no parameter" => [proc { }, [], []],
+    "one parameter" => [proc { |first| first }, %i[request], %i[body]],
+    "two parameters" => [proc { |first, second| [first, second] }, %i[request], %i[body request]],
+    "a Symbol" => [:to_h.to_proc, %i[request], %i[body]],
+    "only keywords" => [proc { |id:| id }, [], []],
+    "only a splat" => [proc { |*all| all }, [], []]
+  }.each do |form, (handler, without_body, with_body)|
+    it "passes a handler with #{form} the positional arguments that it declares" do
+      arguments = [nil, Hash].map do |body|
+        Spikard::Introspection.introspect(handler, "POST", "/items/{id}", body).arguments
+      end
+
+      expect(arguments).to(eq([without_body, with_body]))
+    end
   end
 
   it "derives the body schema of a Dry::Struct" do

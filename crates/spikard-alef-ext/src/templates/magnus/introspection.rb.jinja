@@ -35,12 +35,13 @@ module Spikard
 
     # Introspected, per-route metadata derived from a handler at registration time.
     class RouteSpec
-      attr_reader :handler, :bindings, :body_param_name, :body_type
+      attr_reader :handler, :bindings, :arguments, :body_type
 
-      def initialize(handler, bindings, body_param_name, body_type)
+      # +arguments+ names the positional arguments of the handler in order: +:body+, +:request+.
+      def initialize(handler, bindings, arguments, body_type)
         @handler = handler
         @bindings = bindings
-        @body_param_name = body_param_name
+        @arguments = arguments
         @body_type = body_type
       end
     end
@@ -96,23 +97,25 @@ module Spikard
 
     # Analyse handler and produce a RouteSpec describing how to bind requests.
     #
-    # The handler receives the hydrated body DTO (if body_type provided) as its
-    # FIRST POSITIONAL parameter, and remaining keyword-arg bindings by name.
+    # The handler receives the hydrated body DTO (if body_type is provided) and then the
+    # request as positional arguments, and the remaining bindings as keywords by name.
     def self.introspect(handler, method, path, body_type)
       path_names = path_param_names(path)
 
       # Use handler.parameters (the block's own params), NOT
       # handler.method(:call).parameters, which for a Proc reflects Proc#call's
       # signature ([[:rest]]) rather than the block's declared params.
-      parameters = handler.parameters.select { |_, name| name && !SPECIAL_PARAM_NAMES.include?(name.to_s) }
+      parameters = handler.parameters
 
-      # The first required or optional positional parameter is the body param, only if body_type
-      # was explicitly provided.
-      _, body_param = parameters.find { |kind, _| %i[req opt].include?(kind) } if body_type
+      # A positional parameter can lack a name, as in `|(a, b)|` and `&:to_h`. *args gets nothing.
+      declared = parameters.count { |kind, _| %i[req opt].include?(kind) }
+      arguments = (body_type ? %i[body request] : %i[request]).first(declared)
 
       # Keyword parameters become bindings, by name: path, otherwise query. *args and **kwargs are
       # not bound.
-      keywords = parameters.select { |kind, _| %i[key keyreq].include?(kind) }
+      keywords = parameters.select do |kind, name|
+        %i[key keyreq].include?(kind) && !SPECIAL_PARAM_NAMES.include?(name.to_s)
+      end
       typed_names = path.scan(/\{(\w+):[^{}]+\}/).flatten
       bindings = keywords.map do |kind, name|
         source = path_names.include?(name.to_s) ? "path" : "query"
@@ -120,7 +123,7 @@ module Spikard
         Binding.new(name.to_s, source, type, nil, optional: kind == :key)
       end
 
-      RouteSpec.new(handler, bindings, body_param&.to_s, body_type)
+      RouteSpec.new(handler, bindings, arguments, body_type)
     end
 
     # Return the set of path-parameter names in path (handles {id} and {id:int}).
