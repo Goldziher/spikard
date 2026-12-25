@@ -87,6 +87,8 @@ Spikard parses a body as multipart only when its `Content-Type` is `multipart/fo
 ## Middleware Defaults
 
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
+- With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
+  value is replaced by a generated UUID
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 
 ## Rate Limits

@@ -10,6 +10,7 @@ pub mod grpc_routing;
 pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
 pub(crate) mod request_extraction;
+mod request_id;
 mod static_files;
 
 use crate::error::Error;
@@ -33,7 +34,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
-use tower_http::request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer};
+use tower_http::request_id::{MakeRequestId, RequestId};
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
@@ -936,9 +937,7 @@ fn build_router_with_handlers_inner(
             let method_router: MethodRouter = if let Some(request_id_cfg) = route.request_id
                 && request_id_cfg.enabled
             {
-                method_router
-                    .layer::<_, std::convert::Infallible>(PropagateRequestIdLayer::x_request_id())
-                    .layer::<_, std::convert::Infallible>(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+                method_router.layer::<_, std::convert::Infallible>(request_id::request_id_layer())
             } else {
                 method_router
             };
@@ -1180,12 +1179,6 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         ));
     }
 
-    if config.enable_request_id {
-        app = app
-            .layer(PropagateRequestIdLayer::x_request_id())
-            .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
-    }
-
     app = static_files::mount(app, &config.static_files).map_err(|error| match std::error::Error::source(&error) {
         Some(source) => format!("{error}: {source}"),
         None => error.to_string(),
@@ -1313,6 +1306,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             max_concurrent_tasks = config.background_tasks.max_concurrent_tasks,
             "Background task executor started; handlers receive a BackgroundHandle request extension"
         );
+    }
+
+    // Added last, like the layer above, so that the static file, documentation and JSON-RPC routes
+    // have them too. ~keep
+    if config.enable_request_id {
+        app = app.layer(request_id::request_id_layer());
     }
 
     Ok(app)

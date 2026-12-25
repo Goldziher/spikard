@@ -104,7 +104,7 @@ sha2 = "0.11"
 spikard-core.workspace = true
 subtle = "2.6"
 thiserror.workspace = true
-tower.workspace = true
+tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 url = "2.5"
 urlencoding = "2.1"
