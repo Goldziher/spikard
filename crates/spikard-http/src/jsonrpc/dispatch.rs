@@ -187,8 +187,7 @@ impl JsonRpcDispatcher {
     /// gets an error object. They do not run for an unknown method, a call over the rate limit or a 4xx that the
     /// handler answered.
     ///
-    /// The caller of an unknown method needs the credentials of the server, or the error would tell anyone which
-    /// methods there are.
+    /// The caller of an unknown method needs the credentials of the server, like that of an unknown route.
     async fn invoke(&self, name: &str, params: Value, carrier: &RequestData) -> Result<Value, CallFailure> {
         let runtime = self.methods.get(name);
         let policy = runtime.map_or(&self.default_policy, |runtime| &runtime.policy);
