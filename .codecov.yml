@@ -1,4 +1,4 @@
-# The only coverage configuration. The `Rust coverage` leg of .github/workflows/ci-rust.yaml uploads one report,
+# The only coverage configuration. The Linux test leg of .github/workflows/ci-rust.yaml uploads one report,
 # which holds the core crates only; scripts/ci/python/rust_coverage.py names the other crates and why they are out.
 # ~keep
 codecov:

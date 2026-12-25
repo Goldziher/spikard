@@ -5,9 +5,11 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -106,6 +108,18 @@ class RustCoverageTests(unittest.TestCase):
         assert {item["component_id"]: item["paths"] for item in components} == {
             name: [f"{directory}/**"] for name, directory in CORE_CRATES.items()
         }
+
+    def test_the_uncovered_tests_are_the_rest_of_all_tests(self) -> None:
+        """Coverage leaves out the doctests and the crates that are not measured; the second task runs exactly those."""
+        config = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
+        others, doctests = config["tasks"]["rust:test:uncovered"]["run"]
+        assert "cargo test --locked --workspace {{vars.alef_excludes}}" in config["tasks"]["rust:test"]["run"].replace(
+            " --release", ""
+        )
+        assert others.startswith("cargo test --locked --workspace {{vars.alef_excludes}} --exclude")
+        assert re.findall(r"--exclude (\S+)", others) == list(CORE_CRATES)
+        assert doctests.startswith("cargo test --locked --doc --package")
+        assert re.findall(r"--package (\S+)", doctests) == list(CORE_CRATES)
 
 
 if __name__ == "__main__":
