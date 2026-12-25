@@ -342,7 +342,7 @@ func TestRunInstallsFromReleaseOnce(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\npackage consumer\n",
-		fmt.Sprintf("#cgo LDFLAGS: -L%q", cacheDir),
+		fmt.Sprintf("#cgo LDFLAGS: -L%q", filepath.ToSlash(cacheDir)),
 		"RequireNativeSetup_" + versionIdent + "\n",
 	} {
 		if !strings.Contains(string(shim), want) {
