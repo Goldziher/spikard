@@ -1,0 +1,73 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "17 3 * * 3"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Time budget for each target, in seconds
+        default: "300"
+      planted-bug:
+        description: Build with a deliberate panic and require every target to find it
+        type: boolean
+        default: false
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Run every fuzz target
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free disk space
+        uses: xberg-io/actions/free-disk-space-linux@v1
+        with:
+          show-initial: "false"
+          show-final: "true"
+
+      # ~keep fuzz/run.py uses only the standard library, so no project dependency is installed.
+      - name: Setup Python
+        uses: xberg-io/actions/setup-python-env@v1
+        with:
+          python-version: "3.14"
+          install-command: "python3 --version"
+
+      # ~keep Not setup-rust: it denies warnings through RUSTFLAGS, and a new nightly lint is not a crash.
+      # ~keep run.py needs a toolchain named `nightly`, because rust-toolchain.toml pins stable.
+      - name: Install nightly Rust and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --version 0.13.2 --locked
+
+      - name: Check seeds and C ABI coverage
+        run: python3 fuzz/run.py --check
+
+      - name: Run the fuzz targets
+        env:
+          SECONDS_PER_TARGET: ${{ inputs.seconds || '300' }}
+          PLANTED_BUG: ${{ inputs.planted-bug && '--planted-bug' || '' }}
+        run: python3 fuzz/run.py --seconds "$SECONDS_PER_TARGET" ${PLANTED_BUG:+"$PLANTED_BUG"}
+
+      - name: Upload crashes and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: error
+          retention-days: 30
