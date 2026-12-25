@@ -24,7 +24,7 @@ const ENDPOINT: &str = "/mcp";
 /// Shortest token that is accepted. A generated token has twice the length.
 const MIN_TOKEN_LENGTH: usize = 32;
 
-const UNAUTHORIZED_BODY: &str = r#"{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Send the token of the MCP server as `Authorization: Bearer <token>`."}"#;
+const UNAUTHORIZED_BODY: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/unauthorized","title":"Unauthorized","status":401,"detail":"Send the token of the MCP server as `Authorization: Bearer <token>`.","code":"unauthorized"}"#;
 
 /// Why there is no usable token. The messages never contain the token.
 #[derive(Debug, Error)]

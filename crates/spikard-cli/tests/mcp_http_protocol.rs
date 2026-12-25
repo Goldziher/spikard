@@ -325,6 +325,7 @@ fn a_request_without_the_token_is_unauthorized() {
             "{context}"
         );
         assert_eq!(response.json()["status"], 401, "{context}");
+        assert_eq!(response.json()["code"], "unauthorized", "{context}");
     }
 
     let accepted = server.send(&Request::initialize().token(TOKEN));
