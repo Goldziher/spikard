@@ -46,7 +46,7 @@ Output Files
 
 ### Supported Protocols
 
-- **OpenAPI 3.0**: REST APIs with request/response validation
+- **OpenAPI 3.0 and 3.1**: REST APIs with request/response validation
 - **AsyncAPI 3.0**: WebSocket and Server-Sent Events
 - **GraphQL**: Schema-first GraphQL APIs with resolvers
 - **OpenRPC**: JSON-RPC 2.0 APIs
@@ -60,8 +60,8 @@ All generators support these six target languages:
 - **TypeScript**: Strict mode, interfaces, biome/eslint compatible
 - **Rust**: Strongly-typed structs, cargo clippy clean
 - **Ruby**: RBS signatures, steep type checking
-- **PHP**: 8.2+, strict types, phpstan level max
-- **Elixir**: formatter-clean modules and router scaffolding
+- **PHP** (preview for OpenAPI): 8.2+, strict types, phpstan level max
+- **Elixir** (preview for OpenAPI): formatter-clean modules and router scaffolding
 
 ## Generated code that does not run
 
@@ -69,10 +69,9 @@ The generators below import names that the published packages do not export, so 
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Python     | OpenAPI                   | `Spikard` and `route` from `spikard`, the module `spikard.config`, and the `config` argument of `app.run()`     |
 | Python     | AsyncAPI                  | `Spikard`, `websocket` and `sse` from `spikard`                                                                 |
 | Python     | OpenRPC                   | `Spikard` from `spikard`. Only the example block at the end of the file uses it, so the module itself imports   |
-| TypeScript | OpenAPI                   | The package `spikard`, with `route`, `Body`, `Path`, `Query` and `Request`. The real package is `@spikard/node` |
+| TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
 | TypeScript | AsyncAPI                  | The package `spikard`, with `RouteMetadata`, `SpikardApp` and `StreamingResponse`                               |
 | Ruby       | AsyncAPI                  | `Spikard::WebSocketHandler` and `Spikard::SseEventProducer`                                                     |
 | PHP        | AsyncAPI                  | `Spikard\App` and the interfaces in `Spikard\Handlers`                                                          |
@@ -84,7 +83,41 @@ Changing the import line is not enough. Copy the generated models into your own 
 
 ## OpenAPI Code Generation
 
-Generate type-safe REST API handlers from OpenAPI 3.0 specifications.
+Generate typed models and handler stubs from an OpenAPI document in JSON or YAML.
+
+### Supported versions
+
+Every `3.0.x` and `3.1.x` document is read. Swagger 2.0 and other versions fail with an error.
+
+| Construct                     | 3.0                                              | 3.1                                                                          |
+| ----------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Null                          | `nullable: true`                                 | `type: "null"`, `type: [T, "null"]` and a null variant in `oneOf` or `anyOf` |
+| Several types                 | `oneOf`, `anyOf`                                 | also a `type` array                                                          |
+| Constants                     | `enum` with one value                            | also `const`                                                                 |
+| Exclusive bounds              | boolean `exclusiveMinimum` and `exclusiveMaximum` | the numeric form                                                             |
+| Binary strings                | `format: binary` and `format: byte`              | also `contentEncoding` and `contentMediaType`                                |
+| Schema keywords beside `$ref` | ignored by the specification                     | annotations, bounds and `default` are applied                                |
+
+These constructs are left out or widened to any value, and each one is reported:
+
+- references to other documents
+- callbacks, links, webhooks and XML mappings
+- the schema keywords `not`, `if`, `prefixItems`, `patternProperties` and `$dynamicRef`
+- `oneOf`, `anyOf` or `allOf` beside each other, and `oneOf` or `anyOf` beside `properties` or `items`
+
+### Warnings and `--strict`
+
+A valid document can hold something that the generated code does not carry. The command then writes the code and prints a warning with the place in the document. With `--strict` it fails and writes nothing:
+
+```bash
+spikard generate openapi openapi.yaml --lang python --strict
+```
+
+What the code enforces depends on the language:
+
+- **Python**: `dataclass` models do not enforce limits such as `minLength`. Use `--dto msgspec` for that. The command reports the difference.
+- **TypeScript**: the Node.js runtime does not check path and query parameters against the generated schemas.
+- **PHP and Elixir**: these generators are previews. They have an OpenAPI 3.0 model of their own, so they can miss the additions of 3.1. The command reports the methods and bodies they leave out, but not every schema construct.
 
 ### Basic Usage
 
@@ -179,11 +212,28 @@ Without `--output`, the command prints the generated code:
 spikard generate openapi todo-api.openapi.yaml --lang python
 ```
 
-The file holds one model per schema and one stub per operation. Each stub is a placeholder for you to implement. Python models are dataclasses or `msgspec` structs, and TypeScript models are Zod schemas with inferred types.
+The file holds one model per schema and one stub per operation. Each stub is a placeholder for you to implement. Python models are dataclasses or `msgspec` structs, TypeScript models are Zod schemas with inferred types, Ruby models are `Dry::Struct` classes and Rust models are `serde` structs.
+
+A name that the language reserves gets an underscore, for example `class_` in Python, or a raw identifier in Rust, for example `r#type`. The name on the wire does not change.
+
+For the schema above, the Python handlers are:
+
+```python
+app = App()
+
+
+@app.post("/todos")
+async def post_todos(
+    body: CreateTodoRequest,
+) -> Todo:
+    """Create todo"""
+    # The documented status is 201.
+    raise NotImplementedError
+```
 
 ### Integration Example
 
-The generated Python file does not import, because it uses `Spikard`, `route` and `spikard.config`. Keep the models, delete the generated imports, `app = Spikard()`, the `@route` stubs and the final block that calls `app.run(config=...)`, and register the handlers on `App`:
+Replace each `raise NotImplementedError` with your code, or keep the models and register your own handlers on `App`:
 
 ```python
 # app.py
@@ -699,7 +749,7 @@ python3 -m py_compile ./generated/handlers.py
 spikard generate <protocol> <schema> [OPTIONS]
 
 Options:
-  --lang <language>          Target language (python|typescript|ruby|php|rust)
+  --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
   --output <path>            Output file path
   --help                     Show help message
 ```
@@ -713,6 +763,7 @@ spikard generate openapi <schema> [OPTIONS]
 
 Additional Options:
   --dto <style>              DTO style for generated request/response models
+  --strict                   Fail if the schema has a construct that the code does not carry
 ```
 
 #### GraphQL
@@ -774,7 +825,7 @@ Error: Failed to parse OpenAPI schema: Invalid reference #/components/schemas/Us
 
 - Validate schema with online tools (swagger.io, asyncapi.com)
 - Check that all `$ref` paths exist
-- Ensure schema version matches (OpenAPI 3.0, AsyncAPI 3.0)
+- Ensure schema version matches (OpenAPI 3.0 or 3.1, AsyncAPI 3.0)
 - Use absolute references within the same file
 
 #### 2. Type Mapping Issues
