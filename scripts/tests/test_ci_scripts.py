@@ -364,6 +364,38 @@ class NativeBuildTests(unittest.TestCase):
         assert self.run_script()[0] == 2
 
 
+# poly.toml excludes the generated plugin packages, and ai-rulez-validation.yml checks them. ~keep
+NOT_LINTED = ("plugin/", "skills/", ".agents/", ".claude-plugin/")
+
+
+def tracked_files() -> list[str]:
+    """Every file git tracks, relative to the root."""
+    git = shutil.which("git")
+    assert git is not None
+    return subprocess.run(
+        [git, "ls-files"], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout.splitlines()
+
+
+def run_commands(commands: str, tasks: dict[str, dict]) -> str:
+    """The commands, followed by those of every task they start, directly or through another task."""
+    started: set[str] = set()
+    while True:
+        # ~keep A list entry `{ task = "name" }` is a dictionary, and str() shows it as {'task': 'name'}.
+        new = {
+            name
+            for name in tasks.keys() - started
+            if re.search(rf"(?:mise run |'task': '){re.escape(name)}(?![\w:-])", commands)
+        }
+        if not new:
+            return commands
+        started |= new
+        for name in sorted(new):
+            depends = tasks[name].get("depends", [])
+            entries = [{"task": other} for other in ([depends] if isinstance(depends, str) else depends)]
+            commands += f"\n{entries}{tasks[name].get('run', '')}"
+
+
 class RepositoryWorkflowTests(unittest.TestCase):
     """Check what one workflow of this repository relies on in another."""
 
@@ -384,8 +416,21 @@ class RepositoryWorkflowTests(unittest.TestCase):
         validate = self.read("ci-validate.yaml")["jobs"]["validate"]["steps"]
         assert "mise run alef:verify" in [step.get("run") for step in validate]
         inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
-        assert inputs <= self.filters("ci-validate.yaml", "validate")
+        validated = self.filters("ci-validate.yaml", "validate")
+        assert "*" in validated, "every file at the root"
+        assert {path for path in inputs if "/" in path} <= validated
         assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_every_linted_file_starts_the_lint(self) -> None:
+        """`poly lint .` reads the whole repository, so a file outside the filter fails for the next pull request."""
+        filters = self.filters("ci-validate.yaml", "validate")
+        assert "*" in filters
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert len(folders) + 1 == len(filters), "only whole directories, and the files at the root"
+        files = tracked_files()
+        assert files
+        missed = [path for path in files if "/" in path and not path.startswith((*folders, *NOT_LINTED))]
+        assert missed == []
 
     def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
         """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
@@ -419,7 +464,11 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert {step["if"] for step in (write, upload)} == {"${{ failure() && steps.coverage.outcome == 'failure' }}"}
 
         task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["codegen:snapshots"]
-        sources = {path: path.read_text(encoding="utf-8") for path in ROOT.glob("crates/spikard-c*/tests/*.rs")}
+        sources = {
+            path: path.read_text(encoding="utf-8")
+            for crate in ("cli", "codegen")
+            for path in ROOT.glob(f"crates/spikard-{crate}/tests/*.rs")
+        }
         comparing = {path: text for path, text in sources.items() if "SPIKARD_UPDATE_" in text}
         assert set(re.findall(r"--test (\w+)", task["run"])) == {path.stem for path in comparing}
         variables = {name for text in comparing.values() for name in re.findall(r"SPIKARD_UPDATE_[A-Z]+", text)}
@@ -439,34 +488,113 @@ class RepositoryWorkflowTests(unittest.TestCase):
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
         languages = sorted(name.removesuffix(":e2e") for name in tasks if name.endswith(":e2e"))
-        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        jobs = self.read("ci-bindings.yaml")["jobs"]
+        legs = [leg for name in ("bindings", "ffi-bindings") for leg in jobs[name]["strategy"]["matrix"]["include"]]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
 
     def test_the_shared_native_code_is_compiled_once(self) -> None:
         """No Linux leg compiles the C library or the mock server, in a step or in the `before` command of its suite."""
         jobs = self.read("ci-bindings.yaml")["jobs"]
-        steps = jobs["bindings"]["steps"]
         crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
-        legs = jobs["bindings"]["strategy"]["matrix"]["include"]
-        without = ("rust", "php")
-        linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu") and leg["language"] not in without]
-        assert linux
-        for language in linux:
-            with self.subTest(language=language):
-                before = crates[language.replace("-", "_")]["before"]
-                assert "native_build.py" in before
-                assert "-p spikard-ffi" not in before
-                assert "--bin mock-server" not in before
-        builds = [step for step in steps if "spikard-ffi" in str(step) or "native_build.py" in str(step)]
-        assert [step["if"] for step in builds] == ["matrix.language == 'swift'"]
         uploaded = next(step["with"] for step in jobs["native"]["steps"] if "upload-artifact" in step.get("uses", ""))
-        downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
-        assert uploaded["name"] == downloaded["name"]
         files = [file for build in native_build.BUILDS.values() for file in build.files]
         assert uploaded["path"].split() == [file.replace(".dylib", ".so") for file in files]
-        suite = next(step for step in steps if step.get("run") == "mise run ${{ matrix.language }}:e2e")
-        assert "runner.os == 'Linux'" in suite["env"][native_build.PREBUILT]
+        for job in ("bindings", "ffi-bindings"):
+            assert "native" in jobs[job]["needs"]
+            steps = jobs[job]["steps"]
+            legs = jobs[job]["strategy"]["matrix"]["include"]
+            linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu")]
+            linux = [language for language in linux if language not in {"rust", "php"}]
+            assert linux
+            for language in linux:
+                with self.subTest(job=job, language=language):
+                    before = crates[language.replace("-", "_")]["before"]
+                    assert "native_build.py" in before
+                    assert "-p spikard-ffi" not in before
+                    assert "--bin mock-server" not in before
+            builds = [step for step in steps if "spikard-ffi" in str(step) or "native_build.py" in str(step)]
+            assert [step["if"] for step in builds] == ["matrix.language == 'swift'"]
+            downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
+            assert uploaded["name"] == downloaded["name"]
+            suite = next(step for step in steps if step.get("run") == "mise run ${{ matrix.language }}:e2e")
+            assert "runner.os == 'Linux'" in suite["env"][native_build.PREBUILT]
+
+    def test_the_languages_that_load_the_c_library_share_a_job(self) -> None:
+        """A change of the C ABI starts the job `ffi-bindings`, so a language outside it would not be tested."""
+        crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
+        uses_it = {
+            name.replace("_", "-")
+            for name, test in crates.items()
+            if re.search(r"native_build\.py [^&]*\bffi\b", str(test.get("before")))
+        }
+        legs = self.read("ci-bindings.yaml")["jobs"]["ffi-bindings"]["strategy"]["matrix"]["include"]
+        assert {leg["language"] for leg in legs} == uses_it
+
+    def test_a_job_runs_every_test_script(self) -> None:
+        """A test file that no job names passes for ever."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        workflows = "".join(path.read_text(encoding="utf-8") for path in check_workflows.workflow_files(ROOT))
+        commands = run_commands(re.sub(r"^\s*#.*$", "", workflows, flags=re.MULTILINE), tasks)
+        name = re.compile(r"(?:test_.+\.py|.+\.test\.mjs|.+\.bats)$")
+        folders = ("scripts/", "crates/", "tools/", "mise-tasks/", "examples/tests/")
+        scripts = [Path(path) for path in tracked_files() if path.startswith(folders) and name.match(Path(path).name)]
+        assert Path("scripts/tests/test_ci_scripts.py") in scripts
+        # ~keep package_tests.py runs all of crates/spikard-node with vitest and fails when a leg runs no test.
+        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        if any(leg["language"] == "node" and leg.get("package-tests") for leg in legs):
+            scripts = [path for path in scripts if Path("crates/spikard-node/tests") not in path.parents]
+        # ~keep pytest takes a directory, unittest and node a file.
+        run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
+        assert [str(path) for path in scripts if path not in run] == []
+
+    def test_the_commands_of_a_job_include_those_of_nested_tasks(self) -> None:
+        """A task starts another one by an entry, by its shell or as a dependency. A longer name is another task."""
+        tasks = {
+            "a": {"run": ["one", {"task": "b"}]},
+            "b": {"run": "two && mise run c:d", "depends": ["e"]},
+            "c:d": {"run": "three"},
+            "c": {"run": "not started"},
+            "e": {"depends": "a", "run": "four"},
+        }
+        commands = run_commands("mise run a", tasks)
+        assert [word for word in ("one", "two", "three", "four", "not started") if word in commands] == [
+            "one",
+            "two",
+            "three",
+            "four",
+        ]
+
+    def test_no_task_hides_a_failure(self) -> None:
+        """`|| true` makes a check pass whatever it found. Only a removal may find nothing to do."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        hidden = {name for name, task in tasks.items() if re.search(r"\|\|\s*(?:true|:)", str(task.get("run", "")))}
+        assert hidden == {"clean", "pre-commit:uninstall"}
+        files = sorted(path for path in (ROOT / "mise-tasks").rglob("*.sh"))
+        assert files
+        # ~keep In an assignment, `|| true` turns "grep found nothing" into an empty value, which the script then reads.
+        hiding = re.compile(r"^(?!.*\$\().*\|\|\s*(?:true|:)", re.MULTILINE)
+        assert [path.name for path in files if hiding.search(path.read_text(encoding="utf-8"))] == []
+
+    def test_the_scaffold_check_runs_and_blocks_nothing(self) -> None:
+        """No registry has the version of the checkout before its release, so only this job may ignore a failure."""
+        jobs = self.read("ci-rust.yaml")["jobs"]
+        assert [name for name, job in jobs.items() if job.get("continue-on-error")] == ["scaffold"]
+        assert [step["run"] for step in jobs["scaffold"]["steps"] if "run" in step] == [
+            "mise run scaffold:registry:check"
+        ]
+        task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["scaffold:registry:check"]
+        script = task["run"][-1].split()[1]
+        assert (ROOT / script).is_file()
+
+    def test_a_pull_request_runs_the_prose_check_of_the_docs_site(self) -> None:
+        """docs.yaml runs after the merge, when a finding already stops the site from being deployed."""
+        workflow = self.read("ci-validate.yaml")
+        assert "pull_request" in workflow[True]
+        job = workflow["jobs"]["prose"]
+        assert "if" not in job
+        assert "scripts/ci/docs/textlint.sh" in [step.get("run") for step in job["steps"]]
+        assert "prose" in workflow["jobs"]["ci-ok"]["needs"]
 
     def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
         """No language is analyzed twice: the second upload would replace the first."""

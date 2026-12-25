@@ -142,14 +142,8 @@ Error handling and validation for dependency injection system.
   "type": "https://goldziher.github.io/spikard/errors/dependency-error",
   "title": "Dependency Resolution Failed",
   "status": 500,
-  "detail": "Circular dependency detected",
-  "errors": [
-    {
-      "type": "circular_dependency",
-      "msg": "Circular dependency detected in dependency graph",
-      "cycle": ["service_a", "service_b", "service_a"]
-    }
-  ]
+  "detail": "A dependency of the route could not be resolved",
+  "code": "dependency_error"
 }
 ```
 
@@ -170,13 +164,10 @@ Error handling and validation for dependency injection system.
 ```json
 {
   "type": "https://goldziher.github.io/spikard/errors/dependency-error",
-  "errors": [
-    {
-      "type": "missing_dependency",
-      "msg": "Dependency 'non_existent_service' is not registered",
-      "dependency_key": "non_existent_service"
-    }
-  ]
+  "title": "Dependency Resolution Failed",
+  "status": 500,
+  "detail": "A dependency of the route could not be resolved",
+  "code": "dependency_error"
 }
 ```
 
@@ -198,14 +189,11 @@ Error handling and validation for dependency injection system.
 
 ```json
 {
-  "errors": [
-    {
-      "type": "type_mismatch",
-      "msg": "Dependency 'config' type mismatch: expected object, got string",
-      "expected_type": "object",
-      "actual_type": "string"
-    }
-  ]
+  "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+  "title": "Dependency Resolution Failed",
+  "status": 500,
+  "detail": "A dependency of the route could not be resolved",
+  "code": "dependency_error"
 }
 ```
 

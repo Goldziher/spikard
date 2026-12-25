@@ -7,8 +7,8 @@ This page states what a Spikard version number promises. The policy comes from
 !!! warning "Not in force yet"
 
     The policy takes effect at 1.0.0. No surface below is stable today: a surface becomes stable only when its
-    check runs in the required CI workflow, and none of those checks exists yet.
-    [#147](https://github.com/Goldziher/spikard/issues/147) tracks them.
+    check runs in the required CI workflow. The table below says which checks run today.
+    [#147](https://github.com/Goldziher/spikard/issues/147) tracks the rest.
 
 ## Before 1.0.0
 
@@ -25,15 +25,15 @@ Version numbers follow [Semantic Versioning 2.0](https://semver.org/):
 
 ### Covered surfaces
 
-Each surface has one rule and one check. The last column says whether that check exists.
+Each surface has one rule and one check. The last column says how much of that check runs today.
 
 | Surface | Rule | Check | State of the check |
 | --- | --- | --- | --- |
-| Rust crates `spikard`, `spikard-core`, `spikard-http` | Semver. Config structs and public enums are `#[non_exhaustive]`; errors are enums, never `String`. | `cargo semver-checks` against the last release | Planned: [#171](https://github.com/Goldziher/spikard/issues/171) |
-| Third-party types in those crates | Only `http`, `bytes`, `serde_json` and `tower` service traits appear in stable signatures. Others are wrapped, or exposed behind an `unstable-*` feature. | Public-API snapshot test that fails on a foreign path | Planned: [#170](https://github.com/Goldziher/spikard/issues/170), [#171](https://github.com/Goldziher/spikard/issues/171) |
+| Rust crates `spikard`, `spikard-core`, `spikard-http` | Semver. Config structs and public enums are `#[non_exhaustive]`; errors are enums, never `String`. | `cargo semver-checks` against the last release | Runs on pull requests: `mise run rust:semver`. Before 1.0.0, the `breaking-change` label lets a break through. |
+| Third-party types in those crates | Only `http`, `bytes`, `serde_json` and `tower` service traits appear in stable signatures. Others are wrapped, or exposed behind an `unstable-*` feature. | Public-API snapshot test that fails on a foreign path | Runs on pull requests: `mise run rust:api:check`. It fails until the first snapshots are committed ([#147](https://github.com/Goldziher/spikard/issues/147)). [#170](https://github.com/Goldziher/spikard/issues/170) removes the foreign types. |
 | Tier 1 binding APIs | Semver on exported names and signatures. | Export snapshot per binding, compared in CI | Planned: [#147](https://github.com/Goldziher/spikard/issues/147), [#231](https://github.com/Goldziher/spikard/issues/231) |
-| C ABI (`spikard-ffi`) | Layouts and signatures change only in a major version. New functions arrive in minor versions. | Header drift check, and an ABI-version test in a C smoke test | Planned: [#214](https://github.com/Goldziher/spikard/issues/214), [#226](https://github.com/Goldziher/spikard/issues/226), [#251](https://github.com/Goldziher/spikard/issues/251) |
-| CLI and MCP server | Flags, exit codes, `--format json` output, and MCP tool input and output schemas follow semver. | Schema snapshot tests | Planned: [#344](https://github.com/Goldziher/spikard/issues/344), [#350](https://github.com/Goldziher/spikard/issues/350) |
+| C ABI (`spikard-ffi`) | Layouts and signatures change only in a major version. New functions arrive in minor versions. | Header drift check, and an ABI-version test in a C smoke test | Planned: [#214](https://github.com/Goldziher/spikard/issues/214) for the header drift check, [#226](https://github.com/Goldziher/spikard/issues/226), [#251](https://github.com/Goldziher/spikard/issues/251) for the ABI version and the C smoke test. A weekly CI job runs `crates/spikard-ffi/tests/abi_memory.rs`, which tests handles and ownership, not the signatures. |
+| CLI and MCP server | Flags, exit codes, `--format json` output, and MCP tool input and output schemas follow semver. | Schema snapshot tests | Runs with the Rust tests: `crates/spikard-cli/tests/cli_json_output.rs` for the exit codes and the JSON output, and `crates/spikard-cli/tests/snapshots/mcp_tools.json` for the MCP schemas. No snapshot covers the flags. |
 | Generated projects | The layout of guaranteed output and the `spikard.toml` schema follow semver. | Code generation snapshot tests | Planned: [#339](https://github.com/Goldziher/spikard/issues/339) |
 
 A deliberate breaking change must fail each check once before this page calls the surface stable.
@@ -44,21 +44,25 @@ A deliberate breaking change must fail each check once before this page calls th
   ([#179](https://github.com/Goldziher/spikard/issues/179) introduces the module).
 - Items behind an `unstable-*` Cargo feature may change in any release.
 - `spikard-codegen`, `spikard-graphql`, the binding crates, `spikard-alef`, `spikard-alef-ext` and
-  `spikard-e2e-http` are preview or internal. The preview crates stay below 1.0.
+  `spikard-e2e-http` are preview or internal. `spikard-graphql` stays below 1.0; see
+  [version lockstep](#version-lockstep).
 - gRPC and GraphQL are previews in the Rust crates only
   ([ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md)). That includes the `grpc` module of
   `spikard-http`.
 
 ### Cargo features
 
-Cargo features will be additive: a feature may add items, but may not change a type, a field or an arity. The `di`
-feature breaks this rule today; [#172](https://github.com/Goldziher/spikard/issues/172) tracks the fix.
+Cargo features are additive: a feature may add items, but may not change a type, a field or an arity.
+`mise run rust:api:check` fails when an item of the default features is missing with all features.
+
+One feature exists today: `jwks` fetches the public keys of a JWT issuer from a JWKS URL. It is on by default in
+`spikard`, and off by default in `spikard-http`. `spikard-core` and `spikard-graphql` declare no feature.
 
 ### Minimum supported Rust version
 
 The minimum is Rust {{ minimum.rust }}, declared as `rust-version` in the workspace manifest. A CI job builds the published crates
 on that toolchain. From 1.0.0 the minimum rises only in a minor release, and never to a toolchain less than six
-months old. [#173](https://github.com/Goldziher/spikard/issues/173) tracks the rest of this policy.
+months old.
 
 ### C ABI
 
@@ -119,8 +123,12 @@ Example: an item deprecated in 1.3 still works in every later 1.x release and ca
 Every binding package is built from one workspace version, the one in the root `Cargo.toml`. Patch releases follow
 the same rule: no binding has a version number of its own.
 
-Every version before 1.0.0, and every release candidate of the workspace, is published unchanged. From 1.0.0, Tier 1
-packages publish it as is. Tier 2 and Tier 3 packages publish it with a pre-release marker: 1.2.3 becomes
+The preview crate `spikard-graphql` is the exception. It has the workspace version while that is 0.x, and stays
+below 1.0 after that. From 1.0.0-rc.1 on, its version is derived: 1.0.0-rc.1 becomes 0.100.0-rc.1, and 1.2.3 becomes
+0.102.3. `mise run version:sync` writes that number.
+
+The other packages publish every version before 1.0.0, and every release candidate, unchanged. From 1.0.0, Tier 1
+packages publish the workspace version as is. Tier 2 and Tier 3 packages add a pre-release marker: 1.2.3 becomes
 `1.2.3-rc.100`, which sorts after every release candidate and before 1.2.3. Most package managers install it only when
 you name the version. The C FFI, PHP and Swift packages take their version from the Git tag and carry no marker.
 `tier` in `alef.toml` sets the tier of a binding.

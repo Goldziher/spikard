@@ -188,7 +188,7 @@ final class AppTest extends TestCase
         [$next] = $this->request('GET', '/teapot');
 
         self::assertSame([500, 418], [$failed, $next]);
-        self::assertSame('The request handler failed', json_decode($problem, true)['detail']);
+        self::assertSame('The server failed to process the request', json_decode($problem, true)['detail']);
         self::assertStringNotContainsString('refused', $problem);
     }
 

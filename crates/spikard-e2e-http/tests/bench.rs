@@ -252,18 +252,17 @@ fn middleware_settings_reach_every_app() {
     for ((language, path), settings) in APPS.into_iter().take(3).zip([
         [
             ".request_id(true)",
-            ".jwt_auth(JwtAuthConfig { enabled: true, secret: Some(\"k\".to_owned()), public_key: None, \
-             algorithm: \"HS256\".to_owned(), audience: None, issuer: None, leeway: 0, })",
+            ".jwt_auth( JwtConfig::from_secret(\"k\") .with_algorithm(JwtAlgorithm::Hs256) )",
             ".compression(CompressionConfig { gzip: true, brotli: false, min_size: 256, quality: 6, })",
         ],
         [
             "\"request_id\": True,",
-            "\"jwt_auth\": JwtAuthConfig( enabled=True, algorithm=\"HS256\", leeway=0, secret=\"k\" ),",
+            "\"jwt_auth\": JwtConfig(key=JwtKeySource.secret(\"k\")),",
             "\"compression\": CompressionConfig( gzip=True, brotli=False, min_size=256, quality=6 ),",
         ],
         [
             ".requestId(true)",
-            ".jwtAuth({ enabled: true, secret: \"k\", algorithm: \"HS256\", leeway: 0 })",
+            ".jwtAuth({ key: { type: \"secret\", secret: \"k\" } })",
             ".compression({ gzip: true, brotli: false, minSize: 256, quality: 6, })",
         ],
     ]) {
@@ -279,7 +278,7 @@ fn middleware_settings_reach_every_app() {
     for (setter, expected) in [
         (
             "jwt_auth",
-            json!({ "enabled": true, "algorithm": "HS256", "secret": "k", "leeway": 0 }),
+            json!({ "algorithm": "HS256", "key": { "type": "secret", "secret": "k" } }),
         ),
         (
             "compression",
@@ -288,6 +287,43 @@ fn middleware_settings_reach_every_app() {
     ] {
         let settings = documents(ruby, &format!("builder.{setter}(<<~'JSON')\n"), "\nJSON\n");
         assert_eq!(settings, [expected], "{setter}");
+    }
+}
+
+#[test]
+fn the_rust_app_reads_every_part_of_a_request_from_its_context() {
+    for (response, expected) in [
+        (json!({ "json": "${body}" }), "json(ctx.body_value()?)"),
+        (
+            json!({ "json": "${body.a.b}" }),
+            r#"json(&ctx.body_value()?["a"]["b"])"#,
+        ),
+        (
+            json!({ "json": "${raw_body.size}" }),
+            "json(&json!(ctx.data().body().len()))",
+        ),
+        (json!({ "json": "${params}" }), "json(params(&ctx))"),
+        (json!({ "json": "${params.id}" }), r#"json(&params(&ctx)["id"])"#),
+        (
+            json!({ "text": "${params.id}" }),
+            r#"text(format!("{}", plain(&params(&ctx)["id"])))"#,
+        ),
+        (
+            json!({ "text": "${query.n}" }),
+            r#"text(format!("{}", plain(&ctx.query_value()["n"])))"#,
+        ),
+        (
+            json!({ "text": "${raw_body.size}" }),
+            r#"text(format!("{}", ctx.data().body().len()))"#,
+        ),
+    ] {
+        let mut route = text_route("");
+        route["path"] = json!("/sample/{id:int}");
+        route["handler"]["respond"] = response;
+        let files = render_one(&route);
+        let code = content(&files, "rust/src/main.rs");
+        assert!(code.contains(expected), "no `{expected}` in:\n{code}");
+        assert_eq!(code.matches("|ctx: RequestContext| async move {").count(), 1, "{code}");
     }
 }
 
@@ -324,6 +360,11 @@ fn text_is_escaped_for_each_language() {
 fn an_unknown_field_is_an_error() {
     let mut route = text_route("ok");
     route["cors"] = json!({});
+    assert!(matches!(rejection(&route), BenchError::Parse(_)));
+
+    // The Python and TypeScript apps rely on the default algorithm, so another one must not be ignored. ~keep
+    let mut route = text_route("ok");
+    route["jwt_auth"] = json!({ "algorithm": "HS512", "secret": "k" });
     assert!(matches!(rejection(&route), BenchError::Parse(_)));
 
     let mut route = text_route("ok");

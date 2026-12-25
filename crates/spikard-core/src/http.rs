@@ -1,6 +1,9 @@
+use crate::security::{ApiKeyConfig, JwtConfig};
+use crate::tool::ToolInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 /// HTTP method
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -191,6 +194,9 @@ pub struct RouteMetadata {
     /// Optional per-route maximum request body size in bytes, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_limit: Option<usize>,
+    /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multipart: Option<MultipartConfig>,
     /// Optional per-route request timeout in seconds, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_timeout_secs: Option<u64>,
@@ -204,10 +210,10 @@ pub struct RouteMetadata {
     pub request_id: Option<RequestIdConfig>,
     /// Optional per-route JWT authentication requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub jwt_auth: Option<JwtAuthConfig>,
+    pub jwt_auth: Option<JwtConfig>,
     /// Optional per-route API key authentication requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub api_key_auth: Option<ApiKeyAuthConfig>,
+    pub api_key_auth: Option<ApiKeyConfig>,
     /// Optional per-route roles/scopes/permissions authorization requirement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub authorization: Option<AuthorizationConfig>,
@@ -227,6 +233,9 @@ pub struct RouteMetadata {
     /// `jsonrpc_method` when present
     #[serde(skip_serializing_if = "Option::is_none")]
     pub openrpc_spec: Option<Value>,
+    /// Exposes this route as a tool. A route without it is in no tool listing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolInfo>,
     /// Optional static response configuration: `{"status": 200, "body": "OK", "content_type": "text/plain"}`
     /// When present, the handler is replaced by a `StaticResponseHandler` that bypasses the full
     /// middleware pipeline for maximum throughput.
@@ -250,9 +259,11 @@ impl Default for RouteMetadata {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -307,26 +318,125 @@ impl Default for CompressionConfig {
     }
 }
 
-/// Rate limiting configuration shared across runtimes
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Limits for `multipart/form-data` bodies.
+///
+/// On the server configuration a limit that is `None` has the default below. On a route it has the
+/// limit of the server. `Some(0)` turns a limit off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MultipartConfig {
+    /// Maximum number of parts, files and text fields together (default: 100). More answer 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_parts: Option<u32>,
+    /// Maximum size in bytes of a file, which is a part with a filename (default: 10485760, 10 MiB).
+    /// A larger one answers 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_part_size: Option<u64>,
+    /// Maximum size in bytes of a text field, which is a part without a filename (default: 1048576,
+    /// 1 MiB). A larger one answers 413
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_field_size: Option<u64>,
+    /// Maximum length in bytes of a filename (default: 255). A longer one answers 400
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_filename_length: Option<u32>,
+}
+
+/// Rate limit: `requests` requests per `period_ms` milliseconds for each client.
+///
+/// Every key owns a bucket that holds `burst` requests. A request takes one, and the bucket refills
+/// evenly, one request every `period_ms / requests` milliseconds. A request that finds the bucket
+/// empty is answered with 429 and a `Retry-After` header. The default allows 100 requests per
+/// second, all of which may arrive at once.
+///
+/// The server refuses to start when a value is zero, or when the period is too short or too long for
+/// the number of requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RateLimitConfig {
-    /// Requests per second
-    pub per_second: u64,
-    /// Burst allowance
-    pub burst: u32,
-    /// Use IP-based rate limiting
-    #[serde(default = "default_true")]
-    pub ip_based: bool,
+    /// Number of requests that one key may send per `period_ms`. The default is 100.
+    pub requests: u32,
+    /// Length of the period in milliseconds. The default is 1000, one second.
+    pub period_ms: u64,
+    /// Number of requests that one key may send at once. When it is not set, it equals `requests`.
+    pub burst: Option<u32>,
+    /// What a bucket belongs to. The default is one bucket per client address.
+    pub key: RateLimitKey,
+    /// Largest number of client addresses tracked at the same time. When it is not set, it is
+    /// 100,000. A new address that arrives when the table is full shares one bucket with every other
+    /// address that does not fit. Addresses already in the table keep their own bucket, and an
+    /// address leaves the table once it has been idle long enough for its bucket to be full again.
+    pub max_keys: Option<u32>,
 }
 
 impl Default for RateLimitConfig {
     fn default() -> Self {
         Self {
-            per_second: 100,
-            burst: 200,
-            ip_based: true,
+            requests: 100,
+            period_ms: 1_000,
+            burst: None,
+            key: RateLimitKey::ClientAddress,
+            max_keys: None,
         }
     }
+}
+
+#[cfg_attr(alef, alef(skip))]
+impl RateLimitConfig {
+    /// Allow `requests` requests per second for each client address.
+    #[must_use]
+    pub fn per_second(requests: u32) -> Self {
+        Self {
+            requests,
+            ..Self::default()
+        }
+    }
+
+    /// Allow `requests` requests per `period` for each client address.
+    ///
+    /// The period counts in whole milliseconds. A shorter period becomes zero, which the server
+    /// rejects at startup.
+    #[must_use]
+    pub fn per_period(requests: u32, period: Duration) -> Self {
+        Self {
+            requests,
+            period_ms: u64::try_from(period.as_millis()).unwrap_or(u64::MAX),
+            ..Self::default()
+        }
+    }
+
+    /// Allow `burst` requests at once.
+    #[must_use]
+    pub const fn with_burst(mut self, burst: u32) -> Self {
+        self.burst = Some(burst);
+        self
+    }
+
+    /// Choose what a bucket belongs to.
+    #[must_use]
+    pub const fn with_key(mut self, key: RateLimitKey) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// Track at most `max_keys` client addresses.
+    #[must_use]
+    pub const fn with_max_keys(mut self, max_keys: u32) -> Self {
+        self.max_keys = Some(max_keys);
+        self
+    }
+}
+
+/// What a rate limit bucket belongs to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateLimitKey {
+    /// One bucket per client address. The address is the peer of the connection. When the server's
+    /// `trusted_proxies` setting lists that peer, it is the client that the `X-Forwarded-For` header
+    /// names. Requests without a peer address, such as in-process test requests, share one bucket.
+    #[default]
+    ClientAddress,
+    /// One bucket for all requests.
+    Global,
 }
 
 /// Per-route request-id generation/propagation override.
@@ -348,82 +458,10 @@ impl From<bool> for RequestIdConfig {
     }
 }
 
-/// Per-route JWT authentication requirement.
-///
-/// `spikard-http` defines the canonical `JwtConfig` used by `ServerConfig.jwt_auth`, but
-/// `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way), so that
-/// type cannot be reused here. This mirrors its fields so a later enforcement phase in
-/// `spikard-http` can convert between the two without losing information. ~keep
-///
-/// `secret` and `public_key` are both optional because asymmetric algorithms (RS256, ES256, ...)
-/// verify against a public key rather than a shared secret; see `fixtures/auth.json`'s
-/// `jwt_config_algorithm_rs256`, which carries `public_key` and no `secret` at all. Exactly one is
-/// expected to be populated for a given `algorithm`, but that cross-field invariant is left to a
-/// later enforcement phase rather than the type itself. ~keep
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JwtAuthConfig {
-    /// Whether this per-route JWT auth requirement is active. Present on 21/21 `jwt_auth` fixture
-    /// payloads in the corpus; defaults to `true` because presence of a `jwt_auth` block has always
-    /// meant "enabled" up to now. Without this field a fixture setting `"enabled": false` would
-    /// silently keep auth on while the fixture's parse still succeeds — a vacuous pass. ~keep
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Symmetric secret key for JWT verification (HS256, HS384, HS512)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
-    /// Asymmetric public key for JWT verification (RS256, ES256, etc.)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub public_key: Option<String>,
-    /// Required algorithm (HS256, HS384, HS512, RS256, etc.)
-    #[serde(default = "default_jwt_algorithm")]
-    pub algorithm: String,
-    /// Required audience claim
-    pub audience: Option<Vec<String>>,
-    /// Required issuer claim
-    pub issuer: Option<String>,
-    /// Leeway for expiration checks (seconds)
-    #[serde(default)]
-    pub leeway: u64,
-}
-
-fn default_jwt_algorithm() -> String {
-    "HS256".to_string()
-}
-
-/// Per-route API key authentication requirement.
-///
-/// Mirrors `spikard_http::ApiKeyConfig` for the same reason `JwtAuthConfig` mirrors
-/// `spikard_http::JwtConfig`: `spikard-core` cannot depend on `spikard-http`. ~keep
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ApiKeyAuthConfig {
-    /// Whether this per-route API key auth requirement is active. Present on 10/10 `api_key_auth`
-    /// fixture payloads in the corpus; defaults to `true` for the same reason as
-    /// [`JwtAuthConfig::enabled`]. ~keep
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Valid API keys. Defaults to empty (rather than being a required field) so that
-    /// `fixtures/server_config.json`'s `server_jwt_and_api_key_auth_combined` payload
-    /// (`{"enabled": true, "header": "X-API-Key"}`, no `keys` at all) deserializes instead of
-    /// hard-failing with "missing field `keys`". An empty list is NOT "allow everyone": a later
-    /// enforcement phase MUST treat an empty `keys` list as a hard misconfiguration error, never
-    /// as an open gate. ~keep
-    #[serde(default)]
-    pub keys: Vec<String>,
-    /// Header name to check (e.g., "X-API-Key")
-    #[serde(default = "default_api_key_header")]
-    pub header_name: String,
-}
-
-fn default_api_key_header() -> String {
-    "X-API-Key".to_string()
-}
-
 /// Per-route roles/scopes/permissions authorization requirement.
 ///
-/// `spikard_http::auth::Claims` does not yet carry roles, scopes, or permissions, so nothing can
-/// enforce this today. This type only defines the requirement shape; a later phase must extend
-/// `Claims` (or an equivalent claims-decoding path) to populate them before enforcement is
-/// possible. ~keep
+/// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
+/// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
 /// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
@@ -526,8 +564,8 @@ pub struct LifecycleHookRef {
 /// boundary. A per-route field with that same shape would be invisible to alef, and therefore
 /// invisible to every binding — defeating the purpose of exposing it here. This descriptor
 /// carries [`LifecycleHookRef`] entries instead: each one names a registered hook (plus its
-/// declared dependencies and optional config), so a later enforcement phase can resolve those
-/// names against the server's registered `LifecycleHooks` and run the matches for this route. The
+/// declared dependencies and optional config). The server resolves those names against its
+/// registered `LifecycleHooks` and runs the matches for this route. The
 /// five fields mirror the five hook phases documented in the `tower-middleware-and-lifecycle`
 /// project convention (onRequest, preValidation, preHandler, onResponse, onError). ~keep
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -725,9 +763,11 @@ mod tests {
     #[test]
     fn test_rate_limit_config_default() {
         let config = RateLimitConfig::default();
-        assert_eq!(config.per_second, 100);
-        assert_eq!(config.burst, 200);
-        assert!(config.ip_based);
+        assert_eq!(config.requests, 100);
+        assert_eq!(config.period_ms, 1_000);
+        assert_eq!(config.burst, None);
+        assert_eq!(config.key, RateLimitKey::ClientAddress);
+        assert_eq!(config.max_keys, None);
     }
 
     #[test]
@@ -759,14 +799,38 @@ mod tests {
 
     #[test]
     fn test_rate_limit_config_custom_values() {
-        let config = RateLimitConfig {
-            per_second: 50,
-            burst: 100,
-            ip_based: false,
-        };
-        assert_eq!(config.per_second, 50);
-        assert_eq!(config.burst, 100);
-        assert!(!config.ip_based);
+        let config = RateLimitConfig::per_period(50, Duration::from_secs(60))
+            .with_burst(10)
+            .with_key(RateLimitKey::Global)
+            .with_max_keys(8);
+        assert_eq!(
+            config,
+            RateLimitConfig {
+                requests: 50,
+                period_ms: 60_000,
+                burst: Some(10),
+                key: RateLimitKey::Global,
+                max_keys: Some(8),
+            }
+        );
+        assert_eq!(RateLimitConfig::per_second(5).period_ms, 1_000);
+    }
+
+    #[test]
+    fn test_rate_limit_config_wire_format() {
+        let config: RateLimitConfig = serde_json::from_value(serde_json::json!({ "requests": 5 })).unwrap();
+        assert_eq!(config, RateLimitConfig::per_second(5));
+
+        let json = serde_json::to_value(config.with_key(RateLimitKey::Global)).unwrap();
+        assert_eq!(json["key"], "global");
+    }
+
+    #[test]
+    fn test_rate_limit_config_rejects_the_former_field_names() {
+        for old in ["per_second", "ip_based"] {
+            let error = serde_json::from_value::<RateLimitConfig>(serde_json::json!({ old: 1 })).unwrap_err();
+            assert!(error.to_string().contains(old), "{error}");
+        }
     }
 
     #[test]
@@ -801,9 +865,11 @@ mod tests {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -859,100 +925,6 @@ mod tests {
         let metadata: RouteMetadata = serde_json::from_value(json_value).unwrap();
         let request_id = metadata.request_id.expect("request_id present");
         assert!(!request_id.enabled);
-    }
-
-    #[test]
-    fn test_jwt_auth_config_deserializes_with_default_algorithm() {
-        let json = serde_json::json!({ "secret": "s3cr3t" });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.secret.as_deref(), Some("s3cr3t"));
-        assert!(config.public_key.is_none());
-        assert_eq!(config.algorithm, "HS256");
-        assert_eq!(config.leeway, 0);
-        assert!(config.audience.is_none());
-        assert!(config.issuer.is_none());
-        assert!(config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/auth.json` id `jwt_config_algorithm_rs256`. RS256 verifies
-    /// against a public key and carries no `secret` at all; a `secret`-required type would fail
-    /// to deserialize this fixture. Also proves `enabled` is captured rather than silently
-    /// discarded.
-    #[test]
-    fn should_deserialize_rs256_public_key_when_given_real_jwt_fixture_payload() {
-        let json = serde_json::json!({
-            "algorithm": "RS256",
-            "enabled": true,
-            "public_key": "-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBALRiMLAA\n-----END PUBLIC KEY-----"
-        });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.algorithm, "RS256");
-        assert!(config.secret.is_none());
-        assert_eq!(
-            config.public_key.as_deref(),
-            Some("-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBALRiMLAA\n-----END PUBLIC KEY-----")
-        );
-        assert!(config.enabled);
-    }
-
-    /// Synthetic payload (no corpus fixture currently sets `"enabled": false` on `jwt_auth`), used
-    /// to prove `false` is representable and preserved rather than silently coerced to `true`.
-    #[test]
-    fn should_preserve_false_enabled_value_when_jwt_auth_disabled() {
-        let json = serde_json::json!({ "algorithm": "HS256", "enabled": false, "secret": "s3cr3t" });
-        let config: JwtAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(!config.enabled);
-    }
-
-    #[test]
-    fn test_api_key_auth_config_deserializes_with_default_header_name() {
-        let json = serde_json::json!({ "keys": ["abc123"] });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(config.keys, vec!["abc123".to_string()]);
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/auth.json` id `api_key_authentication_valid_key`. Proves
-    /// `enabled` is captured rather than silently discarded.
-    #[test]
-    fn should_deserialize_api_key_auth_config_capturing_enabled_field_from_real_fixture_payload() {
-        let json = serde_json::json!({
-            "enabled": true,
-            "header_name": "X-API-Key",
-            "keys": ["sk_test_123456", "sk_test_789012"]
-        });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert_eq!(
-            config.keys,
-            vec!["sk_test_123456".to_string(), "sk_test_789012".to_string()]
-        );
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
-    }
-
-    /// Synthetic payload (no corpus fixture currently sets `"enabled": false` on `api_key_auth`),
-    /// used to prove `false` is representable and preserved rather than silently coerced to `true`.
-    #[test]
-    fn should_preserve_false_enabled_value_when_api_key_auth_disabled() {
-        let json = serde_json::json!({ "enabled": false, "header_name": "X-API-Key", "keys": ["k1"] });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(!config.enabled);
-    }
-
-    /// Real fixture payload: `fixtures/server_config.json` id `server_jwt_and_api_key_auth_combined`.
-    /// This is the only `api_key_auth` payload in the corpus that omits `keys` entirely and spells
-    /// the header field `header` instead of `header_name`. `keys` must default to empty rather than
-    /// hard-failing with "missing field `keys`" — see the field doc comment for why an empty list
-    /// is not itself a security hole (enforcement, not parsing, must reject it). The unrecognized
-    /// `header` key is simply ignored since `ApiKeyAuthConfig` has no `deny_unknown_fields`.
-    #[test]
-    fn should_default_keys_to_empty_when_given_real_fixture_payload_missing_keys() {
-        let json = serde_json::json!({ "enabled": true, "header": "X-API-Key" });
-        let config: ApiKeyAuthConfig = serde_json::from_value(json).unwrap();
-        assert!(config.keys.is_empty());
-        assert_eq!(config.header_name, "X-API-Key");
-        assert!(config.enabled);
     }
 
     #[test]

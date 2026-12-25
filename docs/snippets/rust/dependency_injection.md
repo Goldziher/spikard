@@ -1,7 +1,6 @@
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{App, RequestContext, ServerConfig, get};
+use spikard::{App, HttpResponse, RequestContext, ServerConfig, get};
 use std::sync::Arc;
 
 #[tokio::main]
@@ -17,9 +16,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         get("/stats").handler_dependencies(vec!["app_name".into(), "db_pool".into()]),
         |ctx: RequestContext| async move {
             let deps = ctx.dependencies();
-            let app_name: Option<Arc<String>> = deps.as_ref().and_then(|deps| deps.get("app_name"));
-            let db_pool: Option<Arc<String>> = deps.as_ref().and_then(|deps| deps.get("db_pool"));
-            Ok(Json(json!({ "app": app_name.as_deref(), "db": db_pool.as_deref() })).into_response())
+            let app_name: Option<Arc<String>> = deps.and_then(|deps| deps.get("app_name"));
+            let db_pool: Option<Arc<String>> = deps.and_then(|deps| deps.get("db_pool"));
+            Ok(HttpResponse::json(json!({ "app": app_name.as_deref(), "db": db_pool.as_deref() })))
         },
     )?;
 

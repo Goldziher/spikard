@@ -13,6 +13,9 @@ python3 scripts/ci/python/docs_build.py render
 # individual sub-commands: hand-ordering `docs` before `generate --clean` lets the clean wipe
 # docs/reference/ after it is written. `all` runs them in dependency order.
 "${alef[@]}" all --clean
+# ~keep `all` renders the e2e tests again without the text_replacements of alef.toml; this task applies them and formats
+# ~keep the result.
+mise run alef:replace
 # ~keep spikard-ffi's build.rs writes the C header, and its copy for Go, only when this variable is
 # set. `alef all` sets it only when an exported name or type changed, not for documentation or
 # parameters, so write the header here in every case.

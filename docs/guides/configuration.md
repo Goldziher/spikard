@@ -69,12 +69,64 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
   does not start.
 - `request_timeout` – stop requests that take too long
-- `max_body_size` – prevent memory exhaustion from large uploads
+- `max_body_size` – prevent memory exhaustion from large uploads (default: 10 MiB)
+- `multipart` – limits for `multipart/form-data` bodies. A limit that you do not set has its default; `0` turns it
+  off. In Rust, a route can override each limit with `RouteBuilder::multipart`.
+
+| Limit | Default | Answer when exceeded |
+| --- | --- | --- |
+| `max_parts` | 100 parts | 413 |
+| `max_part_size` | 10 MiB for each file | 413 |
+| `max_field_size` | 1 MiB for each text field | 413 |
+| `max_filename_length` | 255 bytes | 400 |
+
+The whole multipart body must also fit in `max_body_size`, or in the body limit of the route; a larger one answers
+413. To accept a file of 10 MiB, raise that limit.
+
+Spikard parses a body as multipart only when its `Content-Type` is `multipart/form-data`.
 
 ## Middleware Defaults
 
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
+- With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
+  value is replaced by a generated UUID
+- Every response has `X-Content-Type-Options: nosniff`. In Rust, `ServerConfig::security_headers` also sets
+  `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive; all four are off
+  by default. A route that you merge into the router that `App::into_router()` returns gets them only when
+  `Server::run_with_config` serves that router; `App::merge_axum_router` adds it with the headers
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
+- The settings of ServerConfig apply to every route: also to static files, `/docs`, `/redoc`, `/openapi.json`,
+  `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
+  `api_key_auth` set there, each of them needs credentials. To keep a route open, set the credentials per route instead
+
+## Rate Limits
+
+No rate limit applies until you set `rate_limit`, in ServerConfig for the whole server, or on one route. A request over
+the limit gets a `429` problem document with a `Retry-After` header.
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `requests` | Requests that one key may send per period | 100 |
+| `period_ms` | Length of the period in milliseconds | 1000 |
+| `burst` | Requests that one key may send at once | the value of `requests` |
+| `key` | `client_address` for one bucket per client, or `global` for one bucket in total | `client_address` |
+| `max_keys` | Client addresses tracked at the same time | 100,000 |
+
+The bucket refills evenly: with 100 requests per 1000 ms, one request becomes available every 10 ms. Each server process
+counts on its own.
+
+An idle address leaves the table after its bucket is full again. When the table is full, new addresses share one bucket;
+addresses that are already in the table keep their own.
+
+### Behind a reverse proxy
+
+The client address is the peer of the connection, so behind a proxy all clients share one bucket. Set `trusted_proxies`
+in ServerConfig to the addresses of your proxies, as IP addresses or CIDR blocks such as `10.0.0.0/8`. For a request from
+a listed proxy, Spikard reads `X-Forwarded-For` from the right and takes the first address that is not in the list. It
+ignores the header from every other peer.
+
+List only addresses that clients cannot use. A client on a listed address can send any `X-Forwarded-For` value and get a
+new bucket each time.
 
 ## Validation
 
@@ -97,3 +149,11 @@ curl http://localhost:8080/health
 
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
+
+The `/docs` and `/redoc` pages load Swagger UI and ReDoc from `unpkg.com`, so the browser needs access to that host. Each
+file has a pinned version and an integrity hash, and the browser refuses a file that does not match. The ReDoc page also
+requests a logo image from `cdn.redoc.ly`; the page works if that request is blocked.
+
+`/asyncapi.json` exists only when `asyncapi` is set with `enabled` set to `true`. `POST /asyncapi/parse` and
+`POST /asyncapi/validate` also need `enable_dev_endpoints`. They are development tools that parse a spec, and compile a
+schema, sent by the caller, so leave them off in production.

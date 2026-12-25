@@ -21,9 +21,8 @@
     },
     "middleware": {
       "jwt_auth": {
-        "enabled": true,
         "algorithm": "HS256",
-        "secret": "test-secret-key-do-not-use-in-production"
+        "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
       }
     }
   },
@@ -38,9 +37,10 @@
     "status_code": 401,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/unauthorized",
-      "title": "Malformed JWT token",
+      "title": "Unauthorized",
       "status": 401,
-      "detail": "Malformed JWT token: expected 3 parts separated by dots, found 2"
+      "detail": "The credentials are missing or invalid",
+      "code": "unauthorized"
     }
   },
   "tags": ["auth", "jwt", "malformed", "format", "validation", "401", "security"],

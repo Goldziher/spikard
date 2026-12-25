@@ -109,7 +109,6 @@ struct ElixirHandler {
 impl spikard::Handler for ElixirHandler {
     fn call(
         &self,
-        _request: spikard::Request<spikard::Body>,
         request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move {
@@ -150,7 +149,7 @@ async fn dispatch(server: LocalPid, handler: usize, request: &spikard::RequestDa
 
 /// The response to a request that has no answer. It leaves out the cause, which the Elixir side logs.
 fn handler_failed() -> spikard::Response {
-    let problem = spikard::ProblemDetails::internal_server_error("The request handler failed");
+    let problem = spikard::ProblemDetails::internal_server_error("The server failed to process the request");
     let mut response = spikard::Response::with_status(serde_json::to_value(&problem).ok(), problem.status);
     response.headers.insert(
         "content-type".to_owned(),

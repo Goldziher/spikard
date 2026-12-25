@@ -23,12 +23,12 @@ defmodule Spikard.App do
   """
 
   alias Spikard.{
-    ApiKeyAuthConfig,
+    ApiKeyConfig,
     AuthorizationConfig,
     CompressionConfig,
     CorsConfig,
     JsonRpcMethodInfo,
-    JwtAuthConfig,
+    JwtConfig,
     Method,
     Native,
     RateLimitConfig,
@@ -109,12 +109,12 @@ defmodule Spikard.App do
   the JSON-RPC method.
   """
   @type middleware_option ::
-          {:api_key_auth, ApiKeyAuthConfig.t() | nil}
+          {:api_key_auth, ApiKeyConfig.t() | nil}
           | {:authorization, AuthorizationConfig.t() | json() | nil}
           | {:body_limit, non_neg_integer() | nil}
           | {:compression, CompressionConfig.t() | json() | nil}
           | {:cors, CorsConfig.t() | json() | nil}
-          | {:jwt_auth, JwtAuthConfig.t() | nil}
+          | {:jwt_auth, JwtConfig.t() | nil}
           | {:openrpc_spec, json() | nil}
           | {:rate_limit, RateLimitConfig.t() | json() | nil}
           | {:request_id, boolean() | nil}

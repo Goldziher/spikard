@@ -18,6 +18,7 @@ mod common;
 use spikard_http::sse::{SseEvent, SseEventProducer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 /// Producer that yields multiple numbered events in sequence
 #[derive(Debug, Clone)]
@@ -45,7 +46,8 @@ impl SseEventProducer for MultiEventProducer {
                     "message": format!("Event {}", idx),
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }))
-                .with_id(format!("event-{}", idx)),
+                .with_id(format!("event-{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -78,7 +80,7 @@ impl SseEventProducer for IdTrackedEventProducer {
         let idx = self.current_idx.fetch_add(1, Ordering::SeqCst);
         if idx < self.events.len() {
             let (id, data) = self.events[idx].clone();
-            Some(SseEvent::new(data).with_id(id))
+            Some(SseEvent::new(data).with_id(id).unwrap())
         } else {
             None
         }
@@ -109,12 +111,14 @@ impl SseEventProducer for RetryTimeoutProducer {
                 Some(
                     SseEvent::new(serde_json::json!({"index": idx, "with_retry": true}))
                         .with_id(format!("event-{}", idx))
-                        .with_retry(3000),
+                        .unwrap()
+                        .with_retry(Duration::from_millis(3000)),
                 )
             } else {
                 Some(
                     SseEvent::new(serde_json::json!({"index": idx, "with_retry": false}))
-                        .with_id(format!("event-{}", idx)),
+                        .with_id(format!("event-{}", idx))
+                        .unwrap(),
                 )
             }
         } else {
@@ -146,7 +150,9 @@ impl SseEventProducer for KeepAliveProducer {
             if idx % 3 == 0 {
                 Some(
                     SseEvent::with_type("data", serde_json::json!({"index": idx, "type": "real_event"}))
-                        .with_id(format!("event-{}", idx)),
+                        .unwrap()
+                        .with_id(format!("event-{}", idx))
+                        .unwrap(),
                 )
             } else {
                 Some(SseEvent::new(serde_json::json!({"index": idx, "type": "keep_alive"})))
@@ -194,7 +200,8 @@ impl SseEventProducer for DisconnectTrackingProducer {
                     "index": idx,
                     "message": format!("Event {}", idx)
                 }))
-                .with_id(format!("event-{}", idx)),
+                .with_id(format!("event-{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -244,7 +251,9 @@ impl SseEventProducer for CustomEventTypeProducer {
                         "event_type": event_type
                     }),
                 )
-                .with_id(format!("event-{}", idx)),
+                .unwrap()
+                .with_id(format!("event-{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -282,7 +291,8 @@ impl SseEventProducer for LargePayloadProducer {
                         "description": "Large payload event"
                     }
                 }))
-                .with_id(format!("event-{}", idx)),
+                .with_id(format!("event-{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -336,8 +346,8 @@ async fn test_sse_event_streaming_multiple_events() {
     assert_eq!(events_received.len(), 5);
 
     for (idx, event) in events_received.iter().enumerate() {
-        assert_eq!(event.data.get("event_number").unwrap(), idx);
-        assert_eq!(event.id, Some(format!("event-{}", idx)));
+        assert_eq!(event.data().get("event_number").unwrap(), idx);
+        assert_eq!(event.id(), Some(format!("event-{}", idx).as_str()));
     }
 
     assert!(producer.next_event().await.is_none());
@@ -359,9 +369,9 @@ async fn test_sse_event_with_id() {
         }
     }
 
-    assert_eq!(events[0].id, Some("id-1".to_string()));
-    assert_eq!(events[1].id, Some("id-2".to_string()));
-    assert_eq!(events[2].id, Some("id-3".to_string()));
+    assert_eq!(events[0].id(), Some("id-1"));
+    assert_eq!(events[1].id(), Some("id-2"));
+    assert_eq!(events[2].id(), Some("id-3"));
 }
 
 #[tokio::test]
@@ -378,15 +388,15 @@ async fn test_sse_client_reconnection_with_last_event_id() {
     let event1 = producer.next_event().await.unwrap();
     let event2 = producer.next_event().await.unwrap();
 
-    assert_eq!(event1.id, Some("id-1".to_string()));
-    assert_eq!(event2.id, Some("id-2".to_string()));
+    assert_eq!(event1.id(), Some("id-1"));
+    assert_eq!(event2.id(), Some("id-2"));
     assert_eq!(producer.get_current_idx(), 2);
 
     let event3 = producer.next_event().await.unwrap();
     let event4 = producer.next_event().await.unwrap();
 
-    assert_eq!(event3.id, Some("id-3".to_string()));
-    assert_eq!(event4.id, Some("id-4".to_string()));
+    assert_eq!(event3.id(), Some("id-3"));
+    assert_eq!(event4.id(), Some("id-4"));
 
     assert!(producer.next_event().await.is_none());
 }
@@ -403,12 +413,12 @@ async fn test_sse_event_retry_timeout() {
         }
     }
 
-    assert_eq!(events[0].retry, Some(3000));
-    assert_eq!(events[1].retry, None);
-    assert_eq!(events[2].retry, Some(3000));
-    assert_eq!(events[3].retry, None);
-    assert_eq!(events[4].retry, Some(3000));
-    assert_eq!(events[5].retry, None);
+    assert_eq!(events[0].retry(), Some(Duration::from_millis(3000)));
+    assert_eq!(events[1].retry(), None);
+    assert_eq!(events[2].retry(), Some(Duration::from_millis(3000)));
+    assert_eq!(events[3].retry(), None);
+    assert_eq!(events[4].retry(), Some(Duration::from_millis(3000)));
+    assert_eq!(events[5].retry(), None);
 }
 
 #[tokio::test]
@@ -421,9 +431,9 @@ async fn test_sse_comment_events() {
     loop {
         match producer.next_event().await {
             Some(event) => {
-                if event.event_type == Some("data".to_string()) {
+                if event.event_type() == Some("data") {
                     real_events += 1;
-                } else if event.data.get("type").and_then(|v| v.as_str()) == Some("keep_alive") {
+                } else if event.data().get("type").and_then(|v| v.as_str()) == Some("keep_alive") {
                     keep_alive_events += 1;
                 }
             }
@@ -466,11 +476,11 @@ async fn test_sse_event_with_multiple_data_lines() {
 
     let event = producer.next_event().await.unwrap();
 
-    assert!(event.data.get("line1").is_some());
-    assert!(event.data.get("line2").is_some());
-    assert!(event.data.get("line3").is_some());
-    assert!(event.data.get("multiline").is_some());
-    assert_eq!(event.id, Some("id-1".to_string()));
+    assert!(event.data().get("line1").is_some());
+    assert!(event.data().get("line2").is_some());
+    assert!(event.data().get("line3").is_some());
+    assert!(event.data().get("multiline").is_some());
+    assert_eq!(event.id(), Some("id-1"));
 }
 
 #[tokio::test]
@@ -481,8 +491,8 @@ async fn test_sse_event_custom_event_type() {
     loop {
         match producer.next_event().await {
             Some(event) => {
-                if let Some(evt_type) = event.event_type {
-                    event_types.push(evt_type);
+                if let Some(evt_type) = event.event_type() {
+                    event_types.push(evt_type.to_string());
                 }
             }
             None => break,
@@ -502,8 +512,8 @@ async fn test_sse_large_event_data() {
 
     let event = producer.next_event().await.unwrap();
 
-    assert!(event.data.get("large_array").is_some());
-    let array = event.data.get("large_array").unwrap();
+    assert!(event.data().get("large_array").is_some());
+    let array = event.data().get("large_array").unwrap();
 
     if let Some(arr) = array.as_array() {
         assert_eq!(arr.len(), 25000);
@@ -511,7 +521,7 @@ async fn test_sse_large_event_data() {
         panic!("Expected array");
     }
 
-    let serialized = event.data.to_string();
+    let serialized = event.data().to_string();
     assert!(serialized.len() > 100000);
 }
 
@@ -578,7 +588,7 @@ async fn test_sse_event_data_integrity() {
         }
     }
 
-    assert_eq!(received[0].data, events[0].1);
-    assert_eq!(received[1].data, events[1].1);
-    assert_eq!(received[2].data, events[2].1);
+    assert_eq!(received[0].data(), &events[0].1);
+    assert_eq!(received[1].data(), &events[1].1);
+    assert_eq!(received[2].data(), &events[2].1);
 }

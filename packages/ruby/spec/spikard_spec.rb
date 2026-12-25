@@ -148,7 +148,7 @@ RSpec.describe Spikard do
     response = request(:get, "/raise")
 
     expect(response.code).to(eq("500"))
-    expect(json(response)).to(include("status" => 500, "detail" => "The request handler failed"))
+    expect(json(response)).to(include("status" => 500, "detail" => "The server failed to process the request"))
     expect(response.body).not_to(include("refused"))
     expect(request(:get, "/items/7?tag=a").code).to(eq("200"))
   end

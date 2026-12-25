@@ -6,11 +6,12 @@
 
 mod common;
 
-use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
-use spikard_core::di::{DependencyContainer, ValueDependency};
-use spikard_http::{DependencyInjectingHandler, Handler, HandlerResult, RequestData};
-use std::collections::HashMap;
+use axum::http::{Method, StatusCode, Uri};
+use bytes::Bytes;
+use spikard_core::di::{DependencyContainer, DependencyError, ValueDependency};
+use spikard_http::{
+    DependencyInjectingHandler, Error, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -21,32 +22,18 @@ struct DependencyAccessHandler {
 }
 
 impl Handler for DependencyAccessHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let dependency_name = self.dependency_name.clone();
 
         Box::pin(async move {
-            if let Some(deps) = &request_data.dependencies {
+            if let Some(deps) = request_data.dependencies() {
                 if let Some(value) = deps.get::<String>(&dependency_name) {
-                    let response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from(format!("Dependency value: {}", *value)))
-                        .unwrap();
-                    Ok(response)
+                    Ok(HttpResponse::text(format!("Dependency value: {}", *value)))
                 } else {
-                    Err((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Dependency '{}' not found", dependency_name),
-                    ))
+                    Err(Error::internal(format!("Dependency '{}' not found", dependency_name)))
                 }
             } else {
-                Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "No dependencies attached".to_string(),
-                ))
+                Err(Error::internal("No dependencies attached"))
             }
         })
     }
@@ -68,35 +55,24 @@ async fn test_di_value_injection() {
 
     let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["config".to_string()]);
 
-    let request = Request::builder().body(Body::empty()).unwrap();
-    let request_data = RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::Value::Null),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(HashMap::new()),
-        cookies: Arc::new(HashMap::new()),
-        method: "GET".to_string(),
-        path: "/".to_string(),
-        dependencies: None,
-    };
+    let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .body(Bytes::new())
+        .build();
 
-    let result = di_handler.call(request, request_data).await;
+    let result = di_handler.call(request_data).await;
 
     let response = match result {
         Ok(r) => r,
-        Err((status, msg)) => {
-            panic!("Expected Ok, got Err({:?}, {})", status, msg);
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
         }
     };
     assert_eq!(response.status(), StatusCode::OK);
 
-    use http_body_util::BodyExt;
-    let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
-    assert_eq!(body_str, "Dependency value: test_config_value");
+    assert!(
+        matches!(response.body(), ResponseBody::Text(body) if body == "Dependency value: test_config_value"),
+        "{response:?}"
+    );
 }
 
 #[tokio::test]
@@ -109,26 +85,17 @@ async fn test_di_missing_dependency_error() {
 
     let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["database".to_string()]);
 
-    let request = Request::builder().body(Body::empty()).unwrap();
-    let request_data = RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::Value::Null),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(HashMap::new()),
-        cookies: Arc::new(HashMap::new()),
-        method: "GET".to_string(),
-        path: "/".to_string(),
-        dependencies: None,
-    };
+    let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .body(Bytes::new())
+        .build();
 
-    let result = di_handler.call(request, request_data).await;
+    let result = di_handler.call(request_data).await;
 
-    assert!(result.is_ok());
-    let response = result.unwrap();
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let error = result.expect_err("a missing dependency fails the request");
+    assert!(
+        matches!(&error, Error::Dependency(DependencyError::NotFound { key }) if key == "database"),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
@@ -155,33 +122,22 @@ async fn test_di_multiple_value_dependencies() {
 
     let di_handler = DependencyInjectingHandler::new(handler, Arc::new(container), vec!["cache_url".to_string()]);
 
-    let request = Request::builder().body(Body::empty()).unwrap();
-    let request_data = RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::Value::Null),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(HashMap::new()),
-        cookies: Arc::new(HashMap::new()),
-        method: "GET".to_string(),
-        path: "/".to_string(),
-        dependencies: None,
-    };
+    let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+        .body(Bytes::new())
+        .build();
 
-    let result = di_handler.call(request, request_data).await;
+    let result = di_handler.call(request_data).await;
 
     let response = match result {
         Ok(r) => r,
-        Err((status, msg)) => {
-            panic!("Expected Ok, got Err({:?}, {})", status, msg);
+        Err(error) => {
+            panic!("Expected Ok, got {error:?}");
         }
     };
     assert_eq!(response.status(), StatusCode::OK);
 
-    use http_body_util::BodyExt;
-    let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
-    assert_eq!(body_str, "Dependency value: redis://localhost");
+    assert!(
+        matches!(response.body(), ResponseBody::Text(body) if body == "Dependency value: redis://localhost"),
+        "{response:?}"
+    );
 }

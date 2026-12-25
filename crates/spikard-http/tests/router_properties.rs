@@ -1,11 +1,13 @@
 //! Property tests for routing: a registered path matches what it should and nothing else.
 
 use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::{Request, StatusCode};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use spikard_core::type_hints::auto_generate_parameter_schema;
-use spikard_http::{Handler, HandlerResult, Method, ParameterValidator, RequestData, Route, Server, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, Server, ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,13 +17,9 @@ use tower::ServiceExt;
 struct Identify(usize);
 
 impl Handler for Identify {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let answer = json!({"route": self.0, "params": *request_data.path_params});
-        Box::pin(async move { Ok(Response::new(Body::from(answer.to_string()))) })
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        let answer = json!({"route": self.0, "params": request_data.path_params()});
+        Box::pin(async move { Ok(HttpResponse::json(answer)) })
     }
 }
 

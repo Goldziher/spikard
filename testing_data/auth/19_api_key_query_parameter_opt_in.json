@@ -1,0 +1,34 @@
+{
+  "name": "API key in query parameter opt in",
+  "description": "Tests that a query parameter carries the API key when the route names that parameter",
+  "category": "auth",
+  "source": {
+    "framework": "spikard",
+    "inspired_by": "aws api gateway",
+    "test_case": "query parameter API key"
+  },
+  "handler": {
+    "route": "/api/data",
+    "method": "GET",
+    "middleware": {
+      "api_key_auth": {
+        "keys": ["sk_test_123456", "sk_test_789012"],
+        "header_name": "X-API-Key",
+        "query_parameter": "api_key"
+      }
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/data?api_key=sk_test_123456"
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "message": "Access granted",
+      "data": "sensitive information"
+    }
+  },
+  "tags": ["auth", "api_key", "query_parameter", "security", "middleware", "success"],
+  "notes": "Access logs, proxy logs and traces record the URL and the key in it, so the setting is off by default."
+}

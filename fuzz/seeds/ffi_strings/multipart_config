@@ -1,0 +1,2 @@
+multipart_config
+{"max_parts": 8, "max_part_size": 1024}

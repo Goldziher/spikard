@@ -1,0 +1,932 @@
+//! The error types of the server.
+//!
+//! Each enum has one job: [`Error`] ends a request, [`ConfigError`] reports an invalid setting,
+//! [`BuildError`] a route table that cannot be built, and `ServerError` a server that cannot bind,
+//! serve or drain.
+
+use axum::body::Body;
+use axum::http::header::{ALLOW, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
+use axum::http::{HeaderValue, Method, Response, StatusCode};
+use spikard_core::di::DependencyError;
+use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
+use spikard_core::{
+    BodyError, HostException, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError, ToolError,
+    ValidationError,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Most entries of [`Error::ResponseValidation`] that one log event lists.
+const MAX_LOGGED_FAILURES: usize = 20;
+
+/// Body of a response whose problem document cannot be serialized.
+const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
+
+/// A failure that ends a request.
+///
+/// The server renders every variant as an RFC 9457 problem document. [`Error::to_problem`] returns the
+/// document that the client receives; the other parts of an error, such as the source of
+/// [`Error::Internal`], stay on the server.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum Error {
+    /// The request is malformed.
+    #[error("the request is malformed: {detail}")]
+    BadRequest {
+        /// What is wrong; sent to the client
+        detail: String,
+    },
+    /// The request body is not valid in the format that its content type names.
+    #[error("the request body could not be parsed: {detail}")]
+    MalformedBody {
+        /// What is wrong; sent to the client
+        detail: String,
+    },
+    /// The `Content-Length` header does not match the body.
+    #[error("content-length does not match the body")]
+    ContentLengthMismatch,
+    /// The route does not accept the content type of the body.
+    #[error("unsupported content type {content_type:?}")]
+    UnsupportedMediaType {
+        /// The `Content-Type` header, when the request has one
+        content_type: Option<String>,
+    },
+    /// The request is well formed but does not match its schema.
+    #[error("{} validation error(s)", .errors.len())]
+    Validation {
+        /// One entry for each failure; sent to the client
+        errors: Vec<ProblemFieldError>,
+    },
+    /// The credentials are missing or invalid.
+    #[error("authentication failed: {reason}")]
+    Unauthorized {
+        /// Why authentication failed; not sent to the client
+        reason: String,
+        /// Value of the `WWW-Authenticate` header
+        challenge: HeaderValue,
+    },
+    /// The caller is authenticated but not permitted.
+    #[error("access denied: {detail}")]
+    Forbidden {
+        /// Why access is denied; sent to the client
+        detail: String,
+    },
+    /// No route has the requested path.
+    #[error("no route matches the request")]
+    RouteNotFound,
+    /// The path exists but does not accept the method.
+    #[error("method not allowed")]
+    MethodNotAllowed {
+        /// The methods that the path accepts, for the `Allow` header
+        allow: Vec<Method>,
+    },
+    /// The body is larger than the limit.
+    #[error("the body exceeds {limit} bytes")]
+    PayloadTooLarge {
+        /// The limit in bytes
+        limit: usize,
+    },
+    /// The request was not received or answered in time.
+    #[error("no response headers within {after:?}")]
+    Timeout {
+        /// The time limit
+        after: Duration,
+    },
+    /// The caller sent too many requests.
+    #[error("rate limit exceeded")]
+    RateLimited {
+        /// How long the caller must wait, for the `Retry-After` header
+        retry_after: Duration,
+    },
+    /// The server rejected the request for a reason that has no variant of its own.
+    #[error("the request was rejected with {}", .code.as_str())]
+    Rejected {
+        /// The code of the problem
+        code: ProblemCode,
+        /// Explanation of this occurrence; sent to the client
+        detail: Option<String>,
+        /// How long the caller must wait, for the `Retry-After` header
+        retry_after: Option<Duration>,
+    },
+    /// A dependency of the route could not be resolved.
+    #[error("dependency resolution failed")]
+    Dependency(#[from] DependencyError),
+    /// A lifecycle hook failed.
+    #[error("hook {name} failed")]
+    Hook {
+        /// Name of the hook
+        name: String,
+        /// Why it failed; not sent to the client
+        #[source]
+        source: BoxError,
+    },
+    /// The response of the handler does not match its schema.
+    #[error("the response does not match its schema: {} error(s)", .errors.len())]
+    ResponseValidation {
+        /// One entry for each failure; not sent to the client. The log gets the location and the type only,
+        /// because the other parts can hold data of the response.
+        errors: Vec<ProblemFieldError>,
+    },
+    /// The handler panicked.
+    #[error("a task panicked: {message}")]
+    Panic {
+        /// Message of the panic; not sent to the client
+        message: String,
+    },
+    /// A handler or a hook chose this problem.
+    #[error("{} ({})", .0.title, .0.status)]
+    Problem(Box<ProblemDetails>),
+    /// The handler returned a response with this 4xx or 5xx status.
+    #[error("the handler returned {0}")]
+    HandlerStatus(StatusCode),
+    /// A call failed with this 5xx status, for example a gRPC service that is not available.
+    #[error("the call failed with {status}")]
+    CallFailed {
+        /// The status of the response
+        status: StatusCode,
+        /// Why it failed; not sent to the client
+        #[source]
+        source: BoxError,
+    },
+    /// The handler failed. Build it with [`Error::internal`].
+    #[error("the handler failed")]
+    Internal {
+        /// Type name of the exception, when a host language raised it
+        host_exception: Option<String>,
+        /// Why it failed; not sent to the client
+        #[source]
+        source: BoxError,
+    },
+}
+
+impl Error {
+    /// Wrap an unexpected failure of a handler. The client receives a 500 without the text of `error`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard_http::Error;
+    ///
+    /// let error = Error::internal("cannot open /var/lib/app/orders.db");
+    ///
+    /// assert_eq!(error.status().as_u16(), 500);
+    /// assert!(!error.to_problem().to_json()?.contains("orders.db"));
+    /// # Ok::<(), serde_json::Error>(())
+    /// ```
+    pub fn internal(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
+        let source = error.into();
+        Self::Internal {
+            host_exception: source
+                .downcast_ref::<HostException>()
+                .map(|exception| exception.type_name.clone()),
+            source,
+        }
+    }
+
+    /// Convert the payload of a caught panic.
+    pub(crate) fn from_panic(payload: &(dyn std::any::Any + Send)) -> Self {
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|message| (*message).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "the payload is not a string".to_string());
+        Self::Panic { message }
+    }
+
+    /// The registered code of the problem.
+    ///
+    /// For a [`Problem`](Self::Problem), [`HandlerStatus`](Self::HandlerStatus) or
+    /// [`CallFailed`](Self::CallFailed) that the registry does not have, this is the code that is closest to the status.
+    pub fn code(&self) -> ProblemCode {
+        match self {
+            Self::BadRequest { .. } | Self::MalformedBody { .. } => ProblemCode::BadRequest,
+            Self::ContentLengthMismatch => ProblemCode::ContentLengthMismatch,
+            Self::UnsupportedMediaType { .. } => ProblemCode::UnsupportedMediaType,
+            Self::Validation { .. } => ProblemCode::ValidationError,
+            Self::Unauthorized { .. } => ProblemCode::Unauthorized,
+            Self::Forbidden { .. } => ProblemCode::Forbidden,
+            Self::RouteNotFound => ProblemCode::NotFound,
+            Self::MethodNotAllowed { .. } => ProblemCode::MethodNotAllowed,
+            Self::PayloadTooLarge { .. } => ProblemCode::PayloadTooLarge,
+            Self::Timeout { .. } => ProblemCode::RequestTimeout,
+            Self::RateLimited { .. } => ProblemCode::RateLimited,
+            Self::Rejected { code, .. } => *code,
+            Self::Dependency(_) => ProblemCode::DependencyError,
+            Self::ResponseValidation { .. } => ProblemCode::ResponseValidationFailed,
+            Self::Hook { .. } | Self::Panic { .. } | Self::Internal { .. } => ProblemCode::InternalServerError,
+            Self::Problem(problem) => {
+                ProblemCode::from_code(&problem.code).unwrap_or_else(|| closest_code(problem.status_code()))
+            }
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => closest_code(*status),
+        }
+    }
+
+    /// The HTTP status of the response.
+    pub fn status(&self) -> StatusCode {
+        match self {
+            Self::Problem(problem) => problem.status_code(),
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => *status,
+            _ => self.code().status(),
+        }
+    }
+
+    /// The document that the client receives.
+    ///
+    /// The detail of a failure on the server is a fixed text. The cause is only in the error itself.
+    pub fn to_problem(&self) -> ProblemDetails {
+        let detail = match self {
+            Self::Problem(problem) => return problem.as_ref().clone(),
+            Self::HandlerStatus(status) | Self::CallFailed { status, .. } => return problem_for_status(*status),
+            Self::Validation { errors } => {
+                return ProblemDetails::from_code(self.code()).with_errors(errors.clone());
+            }
+            Self::Rejected { code, detail, .. } => {
+                let problem = ProblemDetails::from_code(*code);
+                return match detail {
+                    Some(detail) => problem.with_detail(detail.clone()),
+                    None => problem,
+                };
+            }
+            Self::BadRequest { detail } | Self::MalformedBody { detail } | Self::Forbidden { detail } => detail.clone(),
+            Self::ContentLengthMismatch => "Content-Length header does not match actual body size".to_string(),
+            Self::UnsupportedMediaType { .. } => "Unsupported media type".to_string(),
+            Self::Unauthorized { .. } => "The credentials are missing or invalid".to_string(),
+            Self::RouteNotFound => "No route matches the request".to_string(),
+            Self::MethodNotAllowed { .. } => "The path does not accept this method".to_string(),
+            Self::PayloadTooLarge { limit } => format!("The request body exceeds the limit of {limit} bytes"),
+            Self::Timeout { .. } => "The request did not complete within the time limit".to_string(),
+            Self::RateLimited { .. } => "Too many requests; try again later".to_string(),
+            Self::Dependency(_) => "A dependency of the route could not be resolved".to_string(),
+            Self::ResponseValidation { .. } => "The response does not match its schema".to_string(),
+            Self::Hook { .. } | Self::Panic { .. } | Self::Internal { .. } => {
+                "The server failed to process the request".to_string()
+            }
+        };
+        ProblemDetails::from_code(self.code()).with_detail(detail)
+    }
+
+    /// Log a failure of the server with its cause, which [`to_problem`](Self::to_problem) hides. An error with
+    /// another status logs nothing.
+    ///
+    /// Every path that answers a request with an error calls it once; [`into_axum`](Self::into_axum) already does.
+    pub(crate) fn log_failure(&self) {
+        if !self.status().is_server_error() {
+            return;
+        }
+        let failures = match self {
+            Self::ResponseValidation { errors } => Some(
+                errors
+                    .iter()
+                    .take(MAX_LOGGED_FAILURES)
+                    .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        };
+        tracing::error!(
+            code = self.code().as_str(),
+            error = %self,
+            source = std::error::Error::source(self).map(tracing::field::display),
+            failures = failures.map(tracing::field::debug),
+            "request failed"
+        );
+    }
+
+    /// Render the error as a problem response and keep it in the extensions as [`FailureInfo`].
+    pub(crate) fn into_axum(self) -> Response<Body> {
+        let status = self.status();
+        self.log_failure();
+
+        let body = self.to_problem().to_json().unwrap_or_else(|error| {
+            tracing::error!(%error, "failed to serialize a problem document");
+            FALLBACK_PROBLEM.to_string()
+        });
+
+        let mut response = Response::new(Body::from(body));
+        *response.status_mut() = status;
+        let headers = response.headers_mut();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE_PROBLEM_JSON));
+        match &self {
+            Self::Unauthorized { challenge, .. } => {
+                headers.insert(WWW_AUTHENTICATE, challenge.clone());
+            }
+            Self::MethodNotAllowed { allow } => {
+                let methods: Vec<&str> = allow.iter().map(Method::as_str).collect();
+                if let Ok(methods) = HeaderValue::from_str(&methods.join(", ")) {
+                    headers.insert(ALLOW, methods);
+                }
+            }
+            Self::RateLimited { retry_after }
+            | Self::Rejected {
+                retry_after: Some(retry_after),
+                ..
+            } => {
+                headers.insert(RETRY_AFTER, HeaderValue::from(retry_after_seconds(*retry_after)));
+            }
+            _ => {}
+        }
+        response.extensions_mut().insert(FailureInfo(Arc::new(self)));
+        response
+    }
+}
+
+impl From<ProblemDetails> for Error {
+    fn from(problem: ProblemDetails) -> Self {
+        Self::Problem(Box::new(problem))
+    }
+}
+
+impl From<ValidationError> for Error {
+    fn from(error: ValidationError) -> Self {
+        Self::Validation {
+            errors: error.errors.into_iter().map(ProblemFieldError::from).collect(),
+        }
+    }
+}
+
+impl From<BodyError> for Error {
+    fn from(error: BodyError) -> Self {
+        match error {
+            // ~keep The server reads the body before the call, so this is not the fault of the client.
+            BodyError::NotRead => Self::internal(error),
+            BodyError::NotJson { content_type } => Self::UnsupportedMediaType { content_type },
+            error => Self::MalformedBody {
+                detail: error.to_string(),
+            },
+        }
+    }
+}
+
+/// The error behind a problem response, in the extensions of the response.
+///
+/// Outer layers read it to record the failure without looking at the body.
+#[derive(Debug, Clone)]
+#[allow(dead_code, reason = "the layers that read it do not exist yet")]
+pub(crate) struct FailureInfo(pub(crate) Arc<Error>);
+
+/// The whole seconds of a `Retry-After` header: rounded up, and never 0, which would invite an immediate retry.
+fn retry_after_seconds(retry_after: Duration) -> u64 {
+    let rounded_up = retry_after
+        .as_secs()
+        .saturating_add(u64::from(retry_after.subsec_nanos() > 0));
+    rounded_up.max(1)
+}
+
+/// The general code of a status, when the registry has one.
+fn general_code(status: StatusCode) -> Option<ProblemCode> {
+    match status {
+        StatusCode::BAD_REQUEST => Some(ProblemCode::BadRequest),
+        StatusCode::UNAUTHORIZED => Some(ProblemCode::Unauthorized),
+        StatusCode::FORBIDDEN => Some(ProblemCode::Forbidden),
+        StatusCode::NOT_FOUND => Some(ProblemCode::NotFound),
+        StatusCode::METHOD_NOT_ALLOWED => Some(ProblemCode::MethodNotAllowed),
+        StatusCode::REQUEST_TIMEOUT => Some(ProblemCode::RequestTimeout),
+        StatusCode::CONFLICT => Some(ProblemCode::Conflict),
+        StatusCode::PAYLOAD_TOO_LARGE => Some(ProblemCode::PayloadTooLarge),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => Some(ProblemCode::UnsupportedMediaType),
+        StatusCode::UNPROCESSABLE_ENTITY => Some(ProblemCode::ValidationError),
+        StatusCode::TOO_MANY_REQUESTS => Some(ProblemCode::RateLimited),
+        StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE => Some(ProblemCode::HeadersTooLarge),
+        StatusCode::INTERNAL_SERVER_ERROR => Some(ProblemCode::InternalServerError),
+        StatusCode::SERVICE_UNAVAILABLE => Some(ProblemCode::ServiceUnavailable),
+        StatusCode::GATEWAY_TIMEOUT => Some(ProblemCode::GatewayTimeout),
+        _ => None,
+    }
+}
+
+fn closest_code(status: StatusCode) -> ProblemCode {
+    general_code(status).unwrap_or(if status.is_client_error() {
+        ProblemCode::BadRequest
+    } else {
+        ProblemCode::InternalServerError
+    })
+}
+
+/// The problem of a status. RFC 9457 names `about:blank` as the type when the status says everything; `code` is
+/// then the registered code that is closest to the status.
+fn problem_for_status(status: StatusCode) -> ProblemDetails {
+    general_code(status).map_or_else(
+        || ProblemDetails {
+            code: closest_code(status).as_str().to_string(),
+            ..ProblemDetails::new(
+                "about:blank",
+                status.canonical_reason().unwrap_or("Unknown Status"),
+                status,
+            )
+        },
+        ProblemDetails::from_code,
+    )
+}
+
+/// An invalid setting. `field` is a path such as `server.jwt_auth` or `routes[GET /users].cors`.
+///
+/// No variant carries the value of a secret.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum ConfigError {
+    /// A route requires an authentication scheme that the server configuration does not define.
+    #[error(
+        "route {route} requires auth scheme `{scheme}`, which is not defined; define it or remove it from the route"
+    )]
+    UndefinedAuthScheme {
+        /// Method and path of the route
+        route: String,
+        /// Name of the scheme
+        scheme: String,
+    },
+    /// The key of a JWT configuration cannot be used with its algorithm.
+    #[error("{field}: algorithm {algorithm} has no usable key; {hint}")]
+    UnusableJwtKey {
+        /// Path of the setting
+        field: String,
+        /// Name of the algorithm, for example `RS256`
+        algorithm: String,
+        /// What to change
+        hint: String,
+    },
+    /// An HMAC secret is too short.
+    #[error("{field}: the HMAC secret has {actual} bytes; use at least {minimum} bytes")]
+    WeakSecret {
+        /// Path of the setting
+        field: String,
+        /// Length of the secret in bytes
+        actual: usize,
+        /// Shortest accepted length in bytes
+        minimum: usize,
+    },
+    /// A CORS policy allows credentials for every origin.
+    #[error("{field}: a wildcard origin cannot be combined with credentials; list the allowed origins")]
+    ForbiddenCorsPolicy {
+        /// Path of the setting
+        field: String,
+    },
+    /// A setting has no effect in this runtime.
+    #[error("{field} is not supported by the {runtime} runtime; remove it")]
+    UnsupportedField {
+        /// Path of the setting
+        field: String,
+        /// Name of the runtime
+        runtime: String,
+    },
+    /// A setting has a value that the server cannot use.
+    #[error("{field}: {reason}")]
+    InvalidValue {
+        /// Path of the setting, for example `server.port`
+        field: String,
+        /// Why the value is rejected
+        reason: String,
+    },
+    /// A dependency could not be registered, for example because its key is already taken.
+    #[error(transparent)]
+    Dependency(#[from] DependencyError),
+}
+
+/// A set of routes that cannot be built into a router.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum BuildError {
+    /// A route has an invalid path or method.
+    #[error("the route {method} {path} is not valid: {reason}")]
+    InvalidRoute {
+        /// HTTP method of the route
+        method: String,
+        /// Path of the route
+        path: String,
+        /// Why the route is rejected
+        reason: String,
+    },
+    /// Two routes have the same method and path.
+    #[error("the route {method} {path} is registered twice")]
+    DuplicateRoute {
+        /// HTTP method of the route
+        method: String,
+        /// Path of the route
+        path: String,
+    },
+    /// An entry of the public routes matches no route.
+    #[error("the public route pattern `{pattern}` matches no route")]
+    UnknownPublicRoute {
+        /// The pattern
+        pattern: String,
+    },
+    /// A route names a hook that is not registered for the phase.
+    #[error("route {route} names the hook `{name}`, which is not registered for the phase {phase:?}")]
+    UnknownHook {
+        /// Method and path of the route
+        route: String,
+        /// Phase of the hook
+        phase: LifecycleHookPhase,
+        /// Name of the hook
+        name: String,
+    },
+    /// A JSON Schema of a route cannot be compiled.
+    #[error("route {route} has an invalid schema: {reason}")]
+    InvalidSchema {
+        /// Method and path of the route
+        route: String,
+        /// Why the schema is rejected
+        reason: String,
+    },
+    /// A configured header name is not valid.
+    #[error("`{name}` is not a valid header name")]
+    InvalidHeaderName {
+        /// The header name
+        name: String,
+    },
+    /// An API document cannot be generated from the routes.
+    #[error("the API documentation could not be generated: {reason}")]
+    Documentation {
+        /// Why the generation failed
+        reason: String,
+    },
+    /// A directory of static files cannot be served.
+    #[error("the static files in {} cannot be served", .directory.display())]
+    StaticFiles {
+        /// The directory
+        directory: PathBuf,
+        /// The error of the file system
+        #[source]
+        source: std::io::Error,
+    },
+    /// A route cannot be exposed as the tool that its metadata describes.
+    #[error(transparent)]
+    Tool(#[from] ToolError),
+    /// A setting is invalid.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+}
+
+/// A server that cannot start, serve or stop.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum ServerError {
+    /// The router could not be built.
+    #[error(transparent)]
+    Build(#[from] BuildError),
+    /// The host and the port do not form an address.
+    #[error("`{address}` is not a valid address")]
+    InvalidAddress {
+        /// The configured host and port
+        address: String,
+    },
+    /// The address could not be bound, for example because another process uses the port.
+    #[error("cannot bind {address}")]
+    Bind {
+        /// The address
+        address: std::net::SocketAddr,
+        /// The error of the operating system
+        #[source]
+        source: std::io::Error,
+    },
+    /// The handlers for the stop signals could not be installed.
+    #[error("cannot install the signal handlers")]
+    Signal(#[source] std::io::Error),
+    /// The background task runtime failed.
+    #[error("the background task runtime failed")]
+    Background(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The accept loop failed.
+    #[error("the server stopped with an error")]
+    Serve(#[source] std::io::Error),
+    /// The shutdown timeout ended first, and the remaining connections were aborted.
+    #[error("the shutdown timeout ended; {aborted_connections} connection(s) were aborted")]
+    DrainTimeout {
+        /// Number of aborted connections
+        aborted_connections: usize,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use http_body_util::BodyExt;
+    use serde_json::{Value, json};
+    use spikard_core::ValidationErrorDetail;
+
+    const MARKER: &str = "secret-marker";
+
+    fn marked_field_error() -> ProblemFieldError {
+        ProblemFieldError {
+            error_type: "missing".to_string(),
+            loc: vec!["body".to_string()],
+            msg: MARKER.to_string(),
+            input: None,
+            ctx: None,
+        }
+    }
+
+    #[test]
+    fn body_errors_keep_their_status() {
+        let not_json = BodyError::NotJson {
+            content_type: Some("text/plain".to_string()),
+        };
+        let mismatch = BodyError::Deserialize {
+            message: "missing field `id`".to_string(),
+        };
+        for (error, status) in [
+            (BodyError::NotRead, 500),
+            (not_json, 415),
+            (BodyError::InvalidJson { line: 1, column: 2 }, 400),
+            (mismatch, 400),
+        ] {
+            assert_eq!(Error::from(error.clone()).status().as_u16(), status, "{error}");
+        }
+    }
+
+    /// Every variant with the status and the code it must have.
+    fn every_variant() -> Vec<(Error, u16, &'static str)> {
+        let detail = || "detail".to_string();
+        vec![
+            (Error::BadRequest { detail: detail() }, 400, "bad_request"),
+            (Error::MalformedBody { detail: detail() }, 400, "bad_request"),
+            (Error::ContentLengthMismatch, 400, "content_length_mismatch"),
+            (
+                Error::UnsupportedMediaType { content_type: None },
+                415,
+                "unsupported_media_type",
+            ),
+            (Error::Validation { errors: vec![] }, 422, "validation_error"),
+            (
+                Error::Unauthorized {
+                    reason: MARKER.to_string(),
+                    challenge: HeaderValue::from_static("Bearer"),
+                },
+                401,
+                "unauthorized",
+            ),
+            (Error::Forbidden { detail: detail() }, 403, "forbidden"),
+            (Error::RouteNotFound, 404, "not_found"),
+            (
+                Error::MethodNotAllowed {
+                    allow: vec![Method::GET],
+                },
+                405,
+                "method_not_allowed",
+            ),
+            (Error::PayloadTooLarge { limit: 10 }, 413, "payload_too_large"),
+            (
+                Error::Timeout {
+                    after: Duration::from_secs(1),
+                },
+                408,
+                "request_timeout",
+            ),
+            (
+                Error::RateLimited {
+                    retry_after: Duration::from_secs(1),
+                },
+                429,
+                "rate_limited",
+            ),
+            (
+                Error::Rejected {
+                    code: ProblemCode::OriginNotAllowed,
+                    detail: None,
+                    retry_after: None,
+                },
+                403,
+                "origin_not_allowed",
+            ),
+            (
+                Error::Dependency(DependencyError::ResolutionFailed {
+                    message: MARKER.to_string(),
+                }),
+                500,
+                "dependency_error",
+            ),
+            (
+                Error::Hook {
+                    name: MARKER.to_string(),
+                    source: MARKER.into(),
+                },
+                500,
+                "internal_server_error",
+            ),
+            (
+                Error::ResponseValidation {
+                    errors: vec![marked_field_error()],
+                },
+                500,
+                "response_validation_failed",
+            ),
+            (
+                Error::Panic {
+                    message: MARKER.to_string(),
+                },
+                500,
+                "internal_server_error",
+            ),
+            (
+                Error::from(ProblemDetails::from_code(ProblemCode::Conflict)),
+                409,
+                "conflict",
+            ),
+            (Error::HandlerStatus(StatusCode::NOT_FOUND), 404, "not_found"),
+            (
+                Error::CallFailed {
+                    status: StatusCode::SERVICE_UNAVAILABLE,
+                    source: MARKER.into(),
+                },
+                503,
+                "service_unavailable",
+            ),
+            (Error::internal(MARKER), 500, "internal_server_error"),
+        ]
+    }
+
+    async fn body_of(response: Response<Body>) -> String {
+        let bytes = response.into_body().collect().await.expect("the body is readable");
+        String::from_utf8(bytes.to_bytes().to_vec()).expect("the body is UTF-8")
+    }
+
+    #[tokio::test]
+    async fn every_variant_renders_a_problem_with_a_registered_code() {
+        for (error, status, code) in every_variant() {
+            let name = format!("{error:?}");
+            assert_eq!(error.code().as_str(), code, "{name}");
+            assert_eq!(error.status().as_u16(), status, "{name}");
+
+            let response = error.into_axum();
+            assert_eq!(response.status().as_u16(), status, "{name}");
+            assert_eq!(response.headers()[CONTENT_TYPE], CONTENT_TYPE_PROBLEM_JSON, "{name}");
+            let failure = response.extensions().get::<FailureInfo>().expect("the error is kept");
+            assert_eq!(failure.0.code().as_str(), code, "{name}");
+
+            let problem: ProblemDetails = serde_json::from_str(&body_of(response).await).expect("a problem document");
+            assert_eq!(problem.status, status, "{name}");
+            assert_eq!(problem.code, code, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn text_that_is_not_for_the_client_stays_out_of_the_response() {
+        let mut examined = 0;
+        for (error, ..) in every_variant() {
+            let name = format!("{error:?}");
+            if name.contains(MARKER) {
+                let response = error.into_axum();
+                assert!(!format!("{:?}", response.headers()).contains(MARKER), "{name}");
+                assert!(!body_of(response).await.contains(MARKER), "{name}");
+                examined += 1;
+            }
+        }
+        assert_eq!(examined, 7);
+    }
+
+    #[test]
+    fn protocol_headers_come_from_the_variant() {
+        let unauthorized = Error::Unauthorized {
+            reason: "no header".to_string(),
+            challenge: HeaderValue::from_static("Bearer realm=\"api\""),
+        };
+        let not_allowed = Error::MethodNotAllowed {
+            allow: vec![Method::GET, Method::HEAD],
+        };
+        let limited = Error::RateLimited {
+            retry_after: Duration::from_millis(1_200),
+        };
+        let rejected = Error::Rejected {
+            code: ProblemCode::TooManyConnections,
+            detail: None,
+            retry_after: Some(Duration::ZERO),
+        };
+
+        assert_eq!(
+            unauthorized.into_axum().headers()[WWW_AUTHENTICATE],
+            "Bearer realm=\"api\""
+        );
+        assert_eq!(not_allowed.into_axum().headers()[ALLOW], "GET, HEAD");
+        assert_eq!(limited.into_axum().headers()[RETRY_AFTER], "2");
+        assert_eq!(rejected.into_axum().headers()[RETRY_AFTER], "1");
+    }
+
+    #[test]
+    fn a_validation_error_lists_its_failures() {
+        let error = Error::from(ValidationError {
+            errors: vec![ValidationErrorDetail {
+                error_type: "missing".to_string(),
+                loc: vec!["body".to_string(), "name".to_string()],
+                msg: "Field required".to_string(),
+                input: json!({}),
+                ctx: None,
+            }],
+        });
+
+        let document = serde_json::to_value(error.to_problem()).expect("a problem serializes");
+
+        assert_eq!(document["detail"], "1 validation error in request");
+        assert_eq!(
+            document["errors"],
+            json!([{"type": "missing", "loc": ["body", "name"], "msg": "Field required", "input": {}}])
+        );
+    }
+
+    #[test]
+    fn a_host_exception_gives_its_type_name() {
+        let error = Error::internal(HostException {
+            type_name: "KeyError".to_string(),
+            message: MARKER.to_string(),
+        });
+
+        let Error::Internal { host_exception, source } = &error else {
+            panic!("expected Error::Internal, got {error:?}");
+        };
+        assert_eq!(host_exception.as_deref(), Some("KeyError"));
+        assert_eq!(source.to_string(), format!("KeyError: {MARKER}"));
+
+        assert!(matches!(
+            Error::internal("plain"),
+            Error::Internal {
+                host_exception: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_problem_of_the_handler_is_rendered_unchanged() {
+        let problem = ProblemDetails::new(
+            "https://example.com/probs/out-of-credit",
+            "You do not have enough credit",
+            StatusCode::PAYMENT_REQUIRED,
+        )
+        .with_extension("balance", json!(30));
+        let expected = serde_json::to_value(&problem).expect("a problem serializes");
+
+        let error = Error::from(problem);
+
+        assert_eq!(error.status(), StatusCode::PAYMENT_REQUIRED);
+        assert_eq!(error.code(), ProblemCode::BadRequest);
+        assert_eq!(
+            serde_json::to_value(error.to_problem()).expect("a problem serializes"),
+            expected
+        );
+    }
+
+    #[test]
+    fn a_status_without_a_code_gives_about_blank_and_the_closest_code() {
+        for (status, title, code) in [
+            (StatusCode::IM_A_TEAPOT, "I'm a teapot", ProblemCode::BadRequest),
+            (StatusCode::BAD_GATEWAY, "Bad Gateway", ProblemCode::InternalServerError),
+        ] {
+            let error = Error::HandlerStatus(status);
+            let problem = error.to_problem();
+
+            assert_eq!(problem.type_uri, "about:blank");
+            assert_eq!(problem.title, title);
+            assert_eq!(problem.status, status.as_u16());
+            assert_eq!(problem.code, code.as_str());
+            assert_eq!(error.code(), code);
+        }
+    }
+
+    #[test]
+    fn a_panic_keeps_its_message_on_the_server() {
+        let text = Error::from_panic(&MARKER);
+        let formatted = Error::from_panic(&MARKER.to_string());
+        let other = Error::from_panic(&7_u8);
+
+        assert_eq!(text.to_string(), format!("a task panicked: {MARKER}"));
+        assert_eq!(formatted.to_string(), format!("a task panicked: {MARKER}"));
+        assert_eq!(other.to_string(), "a task panicked: the payload is not a string");
+    }
+
+    #[test]
+    fn the_fallback_document_is_the_problem_of_an_internal_error() {
+        let fallback: Value = serde_json::from_str(FALLBACK_PROBLEM).expect("valid JSON");
+        let problem = ProblemDetails::from_code(ProblemCode::InternalServerError);
+
+        assert_eq!(fallback, serde_json::to_value(problem).expect("a problem serializes"));
+    }
+
+    #[test]
+    fn every_error_type_can_cross_threads() {
+        const fn assert_error<T: std::error::Error + Send + Sync + 'static>() {}
+
+        assert_error::<Error>();
+        assert_error::<ConfigError>();
+        assert_error::<BuildError>();
+        #[cfg(not(target_arch = "wasm32"))]
+        assert_error::<ServerError>();
+    }
+
+    #[test]
+    fn a_config_error_shows_a_dependency_error_once() {
+        let error = BuildError::from(ConfigError::from(DependencyError::DuplicateKey {
+            key: "db".to_string(),
+        }));
+
+        assert_eq!(
+            error.to_string(),
+            DependencyError::DuplicateKey { key: "db".to_string() }.to_string()
+        );
+        assert!(std::error::Error::source(&error).is_none());
+    }
+}

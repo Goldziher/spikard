@@ -2,12 +2,13 @@
 # is the port.
 
 alias Spikard.{
-  ApiKeyAuthConfig,
+  ApiKeyConfig,
   App,
   AuthorizationConfig,
   CompressionConfig,
   CorsConfig,
-  JwtAuthConfig,
+  JwtConfig,
+  JwtKeySource,
   RateLimitConfig,
   Request,
   Response,
@@ -57,11 +58,11 @@ app =
   |> App.get("/checked/{id}", fn _request -> json.("accepted") end, params: parameters_schema)
   |> App.route(:put, "/limited", echo_body, middleware: [body_limit: 16])
   |> App.get("/guarded", fn _request -> json.("guarded") end,
-    middleware: [api_key_auth: %ApiKeyAuthConfig{keys: ["route-key"], header_name: "X-Route-Key"}, request_id: true]
+    middleware: [api_key_auth: %ApiKeyConfig{keys: ["route-key"], header_name: "X-Route-Key"}, request_id: true]
   )
-  |> App.get("/token", show_request, middleware: [jwt_auth: %JwtAuthConfig{secret: "secret"}])
+  |> App.get("/token", show_request, middleware: [jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")}])
   |> App.get("/role", show_request, middleware: [authorization: %AuthorizationConfig{required_roles: ["admin"]}])
-  |> App.get("/rate", show_request, middleware: [rate_limit: %RateLimitConfig{per_second: 60, burst: 1, ip_based: false}])
+  |> App.get("/rate", show_request, middleware: [rate_limit: %RateLimitConfig{requests: 1, period_ms: 60_000, burst: 1}])
   |> App.get("/cors", show_request, middleware: [cors: %CorsConfig{allowed_origins: ["https://example.com"]}])
   |> App.get("/compressed", show_request, middleware: [compression: %CompressionConfig{min_size: 0}])
   |> App.get("/response", fn _request ->

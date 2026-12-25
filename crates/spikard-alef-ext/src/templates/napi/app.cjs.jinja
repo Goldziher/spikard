@@ -73,7 +73,7 @@ const isPromiseLike = (value) => value !== null && typeof value === 'object' && 
 
 const problem = (status, slug, title, extensions) => ({
   status_code: status,
-  content: { type: `${PROBLEM_TYPE_BASE}/${slug}`, title, status, ...extensions },
+  content: { type: `${PROBLEM_TYPE_BASE}/${slug}`, title, status, code: slug.replaceAll('-', '_'), ...extensions },
   headers: { 'content-type': PROBLEM_CONTENT_TYPE },
 });
 
@@ -86,7 +86,9 @@ const validationProblem = (errors) =>
 const internalErrorProblem = (error) => {
   // The response must not reveal the exception, so the log is the only place that shows it.
   console.error('Handler error:', error);
-  return problem(500, 'internal-server-error', 'Internal Server Error');
+  return problem(500, 'internal-server-error', 'Internal Server Error', {
+    detail: 'The server failed to process the request',
+  });
 };
 
 /** Map a handler's return value onto the wire form of `spikard::Response`. */

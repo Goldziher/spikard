@@ -12,11 +12,14 @@ from http.client import HTTPMessage
 import pytest
 
 from spikard import (
+    ApiKeyConfig,
     App,
     AsyncApiConfig,
     BackgroundTaskConfig,
     CompressionConfig,
+    JwtAlgorithm,
     JwtConfig,
+    JwtKeySource,
     RateLimitConfig,
     ServerConfig,
     StaticFilesConfig,
@@ -70,14 +73,50 @@ def test_run_sends_set_fields_and_leaves_out_none(sent_configs: list[str | None]
 def test_run_sends_nested_native_objects(sent_configs: list[str | None]) -> None:
     App(
         ServerConfig(
-            jwt_auth=JwtConfig(secret="test-secret", algorithm="HS256", leeway=5),
+            jwt_auth=JwtConfig(key=JwtKeySource.secret("test-secret-key-do-not-use-in-production"), leeway_secs=5),
             static_files=[StaticFilesConfig(directory="public", route_prefix="/static", index_file=True)],
         )
     ).run()
 
     sent = json.loads(sent_configs[0] or "")
-    assert sent["jwt_auth"] == {"secret": "test-secret", "algorithm": "HS256", "leeway": 5}
-    assert sent["static_files"] == [{"directory": "public", "route_prefix": "/static", "index_file": True}]
+    assert sent["jwt_auth"] == {
+        "algorithm": "HS256",
+        "key": {"type": "secret", "secret": "test-secret-key-do-not-use-in-production"},
+        "audience": [],
+        "leeway_secs": 5,
+    }
+    assert sent["static_files"] == [
+        {
+            "directory": "public",
+            "route_prefix": "/static",
+            "index_file": True,
+            "allow_well_known": False,
+            "allow_external_symlinks": False,
+        }
+    ]
+
+
+def test_run_sends_api_keys_given_as_strings(sent_configs: list[str | None]) -> None:
+    config = ServerConfig(api_key_auth=ApiKeyConfig(keys=["test-key"]))
+    assert "test-key" not in repr(config)
+    App(config).run()
+
+    sent = json.loads(sent_configs[0] or "")
+    assert sent["api_key_auth"] == {"keys": ["test-key"]}
+
+
+def test_a_route_takes_the_same_auth_settings_as_the_server() -> None:
+    jwt_auth = JwtConfig(
+        algorithm=JwtAlgorithm("HS512"), key=JwtKeySource.secret("test-secret-key-do-not-use-in-production")
+    )
+    api_key_auth = ApiKeyConfig(keys=["test-key"])
+    app = App(ServerConfig(jwt_auth=jwt_auth, api_key_auth=api_key_auth))
+
+    @app.get("/protected", middleware={"jwt_auth": jwt_auth, "api_key_auth": api_key_auth})
+    def protected() -> dict:
+        return {}
+
+    app.into_router()
 
 
 def test_run_sends_the_asyncapi_text_as_a_json_value(sent_configs: list[str | None]) -> None:
@@ -102,7 +141,7 @@ def test_a_value_the_core_rejects_names_the_field() -> None:
 
 def test_a_configuration_the_router_cannot_be_built_with_is_a_runtime_error() -> None:
     app = App(ServerConfig(rate_limit=RateLimitConfig(burst=0)))
-    with pytest.raises(RuntimeError, match=r"Failed to create rate limiter"):
+    with pytest.raises(RuntimeError, match=r"^Failed to build server: rate_limit\.burst: must be at least 1"):
         app.into_router()
 
 

@@ -6,9 +6,11 @@
 #[cfg(test)]
 mod tests {
     use crate::handler_trait::{Handler, HandlerResult, RequestData};
-    use axum::body::Body;
-    use axum::http::{Method, Request, Response, StatusCode};
+    use axum::http::header::CONTENT_TYPE;
+    use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+    use bytes::Bytes;
     use serde_json::{Value, json};
+    use spikard_core::HttpResponse;
     use std::collections::HashMap;
     use std::future::Future;
     use std::pin::Pin;
@@ -18,29 +20,19 @@ mod tests {
     struct EchoHandler;
 
     impl Handler for EchoHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async move {
                 let response_body = json!({
-                    "path_params": &*request_data.path_params,
-                    "query_params": *request_data.query_params,
-                    "body": *request_data.body,
-                    "headers_count": request_data.headers.len(),
-                    "cookies_count": request_data.cookies.len(),
-                    "method": request_data.method,
-                    "path": request_data.path,
+                    "path_params": request_data.path_params(),
+                    "query_params": request_data.query(),
+                    "body": request_data.json().unwrap(),
+                    "headers_count": request_data.headers().len(),
+                    "cookies_count": request_data.cookies().len(),
+                    "method": request_data.method().as_str(),
+                    "path": request_data.path(),
                 });
 
-                let response = Response::builder()
-                    .status(StatusCode::OK)
-                    .header("Content-Type", "application/json")
-                    .body(Body::from(serde_json::to_string(&response_body).unwrap()))
-                    .unwrap();
-
-                Ok(response)
+                Ok(HttpResponse::json(response_body))
             })
         }
     }
@@ -49,12 +41,8 @@ mod tests {
     struct ErrorHandler;
 
     impl Handler for ErrorHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-            Box::pin(async move { Err((StatusCode::INTERNAL_SERVER_ERROR, "Handler error".to_string())) })
+        fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(async move { Err(crate::Error::internal("Handler error")) })
         }
     }
 
@@ -64,24 +52,15 @@ mod tests {
     }
 
     impl Handler for QueryParamHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             let required = self.required_param.clone();
             Box::pin(async move {
-                if request_data.raw_query_params.contains_key(&required) {
-                    let response = Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from("OK"))
-                        .unwrap();
-                    Ok(response)
+                if request_data.raw_query().contains_key(&required) {
+                    Ok(HttpResponse::text("OK"))
                 } else {
-                    Err((
-                        StatusCode::BAD_REQUEST,
-                        format!("Missing required parameter: {}", required),
-                    ))
+                    Err(crate::Error::BadRequest {
+                        detail: format!("Missing required parameter: {}", required),
+                    })
                 }
             })
         }
@@ -94,30 +73,17 @@ mod tests {
         let mut path_params = HashMap::new();
         path_params.insert("id".to_string(), "123".to_string());
 
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
-        let request_data = RequestData {
-            path_params: Arc::new(path_params),
-            query_params: Arc::new(json!({"page": 1})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!({"test": "data"})),
-            raw_body: None,
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/items/123".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/items/123"))
+            .path_params(path_params)
+            .query(json!({"page": 1}), HashMap::new())
+            .headers(headers)
+            .json(json!({"test": "data"}))
+            .build();
 
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri("/items/123")
-            .body(Body::empty())
-            .unwrap();
-
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -128,33 +94,17 @@ mod tests {
     async fn test_handler_trait_error() {
         let handler = Arc::new(ErrorHandler);
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/error".to_string(),
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/error"))
+            .body(Bytes::new())
+            .build();
 
-            dependencies: None,
-        };
-
-        let request = Request::builder()
-            .method(Method::GET)
-            .uri("/error")
-            .body(Body::empty())
-            .unwrap();
-
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err());
 
-        let (status, message) = result.unwrap_err();
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(message, "Handler error");
+        let error = result.unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let source = std::error::Error::source(&error).expect("the error has a source");
+        assert_eq!(source.to_string(), "Handler error");
     }
 
     #[tokio::test]
@@ -166,56 +116,27 @@ mod tests {
         let mut raw_query_params = HashMap::new();
         raw_query_params.insert("api_key".to_string(), vec!["secret123".to_string()]);
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({"api_key": "secret123"})),
-            validated_params: None,
-            raw_query_params: Arc::new(raw_query_params.clone()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/api/data".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/api/data"))
+            .query(json!({"api_key": "secret123"}), raw_query_params.clone())
+            .body(Bytes::new())
+            .build();
 
-        let request = Request::builder()
-            .method(Method::GET)
-            .uri("/api/data?api_key=secret123")
-            .body(Body::empty())
-            .unwrap();
-
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
-        let request_data_no_param = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/api/data".to_string(),
+        let request_data_no_param = RequestData::builder(Method::GET, Uri::from_static("/api/data"))
+            .body(Bytes::new())
+            .build();
 
-            dependencies: None,
-        };
-
-        let request_no_param = Request::builder()
-            .method(Method::GET)
-            .uri("/api/data")
-            .body(Body::empty())
-            .unwrap();
-
-        let result_err = handler.call(request_no_param, request_data_no_param).await;
+        let result_err = handler.call(request_data_no_param).await;
         assert!(result_err.is_err());
 
-        let (status, message) = result_err.unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert!(message.contains("api_key"));
+        let error = result_err.unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            error.to_problem().detail.as_deref(),
+            Some("Missing required parameter: api_key")
+        );
     }
 
     #[tokio::test]
@@ -226,54 +147,35 @@ mod tests {
         let mut raw_query_params = HashMap::new();
         raw_query_params.insert("filter".to_string(), vec!["active".to_string()]);
 
-        let request_data = RequestData {
-            path_params: Arc::new(path_params),
-            query_params: Arc::new(json!({"filter": "active"})),
-            validated_params: None,
-            raw_query_params: Arc::new(raw_query_params),
-            body: Arc::new(json!({"name": "test"})),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "PUT".to_string(),
-            path: "/users/42".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::PUT, Uri::from_static("/users/42"))
+            .path_params(path_params)
+            .query(json!({"filter": "active"}), raw_query_params)
+            .json(json!({"name": "test"}))
+            .build();
 
         let json_str = serde_json::to_string(&request_data).unwrap();
         let deserialized: RequestData = serde_json::from_str(&json_str).unwrap();
 
-        assert_eq!(deserialized.method, "PUT");
-        assert_eq!(deserialized.path, "/users/42");
-        assert_eq!(deserialized.path_params.get("user_id").unwrap(), "42");
-        assert_eq!(*deserialized.body, json!({"name": "test"}));
+        assert_eq!(deserialized.method(), "PUT");
+        assert_eq!(deserialized.path(), "/users/42");
+        assert_eq!(deserialized.path_params().get("user_id").unwrap(), "42");
+        assert_eq!(*deserialized.json().unwrap(), json!({"name": "test"}));
     }
 
     #[test]
     fn test_request_data_default_values() {
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build();
 
-            dependencies: None,
-        };
-
-        assert_eq!(request_data.method, "GET");
-        assert_eq!(request_data.path, "/");
-        assert!(request_data.path_params.is_empty());
-        assert!(request_data.raw_query_params.is_empty());
-        assert!(request_data.headers.is_empty());
-        assert!(request_data.cookies.is_empty());
-        assert_eq!(*request_data.body, Value::Null);
-        assert_eq!(*request_data.query_params, Value::Null);
+        assert_eq!(request_data.method(), "GET");
+        assert_eq!(request_data.path(), "/");
+        assert!(request_data.path_params().is_empty());
+        assert!(request_data.raw_query().is_empty());
+        assert!(request_data.headers().is_empty());
+        assert!(request_data.cookies().is_empty());
+        assert_eq!(*request_data.json().unwrap(), Value::Null);
+        assert_eq!(*request_data.query(), json!({}));
     }
 
     #[test]

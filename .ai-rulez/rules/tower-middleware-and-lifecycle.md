@@ -14,7 +14,7 @@ All middleware is Rust, built on tower-http. Bindings expose typed configuration
 
 ## Middleware
 
-Compression (gzip, brotli), rate limiting (tower_governor), timeouts, request IDs, JWT and API key authentication, CORS, body limits and static files. `ServerConfig` holds the server-wide settings; a route can carry its own.
+Compression (gzip, brotli), rate limiting (`RateLimitLayer`, built on governor), timeouts, request IDs, JWT and API key authentication, CORS, body limits and static files. `ServerConfig` holds the server-wide settings; a route can carry its own.
 
 ## Request pipeline
 

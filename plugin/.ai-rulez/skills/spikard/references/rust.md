@@ -6,16 +6,15 @@ cargo add serde --features derive
 cargo add tokio --features full
 ```
 
-`StatusCode` and the response types come from `axum`. Take the versions of `axum` and `schemars` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
+`StatusCode` comes from `axum`. Take the versions of `axum` and `schemars` that `spikard` uses, because the types of two major versions do not match. The server listens on `http://127.0.0.1:8000`.
 
 ## Handler
 
 <!-- example: rust/hello-world/app -->
 
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{App, RequestContext, get};
+use spikard::{App, HttpResponse, RequestContext, get};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     app.route(get("/hello/{name}"), |ctx: RequestContext| async move {
         let name = ctx.path_param("name").unwrap_or("World");
-        Ok(Json(json!({ "message": format!("Hello, {name}!") })).into_response())
+        Ok(HttpResponse::json(json!({ "message": format!("Hello, {name}!") })))
     })?;
 
     app.run().await?;
@@ -40,10 +39,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```rust
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{App, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
 
 #[derive(Deserialize, JsonSchema, Serialize)]
 struct Order {
@@ -61,7 +59,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         post("/orders").request_body::<Order>(),
         |ctx: RequestContext| async move {
             let order: Order = ctx.json()?;
-            Ok((StatusCode::CREATED, Json(order)).into_response())
+            let response = HttpResponse::json_from(&order).map_err(HandlerError::internal)?;
+            Ok(response.with_status(StatusCode::CREATED))
         },
     )?;
 
@@ -77,9 +76,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 <!-- example: rust/auth/app -->
 
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{ApiKeyAuthConfig, App, AuthorizationConfig, JwtAuthConfig, RequestContext, get};
+use spikard::{ApiKeyConfig, App, AuthorizationConfig, HttpResponse, JwtConfig, RequestContext, get};
 
 fn required_env(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("set the {name} environment variable"))
@@ -87,20 +85,9 @@ fn required_env(name: &str) -> Result<String, String> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let jwt = JwtAuthConfig {
-        enabled: true,
-        secret: Some(required_env("JWT_SECRET")?),
-        public_key: None,
-        algorithm: "HS256".to_string(),
-        audience: None,
-        issuer: None,
-        leeway: 0,
-    };
-    let api_key = ApiKeyAuthConfig {
-        enabled: true,
-        keys: vec![required_env("API_KEY")?],
-        header_name: "x-api-key".to_string(),
-    };
+    // The secret needs at least 32 bytes.
+    let jwt = JwtConfig::from_secret(required_env("JWT_SECRET")?);
+    let api_key = ApiKeyConfig::from_keys([required_env("API_KEY")?]).with_header_name("x-api-key");
     let admins = AuthorizationConfig {
         required_roles: vec!["admin".to_string()],
         ..AuthorizationConfig::default()
@@ -109,16 +96,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
     app.route(get("/account").jwt_auth(jwt.clone()), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "plan": "free" })).into_response())
+        Ok(HttpResponse::json(json!({ "plan": "free" })))
     })?;
 
     app.route(
         get("/admin").jwt_auth(jwt).authorization(admins),
-        |_ctx: RequestContext| async { Ok(Json(json!({ "users": 3 })).into_response()) },
+        |_ctx: RequestContext| async { Ok(HttpResponse::json(json!({ "users": 3 }))) },
     )?;
 
     app.route(get("/report").api_key_auth(api_key), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "orders": 12 })).into_response())
+        Ok(HttpResponse::json(json!({ "orders": 12 })))
     })?;
 
     app.run().await?;
@@ -128,17 +115,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Configuration
 
-`ServerConfig::builder()` ends with `build()`, which returns an error for an invalid value. Pass the result to `App::new().config(config)`.
+`ServerConfig::builder()` ends with `build()`, which returns an error when a dependency cannot be registered. Pass the result to `App::new().config(config)`.
 
 ## Errors
 
 <!-- example: rust/error-handling/app -->
 
 ```rust
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Json, Response};
+use axum::http::StatusCode;
 use serde_json::json;
-use spikard::{App, ProblemDetails, RequestContext, delete, get};
+use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, delete, get};
 
 struct Order {
     id: &'static str,
@@ -161,25 +147,20 @@ fn find_order(ctx: &RequestContext) -> Option<&'static Order> {
     ORDERS.iter().find(|order| order.id == id)
 }
 
-fn problem_response(problem: &ProblemDetails) -> Response {
-    let headers = [(header::CONTENT_TYPE, "application/problem+json")];
-    (problem.status_code(), headers, Json(problem)).into_response()
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
     app.route(get("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {
-            return Ok(problem_response(&ProblemDetails::not_found("There is no such order")));
+            return Err(HandlerError::from(ProblemDetails::not_found("There is no such order")));
         };
-        Ok(Json(json!({ "status": order.status })).into_response())
+        Ok(HttpResponse::json(json!({ "status": order.status })))
     })?;
 
     app.route(delete("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {
-            return Ok(problem_response(&ProblemDetails::not_found("There is no such order")));
+            return Err(HandlerError::from(ProblemDetails::not_found("There is no such order")));
         };
         if order.status == "shipped" {
             let problem = ProblemDetails::new(
@@ -190,9 +171,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_detail("A shipped order cannot be cancelled")
             .with_extension("code", json!("order_shipped"))
             .with_extension("order_id", json!(order.id));
-            return Ok(problem_response(&problem));
+            return Err(HandlerError::from(problem));
         }
-        Ok(Json(json!({ "status": "cancelled" })).into_response())
+        Ok(HttpResponse::json(json!({ "status": "cancelled" })))
     })?;
 
     app.run().await?;
@@ -207,9 +188,8 @@ Build the application in a function, so that `main` and the tests use the same r
 <!-- example: rust/testing/app -->
 
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::{Value, json};
-use spikard::{App, AppError, RequestContext, post};
+use spikard::{App, AppError, HttpResponse, RequestContext, post};
 
 /// Build the application, so that `main` serves the same routes the tests call.
 pub fn build_app() -> Result<App, AppError> {
@@ -222,9 +202,9 @@ pub fn build_app() -> Result<App, AppError> {
             "required": ["numbers"],
         })),
         |ctx: RequestContext| async move {
-            let numbers = ctx.body_value()["numbers"].as_array().cloned().unwrap_or_default();
+            let numbers = ctx.body_value()?["numbers"].as_array().cloned().unwrap_or_default();
             let sum: i64 = numbers.iter().filter_map(Value::as_i64).sum();
-            Ok(Json(json!({ "sum": sum })).into_response())
+            Ok(HttpResponse::json(json!({ "sum": sum })))
         },
     )?;
 

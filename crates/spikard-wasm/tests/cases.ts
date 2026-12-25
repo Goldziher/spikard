@@ -39,7 +39,9 @@ const problem = (wasm: SpikardWasm) =>
     "https://example.com/errors/quota",
     "Quota exceeded",
     429,
-    { errors: [{ field: "name" }], limit: 5 },
+    "quota_exceeded",
+    [new wasm.WasmProblemFieldError("quota", ["body"], "The quota is used up")],
+    { limit: 5 },
     "Five requests are allowed",
     "/orders/1",
   );
@@ -50,25 +52,21 @@ const PROBLEM_JSON = {
   status: 429,
   detail: "Five requests are allowed",
   instance: "/orders/1",
-  errors: [{ field: "name" }],
+  code: "quota_exceeded",
+  errors: [{ type: "quota", loc: ["body"], msg: "The quota is used up" }],
   limit: 5,
 };
 
 /** One case for each entry of `exportedSurface`. */
 export const cases: Record<string, Case> = {
-  WasmApiKeyAuthConfig: (wasm) => {
-    const config = new wasm.WasmApiKeyAuthConfig(true, ["a", "b"], "X-Key");
+  WasmApiKeyConfig: (wasm) => {
+    const config = new wasm.WasmApiKeyConfig(["a", "b"], "X-Key");
     const copy = config.copyForTransfer();
     copy.keys = ["c"];
-    assert.equal(config.enabled, true);
     assert.deepEqual(config.keys, ["a", "b"]);
     assert.equal(config.headerName, "X-Key");
+    assert.equal(config.queryParameter, undefined);
     assert.deepEqual(copy.keys, ["c"]);
-  },
-  WasmApiKeyConfig: (wasm) => {
-    const config = new wasm.WasmApiKeyConfig(["a"], "X-Key");
-    assert.deepEqual(config.keys, ["a"]);
-    assert.equal(config.headerName, "X-Key");
   },
   WasmAsyncApiConfig: (wasm) => {
     const spec = { asyncapi: "3.0.0" };
@@ -142,23 +140,27 @@ export const cases: Record<string, Case> = {
     assert.deepEqual(info.paramsSchema, params);
     assert.equal(info.resultSchema, undefined);
   },
-  WasmJwtAuthConfig: (wasm) => {
-    const config = new wasm.WasmJwtAuthConfig(true, "RS256", 30n, undefined, "public-key", ["api"], "issuer");
-    assert.equal(config.enabled, true);
-    assert.equal(config.algorithm, "RS256");
-    assert.equal(config.leeway, 30n);
-    assert.equal(config.secret, undefined);
-    assert.equal(config.publicKey, "public-key");
-    assert.deepEqual(config.audience, ["api"]);
-    assert.equal(config.issuer, "issuer");
+  WasmJwtAlgorithm: (wasm) => {
+    assert.equal(wasm.WasmJwtAlgorithm.Hs256, 0);
+    assert.equal(wasm.WasmJwtAlgorithm.Rs256, 3);
   },
   WasmJwtConfig: (wasm) => {
-    const config = new wasm.WasmJwtConfig("test-only", "HS256", 5n, ["api"], "issuer");
-    assert.equal(config.secret, "test-only");
-    assert.equal(config.algorithm, "HS256");
-    assert.equal(config.leeway, 5n);
+    const config = new wasm.WasmJwtConfig();
+    config.leewaySecs = 5n;
+    config.audience = ["api"];
+    config.issuer = "issuer";
+    assert.equal(config.leewaySecs, 5n);
     assert.deepEqual(config.audience, ["api"]);
     assert.equal(config.issuer, "issuer");
+    assert.equal(config.key, undefined);
+  },
+  WasmJwtKeySource: (wasm) => {
+    const key = new wasm.WasmJwtKeySource();
+    key.type = "public_key_pem";
+    key.pem = "public-key";
+    assert.equal(key.type, "public_key_pem");
+    assert.equal(key.pem, "public-key");
+    assert.equal(key.url, undefined);
   },
   WasmLicenseInfo: (wasm) => {
     const license = new wasm.WasmLicenseInfo("MIT", "https://example.com/license");
@@ -189,6 +191,13 @@ export const cases: Record<string, Case> = {
   WasmMethod: (wasm) => {
     assert.equal(wasm.WasmMethod.Get, 0);
     assert.equal(wasm.WasmMethod.Trace, 8);
+  },
+  WasmMultipartConfig: (wasm) => {
+    const config = new wasm.WasmMultipartConfig(10, 1024n, 512n, 64);
+    assert.equal(config.maxParts, 10);
+    assert.equal(config.maxPartSize, 1024n);
+    assert.equal(config.maxFieldSize, 512n);
+    assert.equal(config.maxFilenameLength, 64);
   },
   WasmOpenApiConfig: (wasm) => {
     const config = new wasm.WasmOpenApiConfig(
@@ -277,12 +286,26 @@ export const cases: Record<string, Case> = {
     assert.ok(json.includes("\n"));
     assert.deepEqual(JSON.parse(json), PROBLEM_JSON);
   },
+  WasmProblemFieldError: (wasm) => {
+    const error = new wasm.WasmProblemFieldError("missing", ["body", "name"], "Field required");
+    assert.equal(error.errorType, "missing");
+    assert.deepEqual(error.loc, ["body", "name"]);
+    assert.equal(error.msg, "Field required");
+    assert.equal(error.input, undefined);
+  },
   WasmRateLimitConfig: (wasm) => {
-    const config = new wasm.WasmRateLimitConfig(50n, 75, false);
-    assert.equal(config.perSecond, 50n);
+    const config = new wasm.WasmRateLimitConfig(50, 2000n);
+    config.burst = 75;
+    config.maxKeys = 10;
+    assert.equal(config.requests, 50);
+    assert.equal(config.periodMs, 2000n);
     assert.equal(config.burst, 75);
-    assert.equal(config.ipBased, false);
-    assert.throws(() => new wasm.WasmRateLimitConfig(50 as unknown as bigint), TypeError);
+    assert.equal(config.maxKeys, 10);
+    assert.throws(() => new wasm.WasmRateLimitConfig(50, 2000 as unknown as bigint), TypeError);
+  },
+  WasmRateLimitKey: (wasm) => {
+    assert.equal(wasm.WasmRateLimitKey.ClientAddress, 0);
+    assert.equal(wasm.WasmRateLimitKey.Global, 1);
   },
   WasmRequestData: notConstructible("WasmRequestData"),
   WasmRequestIdConfig: (wasm) => {
@@ -322,6 +345,14 @@ export const cases: Record<string, Case> = {
     const server = new wasm.WasmServerInfo("https://api.example.com", "Production");
     assert.equal(server.url, "https://api.example.com");
     assert.equal(server.description, "Production");
+  },
+  WasmToolInfo: (wasm) => {
+    const tool = new wasm.WasmToolInfo("orders_list", "List orders");
+    tool.readOnly = true;
+    assert.equal(tool.name, "orders_list");
+    assert.equal(tool.description, "List orders");
+    assert.equal(tool.readOnly, true);
+    assert.equal(tool.destructive, undefined);
   },
   WasmValidateRequest: (wasm) => {
     const request = new wasm.WasmValidateRequest({ asyncapi: "3.0.0" }, "chat", "message", { text: "hi" });

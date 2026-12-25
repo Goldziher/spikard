@@ -5,6 +5,7 @@
 
 use http::StatusCode;
 use serde_json::json;
+use spikard_core::ProblemCode;
 use spikard_core::problem::ProblemDetails;
 use spikard_core::validation::SchemaValidator;
 
@@ -497,13 +498,13 @@ fn test_error_context_for_enum() {
 #[test]
 fn test_problem_details_structure() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
     .with_detail("1 validation error in request");
 
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_VALIDATION_ERROR);
+    assert_eq!(problem.type_uri, ProblemCode::ValidationError.type_uri());
     assert_eq!(problem.title, "Validation Error");
     assert_eq!(problem.status, 422);
     assert_eq!(problem.detail, Some("1 validation error in request".to_string()));
@@ -512,7 +513,7 @@ fn test_problem_details_structure() {
 #[test]
 fn test_problem_details_with_instance() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
@@ -524,7 +525,7 @@ fn test_problem_details_with_instance() {
 #[test]
 fn test_problem_details_with_extensions() {
     let mut problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     );
@@ -542,37 +543,37 @@ fn test_problem_details_with_extensions() {
 
 #[test]
 fn test_problem_details_not_found() {
-    let problem = ProblemDetails::new(ProblemDetails::TYPE_NOT_FOUND, "Not Found", StatusCode::NOT_FOUND)
+    let problem = ProblemDetails::new(ProblemCode::NotFound.type_uri(), "Not Found", StatusCode::NOT_FOUND)
         .with_detail("Resource not found");
 
     assert_eq!(problem.status, 404);
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_NOT_FOUND);
+    assert_eq!(problem.type_uri, ProblemCode::NotFound.type_uri());
 }
 
 #[test]
 fn test_problem_details_internal_server_error() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_INTERNAL_SERVER_ERROR,
+        ProblemCode::InternalServerError.type_uri(),
         "Internal Server Error",
         StatusCode::INTERNAL_SERVER_ERROR,
     )
     .with_detail("An unexpected error occurred");
 
     assert_eq!(problem.status, 500);
-    assert_eq!(problem.type_uri, ProblemDetails::TYPE_INTERNAL_SERVER_ERROR);
+    assert_eq!(problem.type_uri, ProblemCode::InternalServerError.type_uri());
 }
 
 #[test]
 fn test_problem_details_serialization() {
     let problem = ProblemDetails::new(
-        ProblemDetails::TYPE_VALIDATION_ERROR,
+        ProblemCode::ValidationError.type_uri(),
         "Validation Error",
         StatusCode::UNPROCESSABLE_ENTITY,
     )
     .with_detail("Validation failed");
 
     let serialized = serde_json::to_value(&problem).expect("Failed to serialize");
-    assert_eq!(serialized["type"], ProblemDetails::TYPE_VALIDATION_ERROR);
+    assert_eq!(serialized["type"], ProblemCode::ValidationError.type_uri());
     assert_eq!(serialized["title"], "Validation Error");
     assert_eq!(serialized["status"], 422);
     assert_eq!(serialized["detail"], "Validation failed");
@@ -758,4 +759,103 @@ fn test_additional_properties_error() {
 
     let err = result.unwrap_err();
     assert_eq!(err.errors[0].error_type, "validation_error");
+}
+
+#[test]
+fn test_loc_names_each_property_as_the_data_does() {
+    let validator = SchemaValidator::new(json!({
+        "type": "object",
+        "properties": {
+            "body": {"type": "string"},
+            "user": {
+                "type": "object",
+                "properties": {"a/b~c": {"type": "string", "minLength": 3}},
+                "required": ["d/e"],
+                "additionalProperties": false
+            }
+        }
+    }))
+    .unwrap();
+
+    let err = validator
+        .validate(&json!({"body": 1, "user": {"a/b~c": "hi", "f/g": 1}}))
+        .unwrap_err();
+    let unexpected = err
+        .errors
+        .iter()
+        .find(|error| error.loc.ends_with(&["f/g".to_string()]));
+    let ctx = unexpected.and_then(|error| error.ctx.as_ref()).unwrap();
+    assert_eq!(ctx["unexpected_field"], "f/g");
+
+    let mut failures: Vec<(Vec<String>, String)> = err
+        .errors
+        .into_iter()
+        .map(|error| (error.loc, error.error_type))
+        .collect();
+    failures.sort();
+
+    let expected = [
+        (vec!["body", "body"], "string_type"),
+        (vec!["body", "user", "a/b~c"], "string_too_short"),
+        (vec!["body", "user", "d/e"], "missing"),
+        (vec!["body", "user", "f/g"], "validation_error"),
+    ]
+    .map(|(loc, error_type)| {
+        (
+            loc.into_iter().map(String::from).collect::<Vec<_>>(),
+            error_type.to_string(),
+        )
+    });
+    assert_eq!(failures, expected);
+}
+
+#[test]
+fn test_failures_keep_the_rejected_values_out() {
+    let validator = SchemaValidator::new(json!({
+        "type": "object",
+        "properties": {
+            "id/x": {"type": "integer"},
+            "kind": {"const": "chat"},
+            "minimum": {"type": "string", "maxLength": 3},
+            "names": {"propertyNames": {"maxLength": 3}}
+        },
+        "required": ["id/x"],
+        "additionalProperties": false
+    }))
+    .unwrap();
+    let data = json!({"kind": "SENTINEL", "minimum": "SENTINEL", "names": {"SENTINEL": 1}, "f/g": 1, "h": "SENTINEL"});
+
+    let mut failures = serde_json::to_value(validator.failures(&data)).unwrap();
+    failures
+        .as_array_mut()
+        .unwrap()
+        .sort_by_key(|failure| failure["loc"].to_string());
+
+    assert_eq!(
+        failures,
+        json!([
+            {
+                "type": "validation_error",
+                "loc": ["body", "f/g"],
+                "msg": "Additional properties are not allowed",
+                "ctx": {"additional_properties": false, "unexpected_field": "f/g"}
+            },
+            {
+                "type": "validation_error",
+                "loc": ["body", "h"],
+                "msg": "Additional properties are not allowed",
+                "ctx": {"additional_properties": false, "unexpected_field": "h"}
+            },
+            {"type": "missing", "loc": ["body", "id/x"], "msg": "Field required"},
+            {"type": "validation_error", "loc": ["body", "kind"], "msg": "\"chat\" was expected"},
+            {
+                "type": "string_too_long",
+                "loc": ["body", "minimum"],
+                "msg": "String should have at most 3 characters",
+                "ctx": {"max_length": 3}
+            },
+            {"type": "validation_error", "loc": ["body", "names"], "msg": "value is longer than 3 characters"}
+        ])
+    );
+    assert!(validator.failures(&json!({"id/x": 1})).is_empty());
 }

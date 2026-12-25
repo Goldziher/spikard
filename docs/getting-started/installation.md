@@ -28,7 +28,7 @@ and the fixtures its test suite passes.
 
 === "PHP"
 
-    Requires PHP ≥ 8.3. Install the `spikard_php` extension with [PIE](https://github.com/php/pie):
+    Install the `spikard_php` extension with [PIE](https://github.com/php/pie):
 
     ```bash
     pie install {{ package.php }}
@@ -140,7 +140,7 @@ and the fixtures its test suite passes.
     cargo add {{ package.rust }}
     ```
 
-    Requires Rust ≥ {{ minimum.rust }}.
+    The [minimum supported Rust version](../concepts/versioning.md#minimum-supported-rust-version) has its own policy.
 
 ## Before you expose a service
 

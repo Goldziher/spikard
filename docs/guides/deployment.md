@@ -152,40 +152,42 @@ terminates TLS and forwards plain HTTP to Spikard. Make sure that clients can re
 
 ### Forwarding headers
 
-Spikard ignores `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Real-IP` and `Forwarded`. It has no setting for trusted
-proxies yet; [#281](https://github.com/Goldziher/spikard/issues/281) will add an opt-in list.
+By default, Spikard ignores `X-Forwarded-For`. It never reads `X-Forwarded-Proto`, `X-Real-IP` or `Forwarded`.
 
 - Behind a proxy, the client address that Spikard sees is the address of the proxy. An address-based rate limit then
-  counts all clients together, so set per-client limits in the proxy.
+  counts all clients together. List the proxy in `trusted_proxies`, and the rate limit reads the client address from
+  `X-Forwarded-For`. See [Rate limits](configuration.md#rate-limits).
 - A handler can still read these headers. Trust them only when the proxy overwrites what the client sent, as the nginx
   example does, and when no client can go around the proxy.
 
 ## Security checklist
 
-The table shows the defaults of this version next to the defaults planned for 1.0.0. The
+The table shows the defaults of this version. The
 [configuration reference](../reference/configuration.md#serverconfig) describes every field.
 
-| Control | Default today | Planned for 1.0.0 | Field |
-| --- | --- | --- | --- |
-| Bind address | `127.0.0.1` | The same | [`host`](../reference/configuration.md#serverconfig) |
-| TLS | None; use a proxy | The same | None |
-| Request body limit | 10 MiB | 1 MiB, also after decompression | [`max_body_size`](../reference/configuration.md#serverconfig) |
-| Request timeout | None | 30 s to the response headers, with header-read and idle timeouts ([#280](https://github.com/Goldziher/spikard/issues/280)) | [`request_timeout`](../reference/configuration.md#serverconfig) |
-| Rate limit | Off | Off | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
-| CORS | Off | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
-| API documentation pages | Off | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
-| `X-Content-Type-Options: nosniff` | Not sent | On every response ([#293](https://github.com/Goldziher/spikard/issues/293)) | None |
+| Control | Default | Field |
+| --- | --- | --- |
+| Bind address | `127.0.0.1` | [`host`](../reference/configuration.md#serverconfig) |
+| TLS | None; use a proxy | None |
+| Trusted proxies | None, so `X-Forwarded-For` is ignored | [`trusted_proxies`](../reference/configuration.md#serverconfig) |
+| Request body limit | 10 MiB | [`max_body_size`](../reference/configuration.md#serverconfig) |
+| Request timeout | None | [`request_timeout`](../reference/configuration.md#serverconfig) |
+| Rate limit | Off. When you set it: 100 requests per 1000 ms for each client address | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
+| API key location | The `X-API-Key` header, never the query string | [`header_name`, `query_parameter`](../reference/configuration.md#apikeyconfig) |
+| CORS | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
+| API documentation pages | Off | [`openapi`](../reference/configuration.md#openapiconfig) |
+| `X-Content-Type-Options: nosniff` | On every response | None |
+| Other security headers | Off | [`security_headers`](../reference/configuration.md#serverconfig) |
 
 Before you expose a service:
 
 - [ ] TLS ends at a proxy or load balancer, and clients cannot reach the Spikard port directly.
 - [ ] `request_timeout` is set, and the proxy limits how long a client can take to send its headers and body.
 - [ ] `max_body_size` is no larger than your largest valid request.
-- [ ] The proxy sets per-client rate limits. The `per_second` field of `rate_limit` is today the number of seconds
-      between new tokens, not a number of requests per second
-      ([#281](https://github.com/Goldziher/spikard/issues/281)).
-- [ ] Clients send API keys in the header, not in the query string, where proxies can log them
-      ([#284](https://github.com/Goldziher/spikard/issues/284)).
+- [ ] The proxy or `rate_limit` sets per-client limits. With `rate_limit` behind a proxy, `trusted_proxies` lists that
+      proxy.
+- [ ] Clients send API keys in the header. `query_parameter` of the API key settings is not set, because proxies can log
+      the query string.
 - [ ] Secrets come from the environment or a secret store, not from the source code or the image.
 - [ ] The process does not run as root.
 - [ ] You use a [supported version](https://github.com/Goldziher/spikard/blob/main/SECURITY.md#supported-versions).

@@ -118,7 +118,7 @@ categories = ["background", "background_tasks"]
 [[features]]
 name = "GraphQL"
 tiers = []
-exports = ["App.register_graphql_sdl_route"]
+exports = ["GraphQLHandler"]
 categories = ["graphql_operations", "graphql_schema"]
 
 [[features]]

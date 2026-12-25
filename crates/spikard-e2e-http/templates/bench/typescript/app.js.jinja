@@ -23,7 +23,7 @@ app.getServiceApp().registerRoute(
     .requestId(true)
 {% endif %}
 {% if route.jwt_auth %}
-    .jwtAuth({ enabled: true, secret: {{ route.jwt_auth.secret }}, algorithm: {{ route.jwt_auth.algorithm }}, leeway: 0 })
+    .jwtAuth({ key: { type: "secret", secret: {{ route.jwt_auth.secret }} } })
 {% endif %}
 {% if route.compression %}
     .compression({

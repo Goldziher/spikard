@@ -4,10 +4,9 @@
 //! test scenarios without requiring language bindings. All handlers implement the
 //! Handler trait and are suitable for integration testing.
 
-use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
-use serde_json::json;
-use spikard_http::{Handler, HandlerResult, RequestData};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -19,23 +18,14 @@ use std::pin::Pin;
 ///
 /// ```ignore
 /// let handler = SuccessHandler;
-/// assert_eq!(handler.call(request, request_data).await.is_ok(), true);
+/// assert_eq!(handler.call(request_data).await.is_ok(), true);
 /// ```
 pub struct SuccessHandler;
 
 impl Handler for SuccessHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let response = Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "text/plain")
-                .body(Body::from("OK"))
-                .unwrap();
-            Ok(response)
+            Ok(HttpResponse::text("OK").with_header(CONTENT_TYPE, HeaderValue::from_static("text/plain")))
         })
     }
 }
@@ -48,17 +38,17 @@ impl Handler for SuccessHandler {
 ///
 /// ```ignore
 /// let handler = ErrorHandler;
-/// assert_eq!(handler.call(request, request_data).await.is_err(), true);
+/// assert_eq!(handler.call(request_data).await.is_err(), true);
 /// ```
 pub struct ErrorHandler;
 
 impl Handler for ErrorHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Err((StatusCode::BAD_REQUEST, "Bad Request".to_string())) })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            Err(spikard_http::Error::BadRequest {
+                detail: "Bad Request".to_string(),
+            })
+        })
     }
 }
 
@@ -77,11 +67,7 @@ impl Handler for ErrorHandler {
 pub struct PanicHandler;
 
 impl Handler for PanicHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             panic!("Intentional panic for testing");
         })
@@ -102,19 +88,8 @@ impl Handler for PanicHandler {
 pub struct EchoHandler;
 
 impl Handler for EchoHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            let response = Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(request_data.body.to_string()))
-                .unwrap();
-            Ok(response)
-        })
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::json(request_data.json().cloned().unwrap_or_default())) })
     }
 }
 
@@ -179,54 +154,33 @@ impl JsonHandler {
 }
 
 impl Handler for JsonHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let status_code = self.status_code;
         let body = self.body.clone();
 
-        Box::pin(async move {
-            let response = Response::builder()
-                .status(status_code)
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap();
-            Ok(response)
-        })
+        Box::pin(async move { Ok(HttpResponse::json(body).with_status(status_code)) })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
-    use std::sync::Arc;
+    use axum::http::{Method, Uri};
+    use serde_json::json;
+    use spikard_http::ResponseBody;
 
     fn create_test_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::Value::Null),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(json!({"test": "data"})),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        }
+        RequestData::builder(Method::GET, Uri::from_static("/test"))
+            .json(json!({"test": "data"}))
+            .build()
     }
 
     #[tokio::test]
     async fn test_success_handler() {
         let handler = SuccessHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -236,31 +190,29 @@ mod tests {
     #[tokio::test]
     async fn test_error_handler() {
         let handler = ErrorHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err());
 
-        let (status, msg) = result.unwrap_err();
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(msg, "Bad Request");
+        let error = result.unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.to_problem().detail.as_deref(), Some("Bad Request"));
     }
 
     #[tokio::test]
     async fn test_echo_handler() {
         let handler = EchoHandler;
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data.clone()).await;
+        let result = handler.call(request_data.clone()).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.headers().get("content-type").unwrap().to_str().unwrap(),
-            "application/json"
+        assert!(
+            matches!(response.body(), ResponseBody::Json(body) if *body == json!({"test": "data"})),
+            "{response:?}"
         );
     }
 
@@ -268,10 +220,9 @@ mod tests {
     async fn test_json_handler_ok() {
         let body = json!({"id": 1, "name": "test"});
         let handler = JsonHandler::ok(body.clone());
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -282,10 +233,9 @@ mod tests {
     async fn test_json_handler_created() {
         let body = json!({"id": 1});
         let handler = JsonHandler::created(body);
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();
@@ -296,10 +246,9 @@ mod tests {
     async fn test_json_handler_custom() {
         let body = json!({"error": "Custom error"});
         let handler = JsonHandler::new(StatusCode::NOT_FOUND, body);
-        let request = Request::builder().body(Body::empty()).unwrap();
         let request_data = create_test_request_data();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_ok());
 
         let response = result.unwrap();

@@ -72,8 +72,9 @@ def required_env(name)
   value
 end
 
-jwt = Spikard::JwtAuthConfig.new(enabled: true, algorithm: "HS256", leeway: 0, secret: required_env("JWT_SECRET"))
-api_key = Spikard::ApiKeyAuthConfig.new(enabled: true, keys: [required_env("API_KEY")], header_name: "x-api-key")
+# The secret needs at least 32 bytes.
+jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: required_env("JWT_SECRET")))
+api_key = Spikard::ApiKeyConfig.new(keys: [required_env("API_KEY")], header_name: "x-api-key")
 admins = Spikard::AuthorizationConfig.new(required_roles: ["admin"])
 
 app = Spikard::App.new

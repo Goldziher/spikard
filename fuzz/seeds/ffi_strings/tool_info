@@ -1,0 +1,2 @@
+tool_info
+{"name": "orders_list", "description": "List orders", "read_only": true}

@@ -76,7 +76,7 @@ There is no server in this package: it has no application, route, or handler API
 {% else %}
 - **Routing** — path, query, header and body validation in the Rust core
 {% if codegen is defined and codegen %}
-- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
+- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
 {% endif %}
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **Middleware** — compression, rate limiting, timeouts and auth (JWT/API key) from the Rust core
@@ -129,7 +129,7 @@ exports and which tests it passes.
 | **Request data** | {{ request_data }} |
 {% endif %}
 {% if codegen is defined and codegen %}
-| **Code generation** | OpenAPI · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
+| **Code generation** | OpenAPI 3.0 and 3.1 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
 {% endif %}
 | **Middleware** | Compression, rate limiting, timeouts, authentication |
 {% if language == "rust" %}

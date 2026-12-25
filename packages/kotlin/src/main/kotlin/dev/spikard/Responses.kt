@@ -29,6 +29,7 @@ internal fun unprocessable(error: RequestValueException): Response =
             "title" to "Request Validation Failed",
             "status" to UNPROCESSABLE_CONTENT,
             "detail" to error.message,
+            "code" to "validation_error",
         ),
         UNPROCESSABLE_CONTENT,
         mapOf("content-type" to "application/problem+json"),

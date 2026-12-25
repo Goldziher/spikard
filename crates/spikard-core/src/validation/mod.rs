@@ -1,13 +1,17 @@
 //! Request/response validation using JSON Schema
 
+mod compile;
 pub mod error_mapper;
+mod failures;
 
 use jsonschema::Validator;
+use jsonschema::error::ValidationErrorKind;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::sync::Arc;
 
 use self::error_mapper::{ErrorCondition, ErrorMapper};
+use crate::problem::ProblemFieldError;
 
 /// The parts of a schema that lead to a `{"type": "string", "format": "binary"}` field.
 ///
@@ -97,27 +101,35 @@ impl std::fmt::Debug for SchemaValidator {
 }
 
 impl SchemaValidator {
+    /// The largest schema accepted, in bytes of compact JSON.
+    pub const MAX_SCHEMA_BYTES: usize = 1_024 * 1_024;
+
     /// Create a new validator from a JSON Schema
     ///
+    /// A schema can come from outside the application, so each one gets the same limits:
+    ///
+    /// - `pattern` and `patternProperties` run on an engine that takes linear time. It has no
+    ///   lookaround and no backreferences, so a pattern that uses them is refused.
+    /// - `$ref` resolves inside the document only; nothing is read from the network or the file system.
+    /// - The schema is at most [`Self::MAX_SCHEMA_BYTES`] long.
+    ///
+    /// The schema is read as JSON Schema 2020-12, whatever its `$schema` says, and `format` is checked.
+    ///
     /// # Errors
-    /// Returns an error if the schema is invalid or compilation fails.
+    /// Returns an error if the schema is invalid or breaks one of the limits.
     pub fn new(schema: Value) -> Result<Self, String> {
-        let compiled = jsonschema::options()
-            .with_draft(jsonschema::Draft::Draft202012)
-            .should_validate_formats(true)
-            .with_pattern_options(jsonschema::PatternOptions::regex())
-            .build(&schema)
-            .map_err(|e| {
-                anyhow::anyhow!("Invalid JSON Schema")
-                    .context(format!("Schema compilation failed: {e}"))
-                    .to_string()
-            })?;
+        let compiled = compile::compile(&schema, Self::MAX_SCHEMA_BYTES).map_err(|error| error.to_string())?;
 
         Ok(Self {
             compiled: Arc::new(compiled),
             binary_fields: BinaryFields::find(&schema),
             schema,
         })
+    }
+
+    /// Whether the schema has a field for an uploaded file.
+    pub(crate) const fn has_binary_fields(&self) -> bool {
+        self.binary_fields.is_some()
     }
 
     /// Get the underlying JSON Schema
@@ -220,16 +232,6 @@ impl SchemaValidator {
                     instance_path
                 };
 
-                let loc_parts: Vec<String> = if param_name.contains('/') {
-                    let mut parts = vec!["body".to_string()];
-                    parts.extend(param_name.split('/').map(ToString::to_string));
-                    parts
-                } else if param_name == "body" {
-                    vec!["body".to_string()]
-                } else {
-                    vec!["body".to_string(), param_name.clone()]
-                };
-
                 let input_value = if schema_path_str == "/required" {
                     data.clone()
                 } else {
@@ -255,15 +257,13 @@ impl SchemaValidator {
                         ErrorCondition::TypeMismatch { expected_type }
                     }
                     ErrorCondition::AdditionalProperties { .. } => {
-                        #[allow(clippy::redundant_clone)]
-                        let unexpected_field = if param_name.contains('/') {
-                            param_name.split('/').next_back().unwrap_or(&param_name).to_string()
-                        } else {
-                            param_name.clone()
+                        let unexpected = match err.kind() {
+                            ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
+                            _ => None,
                         };
-                        ErrorCondition::AdditionalProperties {
-                            field: unexpected_field,
-                        }
+                        let field =
+                            unexpected.unwrap_or_else(|| param_name.rsplit('/').next().unwrap_or_default().to_string());
+                        ErrorCondition::AdditionalProperties { field }
                     }
                     other => other,
                 };
@@ -273,7 +273,7 @@ impl SchemaValidator {
 
                 ValidationErrorDetail {
                     error_type,
-                    loc: loc_parts,
+                    loc: location(&err),
                     msg,
                     input: input_value,
                     ctx,
@@ -301,6 +301,69 @@ impl SchemaValidator {
 
         Ok(value)
     }
+
+    /// Whether JSON data matches the schema, without describing what does not
+    #[must_use]
+    pub fn is_valid(&self, data: &Value) -> bool {
+        self.compiled.is_valid(&self.preprocess_binary_fields(data))
+    }
+
+    /// Describe each violation as one sentence, or return an empty list if the data matches the schema
+    ///
+    /// The sentences quote the data. Use [`Self::validate`] for errors with a type and a location.
+    #[must_use]
+    pub fn violations(&self, data: &Value) -> Vec<String> {
+        self.compiled
+            .iter_errors(&self.preprocess_binary_fields(data))
+            .map(|error| error.to_string())
+            .collect()
+    }
+
+    /// Describe each violation without the rejected value, or return an empty list if the data matches the schema
+    ///
+    /// The entries read like those of [`Self::validate`], but none has an `input` or quotes a rejected value,
+    /// and each unexpected property gets an entry of its own. An entry can name the properties it is about.
+    #[must_use]
+    pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
+        let data = self.preprocess_binary_fields(data);
+        if self.compiled.is_valid(&data) {
+            return Vec::new();
+        }
+        self.compiled
+            .iter_errors(&data)
+            .flat_map(|error| failures::describe(&error))
+            .collect()
+    }
+}
+
+/// The path to what `error` is about, starting with `body`: a missing or unexpected property, or the rejected value.
+fn location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
+    let property = match error.kind() {
+        // `dependentRequired` reports this kind too, but its failure belongs to the object. ~keep
+        ValidationErrorKind::Required { property } if error.schema_path().as_str().ends_with("/required") => {
+            property.as_str().map(ToString::to_string)
+        }
+        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
+        _ => None,
+    };
+
+    let mut loc = instance_location(error);
+    loc.extend(property);
+    loc
+}
+
+/// The path to the value that `error` rejects, starting with `body`.
+fn instance_location(error: &jsonschema::ValidationError<'_>) -> Vec<String> {
+    std::iter::once("body".to_string())
+        .chain(
+            error
+                .instance_path()
+                .as_str()
+                .split('/')
+                .skip(1)
+                .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
+        )
+        .collect()
 }
 
 /// Validation error containing one or more validation failures

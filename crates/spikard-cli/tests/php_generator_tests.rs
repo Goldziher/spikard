@@ -215,8 +215,8 @@ fn php_generator_creates_controllers_from_paths() {
     let output = generator.generate().expect("generate");
 
     assert!(output.contains("class ProductsController"));
-    assert!(output.contains("#[Route(\"/products\""));
-    assert!(output.contains("#[Route(\"/products/{id}\""));
+    assert!(output.contains(r#"#[\Symfony\Component\Routing\Attribute\Route("/products""#));
+    assert!(output.contains(r#"#[\Symfony\Component\Routing\Attribute\Route("/products/{id}""#));
 }
 
 #[test]
@@ -757,8 +757,520 @@ fn php_generator_orders_controllers_by_name_and_escapes_spec_text() {
     assert_eq!(controllers.len(), names.len());
     assert!(controllers.is_sorted(), "{controllers:?}");
     assert!(
-        output.contains("#[Route(\"/users/it's\", methods: ['GET'])]"),
+        output.contains(r#"#[\Symfony\Component\Routing\Attribute\Route("/users/it's", methods: ['GET'])]"#),
         "{output}"
     );
     assert!(output.contains("     * Match *\\/ everything\n"), "{output}");
+}
+
+fn generator(components: &serde_json::Value, paths: &serde_json::Value) -> PhpGenerator {
+    let spec: OpenAPI = serde_json::from_value(serde_json::json!({
+        "openapi": "3.0.3",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "components": components,
+        "paths": paths
+    }))
+    .expect("spec");
+    PhpGenerator::new(spec, PhpDtoStyle::ReadonlyClass)
+}
+
+/// The code of a document with only schemas. PHP has to accept it.
+fn models(schemas: &serde_json::Value) -> String {
+    let components = serde_json::json!({ "schemas": schemas });
+    loadable(&generator(&components, &serde_json::json!({})))
+}
+
+fn loadable(generator: &PhpGenerator) -> String {
+    let code = generator.generate().expect("generate");
+    QualityValidator::new(TargetLanguage::Php)
+        .validate_syntax(&code)
+        .unwrap_or_else(|error| panic!("{error}\n{code}"));
+    code
+}
+
+fn reported(generator: &PhpGenerator) -> Vec<String> {
+    generator.unsupported().iter().map(ToString::to_string).collect()
+}
+
+fn assert_has(code: &str, expected: &[&str]) {
+    for text in expected {
+        assert!(code.contains(text), "no {text:?} in:\n{code}");
+    }
+}
+
+/// What PHP prints for `script` in the namespace of the generated code.
+fn run_php(code: &str, script: &str) -> String {
+    let directory = tempfile::tempdir().expect("temp dir");
+    std::fs::write(directory.path().join("Generated.php"), code).expect("write code");
+    std::fs::write(
+        directory.path().join("main.php"),
+        format!("<?php\nnamespace SpikardGenerated;\nrequire __DIR__ . '/Generated.php';\n{script}\n"),
+    )
+    .expect("write script");
+    let output = std::process::Command::new("php")
+        .arg(directory.path().join("main.php"))
+        .output()
+        .expect("php should run");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}\n{code}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    stdout
+}
+
+#[test]
+fn recursive_schemas_end() {
+    let code = models(&serde_json::json!({
+        "Category": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+                "name": { "type": "string" },
+                "parent": { "$ref": "#/components/schemas/Category" },
+                "children": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } }
+            }
+        },
+        "Tree": { "type": "array", "items": { "$ref": "#/components/schemas/Tree" } },
+        "Forest": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "trees": { "$ref": "#/components/schemas/Forest" } } }
+        },
+        "Loop": { "allOf": [{ "$ref": "#/components/schemas/Loop" }, { "type": "object", "properties": { "id": { "type": "integer" } } }] },
+        "Holder": { "type": "object", "properties": { "tree": { "$ref": "#/components/schemas/Tree" } } },
+        "Chain": { "allOf": [{ "type": "object", "properties": { "child": { "allOf": [
+            { "$ref": "#/components/schemas/Chain" },
+            { "type": "object", "properties": { "label": { "type": "string" } } }
+        ] } } }] }
+    }));
+    assert_has(
+        &code,
+        &[
+            "public ?Category $parent = null",
+            "@param list<Category>|null $children",
+            "@param list<mixed>|null $tree",
+            "@param list<ForestItem>|null $trees",
+            "readonly class Loop\n",
+            "public ?int $id = null",
+            "readonly class Chain\n",
+            "readonly class ChainChild\n",
+            "public ?ChainChild $child = null",
+            "public ?string $label = null",
+        ],
+    );
+    assert!(!code.contains("class ChainChildChild"), "{code}");
+}
+
+#[test]
+fn an_inherited_property_keeps_the_type_of_its_owner() {
+    let code = models(&serde_json::json!({
+        "Base": { "allOf": [
+            { "type": "object", "properties": { "status": { "type": "string", "enum": ["on", "off"] } } }
+        ] },
+        "Derived": { "allOf": [
+            { "$ref": "#/components/schemas/Base" },
+            { "type": "object", "properties": { "id": { "type": "integer" } } }
+        ] }
+    }));
+    assert_eq!(code.matches("enum BaseStatus: string").count(), 1, "{code}");
+    assert_eq!(code.matches("public ?BaseStatus $status = null").count(), 2, "{code}");
+    assert!(!code.contains("DerivedStatus"), "{code}");
+}
+
+#[test]
+fn an_untyped_value_is_never_declared_as_nullable_mixed() {
+    let any = serde_json::json!({ "oneOf": [{ "type": "string" }, { "type": "integer" }], "nullable": true });
+    let generator = generator(
+        &serde_json::json!({ "schemas": {
+            "Setting": { "type": "object", "properties": { "value": any, "extra": {} } }
+        } }),
+        &serde_json::json!({ "/settings": { "get": {
+            "operationId": "findSettings",
+            "parameters": [{ "name": "value", "in": "query", "schema": any }],
+            "responses": { "204": { "description": "Nothing" } }
+        } } }),
+    );
+    let code = loadable(&generator);
+    assert_has(
+        &code,
+        &[
+            "public mixed $value = null",
+            "public mixed $extra = null",
+            "@param mixed $value",
+            "function findSettings(mixed $value = null)",
+        ],
+    );
+    assert!(!code.contains("?mixed") && !code.contains("mixed|null"), "{code}");
+}
+
+#[test]
+fn a_nullable_schema_accepts_null() {
+    let code = models(&serde_json::json!({
+        "Nickname": { "type": "string", "nullable": true },
+        "Address": { "type": "object", "nullable": true, "properties": { "city": { "type": "string" } } },
+        "User": {
+            "type": "object",
+            "required": ["name", "nickname", "address", "size", "email", "tags"],
+            "properties": {
+                "name": { "type": "string" },
+                "nickname": { "$ref": "#/components/schemas/Nickname" },
+                "address": { "$ref": "#/components/schemas/Address" },
+                "size": { "type": "string", "enum": ["s", "m", null] },
+                "email": { "type": "string", "nullable": true },
+                "tags": { "type": "array", "items": { "$ref": "#/components/schemas/Nickname" } }
+            }
+        }
+    }));
+    assert_has(
+        &code,
+        &[
+            "public string $name,",
+            "public ?string $nickname,",
+            "public ?Address $address,",
+            "public ?UserSize $size,",
+            "public ?string $email,",
+            "@param string|null $email",
+            "@param list<string|null> $tags",
+        ],
+    );
+    assert_eq!(
+        run_php(
+            &code,
+            "$user = new User(name: 'Ada', nickname: null, address: null, size: null, email: null, tags: [null]); echo json_encode($user->email);"
+        ),
+        "null"
+    );
+}
+
+#[test]
+fn a_component_that_is_not_an_object_becomes_its_type() {
+    let generator = generator(
+        &serde_json::json!({ "schemas": {
+            "Id": { "type": "string", "format": "uuid" },
+            "Names": { "type": "array", "items": { "type": "string" } },
+            "Prices": { "type": "object", "additionalProperties": { "type": "number" } },
+            "Alias": { "$ref": "#/components/schemas/Id" },
+            "Base": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "$ref": "#/components/schemas/Alias" },
+                    "origin": { "type": "object", "properties": { "host": { "type": "string" } } }
+                }
+            },
+            "Item": {
+                "allOf": [
+                    { "$ref": "#/components/schemas/Base" },
+                    {
+                        "type": "object",
+                        "required": ["names"],
+                        "properties": {
+                            "names": { "$ref": "#/components/schemas/Names" },
+                            "prices": { "$ref": "#/components/schemas/Prices" },
+                            "described": { "allOf": [{ "$ref": "#/components/schemas/Base" }, { "description": "Again" }] }
+                        }
+                    }
+                ]
+            }
+        } }),
+        &serde_json::json!({ "/list": { "get": {
+            "operationId": "listNames",
+            "responses": { "200": {
+                "description": "Names",
+                "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Names" } } }
+            } }
+        } } }),
+    );
+    let code = loadable(&generator);
+    assert_has(
+        &code,
+        &[
+            "readonly class Item\n",
+            "public UuidValue $id,",
+            "public array $names,",
+            "@param list<string> $names",
+            "@param array<string, float>|null $prices",
+            "public ?BaseOrigin $origin = null",
+            "public ?Base $described = null",
+            "@return list<string>",
+            "function listNames(): array",
+        ],
+    );
+    for class in [
+        "class Id",
+        "class Names",
+        "class Prices",
+        "class Alias",
+        "ItemOrigin",
+        "Unsupported",
+    ] {
+        assert!(!code.contains(class), "{class} in:\n{code}");
+    }
+    assert!(reported(&generator).is_empty());
+}
+
+#[test]
+fn the_parts_of_a_schema_that_a_class_cannot_carry_are_reported() {
+    let generator = generator(
+        &serde_json::json!({ "schemas": {
+            "Mixture": { "allOf": [{ "type": "string" }, { "type": "object", "properties": {} }] },
+            "Open": {
+                "type": "object",
+                "properties": { "id": { "type": "integer" } },
+                "additionalProperties": { "type": "string" }
+            },
+            "Choice": {
+                "type": "object",
+                "properties": { "id": { "type": "integer" } },
+                "oneOf": [{ "required": ["id"] }, { "required": ["name"] }]
+            },
+            "Twice": { "allOf": [
+                { "type": "object", "properties": { "id": { "type": "integer" } } },
+                { "type": "object", "properties": { "id": { "type": "string" } } }
+            ] },
+            "Status": { "type": "string", "enum": ["on", "off"] },
+            "Level": { "type": "string", "enum": ["low", "high"], "not": { "enum": ["low"] } },
+            "Codes": {
+                "type": "array",
+                "items": { "type": "string" },
+                "allOf": [{ "maxItems": 3 }],
+                "anyOf": [{ "minItems": 1 }, { "minItems": 2 }]
+            },
+            "Holder": {
+                "type": "object",
+                "properties": {
+                    "mixture": { "$ref": "#/components/schemas/Mixture" },
+                    "part": { "$ref": "#/components/schemas/Open/properties/id" },
+                    "status": { "type": "string", "allOf": [{ "$ref": "#/components/schemas/Status" }] },
+                    "size": { "type": "integer", "oneOf": [{ "minimum": 1 }, { "maximum": -1 }] },
+                    "note": { "type": "string", "allOf": [{ "description": "Only a text" }] }
+                }
+            }
+        } }),
+        &serde_json::json!({}),
+    );
+    let code = loadable(&generator);
+    assert_has(
+        &code,
+        &[
+            "public mixed $mixture = null",
+            "public mixed $part = null",
+            "public ?string $id = null",
+        ],
+    );
+    let reported = reported(&generator);
+    for pointer in [
+        "#/components/schemas/Mixture/allOf: ",
+        "#/components/schemas/Open/additionalProperties: ",
+        "#/components/schemas/Choice/oneOf: ",
+        "#/components/schemas/Twice/allOf/1/properties/id: ",
+        "#/components/schemas/Holder/properties/part: ",
+        "#/components/schemas/Level/not: ",
+        "#/components/schemas/Codes/allOf: ",
+        "#/components/schemas/Codes/anyOf: ",
+        "#/components/schemas/Holder/properties/status/allOf: ",
+        "#/components/schemas/Holder/properties/size/oneOf: ",
+    ] {
+        assert_eq!(
+            reported.iter().filter(|text| text.starts_with(pointer)).count(),
+            1,
+            "{pointer} in {reported:#?}"
+        );
+    }
+    assert_eq!(reported.len(), 10, "{reported:#?}");
+}
+
+#[test]
+fn every_parameter_of_an_operation_reaches_the_handler() {
+    let generator = generator(
+        &serde_json::json!({
+            "parameters": {
+                "Page": { "name": "page", "in": "query", "required": true, "schema": { "type": "integer" } },
+                "Trace": { "$ref": "#/components/parameters/RequestId" },
+                "RequestId": { "name": "X-Request-ID", "in": "header", "required": true, "schema": { "type": "string" } }
+            },
+            "requestBodies": { "Note": { "required": true, "content": { "application/json": { "schema": {
+                "type": "object", "properties": { "text": { "type": "string" } }
+            } } } } },
+            "responses": { "Note": { "description": "A note", "content": { "application/json; charset=utf-8": { "schema": {
+                "type": "object", "properties": { "id": { "type": "integer" } }
+            } } } } }
+        }),
+        &serde_json::json!({ "/notes/{id}": {
+            "parameters": [
+                { "name": "limit", "in": "query", "schema": { "type": "string" } },
+                { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+                { "$ref": "#/components/parameters/Trace" }
+            ],
+            "put": {
+                "operationId": "putNote",
+                "parameters": [
+                    { "$ref": "#/components/parameters/Page" },
+                    { "name": "limit", "in": "query", "schema": { "type": "integer" } },
+                    { "name": "session", "in": "cookie", "schema": { "type": "string" } },
+                    { "$ref": "#/components/parameters/Missing" },
+                    { "name": "raw", "in": "query", "content": { "text/plain": { "schema": { "type": "string" } } } }
+                ],
+                "requestBody": { "$ref": "#/components/requestBodies/Note" },
+                "responses": { "202": { "$ref": "#/components/responses/Note" } }
+            }
+        } }),
+    );
+    let code = loadable(&generator);
+    assert_has(
+        &code,
+        &[
+            "public function putNote(int $id, string $xRequestId, int $page, PutNoteRequestBody $body, \
+             ?int $limit = null, ?string $session = null, mixed $raw = null): PutNoteResponseBody",
+            "@param string $xRequestId header X-Request-ID",
+            "@param string|null $session cookie session",
+        ],
+    );
+    let reported = reported(&generator);
+    assert_eq!(reported.len(), 2, "{reported:#?}");
+    assert!(
+        reported[0].starts_with("#/paths/~1notes~1{id}/put/parameters/3: "),
+        "{reported:#?}"
+    );
+    assert!(
+        reported[1].starts_with("#/paths/~1notes~1{id}/put/parameters/4/content: "),
+        "{reported:#?}"
+    );
+}
+
+/// `SpikardGenerated\Route` would be the model, and without the model a class that does not exist.
+#[test]
+fn a_route_attribute_names_the_class_of_symfony() {
+    let code = generator(
+        &serde_json::json!({ "schemas": { "Route": { "type": "object", "properties": { "id": { "type": "integer" } } } } }),
+        &serde_json::json!({ "/routes": { "get": {
+            "operationId": "listRoutes",
+            "responses": { "204": { "description": "Nothing" } }
+        } } }),
+    )
+    .generate()
+    .expect("generate");
+    let stub = "namespace Symfony\\Component\\Routing\\Attribute;\n\
+                #[\\Attribute(\\Attribute::TARGET_METHOD)]\n\
+                final class Route { public function __construct(public string $path, public array $methods = []) {} }\n";
+    let code = format!("{code}\n{stub}");
+    let printed = run_php(
+        &code,
+        "$method = new \\ReflectionMethod(RoutesController::class, 'listRoutes');\n\
+         $route = $method->getAttributes()[0]->newInstance();\n\
+         echo $route->path, ' ', implode(',', $route->methods);",
+    );
+    assert_eq!(printed, "/routes GET");
+}
+
+#[test]
+fn names_that_become_equal_stay_apart() {
+    let list = |values: &[&str]| {
+        serde_json::json!({ "get": {
+            "parameters": [
+                { "name": "sort", "in": "query", "schema": { "type": "string", "enum": values } },
+                { "name": "body", "in": "query", "schema": { "type": "string" } }
+            ],
+            "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "array" } } } },
+            "responses": { "204": { "description": "Nothing" } }
+        } })
+    };
+    let code = loadable(&generator(
+        &serde_json::json!({ "schemas": {
+            "User-name": { "type": "object", "properties": {
+                "first-name": { "type": "string" },
+                "firstName": { "type": "string" }
+            } },
+            "UserName": { "type": "string", "enum": ["asc", "ASC", "a-b", "a_b"] },
+            "UuidValue": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" } } }
+        } }),
+        &serde_json::json!({
+            "/teams": list(&["size"]),
+            "/users/id": { "get": { "responses": { "204": { "description": "Nothing" } } } },
+            "/users/{id}": list(&["name", "age"])
+        }),
+    ));
+    assert_has(
+        &code,
+        &[
+            "enum GetUsersIdSort: string\n{\n    case Name = \"name\";\n    case Age = \"age\";\n}",
+            "enum GetTeamsSort: string\n{\n    case Size = \"size\";\n}",
+            "getUsersId2(array $body, ?GetUsersIdSort $sort = null, ?string $body2 = null)",
+            "getTeams(array $body, ?GetTeamsSort $sort = null, ?string $body2 = null)",
+            "function getUsersId()",
+            "readonly class UserName\n",
+            "enum UserName2: string",
+            "public ?string $firstName = null",
+            "public ?string $firstName2 = null",
+            "@param string|null $firstName JSON property first-name",
+            "case Asc2 = \"ASC\";",
+            "case AB2 = \"a_b\";",
+            "readonly class UuidValue2\n",
+        ],
+    );
+}
+
+#[test]
+fn a_uuid_that_only_a_response_has_brings_its_class() {
+    let code = loadable(&generator(
+        &serde_json::json!({}),
+        &serde_json::json!({ "/token": { "get": {
+            "operationId": "getToken",
+            "responses": { "200": {
+                "description": "A token",
+                "content": { "application/json": { "schema": { "type": "string", "format": "uuid" } } }
+            } }
+        } } }),
+    ));
+    assert_has(&code, &["function getToken(): UuidValue", "readonly class UuidValue\n"]);
+}
+
+#[test]
+fn the_generated_files_have_the_names_that_they_refer_to() {
+    let project = generator(
+        &serde_json::json!({ "schemas": { "Notes-Handler": { "type": "object" }, "NotesController": { "type": "object" } } }),
+        &serde_json::json!({ "/notes": { "get": {
+            "operationId": "listNotes",
+            "responses": { "200": { "description": "Notes", "content": { "application/json": { "schema": {
+                "type": "array", "items": { "$ref": "#/components/schemas/Notes-Handler" }
+            } } } } }
+        } } }),
+    )
+    .project()
+    .expect("project");
+    let directory = tempfile::tempdir().expect("temp dir");
+    for file in &project {
+        std::fs::write(directory.path().join(format!("{}.php", file.name)), &file.code).expect("write file");
+    }
+    QualityValidator::new(TargetLanguage::Php)
+        .check_project(directory.path())
+        .unwrap_or_else(|error| panic!("{error}: {project:#?}"));
+}
+
+/// `generate openapi` prints what the generator reports.
+#[test]
+fn the_command_reports_what_the_php_code_leaves_out() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("openapi.json");
+    let document = serde_json::json!({
+        "openapi": "3.0.3",
+        "info": { "title": "Open", "version": "1.0.0" },
+        "paths": {},
+        "components": { "schemas": { "Open": {
+            "type": "object",
+            "properties": { "id": { "type": "integer" } },
+            "additionalProperties": { "type": "string" }
+        } } }
+    });
+    fs::write(&path, document.to_string()).expect("write schema");
+    let generated = generate_from_openapi(&path, TargetLanguage::Php, &DtoConfig::default()).expect("generate");
+    assert!(
+        generated
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.pointer == "/components/schemas/Open/additionalProperties"),
+        "{:#?}",
+        generated.diagnostics
+    );
 }

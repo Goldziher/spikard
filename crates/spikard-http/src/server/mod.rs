@@ -3,34 +3,43 @@
 //! This module provides the main server builder and routing infrastructure, with
 //! focused submodules for handler validation, request extraction, and lifecycle execution.
 
+pub(crate) mod client_address;
+pub(crate) mod connection_limit;
+mod docs_ui;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
+pub(crate) mod origin;
 pub(crate) mod request_extraction;
+mod request_id;
+pub mod security_headers;
+mod static_files;
 
-use crate::handler_trait::{Handler, HandlerResult, RequestData};
+use crate::error::Error;
+use crate::handler_trait::{Handler, RequestData};
+use crate::middleware::multipart::MultipartLimits;
+use crate::rate_limiter::RateLimitLayer;
+use crate::response::into_axum;
 use crate::{CorsConfig, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Path};
-use axum::http::StatusCode;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path};
+use axum::http::header::ALLOW;
 use axum::routing::{MethodRouter, get, post};
+use client_address::TrustedProxies;
+use security_headers::SecurityHeaders;
 use spikard_core::type_hints;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::GlobalKeyExtractor;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
-use tower_http::request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, SetRequestIdLayer};
+use tower_http::request_id::{MakeRequestId, RequestId};
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
-use tower_http::services::ServeDir;
-use tower_http::set_header::SetResponseHeaderLayer;
-use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -93,11 +102,6 @@ fn method_expects_body(method: &crate::Method) -> bool {
     )
 }
 
-fn looks_like_json(body: &str) -> bool {
-    let trimmed = body.trim_start();
-    trimmed.starts_with('{') || trimmed.starts_with('[')
-}
-
 fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
     crate::RouteMetadata {
         method: route.method.to_string(),
@@ -127,6 +131,7 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         static_response: None,
         compression: route.compression.clone(),
         body_limit: route.body_limit,
+        multipart: route.multipart,
         request_timeout_secs: route.request_timeout_secs,
         rate_limit: route.rate_limit.clone(),
         request_id: route.request_id,
@@ -135,34 +140,69 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         authorization: route.authorization.clone(),
         lifecycle_hooks: route.lifecycle_hooks.clone(),
         openrpc_spec: route.openrpc_spec.clone(),
+        tool: route.tool.as_deref().cloned(),
     }
 }
 
-fn error_to_response(status: StatusCode, body: String) -> axum::response::Response {
-    let content_type = if looks_like_json(&body) {
-        "application/json"
+/// Whether something other than the handler reads the headers, the cookies or the claims.
+fn reads_full_request(route: &crate::Route) -> bool {
+    !route.handler_dependencies.is_empty()
+        || route
+            .parameter_validator
+            .as_ref()
+            .is_some_and(|validator| validator.requires_headers() || validator.requires_cookies())
+}
+
+/// Path parameters whose rejection is a problem response.
+struct PathParams(HashMap<String, String>);
+
+impl<S: Send + Sync> FromRequestParts<S> for PathParams {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &S) -> Result<Self, Self::Rejection> {
+        match Path::<HashMap<String, String>>::from_request_parts(parts, state).await {
+            Ok(Path(params)) => Ok(Self(params)),
+            Err(rejection) => Err(path_rejection_error(rejection).into_axum()),
+        }
+    }
+}
+
+fn path_rejection_error(rejection: PathRejection) -> Error {
+    if rejection.status().is_client_error() {
+        Error::BadRequest {
+            detail: rejection.body_text(),
+        }
     } else {
-        "text/plain; charset=utf-8"
-    };
-
-    axum::response::Response::builder()
-        .status(status)
-        .header(axum::http::header::CONTENT_TYPE, content_type)
-        .body(Body::from(body))
-        .unwrap_or_else(|_| {
-            axum::response::Response::builder()
-                .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .header(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")
-                .body(Body::from("Failed to build error response"))
-                .unwrap()
-        })
+        Error::internal(rejection)
+    }
 }
 
-fn handler_result_to_response(result: HandlerResult) -> axum::response::Response {
-    match result {
-        Ok(response) => response,
-        Err((status, body)) => error_to_response(status, body),
-    }
+/// Answer a request that no route matches.
+async fn unknown_route() -> axum::response::Response {
+    Error::RouteNotFound.into_axum()
+}
+
+/// Answer a request whose path exists for other methods.
+async fn method_not_allowed() -> axum::response::Response {
+    let mut response = Error::MethodNotAllowed { allow: Vec::new() }.into_axum();
+    // ~keep Only axum knows the methods of the path. It adds `Allow` to a response that has no such header.
+    response.headers_mut().remove(ALLOW);
+    response
+}
+
+/// Answer with a problem when the response headers are not ready after the time limit.
+async fn enforce_timeout(
+    axum::extract::State(after): axum::extract::State<Duration>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    tokio::time::timeout(after, next.run(request))
+        .await
+        .unwrap_or_else(|_| Error::Timeout { after }.into_axum())
+}
+
+fn handler_result_to_response(result: Result<axum::response::Response, Error>) -> axum::response::Response {
+    result.unwrap_or_else(Error::into_axum)
 }
 
 async fn grpc_routing_middleware(
@@ -173,7 +213,7 @@ async fn grpc_routing_middleware(
     if grpc_routing::is_grpc_request(&request) {
         return match grpc_routing::route_grpc_request(Arc::clone(&state.registry), &state.config, request).await {
             Ok(response) => response,
-            Err((status, body)) => error_to_response(status, body),
+            Err(failure) => Error::from(failure).into_axum(),
         };
     }
 
@@ -183,146 +223,132 @@ async fn grpc_routing_middleware(
 #[inline]
 async fn call_with_optional_hooks(
     req: axum::http::Request<Body>,
-    request_data: RequestData,
+    mut request_data: RequestData,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> HandlerResult {
-    let request_data = if let Some(claims) = req.extensions().get::<crate::auth::Claims>() {
-        let mut request_data = request_data;
-        if let Ok(serialized_claims) = serde_json::to_string(claims) {
-            let mut headers = (*request_data.headers).clone();
-            headers.insert(crate::auth::INTERNAL_JWT_CLAIMS_HEADER.to_string(), serialized_claims);
-            request_data.headers = Arc::new(headers);
-        }
-        request_data
-    } else {
-        request_data
-    };
+    reads_claims: bool,
+) -> Result<axum::response::Response, Error> {
+    if reads_claims && let Some(claims) = req.extensions().get::<crate::Claims>() {
+        request_data.set_claims(Arc::new(claims.clone()));
+    }
 
     if hooks.as_ref().is_some_and(|h| !h.is_empty()) {
         lifecycle_execution::execute_with_lifecycle_hooks(req, request_data, handler, hooks).await
     } else {
-        handler.call(req, request_data).await
+        handler.call(request_data).await.map(into_axum)
     }
 }
 
 /// Creates a method router for the given HTTP method.
 /// Handles both path parameters and non-path variants.
+///
+/// `reads_full_request` says that something in front of the handler, such as a dependency factory, reads the parts of
+/// the request that the handler itself does not.
 fn create_method_router(
     method: crate::Method,
     has_path_params: bool,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
     include_raw_query_params: bool,
-    include_query_params_json: bool,
+    reads_full_request: bool,
+    max_body_size: Option<usize>,
 ) -> axum::routing::MethodRouter {
     let expects_body = method_expects_body(&method);
-    let include_headers = handler.wants_headers();
-    let include_cookies = handler.wants_cookies();
-    let without_body_options = request_extraction::WithoutBodyExtractionOptions {
+    let capabilities = handler.capabilities();
+    let options = request_extraction::ExtractionOptions {
         include_raw_query_params,
-        include_query_params_json,
-        include_headers,
-        include_cookies,
+        include_query_params_json: capabilities.parameters_validated,
+        include_headers: capabilities.headers || reads_full_request,
+        include_cookies: capabilities.cookies || reads_full_request,
+        max_body_size,
     };
+    let reads_claims = capabilities.claims || reads_full_request;
 
     if expects_body {
         if has_path_params {
             let handler_clone = handler.clone();
             let hooks_clone = hooks.clone();
             match method {
-                crate::Method::Post => axum::routing::post(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                crate::Method::Post => {
+                    axum::routing::post(move |path_params: PathParams, req: axum::extract::Request| async move {
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
-                    },
-                ),
-                crate::Method::Put => axum::routing::put(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                    })
+                }
+                crate::Method::Put => {
+                    axum::routing::put(move |path_params: PathParams, req: axum::extract::Request| async move {
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
-                    },
-                ),
-                crate::Method::Patch => axum::routing::patch(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                    })
+                }
+                crate::Method::Patch => {
+                    axum::routing::patch(move |path_params: PathParams, req: axum::extract::Request| async move {
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
-                    },
-                ),
-                crate::Method::Delete => axum::routing::delete(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                    })
+                }
+                crate::Method::Delete => {
+                    axum::routing::delete(move |path_params: PathParams, req: axum::extract::Request| async move {
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
-                    },
-                ),
+                    })
+                }
                 crate::Method::Get
                 | crate::Method::Head
                 | crate::Method::Options
@@ -334,87 +360,75 @@ fn create_method_router(
             let hooks_clone = hooks.clone();
             match method {
                 crate::Method::Post => axum::routing::post(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Put => axum::routing::put(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Patch => axum::routing::patch(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Delete => axum::routing::delete(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Get
@@ -428,62 +442,42 @@ fn create_method_router(
         let handler_clone = handler.clone();
         let hooks_clone = hooks.clone();
         match method {
-            crate::Method::Get => axum::routing::get(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+            crate::Method::Get => {
+                axum::routing::get(move |path_params: PathParams, req: axum::extract::Request| async move {
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
-                },
-            ),
-            crate::Method::Head => axum::routing::head(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                })
+            }
+            crate::Method::Head => {
+                axum::routing::head(move |path_params: PathParams, req: axum::extract::Request| async move {
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
-                },
-            ),
-            crate::Method::Trace => axum::routing::trace(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                })
+            }
+            crate::Method::Trace => {
+                axum::routing::trace(move |path_params: PathParams, req: axum::extract::Request| async move {
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
-                },
-            ),
-            crate::Method::Options => axum::routing::options(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                })
+            }
+            crate::Method::Options => {
+                axum::routing::options(move |path_params: PathParams, req: axum::extract::Request| async move {
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
-                },
-            ),
+                })
+            }
             crate::Method::Post
             | crate::Method::Put
             | crate::Method::Patch
@@ -495,51 +489,27 @@ fn create_method_router(
         let hooks_clone = hooks.clone();
         match method {
             crate::Method::Get => axum::routing::get(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Head => axum::routing::head(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Trace => axum::routing::trace(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Options => axum::routing::options(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Post
@@ -590,65 +560,6 @@ async fn shutdown_signal() {
             tracing::info!("Received SIGTERM, starting graceful shutdown");
         },
     }
-}
-
-/// Build a per-route JWT middleware config from `Route.jwt_auth`, or `None` when the route's JWT
-/// requirement is explicitly disabled (`enabled: false`).
-///
-/// `spikard_core::http::JwtAuthConfig::secret` is optional because asymmetric algorithms verify
-/// against a `public_key` instead, but `spikard_http::JwtConfig` — the type
-/// `auth::jwt_auth_middleware` actually consumes — only supports a symmetric secret today. A
-/// route configured for an asymmetric algorithm has no working enforcement path yet, so this is
-/// a hard build error rather than a route that silently never checks its token: failing to start
-/// is safer than failing open. ~keep
-fn jwt_config_from_route(route_path: &str, cfg: &crate::JwtAuthConfig) -> Result<Option<crate::JwtConfig>, String> {
-    if !cfg.enabled {
-        return Ok(None);
-    }
-
-    let Some(secret) = cfg.secret.clone() else {
-        return Err(format!(
-            "route '{route_path}': JWT auth with algorithm '{}' has no `secret`; per-route JWT \
-             enforcement only supports symmetric (secret-based) algorithms today, not `public_key`",
-            cfg.algorithm
-        ));
-    };
-
-    Ok(Some(crate::JwtConfig {
-        secret,
-        algorithm: cfg.algorithm.clone(),
-        audience: cfg.audience.clone(),
-        issuer: cfg.issuer.clone(),
-        leeway: cfg.leeway,
-    }))
-}
-
-/// Build a per-route API key middleware config from `Route.api_key_auth`, or `None` when the
-/// route's API key requirement is explicitly disabled.
-///
-/// An empty `keys` list on an *enabled* config is a hard misconfiguration error, never an open
-/// gate — see `ApiKeyAuthConfig::keys`'s doc comment in `spikard-core`. Enforcing it as an error
-/// here (rather than deploying a route that rejects every request with 401) is what that
-/// documented invariant requires of "a later enforcement phase". ~keep
-fn api_key_config_from_route(
-    route_path: &str,
-    cfg: &crate::ApiKeyAuthConfig,
-) -> Result<Option<crate::ApiKeyConfig>, String> {
-    if !cfg.enabled {
-        return Ok(None);
-    }
-
-    if cfg.keys.is_empty() {
-        return Err(format!(
-            "route '{route_path}': API key auth is enabled with an empty `keys` list, which would \
-             accept no key at all; configure at least one valid key or disable the requirement"
-        ));
-    }
-
-    Ok(Some(crate::ApiKeyConfig {
-        keys: cfg.keys.clone(),
-        header_name: cfg.header_name.clone(),
-    }))
 }
 
 /// Resolve a route's named lifecycle hook selection against the server's registered
@@ -753,15 +664,50 @@ pub fn build_router_with_handlers(
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
 ) -> Result<AxumRouter, String> {
-    build_router_with_handlers_inner(routes, hooks, di_container, true)
+    let defaults = ServerConfig::default();
+    let app = build_router_with_handlers_inner(
+        routes,
+        hooks,
+        di_container,
+        &defaults.multipart,
+        defaults.max_body_size,
+        true,
+        Arc::default(),
+    )?;
+    Ok(SecurityHeaders::default().wrap(app))
+}
+
+/// Whether a route has a setting that acts on its requests or responses.
+///
+/// A static response of such a route comes from its handler, behind the same middleware as any other response. The
+/// shortcut that answers without the handler is for the other routes.
+fn needs_request_pipeline(route: &crate::Route) -> bool {
+    route.request_validator.is_some()
+        || route.parameter_validator.is_some()
+        || route.cors.is_some()
+        || route.compression.is_some()
+        || route.body_limit.is_some()
+        || route.request_timeout_secs.is_some()
+        || route.rate_limit.is_some()
+        || route.request_id.is_some_and(|request_id| request_id.enabled)
+        || route.jwt_auth.is_some()
+        || route.api_key_auth.is_some()
+        || route.authorization.is_some()
+        || route.lifecycle_hooks.is_some()
 }
 
 fn build_router_with_handlers_inner(
     routes: Vec<(crate::Route, Arc<dyn Handler>)>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
     di_container: Option<Arc<spikard_core::di::DependencyContainer>>,
+    multipart: &crate::MultipartConfig,
+    max_body_size: Option<usize>,
     enable_http_trace: bool,
+    trusted_proxies: Arc<TrustedProxies>,
 ) -> Result<AxumRouter, String> {
+    let multipart_limits = |route: &crate::Route| {
+        MultipartLimits::resolve(multipart, route.multipart.as_ref(), route.body_limit.or(max_body_size))
+    };
     let mut app = AxumRouter::new();
     let mut fast_router = fast_router::FastRouter::new();
 
@@ -786,8 +732,13 @@ fn build_router_with_handlers_inner(
         for (route, handler) in route_handlers {
             let handler = inject_dependencies(&route, handler, di_container.as_ref());
 
-            let static_resp = handler.static_response();
-            let validating_handler = Arc::new(handler::ValidatingHandler::new(handler, &route));
+            let static_resp = handler
+                .capabilities()
+                .static_response
+                .filter(|_| !needs_request_pipeline(&route));
+            let validating_handler = Arc::new(
+                handler::ValidatingHandler::new(handler, &route).with_multipart_limits(multipart_limits(&route)),
+            );
             handlers_by_method.insert(route.method.clone(), (route, validating_handler, static_resp));
         }
 
@@ -798,13 +749,26 @@ fn build_router_with_handlers_inner(
 
         let has_options_handler = handlers_by_method.keys().any(|m| m.as_str() == "OPTIONS");
 
+        // ~keep A path has one fallback for a wrong method, and the layers of the route that provides it apply:
+        // ~keep the route whose method is first in alphabetical order, because the map has no fixed order. The
+        // ~keep generated preflight handler accepts requests without credentials, so with it no layer applies.
+        let fallback_method = if cors_config.is_some() && !has_options_handler {
+            None
+        } else {
+            handlers_by_method
+                .iter()
+                .filter(|(_, (_, _, static_response))| static_response.is_none())
+                .map(|(method, _)| method.as_str())
+                .min()
+        };
+
         let mut combined_router: Option<MethodRouter> = None;
         let has_path_params = path.contains('{');
 
         for (_method, (route, handler, static_resp_opt)) in handlers_by_method {
             let method = route.method.clone();
 
-            // NOTE: static routes also bypass CORS handling, content-type
+            // ~keep `needs_request_pipeline` leaves only routes here whose requests need no other step.
             if let Some(static_resp) = static_resp_opt {
                 let resp_status = static_resp.status;
 
@@ -883,29 +847,37 @@ fn build_router_with_handlers_inner(
                         })
                     } else {
                         let include_raw_query_params = route.parameter_validator.is_some();
-                        let include_query_params_json = !handler.prefers_parameter_extraction();
+                        let reads_full_request = reads_full_request(&route);
                         create_method_router(
                             method,
                             has_path_params,
                             handler,
                             route_hooks.clone(),
                             include_raw_query_params,
-                            include_query_params_json,
+                            reads_full_request,
+                            route.body_limit.or(max_body_size),
                         )
                     }
                 }
                 method => {
                     let include_raw_query_params = route.parameter_validator.is_some();
-                    let include_query_params_json = !handler.prefers_parameter_extraction();
+                    let reads_full_request = reads_full_request(&route);
                     create_method_router(
                         method,
                         has_path_params,
                         handler,
                         route_hooks.clone(),
                         include_raw_query_params,
-                        include_query_params_json,
+                        reads_full_request,
+                        route.body_limit.or(max_body_size),
                     )
                 }
+            };
+
+            let method_router = if fallback_method == Some(route.method.as_str()) {
+                method_router.fallback(method_not_allowed)
+            } else {
+                method_router
             };
 
             let method_router =
@@ -913,6 +885,7 @@ fn build_router_with_handlers_inner(
                     method_router.layer(axum::middleware::from_fn_with_state(
                         crate::middleware::RouteInfo {
                             expects_json_body: route.expects_json_body,
+                            multipart: multipart_limits(&route),
                         },
                         crate::middleware::validate_content_type_middleware,
                     ))
@@ -979,32 +952,12 @@ fn build_router_with_handlers_inner(
                 method_router
             };
 
-            // ~keep Per-route rate limiting runs an independent counter from any global
-            // ~keep `GovernorLayer`; when both are present, whichever hits its own limit first
-            // ~keep returns 429 — an AND relationship identical in spirit to body_limit/timeout's
-            // ~keep "tighter wins" nesting, just enforced via two independent buckets rather than
-            // ~keep a single compared value.
+            // ~keep A route's limiter has its own buckets, independent of the server-wide one; with
+            // ~keep both configured, a request must pass both, so the tighter limit wins.
             let method_router: MethodRouter = if let Some(ref rate_limit) = route.rate_limit {
-                if rate_limit.ip_based {
-                    let governor_conf = Arc::new(
-                        GovernorConfigBuilder::default()
-                            .per_second(rate_limit.per_second)
-                            .burst_size(rate_limit.burst)
-                            .finish()
-                            .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
-                    );
-                    method_router.layer(tower_governor::GovernorLayer::new(governor_conf))
-                } else {
-                    let governor_conf = Arc::new(
-                        GovernorConfigBuilder::default()
-                            .per_second(rate_limit.per_second)
-                            .burst_size(rate_limit.burst)
-                            .key_extractor(GlobalKeyExtractor)
-                            .finish()
-                            .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
-                    );
-                    method_router.layer(tower_governor::GovernorLayer::new(governor_conf))
-                }
+                let layer = RateLimitLayer::from_config("rate_limit", rate_limit, Arc::clone(&trusted_proxies))
+                    .map_err(|error| format!("route '{path}': {error}"))?;
+                method_router.layer(layer)
             } else {
                 method_router
             };
@@ -1028,27 +981,30 @@ fn build_router_with_handlers_inner(
             // ~keep outside this per-route stack, but a route without `jwt_auth` configured is
             // ~keep NOT protected by this layer even if other routes in the same router are —
             // ~keep that per-route independence is the entire point of this wiring pass.
-            let method_router: MethodRouter = if !is_preflight_bypass
-                && let Some(ref jwt_cfg) = route.jwt_auth
-                && let Some(jwt_config) = jwt_config_from_route(&path, jwt_cfg)?
-            {
-                method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
-                    crate::auth::jwt_auth_middleware(jwt_config.clone(), headers, req, next)
-                }))
+            let method_router: MethodRouter = if !is_preflight_bypass && let Some(ref jwt_config) = route.jwt_auth {
+                let field = format!("routes[{} {path}].jwt_auth", route.method.as_str());
+                let verifier = crate::auth::jwt::JwtVerifier::from_config(&field, jwt_config)
+                    .map_err(|error| error.to_string())?;
+                method_router.layer(axum::middleware::from_fn_with_state(
+                    Arc::new(verifier),
+                    crate::auth::jwt::jwt_auth_middleware,
+                ))
             } else {
                 method_router
             };
 
-            let method_router: MethodRouter = if !is_preflight_bypass
-                && let Some(ref api_key_cfg) = route.api_key_auth
-                && let Some(api_key_config) = api_key_config_from_route(&path, api_key_cfg)?
-            {
-                method_router.layer(axum::middleware::from_fn(move |headers, req, next| {
-                    crate::auth::api_key_auth_middleware(api_key_config.clone(), headers, req, next)
-                }))
-            } else {
-                method_router
-            };
+            let method_router: MethodRouter =
+                if !is_preflight_bypass && let Some(ref api_key_config) = route.api_key_auth {
+                    let field = format!("routes[{} {path}].api_key_auth", route.method.as_str());
+                    let verifier =
+                        crate::auth::ApiKeyVerifier::new(&field, api_key_config).map_err(|error| error.to_string())?;
+                    method_router.layer(axum::middleware::from_fn_with_state(
+                        Arc::new(verifier),
+                        crate::auth::api_key_auth_middleware,
+                    ))
+                } else {
+                    method_router
+                };
 
             // ~keep `RequestIdConfig::enabled == Some(true)` lets a route opt into request-id
             // ~keep generation/propagation even when the server-global default is off — that
@@ -1063,17 +1019,15 @@ fn build_router_with_handlers_inner(
             let method_router: MethodRouter = if let Some(request_id_cfg) = route.request_id
                 && request_id_cfg.enabled
             {
-                method_router
-                    .layer::<_, std::convert::Infallible>(PropagateRequestIdLayer::x_request_id())
-                    .layer::<_, std::convert::Infallible>(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+                method_router.layer::<_, std::convert::Infallible>(request_id::request_id_layer())
             } else {
                 method_router
             };
 
             let method_router = if let Some(timeout_secs) = route.request_timeout_secs {
-                method_router.layer(TimeoutLayer::with_status_code(
-                    StatusCode::REQUEST_TIMEOUT,
+                method_router.layer(axum::middleware::from_fn_with_state(
                     Duration::from_secs(timeout_secs),
+                    enforce_timeout,
                 ))
             } else {
                 method_router
@@ -1115,6 +1069,11 @@ fn build_router_with_handlers_inner(
         }
     }
 
+    // ~keep Before the layers, so that authentication and rate limits also apply to a request without a route.
+    app = app
+        .fallback(unknown_route)
+        .method_not_allowed_fallback(method_not_allowed);
+
     if enable_http_trace {
         app = app.layer(TraceLayer::new_for_http());
     }
@@ -1143,7 +1102,26 @@ pub fn build_router_with_handlers_and_config(
     config: ServerConfig,
     route_metadata: Vec<crate::RouteMetadata>,
 ) -> Result<AxumRouter, String> {
-    build_router_with_handlers_and_config_and_grpc(routes, config, route_metadata, None)
+    build_router_with_attached_routers(routes, config, route_metadata, Vec::new())
+}
+
+/// Build a router like [`build_router_with_handlers_and_config`] that also serves `attached_routers`.
+///
+/// The server-wide middleware applies to the attached routers too, which it does not for a router that is merged into
+/// the result. Their fallbacks are not used. The `spikard` crate calls this for the routers of an `App`.
+///
+/// # Errors
+///
+/// Returns an error when the configuration or a route is invalid.
+#[doc(hidden)]
+#[cfg_attr(alef, alef(skip))]
+pub fn build_router_with_attached_routers(
+    routes: Vec<RouteHandlerPair>,
+    config: ServerConfig,
+    route_metadata: Vec<crate::RouteMetadata>,
+    attached_routers: Vec<AxumRouter>,
+) -> Result<AxumRouter, String> {
+    build_router_with_handlers_and_config_and_grpc(routes, config, route_metadata, None, attached_routers)
 }
 
 /// Build router with handlers, config, and an optional gRPC service registry.
@@ -1152,6 +1130,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     config: ServerConfig,
     route_metadata: Vec<crate::RouteMetadata>,
     grpc_registry: Option<Arc<crate::grpc::GrpcRegistry>>,
+    attached_routers: Vec<AxumRouter>,
 ) -> Result<AxumRouter, String> {
     let hooks = config.lifecycle_hooks.clone();
 
@@ -1222,128 +1201,31 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         );
     }
 
-    let mut app =
-        build_router_with_handlers_inner(routes, hooks, config.di_container.clone(), config.enable_http_trace)?;
+    let credential_headers = crate::auth::credential_headers(&config, routes.iter().map(|(route, _)| route));
 
-    if let (Some(grpc_config), Some(registry)) = (config.grpc.clone(), grpc_registry)
-        && !registry.is_empty()
-    {
-        let state = GrpcMiddlewareState {
-            registry,
-            config: grpc_config,
-        };
-        app = app.layer(axum::middleware::from_fn_with_state(state, grpc_routing_middleware));
-    }
+    let trusted_proxies = TrustedProxies::from_config("trusted_proxies", &config.trusted_proxies)
+        .map(Arc::new)
+        .map_err(|error| error.to_string())?;
 
-    if config.jwt_auth.is_some() || config.api_key_auth.is_some() {
-        app = app.layer(SetSensitiveRequestHeadersLayer::new([
-            axum::http::header::AUTHORIZATION,
-            axum::http::header::COOKIE,
-        ]));
-    }
+    let mut app = build_router_with_handlers_inner(
+        routes,
+        hooks,
+        config.di_container.clone(),
+        &config.multipart,
+        config.max_body_size,
+        config.enable_http_trace,
+        Arc::clone(&trusted_proxies),
+    )?;
 
-    if let Some(ref compression) = config.compression {
-        let mut compression_layer = CompressionLayer::new();
-        if !compression.gzip {
-            compression_layer = compression_layer.gzip(false);
-        }
-        if !compression.brotli {
-            compression_layer = compression_layer.br(false);
-        }
-
-        let min_threshold = compression.min_size.min(u64::MAX as usize) as u64;
-        let predicate = SizeAbove::new(min_threshold)
-            .and(NotForContentType::GRPC)
-            .and(NotForContentType::IMAGES)
-            .and(NotForContentType::SSE);
-        let compression_layer = compression_layer.compress_when(predicate);
-
-        app = app.layer(compression_layer);
-    }
-
-    if let Some(ref rate_limit) = config.rate_limit {
-        if rate_limit.ip_based {
-            let governor_conf = Arc::new(
-                GovernorConfigBuilder::default()
-                    .per_second(rate_limit.per_second)
-                    .burst_size(rate_limit.burst)
-                    .finish()
-                    .ok_or_else(|| "Failed to create rate limiter".to_string())?,
-            );
-            app = app.layer(tower_governor::GovernorLayer::new(governor_conf));
-        } else {
-            let governor_conf = Arc::new(
-                GovernorConfigBuilder::default()
-                    .per_second(rate_limit.per_second)
-                    .burst_size(rate_limit.burst)
-                    .key_extractor(GlobalKeyExtractor)
-                    .finish()
-                    .ok_or_else(|| "Failed to create rate limiter".to_string())?,
-            );
-            app = app.layer(tower_governor::GovernorLayer::new(governor_conf));
-        }
-    }
-
-    if let Some(ref jwt_config) = config.jwt_auth {
-        let jwt_config_clone = jwt_config.clone();
-        app = app.layer(axum::middleware::from_fn(move |headers, req, next| {
-            crate::auth::jwt_auth_middleware(jwt_config_clone.clone(), headers, req, next)
-        }));
-    }
-
-    if let Some(ref api_key_config) = config.api_key_auth {
-        let api_key_config_clone = api_key_config.clone();
-        app = app.layer(axum::middleware::from_fn(move |headers, req, next| {
-            crate::auth::api_key_auth_middleware(api_key_config_clone.clone(), headers, req, next)
-        }));
-    }
-
-    if let Some(timeout_secs) = config.request_timeout {
-        app = app.layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(timeout_secs),
-        ));
-    }
-
-    if config.enable_request_id {
-        app = app
-            .layer(PropagateRequestIdLayer::x_request_id())
-            .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
-    }
-
-    if let Some(max_size) = config.max_body_size {
-        app = app.layer(DefaultBodyLimit::max(max_size));
-    }
-
-    for static_config in &config.static_files {
-        let mut serve_dir = ServeDir::new(&static_config.directory);
-        if static_config.index_file {
-            serve_dir = serve_dir.append_index_html_on_directories(true);
-        }
-
-        let mut static_router = AxumRouter::new().fallback_service(serve_dir);
-        if let Some(ref cache_control) = static_config.cache_control {
-            let header_value = axum::http::HeaderValue::from_str(cache_control)
-                .map_err(|e| format!("Invalid cache-control header: {}", e))?;
-            static_router = static_router.layer(SetResponseHeaderLayer::overriding(
-                axum::http::header::CACHE_CONTROL,
-                header_value,
-            ));
-        }
-
-        app = app.nest_service(&static_config.route_prefix, static_router);
-
-        tracing::debug!(
-            directory = %static_config.directory,
-            route = %static_config.route_prefix,
-            "Serving static files"
-        );
-    }
+    app = static_files::mount(app, &config.static_files).map_err(|error| match std::error::Error::source(&error) {
+        Some(source) => format!("{error}: {source}"),
+        None => error.to_string(),
+    })?;
 
     if let Some(ref openapi_config) = config.openapi
         && openapi_config.enabled
     {
-        use axum::response::{Html, Json};
+        use axum::response::Json;
 
         let schema_registry = crate::SchemaRegistry::new();
         let openapi_spec =
@@ -1358,44 +1240,7 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let openapi_json_path = openapi_config.openapi_json_path.clone();
         app = app.route(&openapi_json_path, get(move || async move { Json(spec_value) }));
 
-        let swagger_html = format!(
-            r#"<!DOCTYPE html>
-<html>
-<head>
-    <title>Swagger UI</title>
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist/swagger-ui.css">
-</head>
-<body>
-    <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist/swagger-ui-bundle.js"></script>
-    <script>
-        SwaggerUIBundle({{
-            url: '{}',
-            dom_id: '#swagger-ui',
-        }});
-    </script>
-</body>
-</html>"#,
-            openapi_json_path
-        );
-        let swagger_ui_path = openapi_config.swagger_ui_path.clone();
-        app = app.route(&swagger_ui_path, get(move || async move { Html(swagger_html) }));
-
-        let redoc_html = format!(
-            r#"<!DOCTYPE html>
-<html>
-<head>
-    <title>Redoc</title>
-</head>
-<body>
-    <redoc spec-url='{}'></redoc>
-    <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>
-</body>
-</html>"#,
-            openapi_json_path
-        );
-        let redoc_path = openapi_config.redoc_path.clone();
-        app = app.route(&redoc_path, get(move || async move { Html(redoc_html) }));
+        app = docs_ui::mount(app, openapi_config);
 
         tracing::debug!(route = %openapi_json_path, "OpenAPI documentation enabled");
     }
@@ -1408,14 +1253,15 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let registered_spec = asyncapi_config.spec.as_ref().map(|s| Arc::new(s.clone()));
         let state = AsyncApiState { registered_spec };
 
-        app = app
-            .route("/asyncapi/parse", post(handle_asyncapi_parse))
-            .route("/asyncapi/validate", post(handle_asyncapi_validate))
-            .route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
+        app = app.route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
+        tracing::debug!("AsyncAPI endpoint enabled: GET /asyncapi.json");
 
-        tracing::debug!(
-            "AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json"
-        );
+        if asyncapi_config.enable_dev_endpoints {
+            app = app
+                .route("/asyncapi/parse", post(handle_asyncapi_parse))
+                .route("/asyncapi/validate", post(handle_asyncapi_validate));
+            tracing::debug!("AsyncAPI development endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate");
+        }
     }
 
     if let Some(ref jsonrpc_config) = config.jsonrpc
@@ -1450,10 +1296,88 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         );
     }
 
-    // Added last so it wraps every route registered above: `Router::layer` only applies to routes
-    // already present, so an earlier call would leave the OpenAPI/JSON-RPC/static routes without a
-    // `BackgroundHandle` extension.
-    //
+    // ~keep The server router has a fallback, and axum panics when it merges two routers that both have one.
+    app = attached_routers
+        .into_iter()
+        .fold(app, |app, attached| app.merge(attached.reset_fallback()));
+
+    // ~keep Register every route above this line and add every layer below it: `Router::layer` reaches only the routes
+    // ~keep that are present, and the server-wide middleware applies to all of them (ADR 0028).
+    if let Some(max_size) = config.max_body_size {
+        app = app.layer(DefaultBodyLimit::max(max_size));
+    } else {
+        // ~keep Without a layer, axum applies its own limit of 2 MiB instead of none.
+        app = app.layer(DefaultBodyLimit::disable());
+    }
+
+    // ~keep Again, because the call in `build_router_with_handlers_inner` reaches only its own routes.
+    app = app.method_not_allowed_fallback(method_not_allowed);
+
+    if let (Some(grpc_config), Some(registry)) = (config.grpc.clone(), grpc_registry)
+        && !registry.is_empty()
+    {
+        let state = GrpcMiddlewareState {
+            registry,
+            config: grpc_config,
+        };
+        app = app.layer(axum::middleware::from_fn_with_state(state, grpc_routing_middleware));
+    }
+
+    if !credential_headers.is_empty() {
+        app = app.layer(SetSensitiveRequestHeadersLayer::new(credential_headers));
+    }
+
+    if let Some(ref compression) = config.compression {
+        let mut compression_layer = CompressionLayer::new();
+        if !compression.gzip {
+            compression_layer = compression_layer.gzip(false);
+        }
+        if !compression.brotli {
+            compression_layer = compression_layer.br(false);
+        }
+
+        let min_threshold = compression.min_size.min(u64::MAX as usize) as u64;
+        let predicate = SizeAbove::new(min_threshold)
+            .and(NotForContentType::GRPC)
+            .and(NotForContentType::IMAGES)
+            .and(NotForContentType::SSE);
+        let compression_layer = compression_layer.compress_when(predicate);
+
+        app = app.layer(compression_layer);
+    }
+
+    if let Some(ref rate_limit) = config.rate_limit {
+        app = app.layer(
+            RateLimitLayer::from_config("rate_limit", rate_limit, trusted_proxies)
+                .map_err(|error| error.to_string())?,
+        );
+    }
+
+    if let Some(ref jwt_config) = config.jwt_auth {
+        let verifier = crate::auth::jwt::JwtVerifier::from_config("server.jwt_auth", jwt_config)
+            .map_err(|error| error.to_string())?;
+        app = app.layer(axum::middleware::from_fn_with_state(
+            Arc::new(verifier),
+            crate::auth::jwt::jwt_auth_middleware,
+        ));
+    }
+
+    if let Some(ref api_key_config) = config.api_key_auth {
+        let verifier = crate::auth::ApiKeyVerifier::new("server.api_key_auth", api_key_config)
+            .map_err(|error| error.to_string())?;
+        app = app.layer(axum::middleware::from_fn_with_state(
+            Arc::new(verifier),
+            crate::auth::api_key_auth_middleware,
+        ));
+    }
+
+    if let Some(timeout_secs) = config.request_timeout {
+        app = app.layer(axum::middleware::from_fn_with_state(
+            Duration::from_secs(timeout_secs),
+            enforce_timeout,
+        ));
+    }
+
     // The runtime is owned by this layer's closure, so it lives exactly as long as the router.
     // Dropping the router drops the last queue sender, which is what makes the executor finish its
     // queue and exit — there is no other place to await that drain from:
@@ -1488,7 +1412,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         );
     }
 
-    Ok(app)
+    if config.enable_request_id {
+        app = app.layer(request_id::request_id_layer());
+    }
+
+    let security_headers = SecurityHeaders::try_from(&config.security_headers).map_err(|e| e.to_string())?;
+    Ok(security_headers.wrap(app))
 }
 
 /// HTTP Server
@@ -1549,6 +1478,10 @@ impl Server {
         config: ServerConfig,
         route_count: Option<usize>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        // The router builder adds these headers too, but not to routes that the application merges
+        // into the router afterwards. ~keep
+        let app = SecurityHeaders::try_from(&config.security_headers)?.wrap(app);
+
         // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
         // ~keep that injects a port) can bind a runtime-chosen port without an explicit
         // ~keep config call. Falls back to the configured port (default 8000).
@@ -1584,18 +1517,21 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ApiKeyConfig, JwtConfig, JwtKeySource};
+    use axum::http::StatusCode;
+    use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
     use std::pin::Pin;
     use std::sync::Arc;
+    use tower::ServiceExt;
 
     struct TestHandler;
 
     impl Handler for TestHandler {
         fn call(
             &self,
-            _request: axum::http::Request<Body>,
-            _request_data: crate::handler_trait::RequestData,
+            _request: RequestData,
         ) -> Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>> {
-            Box::pin(async { Ok(axum::http::Response::builder().status(200).body(Body::empty()).unwrap()) })
+            Box::pin(async { Ok(spikard_core::HttpResponse::new(StatusCode::OK)) })
         }
     }
 
@@ -1615,6 +1551,7 @@ mod tests {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -1623,6 +1560,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: vec![],
         }
     }
@@ -1649,6 +1587,7 @@ mod tests {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -1657,6 +1596,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: vec![],
         }
     }
@@ -1669,26 +1609,10 @@ mod tests {
     #[test]
     fn should_round_trip_new_per_route_middleware_fields_through_route_to_metadata() {
         let mut route = build_test_route("/secure", "GET", "get_secure", false);
-        route.rate_limit = Some(crate::RateLimitConfig {
-            per_second: 5,
-            burst: 10,
-            ip_based: false,
-        });
+        route.rate_limit = Some(crate::RateLimitConfig::per_second(5).with_burst(10));
         route.request_id = Some(crate::RequestIdConfig { enabled: true });
-        route.jwt_auth = Some(crate::JwtAuthConfig {
-            enabled: true,
-            secret: Some("s3cr3t".to_string()),
-            public_key: None,
-            algorithm: "HS256".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        });
-        route.api_key_auth = Some(crate::ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string()],
-            header_name: "X-API-Key".to_string(),
-        });
+        route.jwt_auth = Some(JwtConfig::from_secret("s3cr3t").with_issuer("issuer"));
+        route.api_key_auth = Some(ApiKeyConfig::from_keys(["k1"]).with_header_name("X-Key"));
         route.authorization = Some(crate::AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..Default::default()
@@ -1702,36 +1626,42 @@ mod tests {
             ..Default::default()
         });
         route.openrpc_spec = Some(serde_json::json!({ "name": "get.secure" }));
+        route.tool = Some(Arc::new(spikard_core::ToolInfo::new(
+            "get_secure",
+            "Return the secure page.",
+        )));
 
-        // `RateLimitConfig` doesn't implement `PartialEq`, so compare its fields directly rather
-        // than adding a derive to an existing shared type just for this assertion.
-        let assert_rate_limit_matches = |rate_limit: &Option<crate::RateLimitConfig>| {
-            let rate_limit = rate_limit.as_ref().expect("rate_limit survives the round trip");
-            assert_eq!(rate_limit.per_second, 5);
-            assert_eq!(rate_limit.burst, 10);
-            assert!(!rate_limit.ip_based);
+        // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
+        let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
+            let jwt = jwt.as_ref().expect("jwt_auth survives the round trip");
+            assert!(matches!(&jwt.key, Some(JwtKeySource::Secret { secret }) if secret == "s3cr3t"));
+            assert_eq!(jwt.issuer.as_deref(), Some("issuer"));
+            let api_key = api_key.as_ref().expect("api_key_auth survives the round trip");
+            let keys: Vec<&str> = api_key.keys.iter().map(crate::SecretString::expose_secret).collect();
+            assert_eq!(keys, ["k1"]);
+            assert_eq!(api_key.header_name.as_deref(), Some("X-Key"));
         };
 
         let metadata = route_to_metadata(&route);
 
-        assert_rate_limit_matches(&metadata.rate_limit);
+        assert_eq!(metadata.rate_limit, route.rate_limit);
         assert_eq!(metadata.request_id, route.request_id);
-        assert_eq!(metadata.jwt_auth, route.jwt_auth);
-        assert_eq!(metadata.api_key_auth, route.api_key_auth);
+        assert_auth_matches(&metadata.jwt_auth, &metadata.api_key_auth);
         assert_eq!(metadata.authorization, route.authorization);
         assert_eq!(metadata.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(metadata.openrpc_spec, route.openrpc_spec);
+        assert_eq!(metadata.tool.as_ref(), route.tool.as_deref());
 
         let registry = spikard_core::SchemaRegistry::new();
         let rebuilt = crate::Route::from_metadata(metadata, &registry).expect("metadata round-trips");
 
-        assert_rate_limit_matches(&rebuilt.rate_limit);
+        assert_eq!(rebuilt.rate_limit, route.rate_limit);
         assert_eq!(rebuilt.request_id, route.request_id);
-        assert_eq!(rebuilt.jwt_auth, route.jwt_auth);
-        assert_eq!(rebuilt.api_key_auth, route.api_key_auth);
+        assert_auth_matches(&rebuilt.jwt_auth, &rebuilt.api_key_auth);
         assert_eq!(rebuilt.authorization, route.authorization);
         assert_eq!(rebuilt.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(rebuilt.openrpc_spec, route.openrpc_spec);
+        assert_eq!(rebuilt.tool, route.tool);
     }
 
     #[test]
@@ -2203,5 +2133,245 @@ mod tests {
 
         let result = build_router_for_tests(routes, None);
         assert!(result.is_ok());
+    }
+
+    /// Never answers.
+    struct PendingHandler;
+
+    impl Handler for PendingHandler {
+        fn call(
+            &self,
+            _request: RequestData,
+        ) -> Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    fn build_configured_router(route: crate::Route, handler: Arc<dyn Handler>, config: ServerConfig) -> AxumRouter {
+        build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("the router builds")
+    }
+
+    async fn send(router: &AxumRouter, method: &str, uri: &str) -> axum::response::Response {
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .expect("a valid request");
+        router.clone().oneshot(request).await.expect("the router is infallible")
+    }
+
+    /// Assert that the response is a problem with this status and code, and return the document.
+    async fn assert_problem(response: axum::response::Response, status: u16, code: &str) -> serde_json::Value {
+        assert_eq!(response.status().as_u16(), status);
+        assert_eq!(
+            response.headers().get(CONTENT_TYPE).expect("a content type"),
+            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("the body can be read");
+        let problem: serde_json::Value = serde_json::from_slice(&body).expect("the body is JSON");
+        assert_eq!(problem["status"], status);
+        assert_eq!(problem["code"], code);
+        problem
+    }
+
+    #[tokio::test]
+    async fn an_unknown_route_is_a_problem() {
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        assert_problem(send(&router, "GET", "/missing").await, 404, "not_found").await;
+    }
+
+    #[tokio::test]
+    async fn a_wrong_method_is_a_problem_that_lists_the_methods() {
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let config = ServerConfig {
+            openapi: Some(crate::OpenApiConfig {
+                enabled: true,
+                title: "Test".to_string(),
+                version: "1.0.0".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let router = build_configured_router(route, Arc::new(TestHandler), config);
+
+        for path in ["/users", "/openapi.json"] {
+            let response = send(&router, "DELETE", path).await;
+            assert_eq!(response.headers().get(ALLOW).expect("an Allow header"), "GET,HEAD");
+            assert_problem(response, 405, "method_not_allowed").await;
+        }
+    }
+
+    fn route_with_api_key(method: &str) -> crate::Route {
+        let mut route = build_test_route("/orders", method, "orders", false);
+        route.api_key_auth = Some(ApiKeyConfig::from_keys(["valid-key"]));
+        route
+    }
+
+    async fn send_with_header(
+        router: &AxumRouter,
+        method: &str,
+        uri: &str,
+        header: (&str, &str),
+    ) -> axum::response::Response {
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header.0, header.1)
+            .body(Body::empty())
+            .expect("a valid request");
+        router.clone().oneshot(request).await.expect("the router is infallible")
+    }
+
+    #[tokio::test]
+    async fn a_wrong_method_on_a_protected_route_needs_credentials() {
+        let router = build_configured_router(
+            route_with_api_key("GET"),
+            Arc::new(TestHandler),
+            ServerConfig::default(),
+        );
+
+        let response = send(&router, "DELETE", "/orders").await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = send_with_header(&router, "DELETE", "/orders", ("x-api-key", "valid-key")).await;
+        assert_eq!(response.headers().get(ALLOW).expect("an Allow header"), "GET,HEAD");
+        assert_problem(response, 405, "method_not_allowed").await;
+    }
+
+    #[tokio::test]
+    async fn the_first_method_of_a_path_decides_the_layers_of_a_wrong_method() {
+        for (protected, open, status) in [("GET", "POST", 401), ("POST", "GET", 405)] {
+            let routes: Vec<RouteHandlerPair> = vec![
+                (
+                    build_test_route("/orders", open, "open_orders", false),
+                    Arc::new(TestHandler) as Arc<dyn Handler>,
+                ),
+                (route_with_api_key(protected), Arc::new(TestHandler) as Arc<dyn Handler>),
+            ];
+            let router = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+                .expect("two fallbacks on one path would panic");
+
+            let response = send(&router, "DELETE", "/orders").await;
+            assert_eq!(response.status().as_u16(), status, "{protected} is protected");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cross_origin_wrong_method_keeps_the_cors_headers_of_the_route() {
+        let cors = crate::CorsConfig {
+            allowed_origins: vec!["https://trusted.example.com".to_string()],
+            allowed_methods: vec!["GET".to_string()],
+            ..Default::default()
+        };
+        let routes: Vec<RouteHandlerPair> = vec![
+            (
+                build_test_route_with_cors("/orders", "GET", "list_orders", false, cors),
+                Arc::new(TestHandler) as Arc<dyn Handler>,
+            ),
+            // ~keep Without it the server generates a preflight handler, and no layer applies to a wrong method.
+            (
+                build_test_route("/orders", "OPTIONS", "orders_options", false),
+                Arc::new(TestHandler) as Arc<dyn Handler>,
+            ),
+        ];
+        let router = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+            .expect("the router builds");
+
+        let origin = ("origin", "https://trusted.example.com");
+        let response = send_with_header(&router, "DELETE", "/orders", origin).await;
+        assert!(response.headers().contains_key("access-control-allow-origin"));
+        assert_problem(response, 405, "method_not_allowed").await;
+    }
+
+    #[tokio::test]
+    async fn a_path_parameter_that_is_not_utf8_is_a_problem() {
+        let route = build_test_route("/users/{id}", "GET", "get_user", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        assert_problem(send(&router, "GET", "/users/%FF").await, 400, "bad_request").await;
+    }
+
+    #[tokio::test]
+    async fn a_slow_handler_is_a_timeout_problem() {
+        let mut limited_route = build_test_route("/slow", "GET", "slow", false);
+        limited_route.request_timeout_secs = Some(1);
+        let route = build_test_route("/slow", "GET", "slow", false);
+        let global = ServerConfig {
+            request_timeout: Some(1),
+            ..Default::default()
+        };
+
+        for (route, config) in [(limited_route, ServerConfig::default()), (route, global)] {
+            let router = build_configured_router(route, Arc::new(PendingHandler), config);
+            assert_problem(send(&router, "GET", "/slow").await, 408, "request_timeout").await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_request_is_a_problem_with_retry_after() {
+        let rate_limit =
+            crate::RateLimitConfig::per_period(1, Duration::from_secs(60)).with_key(crate::RateLimitKey::Global);
+        let mut limited_route = build_test_route("/limited", "GET", "limited", false);
+        limited_route.rate_limit = Some(rate_limit.clone());
+        let route = build_test_route("/limited", "GET", "limited", false);
+        let global = ServerConfig {
+            rate_limit: Some(rate_limit),
+            ..Default::default()
+        };
+
+        for (route, config) in [(limited_route, ServerConfig::default()), (route, global)] {
+            let router = build_configured_router(route, Arc::new(TestHandler), config);
+            assert_eq!(send(&router, "GET", "/limited").await.status(), StatusCode::OK);
+
+            let response = send(&router, "GET", "/limited").await;
+            let retry_after = response.headers()[RETRY_AFTER].to_str().expect("ASCII").to_string();
+            let seconds: u64 = retry_after.parse().expect("whole seconds");
+            assert!((1..=60).contains(&seconds), "{seconds}");
+            assert_problem(response, 429, "rate_limited").await;
+        }
+    }
+
+    #[tokio::test]
+    async fn requests_without_a_peer_address_share_one_limit() {
+        let mut route = build_test_route("/limited", "GET", "limited", false);
+        route.rate_limit = Some(crate::RateLimitConfig::per_second(1));
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        // ~keep `oneshot` gives the request no peer address.
+        assert_eq!(send(&router, "GET", "/limited").await.status(), StatusCode::OK);
+        assert_problem(send(&router, "GET", "/limited").await, 429, "rate_limited").await;
+    }
+
+    #[tokio::test]
+    async fn a_static_file_error_is_a_problem() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(directory.path().join("hello.txt"), "hello").expect("the file is written");
+        let config = ServerConfig {
+            static_files: vec![crate::StaticFilesConfig {
+                directory: directory.path().to_string_lossy().into_owned(),
+                route_prefix: "/static".to_string(),
+                index_file: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), config);
+
+        let found = send(&router, "GET", "/static/hello.txt").await;
+        assert_eq!(found.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(found.into_body(), usize::MAX)
+            .await
+            .expect("the body can be read");
+        assert_eq!(body.as_ref(), b"hello");
+
+        assert_problem(send(&router, "GET", "/static/missing.txt").await, 404, "not_found").await;
+        let response = send(&router, "POST", "/static/hello.txt").await;
+        assert!(response.headers().contains_key(ALLOW));
+        assert_problem(response, 405, "method_not_allowed").await;
     }
 }

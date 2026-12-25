@@ -45,7 +45,7 @@ pub(super) const PROFILE: Profile = Profile {
     reserved_types: &[
         "App",
         "Credentials",
-        "JwtAuthConfig",
+        "JwtConfig",
         "NotImplementedError",
         "Security",
         "TypedRequest",

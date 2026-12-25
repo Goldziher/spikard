@@ -16,7 +16,7 @@ function required(variable: string): string {
 export const security: Security = {
 {% for credential in credentials %}
 {% if credential.kind == "jwt" %}
-  {{ credential.name }}: { enabled: true, algorithm: "HS256", leeway: 0, secret: required("{{ credential.variable }}") },
+  {{ credential.name }}: { key: { type: "secret", secret: required("{{ credential.variable }}") } },
 {% else %}
   // Separated by commas.
   {{ credential.name }}: required("{{ credential.variable }}").split(",").filter((key) => key !== ""),
@@ -49,7 +49,7 @@ Promise<TypedResponse{% if operation.response is not none %}<{{ type(operation.r
 {{ (title ~ " " ~ version) | comment }}
 
 {% if part in ["sketch", "routes"] %}
-import { App{% if credentials | selectattr("kind", "eq", "jwt") %}, type JwtAuthConfig{% endif %}{% if operations %}, type TypedRequest, type TypedResponse{% endif %} } from "@spikard/node";
+import { App{% if credentials | selectattr("kind", "eq", "jwt") %}, type JwtConfig{% endif %}{% if operations %}, type TypedRequest, type TypedResponse{% endif %} } from "@spikard/node";
 {% endif %}
 {% if part == "models" and types or part == "sketch" and types or part in ["sketch", "routes"] and uses | select("in", ["inline_body", "path", "query"]) %}
 import { z } from "zod";
@@ -138,7 +138,7 @@ export interface Security {
 {% endif %}
 {% if credential.kind == "jwt" %}
   {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | docstring(2) }}
-  {{ credential.name }}: JwtAuthConfig;
+  {{ credential.name }}: JwtConfig;
 {% else %}
   {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | docstring(2) }}
   {{ credential.name }}: string[];
@@ -218,7 +218,7 @@ export function createApp({% if part == "routes" %}{% if not operations %}_{% en
       authorization: { requiredRoles: [{% for role in operation.security.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], requireAll: true },
 {% endif %}
 {% if operation.security.api_key %}
-      apiKeyAuth: { enabled: true, keys: security.{{ operation.security.api_key.name }}, headerName: {{ operation.security.api_key.header | string_literal }} },
+      apiKeyAuth: { keys: security.{{ operation.security.api_key.name }}, headerName: {{ operation.security.api_key.header | string_literal }} },
 {% endif %}
     },
 {% if operation.security.hooks %}

@@ -206,7 +206,6 @@ impl PyHandlerBridge {
 impl spikard::Handler for PyHandlerBridge {
     fn call(
         &self,
-        _request: spikard::Request<spikard::Body>,
         request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move { spikard::handler_result_from_response(self.respond(request_data).await) })

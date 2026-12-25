@@ -55,9 +55,8 @@ trace logs on for the whole server.
 === "Rust"
 
     ```rust
-    use axum::response::{IntoResponse, Json};
     use serde_json::json;
-    use spikard::{App, RequestContext, ServerConfig, get};
+    use spikard::{App, HttpResponse, RequestContext, ServerConfig, get};
 
     #[tokio::main]
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -69,7 +68,7 @@ trace logs on for the whole server.
         let mut app = App::new().config(config);
 
         app.route(get("/"), |ctx: RequestContext| async move {
-            Ok(Json(json!({ "request_id": ctx.header("x-request-id") })).into_response())
+            Ok(HttpResponse::json(json!({ "request_id": ctx.header("x-request-id") })))
         })?;
 
         app.run().await?;
@@ -80,4 +79,5 @@ trace logs on for the whole server.
 ## Tips
 
 - Responses carry the request ID in the `x-request-id` header.
+- A client can send its own ID of 1 to 128 letters, digits, `.`, `_` or `-`. Any other value is replaced by a new UUID.
 - Put the request ID in error bodies and log lines, so that one ID finds both.

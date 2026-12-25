@@ -35,8 +35,8 @@ import platforms
 MARKER = 100
 FIRST_MARKED = (1, 0, 0)
 STABLE_TIER = 1
-TIERS = (1, 2, 3)
-TABLE = "alef.toml"
+TIERS = platforms.TIERS
+TABLE = platforms.TIER_TABLE
 SIMULATED = "1.0.0"
 ANY_VERSION = r"(?P<version>[0-9][0-9A-Za-z.-]*)"
 MIX_VERSION = r"Mix\.Project\.config\(\)\[:version\]"
@@ -125,21 +125,16 @@ REGISTRY_LANGUAGES = {
     "rubygems": "ruby",
 }
 LANGUAGES = tuple(sorted({entry.language for entry in MANIFESTS if entry.language} | UNMARKED.keys()))
-# The keys of platforms.toml that differ from the ones of alef.toml. ~keep
-PLATFORM_KEYS = {"node": "typescript", "c-ffi": "ffi"}
 
 
 def tiers(root: Path = platforms.ROOT) -> dict[str, int]:
     """The tier of every binding."""
-    readme = tomllib.loads((root / TABLE).read_text(encoding="utf-8")).get("crates", {})
-    # `[[crates]]` is an array of tables in alef.toml. ~keep
-    entries = readme if isinstance(readme, list) else [readme]
-    languages = {key: value for entry in entries for key, value in entry.get("readme", {}).get("languages", {}).items()}
-    table = {language: languages.get(language, {}).get("tier") for language in LANGUAGES}
+    languages = platforms.language_tiers(root)
+    table = {language: languages.get(language) for language in LANGUAGES}
     unknown = sorted(language for language, tier in table.items() if tier not in TIERS)
     if unknown:
         raise TierError(f"{TABLE} has no tier 1, 2 or 3 for {', '.join(unknown)}")
-    extra = sorted(key for key, value in languages.items() if "tier" in value and key not in LANGUAGES)
+    extra = sorted(languages.keys() - set(LANGUAGES))
     if extra:
         raise TierError(f"{TABLE} has a tier for {', '.join(extra)}, which tier_versions.py does not know")
     return table
@@ -261,23 +256,27 @@ def simulate(root: Path, table: dict[str, int]) -> list[str]:
     return errors
 
 
-def crates_with_own_version(root: Path) -> list[str]:
-    """Every published crate that does not inherit the workspace version."""
-    crates = [
-        crate
+def wrong_crates(root: Path, workspace: str) -> list[str]:
+    """Every published crate that does not inherit the workspace version, and every preview crate without its own."""
+    crates = {
+        crate: crate in entry.preview
         for entry in platforms.load(root).registries.values()
         if entry.kind == "crates"
         for crate in entry.packages
-    ]
+    }
     if not crates:
         return ["platforms.toml lists no crates"]
-    print(f"{len(crates)} published crates must inherit the workspace version")
-    return [
-        f"crates/{crate}/Cargo.toml does not inherit the workspace version"
-        for crate in crates
-        if tomllib.loads((root / f"crates/{crate}/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-        != {"workspace": True}
-    ]
+    previews = sum(crates.values())
+    print(f"{len(crates) - previews} published crates must inherit the workspace version, {previews} must not")
+    errors = []
+    for crate, preview in crates.items():
+        manifest = f"crates/{crate}/Cargo.toml"
+        version = tomllib.loads((root / manifest).read_text(encoding="utf-8"))["package"]["version"]
+        if preview and version != (wanted := platforms.preview_version(workspace)):
+            errors.append(f"{manifest} is a preview crate and must have the version {wanted} of its own")
+        elif not preview and version != {"workspace": True}:
+            errors.append(f"{manifest} does not inherit the workspace version")
+    return errors
 
 
 def check(root: Path) -> list[str]:
@@ -292,12 +291,8 @@ def check(root: Path) -> list[str]:
         for entry in MANIFESTS
         if (found := read_version(root, entry)) != workspace
     ]
-    errors += crates_with_own_version(root)
+    errors += wrong_crates(root, workspace)
     table = tiers(root)
-    for key, binding in platforms.load(root).bindings.items():
-        language = PLATFORM_KEYS.get(key, key)
-        if language in table and binding.tier != table[language]:
-            errors.append(f"platforms.toml has {key} in tier {binding.tier}, {TABLE} in tier {table[language]}")
     print(f"examined {len(MANIFESTS)} manifests, expected {EXPECTED_MANIFESTS}, {len(table)} bindings with a tier")
     for language, reason in UNMARKED.items():
         print(f"  {language} has no manifest with a version: {reason}")

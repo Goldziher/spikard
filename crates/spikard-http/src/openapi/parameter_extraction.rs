@@ -53,16 +53,15 @@ pub fn extract_parameters_from_schema(
     Ok(parameters)
 }
 
-/// Extract path parameter names from route pattern (e.g., "/users/{id}" -> ["id"])
+/// Extract path parameter names from route pattern (e.g., "/users/{id}" -> ["id"]), without the type of `{id:int}` and
+/// the `*` of a catch-all
 pub fn extract_path_param_names(route: &str) -> Vec<&str> {
     route
         .split('/')
         .filter_map(|segment| {
-            if segment.starts_with('{') && segment.ends_with('}') {
-                Some(&segment[1..segment.len() - 1])
-            } else {
-                None
-            }
+            let placeholder = segment.strip_prefix('{')?.strip_suffix('}')?;
+            let name = placeholder.split_once(':').map_or(placeholder, |(name, _)| name);
+            Some(name.strip_prefix('*').unwrap_or(name))
         })
         .collect()
 }
@@ -82,6 +81,9 @@ mod tests {
 
         let names = extract_path_param_names("/users/{user_id}");
         assert_eq!(names, vec!["user_id"]);
+
+        let names = extract_path_param_names("/users/{id:int}/files/{*rest}");
+        assert_eq!(names, vec!["id", "rest"]);
     }
 
     #[test]

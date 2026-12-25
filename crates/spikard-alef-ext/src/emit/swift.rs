@@ -5,7 +5,8 @@
 //! symbols that the swift-bridge library does not define itself. alef writes that file in a stage that
 //! calls no extension hook. This module adds the corrected text under another name, and both
 //! `Package.swift` files exclude the original. It also repairs the Rust half: a rejected route was
-//! reported as registered, and an unreadable handler reply was sent as an empty 200.
+//! reported as registered, and an unreadable handler reply was sent as an empty 200. The handler bridge
+//! also declares an argument that `spikard::Handler::call` does not have.
 
 use super::rewrite::replace_exactly;
 use super::service_api::render_file;
@@ -23,6 +24,9 @@ const ALEF_APP_FILE: &str = "App.swift";
 const APP_FILE: &str = "ConfiguredApp.swift";
 
 const CALLBACKS: &str = "packages/swift/rust/src/extern_callbacks.rs";
+
+/// The argument that the handler bridge of alef declares whatever `dispatch_extra_params` in `alef.toml` says.
+const EXTRA_ARGUMENT: &str = "        _request: spikard::Request<spikard::Body>,\n";
 
 const ALEF_CONFIG_IMPORTS: &str = r#"@_silgen_name("spikard_server_config_from_json")
 private func _spikard_server_config_from_json(_ json: UnsafePointer<CChar>) -> UnsafeMutableRawPointer?
@@ -142,6 +146,7 @@ fn configured_app(mut app: GeneratedFile) -> Result<GeneratedFile> {
 fn repair_callbacks(files: &mut [GeneratedFile]) -> Result<()> {
     let path = Path::new(CALLBACKS);
     for (old, new) in [
+        (EXTRA_ARGUMENT, ""),
         (ALEF_DISCARD, REGISTER),
         (ALEF_REGISTERED, REGISTERED),
         (ALEF_REPLY, REPLY),
@@ -156,10 +161,12 @@ fn repair_callbacks(files: &mut [GeneratedFile]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ALEF_APP_FILE, APP_FILE, CALLBACKS, configured_app, repair_callbacks};
+    use super::{ALEF_APP_FILE, APP_FILE, CALLBACKS, configured_app, repair_callbacks, transform};
     use crate::emit::service_api::{crate_config, render_named, surface_with_route};
     use alef::cli::registry::try_get_backend;
+    use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
+    use alef::core::ir::ApiSurface;
     use std::path::Path;
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
@@ -197,10 +204,26 @@ mod tests {
             .content;
         assert!(callbacks.contains("i32::from(registered.is_err())"));
         assert!(!callbacks.contains("Response::default()"));
+        assert!(callbacks.contains("    fn call(\n        &self,\n        request_data: spikard::RequestData,\n    )"));
         assert_eq!(
             callbacks.matches("pub extern \"C\" fn app_config_from_json(").count(),
             1
         );
+    }
+
+    #[test]
+    fn a_handler_bridge_of_another_form_is_an_error() {
+        let mut files = [GeneratedFile {
+            path: CALLBACKS.into(),
+            content: "    fn call(&self, request_data: spikard::RequestData)".to_owned(),
+            generated_header: false,
+        }];
+        assert!(repair_callbacks(&mut files).is_err());
+    }
+
+    #[test]
+    fn an_api_without_a_service_has_no_bridge() {
+        transform(&ApiSurface::default(), &mut Vec::new()).unwrap();
     }
 
     #[test]

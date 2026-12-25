@@ -1,6 +1,11 @@
-use axum::http::StatusCode;
+#[path = "common/problems.rs"]
+mod problems;
+
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{CorsConfig, Handler, HandlerResult, RequestData, Route, ServerConfig};
+use spikard_http::{CorsConfig, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -8,17 +13,11 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from("{\"ok\":true}"))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from("{\"ok\":true}"))))
         })
     }
 }
@@ -47,7 +46,7 @@ async fn router_generates_cors_preflight_when_missing_options_handler() {
     let router =
         build_router_with_handlers_and_config(vec![(route, Arc::new(OkHandler))], config, Vec::new()).expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let preflight = server
         .method(axum::http::Method::OPTIONS, "/cors")

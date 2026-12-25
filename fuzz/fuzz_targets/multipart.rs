@@ -6,6 +6,7 @@
 
 use axum::http::{HeaderValue, StatusCode};
 use libfuzzer_sys::{Corpus, fuzz_target};
+use serde_json::Value;
 use spikard_fuzz::{FORM, PLAIN, planted_bug, post, split_line};
 
 fuzz_target!(|data: &[u8]| -> Corpus {
@@ -24,13 +25,15 @@ fuzz_target!(|data: &[u8]| -> Corpus {
             exchange.status
         );
         if let Some(received) = exchange.received {
+            let parsed = received.json();
             // An empty body never reaches the parser on the plain route.
             assert!(
-                !is_token || body.is_empty() || received.body.is_object(),
-                "{:?}",
-                received.body
+                !is_token || body.is_empty() || parsed.is_ok_and(Value::is_object),
+                "{parsed:?}"
             );
-            planted_bug(received.body.to_string().as_bytes());
+            if let Ok(parsed) = parsed {
+                planted_bug(parsed.to_string().as_bytes());
+            }
         }
         post(path, None, body);
     }

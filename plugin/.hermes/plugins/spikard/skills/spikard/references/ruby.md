@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:56758aa0dad2c08be9cb29582a380d565a57ef8d9cbf61dc901492b2db99f0b8
-Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
+Content-Hash: blake3:a1ff4f7ac44e85c08f32557e9dad2eac933998680d8d87468951926514294ded
+Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
 Schema-Version: v1
 -->
 
@@ -79,8 +79,9 @@ def required_env(name)
   value
 end
 
-jwt = Spikard::JwtAuthConfig.new(enabled: true, algorithm: "HS256", leeway: 0, secret: required_env("JWT_SECRET"))
-api_key = Spikard::ApiKeyAuthConfig.new(enabled: true, keys: [required_env("API_KEY")], header_name: "x-api-key")
+# The secret needs at least 32 bytes.
+jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: required_env("JWT_SECRET")))
+api_key = Spikard::ApiKeyConfig.new(keys: [required_env("API_KEY")], header_name: "x-api-key")
 admins = Spikard::AuthorizationConfig.new(required_roles: ["admin"])
 
 app = Spikard::App.new

@@ -56,7 +56,7 @@ def pass_threshold() -> float:
 
 
 def load_tasks(root: Path, language: str) -> list[Task]:
-    """The tasks of a language: one for each of its examples."""
+    """The tasks of a language: one for each of its examples that is not excluded."""
     table = tomllib.loads(TASKS.read_text(encoding="utf-8"))
     settings = table["languages"][language]
     runner = example_runner(root)
@@ -64,13 +64,17 @@ def load_tasks(root: Path, language: str) -> list[Task]:
         expected = runner.expected_counts(root / EXAMPLES, language)
     except (runner.ExamplesError, OSError) as error:
         raise EvalError(f"cannot read the examples: {error}") from error
-    if difference := sorted(expected.keys() ^ table["topics"].keys()):
+    excluded = table["excluded"].keys()
+    if unknown := sorted(excluded - expected.keys()):
+        raise EvalError(f"{TASKS.name} excludes topics that are no {language} example: {', '.join(unknown)}")
+    topics = expected.keys() - excluded
+    if difference := sorted(topics ^ table["topics"].keys()):
         raise EvalError(
             f"{TASKS.name} and the {language} examples do not have the same topics: {', '.join(difference)}"
         )
 
     tasks = []
-    for topic in sorted(expected):
+    for topic in sorted(topics):
         files = tuple(settings.get("files", {}).get(topic, [settings["program"]]))
         for name in files:
             if not (root / EXAMPLES / language / topic / name).is_file():

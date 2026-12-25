@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:f601f8e319c562846a6ff41f5466bfd3c5109fd169f65322b82cd22688295b8c
-Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
+Content-Hash: blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7
+Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
 Schema-Version: v1
 -->
 
@@ -15,7 +15,7 @@ spikard mcp
 
 The server needs a project root: the roots of the client, `--root`, or a `spikard.toml` in the working directory. Every path in a call is relative to it, and a path that leaves it is refused. `--transport http` serves over HTTP with a bearer token instead.
 
-`tools/list` of the running server is authoritative. A parameter without `(required)` is optional.
+`tools/list` of the running server is authoritative. A parameter without `(required)` is optional. An error has the form that [codegen.md](codegen.md#errors) shows.
 
 ## Common parameters
 
@@ -79,7 +79,7 @@ Has no output for PHP and Elixir.
 
 ## `generate_sql`
 
-Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its route from a comment `-- @http GET /users/{id}`.
+Writes route metadata, an OpenAPI 3.1 document and a map of the query functions as JSON, no handler. Pass the OpenAPI document to `generate_openapi` for handlers. A query gets its route from a comment `-- @http GET /users/{id}`.
 
 - `queries` (required): file or directory with annotated queries
 - `schema` (required): list of files with the table definitions

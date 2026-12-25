@@ -506,9 +506,9 @@
         "api_key_auth": {
           "type": ["object", "null"],
           "properties": {
-            "enabled": {},
             "keys": {},
-            "header_name": {}
+            "header_name": {},
+            "query_parameter": {}
           },
           "additionalProperties": false
         },
@@ -582,13 +582,11 @@
         "jwt_auth": {
           "type": ["object", "null"],
           "properties": {
-            "enabled": {},
             "algorithm": {},
-            "secret": {},
-            "public_key": {},
+            "key": {},
             "audience": {},
             "issuer": {},
-            "leeway": {}
+            "leeway_secs": {}
           },
           "additionalProperties": false
         },
@@ -614,9 +612,11 @@
         "rate_limit": {
           "type": ["object", "null"],
           "properties": {
-            "per_second": {},
+            "requests": {},
+            "period_ms": {},
             "burst": {},
-            "ip_based": {},
+            "key": {},
+            "max_keys": {},
             "warmup_requests": {
               "description": "Drives the test client only."
             },
@@ -653,7 +653,8 @@
               "route_prefix": {},
               "files": {},
               "index_file": {},
-              "cache_control": {}
+              "cache_control": {},
+              "allow_well_known": {}
             },
             "additionalProperties": false
           }

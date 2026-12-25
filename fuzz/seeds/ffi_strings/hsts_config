@@ -1,0 +1,2 @@
+hsts_config
+{"max_age_secs": 60, "include_subdomains": true}

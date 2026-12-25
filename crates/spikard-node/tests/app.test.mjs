@@ -38,6 +38,7 @@ const assertValidationProblem = (response, loc) => {
   assert.equal(response.headers["content-type"], "application/problem+json");
   assert.equal(response.content.type, "https://goldziher.github.io/spikard/errors/validation-error");
   assert.equal(response.content.status, 422);
+  assert.equal(response.content.code, "validation_error");
   assert.deepEqual(
     response.content.errors.map((error) => error.loc),
     [loc],
@@ -140,10 +141,10 @@ test("per-route middleware options reach the route builder", () => {
     compression: { gzip: true },
     bodyLimit: 1024,
     requestTimeout: 5,
-    rateLimit: { perSecond: 10, burst: 20 },
+    rateLimit: { requests: 10, burst: 20 },
     requestId: false,
-    jwtAuth: { enabled: true, algorithm: "HS256", leeway: 0 },
-    apiKeyAuth: { enabled: true, keys: [], headerName: "X-API-Key" },
+    jwtAuth: { key: { type: "secret", secret: "a-secret-of-at-least-32-bytes-for-tests" }, leewaySecs: 0 },
+    apiKeyAuth: { keys: ["key"], headerName: "X-API-Key" },
     authorization: { requiredRoles: ["admin"] },
     lifecycleHooks: { onRequest: [{ name: "audit" }] },
     openrpcSpec: { openrpc: "1.3.2" },
@@ -220,6 +221,7 @@ test("a handler that throws or rejects gets a 500 without the exception text", a
     const response = await call({});
     assert.equal(response.status_code, 500);
     assert.equal(response.headers["content-type"], "application/problem+json");
+    assert.equal(response.content.code, "internal_server_error");
     assert.doesNotMatch(JSON.stringify(response), /password/);
   }
   assert.equal(log.mock.calls.length, failures.length);
@@ -230,7 +232,7 @@ test("the server configuration reaches the core with the names it reads", () => 
   app.config({
     port: 9000,
     maxBodySize: 1024,
-    rateLimit: { perSecond: 10, ipBased: true },
+    rateLimit: { requests: 10, periodMs: 1000 },
     staticFiles: [{ directory: "public", routePrefix: "/static" }],
     asyncapi: { enabled: true, spec: { defaultContentType: "application/json" } },
     openapi: {
@@ -240,7 +242,7 @@ test("the server configuration reaches the core with the names it reads", () => 
   assert.deepEqual(app.getServiceApp()._app.configuration, {
     port: 9000,
     max_body_size: 1024,
-    rate_limit: { per_second: 10, ip_based: true },
+    rate_limit: { requests: 10, period_ms: 1000 },
     static_files: [{ directory: "public", route_prefix: "/static" }],
     asyncapi: { enabled: true, spec: { defaultContentType: "application/json" } },
     openapi: {

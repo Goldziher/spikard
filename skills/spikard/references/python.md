@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:8c05955ead2ad46665855abb7e6f963e9fe86add9dfe9e3759855adedac27392
-Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
+Content-Hash: blake3:e690ee05e70b2057597e8f77a01b106dfc99137c017e49400a789dc4b395e04a
+Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
 Schema-Version: v1
 -->
 
@@ -77,7 +77,7 @@ if __name__ == "__main__":
 import os
 import sys
 
-from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, JwtAuthConfig
+from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource
 
 
 def required_env(name: str) -> str:
@@ -88,8 +88,9 @@ def required_env(name: str) -> str:
     return value
 
 
-jwt = JwtAuthConfig(enabled=True, algorithm="HS256", leeway=0, secret=required_env("JWT_SECRET"))
-api_key = ApiKeyAuthConfig(enabled=True, keys=[required_env("API_KEY")], header_name="x-api-key")
+# The secret needs at least 32 bytes.
+jwt = JwtConfig(key=JwtKeySource.secret(required_env("JWT_SECRET")))
+api_key = ApiKeyConfig(keys=[required_env("API_KEY")], header_name="x-api-key")
 admins = AuthorizationConfig(required_roles=["admin"])
 
 app = App()

@@ -3,7 +3,7 @@
 
 The published package names come from `[crates.e2e.registry.packages]`, the names the published-package
 test apps install. The package manager, and the name of a target without a registry entry, come from
-`[crates.readme.languages]`, which also feeds the package READMEs. `spikard-cli` is published without
+`[crates.readme.languages]`, which also feeds the package READMEs, and so does the support tier. `spikard-cli` is published without
 alef.toml, so the generated table is committed; `src/coordinates/mod.rs` tests that it is current.
 
 Usage:
@@ -14,7 +14,6 @@ import argparse
 import sys
 import tomllib
 from pathlib import Path
-from typing import NamedTuple
 
 CRATE_DIR = Path(__file__).resolve().parent.parent
 ALEF_TOML = CRATE_DIR.parent.parent / "alef.toml"
@@ -22,34 +21,29 @@ TABLE = CRATE_DIR / "src" / "coordinates" / "table.rs"
 RELEASE_DOWNLOAD = "{repository}/releases/download/v{version}"
 
 
-class Target(NamedTuple):
-    """What alef.toml does not say about a language."""
-
-    display_name: str
-    # ~keep The tiers are assigned in docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md.
-    tier: str | None
-
-
-TARGETS = {
-    "rust": Target("Rust", None),
-    "python": Target("Python", "Stable"),
-    "typescript": Target("TypeScript", "Stable"),
-    "ruby": Target("Ruby", "Stable"),
-    "php": Target("PHP", "Preview"),
-    "elixir": Target("Elixir", "Preview"),
-    "go": Target("Go", "Preview"),
-    "java": Target("Java", "Preview"),
-    "kotlin": Target("Kotlin", "Preview"),
-    "csharp": Target("C#", "Preview"),
-    "ffi": Target("C FFI", "Preview"),
-    "swift": Target("Swift", "Experimental"),
-    "dart": Target("Dart", "Experimental"),
-    "zig": Target("Zig", "Experimental"),
-    "wasm": Target("WebAssembly", "Experimental"),
+CORE = "rust"
+# ~keep Every language of the table, with the name for people, which alef.toml does not state.
+DISPLAY_NAMES = {
+    "rust": "Rust",
+    "python": "Python",
+    "typescript": "TypeScript",
+    "ruby": "Ruby",
+    "php": "PHP",
+    "elixir": "Elixir",
+    "go": "Go",
+    "java": "Java",
+    "kotlin": "Kotlin",
+    "csharp": "C#",
+    "ffi": "C FFI",
+    "swift": "Swift",
+    "dart": "Dart",
+    "zig": "Zig",
+    "wasm": "WebAssembly",
 }
-
 # ~keep The Android package has its own README, but it is a second package of the Kotlin binding.
-WITHOUT_ENTRY = {"kotlin_android"}
+SECOND_PACKAGES = {"kotlin_android"}
+# ~keep The `tier` of alef.toml -> the variant of SupportTier. ADR 0026 assigns the tiers.
+SUPPORT_TIERS = {1: "Stable", 2: "Preview", 3: "Experimental"}
 
 # ~keep alef calls the TypeScript binding "node" outside the README configuration.
 REGISTRY_KEYS = {"typescript": "node"}
@@ -83,6 +77,16 @@ OVERRIDES = {
 }
 
 
+def support_tier(alef_crate: dict, language: str) -> str | None:
+    """Return the SupportTier variant of a binding, or None for the Rust crate, which has no tier."""
+    if language == CORE:
+        return None
+    tier = alef_crate["readme"]["languages"][language].get("tier")
+    if tier not in SUPPORT_TIERS:
+        raise SystemExit(f"alef.toml has no tier 1, 2 or 3 for {language}, but {tier}")
+    return SUPPORT_TIERS[tier]
+
+
 def coordinate(alef_crate: dict, language: str) -> dict[str, str | None]:
     """Return the table entry of one language."""
     readme = alef_crate["readme"]["languages"][language]
@@ -94,14 +98,13 @@ def coordinate(alef_crate: dict, language: str) -> dict[str, str | None]:
     repository = alef_crate["scaffold"]["repository"]
     # ~keep `{version}` stays: the CLI fills in its own version.
     install = install.replace("{package}", package).replace("{repository}", repository)
-    target = TARGETS[language]
     return {
         "id": language,
-        "name": target.display_name,
+        "name": DISPLAY_NAMES[language],
         "registry": registry,
         "package": package,
         "install": install,
-        "tier": target.tier,
+        "tier": support_tier(alef_crate, language),
     }
 
 
@@ -114,10 +117,10 @@ def rust_string(value: str) -> str:
 
 def render(alef_crate: dict) -> str:
     """Return the source of the generated table."""
-    languages = set(alef_crate["readme"]["languages"]) - WITHOUT_ENTRY
-    if languages != set(TARGETS):
-        difference = ", ".join(sorted(languages ^ set(TARGETS)))
-        raise SystemExit(f"TARGETS in {Path(__file__).name} and alef.toml disagree on: {difference}")
+    languages = set(alef_crate["readme"]["languages"]) - SECOND_PACKAGES
+    if languages != set(DISPLAY_NAMES):
+        difference = ", ".join(sorted(languages ^ set(DISPLAY_NAMES)))
+        raise SystemExit(f"DISPLAY_NAMES in {Path(__file__).name} and alef.toml disagree on: {difference}")
 
     lines = [
         "// Generated from alef.toml by crates/spikard-cli/scripts/generate_coordinates.py; do not edit.",
@@ -125,10 +128,10 @@ def render(alef_crate: dict) -> str:
         "use super::{PackageCoordinate, SupportTier};",
         "",
     ]
-    for language in TARGETS:
+    for language in DISPLAY_NAMES:
         entry = coordinate(alef_crate, language)
         tier = f"Some(SupportTier::{entry['tier']})" if entry["tier"] else "None"
-        doc = "The Rust crate." if language == "rust" else f"The {entry['name']} binding."
+        doc = "The Rust crate." if language == CORE else f"The {entry['name']} binding."
         lines += [
             f"/// {doc}",
             f"pub const {language.upper()}: PackageCoordinate = PackageCoordinate {{",
@@ -137,12 +140,16 @@ def render(alef_crate: dict) -> str:
             "};",
             "",
         ]
-    bindings = [language.upper() for language in TARGETS if language != "rust"]
+    order = list(SUPPORT_TIERS.values())
+    bindings = sorted(
+        (language for language in DISPLAY_NAMES if language != CORE),
+        key=lambda language: order.index(support_tier(alef_crate, language)),
+    )
     lines += [
         "/// Every language binding, ordered by tier.",
         "#[rustfmt::skip]",
         f"pub const BINDINGS: [PackageCoordinate; {len(bindings)}] = [",
-        *(f"    {binding}," for binding in bindings),
+        *(f"    {binding.upper()}," for binding in bindings),
         "];",
         "",
     ]

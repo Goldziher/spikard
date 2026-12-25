@@ -208,7 +208,8 @@ impl Extension for HttpExtension {
     ///
     /// For Dart, export the typed `App` and repair its bridge; see [`emit::dart`].
     ///
-    /// For Swift, add an `App` whose server configuration takes effect; see [`emit::swift`].
+    /// For Swift, add an `App` whose server configuration takes effect, and fit the handler bridge to the
+    /// `Handler` trait; see [`emit::swift`].
     ///
     /// # Errors
     ///

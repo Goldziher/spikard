@@ -68,8 +68,9 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-const jwtAuth = { enabled: true, algorithm: "HS256", leeway: 0, secret: requiredEnv("JWT_SECRET") };
-const apiKeyAuth = { enabled: true, keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
+// The secret needs at least 32 bytes.
+const jwtAuth = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
+const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
@@ -82,6 +83,10 @@ app.get("/report", { apiKeyAuth }, () => ({ content: { orders: 12 } }));
 
 await app.run();
 ```
+
+An older version of the package ignores these options. Send a request without a token to each protected route, and expect a 401, before you rely on them.
+
+The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
 
 ## Configuration
 

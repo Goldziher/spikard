@@ -20,10 +20,10 @@ app
       compression: { gzip: true },
       bodyLimit: 1024,
       requestTimeout: 5,
-      rateLimit: { perSecond: 10, burst: 20 },
+      rateLimit: { requests: 10, burst: 20 },
       requestId: true,
-      jwtAuth: { enabled: true, algorithm: "HS256", leeway: 0 },
-      apiKeyAuth: { enabled: true, keys: [], headerName: "X-API-Key" },
+      jwtAuth: { key: { type: "secret", secret: "a-secret-of-at-least-32-bytes-for-tests" }, leewaySecs: 0 },
+      apiKeyAuth: { keys: ["key"], headerName: "X-API-Key" },
       authorization: { requiredScopes: ["orders:write"] },
     },
     async (request) => {

@@ -5,12 +5,12 @@
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{HeaderValue, Request, Response, StatusCode, header};
+use axum::http::{HeaderValue, Request, StatusCode, header};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use spikard_http::{
-    Handler, HandlerResult, JsonRpcConfig, JsonRpcMethodInfo, Method, ParameterValidator, RequestData, Route,
-    SchemaValidator, Server, ServerConfig,
+    Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, ParameterValidator, RequestData,
+    Route, SchemaValidator, Server, ServerConfig,
 };
 use std::future::Future;
 use std::path::Path;
@@ -106,13 +106,9 @@ pub fn send(request: Request<Body>) -> Exchange {
 struct Capture(Arc<Mutex<Option<RequestData>>>);
 
 impl Handler for Capture {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         *self.0.lock().expect("capture lock") = Some(request_data);
-        Box::pin(async { Ok(Response::new(Body::from("{}"))) })
+        Box::pin(async { Ok(HttpResponse::json(json!({}))) })
     }
 }
 

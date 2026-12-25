@@ -63,6 +63,7 @@ def outputs(version: str, root: Path = platforms.ROOT) -> dict[str, str]:
     return {
         "version": version,
         "tag": f"v{version}",
+        "preview_version": platforms.preview_version(version),
         "npm_tag": npm_tag(version),
         "npm_tag_wasm": npm_tag(versions["wasm"]),
         "prerelease": str("-" in version).lower(),
@@ -153,7 +154,13 @@ def main(argv: list[str]) -> int:
         if release:
             check_tag(arguments.root, version, arguments.wait_minutes * 60)
         plan = outputs(version, arguments.root)
-    except (PlanError, tier_versions.TierError, changelog.ChangelogError, verify_registries.RegistryError) as error:
+    except (
+        PlanError,
+        platforms.PlatformError,
+        tier_versions.TierError,
+        changelog.ChangelogError,
+        verify_registries.RegistryError,
+    ) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
     print(f"{'release' if release else 'rehearsal, nothing is published'}: {json.dumps(plan)}")

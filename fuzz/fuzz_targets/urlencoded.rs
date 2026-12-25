@@ -20,8 +20,9 @@ fn form_fields(body: &[u8]) -> Option<BTreeSet<String>> {
         exchange.status
     );
     let received = exchange.received?;
-    planted_bug(received.body.to_string().as_bytes());
-    let fields = received.body.as_object().expect("a form is an object");
+    let form = received.json().expect("a parsed form is JSON");
+    planted_bug(form.to_string().as_bytes());
+    let fields = form.as_object().expect("a form is an object");
     Some(fields.keys().cloned().collect())
 }
 

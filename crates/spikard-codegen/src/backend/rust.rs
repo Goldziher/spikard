@@ -39,6 +39,7 @@ pub(super) const PROFILE: Profile = Profile {
         "Body",
         "Credentials",
         "Deserialize",
+        "HandlerError",
         "HandlerResult",
         "JsonSchema",
         "Method",

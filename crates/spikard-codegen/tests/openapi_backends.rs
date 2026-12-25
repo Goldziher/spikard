@@ -595,7 +595,7 @@ fn the_runtime_checks_a_token_and_a_key() {
             [
                 ".jwt_auth(security.token.clone())",
                 "required_roles: vec![\"editor\".to_owned()],",
-                ".api_key_auth(api_key(\"X-Notes-Key\", &security.key)?)",
+                ".api_key_auth(api_key(\"X-Notes-Key\", &security.key))",
             ],
         ),
         (
@@ -603,7 +603,7 @@ fn the_runtime_checks_a_token_and_a_key() {
             [
                 "\"jwt_auth\": security.token",
                 "AuthorizationConfig(required_roles=[\"editor\"], require_all=True)",
-                "ApiKeyAuthConfig(enabled=True, keys=security.key, header_name=\"X-Notes-Key\")",
+                "ApiKeyConfig(keys=security.key, header_name=\"X-Notes-Key\")",
             ],
         ),
         (
@@ -611,7 +611,7 @@ fn the_runtime_checks_a_token_and_a_key() {
             [
                 "jwtAuth: security.token,",
                 "authorization: { requiredRoles: [\"editor\"], requireAll: true },",
-                "apiKeyAuth: { enabled: true, keys: security.key, headerName: \"X-Notes-Key\" },",
+                "apiKeyAuth: { keys: security.key, headerName: \"X-Notes-Key\" },",
             ],
         ),
         (
@@ -619,7 +619,7 @@ fn the_runtime_checks_a_token_and_a_key() {
             [
                 "jwt_auth: security.token",
                 "AuthorizationConfig.new(required_roles: [\"editor\"], require_all: true)",
-                "ApiKeyAuthConfig.new(enabled: true, keys: security.key, header_name: \"X-Notes-Key\")",
+                "ApiKeyConfig.new(keys: security.key, header_name: \"X-Notes-Key\")",
             ],
         ),
     ] {

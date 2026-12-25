@@ -40,7 +40,11 @@
   "expected_response": {
     "status_code": 403,
     "body": {
-      "detail": "CORS request from origin 'null' not allowed"
+      "type": "https://goldziher.github.io/spikard/errors/origin-not-allowed",
+      "title": "Origin Not Allowed",
+      "status": 403,
+      "detail": "CORS request from origin 'null' not allowed",
+      "code": "origin_not_allowed"
     }
   },
   "tags": ["cors", "null_origin", "security", "error"]

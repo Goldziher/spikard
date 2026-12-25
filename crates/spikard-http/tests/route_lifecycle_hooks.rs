@@ -4,11 +4,14 @@
 //! effect on a route unless that route names it — the old behavior threaded the same registered
 //! hook set into every route unconditionally, which is exactly the bug this covers.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::{HeaderValue, StatusCode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HookResult, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig, RequestData, Route,
-    ServerConfig, response_hook,
+    Handler, HandlerResult, HookResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
+    RequestData, Route, ServerConfig, response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -17,17 +20,8 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from("ok"))
-                .unwrap())
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::text("ok")) })
     }
 }
 
@@ -81,7 +75,7 @@ async fn route_naming_registered_hook_gets_its_effect() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
     let response = server.get("/with-hook").await;
 
     assert_eq!(response.status_code(), StatusCode::OK);
@@ -104,7 +98,7 @@ async fn route_without_lifecycle_hooks_config_does_not_run_registered_hook() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
     let response = server.get("/without-hook").await;
 
     assert_eq!(response.status_code(), StatusCode::OK);

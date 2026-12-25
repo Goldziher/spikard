@@ -12,13 +12,14 @@ mod counting_allocator;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::http::{Request, Response, StatusCode, header};
+use axum::http::{HeaderValue, Request, StatusCode, header};
 use bytes::Bytes;
 use counting_allocator::{Allocations, measure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use spikard_http::{
-    Handler, HandlerResult, Method, ParameterValidator, RequestData, Route, SchemaValidator, Server, ServerConfig,
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, SchemaValidator, Server,
+    ServerConfig,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -44,7 +45,7 @@ const UPDATE_COMMIT: &str = "ALLOCATION_BUDGET_COMMIT";
 
 type Measurements = BTreeMap<String, Allocations>;
 
-type Reply = fn(&RequestData) -> Response<Body>;
+type Reply = fn(&RequestData) -> HttpResponse;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,27 +71,18 @@ struct ReplyHandler {
 }
 
 impl Handler for ReplyHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Ok((self.reply)(&request_data)) })
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok((self.reply)(&request)) })
     }
 }
 
-fn text_reply(_request: &RequestData) -> Response<Body> {
-    Response::builder()
-        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
-        .body(Body::from("Hello, World!"))
-        .expect("the response is valid")
+fn text_reply(_request: &RequestData) -> HttpResponse {
+    HttpResponse::text("Hello, World!")
 }
 
-fn json_reply(value: &impl Serialize) -> Response<Body> {
-    Response::builder()
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(serde_json::to_vec(value).expect("the reply serializes")))
-        .expect("the response is valid")
+fn json_reply(value: &impl Serialize) -> HttpResponse {
+    HttpResponse::bytes(serde_json::to_vec(value).expect("the reply serializes"))
+        .with_header(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))
 }
 
 #[derive(Serialize)]
@@ -100,7 +92,7 @@ struct Greeting {
     score: f64,
 }
 
-fn greeting_reply(_request: &RequestData) -> Response<Body> {
+fn greeting_reply(_request: &RequestData) -> HttpResponse {
     json_reply(&Greeting {
         message: "Hello, World!",
         active: true,
@@ -108,17 +100,12 @@ fn greeting_reply(_request: &RequestData) -> Response<Body> {
     })
 }
 
-fn parameters_reply(request: &RequestData) -> Response<Body> {
-    json_reply(
-        request
-            .validated_params
-            .as_deref()
-            .expect("the route validates parameters"),
-    )
+fn parameters_reply(request: &RequestData) -> HttpResponse {
+    json_reply(request.validated_params().expect("the route validates parameters"))
 }
 
-fn body_reply(request: &RequestData) -> Response<Body> {
-    json_reply(&*request.body)
+fn body_reply(request: &RequestData) -> HttpResponse {
+    json_reply(request.json().expect("the route validates a JSON body"))
 }
 
 /// The schema of a route in the benchmark workloads, which measure the same requests over HTTP.

@@ -7,7 +7,8 @@
 //! - [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457.html)
 //! - [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html)
 
-use crate::validation::ValidationError;
+use crate::problem_code::ProblemCode;
+use crate::validation::{ValidationError, ValidationErrorDetail};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,10 +32,13 @@ use std::collections::HashMap;
 ///   "type": "https://goldziher.github.io/spikard/errors/validation-error",
 ///   "title": "Request Validation Failed",
 ///   "status": 422,
-///   "detail": "2 validation errors in request body",
+///   "detail": "2 validation errors in request",
+///   "code": "validation_error",
 ///   "errors": [...]
 /// }
 /// ```
+///
+/// Every problem that Spikard builds has a registered [`ProblemCode`] in `code`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProblemDetails {
     /// A URI reference that identifies the problem type.
@@ -60,10 +64,55 @@ pub struct ProblemDetails {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
 
+    /// Stable machine identifier of the problem.
+    ///
+    /// The codes that Spikard uses are listed by [`ProblemCode`]. An application that defines its own problem
+    /// type sets its own code; without one the value is `about_blank`.
+    #[serde(default = "about_blank_code")]
+    pub code: String,
+
+    /// One entry for each part of the request that failed validation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<ProblemFieldError>,
+
     /// Extension members - problem-type-specific data.
-    /// For validation errors, this typically contains an "errors" array.
+    /// A key must not repeat the name of another member of the document.
     #[serde(flatten, skip_serializing_if = "HashMap::is_empty")]
     pub extensions: HashMap<String, serde_json::Value>,
+}
+
+/// One part of a request that failed validation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProblemFieldError {
+    /// Kind of the failure, for example `missing` or `string_too_short`
+    #[serde(rename = "type")]
+    pub error_type: String,
+    /// Path to the rejected value, starting with the part of the request, for example `body`
+    pub loc: Vec<String>,
+    /// Human-readable message
+    pub msg: String,
+    /// The rejected value
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<Value>,
+    /// Limits of the rule that failed, for example `{"min_length": 8}`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ctx: Option<Value>,
+}
+
+impl From<ValidationErrorDetail> for ProblemFieldError {
+    fn from(detail: ValidationErrorDetail) -> Self {
+        Self {
+            error_type: detail.error_type,
+            loc: detail.loc,
+            msg: detail.msg,
+            input: Some(detail.input),
+            ctx: detail.ctx,
+        }
+    }
+}
+
+fn about_blank_code() -> String {
+    "about_blank".to_string()
 }
 
 // ~keep Load-bearing for codegen, not just ergonomics. `extensions` is a
@@ -82,37 +131,36 @@ impl Default for ProblemDetails {
             status: 500,
             detail: None,
             instance: None,
+            code: "about_blank".to_string(),
+            errors: Vec::new(),
             extensions: HashMap::new(),
         }
     }
 }
 
 impl ProblemDetails {
-    /// Standard type URI for validation errors (422)
-    pub const TYPE_VALIDATION_ERROR: &'static str = "https://goldziher.github.io/spikard/errors/validation-error";
-
-    /// Standard type URI for not found errors (404)
-    pub const TYPE_NOT_FOUND: &'static str = "https://goldziher.github.io/spikard/errors/not-found";
-
-    /// Standard type URI for method not allowed (405)
-    pub const TYPE_METHOD_NOT_ALLOWED: &'static str = "https://goldziher.github.io/spikard/errors/method-not-allowed";
-
-    /// Standard type URI for internal server error (500)
-    pub const TYPE_INTERNAL_SERVER_ERROR: &'static str =
-        "https://goldziher.github.io/spikard/errors/internal-server-error";
-
-    /// Standard type URI for bad request (400)
-    pub const TYPE_BAD_REQUEST: &'static str = "https://goldziher.github.io/spikard/errors/bad-request";
+    /// Create the problem that the registry defines for a code.
+    #[must_use]
+    pub fn from_code(code: ProblemCode) -> Self {
+        Self::new(code.type_uri(), code.title(), code.status())
+    }
 
     /// Create a new `ProblemDetails` with required fields
+    ///
+    /// `code` is the registered code of `type_uri`, or `about_blank` when the registry does not have it.
     #[must_use]
     pub fn new(type_uri: impl Into<String>, title: impl Into<String>, status: StatusCode) -> Self {
+        let type_uri = type_uri.into();
+        let code =
+            ProblemCode::from_type_uri(&type_uri).map_or_else(about_blank_code, |code| code.as_str().to_string());
         Self {
-            type_uri: type_uri.into(),
+            type_uri,
             title: title.into(),
             status: status.as_u16(),
             detail: None,
             instance: None,
+            code,
+            errors: Vec::new(),
             extensions: HashMap::new(),
         }
     }
@@ -131,20 +179,62 @@ impl ProblemDetails {
         self
     }
 
-    /// Add an extension field
+    /// Set the validation failures, and the detail to their number when no detail is set
+    ///
+    /// They replace an extension member `errors`.
     #[must_use]
-    pub fn with_extension(mut self, key: impl Into<String>, value: Value) -> Self {
-        self.extensions.insert(key.into(), value);
+    pub fn with_errors(mut self, errors: Vec<ProblemFieldError>) -> Self {
+        self.extensions.remove("errors");
+        self.detail = self.detail.or_else(|| {
+            Some(if errors.len() == 1 {
+                "1 validation error in request".to_string()
+            } else {
+                format!("{} validation errors in request", errors.len())
+            })
+        });
+        self.errors = errors;
         self
     }
 
-    /// Add all extensions from a JSON object
+    /// Add the ID of the request as the extension member `request_id`
+    #[must_use]
+    pub fn with_request_id(self, id: &str) -> Self {
+        self.with_extension("request_id", Value::String(id.to_string()))
+    }
+
+    /// Add an extension field
+    ///
+    /// The key `code` sets [`code`](Self::code); a value that is not a string is stored as its JSON text. The
+    /// key `errors` replaces the list in [`errors`](Self::errors).
+    #[must_use]
+    pub fn with_extension(mut self, key: impl Into<String>, value: Value) -> Self {
+        self.set_extension(key.into(), value);
+        self
+    }
+
+    // ~keep serde writes a flattened key next to the field of the same name, and what a client reads from a
+    // document with a duplicate member depends on its parser.
+    fn set_extension(&mut self, key: String, value: Value) {
+        if key == "code" {
+            self.code = match value {
+                Value::String(code) => code,
+                other => other.to_string(),
+            };
+            return;
+        }
+        if key == "errors" {
+            self.errors.clear();
+        }
+        self.extensions.insert(key, value);
+    }
+
+    /// Add all extensions from a JSON object, with the rules of [`with_extension`](Self::with_extension)
     #[must_use]
     #[allow(clippy::needless_pass_by_value)]
     pub fn with_extensions(mut self, extensions: Value) -> Self {
         if let Some(obj) = extensions.as_object() {
             for (key, value) in obj {
-                self.extensions.insert(key.clone(), value.clone());
+                self.set_extension(key.clone(), value.clone());
             }
         }
         self
@@ -157,76 +247,34 @@ impl ProblemDetails {
     /// - `title`: "Request Validation Failed"
     /// - `status`: 422
     /// - `detail`: Summary of error count
-    /// - `errors`: Array of validation error details (as extension field)
+    /// - `code`: `validation_error`
+    /// - `errors`: Array of validation error details
     #[must_use]
     pub fn from_validation_error(error: &ValidationError) -> Self {
-        let error_count = error.errors.len();
-        let detail = if error_count == 1 {
-            "1 validation error in request".to_string()
-        } else {
-            format!("{error_count} validation errors in request")
-        };
-
-        let errors_json = serde_json::to_value(&error.errors).unwrap_or_else(|_| serde_json::Value::Array(vec![]));
-
-        Self::new(
-            Self::TYPE_VALIDATION_ERROR,
-            "Request Validation Failed",
-            StatusCode::UNPROCESSABLE_ENTITY,
-        )
-        .with_detail(detail)
-        .with_extension("errors", errors_json)
+        Self::from_code(ProblemCode::ValidationError)
+            .with_errors(error.errors.iter().cloned().map(ProblemFieldError::from).collect())
     }
 
     /// Create a not found error
     pub fn not_found(detail: impl Into<String>) -> Self {
-        Self::new(Self::TYPE_NOT_FOUND, "Resource Not Found", StatusCode::NOT_FOUND).with_detail(detail)
+        Self::from_code(ProblemCode::NotFound).with_detail(detail)
     }
 
     /// Create a method not allowed error
     pub fn method_not_allowed(detail: impl Into<String>) -> Self {
-        Self::new(
-            Self::TYPE_METHOD_NOT_ALLOWED,
-            "Method Not Allowed",
-            StatusCode::METHOD_NOT_ALLOWED,
-        )
-        .with_detail(detail)
+        Self::from_code(ProblemCode::MethodNotAllowed).with_detail(detail)
     }
 
     /// Create an internal server error
-    pub fn internal_server_error(detail: impl Into<String>) -> Self {
-        Self::new(
-            Self::TYPE_INTERNAL_SERVER_ERROR,
-            "Internal Server Error",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-        .with_detail(detail)
-    }
-
-    /// Create an internal server error with debug information
     ///
-    /// Includes exception details, traceback, and request data for debugging.
-    /// Only use in development/debug mode.
-    pub fn internal_server_error_debug(
-        detail: impl Into<String>,
-        exception: impl Into<String>,
-        traceback: impl Into<String>,
-        request_data: Value,
-    ) -> Self {
-        Self::new(
-            Self::TYPE_INTERNAL_SERVER_ERROR,
-            "Internal Server Error",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-        .with_detail(detail)
-        .with_extension("exception", Value::String(exception.into()))
-        .with_extension("traceback", Value::String(traceback.into()))
-        .with_extension("request_data", request_data)
+    /// The detail is sent to the client, so it must not contain exception text or paths.
+    pub fn internal_server_error(detail: impl Into<String>) -> Self {
+        Self::from_code(ProblemCode::InternalServerError).with_detail(detail)
     }
 
     /// Create a bad request error
     pub fn bad_request(detail: impl Into<String>) -> Self {
-        Self::new(Self::TYPE_BAD_REQUEST, "Bad Request", StatusCode::BAD_REQUEST).with_detail(detail)
+        Self::from_code(ProblemCode::BadRequest).with_detail(detail)
     }
 
     /// Get the HTTP status code
@@ -284,14 +332,27 @@ mod tests {
 
         let problem = ProblemDetails::from_validation_error(&validation_error);
 
-        assert_eq!(problem.type_uri, ProblemDetails::TYPE_VALIDATION_ERROR);
+        assert_eq!(problem.type_uri, ProblemCode::ValidationError.type_uri());
         assert_eq!(problem.title, "Request Validation Failed");
         assert_eq!(problem.status, 422);
         assert_eq!(problem.detail, Some("2 validation errors in request".to_string()));
 
-        let errors = problem.extensions.get("errors").unwrap();
-        assert!(errors.is_array());
-        assert_eq!(errors.as_array().unwrap().len(), 2);
+        assert_eq!(problem.code, "validation_error");
+
+        let document = serde_json::to_value(&problem).unwrap();
+        assert_eq!(
+            document["errors"],
+            json!([
+                {"type": "missing", "loc": ["body", "username"], "msg": "Field required", "input": ""},
+                {
+                    "type": "string_too_short",
+                    "loc": ["body", "password"],
+                    "msg": "String should have at least 8 characters",
+                    "input": "pass",
+                    "ctx": {"min_length": 8}
+                }
+            ])
+        );
     }
 
     #[test]
@@ -315,38 +376,78 @@ mod tests {
         assert_eq!(parsed["detail"], "Your current balance is 30, but that costs 50.");
         assert_eq!(parsed["instance"], "/account/12345/msgs/abc");
         assert_eq!(parsed["balance"], 30);
+        assert_eq!(parsed["code"], "about_blank");
+        assert!(parsed.get("errors").is_none());
     }
 
     #[test]
     fn test_not_found_error() {
         let problem = ProblemDetails::not_found("No route matches GET /api/users/999");
 
-        assert_eq!(problem.type_uri, ProblemDetails::TYPE_NOT_FOUND);
+        assert_eq!(problem.type_uri, ProblemCode::NotFound.type_uri());
         assert_eq!(problem.title, "Resource Not Found");
         assert_eq!(problem.status, 404);
         assert_eq!(problem.detail, Some("No route matches GET /api/users/999".to_string()));
     }
 
     #[test]
-    fn test_internal_server_error_debug() {
-        let request_data = json!({
-            "path_params": {},
-            "query_params": {},
-            "body": {"username": "test"}
-        });
+    fn a_problem_takes_every_member_from_its_code() {
+        for code in ProblemCode::iter() {
+            let problem = ProblemDetails::from_code(code);
 
-        let problem = ProblemDetails::internal_server_error_debug(
-            "Python handler raised KeyError",
-            "KeyError: 'username'",
-            "Traceback (most recent call last):\n  ...",
-            request_data,
+            assert_eq!(problem.code, code.as_str());
+            assert_eq!(problem.type_uri, code.type_uri());
+            assert_eq!(problem.title, code.title());
+            assert_eq!(problem.status, code.status().as_u16());
+            assert_eq!(problem.detail, None);
+        }
+    }
+
+    #[test]
+    fn a_registered_type_uri_gives_the_code() {
+        let problem = ProblemDetails::new(
+            ProblemCode::Unauthorized.type_uri(),
+            "Missing API key",
+            StatusCode::UNAUTHORIZED,
         );
 
-        assert_eq!(problem.type_uri, ProblemDetails::TYPE_INTERNAL_SERVER_ERROR);
-        assert_eq!(problem.status, 500);
-        assert!(problem.extensions.contains_key("exception"));
-        assert!(problem.extensions.contains_key("traceback"));
-        assert!(problem.extensions.contains_key("request_data"));
+        assert_eq!(problem.code, "unauthorized");
+        assert_eq!(problem.title, "Missing API key");
+    }
+
+    #[test]
+    fn a_problem_without_a_code_and_errors_can_be_read() {
+        let problem: ProblemDetails =
+            serde_json::from_value(json!({"type": "about:blank", "title": "Teapot", "status": 418})).unwrap();
+
+        assert_eq!(problem.code, "about_blank");
+        assert_eq!(problem.code, ProblemDetails::default().code);
+        assert!(problem.errors.is_empty());
+        assert!(problem.extensions.is_empty());
+    }
+
+    #[test]
+    fn a_problem_with_errors_survives_a_round_trip() {
+        let error = ProblemFieldError {
+            error_type: "missing".to_string(),
+            loc: vec!["body".to_string(), "name".to_string()],
+            msg: "Field required".to_string(),
+            input: None,
+            ctx: None,
+        };
+        let problem = ProblemDetails::from_code(ProblemCode::ValidationError)
+            .with_detail("The name is missing")
+            .with_errors(vec![error.clone()])
+            .with_request_id("req-1");
+
+        let read: ProblemDetails = serde_json::from_str(&problem.to_json().unwrap()).unwrap();
+
+        assert_eq!(read.errors, vec![error]);
+        assert_eq!(read.detail.as_deref(), Some("The name is missing"));
+        assert_eq!(
+            read.extensions,
+            HashMap::from([("request_id".to_string(), json!("req-1"))])
+        );
     }
 
     #[test]
@@ -364,6 +465,48 @@ mod tests {
         let problem = ProblemDetails::from_validation_error(&validation_error);
         assert_eq!(problem.status, 422);
         assert_eq!(problem.detail, Some("1 validation error in request".to_string()));
+    }
+
+    #[test]
+    fn an_extension_named_code_sets_the_code_once() {
+        let problem = || ProblemDetails::new("https://example.com/credit", "No credit", StatusCode::PAYMENT_REQUIRED);
+
+        let documents = [
+            problem().with_extension("code", json!("out_of_credit")),
+            problem().with_extensions(json!({"code": "out_of_credit"})),
+        ];
+
+        for document in documents {
+            let text = document.to_json().unwrap();
+            assert_eq!(text.matches("\"code\"").count(), 1, "{text}");
+            assert_eq!(document.code, "out_of_credit");
+        }
+        assert_eq!(problem().with_extension("code", json!(1001)).code, "1001");
+    }
+
+    #[test]
+    fn errors_are_written_once_and_the_last_call_wins() {
+        let listed = || ProblemDetails::from_code(ProblemCode::ValidationError);
+        let failure = ProblemFieldError {
+            error_type: "missing".to_string(),
+            ..ProblemFieldError::default()
+        };
+
+        let custom = listed()
+            .with_errors(vec![failure.clone()])
+            .with_extension("errors", json!(["custom"]))
+            .to_json()
+            .unwrap();
+        let standard = listed()
+            .with_extension("errors", json!(["custom"]))
+            .with_errors(vec![failure])
+            .to_json()
+            .unwrap();
+
+        assert_eq!(custom.matches("\"errors\"").count(), 1, "{custom}");
+        assert!(custom.contains(r#""errors":["custom"]"#), "{custom}");
+        assert_eq!(standard.matches("\"errors\"").count(), 1, "{standard}");
+        assert!(standard.contains(r#""errors":[{"type":"missing""#), "{standard}");
     }
 
     #[test]

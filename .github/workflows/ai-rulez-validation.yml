@@ -26,8 +26,6 @@ jobs:
           python3 scripts/sync_plugin_version.py --check
           python3 scripts/sync_public_skills.py --check
           python3 scripts/tests/test_public_skills.py
-          python3 scripts/tests/test_sync_skill_examples.py
-          python3 scripts/sync_skill_examples.py --check
       - uses: xberg-io/actions/install-bats@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
       - name: Test the MCP launcher and the npm packages of the CLI
         run: |

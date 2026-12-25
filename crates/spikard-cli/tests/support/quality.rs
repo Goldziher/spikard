@@ -1123,7 +1123,7 @@ end
             r#"<?php
 declare(strict_types=1);
 
-namespace SpikardGenerated;
+namespace Symfony\Component\Routing\Attribute;
 
 #[\Attribute(\Attribute::TARGET_METHOD)]
 final class Route
@@ -1251,6 +1251,33 @@ class EnumType extends Type
     /** @param array<string, mixed> $config */
     public function __construct(array $config = [])
     {
+    }
+}
+
+class CustomScalarType extends Type
+{
+    /** @param array<string, mixed> $config */
+    public function __construct(array $config)
+    {
+    }
+}
+
+class Directive
+{
+    /** @param array<string, mixed> $config */
+    public function __construct(array $config)
+    {
+    }
+}
+
+namespace GraphQL;
+
+class GraphQL
+{
+    /** @return array<string, \GraphQL\Type\Definition\Directive> */
+    public static function getStandardDirectives(): array
+    {
+        return [];
     }
 }
 
@@ -1383,14 +1410,17 @@ end
 ";
 
 const RUBY_SPIKARD_STUB: &str = r"module Spikard
-  class JwtAuthConfig
+  class JwtConfig
     def initialize(**) = nil
   end
 
-  class ApiKeyAuthConfig < JwtAuthConfig
+  class JwtKeySourceSecret < JwtConfig
   end
 
-  class AuthorizationConfig < JwtAuthConfig
+  class ApiKeyConfig < JwtConfig
+  end
+
+  class AuthorizationConfig < JwtConfig
   end
 
   class App
@@ -1557,11 +1587,15 @@ class Response:
         self, content: str | None = None, status_code: int = 200, headers: dict[str, str] | None = None
     ) -> None: ...
 
-class JwtAuthConfig:
-    def __init__(self, enabled: bool, algorithm: str, leeway: int, secret: str | None = None) -> None: ...
+class JwtKeySource:
+    @staticmethod
+    def secret(secret: str) -> JwtKeySource: ...
 
-class ApiKeyAuthConfig:
-    def __init__(self, enabled: bool, keys: list[str], header_name: str) -> None: ...
+class JwtConfig:
+    def __init__(self, *, key: JwtKeySource) -> None: ...
+
+class ApiKeyConfig:
+    def __init__(self, keys: list[str], header_name: str) -> None: ...
 
 class AuthorizationConfig:
     def __init__(self, required_roles: list[str], *, require_all: bool = True) -> None: ...

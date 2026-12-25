@@ -8,7 +8,7 @@
 - docs/comparison.md: every table cell about another framework links a source pinned to a commit, and the page
   has no performance number.
 - crates/*/README.md: every crate outside the stable set has a README that calls it preview or internal. A README
-  that alef generates is checked at its source: its template includes the tier notice, and the notice names its language.
+  that alef generates is checked at its source: its template includes the tier notice, and the notice has a text for its tier.
 - README.md, docs/ and templates/readme/: every statement that gRPC or GraphQL calls are served says that this is a
   preview in the Rust crates only, or that something cannot do it. A statement that names one of the two and a language
   binding needs such a label or denial, whatever it says, unless it is about generated code. A page about one of the two
@@ -240,8 +240,11 @@ def check_tier_notices(root: Path) -> tuple[int, list[str]]:
         if language != CORE_LANGUAGE
     }
     for language, entry in entries.items():
-        if f'"{language}"' not in notice:
-            problems.append(f"{README_TEMPLATES}/{TIER_NOTICE}: names no tier for {language}")
+        tier = entry.get("tier")
+        if tier is None:
+            problems.append(f"alef.toml: the {language} README has no `tier`")
+        elif not re.search(rf"if tier == {tier} %\}}", notice):
+            problems.append(f"{README_TEMPLATES}/{TIER_NOTICE}: has no text for tier {tier}, needed for {language}")
         template = f"{README_TEMPLATES}/{entry['template']}"
         if TIER_INCLUDE not in (root / template).read_text(encoding="utf-8"):
             problems.append(f"{template}: does not include {TIER_NOTICE}, needed for {language}")

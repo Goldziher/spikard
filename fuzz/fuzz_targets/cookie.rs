@@ -20,7 +20,7 @@ fuzz_target!(|data: &[u8]| -> Corpus {
     let received = send(request).received.expect("the route accepts every cookie");
 
     let text = value.to_str().unwrap_or_default();
-    for (name, value) in received.cookies.iter() {
+    for (name, value) in received.cookies() {
         assert!(!name.is_empty(), "empty cookie name");
         assert!(text.contains(name.as_str()), "invented name {name:?}");
         assert!(text.contains(value.as_str()), "invented value {value:?}");

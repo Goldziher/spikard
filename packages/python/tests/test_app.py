@@ -225,7 +225,7 @@ def test_a_response_object_sets_status_headers_and_body(client: Client) -> None:
 @pytest.mark.parametrize("path", ["/raise-sync", "/raise-async"])
 def test_an_exception_in_a_handler_is_a_fixed_problem_and_the_server_keeps_running(client: Client, path: str) -> None:
     reply = client.send("GET", path)
-    assert (reply.status, reply.json["detail"]) == (500, "The request handler failed")
+    assert (reply.status, reply.json["detail"]) == (500, "The server failed to process the request")
     assert "refused" not in reply.text
     assert client.send("GET", "/items/7?tags=a").status == 200
 

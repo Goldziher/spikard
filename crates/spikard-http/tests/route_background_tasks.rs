@@ -4,11 +4,15 @@
 //! `background_event_logging_second_payload`): POST an event, get 202 back immediately, and see
 //! the event recorded by a job that ran after the response was produced.
 
+#[path = "common/problems.rs"]
+mod problems;
+
 use axum::http::StatusCode;
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    BackgroundHandle, BackgroundTaskConfig, Handler, HandlerResult, Method, RequestData, Route, ServerConfig,
+    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, HttpResponse, Method, ProblemCode,
+    RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -24,25 +28,26 @@ struct EnqueueEventHandler {
     events: EventLog,
 }
 
+fn unavailable(detail: &str) -> Error {
+    Error::Rejected {
+        code: ProblemCode::ServiceUnavailable,
+        detail: Some(detail.to_string()),
+        retry_after: None,
+    }
+}
+
 impl Handler for EnqueueEventHandler {
-    fn call(
-        &self,
-        request: axum::http::Request<axum::body::Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let events = Arc::clone(&self.events);
-        let background = request.extensions().get::<BackgroundHandle>().cloned();
+        let background = request_data.extensions().get::<BackgroundHandle>().cloned();
 
         Box::pin(async move {
             let Some(background) = background else {
-                return Err((
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    json!({"error": "no background handle"}).to_string(),
-                ));
+                return Err(unavailable("no background handle"));
             };
 
             let event = request_data
-                .body
+                .json()?
                 .get("event")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default()
@@ -53,13 +58,9 @@ impl Handler for EnqueueEventHandler {
                     events.lock().expect("event log lock").push(event);
                     Ok(())
                 })
-                .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+                .map_err(|error| unavailable(&error.to_string()))?;
 
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::ACCEPTED)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(json!({"status": "queued"}).to_string()))
-                .unwrap())
+            Ok(HttpResponse::json(json!({"status": "queued"})).with_status(StatusCode::ACCEPTED))
         })
     }
 }
@@ -71,12 +72,8 @@ struct QueueFloodingHandler;
 const SLOW_JOB_COUNT: usize = 64;
 
 impl Handler for QueueFloodingHandler {
-    fn call(
-        &self,
-        request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let background = request.extensions().get::<BackgroundHandle>().cloned();
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        let background = request_data.extensions().get::<BackgroundHandle>().cloned();
         Box::pin(async move {
             let background = background.expect("background handle");
             let mut rejected = 0_usize;
@@ -91,10 +88,7 @@ impl Handler for QueueFloodingHandler {
                     rejected += 1;
                 }
             }
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from(rejected.to_string()))
-                .unwrap())
+            Ok(HttpResponse::text(rejected.to_string()))
         })
     }
 }
@@ -154,7 +148,7 @@ async fn await_events(events: &EventLog, expected: usize) -> Vec<String> {
 #[tokio::test]
 async fn handler_enqueues_a_background_job_that_runs_after_the_response() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(true, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(true, Arc::clone(&events)).expect("router"));
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 
@@ -173,7 +167,7 @@ async fn handler_enqueues_a_background_job_that_runs_after_the_response() {
 #[tokio::test]
 async fn background_jobs_from_successive_requests_all_execute() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(true, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(true, Arc::clone(&events)).expect("router"));
 
     for event in ["alpha", "beta"] {
         let response = server.post("/background/events").json(&json!({"event": event})).await;
@@ -190,7 +184,7 @@ async fn background_jobs_from_successive_requests_all_execute() {
 #[tokio::test]
 async fn no_background_handle_reaches_handlers_when_background_tasks_are_disabled() {
     let events: EventLog = Arc::new(Mutex::new(Vec::new()));
-    let server = axum_test::TestServer::new(build_router(false, Arc::clone(&events)).expect("router"));
+    let server = problems::server(build_router(false, Arc::clone(&events)).expect("router"));
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 
@@ -239,7 +233,7 @@ async fn queue_overflow_is_reported_to_the_handler_rather_than_dropped() {
         Vec::new(),
     )
     .expect("router");
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.post("/background/events").json(&json!({"event": "alpha"})).await;
 

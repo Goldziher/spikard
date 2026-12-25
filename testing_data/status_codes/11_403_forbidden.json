@@ -16,7 +16,11 @@
   "expected_response": {
     "status_code": 403,
     "body": {
-      "detail": "Not enough permissions"
+      "type": "https://goldziher.github.io/spikard/errors/forbidden",
+      "title": "Forbidden",
+      "status": 403,
+      "detail": "The authenticated caller does not satisfy this route's authorization requirement",
+      "code": "forbidden"
     }
   },
   "notes": "403 Forbidden - authenticated but lacks required permissions"

@@ -1,15 +1,13 @@
 ```rust
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{App, RequestContext, ServerConfig, get};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, ServerConfig, get};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-fn dependency<T: Send + Sync + 'static>(ctx: &RequestContext, key: &str) -> Result<Arc<T>, (StatusCode, String)> {
+fn dependency<T: Send + Sync + 'static>(ctx: &RequestContext, key: &str) -> Result<Arc<T>, HandlerError> {
     ctx.dependencies()
         .and_then(|dependencies| dependencies.get(key))
-        .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "missing dependency".to_string()))
+        .ok_or_else(|| HandlerError::internal(format!("missing dependency: {key}")))
 }
 
 #[tokio::main]
@@ -32,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: RequestContext| async move {
             let shop: Arc<String> = dependency(&ctx, "shop")?;
             let visit: Arc<u64> = dependency(&ctx, "visit")?;
-            Ok(Json(json!({ "shop": *shop, "visit": *visit })).into_response())
+            Ok(HttpResponse::json(json!({ "shop": *shop, "visit": *visit })))
         },
     )?;
 

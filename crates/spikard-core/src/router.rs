@@ -1,8 +1,10 @@
 //! Route management and handler registration
 
-use crate::http::{ApiKeyAuthConfig, AuthorizationConfig, JwtAuthConfig, LifecycleHooksConfig, RequestIdConfig};
+use crate::http::{AuthorizationConfig, LifecycleHooksConfig, MultipartConfig, RequestIdConfig};
 use crate::parameters::ParameterValidator;
 use crate::schema_registry::SchemaRegistry;
+use crate::security::{ApiKeyConfig, JwtConfig};
+use crate::tool::ToolInfo;
 use crate::validation::SchemaValidator;
 use crate::{CorsConfig, Method, RateLimitConfig, RouteMetadata};
 use serde::{Deserialize, Serialize};
@@ -98,6 +100,8 @@ pub struct Route {
     pub compression: Option<crate::http::CompressionConfig>,
     /// Optional per-route maximum request body size in bytes, overriding the server-global default
     pub body_limit: Option<usize>,
+    /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
+    pub multipart: Option<MultipartConfig>,
     /// Optional per-route request timeout in seconds, overriding the server-global default
     pub request_timeout_secs: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
@@ -105,15 +109,17 @@ pub struct Route {
     /// Optional per-route request-id generation override, overriding the server-global default
     pub request_id: Option<RequestIdConfig>,
     /// Optional per-route JWT authentication requirement, parsed from `RouteMetadata.jwt_auth`
-    pub jwt_auth: Option<JwtAuthConfig>,
+    pub jwt_auth: Option<JwtConfig>,
     /// Optional per-route API key authentication requirement, parsed from `RouteMetadata.api_key_auth`
-    pub api_key_auth: Option<ApiKeyAuthConfig>,
+    pub api_key_auth: Option<ApiKeyConfig>,
     /// Optional per-route roles/scopes/permissions authorization requirement
     pub authorization: Option<AuthorizationConfig>,
     /// Optional per-route lifecycle hook selection, by registered hook name
     pub lifecycle_hooks: Option<LifecycleHooksConfig>,
     /// Optional literal `OpenRPC` method spec document, overriding auto-derivation from `jsonrpc_method`
     pub openrpc_spec: Option<Value>,
+    /// Exposes this route as a tool. A route without it is in no tool listing.
+    pub tool: Option<Arc<ToolInfo>>,
 }
 
 impl Default for Route {
@@ -133,6 +139,7 @@ impl Default for Route {
             jsonrpc_method: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -141,6 +148,7 @@ impl Default for Route {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
         }
     }
 }
@@ -152,8 +160,7 @@ fn is_empty_schema(schema: &Value) -> bool {
 impl Route {
     /// Create a route from metadata, using schema registry for deduplication
     ///
-    /// Auto-generates parameter schema from type hints in the path if no explicit schema provided.
-    /// Type hints like `/items/{id:uuid}` generate appropriate JSON Schema validation.
+    /// Every placeholder of the path has a schema: that of its type hint, as in `/items/{id:uuid}`, or a string.
     /// Explicit `parameter_schema` overrides auto-generated schemas.
     ///
     /// # Errors
@@ -221,6 +228,7 @@ impl Route {
             jsonrpc_method,
             compression: metadata.compression,
             body_limit: metadata.body_limit,
+            multipart: metadata.multipart,
             request_timeout_secs: metadata.request_timeout_secs,
             rate_limit: metadata.rate_limit,
             request_id: metadata.request_id,
@@ -229,6 +237,7 @@ impl Route {
             authorization: metadata.authorization,
             lifecycle_hooks: metadata.lifecycle_hooks,
             openrpc_spec: metadata.openrpc_spec,
+            tool: metadata.tool.map(Arc::new),
         })
     }
 
@@ -305,6 +314,7 @@ impl Default for Router {
 mod tests {
     use super::*;
     use crate::http::LifecycleHookRef;
+    use crate::{JwtAlgorithm, JwtKeySource, SecretString};
     use serde_json::json;
 
     #[test]
@@ -327,6 +337,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -335,6 +346,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -371,6 +383,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -379,6 +392,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -413,6 +427,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -421,6 +436,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -439,6 +455,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -447,6 +464,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -527,6 +545,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -535,6 +554,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -610,6 +630,7 @@ mod tests {
             static_response: None,
             compression: None,
             body_limit: None,
+            multipart: None,
             request_timeout_secs: None,
             rate_limit: None,
             request_id: None,
@@ -618,6 +639,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -636,19 +658,12 @@ mod tests {
             handler_name: "get_limited".to_string(),
             ..Default::default()
         };
-        metadata.rate_limit = Some(RateLimitConfig {
-            per_second: 5,
-            burst: 10,
-            ip_based: false,
-        });
+        metadata.rate_limit = Some(RateLimitConfig::per_second(5).with_burst(10));
         metadata.request_id = Some(RequestIdConfig { enabled: true });
 
         let route = Route::from_metadata(metadata, &registry).unwrap();
 
-        let rate_limit = route.rate_limit.as_ref().unwrap();
-        assert_eq!(rate_limit.per_second, 5);
-        assert_eq!(rate_limit.burst, 10);
-        assert!(!rate_limit.ip_based);
+        assert_eq!(route.rate_limit, Some(RateLimitConfig::per_second(5).with_burst(10)));
         assert_eq!(route.request_id, Some(RequestIdConfig { enabled: true }));
     }
 
@@ -660,35 +675,24 @@ mod tests {
             handler_name: "get_secure".to_string(),
             ..Default::default()
         };
-        metadata.jwt_auth = Some(JwtAuthConfig {
-            enabled: true,
-            secret: Some("top-secret".to_string()),
-            public_key: None,
-            algorithm: "HS512".to_string(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        });
-        metadata.api_key_auth = Some(ApiKeyAuthConfig {
-            enabled: true,
-            keys: vec!["k1".to_string(), "k2".to_string()],
-            header_name: "X-API-Key".to_string(),
-        });
+        metadata.jwt_auth = Some(JwtConfig::from_secret("top-secret").with_algorithm(JwtAlgorithm::Hs512));
+        metadata.api_key_auth = Some(ApiKeyConfig::from_keys(["k1", "k2"]).with_header_name("X-Key"));
 
         let route = Route::from_metadata(metadata, &registry).unwrap();
 
         let jwt_auth = route.jwt_auth.as_ref().unwrap();
-        assert_eq!(jwt_auth.secret.as_deref(), Some("top-secret"));
-        assert_eq!(jwt_auth.algorithm, "HS512");
+        assert!(matches!(&jwt_auth.key, Some(JwtKeySource::Secret { secret }) if secret == "top-secret"));
+        assert_eq!(jwt_auth.algorithm, JwtAlgorithm::Hs512);
 
         let api_key_auth = route.api_key_auth.as_ref().unwrap();
-        assert_eq!(api_key_auth.keys, vec!["k1".to_string(), "k2".to_string()]);
-        assert_eq!(api_key_auth.header_name, "X-API-Key");
+        let keys: Vec<&str> = api_key_auth.keys.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(keys, ["k1", "k2"]);
+        assert_eq!(api_key_auth.header_name.as_deref(), Some("X-Key"));
     }
 
     /// `RouteMetadata`'s per-route middleware fields are typed structs now, so a malformed
     /// payload fails at `RouteMetadata` deserialization rather than at `Route::from_metadata`
-    /// (see `spikard-core/src/http.rs`'s `JwtAuthConfig` tests for the field-level cases). This
+    /// (see the tests in `security.rs` for the field-level cases). This
     /// proves that failure is still reachable end to end from raw JSON.
     #[test]
     fn should_error_when_deserializing_route_metadata_with_malformed_jwt_auth_audience() {
@@ -697,7 +701,7 @@ mod tests {
             handler_name: "get_broken".to_string(),
             ..Default::default()
         });
-        json_value["jwt_auth"] = json!({ "secret": "s3cr3t", "audience": "not-an-array" });
+        json_value["jwt_auth"] = json!({ "audience": "not-an-array" });
 
         let result: Result<RouteMetadata, _> = serde_json::from_value(json_value);
         assert!(result.is_err());
@@ -744,6 +748,23 @@ mod tests {
         assert_eq!(lifecycle_hooks.on_request[0].name, "audit_log");
         assert_eq!(lifecycle_hooks.on_error[0].name, "alert");
         assert!(lifecycle_hooks.pre_handler.is_empty());
+    }
+
+    #[test]
+    fn a_route_carries_a_tool_only_if_its_metadata_has_one() {
+        let registry = SchemaRegistry::new();
+        let mut metadata = json!(RouteMetadata::default());
+        assert_eq!(metadata.get("tool"), None);
+
+        let plain: RouteMetadata = serde_json::from_value(metadata.clone()).unwrap();
+        assert_eq!(Route::from_metadata(plain, &registry).unwrap().tool, None);
+
+        metadata["tool"] = json!({ "name": "get_user", "description": "Return one user by ID." });
+        let exposed: RouteMetadata = serde_json::from_value(metadata).unwrap();
+        assert_eq!(
+            Route::from_metadata(exposed, &registry).unwrap().tool.as_deref(),
+            Some(&ToolInfo::new("get_user", "Return one user by ID."))
+        );
     }
 
     #[test]

@@ -5,10 +5,9 @@
 #[path = "common/log_capture.rs"]
 mod log_capture;
 
-use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::StatusCode;
 use log_capture::{CapturedEvent, CapturedLogs};
-use spikard_http::{Handler, HandlerResult, Method, RequestData, Route, Server, ServerConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, Server, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -19,17 +18,8 @@ const ROUTE_COUNT: usize = 10;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async {
-            Response::builder()
-                .status(StatusCode::OK)
-                .body(Body::empty())
-                .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async { Ok(HttpResponse::new(StatusCode::OK)) })
     }
 }
 

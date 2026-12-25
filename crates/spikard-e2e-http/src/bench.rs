@@ -182,8 +182,8 @@ fn environment() -> Result<Environment<'static>, BenchError> {
     Ok(environment)
 }
 
-/// Whether the handler answers with something `RequestContext` in Rust and the typed handlers of the
-/// bindings do not provide: the validated parameters or the body as it was sent.
+/// Whether the handler answers with something the typed handlers of the bindings do not provide: the
+/// validated parameters or the body as it was sent.
 fn reads_whole_request(route: &Route) -> bool {
     route.references().into_iter().any(|reference| {
         matches!(
@@ -206,25 +206,21 @@ fn response(syntax: &dyn Syntax, route: &Route) -> (bool, String) {
 }
 
 fn rust_route(route: &Route) -> minijinja::Value {
-    let syntax = Rust {
-        whole_request: reads_whole_request(route),
-    };
-    let (is_text, body) = response(&syntax, route);
+    let (is_text, body) = response(&Rust, route);
     let body = match &route.respond {
-        Response::Json(template) => code::rust_json_argument(&syntax, template),
+        Response::Json(template) => code::rust_json_argument(&Rust, template),
         Response::Text(_) => body,
     };
     context! {
         method => route.method.variant(),
         verb => route.method.verb(),
-        path => syntax.literal(&Value::from(route.path.as_str())),
+        path => Rust.literal(&Value::from(route.path.as_str())),
         params_schema => route.parameter_schema.as_ref().map(code::rust_schema),
         request_schema => route.request_schema.as_ref().map(code::rust_schema),
         request_id => route.request_id,
-        jwt_auth => jwt_auth(route, &syntax),
-        compression => compression(route, &syntax),
+        jwt_auth => jwt_auth(route, &Rust),
+        compression => compression(route, &Rust),
         wait_ms => route.wait_ms,
-        whole_request => syntax.whole_request,
         is_text,
         body,
     }
@@ -289,10 +285,8 @@ fn ruby_route(route: &Route) -> minijinja::Value {
         // The setters of the Ruby binding take configuration as JSON text. ~keep
         jwt_auth => route.jwt_auth.as_ref().map(|jwt_auth| {
             code::pretty(&json!({
-                "enabled": true,
-                "secret": jwt_auth.secret,
-                "algorithm": jwt_auth.algorithm,
-                "leeway": 0
+                "algorithm": jwt_auth.algorithm.name(),
+                "key": { "type": "secret", "secret": jwt_auth.secret }
             }))
         }),
         compression => route.compression.as_ref().map(|compression| {
@@ -313,7 +307,7 @@ fn jwt_auth(route: &Route, syntax: &dyn Syntax) -> Option<minijinja::Value> {
     let jwt_auth = route.jwt_auth.as_ref()?;
     Some(context! {
         secret => syntax.literal(&Value::from(jwt_auth.secret.as_str())),
-        algorithm => syntax.literal(&Value::from(jwt_auth.algorithm.as_str())),
+        variant => jwt_auth.algorithm.variant(),
     })
 }
 

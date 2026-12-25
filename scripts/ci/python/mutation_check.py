@@ -10,8 +10,8 @@ the category tests nothing.
     mutation_check.py run LANGUAGE --output FILE [--replay CATEGORY]
         Run the suite of one binding as generated, then once for each category against its variant. The
         generated harness is put back at the end.
-    mutation_check.py report --plan FILE --results DIRECTORY [--output FILE] [--summary FILE]
-        Combine the results of every binding into one table.
+    mutation_check.py report --plan FILE --results DIRECTORY --commit SHA --date DATE [--output FILE] [--summary FILE]
+        Combine the results of every binding into one table. docs_support_matrix.py reads the output file.
 
 `run` and `report` exit 1 if a category stayed green, if a variant could not be judged, or if the pairs do
 not match the fixture tree. `--replay` gives one category handlers that return the expected response, which is
@@ -717,7 +717,9 @@ def report_command(options: argparse.Namespace, root: Path) -> int:
     problems = find_problems(expected, plan, rows)
     summary = render_summary(rows, len(expected), problems)
     if options.output:
-        write_rows(options.output, rows)
+        content = {"commit": options.commit, "date": options.date, "rows": [asdict(row) for row in rows]}
+        options.output.parent.mkdir(parents=True, exist_ok=True)
+        options.output.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
     if options.summary:
         with options.summary.open("a", encoding="utf-8") as stream:
             stream.write(summary)
@@ -738,6 +740,8 @@ def main(arguments: Sequence[str], root: Path = REPO_ROOT) -> int:
     report = commands.add_parser("report")
     report.add_argument("--plan", type=Path, required=True)
     report.add_argument("--results", type=Path, required=True)
+    report.add_argument("--commit", required=True, help="commit the suites ran on")
+    report.add_argument("--date", required=True, help="date of the run")
     report.add_argument("--output", type=Path)
     report.add_argument("--summary", type=Path)
     options = parser.parse_args(arguments)

@@ -6,7 +6,6 @@
 use super::error::DependencyError;
 use super::resolved::ResolvedDependencies;
 use crate::request_data::RequestData;
-use http::Request;
 use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
@@ -39,8 +38,7 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 ///
 /// ```ignore
 /// use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};
-/// use http::Request;
-/// use crate::request_data::RequestData;
+/// use spikard_core::RequestData;
 /// use std::any::Any;
 /// use std::sync::Arc;
 ///
@@ -52,8 +50,7 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// impl Dependency for SimpleDependency {
 ///     fn resolve(
 ///         &self,
-///         _request: &Request<()>,
-///         _request_data: &RequestData,
+///         _request: &RequestData,
 ///         _resolved: &ResolvedDependencies,
 ///     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>> {
 ///         let value = self.value.clone();
@@ -80,8 +77,8 @@ pub trait Dependency: Send + Sync {
     ///
     /// # Arguments
     ///
-    /// * `request` - The HTTP request being handled
-    /// * `request_data` - Extracted request data (params, headers, body, etc.)
+    /// * `request` - The request being handled. The future borrows only `self`, so take what it needs out of the
+    ///   request first; a clone of the request is cheap.
     /// * `resolved` - Already-resolved dependencies that this dependency may need
     ///
     /// # Returns
@@ -94,8 +91,7 @@ pub trait Dependency: Send + Sync {
     ///
     /// ```ignore
     /// use spikard_core::di::{Dependency, DependencyError, ResolvedDependencies};
-    /// use http::Request;
-    /// use crate::request_data::RequestData;
+    /// use spikard_core::RequestData;
     /// use std::any::Any;
     /// use std::sync::Arc;
     ///
@@ -104,14 +100,13 @@ pub trait Dependency: Send + Sync {
     /// impl Dependency for ConfigDependency {
     ///     fn resolve(
     ///         &self,
-    ///         _request: &Request<()>,
-    ///         request_data: &RequestData,
+    ///         request: &RequestData,
     ///         _resolved: &ResolvedDependencies,
     ///     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>> {
     ///         // Access request data to determine config
-    ///         let env = request_data.headers
-    ///             .get("X-Environment")
-    ///             .map(|s| s.as_str())
+    ///         let env = request
+    ///             .header("x-environment")
+    ///             .and_then(|value| value.to_str().ok())
     ///             .unwrap_or("production");
     ///
     ///         let config = format!("Config for {}", env);
@@ -131,8 +126,7 @@ pub trait Dependency: Send + Sync {
     /// ```
     fn resolve(
         &self,
-        request: &Request<()>,
-        request_data: &RequestData,
+        request: &RequestData,
         resolved: &ResolvedDependencies,
     ) -> BoxFuture<'_, Result<Arc<dyn Any + Send + Sync>, DependencyError>>;
 
@@ -146,14 +140,13 @@ pub trait Dependency: Send + Sync {
     /// ```ignore
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
-    /// # use http::Request;
-    /// # use crate::request_data::RequestData;
+    /// # use spikard_core::RequestData;
     /// # use std::any::Any;
     /// # use std::sync::Arc;
     ///
     /// # struct MyDependency { key: String }
     /// # impl Dependency for MyDependency {
-    /// #     fn resolve(&self, _: &Request<()>, _: &RequestData, _: &ResolvedDependencies)
+    /// #     fn resolve(&self, _: &RequestData, _: &ResolvedDependencies)
     /// #         -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>>
     /// #     { Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) }) }
     /// fn key(&self) -> &str {
@@ -178,14 +171,13 @@ pub trait Dependency: Send + Sync {
     /// ```ignore
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
-    /// # use http::Request;
-    /// # use crate::request_data::RequestData;
+    /// # use spikard_core::RequestData;
     /// # use std::any::Any;
     /// # use std::sync::Arc;
     ///
     /// # struct MyDependency;
     /// # impl Dependency for MyDependency {
-    /// #     fn resolve(&self, _: &Request<()>, _: &RequestData, _: &ResolvedDependencies)
+    /// #     fn resolve(&self, _: &RequestData, _: &ResolvedDependencies)
     /// #         -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>>
     /// #     { Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) }) }
     /// #     fn key(&self) -> &str { "service" }
@@ -212,14 +204,13 @@ pub trait Dependency: Send + Sync {
     /// ```ignore
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
-    /// # use http::Request;
-    /// # use crate::request_data::RequestData;
+    /// # use spikard_core::RequestData;
     /// # use std::any::Any;
     /// # use std::sync::Arc;
     ///
     /// # struct MyDependency;
     /// # impl Dependency for MyDependency {
-    /// #     fn resolve(&self, _: &Request<()>, _: &RequestData, _: &ResolvedDependencies)
+    /// #     fn resolve(&self, _: &RequestData, _: &ResolvedDependencies)
     /// #         -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>>
     /// #     { Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) }) }
     /// #     fn key(&self) -> &str { "request_id" }
@@ -250,14 +241,13 @@ pub trait Dependency: Send + Sync {
     /// ```ignore
     /// use spikard_core::di::Dependency;
     /// # use spikard_core::di::{DependencyError, ResolvedDependencies};
-    /// # use http::Request;
-    /// # use crate::request_data::RequestData;
+    /// # use spikard_core::RequestData;
     /// # use std::any::Any;
     /// # use std::sync::Arc;
     ///
     /// # struct MyDependency;
     /// # impl Dependency for MyDependency {
-    /// #     fn resolve(&self, _: &Request<()>, _: &RequestData, _: &ResolvedDependencies)
+    /// #     fn resolve(&self, _: &RequestData, _: &ResolvedDependencies)
     /// #         -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>>
     /// #     { Box::pin(async { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) }) }
     /// #     fn key(&self) -> &str { "database_pool" }

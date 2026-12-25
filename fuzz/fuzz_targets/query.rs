@@ -32,15 +32,12 @@ fuzz_target!(|data: &[u8]| -> Corpus {
 
     let received = send(get(plain)).received.expect("the route accepts every query");
     let raw: BTreeMap<_, _> = received
-        .raw_query_params
+        .raw_query()
         .iter()
         .map(|(key, values)| (key.clone(), values.clone()))
         .collect();
     assert_eq!(raw, expected);
-    let parsed = received
-        .query_params
-        .as_object()
-        .expect("query parameters are an object");
+    let parsed = received.query().as_object().expect("query parameters are an object");
     let parsed_keys: BTreeSet<&String> = parsed.keys().collect();
     let expected_keys: BTreeSet<&String> = expected.keys().collect();
     assert_eq!(parsed_keys, expected_keys);
@@ -51,6 +48,6 @@ fuzz_target!(|data: &[u8]| -> Corpus {
         "{status}"
     );
 
-    planted_bug(received.query_params.to_string().as_bytes());
+    planted_bug(received.query().to_string().as_bytes());
     Corpus::Keep
 });

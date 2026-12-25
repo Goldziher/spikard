@@ -157,7 +157,6 @@ impl RubyHandler {
 impl spikard::Handler for RubyHandler {
     fn call(
         &self,
-        _request: spikard::Request<spikard::Body>,
         request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move {

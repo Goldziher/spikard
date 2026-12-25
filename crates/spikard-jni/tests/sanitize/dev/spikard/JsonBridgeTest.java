@@ -18,7 +18,6 @@ public final class JsonBridgeTest {
         + "\"allowed_headers\":[\"x-trace\"]}";
     private static final String PROBLEM = "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404}";
     private static final String RESPONSE = "{\"content\":null,\"status_code\":200,\"headers\":{}}";
-    private static final String EVENT = "{\"event_type\":null,\"data\":{\"n\":1},\"id\":null,\"retry\":null}";
     private static final String UPLOAD = "{\"filename\":\"a.txt\",\"content\":\"d\u00e9j\u00e0 vu\"}";
 
     private static int checks;
@@ -72,8 +71,6 @@ public final class JsonBridgeTest {
         contains(SpikardBridge.nativeProblemDetailsToJson(PROBLEM), "Not Found");
         contains(SpikardBridge.nativeProblemDetailsToJsonPretty(PROBLEM), "Not Found");
         contains(SpikardBridge.nativeResponseSetHeader(RESPONSE, "{\"key\":\"x-kind\",\"value\":\"item\"}"), "x-kind");
-        contains(SpikardBridge.nativeSseEventWithId(EVENT, "{\"id\":\"event-7\"}"), "event-7");
-        contains(SpikardBridge.nativeSseEventWithRetry(EVENT, "{\"retry_ms\":3000}"), "3000");
         contains(SpikardBridge.nativeUploadFileReadToString(UPLOAD), "d\u00e9j\u00e0 vu");
         contains(SpikardBridge.nativeUploadFileContentTypeOrDefault(UPLOAD), "/");
     }

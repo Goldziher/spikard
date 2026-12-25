@@ -1,0 +1,31 @@
+{
+  "name": "Request ID with invalid characters is replaced",
+  "description": "A client value with a character outside A-Z, a-z, 0-9, dot, underscore and hyphen is replaced by a generated UUID.",
+  "category": "request_id",
+  "handler": {
+    "route": "/request-id/invalid",
+    "method": "GET",
+    "middleware": {
+      "request_id": {
+        "enabled": true
+      }
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/request-id/invalid",
+    "headers": {
+      "X-Request-ID": "trace 123;forged=1"
+    }
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "status": "replaced"
+    },
+    "headers": {
+      "x-request-id": "<<uuid>>"
+    }
+  },
+  "tags": ["request_id", "validation"]
+}

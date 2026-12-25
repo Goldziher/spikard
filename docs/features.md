@@ -43,7 +43,7 @@ A WebSocket handler cannot send a message on its own, and all clients of an SSE 
 
 ### Previews
 
-- GraphQL queries and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route_integration.rs), [guide](guides/graphql.md)
+- GraphQL queries over GET and POST, and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route.rs), [guide](guides/graphql.md)
 
 gRPC is planned as a second preview in the Rust crates only. No package can serve a gRPC method yet: see the [gRPC guide](guides/protobuf-grpc.md).
 
@@ -93,7 +93,7 @@ No binding exposes WebSocket, Server-Sent Events, lifecycle hooks, dependency in
 ## Command line
 
 - Project scaffolds for Python, TypeScript, Rust, Ruby, PHP and Elixir: [scaffold test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/init_integration.rs), [usage](cli/usage.md)
-- Types and handler stubs from OpenAPI 3.0: [OpenAPI test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/cli_codegen_smoke.rs), [guide](guides/code-generation.md)
+- Types and handler stubs from OpenAPI 3.0 and 3.1, and for Rust, Python, TypeScript and Ruby also routes, a client and tests: [OpenAPI test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/cli_codegen_smoke.rs), [guide](guides/code-generation.md)
 - Types and handler stubs from AsyncAPI 3.0: [AsyncAPI test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/codegen_engine_behavior.rs)
 - Types and handler stubs from OpenRPC: [OpenRPC test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/openrpc_codegen_behavior.rs)
 - Types and resolver stubs from GraphQL SDL: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/graphql_codegen_integration.rs)

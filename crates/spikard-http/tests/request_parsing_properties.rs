@@ -3,13 +3,15 @@
 //! Each property goes through the router, so it covers the parser the server runs for that route.
 
 use axum::body::Body;
-use axum::http::{Request, Response, StatusCode, header};
+use axum::http::{Request, StatusCode, header};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use spikard_http::testing::{MultipartFilePart, build_multipart_body};
-use spikard_http::{Handler, HandlerResult, Method, ParameterValidator, RequestData, Route, Server, ServerConfig};
+use spikard_http::{
+    Handler, HandlerResult, HttpResponse, Method, ParameterValidator, RequestData, Route, Server, ServerConfig,
+};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -26,13 +28,9 @@ const COOKIE_VALUE: &str = r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{0,16}";
 struct Capture(Arc<Mutex<Option<RequestData>>>);
 
 impl Handler for Capture {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         *self.0.lock().expect("capture lock") = Some(request_data);
-        Box::pin(async { Ok(Response::new(Body::empty())) })
+        Box::pin(async { Ok(HttpResponse::new(StatusCode::OK)) })
     }
 }
 
@@ -105,9 +103,9 @@ proptest! {
         for (key, value) in &pairs {
             expected.entry(key).or_default().push(value);
         }
-        prop_assert_eq!(json!(*received.raw_query_params), json!(expected));
+        prop_assert_eq!(json!(received.raw_query()), json!(expected));
 
-        let parsed = received.query_params.as_object().expect("query parameters are an object");
+        let parsed = received.query().as_object().expect("query parameters are an object");
         let mut keys: Vec<_> = parsed.keys().collect();
         keys.sort();
         prop_assert_eq!(keys, expected.into_keys().collect::<Vec<_>>());
@@ -121,7 +119,7 @@ proptest! {
             .body(Body::empty())
             .expect("request builds");
         let received = receive(request).expect("handler runs");
-        prop_assert_eq!(json!(*received.cookies), json!(cookies));
+        prop_assert_eq!(json!(received.cookies()), json!(cookies));
     }
 
     // The leading letter keeps a value from being read as a number, a boolean or null.
@@ -129,7 +127,7 @@ proptest! {
     fn form_fields_round_trip(fields in prop::collection::btree_map("[a-z]{1,8}", r"(?s)v.{0,16}", 1..6)) {
         let body = encode_form(&fields).into_bytes();
         let received = receive(post("/form", "application/x-www-form-urlencoded", body)).expect("handler runs");
-        prop_assert_eq!(&*received.body, &json!(fields));
+        prop_assert_eq!(received.json(), Ok(&json!(fields)));
     }
 
     #[test]
@@ -154,9 +152,10 @@ proptest! {
         let content_type = format!("multipart/form-data; boundary={boundary}");
         let received = receive(post(path, &content_type, body)).expect("handler runs");
 
-        prop_assert_eq!(received.body.as_object().map(serde_json::Map::len), Some(files.len()));
+        let parsed = received.json().expect("the parsed parts are JSON");
+        prop_assert_eq!(parsed.as_object().map(serde_json::Map::len), Some(files.len()));
         for (field_name, (filename, content)) in &files {
-            let file = &received.body[field_name];
+            let file = &parsed[field_name];
             prop_assert_eq!(&file["filename"], &json!(filename));
             prop_assert_eq!(&file["size"], &json!(content.len()));
             prop_assert_eq!(&file_bytes(file), content);

@@ -162,6 +162,22 @@ def test_expected_ruby_counts_pass(examples, capsys):
     assert "ruby examples: 3 tests passed in 2 examples, expected 3" in capsys.readouterr().out
 
 
+def test_the_tests_of_a_generated_project_count(examples):
+    generated = '<testcase classname="{}" name="a"/>'
+    report = "<testsuites><testsuite>{}</testsuite></testsuites>".format
+
+    python = [generated.format(f"examples.python.{name}") for name in ("auth.tests.test_a", "auth.api.test_b")]
+    python.append(PASSING.format("hello-world", "c"))
+    assert check_report("python", examples, report("".join(python))) == 0
+
+    names = ("auth/app.test.ts", "auth/api/operations.test.ts", "hello-world/app.test.ts")
+    assert check_report("typescript", examples, report("".join(map(generated.format, names)))) == 0
+
+    names = ("auth/spec/a_spec.rb", "auth/api/operations_spec.rb", "hello-world/spec/a_spec.rb")
+    tests = [{"file_path": f"./examples/ruby/{name}", "status": "passed"} for name in names]
+    assert check_report("ruby", examples, json.dumps({"examples": tests})) == 0
+
+
 @pytest.mark.parametrize("check_language", PASSED)
 def test_expected_counts_pass(examples, capsys, check_language):
     assert check_language(examples, *PASSED[check_language]) == 0

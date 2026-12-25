@@ -21,9 +21,8 @@
     },
     "middleware": {
       "jwt_auth": {
-        "enabled": true,
         "algorithm": "HS256",
-        "secret": "test-secret-key-do-not-use-in-production",
+        "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" },
         "audience": ["https://api.example.com"],
         "issuer": "https://auth.example.com"
       },
@@ -43,7 +42,8 @@
     "status_code": 403,
     "body": {
       "type": "https://goldziher.github.io/spikard/errors/forbidden",
-      "title": "Insufficient permissions",
+      "code": "forbidden",
+      "title": "Forbidden",
       "status": 403,
       "detail": "The authenticated caller does not satisfy this route's authorization requirement"
     }

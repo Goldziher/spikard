@@ -302,12 +302,10 @@
         },
         "middleware": {
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret"
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           },
           "api_key_auth": {
-            "enabled": true,
             "header_name": "X-API-Key",
             "keys": ["sk_test_123456", "sk_test_789012"]
           }
@@ -317,7 +315,8 @@
         "method": "GET",
         "path": "/secure",
         "headers": {
-          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoyNjI2NzgzOTQ2fQ.test"
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoyNjI2NzgzOTQ2fQ.ukkwEGgAqNyWdL-4WiHsVJdOfVvWIffEVjNDtY5s0b0",
+          "X-API-Key": "sk_test_123456"
         }
       },
       "expected_response": {
@@ -350,7 +349,7 @@
         "method": "GET",
         "middleware": {
           "rate_limit": {
-            "per_second": 10,
+            "requests": 10,
             "burst": 20
           }
         }
@@ -634,12 +633,10 @@
         "method": "GET",
         "middleware": {
           "jwt_auth": {
-            "enabled": true,
             "algorithm": "HS256",
-            "secret": "test-secret"
+            "key": { "type": "secret", "secret": "test-secret-key-do-not-use-in-production" }
           },
           "api_key_auth": {
-            "enabled": true,
             "header_name": "X-API-Key",
             "keys": ["sk_test_123456", "sk_test_789012"]
           }

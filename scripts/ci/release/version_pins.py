@@ -6,6 +6,10 @@ Covers the rendered README in PROSE, and the build files in BUILD_FILES. `alef v
 and alef does not write the hand-written POM of the Java examples. `--write` sets every recognised pin;
 `mise run version:sync` uses it.
 
+Also covers the preview crates of platforms.toml, which stay below 1.0: the version in the manifest of each, and every
+requirement on it in the manifests that match CARGO_MANIFESTS. Alef leaves both alone, because such a crate does not
+inherit the workspace version.
+
 Prose fails when a recognised pin has another version, when it names any older release of CHANGELOG.md, or when a file
 has no pin at all. A pin with two numbers, such as `~> 1.2`, is compared with the first two numbers of the version.
 """
@@ -47,6 +51,14 @@ BUILD_FILES = {
     "examples/java/pom.xml": re.compile(r"(?P<lead><spikard\.version>)(?P<version>[^<]*)(?=</spikard\.version>)"),
 }
 PATTERNS = dict.fromkeys(PROSE, PIN) | BUILD_FILES
+CARGO_MANIFESTS = (
+    "Cargo.toml",
+    "crates/*/Cargo.toml",
+    "packages/*/rust/Cargo.toml",
+    "packages/elixir/native/*/Cargo.toml",
+    "packages/ruby/ext/*/native/Cargo.toml",
+)
+PACKAGE_VERSION = re.compile(r'^(?P<lead>version = ")(?P<version>[^"]*)(?=")', re.MULTILINE)
 RELEASED = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
 
 
@@ -75,6 +87,23 @@ def check(name: str, text: str, pattern: re.Pattern[str], version: str, old: lis
     return len(pins), errors
 
 
+def preview_pins(root: Path) -> list[tuple[str, re.Pattern[str]]]:
+    """Every manifest that names the version of a preview crate, with the pattern of the pin."""
+    crates = [crate for registry in platforms.load(root).registries.values() for crate in registry.preview]
+    manifests = sorted({path for pattern in CARGO_MANIFESTS for path in root.glob(pattern)})
+    pins = [(f"crates/{crate}/Cargo.toml", PACKAGE_VERSION) for crate in crates]
+    for crate in crates:
+        requirement = re.compile(
+            rf'^(?P<lead>{re.escape(crate)} = \{{[^}}\n]*\bversion = ")(?P<version>[^"]*)(?=")', re.MULTILINE
+        )
+        pins += [
+            (path.relative_to(root).as_posix(), requirement)
+            for path in manifests
+            if requirement.search(path.read_text(encoding="utf-8"))
+        ]
+    return pins
+
+
 def main(argv: list[str]) -> int:
     """Check every file, after setting the pins with --write."""
     parser = argparse.ArgumentParser(description="Check the version pins that alef does not manage.")
@@ -86,22 +115,26 @@ def main(argv: list[str]) -> int:
     # Only full numbers: a two-number mention such as `Zig 0.17` can belong to another tool. ~keep
     releases = RELEASED.findall((root / changelog.CHANGELOG).read_text(encoding="utf-8"))
     old = [release for release in releases if release != version]
+    preview = platforms.preview_version(version)
+    places = [(name, pattern, version) for name, pattern in PATTERNS.items()]
+    places += [(name, pattern, preview) for name, pattern in preview_pins(root)]
     total, errors = 0, []
-    for name, pattern in PATTERNS.items():
+    for name, pattern, expected in places:
         path = root / name
         text = path.read_text(encoding="utf-8")
         if arguments.write:
-            updated = pattern.sub(lambda pin: pin["lead"] + wanted(pin["version"], version), text)
+            updated = pattern.sub(lambda pin, new=expected: pin["lead"] + wanted(pin["version"], new), text)
             if updated != text:
                 path.write_text(updated, encoding="utf-8")
                 print(f"updated {name}")
             text = updated
-        count, found = check(name, text, pattern, version, [] if name in BUILD_FILES else old)
+        count, found = check(name, text, pattern, expected, old if name in PROSE else [])
         total += count
         errors += found
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)
-    print(f"compared {total} version pins in {len(PATTERNS)} files with {version}, found {len(errors)} errors")
+    files = len({name for name, *_ in places})
+    print(f"compared {total} version pins in {files} files with {version}, found {len(errors)} errors")
     return 1 if errors else 0
 
 

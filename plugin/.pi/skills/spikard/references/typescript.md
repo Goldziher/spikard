@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:dd3e8e4e7db8ebb090dcf9b406d7cdd4a6e22e9d9233a8322d561f696be98d63
-Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
+Content-Hash: blake3:9d28c1ad05f8ac5ce51a3bf0f0a79e6fcdb274fdcdb917ee7b5941be51017017
+Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
 Schema-Version: v1
 -->
 
@@ -75,8 +75,9 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-const jwtAuth = { enabled: true, algorithm: "HS256", leeway: 0, secret: requiredEnv("JWT_SECRET") };
-const apiKeyAuth = { enabled: true, keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
+// The secret needs at least 32 bytes.
+const jwtAuth = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
+const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
@@ -89,6 +90,10 @@ app.get("/report", { apiKeyAuth }, () => ({ content: { orders: 12 } }));
 
 await app.run();
 ```
+
+An older version of the package ignores these options. Send a request without a token to each protected route, and expect a 401, before you rely on them.
+
+The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `requestTimeout`, `rateLimit` and `requestId`.
 
 ## Configuration
 

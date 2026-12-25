@@ -1952,7 +1952,7 @@ fn test_php_generate_enum() -> Result<()> {
     let result = generate_php_graphql(schema, "types")?;
 
     assert!(
-        result.contains("final class UserStatusType extends EnumType"),
+        result.contains(r"final class UserStatusType extends \GraphQL\Type\Definition\EnumType"),
         "GraphQL enum type class missing"
     );
     assert!(result.contains("'name' => 'UserStatus'"), "enum type name missing");
@@ -2660,8 +2660,361 @@ fn test_rust_scalar_description_stays_inside_its_comment() -> Result<()> {
     let result = generate_rust_graphql(schema, "types")?;
 
     assert!(
-        result.contains("/// Custom scalar type: An amount of money\n/// in cents\npub type Money = String;"),
+        result.contains("/// Custom scalar type: An amount of money\n/// in cents\n#[derive("),
         "description leaves the comment:\n{result}"
     );
     Ok(())
+}
+
+/// The part of webonyx/graphql-php that the generated types use, with its two rules that matter
+/// here: a type has one instance per name, and nothing calls the functions in a config before the
+/// types exist.
+const WEBONYX: &str = r#"
+namespace GraphQL\Type\Definition {
+    abstract class Type
+    {
+        public static array $instances = [];
+        public function __construct(public array $config)
+        {
+            $name = $config['name'];
+            if (isset(self::$instances[$name])) {
+                throw new \LogicException("two instances of $name");
+            }
+            self::$instances[$name] = $this;
+        }
+        public static function __callStatic(string $name, array $arguments): array
+        {
+            return [$name, ...$arguments];
+        }
+    }
+    class ObjectType extends Type {}
+    class InterfaceType extends Type {}
+    class UnionType extends Type {}
+    class EnumType extends Type {}
+    class InputObjectType extends Type {}
+    class CustomScalarType extends Type {}
+    class Directive
+    {
+        public function __construct(public array $config) {}
+    }
+}
+namespace GraphQL\Type {
+    class Schema
+    {
+        public function __construct(public array $config) {}
+    }
+}
+namespace GraphQL {
+    class GraphQL
+    {
+        public static function getStandardDirectives(): array
+        {
+            return ['skip' => new Type\Definition\Directive(['name' => 'skip'])];
+        }
+    }
+}
+"#;
+
+/// Build the generated schema and evaluate `expression`, which has the types by name in `$types`
+/// and the schema in `$schema`.
+fn evaluate_php_schema(schema: &str, expression: &str) -> Result<String> {
+    let directory = tempfile::tempdir()?;
+    std::fs::write(directory.path().join("webonyx.php"), format!("<?php\n{WEBONYX}"))?;
+    let code = generate_php_graphql(schema, "all")?;
+    std::fs::write(directory.path().join("schema.php"), &code)?;
+    std::fs::write(
+        directory.path().join("main.php"),
+        format!(
+            "<?php\nrequire __DIR__ . '/webonyx.php';\nrequire __DIR__ . '/schema.php';\n\
+             $schema = GraphQL\\AppSchema::build();\n\
+             // A function in a config can create further types.\n\
+             for ($seen = -1; $seen !== count(GraphQL\\Type\\Definition\\Type::$instances);) {{\n    \
+             $seen = count(GraphQL\\Type\\Definition\\Type::$instances);\n    \
+             foreach (GraphQL\\Type\\Definition\\Type::$instances as $type) {{\n        \
+             foreach (['fields', 'types', 'interfaces'] as $key) {{\n            \
+             if (($type->config[$key] ?? null) instanceof Closure) {{\n                \
+             $type->config[$key] = $type->config[$key]();\n            }}\n        }}\n    }}\n}}\n\
+             $types = GraphQL\\Type\\Definition\\Type::$instances;\n\
+             echo json_encode({expression}, JSON_THROW_ON_ERROR);\n"
+        ),
+    )?;
+    let output = std::process::Command::new("php")
+        .arg(directory.path().join("main.php"))
+        .output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}\n{code}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(stdout)
+}
+
+#[test]
+fn php_types_that_refer_to_each_other_have_one_instance() -> Result<()> {
+    let schema = r"
+        type User { id: ID! friends: [User!]! posts: [Post] }
+        type Post { author: User! }
+        input Filter { and: Filter }
+        type Query { user: User post(filter: Filter): Post }
+    ";
+    let result = evaluate_php_schema(
+        schema,
+        "[$types['User']->config['fields']['friends']['type'][1][1][1] === $types['User'], \
+         $types['Post']->config['fields']['author']['type'][1] === $types['User'], \
+         $types['Filter']->config['fields']['and']['type'] === $types['Filter'], \
+         $schema->config['query'] === $types['Query'], count($types)]",
+    )?;
+    assert_eq!(result, "[true,true,true,true,4]");
+    Ok(())
+}
+
+#[test]
+fn php_fields_have_their_arguments_resolvers_and_documentation() -> Result<()> {
+    let schema = r#"
+        directive @auth(role: String = "admin") on FIELD_DEFINITION
+        directive @key on OBJECT | INTERFACE | ENUM | FIELD_DEFINITION
+        directive @specifiedBy(url: String!) on SCALAR
+        directive @deprecated(reason: String = "No longer supported") on FIELD_DEFINITION
+        enum Order { ASC DESC }
+        type Item { id: ID! }
+        type Query {
+            "All $items"
+            items(first: Int = 10, order: Order = DESC, tags: [String!] = ["a", "b"]): [Item] @deprecated(reason: "Use it's successor")
+        }
+    "#;
+    let field = evaluate_php_schema(
+        schema,
+        "(function ($field) { \
+            return [array_map(fn ($argument) => $argument['defaultValue'], $field['args']), $field['description'], \
+                $field['deprecationReason'], $field['resolve'][0]::class, $field['resolve'][1]]; \
+        })($types['Query']->config['fields']['items'])",
+    )?;
+    assert_eq!(
+        field,
+        r#"[{"first":10,"order":"DESC","tags":["a","b"]},"All $items","Use it's successor","GraphQL\\Resolvers\\QueryResolver","items"]"#
+    );
+    let directives = evaluate_php_schema(
+        schema,
+        "array_map(fn ($directive) => [$directive->config['name'], $directive->config['locations'] ?? null], \
+         $schema->config['directives'])",
+    )?;
+    assert_eq!(
+        directives,
+        r#"[["skip",null],["auth",["FIELD_DEFINITION"]],["key",["OBJECT","INTERFACE","ENUM","FIELD_DEFINITION"]],["specifiedBy",["SCALAR"]]]"#
+    );
+    Ok(())
+}
+
+#[test]
+fn php_objects_name_their_interfaces_and_the_schema_lists_every_type() -> Result<()> {
+    let schema = r"
+        interface Node { id: ID! }
+        type User implements Node { id: ID! }
+        type Query { node: Node }
+    ";
+    let result = evaluate_php_schema(
+        schema,
+        "[$types['User']->config['interfaces'][0] === $types['Node'], \
+         in_array($types['User'], $schema->config['types'], true)]",
+    )?;
+    assert_eq!(result, "[true,true]");
+    Ok(())
+}
+
+#[test]
+fn php_root_types_and_interfaces_name_their_interfaces() -> Result<()> {
+    let schema = r"
+        interface Node { id: ID! }
+        interface Resource implements Node { id: ID! url: String }
+        type Image implements Resource & Node { id: ID! url: String }
+        type Query implements Node { id: ID! image: Image }
+    ";
+    let names =
+        "fn ($name) => array_map(fn ($type) => $type->config['name'], $types[$name]->config['interfaces'] ?? [])";
+    let result = evaluate_php_schema(
+        schema,
+        &format!("array_map({names}, ['Query', 'Resource', 'Image', 'Node'])"),
+    )?;
+    assert_eq!(result, r#"[["Node"],["Node"],["Node","Resource"],[]]"#);
+    Ok(())
+}
+
+#[test]
+fn php_refuses_an_interface_that_the_schema_does_not_declare() {
+    let schema = "interface Resource implements Node { id: ID! } type Query { resource: Resource }";
+    let error = format!("{:#}", generate_php_graphql(schema, "types").expect_err("no `Node`"));
+    assert!(error.contains("'Node'"), "{error}");
+}
+
+/// `Enum` was `EnumType`, the name of the imported base class, and `user` and `User` are one name in PHP.
+#[test]
+fn php_type_names_do_not_clash_with_the_library_or_each_other() -> Result<()> {
+    let schema = r"
+        type Enum { id: ID }
+        type Object { id: ID }
+        type User { id: ID }
+        type user { id: ID }
+        type UserInput { id: ID }
+        input User_ { id: ID }
+        type Schema { id: ID }
+        scalar Interface
+        union Union = Enum | Object
+        type Query { enum: Enum object: Object a: User b: user c: UserInput d: Schema e: Interface f: Union }
+    ";
+    let result = evaluate_php_schema(schema, "array_map(fn ($type) => $type::class, $types)")?;
+    assert!(result.contains(r#""Enum":"GraphQL\\Types\\EnumType""#), "{result}");
+    assert!(result.contains(r#""User":"GraphQL\\Types\\UserType""#), "{result}");
+    assert!(result.contains(r#""user":"GraphQL\\Types\\userType2""#), "{result}");
+    Ok(())
+}
+
+#[test]
+fn php_documentation_of_a_recursive_type_ends() -> Result<()> {
+    let schema = r"
+        type User { id: ID! friends: [User!]! }
+        union Result = User | Other
+        type Other { result: Result }
+        input Filter { and: Filter }
+        type Query { user(filter: Filter): User result: Result }
+    ";
+    let result = generate_php_graphql(schema, "resolvers")?;
+    assert!(
+        result.contains("@return array{id: string, friends: list<array<string, mixed>>}|null"),
+        "{result}"
+    );
+    assert!(
+        result.contains("@param array{filter?: array{and?: array<string, mixed>|null}|null} $args"),
+        "{result}"
+    );
+    Ok(())
+}
+
+#[test]
+fn php_refuses_a_type_that_the_schema_does_not_declare() {
+    let result = generate_php_graphql("type Query { user: Missing }", "types");
+    assert!(result.is_err_and(|error| error.to_string().contains("Missing")));
+}
+
+/// A schema that the Rust code has to give again, line by line in the spelling of async-graphql.
+///
+/// It leaves out what the Rust code cannot give: a default of an input object or a custom scalar,
+/// applied directives except `@deprecated` on a field or an enum value, and an interface that
+/// implements an interface. A deprecation reason here has no quote, because async-graphql 7.2 writes
+/// one into the SDL without an escape.
+const RUST_ROUND_TRIP_SCHEMA: &str = r#"
+scalar DateTime
+enum Role {
+    ADMIN
+    GUEST @deprecated(reason: "Use ADMIN")
+}
+interface Node {
+    id: ID!
+    parent: Node
+}
+interface Author {
+    articles(after_id: ID, first: Int! = 5): [String!]!
+}
+type Employee implements Node {
+    id: ID!
+    parent: Node
+    user_name: String!
+    myURL: String
+    tags: [String!]!
+    notes: [String]
+    manager: Employee
+    role: Role!
+    hired: DateTime
+    posts(first: Int! = 10, after_id: ID): [HTTPError!]!
+}
+type Guest implements Author {
+    articles(after_id: ID, first: Int! = 5): [String!]!
+}
+type HTTPError {
+    code: Int! @deprecated(reason: "Use reason")
+    query: Query
+}
+input user_filter {
+    user_name: String = "a \"quoted\" name"
+    not: user_filter
+    ids: [ID!] = ["1", "2"]
+    roles: [Role!]! = [GUEST]
+    score: Float = 1.5
+    active: Boolean! = true
+}
+union Result = Employee | HTTPError
+type Query {
+    employee(id: ID!, filter: user_filter): Employee
+    node(id: ID!): Node
+    search: [Result!]!
+}
+type Mutation {
+    rename(user_name: String!): Employee!
+}
+type Subscription {
+    changes(roles: [Role!] = [ADMIN], limit: Int = 20): [Employee!]
+}
+"#;
+
+fn run_generated_rust(code: &str) -> Result<()> {
+    let _guard = RUST_CARGO_VALIDATION_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let validator = QualityValidator::new(TargetLanguage::Rust);
+    let report = validator.validate_all(code)?;
+    assert!(report.is_valid(), "the code should validate cleanly: {report}\n{code}");
+    validator.run_rust_tests(code)?;
+    Ok(())
+}
+
+#[test]
+fn test_rust_schema_has_the_sdl_of_its_source() -> Result<()> {
+    let code = generate_rust_graphql(RUST_ROUND_TRIP_SCHEMA, "all")?;
+    let test = format!(
+        r##"
+#[cfg(test)]
+mod round_trip {{
+    use std::collections::{{BTreeMap, BTreeSet}};
+
+    const SOURCE: &str = r#"{RUST_ROUND_TRIP_SCHEMA}"#;
+
+    /// The lines of each definition, by its first line.
+    fn definitions(sdl: &str) -> BTreeMap<&str, BTreeSet<&str>> {{
+        let mut definitions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut header = "";
+        for line in sdl.lines().filter(|line| !line.is_empty() && *line != "}}") {{
+            if line.starts_with(char::is_whitespace) {{
+                definitions.entry(header).or_default().insert(line.trim());
+            }} else {{
+                header = line;
+                definitions.entry(header).or_default();
+            }}
+        }}
+        definitions
+    }}
+
+    #[test]
+    fn every_definition_of_the_source_is_in_the_schema() {{
+        let sdl = super::build_schema().sdl();
+        let actual = definitions(&sdl);
+        let expected = definitions(SOURCE);
+        assert_eq!(expected.len(), 12, "{{expected:?}}");
+        for (header, lines) in expected {{
+            assert_eq!(actual.get(header), Some(&lines), "{{header}}\n{{sdl}}");
+        }}
+    }}
+}}
+"##
+    );
+    run_generated_rust(&(code + &test))
+}
+
+#[test]
+fn test_rust_partial_outputs_compile_as_sibling_modules() -> Result<()> {
+    let mut code = String::new();
+    for module in ["types", "resolvers", "schema"] {
+        let part = generate_rust_graphql(RUST_ROUND_TRIP_SCHEMA, module)?;
+        code.push_str(&format!("pub mod {module} {{\n{part}}}\n"));
+    }
+    run_generated_rust(&code)
 }

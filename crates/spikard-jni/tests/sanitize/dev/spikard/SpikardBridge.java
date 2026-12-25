@@ -33,10 +33,6 @@ final class SpikardBridge {
 
     static native String nativeResponseSetHeader(String selfJson, String requestJson);
 
-    static native String nativeSseEventWithId(String selfJson, String requestJson);
-
-    static native String nativeSseEventWithRetry(String selfJson, String requestJson);
-
     static native String nativeUploadFileReadToString(String selfJson);
 
     static native String nativeUploadFileContentTypeOrDefault(String selfJson);

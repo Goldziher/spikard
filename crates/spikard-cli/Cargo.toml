@@ -53,7 +53,6 @@ heck = "0.5"                   # For case conversion (snake_case, PascalCase)
 openapiv3 = "2.2"
 prost-reflect = "0.16"         # Protocol Buffers descriptors
 protox = "0.10"                 # Protocol Buffers compiler
-
 rmcp = { version = "3.17.0", features = ["client", "transport-io"], optional = true }
 scythe-core = { version = "0.22", features = ["serde"] }
 serde.workspace = true
@@ -73,6 +72,7 @@ tracing-subscriber.workspace = true
 assert_cmd = "2.2"
 jsonschema.workspace = true
 predicates = "3.1"
+spikard-core.workspace = true
 
 [lints]
 workspace = true

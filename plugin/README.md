@@ -11,7 +11,7 @@ In Claude Code:
 /plugin install spikard@spikard
 ```
 
-The guide linked below covers OpenCode, Hermes and other clients.
+The guide linked below covers OpenCode, Pi and Hermes, and lists the clients that have only a manifest.
 
 ## Requirement
 

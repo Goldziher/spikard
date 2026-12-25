@@ -1,99 +1,54 @@
 # Error Handling
 
-Standardize errors so clients can rely on status codes and payload shape.
+Answer every failure with a problem document ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)), so a client handles your errors and the errors of Spikard in the same way. A client branches on `code`; [HTTP Errors](../errors.md) lists the codes that Spikard uses.
 
-## Return an error status
+## What a client receives
 
-A handler sets the status itself. This example answers `400` with an RFC 9457 style body.
+This is the body of a `404`. Its content type is `application/problem+json`.
+
+```json
+{
+  "type": "https://goldziher.github.io/spikard/errors/not-found",
+  "title": "Resource Not Found",
+  "status": 404,
+  "detail": "No order has the ID 42",
+  "code": "not_found"
+}
+```
+
+## Answer with a problem
+
+Spikard answers an unknown route with a `404` and an invalid body with a `400` or a `422` itself. When the route exists but the resource does not, or the operation is not allowed, the handler answers.
+
+In Rust, fail with a `ProblemDetails`. In the other languages, return the document and set the status and the content type yourself; no binding has an exception class for problems yet. Add a `code` member when clients branch on your problem.
 
 === "Python"
 
-    ```python
-    import json
-
-    from spikard import App, Response
-
-    app = App()
-
-
-    @app.get("/fail")
-    async def fail() -> Response:
-        problem = {"title": "Bad request", "status": 400}
-        return Response(
-            content=json.dumps(problem),
-            status_code=400,
-            headers={"content-type": "application/problem+json"},
-        )
-    ```
+    --8<-- "snippets/python/error-handling/app.md"
 
 === "TypeScript"
 
-    ```typescript
-    import { App } from "@spikard/node";
-
-    const app = new App();
-
-    app.get("/fail", {}, async () => {
-      return { statusCode: 400, content: { title: "Bad request", status: 400 } };
-    });
-    ```
+    --8<-- "snippets/typescript/error-handling/app.md"
 
 === "Ruby"
 
-    ```ruby
-    require "spikard"
-
-    app = Spikard::App.new
-
-    app.get("/fail") do
-      { status_code: 400, content: { title: "Bad request", status: 400 }, headers: {} }
-    end
-    ```
+    --8<-- "snippets/ruby/error-handling/app.md"
 
 === "PHP"
 
-    ```php
-    <?php
+    --8<-- "snippets/php/error-handling/app.md"
 
-    declare(strict_types=1);
+=== "Elixir"
 
-    require __DIR__ . '/vendor/autoload.php';
-
-    use Spikard\App;
-
-    $app = new App();
-
-    $app->get('/fail', fn (): array => [
-        'status_code' => 400,
-        'content' => ['title' => 'Bad request', 'status' => 400],
-        'headers' => ['content-type' => 'application/problem+json'],
-    ]);
-    ```
+    --8<-- "snippets/elixir/error-handling/app.md"
 
 === "Rust"
 
-    ```rust
-    use axum::http::StatusCode;
-    use axum::response::{IntoResponse, Json};
-    use serde_json::json;
-    use spikard::{App, RequestContext, get};
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let mut app = App::new();
-
-        app.route(get("/fail"), |_ctx: RequestContext| async {
-            let problem = json!({ "title": "Bad request", "status": 400 });
-            Ok((StatusCode::BAD_REQUEST, Json(problem)).into_response())
-        })?;
-
-        app.run().await?;
-        Ok(())
-    }
-    ```
+    --8<-- "snippets/rust/error-handling/app.md"
 
 ## Tips
 
-- Prefer structured bodies (RFC 9457 style) with `type`, `title`, `detail`, `status` fields.
+- Use a registered `code` only with its own status, title and type. For your own kind of problem, set a `type` URI that you control and a `code` that is not in the list.
+- Write `detail` for a person. Do not put exception text, a path or a query into it.
 - Propagate request IDs in errors for tracing.
 - Short-circuit auth/validation failures in middleware when possible.

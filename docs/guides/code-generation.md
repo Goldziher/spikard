@@ -63,20 +63,15 @@ The names in this table are those of `spikard features --format json`. An entry 
 
 The generators below import names that the published packages do not export, so their output fails to load or to run. `spikard generate` does not catch this, because it never loads the packages.
 
-Of the entries in this table, the OpenAPI output for TypeScript is the exception: the missing names are types only, so the code runs but does not type-check.
-
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
 | TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
 | Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
 Changing the import line is not enough for these. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
-
-The GraphQL output for Python and TypeScript has another problem: with the target `all` or `schema`, it fails when it is imported if the schema uses the scalar `DateTime`, `Date`, `Time`, `JSON` or `Upload`. See [Scalars in the schema text](#scalars-in-the-schema-text).
 
 ## OpenAPI Code Generation
 
@@ -114,6 +109,8 @@ What the code enforces depends on the language:
 
 - **Python**: `dataclass` models do not enforce limits such as `minLength`. Use `--dto msgspec` for that. The command reports the difference.
 - **PHP and Elixir**: these generators are previews. They have an OpenAPI 3.0 model of their own, so they can miss the additions of 3.1. The command reports the methods and bodies they leave out, but not every schema construct. A union accepts any value, and no credentials are checked; the command reports both.
+- **PHP**: the command also reports a reference that it cannot resolve, properties that a class cannot hold and an `allOf` whose members are not all objects. The controllers carry the `Route` attribute of `symfony/routing` 6.4 and later. Spikard does not read it, and a Symfony application needs argument resolvers of your own for bodies, headers, cookies and query parameters.
+- **Elixir**: the parameter schema holds single values and lists from a repeated query parameter, with one entry for each name. The command reports every other parameter. The handler still reads its raw value, unless the parameter is a reference to something that is not a component.
 
 ### Unions
 
@@ -375,8 +372,24 @@ fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Se
 ```
 
 The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request. No code is generated for a channel that has security requirements, for any other channel with
-the same address, or for a WebSocket channel on which the application only sends; a warning says so.
+address nor the request, so no code is generated for a channel that has security requirements, or for a WebSocket
+channel on which the application only sends. A warning says so.
+
+### Channels That Share an Address
+
+The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/{name}` are the same. In every language:
+
+- When no code can be generated for one of the channels with an address, none of them gets code.
+- When the security requirements of the channels differ, none of them gets code either.
+- Otherwise the first channel gets the code and the others get none.
+
+Each channel without code has its own warning with all the reasons. Security requirements are compared separately for
+receiving and for sending.
+
+Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. The channels get code as
+usual. When their security requirements differ, each of them has a warning that names the other one, unless neither gets
+code. A channel without code because an earlier channel has the same address is left out of these warnings: the earlier
+channel stands for it.
 
 ### Server-Sent Events Example
 
@@ -448,20 +461,24 @@ input UpdateUserInput {
 
 ### Generated Output
 
-For Python, `types` writes a `msgspec` struct for each object and input type, and an enum for each GraphQL enum. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it. `schema` writes the schema text and an executable schema for `ariadne`, which you install yourself.
+For Python, `types` writes a `msgspec` struct for each object and input type, an enum for each GraphQL enum, and a type alias for each scalar, union and interface. The alias of an interface is the union of the object types that implement it; an interface that no object type implements is a struct. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it. A field name that more than one root type has gets the operation in the function name, for example `resolve_query_user` and `resolve_mutation_user`. `schema` writes the schema text and an executable schema for `ariadne`, which you install yourself.
 
-### Scalars in the schema text
+For Ruby, the output needs the `graphql` gem, which you install yourself. `types` writes the module `Types`, `resolvers` writes `QueryType`, `MutationType` and `SubscriptionType` with their fields and one method for each field, and `schema` writes `AppSchema`. Load the files in that order. A field that has the name of a built-in method gets an underscore in the name of its method, for example `hash_`. If a field returns a union or an interface, define `AppSchema.resolve_type` yourself. A schema with subscriptions also needs a subscription backend, which you add yourself with `AppSchema.use(...)`.
 
-The schema text that the generator writes leaves out the declarations of the scalars `DateTime`, `Date`, `Time`, `JSON` and `Upload`, also when your schema declares them. For Python and TypeScript, the generated module builds the executable schema when it is imported. With the targets `all` and `schema`, that step then fails on the undeclared type.
+The Elixir router runs one root field per request and takes its arguments from variables. It answers with an error for more than one root field, a fragment or a directive at the root, an argument that is not a variable, and a default value for a variable. It returns the whole result of the resolver, without applying the selection.
 
-Do not add the declaration to the generated file: the next run replaces it, and `--check` reports the file as stale. Generate the types and the resolvers only, each in its own file:
+With the target `all`, everything is in one file. With the other targets, some files [import from each other](#other-protocols).
 
 ```bash
 spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
 spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
 ```
 
-Then build the executable schema in a module of your own, from your own `schema.graphql`, which has the declaration.
+### Scalars and defaults
+
+The schema text that the generator writes declares every scalar that your schema declares, also `DateTime`, `Date`, `Time`, `JSON` and `Upload`.
+
+For Rust, the generated schema has the default values of arguments and input fields. A default of an input object or of a custom scalar is left out, and a comment in the code names it.
 
 For Rust, each query, mutation and subscription resolver returns an `async_graphql::Error` with the message `not implemented` until you implement it. The client gets a GraphQL error response.
 
@@ -653,6 +670,8 @@ message ChatMessage {
 
 The Ruby types are comments, not checks.
 
+A singular message field can always be absent, also without `optional`. It is an `Option<T>` in Rust, or an `Option<Box<T>>` if the message can contain itself, an optional property of type `T | null` in TypeScript, `?T` in PHP and `T | nil` in Elixir.
+
 ### Generated Output
 
 - **Python**: message classes, enums, and a `<Service>Servicer` class whose methods raise `NotImplementedError`
@@ -719,7 +738,17 @@ spikard generate graphql schema.graphql --lang python --target types --stdout > 
 spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
 ```
 
-The Python resolvers import their types from `.types`, so the first file needs that name. The other languages write no such import.
+Some outputs import from the others, so the files need these names:
+
+| Command    | Language   | `--target`                     | Imports from                       |
+| ---------- | ---------- | ------------------------------ | ---------------------------------- |
+| `graphql`  | Python     | `resolvers`                    | `.types`                           |
+| `graphql`  | TypeScript | `resolvers`                    | `./types.js`                       |
+| `graphql`  | Rust       | `types`, `resolvers`, `schema` | `super::types`, `super::resolvers` |
+| `protobuf` | Rust       | `services`                     | `super::messages`                  |
+| `protobuf` | TypeScript | `services`                     | `./messages.js`                    |
+
+The other languages write no such import.
 
 ### Existing files
 
@@ -863,7 +892,7 @@ An import is searched next to the schema and in each `--include` directory. A pa
 
 ### The generated module does not import
 
-See [Generated code that does not run](#generated-code-that-does-not-run). For an unknown type such as `DateTime` in a GraphQL module, see [Scalars in the schema text](#scalars-in-the-schema-text).
+See [Generated code that does not run](#generated-code-that-does-not-run).
 
 ### More information about a run
 
@@ -900,7 +929,7 @@ spikard generate openapi schemas/api.yaml --lang python --out api
 
 # 2. Run the checks of your project
 spikard doctor --lang python
-pytest tests/
+pytest api/
 
 # 3. Commit the schema and the output together
 git add schemas/api.yaml api/

@@ -8,9 +8,9 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use Spikard\App;
-use Spikard\Php\ApiKeyAuthConfig;
+use Spikard\Php\ApiKeyConfig;
 use Spikard\Php\AuthorizationConfig;
-use Spikard\Php\JwtAuthConfig;
+use Spikard\Php\JwtConfig;
 
 /** Return an environment variable, or stop when it is not set. */
 function required_env(string $name): string
@@ -24,8 +24,12 @@ function required_env(string $name): string
     return $value;
 }
 
-$jwt = new JwtAuthConfig(enabled: true, algorithm: 'HS256', leeway: 0, secret: required_env('JWT_SECRET'));
-$apiKey = new ApiKeyAuthConfig(enabled: true, keys: [required_env('API_KEY')], headerName: 'x-api-key');
+// The secret needs at least 32 bytes.
+$jwt = JwtConfig::from_json(json_encode(['key' => [
+    'type' => 'secret',
+    'secret' => required_env('JWT_SECRET'),
+]], JSON_THROW_ON_ERROR));
+$apiKey = new ApiKeyConfig(keys: [required_env('API_KEY')], headerName: 'x-api-key');
 $admins = new AuthorizationConfig(
     requiredRoles: ['admin'],
     requiredScopes: [],

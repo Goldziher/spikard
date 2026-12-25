@@ -16,7 +16,7 @@
 //! | Int | int | number | Integer | int | i32 |
 //! | Float | float | number | Float | float | f64 |
 //! | Boolean | bool | boolean | Boolean | bool | bool |
-//! | ID | str | string | String | string | String |
+//! | ID | str | string | String | string | `async_graphql::ID` |
 //!
 //! ## Nullability Syntax
 //!
@@ -189,7 +189,7 @@ impl<'a> TypeMapper<'a> {
                 "Int" => "i32".to_string(),
                 "Float" => "f64".to_string(),
                 "Boolean" => "bool".to_string(),
-                "ID" => "String".to_string(),
+                "ID" => "async_graphql::ID".to_string(),
                 custom => type_identifier(Language::Rust, custom),
             },
         }
@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(mapper.map_scalar("Int"), "i32");
         assert_eq!(mapper.map_scalar("Float"), "f64");
         assert_eq!(mapper.map_scalar("Boolean"), "bool");
-        assert_eq!(mapper.map_scalar("ID"), "String");
+        assert_eq!(mapper.map_scalar("ID"), "async_graphql::ID");
     }
 
     #[test]

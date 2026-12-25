@@ -1,11 +1,11 @@
 # Per-route authentication with a JWT, a role and an API key.
 
 # region: app
-alias Spikard.{ApiKeyAuthConfig, App, AuthorizationConfig, JwtAuthConfig}
+alias Spikard.{ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource}
 
-# `System.fetch_env!/1` stops the program when the variable is not set.
-jwt = %JwtAuthConfig{secret: System.fetch_env!("JWT_SECRET")}
-api_key = %ApiKeyAuthConfig{keys: [System.fetch_env!("API_KEY")], header_name: "x-api-key"}
+# `System.fetch_env!/1` stops the program when the variable is not set. The secret needs at least 32 bytes.
+jwt = %JwtConfig{key: JwtKeySource.secret(System.fetch_env!("JWT_SECRET"))}
+api_key = %ApiKeyConfig{keys: [System.fetch_env!("API_KEY")], header_name: "x-api-key"}
 admins = %AuthorizationConfig{required_roles: ["admin"]}
 
 account = fn _request -> %{status_code: 200, content: %{plan: "free"}, headers: %{}} end

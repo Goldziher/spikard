@@ -13,16 +13,16 @@ run it and the expected output.
 | [dependency-injection](dependency-injection/) | A shared value and a per-request factory |
 | [sse](sse/) | A stream of server-sent events |
 | [websocket](websocket/) | A WebSocket endpoint with JSON messages |
+| [openapi](openapi/) | A project that `spikard generate openapi` wrote, with its own handler |
 | [error-handling](error-handling/) | RFC 9457 problem details |
 | [testing](testing/) | Tests in process and over a socket |
 
 Test all of them with `mise run examples:rust`. To copy an example into your own project, take the dependencies it
-imports from `Cargo.toml` in this directory. `StatusCode` and the response types come from `axum`, because the `spikard`
+imports from `Cargo.toml` in this directory. `StatusCode` and the header types come from `axum`, because the `spikard`
 crate does not re-export them.
 
 ## Not covered yet
 
 | Topic | Why | Tracking issue |
 | --- | --- | --- |
-| OpenAPI-generated project | `spikard generate openapi` keeps your handlers in a file of their own, but no example uses its output yet | [#340](https://github.com/Goldziher/spikard/issues/340) |
 | Agent tool server | The crate cannot serve routes as MCP tools yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

@@ -82,8 +82,7 @@ pub fn wire_composer_manifests(files: &mut Vec<GeneratedFile>) -> Result<()> {
     let manifest = files
         .iter()
         .find(|file| file.path == root)
-        .map(|file| file.content.as_str())
-        .unwrap_or_default();
+        .map_or_default(|file| file.content.as_str());
 
     let mut content = include_str!("../templates/php/composer.json.jinja").to_owned();
     for (placeholder, key) in [
@@ -442,6 +441,20 @@ mod service;
             1,
             "both entry points must build the app with the configuration"
         );
+    }
+
+    /// Serializing the core configuration leaves the secrets out, so the service must add them back.
+    #[test]
+    fn the_configuration_json_keeps_the_auth_secrets() {
+        let mut files = library(STOCK_LIB_RS);
+        transform(&mut files).unwrap();
+        let service = &files[1].content;
+
+        let conversion = &service[service.find("fn server_config_json").unwrap()..];
+        assert!(conversion.contains("insert_auth_secrets(&mut fields, &config)?;"));
+        for insertion in ["\"key\".to_owned(), key", "\"keys\".to_owned(), Value::from(keys)"] {
+            assert_eq!(service.matches(insertion).count(), 1, "{insertion}");
+        }
     }
 
     #[test]

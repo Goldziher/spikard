@@ -3,7 +3,9 @@
 usage: pin_test_app.py APP VERSION [repository-root]
 
 The apps in test_apps/ are generated and name another version. The script fails unless it finds the expected number of
-pins in the app, so a change of the generated file cannot leave the test on an old package.
+pins in the app, so a change of the generated file cannot leave the test on an old package. It also exempts that version
+from the minimum release age of pnpm in the wasm app: alef exempts the workspace version, and @spikard/node-wasm is
+published under another one from 1.0.0 (tier_versions.py). The node app exempts every version.
 """
 
 from __future__ import annotations
@@ -48,11 +50,19 @@ PINS = {
     "wasm": Pin("package.json", r'^    "@spikard/node-wasm": "'),
     "zig": Pin("build.zig.zon", r"(?:releases/download/|spikard-zig-)v", r"[^/\"]+?(?=/|\.tar\.gz)", count=2),
 }
+AGE_EXEMPTIONS = {
+    "wasm": Pin("pnpm-workspace.yaml", r'^minimumReleaseAgeExclude:\n  - "@spikard/node-wasm@'),
+}
 
 
-def pin(text: str, app: str, version: str) -> str:
-    """The file with the version in place of every pin."""
-    entry = PINS[app]
+def entries(app: str) -> list[Pin]:
+    """Every place where the app names the version."""
+    return [PINS[app], *([AGE_EXEMPTIONS[app]] if app in AGE_EXEMPTIONS else [])]
+
+
+def pin(text: str, app: str, version: str, entry: Pin | None = None) -> str:
+    """The file with the version in place of every pin, which is the package requirement unless an entry is given."""
+    entry = entry or PINS[app]
     pattern = re.compile(rf"(?P<lead>{entry.lead}){entry.old}", re.MULTILINE)
     text, found = pattern.subn(lambda match: f"{match['lead']}{entry.prefix}{version}", text)
     if found != entry.count:
@@ -61,19 +71,23 @@ def pin(text: str, app: str, version: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    """Rewrite the file of one app."""
+    """Rewrite the files of one app."""
     if len(argv) not in (2, 3) or argv[0] not in PINS or not VERSION.fullmatch(argv[1]):
         print(f"::error::expected an app ({', '.join(PINS)}) and a version, got {argv}", file=sys.stderr)
         return 1
     app, version = argv[:2]
-    path = (Path(argv[2]) if len(argv) > 2 else ROOT) / "test_apps" / app / PINS[app].file
+    directory = (Path(argv[2]) if len(argv) > 2 else ROOT) / "test_apps" / app
     try:
-        text = pin(path.read_text(encoding="utf-8"), app, version)
+        texts = {
+            entry: pin((directory / entry.file).read_text(encoding="utf-8"), app, version, entry)
+            for entry in entries(app)
+        }
     except (OSError, ValueError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
-    path.write_text(text, encoding="utf-8")
-    print(f"{path} names {version} in {PINS[app].count} places")
+    for entry, text in texts.items():
+        (directory / entry.file).write_text(text, encoding="utf-8")
+        print(f"{directory / entry.file} names {version} in {entry.count} places")
     return 0
 
 

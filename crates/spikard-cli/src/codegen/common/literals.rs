@@ -3,12 +3,12 @@
 use spikard_codegen::escape::{Language, typescript};
 
 /// `text` as a GraphQL string literal, which has the escapes of a JSON string.
-pub(crate) fn graphql_string(text: &str) -> String {
+pub fn graphql_string(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
 /// `name` as a key in an object literal. `__proto__` is computed because it would set the prototype.
-pub(crate) fn typescript_object_key(name: &str) -> String {
+pub fn typescript_object_key(name: &str) -> String {
     match Language::TypeScript.word(name) {
         Some(word) if name != "__proto__" => word.to_string(),
         _ => format!("[{}]", typescript::string_literal(name)),

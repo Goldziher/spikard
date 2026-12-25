@@ -19,6 +19,7 @@
 
 pub mod grpc_helpers;
 pub mod handlers;
+pub mod problems;
 pub mod test_builders;
 
 #[allow(unused_imports)]

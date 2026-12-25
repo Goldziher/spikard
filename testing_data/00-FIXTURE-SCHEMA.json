@@ -272,22 +272,33 @@
             },
             "rate_limit": {
               "type": "object",
-              "description": "Rate limiting configuration using tower-governor. Optional warmup directives instruct the generated tests to issue multiple requests before asserting the final status.",
-              "required": ["per_second", "burst"],
+              "description": "Rate limiting configuration: `requests` per `period_ms` for one key. Optional warmup directives instruct the generated tests to issue multiple requests before asserting the final status.",
+              "required": ["requests"],
               "properties": {
-                "per_second": {
+                "requests": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "Allowed requests per second"
+                  "description": "Requests that one key may send per period"
+                },
+                "period_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Length of the period in milliseconds (default 1000)"
                 },
                 "burst": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "Burst capacity"
+                  "description": "Requests that one key may send at once (default: the value of requests)"
                 },
-                "ip_based": {
-                  "type": "boolean",
-                  "description": "Apply limits per IP (default true)"
+                "key": {
+                  "type": "string",
+                  "enum": ["client_address", "global"],
+                  "description": "What a bucket belongs to (default client_address)"
+                },
+                "max_keys": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Client addresses tracked at the same time (default 100000)"
                 },
                 "warmup_requests": {
                   "type": "integer",
@@ -347,6 +358,17 @@
               },
               "additionalProperties": false
             },
+            "multipart": {
+              "type": "object",
+              "description": "Per-route limits for multipart/form-data bodies (MultipartConfig). 0 disables a limit.",
+              "properties": {
+                "max_parts": { "type": "integer", "minimum": 0 },
+                "max_part_size": { "type": "integer", "minimum": 0 },
+                "max_field_size": { "type": "integer", "minimum": 0 },
+                "max_filename_length": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            },
             "static_files": {
               "type": "array",
               "description": "Static directories to serve via tower-http ServeDir. The generator will create these files under the e2e apps.",
@@ -369,6 +391,10 @@
                   "cache_control": {
                     "type": "string",
                     "description": "Cache-Control header to apply to all static responses"
+                  },
+                  "allow_well_known": {
+                    "type": "boolean",
+                    "description": "Serve the .well-known directory at the top of the static directory"
                   },
                   "files": {
                     "type": "array",

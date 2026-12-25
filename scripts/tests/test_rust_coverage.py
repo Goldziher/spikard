@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci/python"))
 
 import rust_coverage  # noqa: E402
+import rust_tests  # noqa: E402
 from rust_coverage import CORE_CRATES, EXCLUDED_CRATES  # noqa: E402
 
 
@@ -33,22 +34,32 @@ def lcov(skip: str | None = None) -> str:
     )
 
 
-def run_main(report: str | None, status: int = 0) -> tuple[int, str, str, str]:
-    """Run the script with a cargo that writes a report and exits with a status."""
+def run_main(report: str | None, status: int = 0, ran: int = 2) -> tuple[int, str, str, str]:
+    """Run the script with a cargo that knows 2 tests, runs some, writes a report and exits with a status."""
     with tempfile.TemporaryDirectory() as directory:
         output, summary = Path(directory) / "rust.lcov", Path(directory) / "summary.md"
+        junit = Path(directory) / "junit.xml"
         output.write_text(lcov(), encoding="utf-8")
 
         def cargo(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+            if command == ["cargo", "nextest", "--version"]:
+                return subprocess.CompletedProcess(command, 0)
             assert command[:2] == ["cargo", "llvm-cov"]
             assert [command[i + 1] for i, word in enumerate(command) if word == "--package"] == list(CORE_CRATES)
+            if command[2] == "test":
+                assert "--no-report" in command, "the coverage report must not be written again"
+                return subprocess.CompletedProcess(command, 0, "first: test\nsecond: test\n")
+            assert command[2] == "nextest"
+            cases = "".join(f'<testcase name="{name}"/>' for name in ("first", "second")[:ran])
+            junit.write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>", encoding="utf-8")
             if report is not None:
                 output.write_text(report, encoding="utf-8")
             return subprocess.CompletedProcess(command, status)
 
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(rust_coverage.subprocess, "run", cargo),
+            mock.patch.object(rust_tests.subprocess, "run", cargo),
+            mock.patch.object(rust_tests, "JUNIT", junit),
             mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
@@ -90,6 +101,12 @@ class RustCoverageTests(unittest.TestCase):
         """A failing test fails the job."""
         assert run_main(lcov(), status=101)[0] == 101
 
+    def test_fails_when_nextest_left_a_test_out(self) -> None:
+        """The coverage of the other tests can still look complete."""
+        status, _, errors, _ = run_main(lcov(), ran=1)
+        assert status == 1
+        assert "cargo knows 2 tests and cargo-nextest reported 1" in errors
+
     def test_fails_on_a_crate_in_neither_list(self) -> None:
         """A new crate must be measured or left out for a stated reason."""
         lines = dict.fromkeys(CORE_CRATES, (1, 1))
@@ -111,15 +128,16 @@ class RustCoverageTests(unittest.TestCase):
 
     def test_the_uncovered_tests_are_the_rest_of_all_tests(self) -> None:
         """Coverage leaves out the doctests and the crates that are not measured; the second task runs exactly those."""
-        config = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
-        others, doctests = config["tasks"]["rust:test:uncovered"]["run"]
-        assert "cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}}" in config["tasks"]["rust:test"]["run"].replace(
-            " --release", ""
-        )
-        assert others.startswith("cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude")
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        runner, doctest = "python3 scripts/ci/python/rust_tests.py", "cargo test --locked --no-fail-fast --doc"
+        everything = tasks["rust:test"]["run"].replace(" --release", "")
+        assert f"\n{runner} --workspace {{{{vars.alef_excludes}}}} || status=$?\n" in everything
+        assert f"\n{doctest} --workspace {{{{vars.alef_excludes}}}} || status=$?\n" in everything
+        assert everything.endswith('\nexit "$status"\n')
+        others, doctests = tasks["rust:test:uncovered"]["run"]
+        assert others.startswith(f"{runner} --workspace {{{{vars.alef_excludes}}}} --exclude")
         assert re.findall(r"--exclude (\S+)", others) == list(CORE_CRATES)
-        assert doctests.startswith("cargo test --locked --no-fail-fast --doc --package")
-        assert re.findall(r"--package (\S+)", doctests) == list(CORE_CRATES)
+        assert doctests == f"{doctest} --workspace {{{{vars.alef_excludes}}}}"
 
 
 if __name__ == "__main__":

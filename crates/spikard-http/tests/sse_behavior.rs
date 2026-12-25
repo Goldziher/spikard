@@ -57,7 +57,9 @@ impl SseEventProducer for SequentialEventProducer {
                         "message": format!("Event {}", idx)
                     }),
                 )
-                .with_id(format!("event-{}", idx)),
+                .unwrap()
+                .with_id(format!("event-{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -99,7 +101,12 @@ impl SseEventProducer for ReconnectableEventProducer {
         let idx = self.current_idx.fetch_add(1, Ordering::Relaxed);
         if idx < self.events.len() {
             let (id, data) = self.events[idx].clone();
-            Some(SseEvent::with_type("update", data).with_id(id.clone()))
+            Some(
+                SseEvent::with_type("update", data)
+                    .unwrap()
+                    .with_id(id.clone())
+                    .unwrap(),
+            )
         } else {
             None
         }
@@ -185,7 +192,9 @@ impl SseEventProducer for RapidFireOrderedProducer {
                         ).unwrap().as_nanos()
                     }),
                 )
-                .with_id(format!("{}", idx)),
+                .unwrap()
+                .with_id(format!("{}", idx))
+                .unwrap(),
             )
         } else {
             None
@@ -268,12 +277,12 @@ async fn test_sse_connection_establishment_and_streaming() {
     for i in 0..5 {
         if let Some(event) = producer.next_event().await {
             assert_eq!(
-                event.data.get("sequence").and_then(|v| v.as_u64()),
+                event.data().get("sequence").and_then(|v| v.as_u64()),
                 Some(i as u64),
                 "Event {} has correct sequence number",
                 i
             );
-            assert!(event.id.is_some(), "Event {} has ID for tracking", i);
+            assert!(event.id().is_some(), "Event {} has ID for tracking", i);
             events_received.push(event);
         }
     }
@@ -281,7 +290,7 @@ async fn test_sse_connection_establishment_and_streaming() {
     assert_eq!(events_received.len(), 5, "All 5 events should be received");
     for (idx, event) in events_received.iter().enumerate() {
         assert_eq!(
-            event.data.get("sequence").and_then(|v| v.as_u64()),
+            event.data().get("sequence").and_then(|v| v.as_u64()),
             Some(idx as u64),
             "Event {} has correct sequence",
             idx
@@ -309,18 +318,18 @@ async fn test_client_reconnection_with_last_event_id() {
     assert_eq!(producer.get_connect_count(), 1);
 
     let event1 = producer.next_event().await.unwrap();
-    let event1_id = event1.id.clone();
+    let event1_id = event1.id().map(str::to_string);
     assert_eq!(event1_id, Some("id-1".to_string()));
 
     let event2 = producer.next_event().await.unwrap();
-    let event2_id = event2.id.clone();
+    let event2_id = event2.id().map(str::to_string);
     assert_eq!(event2_id, Some("id-2".to_string()));
 
     producer.on_connect().await;
     assert_eq!(producer.get_connect_count(), 2);
 
     let event3 = producer.next_event().await.unwrap();
-    assert_eq!(event3.id, Some("id-3".to_string()));
+    assert_eq!(event3.id(), Some("id-3"));
 
     assert_eq!(producer.get_connect_count(), 2, "Client reconnected successfully");
 }
@@ -341,7 +350,7 @@ async fn test_event_ordering_preservation() {
 
     let mut last_sequence = -1i32;
     for (idx, event) in events_collected.iter().enumerate() {
-        let sequence = event.data.get("index").and_then(|v| v.as_i64()).unwrap() as i32;
+        let sequence = event.data().get("index").and_then(|v| v.as_i64()).unwrap() as i32;
         assert_eq!(
             sequence, idx as i32,
             "Event at position {} has correct sequence number {}",
@@ -386,11 +395,11 @@ async fn test_keep_alive_behavior() {
         match producer.next_event().await {
             Some(event) => {
                 assert!(
-                    event.data.get("heartbeat").is_some(),
+                    event.data().get("heartbeat").is_some(),
                     "Each event should contain heartbeat data"
                 );
                 assert!(
-                    event.data.get("alive").and_then(|v| v.as_bool()) == Some(true),
+                    event.data().get("alive").and_then(|v| v.as_bool()) == Some(true),
                     "All events should indicate server is alive"
                 );
                 events.push(event);
@@ -463,7 +472,7 @@ async fn test_event_ids_preserved_through_stream() {
     loop {
         match producer.next_event().await {
             Some(event) => {
-                if let Some(id) = event.id.clone() {
+                if let Some(id) = event.id().map(str::to_string) {
                     event_ids.push(id);
                 }
             }
@@ -541,8 +550,8 @@ async fn test_event_type_preservation() {
     assert_eq!(events.len(), 5);
     for event in events {
         assert_eq!(
-            event.event_type,
-            Some("data".to_string()),
+            event.event_type(),
+            Some("data"),
             "Event type should be preserved as 'data'"
         );
     }
@@ -590,20 +599,20 @@ async fn test_event_data_integrity_through_stream() {
     let producer = ReconnectableEventProducer::new(events.clone());
 
     let event1 = producer.next_event().await.unwrap();
-    assert_eq!(event1.data.get("name").and_then(|v| v.as_str()), Some("Alice"));
-    assert_eq!(event1.data.get("age").and_then(|v| v.as_i64()), Some(30));
+    assert_eq!(event1.data().get("name").and_then(|v| v.as_str()), Some("Alice"));
+    assert_eq!(event1.data().get("age").and_then(|v| v.as_i64()), Some(30));
     assert_eq!(
-        event1.data.get("tags").and_then(|v| v.as_array()).map(|a| a.len()),
+        event1.data().get("tags").and_then(|v| v.as_array()).map(|a| a.len()),
         Some(2)
     );
 
     let event2 = producer.next_event().await.unwrap();
-    assert_eq!(event2.data.get("name").and_then(|v| v.as_str()), Some("Bob"));
-    assert_eq!(event2.data.get("age").and_then(|v| v.as_i64()), Some(25));
+    assert_eq!(event2.data().get("name").and_then(|v| v.as_str()), Some("Bob"));
+    assert_eq!(event2.data().get("age").and_then(|v| v.as_i64()), Some(25));
 
     assert_eq!(
         event1
-            .data
+            .data()
             .get("metadata")
             .and_then(|v| v.get("created"))
             .and_then(|v| v.as_str()),
@@ -611,7 +620,7 @@ async fn test_event_data_integrity_through_stream() {
     );
     assert_eq!(
         event2
-            .data
+            .data()
             .get("metadata")
             .and_then(|v| v.get("created"))
             .and_then(|v| v.as_str()),

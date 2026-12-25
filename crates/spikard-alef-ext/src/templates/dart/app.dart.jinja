@@ -302,7 +302,13 @@ final class App {
       };
 
   static final String _internalError = Response.json(
-    {'type': 'about:blank', 'title': 'Internal Server Error', 'status': 500},
+    {
+      'type': 'https://goldziher.github.io/spikard/errors/internal-server-error',
+      'title': 'Internal Server Error',
+      'status': 500,
+      'detail': 'The server failed to process the request',
+      'code': 'internal_server_error',
+    },
     statusCode: 500,
     headers: {'content-type': 'application/problem+json'},
   )._toWire();

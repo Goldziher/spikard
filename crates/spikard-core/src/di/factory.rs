@@ -7,29 +7,22 @@ use super::dependency::Dependency;
 use super::error::DependencyError;
 use super::resolved::ResolvedDependencies;
 use crate::request_data::RequestData;
-use http::Request;
 use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+type Outcome = Result<Arc<dyn Any + Send + Sync>, DependencyError>;
 
 /// Factory function type for creating dependencies
 ///
 /// The factory receives:
-/// - The HTTP request
-/// - Extracted request data
+/// - The request
 /// - Already-resolved dependencies
 ///
 /// And returns a future that resolves to the dependency value or an error.
-pub type FactoryFn = dyn Fn(
-        &Request<()>,
-        &RequestData,
-        &ResolvedDependencies,
-    ) -> BoxFuture<'static, Result<Arc<dyn Any + Send + Sync>, DependencyError>>
-    + Send
-    + Sync;
+pub type FactoryFn = dyn Fn(&RequestData, &ResolvedDependencies) -> BoxFuture<'static, Outcome> + Send + Sync;
 
 /// A dependency that uses a factory function to create values
 ///
@@ -49,14 +42,13 @@ pub type FactoryFn = dyn Fn(
 ///
 /// ```ignore
 /// use spikard_core::di::{FactoryDependency, Dependency, ResolvedDependencies};
-/// use http::Request;
-/// use crate::request_data::RequestData;
+/// use spikard_core::RequestData;
 /// use std::sync::Arc;
 ///
 /// # tokio_test::block_on(async {
 /// // Simple factory that returns a constant
 /// let factory = FactoryDependency::builder("counter")
-///     .factory(|_req, _data, _resolved| {
+///     .factory(|_request, _resolved| {
 ///         Box::pin(async {
 ///             Ok(Arc::new(42i32) as Arc<dyn std::any::Any + Send + Sync>)
 ///         })
@@ -88,7 +80,7 @@ impl FactoryDependency {
     /// use std::sync::Arc;
     ///
     /// let factory = FactoryDependency::builder("my_dep")
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             Ok(Arc::new(100i32) as Arc<dyn std::any::Any + Send + Sync>)
     ///         })
@@ -103,11 +95,10 @@ impl FactoryDependency {
 impl Dependency for FactoryDependency {
     fn resolve(
         &self,
-        request: &Request<()>,
-        request_data: &RequestData,
+        request: &RequestData,
         resolved: &ResolvedDependencies,
     ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send>> {
-        (self.factory)(request, request_data, resolved)
+        (self.factory)(request, resolved)
     }
 
     fn key(&self) -> &str {
@@ -152,7 +143,7 @@ impl std::fmt::Debug for FactoryDependency {
 /// // Factory with dependencies
 /// let factory = FactoryDependency::builder("service")
 ///     .depends_on(vec!["database".to_string(), "cache".to_string()])
-///     .factory(|_req, _data, resolved| {
+///     .factory(|_request, resolved| {
 ///         Box::pin(async move {
 ///             // Access other dependencies
 ///             let _db: Option<Arc<String>> = resolved.get("database");
@@ -201,7 +192,7 @@ impl FactoryDependencyBuilder {
     /// use std::sync::Arc;
     ///
     /// let factory = FactoryDependency::builder("timestamp")
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             let now = std::time::SystemTime::now();
     ///             Ok(Arc::new(now) as Arc<dyn std::any::Any + Send + Sync>)
@@ -213,7 +204,6 @@ impl FactoryDependencyBuilder {
     pub fn factory<F>(mut self, factory: F) -> Self
     where
         F: Fn(
-                &Request<()>,
                 &RequestData,
                 &ResolvedDependencies,
             ) -> BoxFuture<'static, Result<Arc<dyn Any + Send + Sync>, DependencyError>>
@@ -239,7 +229,7 @@ impl FactoryDependencyBuilder {
     ///
     /// let factory = FactoryDependency::builder("service")
     ///     .depends_on(vec!["database".to_string()])
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             Ok(Arc::new("service") as Arc<dyn std::any::Any + Send + Sync>)
     ///         })
@@ -265,7 +255,7 @@ impl FactoryDependencyBuilder {
     /// use std::sync::Arc;
     ///
     /// let factory = FactoryDependency::builder("request_id")
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             let id = uuid::Uuid::new_v4().to_string();
     ///             Ok(Arc::new(id) as Arc<dyn std::any::Any + Send + Sync>)
@@ -293,7 +283,7 @@ impl FactoryDependencyBuilder {
     /// use std::sync::Arc;
     ///
     /// let factory = FactoryDependency::builder("database_pool")
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             // Expensive initialization
     ///             let pool = "DatabasePool::new()".to_string();
@@ -322,7 +312,7 @@ impl FactoryDependencyBuilder {
     /// use std::sync::Arc;
     ///
     /// let factory = FactoryDependency::builder("my_dep")
-    ///     .factory(|_req, _data, _resolved| {
+    ///     .factory(|_request, _resolved| {
     ///         Box::pin(async {
     ///             Ok(Arc::new(42i32) as Arc<dyn std::any::Any + Send + Sync>)
     ///         })
@@ -347,29 +337,13 @@ impl FactoryDependencyBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use http::header::{HeaderValue, USER_AGENT};
     use std::sync::atomic::{AtomicU32, Ordering};
-
-    fn make_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: serde_json::Value::Null,
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: serde_json::Value::Null,
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
-        }
-    }
 
     #[test]
     fn test_builder_key() {
         let factory = FactoryDependency::builder("test")
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
             .build()
             .unwrap();
 
@@ -380,7 +354,7 @@ mod tests {
     fn test_builder_depends_on() {
         let factory = FactoryDependency::builder("test")
             .depends_on(vec!["dep1".to_string(), "dep2".to_string()])
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
             .build()
             .unwrap();
 
@@ -390,7 +364,7 @@ mod tests {
     #[test]
     fn test_builder_cacheable() {
         let factory = FactoryDependency::builder("test")
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
             .cacheable(true)
             .build()
             .unwrap();
@@ -401,7 +375,7 @@ mod tests {
     #[test]
     fn test_builder_singleton() {
         let factory = FactoryDependency::builder("test")
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
             .singleton(true)
             .build()
             .unwrap();
@@ -412,7 +386,7 @@ mod tests {
     #[tokio::test]
     async fn test_factory_async() {
         let factory = FactoryDependency::builder("async_value")
-            .factory(|_req, _data, _resolved| {
+            .factory(|_request, _resolved| {
                 Box::pin(async {
                     tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
                     Ok(Arc::new(100i32) as Arc<dyn Any + Send + Sync>)
@@ -421,11 +395,10 @@ mod tests {
             .build()
             .unwrap();
 
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
         let resolved = ResolvedDependencies::new();
 
-        let result = factory.resolve(&request, &request_data, &resolved).await;
+        let result = factory.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<i32> = result.unwrap().downcast().unwrap();
@@ -439,11 +412,11 @@ mod tests {
 
         let factory = FactoryDependency::builder("service")
             .depends_on(vec!["config".to_string()])
-            .factory(|_req, _data, resolved| {
+            .factory(|_request, resolved| {
                 let resolved = resolved.clone();
                 Box::pin(async move {
                     let config: Option<Arc<String>> = resolved.get("config");
-                    let config_value = config.map(|c| (*c).clone()).unwrap_or_default();
+                    let config_value = config.map_or_default(|c| (*c).clone());
 
                     Ok(Arc::new(format!("Service using {config_value}")) as Arc<dyn Any + Send + Sync>)
                 })
@@ -451,10 +424,9 @@ mod tests {
             .build()
             .unwrap();
 
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
 
-        let result = factory.resolve(&request, &request_data, &resolved).await;
+        let result = factory.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<String> = result.unwrap().downcast().unwrap();
@@ -464,30 +436,24 @@ mod tests {
     #[tokio::test]
     async fn test_factory_request_data() {
         let factory = FactoryDependency::builder("user_agent")
-            .factory(|_req, request_data, _resolved| {
-                let ua = request_data
-                    .headers
-                    .get("user-agent")
-                    .cloned()
-                    .unwrap_or_else(|| "unknown".to_string());
+            .factory(|request, _resolved| {
+                let ua = request
+                    .header("user-agent")
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("unknown")
+                    .to_string();
 
                 Box::pin(async move { Ok(Arc::new(ua) as Arc<dyn Any + Send + Sync>) })
             })
             .build()
             .unwrap();
 
-        let mut headers = HashMap::new();
-        headers.insert("user-agent".to_string(), "test-agent/1.0".to_string());
-
-        let request_data = RequestData {
-            headers: Arc::new(headers),
-            ..make_request_data()
-        };
-
-        let request = Request::builder().body(()).unwrap();
+        let request = RequestData::builder(http::Method::GET, http::Uri::from_static("/"))
+            .header(USER_AGENT, HeaderValue::from_static("test-agent/1.0"))
+            .build();
         let resolved = ResolvedDependencies::new();
 
-        let result = factory.resolve(&request, &request_data, &resolved).await;
+        let result = factory.resolve(&request, &resolved).await;
         assert!(result.is_ok());
 
         let value: Arc<String> = result.unwrap().downcast().unwrap();
@@ -500,7 +466,7 @@ mod tests {
 
         let call_count_clone = Arc::clone(&call_count);
         let factory = FactoryDependency::builder("counter")
-            .factory(move |_req, _data, _resolved| {
+            .factory(move |_request, _resolved| {
                 let count = Arc::clone(&call_count_clone);
                 Box::pin(async move {
                     let current = count.fetch_add(1, Ordering::SeqCst);
@@ -510,12 +476,11 @@ mod tests {
             .build()
             .unwrap();
 
-        let request = Request::builder().body(()).unwrap();
-        let request_data = make_request_data();
+        let request = RequestData::default();
         let resolved = ResolvedDependencies::new();
 
         for i in 0..3 {
-            let result = factory.resolve(&request, &request_data, &resolved).await;
+            let result = factory.resolve(&request, &resolved).await;
             let value: Arc<u32> = result.unwrap().downcast().unwrap();
             assert_eq!(*value, i);
         }
@@ -527,7 +492,7 @@ mod tests {
     fn test_debug() {
         let factory = FactoryDependency::builder("test")
             .depends_on(vec!["dep1".to_string()])
-            .factory(|_req, _data, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
+            .factory(|_request, _resolved| Box::pin(async { Ok(Arc::new(42i32) as Arc<dyn Any + Send + Sync>) }))
             .cacheable(true)
             .singleton(false)
             .build()

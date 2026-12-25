@@ -163,7 +163,6 @@ struct FfiHandlerBridge(Arc<HostHandler>);
 impl {{ contract }} for FfiHandlerBridge {
     fn call(
         &self,
-        _request: spikard::Request<spikard::Body>,
         request_data: spikard::RequestData,
     ) -> std::pin::Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
         Box::pin(async move {
@@ -459,7 +458,7 @@ mod tests {
             .build()
             .expect("the runtime starts");
         runtime.block_on(async {
-            let call = bridge.call(spikard::Request::new(spikard::Body::empty()), request_data());
+            let call = bridge.call(request_data());
             tokio::select! {
                 _ = call => panic!("the callback waits, so the request cannot end"),
                 () = async {

@@ -8,17 +8,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use axum::body::Body;
 use axum::extract::{Query, State};
-use axum::http::{Request, Response, header};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use spikard_http::{
-    Handler, HandlerResult, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, Server, ServerConfig,
-    SseEvent, SseEventProducer, SseState, WebSocketHandler, WebSocketState, sse_handler, websocket_handler,
+    Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, Server,
+    ServerConfig, SseEvent, SseEventProducer, SseState, WebSocketHandler, WebSocketState, sse_handler,
+    websocket_handler,
 };
 
 /// The event of a stream that is left out or misplaced. The check before the load does not read that far.
@@ -103,7 +102,8 @@ impl SseEventProducer for Tokens {
             tokio::time::sleep(Duration::from_millis(self.plan.interval_ms)).await;
         }
         let data = json!({ "stream": self.plan.stream, "sequence": sequence, "text": self.text });
-        Some(SseEvent::with_type("token", data).with_id(sequence.to_string()))
+        let event = SseEvent::with_type("token", data).and_then(|event| event.with_id(sequence.to_string()));
+        Some(event.expect("neither the type nor the id has a line break"))
     }
 }
 
@@ -134,17 +134,8 @@ impl WebSocketHandler for Echo {
 }
 
 impl Handler for Echo {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(Response::builder()
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(self.answer(data.body.as_ref().clone()).to_string()))
-                .expect("a valid response"))
-        })
+    fn call(&self, data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::json(self.answer(data.json()?.clone()))) })
     }
 }
 

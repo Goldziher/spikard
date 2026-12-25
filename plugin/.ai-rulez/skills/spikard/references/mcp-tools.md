@@ -8,7 +8,7 @@ spikard mcp
 
 The server needs a project root: the roots of the client, `--root`, or a `spikard.toml` in the working directory. Every path in a call is relative to it, and a path that leaves it is refused. `--transport http` serves over HTTP with a bearer token instead.
 
-`tools/list` of the running server is authoritative. A parameter without `(required)` is optional.
+`tools/list` of the running server is authoritative. A parameter without `(required)` is optional. An error has the form that [codegen.md](codegen.md#errors) shows.
 
 ## Common parameters
 
@@ -72,7 +72,7 @@ Has no output for PHP and Elixir.
 
 ## `generate_sql`
 
-Writes route metadata and an OpenAPI 3.1 document, no handler. A query gets its route from a comment `-- @http GET /users/{id}`.
+Writes route metadata, an OpenAPI 3.1 document and a map of the query functions as JSON, no handler. Pass the OpenAPI document to `generate_openapi` for handlers. A query gets its route from a comment `-- @http GET /users/{id}`.
 
 - `queries` (required): file or directory with annotated queries
 - `schema` (required): list of files with the table definitions

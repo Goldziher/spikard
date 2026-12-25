@@ -81,11 +81,6 @@ fn response() -> u64 {
     unsafe { spikard_response_from_json(c"{\"status_code\":200,\"headers\":{}}".as_ptr()) }
 }
 
-fn sse_event() -> u64 {
-    // SAFETY: the JSON is a NUL-terminated literal.
-    unsafe { spikard_sse_event_from_json(c"{\"data\":1}".as_ptr()) }
-}
-
 fn problem_details() -> u64 {
     // SAFETY: the function takes no pointers.
     unsafe { spikard_problem_details_default() }
@@ -122,8 +117,13 @@ fn response_fields(text: *const c_char) {
 fn enum_names(text: *const c_char) {
     // SAFETY: `text` is NUL-terminated.
     unsafe {
+        spikard_frame_options_from_str(text);
+        spikard_jwt_algorithm_from_str(text);
+        spikard_jwt_key_source_from_str(text);
         spikard_lifecycle_hook_phase_from_str(text);
         spikard_method_from_str(text);
+        spikard_rate_limit_key_from_str(text);
+        spikard_referrer_policy_from_str(text);
         spikard_security_scheme_info_from_str(text);
         spikard_snapshot_error_from_str(text);
         spikard_web_socket_message_from_str(text);
@@ -162,14 +162,6 @@ fn app_routes(path: *const c_char) {
 }
 
 const ENTRIES: &[(&str, Entry)] = &[
-    (
-        "api_key_auth_config",
-        Entry::Json(
-            spikard_api_key_auth_config_from_json,
-            spikard_api_key_auth_config_to_json,
-            spikard_api_key_auth_config_free,
-        ),
-    ),
     (
         "api_key_config",
         Entry::Json(
@@ -235,22 +227,6 @@ const ENTRIES: &[(&str, Entry)] = &[
         ),
     ),
     (
-        "dynamic_schema_config",
-        Entry::Json(
-            spikard_dynamic_schema_config_from_json,
-            spikard_dynamic_schema_config_to_json,
-            spikard_dynamic_schema_config_free,
-        ),
-    ),
-    (
-        "field_error_spec",
-        Entry::Json(
-            spikard_field_error_spec_from_json,
-            spikard_field_error_spec_to_json,
-            spikard_field_error_spec_free,
-        ),
-    ),
-    (
         "full_schema_config",
         Entry::Json(
             spikard_full_schema_config_from_json,
@@ -267,6 +243,14 @@ const ENTRIES: &[(&str, Entry)] = &[
         ),
     ),
     (
+        "hsts_config",
+        Entry::Json(
+            spikard_hsts_config_from_json,
+            spikard_hsts_config_to_json,
+            spikard_hsts_config_free,
+        ),
+    ),
+    (
         "json_rpc_config",
         Entry::Json(
             spikard_json_rpc_config_from_json,
@@ -280,14 +264,6 @@ const ENTRIES: &[(&str, Entry)] = &[
             spikard_json_rpc_method_info_from_json,
             spikard_json_rpc_method_info_to_json,
             spikard_json_rpc_method_info_free,
-        ),
-    ),
-    (
-        "jwt_auth_config",
-        Entry::Json(
-            spikard_jwt_auth_config_from_json,
-            spikard_jwt_auth_config_to_json,
-            spikard_jwt_auth_config_free,
         ),
     ),
     (
@@ -323,6 +299,14 @@ const ENTRIES: &[(&str, Entry)] = &[
         ),
     ),
     ("method", Entry::Create(spikard_method_from_json, spikard_method_free)),
+    (
+        "multipart_config",
+        Entry::Json(
+            spikard_multipart_config_from_json,
+            spikard_multipart_config_to_json,
+            spikard_multipart_config_free,
+        ),
+    ),
     (
         "open_api_config",
         Entry::Json(
@@ -369,6 +353,14 @@ const ENTRIES: &[(&str, Entry)] = &[
             spikard_problem_details_from_json,
             spikard_problem_details_to_json,
             spikard_problem_details_free,
+        ),
+    ),
+    (
+        "problem_field_error",
+        Entry::Json(
+            spikard_problem_field_error_from_json,
+            spikard_problem_field_error_to_json,
+            spikard_problem_field_error_free,
         ),
     ),
     (
@@ -420,6 +412,14 @@ const ENTRIES: &[(&str, Entry)] = &[
         ),
     ),
     (
+        "security_headers_config",
+        Entry::Json(
+            spikard_security_headers_config_from_json,
+            spikard_security_headers_config_to_json,
+            spikard_security_headers_config_free,
+        ),
+    ),
+    (
         "server_config",
         Entry::Json(
             spikard_server_config_from_json,
@@ -436,19 +436,19 @@ const ENTRIES: &[(&str, Entry)] = &[
         ),
     ),
     (
-        "sse_event",
-        Entry::Json(
-            spikard_sse_event_from_json,
-            spikard_sse_event_to_json,
-            spikard_sse_event_free,
-        ),
-    ),
-    (
         "static_files_config",
         Entry::Json(
             spikard_static_files_config_from_json,
             spikard_static_files_config_to_json,
             spikard_static_files_config_free,
+        ),
+    ),
+    (
+        "tool_info",
+        Entry::Json(
+            spikard_tool_info_from_json,
+            spikard_tool_info_to_json,
+            spikard_tool_info_free,
         ),
     ),
     (
@@ -517,10 +517,6 @@ const ENTRIES: &[(&str, Entry)] = &[
             spikard_graph_ql_route_config_path,
             spikard_graph_ql_route_config_free,
         ),
-    ),
-    (
-        "sse_event_with_id",
-        Entry::Apply(sse_event, spikard_sse_event_with_id, spikard_sse_event_free),
     ),
     (
         "route_builder_file_params_json",

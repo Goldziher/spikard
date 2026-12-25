@@ -45,8 +45,8 @@ succeeded.
    download files from the GitHub release. Between this stage and the next, those files are not available yet.
 7. **GitHub release.** It is created as a draft with the changelog section of the version as its text, gets every file and
    `SHA256SUMS`, and becomes public.
-8. **After the release.** The Swift branch and the Homebrew formula are written, and the remaining packages are installed
-   and tested.
+8. **After the release.** The Swift branch is written, and the remaining packages are installed and tested. For a stable
+   version, the Homebrew formula and its bottles are written too.
 
 Pushing the tag already shows the PHP version on Packagist when its GitHub webhook is on. The webhook does not wait for
 the gate.
@@ -75,7 +75,8 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
 
 1. On a release branch, run `mise run version:set VERSION`. It updates every manifest and lockfile, renders
    `README.md` again, and stops at the first step that fails. Then run `mise run docs:check`. The lockfile of `test_apps/rust`
-   stays behind: it needs the new version from crates.io.
+   stays behind: it needs the new version from crates.io. `spikard-graphql` is a preview crate and stays below 1.0. The
+   task derives its version from 1.0.0-rc.1 on: 1.0.0-rc.1 becomes 0.100.0-rc.1, and 1.2.3 becomes 0.102.3.
 2. Move the entries of `[Unreleased]` in `CHANGELOG.md` below a new heading `## [VERSION] - YYYY-MM-DD`. A section with a
    breaking change needs a `### Migration` text or a link to a page in `docs/migration/`. Use absolute links, because
    GitHub shows the text on the release page. This prints the release text, or the reason why it is refused:
@@ -117,8 +118,8 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
 ## Release candidates
 
 Release at least one candidate before a minor or major version, with a version such as `1.0.0-rc.1`. A candidate goes
-through the same stages and reaches every registry. npm gives it the dist-tag `next`, and the GitHub release is marked as a
-prerelease.
+through the same stages and reaches every registry except Homebrew: the tap has one formula, which stays at the last stable
+version. npm gives the candidate the dist-tag `next`, and the GitHub release is marked as a prerelease.
 
 Before you tag it:
 
@@ -198,7 +199,7 @@ contents for a version, except Hex within its short time limit.
 
 | Registry | Withdraw | Delete a version |
 | --- | --- | --- |
-| crates.io | `cargo yank --version VERSION CRATE` for each crate; `--undo` reverts it. Lockfiles keep working | No |
+| crates.io | `cargo yank --version VERSION CRATE` for each crate; `--undo` reverts it. From 1.0.0-rc.1 on, `spikard-graphql` needs its own version: 0.102.3 for release 1.2.3. Lockfiles keep working | No |
 | PyPI | Yank, on the website only: project, **Releases**, **Options**, **Yank**. Exact pins keep working | On the website. A file name cannot be used again |
 | npm | `npm deprecate PACKAGE@VERSION "MESSAGE"` for each package; an empty message reverts it. Move `latest` as shown above | `npm unpublish PACKAGE@VERSION` within 72 hours, if no other package depends on it. Avoid it |
 | RubyGems | `gem yank spikard -v VERSION`, and again with `--platform PLATFORM` for each platform gem. This removes the file | Same command. The version cannot be used again |
@@ -274,7 +275,7 @@ Creating a tag stays allowed, which the release needs for `packages/go/v*`.
 
 1. Under **Settings, Environments**, open or create `release`. GitHub creates it without protection when a job first uses
    it.
-2. Add the maintainers as required reviewers, and allow only the tag pattern `v*` to deploy.
+2. Add the maintainers as required reviewers and allow only the tag pattern `v*` to deploy.
 3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
 4. Add the same reviewers to the environments `plugins` and `pypi`, and allow only `main` and the tag pattern `v*` to
    deploy. The jobs of **Plugin release artifacts** use them.
@@ -282,7 +283,7 @@ Creating a tag stays allowed, which the release needs for `packages/go/v*`.
 ### Set up trusted publishing
 
 Each registry gets the owner `Goldziher`, the repository `spikard` and the environment `release`. The workflow is
-`publish.yaml`, except for pub.dev.
+`publish.yaml`, except for pub.dev and the two agent plugin packages.
 
 | Registry | Where | Packages |
 | --- | --- | --- |

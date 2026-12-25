@@ -24,8 +24,9 @@
 
 # Ensure the binding modules are loaded from code path
 Code.ensure_loaded!({{ app_class }})
-Code.ensure_loaded!({{ module_prefix }}JwtAuthConfig)
-Code.ensure_loaded!({{ module_prefix }}ApiKeyAuthConfig)
+Code.ensure_loaded!({{ module_prefix }}JwtConfig)
+Code.ensure_loaded!({{ module_prefix }}JwtKeySource)
+Code.ensure_loaded!({{ module_prefix }}ApiKeyConfig)
 {% if not skip_app_config -%}
 Code.ensure_loaded!({{ server_config_class }})
 {% endif %}
@@ -82,10 +83,10 @@ defmodule AppHarness do
   end
 
   # The app takes these configs as structs, and the others as JSON text or as scalars.
-  defp middleware({"jwt_auth", json}), do: {:jwt_auth, to_struct({{ module_prefix }}JwtAuthConfig, json)}
+  defp middleware({"jwt_auth", json}), do: {:jwt_auth, to_struct({{ module_prefix }}JwtConfig, json)}
 
   defp middleware({"api_key_auth", json}),
-    do: {:api_key_auth, to_struct({{ module_prefix }}ApiKeyAuthConfig, json)}
+    do: {:api_key_auth, to_struct({{ module_prefix }}ApiKeyConfig, json)}
 
   defp middleware({name, value})
        when name in ~w(cors compression rate_limit authorization body_limit request_timeout request_id),

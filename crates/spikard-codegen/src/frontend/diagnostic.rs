@@ -36,7 +36,7 @@ pub enum DiagnosticKind {
 
 /// Collects diagnostics, once each: a shared component is lowered at every use.
 #[derive(Debug, Default)]
-pub(crate) struct Diagnostics {
+pub struct Diagnostics {
     list: Vec<Diagnostic>,
     seen: HashSet<Diagnostic>,
 }

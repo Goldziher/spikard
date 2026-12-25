@@ -43,6 +43,7 @@ jobs:
     outputs:
       native: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      ffi-bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       support-matrix: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
       java-windows: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.java-windows }}
       examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
@@ -184,9 +185,11 @@ jobs:
   # ~keep compile check that no other workflow does.
   # ~keep The names below are the `contract_suites` of binding-gaps.json: their generated suite talks to the mock server
   # ~keep and not to the binding, so its pass does not show that the binding serves HTTP (ADR 0034).
+  # ~keep The legs that link or load the C library are in `ffi-bindings` below, which has the same steps. The legs here
+  # ~keep take only the mock server from `native`.
   bindings:
-    name: >-
-      ${{ matrix.language }}${{ contains(fromJSON('["kotlin","dart","zig","wasm"]'), matrix.language)
+    name: &binding-name >-
+      ${{ matrix.language }}${{ contains(fromJSON('["kotlin","kotlin-android","dart","zig","wasm"]'), matrix.language)
       && ' (contract suite)' || '' }}
     needs: [changes, native]
     if: needs.changes.outputs.bindings == 'true'
@@ -224,28 +227,6 @@ jobs:
             timeout-minutes: 60
             package-tests: true
             check: cd packages/elixir && mix compile --warnings-as-errors && mix dialyzer
-          - language: go
-            os: ubuntu-latest
-            mise-tools: go
-            package-tests: true
-            check: python3 scripts/ci/go/check_c_strings.py && cd packages/go && go vet ./...
-          - language: java
-            os: ubuntu-latest
-            mise-tools: java
-            package-tests: true
-          - language: csharp
-            os: ubuntu-latest
-            package-tests: true
-          - language: kotlin
-            os: ubuntu-latest
-            mise-tools: java
-            gradle: true
-            package-tests: true
-          # ~keep The package holds codecs and no server; its tests load the JNI library on the host JVM.
-          - language: kotlin-android
-            os: ubuntu-latest
-            gradle: true
-            build: cd packages/kotlin-android && gradle test --no-daemon
           - language: dart
             os: ubuntu-latest
             build: |
@@ -270,12 +251,10 @@ jobs:
               demo=$!
               trap 'kill "$demo"' EXIT
               curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/hello | grep -F 'Hello, World!'
-          - language: zig
-            os: ubuntu-latest
-            build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
-            # ~keep The suite fails when an export, validator or codec of the package has no test. The count is 38 cases
+            mise-tools: deno
+            # ~keep The suite fails when an export, validator or codec of the package has no test. The count is 42 cases
             # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
             build: |
               wasm-pack build crates/spikard-wasm --release --target bundler
@@ -283,8 +262,8 @@ jobs:
               pnpm install --ignore-workspace --frozen-lockfile
               pnpm run build:ci
               pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest.json"
-              jq -e '.success and .numTotalTests == 40 and .numPassedTests == 40' "$RUNNER_TEMP/vitest.json"
-    steps:
+              jq -e '.success and .numTotalTests == 44 and .numPassedTests == 44' "$RUNNER_TEMP/vitest.json"
+    steps: &binding-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
@@ -297,7 +276,7 @@ jobs:
       - name: Install Alef
         uses: xberg-io/actions/install-alef@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
-      # ~keep `mise-tools` names the languages each leg installs through mise; a leg without one
+      # ~keep `mise-tools` names the tools each leg installs through mise; a leg without one
       # ~keep sets mise up for the composite setup actions and `mise run` and installs nothing itself.
       - name: Setup mise
         uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -387,7 +366,7 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Setup Gradle
-        if: matrix.gradle
+        if: startsWith(matrix.language, 'kotlin')
         uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
       # ~keep The Android SDK stays on its setup action (org toolchain policy).
@@ -500,6 +479,22 @@ jobs:
         if: matrix.language == 'python' || matrix.language == 'node'
         run: mise run bench:binding:${{ matrix.language }} -- --smoke
 
+      # ~keep The Deno build of the package has its own loader, which the Node.js tests do not load. The count is 42 cases
+      # ~keep plus 2 package tests; change it together with crates/spikard-wasm/tests/cases.ts.
+      - name: Run the package tests in Deno
+        if: ${{ !cancelled() && matrix.language == 'wasm' }}
+        working-directory: crates/spikard-wasm
+        shell: bash
+        env:
+          NO_COLOR: "1"
+        run: |
+          pnpm run build:wasm:deno
+          pnpm run test:deno 2>&1 | tee "$RUNNER_TEMP/deno.log"
+          if ! grep -qE '^ok \| 44 passed \| 0 failed \(' "$RUNNER_TEMP/deno.log"; then
+            echo "::error::Deno did not run and pass exactly 44 tests"
+            exit 1
+          fi
+
       # ~keep A leg that failed before its suite ran has no report; the support-matrix job shows it as "no result".
       - name: Keep the E2E reports
         if: ${{ !cancelled() }}
@@ -509,6 +504,43 @@ jobs:
           path: target/e2e-reports
           if-no-files-found: warn
           retention-days: 7
+
+  # ~keep Each leg runs the tests it ran when it built the library itself: package_tests.py fails when none ran, and
+  # ~keep suite_counts.py when the number of E2E tests is not the one of fixtures/skips.toml.
+  ffi-bindings:
+    name: *binding-name
+    needs: [changes, native]
+    if: needs.changes.outputs.ffi-bindings == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            os: ubuntu-latest
+            mise-tools: go
+            package-tests: true
+            check: python3 scripts/ci/go/check_c_strings.py && cd packages/go && go vet ./...
+          - language: java
+            os: ubuntu-latest
+            mise-tools: java
+            package-tests: true
+          - language: csharp
+            os: ubuntu-latest
+            package-tests: true
+          - language: kotlin
+            os: ubuntu-latest
+            mise-tools: java
+            package-tests: true
+          # ~keep The package holds codecs and no server; its tests load the JNI library on the host JVM.
+          - language: kotlin-android
+            os: ubuntu-latest
+            build: cd packages/kotlin-android && gradle test --no-daemon
+          - language: zig
+            os: ubuntu-latest
+            build: cd packages/zig && zig build test -Dffi_path=../../target/release
+    steps: *binding-steps
 
   # ~keep The Java package loads the C library of the platform, so Windows needs a run of its own. The E2E suite talks to
   # ~keep the mock server and runs in the Linux leg only.
@@ -554,7 +586,7 @@ jobs:
   # ~keep (ADR 0026, ADR 0034). docs.yaml shows the uploaded results on the support matrix page.
   support-matrix:
     name: Support matrix
-    needs: [changes, bindings]
+    needs: [changes, bindings, ffi-bindings]
     if: ${{ !cancelled() && needs.changes.outputs.support-matrix == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -675,7 +707,7 @@ jobs:
   ci-ok:
     name: ci-ok (bindings)
     if: always()
-    needs: [changes, native, bindings, java-windows, support-matrix, examples, audit]
+    needs: [changes, native, bindings, ffi-bindings, java-windows, support-matrix, examples, audit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -27,7 +27,8 @@ final class Handlers {
     private static final byte[] FAILURE_RESPONSE = """
             {"status_code":500,"headers":{"content-type":"application/problem+json"},"content":{\
             "type":"https://goldziher.github.io/spikard/errors/internal-server-error",\
-            "title":"Internal Server Error","status":500,"detail":"The request handler failed"}}"""
+            "title":"Internal Server Error","status":500,"code":"internal_server_error",\
+            "detail":"The server failed to process the request"}}"""
             .getBytes(StandardCharsets.UTF_8);
 
     private static final Map<Long, Callable> HANDLERS = new ConcurrentHashMap<>();

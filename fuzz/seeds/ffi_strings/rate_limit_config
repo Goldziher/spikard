@@ -1,2 +1,2 @@
 rate_limit_config
-{"per_second": 10, "burst": 20}
+{"requests": 10, "period_ms": 1000, "burst": 20}

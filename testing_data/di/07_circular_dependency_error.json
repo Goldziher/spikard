@@ -37,14 +37,8 @@
       "type": "https://goldziher.github.io/spikard/errors/dependency-error",
       "title": "Dependency Resolution Failed",
       "status": 500,
-      "detail": "Circular dependency detected",
-      "errors": [
-        {
-          "type": "circular_dependency",
-          "msg": "Circular dependency detected in dependency graph",
-          "cycle": ["service_a", "service_b", "service_a"]
-        }
-      ]
+      "detail": "A dependency of the route could not be resolved",
+      "code": "dependency_error"
     }
   },
   "notes": "Circular dependencies should be detected at registration time (during app setup) and result in an error response. The cycle field shows the circular path.",

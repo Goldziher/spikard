@@ -6,7 +6,6 @@ require_relative "../../lib/spikard"
 RSpec.describe Spikard do
   let(:constants) do
     %i[
-      ApiKeyAuthConfig
       ApiKeyConfig
       App
       AppError
@@ -25,9 +24,7 @@ RSpec.describe Spikard do
       CorsConfig
       DecodeError
       DepthLimitExceededError
-      DynamicSchemaConfig
       ExecutionError
-      FieldErrorSpec
       FullSchemaConfig
       GraphQLError
       GraphQLErrorInfo
@@ -36,6 +33,7 @@ RSpec.describe Spikard do
       GrpcConfig
       Header
       HookRegistry
+      HstsConfig
       InternalError
       Introspection
       IntrospectionDisabledError
@@ -43,11 +41,15 @@ RSpec.describe Spikard do
       JsonError
       JsonRpcConfig
       JsonRpcMethodInfo
-      JwtAuthConfig
       JwtConfig
+      JwtKeySource
+      JwtKeySourceJwks
+      JwtKeySourcePublicKeyPem
+      JwtKeySourceSecret
       LicenseInfo
       LifecycleHookRef
       LifecycleHooksConfig
+      MultipartConfig
       NotFoundError
       OpenApiConfig
       ParamBase
@@ -59,6 +61,7 @@ RSpec.describe Spikard do
       ParsedOperation
       Path
       ProblemDetails
+      ProblemFieldError
       Query
       QueryMutationConfig
       QueryOnlyConfig
@@ -72,6 +75,7 @@ RSpec.describe Spikard do
       SchemaBuildError
       SchemaConfig
       SchemaError
+      SecurityHeadersConfig
       SecuritySchemeInfo
       SecuritySchemeInfoApiKey
       SecuritySchemeInfoHttp
@@ -79,10 +83,10 @@ RSpec.describe Spikard do
       ServerConfig
       ServerError
       ServerInfo
-      SseEvent
       StaticFilesConfig
       TestClient
       TestingSseEvent
+      ToolInfo
       UploadFile
       VERSION
       ValidateRequest

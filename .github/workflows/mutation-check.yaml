@@ -202,11 +202,14 @@ jobs:
       - name: Require every category to turn red
         run: |
           python3 scripts/ci/python/mutation_check.py report --plan mutation/plan/plan.json \
-            --results mutation/results --output mutation/mutation-check.json --summary "$GITHUB_STEP_SUMMARY"
+            --results mutation/results --commit "$GITHUB_SHA" --date "$(date -u +%F)" \
+            --output mutation/mutation-check.json --summary "$GITHUB_STEP_SUMMARY"
 
-      # ~keep One object for each binding and category: `status`, `detail`, `removes` and `not_driven`.
+      # ~keep The commit, the date, and one of `rows` for each binding and category: `status`, `detail`, `removes` and
+      # ~keep `not_driven`. The support matrix shows it (docs_support_matrix.py), so it stays for as long as its results.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: mutation-check
           path: mutation/mutation-check.json
+          retention-days: 90

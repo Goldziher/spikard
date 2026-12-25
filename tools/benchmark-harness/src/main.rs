@@ -15,6 +15,7 @@ use benchmark_harness::apps::{AppSet, Language};
 use benchmark_harness::cgroup::{DelegatedCgroup, Unmeasured};
 use benchmark_harness::cores::Cores;
 use benchmark_harness::host::HostInfo;
+use benchmark_harness::overhead::IncompletePolicy;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
 use benchmark_harness::{Error, overhead, page, process, profile, smoke, stream};
@@ -44,6 +45,9 @@ enum Command {
         /// Pairs of files: the first and the second run of an app, then those of the next
         #[arg(required = true)]
         files: Vec<PathBuf>,
+        /// Leave out what has fewer than five valid runs in either file of a pair, and list it
+        #[arg(long)]
+        allow_incomplete: bool,
     },
 }
 
@@ -73,6 +77,10 @@ struct OverheadArguments {
     /// A noise floor measured on this host, as printed by `noise-floor`
     #[arg(long)]
     noise_floor: Option<PathBuf>,
+    /// Succeed although some results have fewer than five valid runs, and list them. An app without any complete
+    /// result still fails
+    #[arg(long)]
+    allow_incomplete: bool,
     /// The directory to make the directory of this run in
     #[arg(long, default_value = "benchmark-results/overhead")]
     output: PathBuf,
@@ -158,7 +166,10 @@ async fn main() -> ExitCode {
         Command::Profile(arguments) => record(arguments).await,
         Command::Smoke(arguments) => check(arguments).await,
         Command::Page(arguments) => render(&arguments),
-        Command::NoiseFloor { files } => print_noise_floor(&files),
+        Command::NoiseFloor {
+            files,
+            allow_incomplete,
+        } => print_noise_floor(&files, allow_incomplete),
     };
     match result {
         Ok(code) => code,
@@ -170,6 +181,11 @@ async fn main() -> ExitCode {
 }
 
 async fn compare(arguments: OverheadArguments) -> Result<ExitCode, Error> {
+    let policy = if arguments.allow_incomplete {
+        IncompletePolicy::Accept
+    } else {
+        IncompletePolicy::Refuse
+    };
     let apps = AppSet::read(&arguments.common.apps)?;
     let suite = WorkloadSuite::bundled()?;
     let noise_floor = arguments
@@ -195,12 +211,15 @@ async fn compare(arguments: OverheadArguments) -> Result<ExitCode, Error> {
     println!("{}", overhead::tables(&files));
     println!("{} apps ran. Results: {}", files.len(), options.output.display());
 
-    let incomplete = overhead::incomplete(&files);
-    if incomplete.is_empty() {
-        return Ok(ExitCode::SUCCESS);
+    print_incomplete(&overhead::accept(&files, policy)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// One line for each. `bench-overhead.yaml` finds them by the prefix.
+fn print_incomplete(results: &[String]) {
+    for result in results {
+        eprintln!("incomplete: {result}");
     }
-    eprintln!("error: fewer than five valid runs:\n{}", incomplete.join("\n"));
-    Ok(ExitCode::FAILURE)
 }
 
 async fn run_streams(arguments: StreamArguments) -> Result<ExitCode, Error> {
@@ -289,14 +308,19 @@ fn render(arguments: &PageArguments) -> Result<ExitCode, Error> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn print_noise_floor(files: &[PathBuf]) -> Result<ExitCode, Error> {
+fn print_noise_floor(files: &[PathBuf], allow_incomplete: bool) -> Result<ExitCode, Error> {
     let (pairs, []) = files.as_chunks::<2>() else {
         return Err(Error::NoiseFloor("the number of files is odd"));
     };
-    let pairs = pairs
+    let mut pairs = pairs
         .iter()
         .map(|[first, second]| Ok((ResultFile::parse(&read(first)?)?, ResultFile::parse(&read(second)?)?)))
         .collect::<Result<Vec<_>, Error>>()?;
+    if allow_incomplete {
+        for (first, second) in &mut pairs {
+            print_incomplete(&first.remove_incomplete(second)?);
+        }
+    }
     let noise_floor = ResultFile::noise_floor(&pairs)?;
     println!("{}", serde_json::to_string_pretty(&noise_floor)?);
     Ok(ExitCode::SUCCESS)

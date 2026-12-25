@@ -144,14 +144,37 @@ csharp = "record"
 
 [workspace.sync]
 extra_paths = []
+# alef renders these tests with a default server address. Without SUT_URL they must fail, not test whatever listens there.
+# Each search also matches its own replacement, so a second run changes nothing. `alef all` and `alef e2e generate` do
+# not apply the rules: run `alef sync-versions` after them. The shorter Elixir lines then need `mix format` in
+# e2e/elixir and test_apps/elixir, and a second `alef sync-versions` renews the hashes that `alef verify` reads. ~keep
+text_replacements = [
+  { path = "e2e/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
+  { path = "e2e/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
+  { path = "e2e/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
+  { path = "e2e/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
+  { path = "e2e/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
+  { path = "e2e/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
+  { path = "test_apps/python/tests/test_*.py", search = 'os\.environ(?:\.get\("SUT_URL", "http://[0-9.:]+"\)|\["SUT_URL"\])', replace = 'os.environ["SUT_URL"]' },
+  { path = "test_apps/node/tests/*.test.ts", search = 'process\.env\.SUT_URL \|\| (?:"http://[0-9.:]+"|expect\.unreachable\("SUT_URL is not set"\))', replace = 'process.env.SUT_URL || expect.unreachable("SUT_URL is not set")' },
+  { path = "test_apps/elixir/test/*_test.exs", search = '\(System\.get_env\("SUT_URL"\) \|\| mock_server_url\(\)\)|System\.fetch_env!\("SUT_URL"\)', replace = 'System.fetch_env!("SUT_URL")' },
+  { path = "test_apps/elixir/test/*_test.exs", search = '(  use ExUnit\.Case, async: true\n)(?:\n  defp mock_server_url do\n[^\n]*\n  end\n)?', replace = '${1}' },
+  { path = "test_apps/go/*_test.go", search = '(if baseURL == "" \{\s+)(?:baseURL = "http://[0-9.:]+"|t\.Fatal\("SUT_URL is not set"\))', replace = '${1}t.Fatal("SUT_URL is not set")' },
+  { path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
+  { path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+  { path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+  # alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
+  # pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
+  { path = "docs/reference/api-*.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
+  { path = "docs/reference/types.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
+  { path = "docs/reference/configuration.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },
+]
 
 # ~keep docs_reference.py render writes the rules between this line and the end marker.
 # ~keep End of the rules of docs_reference.py.
 
 [workspace.opaque_types]
-# not attempt to model the parameterised type as a `#[wasm_bindgen]` class.
-Request = "axum::http::Request<axum::body::Body>"
-RequestData = "spikard_http::handler_trait::RequestData"
+RequestData = "spikard_core::request_data::RequestData"
 HandlerResult = "spikard_http::handler_trait::HandlerResult"
 
 [workspace.poly]
@@ -285,7 +308,7 @@ sources = []
 version_from = "Cargo.toml"
 workspace_root = "."
 auto_path_mappings = false
-path_mappings = { "spikard_core::http" = "spikard" }
+path_mappings = { "spikard_core::http" = "spikard", "spikard_core::security" = "spikard" }
 suppress_validation_codes = [
   "lossy_sanitized_surface",
   "unknown_named_type",
@@ -308,6 +331,9 @@ sources = [
   "crates/spikard-core/src/validation/mod.rs",
   "crates/spikard-core/src/errors.rs",
   "crates/spikard-core/src/problem.rs",
+  "crates/spikard-core/src/secret.rs",
+  "crates/spikard-core/src/security.rs",
+  "crates/spikard-core/src/tool/mod.rs",
 ]
 
 [[crates.source_crates]]
@@ -316,9 +342,10 @@ sources = [
   "crates/spikard-http/src/lib.rs",
   "crates/spikard-http/src/handler_trait.rs",
   "crates/spikard-http/src/response.rs",
-  "crates/spikard-http/src/auth.rs",
+  "crates/spikard-http/src/auth/mod.rs",
   "crates/spikard-http/src/background.rs",
   "crates/spikard-http/src/openapi/mod.rs",
+  "crates/spikard-http/src/server/security_headers.rs",
   "crates/spikard-http/src/sse.rs",
   "crates/spikard-http/src/websocket.rs",
   "crates/spikard-http/src/testing.rs",
@@ -368,7 +395,7 @@ axum = { version = "0.8", default-features = false }
 
 [crates.ruby]
 gem_name = "spikard"
-exclude_types = ["HandlerResult", "Request", "RequestData"]
+exclude_types = ["HandlerResult", "RequestData"]
 
 [crates.ruby.extra_dependencies]
 spikard-core = { path = "../../../../../crates/spikard-core" }
@@ -401,7 +428,7 @@ nif_targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",
 ]
-exclude_types = ["UploadFile", "TestClient", "HandlerResult", "Request", "RequestData"]
+exclude_types = ["UploadFile", "TestClient", "HandlerResult", "RequestData"]
 
 [crates.elixir.extra_dependencies]
 spikard-core = { path = "../../../../crates/spikard-core" }
@@ -411,19 +438,23 @@ spikard-http = { path = "../../../../crates/spikard-http" }
 [crates.wasm]
 package_name = "@spikard/node-wasm"
 core_crate_override = "spikard-http"
-exclude_extra_dependencies = ["spikard-core", "spikard-http", "spikard-graphql"]
+# ~keep `spikard-core` stays a dependency: the generated code converts API keys through its `SecretString`.
+exclude_extra_dependencies = ["spikard-http", "spikard-graphql"]
 source_crate_remaps = ["spikard-core", "spikard"]
 exclude_types = [
   "App",
   "AppError",
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
+  "FrameOptions",
   "GrpcConfig",
   "GraphQLSubscriptionSnapshot",
+  "HstsConfig",
+  "ReferrerPolicy",
   "ResponseSnapshot",
   "RouteBuilder",
+  "SecurityHeadersConfig",
   "SnapshotError",
-  "SseEvent",
   "SseEventProducer",
   "StaticFilesConfig",
   "WebSocketHandler",
@@ -435,12 +466,10 @@ exclude_types = [
   "QueryOnlyConfig",
   "SchemaConfig",
   "FullSchemaConfig",
-  "DynamicSchemaConfig",
-  "FieldErrorSpec",
 ]
 
 [crates.wasm.exclude_fields]
-ServerConfig = ["grpc", "background_tasks", "enable_http_trace"]
+ServerConfig = ["grpc", "background_tasks", "enable_http_trace", "security_headers"]
 
 [crates.ffi]
 prefix = "spikard"
@@ -612,7 +641,7 @@ dispatch_method = "call"
 is_async = true
 wire_request_type = "RequestData"
 wire_response_type = "Response"
-dispatch_extra_params = ["_request: spikard::Request<spikard::Body>"]
+dispatch_extra_params = []
 wire_param_name = "request_data"
 dispatch_return_type = "spikard::HandlerResult"
 response_adapter = "spikard::handler_result_from_response"
@@ -656,7 +685,9 @@ methods = [
   "ProblemDetails.with_extension",
   "ProblemDetails.with_extensions",
   "ProblemDetails.from_validation_error",
-  "ProblemDetails.internal_server_error_debug",
+  "ProblemDetails.from_code",
+  "ProblemDetails.with_errors",
+  "ProblemDetails.with_request_id",
   "SchemaConfig.validate",
   "SchemaConfig.set_introspection_enabled",
   "SchemaConfig.set_complexity_limit",
@@ -665,7 +696,6 @@ methods = [
   "Route.from_metadata",
   "Route.with_jsonrpc_method",
   "Response.with_status",
-  "SseEvent.with_type",
   "TestClient.from_router",
   "TestClient.http_server",
   "WebSocketConnection.new",
@@ -713,7 +743,6 @@ types = [
   "ErrorMapper",
   "FactoryDependency",
   "FactoryDependencyBuilder",
-  "HandlerResponse",
   "HandlerResult",
   # ~keep Its one method returns the `Handler` trait, which no binding declares: `index.d.ts` did not compile.
   "IntoHandler",
@@ -748,6 +777,29 @@ types = [
   "TargetLifecycleHooks",
   "NativeLifecycleHook",
   "LocalLifecycleHook",
+  "BodyError",
+  "ByteSender",
+  "ByteStream",
+  "ConnectionClosed",
+  "EventSender",
+  "EventStream",
+  "HandlerCapabilities",
+  "HandlerCapabilitiesBuilder",
+  "HttpResponse",
+  "InvalidCookie",
+  "InvalidSseField",
+  "RequestDataBuilder",
+  "ResponseBody",
+  "SameSite",
+  "SetCookie",
+  "SseEvent",
+  "StreamError",
+  "TrySendError",
+  "RouteTool",
+  "ToolAnnotations",
+  "ToolDefinition",
+  "ToolError",
+  "ToolRequest",
 ]
 functions = [
   "request_hook",
@@ -774,7 +826,6 @@ functions = [
   "json_schema_to_request_body",
   "json_schema_to_response",
   "json_value_to_schema",
-  "jwt_auth_middleware",
   "merge_parameter_schemas",
   "parse_type_hints",
   "security_scheme_info_to_openapi",
@@ -782,6 +833,7 @@ functions = [
   "snapshot_http_response_allow_body_errors",
   "snapshot_response",
   "strip_type_hints",
+  "tool_definitions",
   "type_hint_to_schema",
   "validate_cors_request",
   "validate_jsonrpc_method_name",
@@ -840,6 +892,7 @@ before = "python3 scripts/ci/python/native_build.py mock-server"
 command = "cd packages/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix test"
 e2e = "cd e2e/elixir && mix deps.get && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix deps.compile && RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run elixir -- mix test && MIX_ENV=test RUSTLER_PRECOMPILED_FORCE_BUILD_ALL=1 mix run ../ergonomic/elixir/check.exs"
 
+# native_build.py builds nothing when SPIKARD_PREBUILT is set: ci-bindings.yaml builds these files once. ~keep
 [crates.test.go]
 precondition = "command -v go >/dev/null 2>&1"
 # The go suite's TestMain forks `cmd/harness/harness`, so that binary has to exist before any

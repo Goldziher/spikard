@@ -120,6 +120,22 @@ class ReleaseFlowTests(unittest.TestCase):
         """A build job the gate does not wait for could fail without stopping the release."""
         self.assert_rejects("      - build-php\n", "", "job build-php is neither before nor after gate")
 
+    def test_a_homebrew_job_that_runs_for_a_candidate_fails(self) -> None:
+        """The tap has one formula, so a candidate in it reaches every user."""
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        names = [name for name, job in jobs.items() if job.get("if") == check_release_flow.STABLE_ONLY]
+        assert names == ["publish-homebrew-formula", "homebrew-bottles", "publish-homebrew-bottles"]
+        for name in names:
+            with self.subTest(job=name):
+
+                def edit(text: str, name: str = name) -> str:
+                    before, job, after = text.partition(f"\n  {name}:\n")
+                    return before + job + after.replace(check_release_flow.STABLE_ONLY, check_release_flow.PUSH_ONLY, 1)
+
+                code, errors = self.check(edit)
+                assert code == 1
+                assert f"job {name} gives Homebrew users a release candidate" in errors
+
     def test_a_publish_job_that_ignores_failures_fails(self) -> None:
         """`!cancelled()` turns off the default that skips a job after a failure."""
         self.assert_rejects(
@@ -383,7 +399,8 @@ class ReleasePlanTests(unittest.TestCase):
             lines = dict(line.split("=", 1) for line in output.splitlines())
             versions = json.loads(lines.pop("versions"))
             tags = {"npm_tag": "next", "npm_tag_wasm": "next"}
-            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **tags, "prerelease": "true"}
+            crate = {"preview_version": platforms.preview_version(VERSION)}
+            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **crate, **tags, "prerelease": "true"}
             assert versions == dict.fromkeys(tier_versions.LANGUAGES, VERSION)
 
     def test_a_rehearsal_needs_no_tag(self) -> None:

@@ -3,13 +3,13 @@
 use crate::counting;
 use axum::Router;
 use axum::body::{Body, to_bytes};
+use axum::http::Request;
 use axum::http::response::Parts;
-use axum::http::{Request, Response};
 use bytes::Bytes;
 use criterion::measurement::WallTime;
 use criterion::{BatchSize, BenchmarkGroup, BenchmarkId};
 use serde_json::{Value, json};
-use spikard_http::{Handler, HandlerResult, RequestData, Route, Server, ServerConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, Route, Server, ServerConfig};
 use std::future::Future;
 use std::hint::black_box;
 use std::pin::Pin;
@@ -40,17 +40,13 @@ impl RecordingHandler {
 }
 
 impl Handler for RecordingHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let request_data = black_box(request_data);
             if self.first.get().is_none() {
                 self.first.get_or_init(|| request_data);
             }
-            Ok(Response::new(Body::from(self.reply.clone())))
+            Ok(HttpResponse::bytes(self.reply.clone()))
         })
     }
 }

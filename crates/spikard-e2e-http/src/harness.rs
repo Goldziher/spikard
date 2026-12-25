@@ -179,7 +179,7 @@ fn payload(id: &str, handler: &HttpHandler, params: Option<Value>, behaviour: &B
     Value::Object(map)
 }
 
-/// Settings that `App::register_graphql_sdl_route` in the core takes.
+/// Settings of a route that is built from an SDL document and its data.
 const SDL_ROUTE_SETTINGS: [&str; 7] = [
     "enabled",
     "schema",
@@ -273,32 +273,26 @@ fn middleware_payload(middleware: &HttpMiddleware) -> Map<String, Value> {
             with_defaults(
                 jwt,
                 &[
-                    ("enabled", json!(true)),
                     ("algorithm", json!("HS256")),
-                    ("leeway", json!(0)),
+                    ("audience", json!([])),
+                    ("leeway_secs", json!(0)),
                 ],
             )
         }),
     );
     config(
         "api_key_auth",
-        middleware.api_key_auth.as_ref().map(|keys| {
-            with_defaults(
-                keys,
-                &[
-                    ("enabled", json!(true)),
-                    ("keys", json!([])),
-                    ("header_name", json!("X-API-Key")),
-                ],
-            )
-        }),
+        middleware
+            .api_key_auth
+            .as_ref()
+            .map(|keys| with_defaults(keys, &[("keys", json!([])), ("header_name", json!("X-API-Key"))])),
     );
     config(
         "rate_limit",
         middleware
             .rate_limit
             .as_ref()
-            .map(|limit| pick(limit, &["per_second", "burst", "ip_based"])),
+            .map(|limit| pick(limit, &["requests", "period_ms", "burst", "key", "max_keys"])),
     );
     config("authorization", middleware.authorization.as_ref().map(authorization));
 

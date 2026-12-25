@@ -342,7 +342,7 @@ pub async fn measure(
         workload.kind.protocol(),
         observation,
         app_cores,
-        Measurement {
+        &Measurement {
             duration: Duration::ZERO,
             request_count: 0,
             unexpected: BTreeMap::new(),
@@ -359,7 +359,7 @@ fn sample(
     protocol: Protocol,
     observation: Observation,
     app_cores: usize,
-    usage: Measurement,
+    usage: &Measurement,
     memory_per_connection_bytes: f64,
 ) -> Sample {
     let Observation {
@@ -393,7 +393,8 @@ fn sample(
             request_count: tally.requests,
             unexpected: tally.unexpected,
             latency_us: percentiles(tally.latencies_us),
-            ..usage
+            cpu_time: usage.cpu_time,
+            peak_memory_bytes: usage.peak_memory_bytes,
         })
     }
 }
@@ -637,7 +638,7 @@ mod tests {
             cpu_time: Duration::from_secs(1),
             peak_memory_bytes: 1_024,
         };
-        sample(Protocol::WebSocket, observation(driver), 1, usage, 512.0)
+        sample(Protocol::WebSocket, observation(driver), 1, &usage, 512.0)
     }
 
     #[test]

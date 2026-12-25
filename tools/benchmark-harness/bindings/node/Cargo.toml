@@ -47,3 +47,6 @@ ignored = ["axum", "serde", "spikard-core", "spikard-graphql", "spikard-http"]
 dbg_macro = "deny"
 print_stderr = "deny"
 print_stdout = "deny"
+
+[lints.cargo]
+unused_dependencies = "allow"

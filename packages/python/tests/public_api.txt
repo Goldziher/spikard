@@ -1,4 +1,3 @@
-ApiKeyAuthConfig
 ApiKeyConfig
 App
 App.__init__(self, config: 'ServerConfig | None' = None, *, sync_workers: 'int | None' = None) -> 'None'
@@ -40,9 +39,8 @@ Cookie.has_default(self) -> 'bool'
 CorsConfig
 DecodeError
 DepthLimitExceededError
-DynamicSchemaConfig
 ExecutionError
-FieldErrorSpec
+FrameOptions
 FullSchemaConfig
 GraphQLError
 GraphQLErrorInfo
@@ -55,18 +53,21 @@ Header.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[
 Header.get_default(self) -> 'Any'
 Header.has_default(self) -> 'bool'
 HookRegistry
+HstsConfig
 InternalError
 IntrospectionDisabledError
 InvalidInputError
 JsonError
 JsonRpcConfig
 JsonRpcMethodInfo
-JwtAuthConfig
+JwtAlgorithm
 JwtConfig
+JwtKeySource
 LicenseInfo
 LifecycleHookPhase
 LifecycleHookRef
 LifecycleHooksConfig
+MultipartConfig
 NotFoundError
 OpenApiConfig
 ParseError
@@ -80,6 +81,7 @@ Path.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[],
 Path.get_default(self) -> 'Any'
 Path.has_default(self) -> 'bool'
 ProblemDetails
+ProblemFieldError
 Query
 Query.__init__(self, default: 'Any' = Ellipsis, *, default_factory: 'Callable[[], Any] | None' = None, schema: 'dict[str, Any] | None' = None) -> 'None'
 Query.get_default(self) -> 'Any'
@@ -88,7 +90,8 @@ QueryMutationConfig
 QueryOnlyConfig
 RateLimitConfig
 RateLimitExceededError
-Request
+RateLimitKey
+ReferrerPolicy
 RequestData
 RequestHandlingError
 RequestIdConfig
@@ -98,16 +101,17 @@ RouteError
 SchemaBuildError
 SchemaConfig
 SchemaError
+SecurityHeadersConfig
 SecuritySchemeInfo
 SerializationError
 ServerConfig
 ServerError
 ServerInfo
 SnapshotError
-SseEvent
 StaticFilesConfig
 TestClient
 TestingSseEvent
+ToolInfo
 UploadFile
 ValidateRequest
 ValidationError

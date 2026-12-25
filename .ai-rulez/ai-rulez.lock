@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:29b479b287359ff25fd4d249b9a3237ac945b72bfb8011ed36adb79b68068d04'
+tree = 'sha256:7ee449015ba3b78f9b8ba2d06a5633e79d8c1aa0170ab1ba854abf35a1a9170f'
 
 [[include]]
 name = 'xberg-bindings'
@@ -101,7 +101,7 @@ digest = 'sha256:fbb459dca3be6c91a4fe1944e844728c53e8856b517c5b122b8b2aeac566f66
 name = 'common-task-commands'
 source = '.ai-rulez/skills/common-task-commands/SKILL.md'
 commit = ''
-digest = 'sha256:2cc6a1943cc4f0e3f5951f8c76c72d65046e75a003f419e0ba020117e2cae802'
+digest = 'sha256:ab54e8596cdc52836ab99dd684ac59d14ca10823897ccdee7983a00f47e27f2a'
 
 [[served]]
 name = 'config-placement'
@@ -257,7 +257,7 @@ digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db925607
 name = 'release-workflow'
 source = '.ai-rulez/skills/release-workflow/SKILL.md'
 commit = ''
-digest = 'sha256:b24f75c250a9153c3f6bf5da01517458954996028e5b48ee950f08ad68008896'
+digest = 'sha256:0e110568c7b1e42f0422171fba004118538806f627bd7e11615d31ba0aaadf50'
 
 [[served]]
 name = 'review'
@@ -347,7 +347,7 @@ digest = 'sha256:19775f7d747ddd6a9385039def1cc91ba7a2827835137875498d3e5cb0c4d6c
 kind = 'agent'
 id = 'spikard-developer'
 path = 'agents/spikard-developer.md'
-digest = 'sha256:576770a42fb184e3a721b3c2d1c8abdf5bbca928cd1613ac88dea4db8cc1820c'
+digest = 'sha256:21e3a725e0ce55402d142c8e4f76aa08f6235ab7d412c08ed4755d4466514dea'
 
 [[item]]
 kind = 'command'
@@ -389,7 +389,7 @@ digest = 'sha256:c4d2e549d2640d3eedc7d9acaf48194f721e7cee8fcc21c694b3fc5bd38340e
 kind = 'rule'
 id = 'agent-plugin'
 path = 'rules/agent-plugin.md'
-digest = 'sha256:88f59a9dbf59b8719f57f8ffe9da41876a4d5fc8fb1b41e1afb53cb84c330b75'
+digest = 'sha256:2768d2c668b5379c8fd3ebeeba74b33a2c31ba6390f70cdf39bedd5af63f1327'
 
 [[item]]
 kind = 'rule'
@@ -413,13 +413,19 @@ digest = 'sha256:8e7e18a041db16906037cacf33ce933a6c8bcc341436a6e4788c4bb0f3b2e96
 kind = 'rule'
 id = 'handler-trait-and-ffi-safety'
 path = 'rules/handler-trait-and-ffi-safety.md'
-digest = 'sha256:3a3c8f521fbce18c81e10c310f0ff983f269afd25b0f94f5e0ee50624ea80aed'
+digest = 'sha256:673bd79b154477e34826098f6efefbee1276113a7ccce7416bd3be762f908141'
 
 [[item]]
 kind = 'rule'
 id = 'issue-conventions'
 path = 'rules/issue-conventions.md'
 digest = 'sha256:651a735b4cd5e1a460d2d630338067430e5c105d8c1567ba259eea3766cc0c37'
+
+[[item]]
+kind = 'rule'
+id = 'java'
+path = 'rules/java.md'
+digest = 'sha256:0778a5154b23825e4b1a8ab730ff3e047b30ec7cf80aab75f12d98e58bd6a10d'
 
 [[item]]
 kind = 'rule'
@@ -449,16 +455,16 @@ digest = 'sha256:39e91221f60b10964142066a761dd6fc7fe8d6e2d95a687248e7d96f720400a
 kind = 'rule'
 id = 'tower-middleware-and-lifecycle'
 path = 'rules/tower-middleware-and-lifecycle.md'
-digest = 'sha256:1ed90d2437d46fa0154897ad925427023149f9b3b48d3d111623ab84426459ba'
+digest = 'sha256:00a8866333fbd9af1e7c7e424e4639f5672c9950f99b0fe6188ecc32543368e5'
 
 [[item]]
 kind = 'skill'
 id = 'common-task-commands'
 path = 'skills/common-task-commands'
-digest = 'sha256:d81646b697ab649f7d99fbb397e6664fe2f813f90b19e42508143859366057b1'
+digest = 'sha256:8f4e380c86bb585e7467b2bc04803a54a94aae2fc606079cfd46cc17367f31f7'
 
 [[item]]
 kind = 'skill'
 id = 'release-workflow'
 path = 'skills/release-workflow'
-digest = 'sha256:4712ee8ae9608f25de598fef37b41623ae11fa09cb8cfcd8a630879ba2cf5ca2'
+digest = 'sha256:2f9304c14bb1d30078dfd56fb5c26c03b34461e09b6c5919c92ba51f40a288bc'

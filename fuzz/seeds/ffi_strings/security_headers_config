@@ -1,0 +1,2 @@
+security_headers_config
+{"hsts": {"max_age_secs": 60}, "frame_options": "deny"}

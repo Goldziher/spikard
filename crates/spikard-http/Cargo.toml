@@ -14,33 +14,29 @@ documentation = "https://docs.rs/spikard-http"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/src/handler_trait_tests.rs"]
 
-[package.metadata.cargo-machete]
-ignored = [
-    "anyhow",
-    "h2",
-    "http-body",
-    "jiff",
-    "tokio-stream",
-]
+[features]
+default = []
+# Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
+jwks = ["dep:ureq"]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-axum = { workspace = true, features = ["multipart", "ws"] }
+axum = { workspace = true, features = ["ws"] }
 axum-test = { version = "21", features = ["ws"] }
-h2 = "0.4"
-jiff = "1.1"
+dashmap = "6.2"
+governor = { version = "0.10", default-features = false, features = ["std"] }
 tokio = { workspace = true, features = ["full"] }
-tokio-stream = "0.1"
 tokio-util = "0.7"
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
-tower_governor = { workspace = true }
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->
 # tokio-tungstenite 0.30, so this tracks 0.30. Do not bump independently of
 # axum/axum-test: axum-test 21.0 was still on tokio-tungstenite 0.29, and resolving
 # both at once fails with "perhaps two different versions of crate `tungstenite`".
 tungstenite = "0.30"
+# Blocking client for the `jwks` feature. Without the `gzip` feature, the size limit applies to the bytes on the wire.
+ureq = { version = "3.6", default-features = false, features = ["rustls"], optional = true }
 
 # wasm: narrow axum (no `tokio` feature → no tokio/net → no mio)
 # Explicitly list every axum feature we need on wasm; skip `tokio` which enables tokio/net.
@@ -50,7 +46,6 @@ axum = { version = "0.8", default-features = false, features = [
     "http1",
     "json",
     "matched-path",
-    "multipart",
     "original-uri",
     "query",
     "tower-log",
@@ -65,21 +60,18 @@ tokio = { version = "1", default-features = false, features = ["rt", "macros", "
 
 [dependencies]
 ahash = "0.8"
-anyhow = "1.0"
 asyncapiv3 = "0.2.1"
 base64.workspace = true
 brotli = "9.1"
 bytes = "1.12"
 cookie = "0.18"
+encoding_rs = "0.8"
 flate2.workspace = true
 futures = "0.3"
 futures-util = "0.3"
 http-body = "1.1"
 http-body-util = "0.1"
-jsonschema.workspace = true
 jsonwebtoken.workspace = true
-lazy_static = "1.5"
-lru = "0.19"
 mime = "0.3"
 multer.workspace = true
 regex = "1"
@@ -87,8 +79,11 @@ rustc-hash = "2.1"
 serde.workspace = true
 serde_json.workspace = true
 serde_qs = "1.1"
+sha2 = "0.11"
 spikard-core.workspace = true
-tower.workspace = true
+subtle = "2.6"
+thiserror.workspace = true
+tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 url = "2.5"
 urlencoding = "2.1"
@@ -104,6 +99,9 @@ matchit = "=0.8.4"
 proptest.workspace = true
 tempfile = "3.27"
 tracing-subscriber.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]
 name = "http_hot_paths"

@@ -1,8 +1,7 @@
 ```rust
-use axum::response::{IntoResponse, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{App, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
 
 #[derive(Deserialize, JsonSchema, Serialize)]
 struct Payment {
@@ -19,7 +18,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: RequestContext| async move {
             // An invalid body gets a 422 response and never reaches this handler.
             let payment: Payment = ctx.json()?;
-            Ok(Json(payment).into_response())
+            HttpResponse::json_from(&payment).map_err(HandlerError::internal)
         },
     )?;
 

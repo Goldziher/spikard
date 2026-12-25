@@ -1,6 +1,10 @@
 App
+FrameOptions
 GraphQLRouteConfig
+JwtAlgorithm
 LifecycleHookPhase
+RateLimitKey
+ReferrerPolicy
 TestClient
 authorizationConfigDefault
 backgroundJobMetadataDefault
@@ -9,6 +13,7 @@ compressionConfigDefault
 corsConfigDefault
 fullSchemaConfigDefault
 grpcConfigDefault
+hstsConfigDefault
 jsonRpcConfigDefault
 openApiConfigDefault
 problemDetailsBadRequest
@@ -30,5 +35,4 @@ schemaQueryMutationAsync
 schemaQueryOnly
 schemaQueryOnlyAsync
 serverConfigDefault
-sseEventWithId
-sseEventWithRetry
+staticFilesConfigDefault

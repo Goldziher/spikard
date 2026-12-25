@@ -109,7 +109,7 @@ fn checked_table(runtime: &Runtime, size: usize) -> Router {
         let (parts, body) = send(runtime, &router, request(Method::GET, shape.path(id, 0)));
         assert_eq!(parts.status, StatusCode::OK);
         assert_eq!(body, id.to_string(), "another route answered");
-        assert_eq!(*handler.first_request().path_params, shape.params(0));
+        assert_eq!(*handler.first_request().path_params(), shape.params(0));
     }
     router
 }

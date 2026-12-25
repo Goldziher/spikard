@@ -6,9 +6,14 @@
 //! `ServerConfig` has no server-global CORS field (CORS is per-route by design), so there is no
 //! interaction with a global layer to worry about here, unlike `body_limit`/`timeout`.
 
-use axum::http::StatusCode;
+#[path = "common/problems.rs"]
+mod problems;
+
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{CorsConfig, Handler, HandlerResult, RequestData, Route, ServerConfig};
+use spikard_http::{CorsConfig, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -16,17 +21,11 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from("{\"ok\":true}"))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from("{\"ok\":true}"))))
         })
     }
 }
@@ -77,7 +76,7 @@ fn build_router() -> axum::Router {
 
 #[tokio::test]
 async fn allowed_origin_gets_cors_headers_on_simple_request() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/cors-simple")
@@ -94,7 +93,7 @@ async fn allowed_origin_gets_cors_headers_on_simple_request() {
 
 #[tokio::test]
 async fn disallowed_origin_is_rejected_with_403_on_simple_request() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/cors-simple")
@@ -102,11 +101,12 @@ async fn disallowed_origin_is_rejected_with_403_on_simple_request() {
         .await;
 
     assert_eq!(response.status_code(), StatusCode::FORBIDDEN);
+    assert_eq!(response.json::<serde_json::Value>()["code"], "origin_not_allowed");
 }
 
 #[tokio::test]
 async fn route_without_cors_config_is_unaffected_by_origin() {
-    let server = axum_test::TestServer::new(build_router());
+    let server = problems::server(build_router());
 
     let response = server
         .get("/plain-simple")

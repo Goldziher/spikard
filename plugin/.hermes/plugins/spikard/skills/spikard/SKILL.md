@@ -9,8 +9,8 @@ name: spikard
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:23eb9aa8fa50243393bd7cbdfaabb7867b8bfa918893b81ca481019d7bc487a3
-Source-Hash: blake3:bb0fd288f5c7d674b77acf3ab8fb63141930e59188cfcfdac6fa4e12c631117f
+Content-Hash: blake3:13487adeac1c7d2858081b04eb63d929535fde2a346874a554beeb5768ed6c2e
+Source-Hash: blake3:2ece0cb06d25b79cb10bac4f72f977a939143f04d87db4866fe33473df7f373d
 Schema-Version: v1
 -->
 
@@ -68,7 +68,7 @@ Lifecycle hooks, dependency injection, server-sent events and WebSocket handlers
 
 ## Start from an API schema
 
-Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. For OpenAPI and OpenRPC in Python, Ruby and Rust, and for AsyncAPI in Rust, complete the generated handler file. Do not expect the project of `spikard init` outside Rust, or other generated routes, to run with the current packages: keep the generated models there, and write the handlers as in the reference of the language.
+Read [references/codegen.md](references/codegen.md) before you scaffold a project or generate code. It says which generated code runs with the current packages. The project of `spikard init` does not run in most languages. Edit only the handler file of the generated code: the next run replaces the others.
 
 - [references/codegen.md](references/codegen.md): the commands, their options, the errors and the state of the generated code
 - [references/mcp-tools.md](references/mcp-tools.md): the same operations as MCP tools, with their parameters

@@ -5,11 +5,10 @@
 #[path = "../../spikard-http/tests/common/log_capture.rs"]
 mod log_capture;
 
-use axum::body::Body;
 use axum::http::StatusCode;
 use axum::routing::get;
 use log_capture::{CapturedEvent, CapturedLogs};
-use spikard::{App, Method, RequestContext, RouteBuilder, ServerConfig};
+use spikard::{App, HttpResponse, Method, RequestContext, RouteBuilder, ServerConfig};
 use tracing::Level;
 
 const HANDLER_ROUTES: usize = 10;
@@ -26,12 +25,7 @@ async fn app_run_logs_one_info_event_with_the_route_count() {
     for index in 0..HANDLER_ROUTES {
         app.route(
             RouteBuilder::new(Method::Get, format!("/route-{index}")),
-            |_ctx: RequestContext| async move {
-                axum::http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::empty())
-                    .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))
-            },
+            |_ctx: RequestContext| async move { Ok(HttpResponse::new(StatusCode::OK)) },
         )
         .expect("route registration");
     }

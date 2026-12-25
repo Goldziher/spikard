@@ -9,16 +9,14 @@
 
 use serde_json::Value;
 use spikard_core::http::{
-    ApiKeyAuthConfig, AuthorizationConfig, CompressionConfig, CorsConfig, JwtAuthConfig, LifecycleHooksConfig,
-    RateLimitConfig, RequestIdConfig,
+    AuthorizationConfig, CompressionConfig, CorsConfig, LifecycleHooksConfig, RateLimitConfig, RequestIdConfig,
 };
-use spikard_core::{Route, RouteMetadata, SchemaRegistry};
+use spikard_core::{ApiKeyConfig, JwtConfig, Route, RouteMetadata, SchemaRegistry};
 use std::path::{Path, PathBuf};
 
 /// Mirror of `spikard_http::background::BackgroundTaskConfig`'s field names.
 ///
-/// `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way, same as
-/// `JwtAuthConfig`/`ApiKeyAuthConfig` above), and there is no per-route field on `RouteMetadata`
+/// `spikard-core` cannot depend on `spikard-http` (the dependency runs the other way), and there is no per-route field on `RouteMetadata`
 /// for `background_tasks` yet -- unlike `jwt_auth` or `cors`, the real config lives only on
 /// `ServerConfig.background_tasks` (server-wide). This type exists solely so the fixture corpus
 /// can be checked against the *real* field names (`enabled`, `max_queue_size`,
@@ -89,6 +87,18 @@ fn try_parse<T: serde::de::DeserializeOwned>(file: &str, id: &str, key: &str, pa
         .map(|error| format!("  {file}:{id} [{key}] -> {error}\n    payload: {payload}"))
 }
 
+/// Settings of a `rate_limit` payload that drive the test client. `fixtures/schema.json` marks them,
+/// and the harness generator removes them before a server sees the payload. ~keep
+const RATE_LIMIT_CLIENT_SETTINGS: &[&str] = &["warmup_requests", "warmup_expect_status", "sleep_ms_between"];
+
+fn without_client_settings(payload: &Value) -> Value {
+    let mut payload = payload.clone();
+    if let Some(map) = payload.as_object_mut() {
+        map.retain(|key, _| !RATE_LIMIT_CLIENT_SETTINGS.contains(&key.as_str()));
+    }
+    payload
+}
+
 /// Fixtures known to carry keys no config type accepts. Each is a defect in the canonical tree,
 /// not in the Rust types, and each needs a fixture edit plus a regeneration to fix -- so they are
 /// listed rather than silently skipped. Deleting an entry here after fixing its fixture is the
@@ -117,14 +127,14 @@ fn should_deserialize_every_per_route_middleware_payload_in_the_fixture_corpus()
 
     for (file, id, key, payload) in &payloads {
         let failure = match key.as_str() {
-            "jwt_auth" => try_parse::<JwtAuthConfig>(file, id, key, payload),
-            "api_key_auth" => try_parse::<ApiKeyAuthConfig>(file, id, key, payload),
+            "jwt_auth" => try_parse::<JwtConfig>(file, id, key, payload),
+            "api_key_auth" => try_parse::<ApiKeyConfig>(file, id, key, payload),
             "authorization" => try_parse::<AuthorizationConfig>(file, id, key, payload),
             "lifecycle_hooks" => try_parse::<LifecycleHooksConfig>(file, id, key, payload),
             "request_id" => try_parse::<RequestIdConfig>(file, id, key, payload),
             "compression" => try_parse::<CompressionConfig>(file, id, key, payload),
             "cors" => try_parse::<CorsConfig>(file, id, key, payload),
-            "rate_limit" => try_parse::<RateLimitConfig>(file, id, key, payload),
+            "rate_limit" => try_parse::<RateLimitConfig>(file, id, key, &without_client_settings(payload)),
             "background_tasks" => try_parse::<BackgroundTaskConfigShape>(file, id, key, payload),
             // graphql, websocket, body_limit, request_timeout and static_files have no per-route
             // config type in spikard-core yet. openrpc is checked separately below (its shape is
@@ -163,28 +173,30 @@ fn should_deserialize_every_per_route_middleware_payload_in_the_fixture_corpus()
 
 /// Parsing successfully is not the same as carrying a constraint.
 ///
-/// `ApiKeyAuthConfig` has no `deny_unknown_fields` and defaults `keys` to empty, so a payload
-/// that misspells `header_name` as `header` deserializes cleanly into a config that requires no
-/// key at all -- exactly the shape `fixtures/server_config.json` shipped until it was corrected.
-/// The deserialization test above cannot catch that, because nothing failed. This asserts the
-/// property the corpus actually needs to hold: an enabled key check must have a key to check
-/// against. ~keep
+/// `ApiKeyConfig` defaults `keys` to empty, and a server with an empty list does not start. The
+/// deserialization test above cannot catch a fixture without keys, because nothing failed. ~keep
 #[test]
-fn should_not_have_an_enabled_api_key_auth_fixture_with_no_keys() {
-    let offenders: Vec<String> = middleware_payloads()
+fn should_not_have_an_api_key_auth_fixture_with_no_keys() {
+    let payloads = middleware_payloads();
+    assert!(
+        payloads.iter().any(|(_, _, key, _)| key == "api_key_auth"),
+        "found no api_key_auth payloads, so this test asserts nothing"
+    );
+    let offenders: Vec<String> = payloads
         .iter()
         .filter(|(_, _, key, _)| key == "api_key_auth")
         .filter_map(|(file, id, _, payload)| {
-            let config = serde_json::from_value::<ApiKeyAuthConfig>(payload.clone()).ok()?;
-            (config.enabled && config.keys.is_empty())
-                .then(|| format!("  {file}:{id} -> enabled with no keys\n    payload: {payload}"))
+            let config = serde_json::from_value::<ApiKeyConfig>(payload.clone()).ok()?;
+            config
+                .keys
+                .is_empty()
+                .then(|| format!("  {file}:{id} -> no keys\n    payload: {payload}"))
         })
         .collect();
 
     assert!(
         offenders.is_empty(),
-        "{} api_key_auth fixture(s) enable key authentication while configuring no key, which \
-         cannot reject anything:\n{}",
+        "{} api_key_auth fixture(s) configure no key:\n{}",
         offenders.len(),
         offenders.join("\n")
     );

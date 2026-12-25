@@ -178,11 +178,12 @@ class SkipList:
         for fixture in self.fixtures:
             if fixture.skip_languages is None:
                 continue
-            # alef reads an empty language list as every language. ~keep
+            # alef reads an empty language list as every language. A language whose whole category is
+            # skipped may still get a test that skips itself. ~keep
             self.problems += [
-                f"fixture `{fixture.id}` skips {language}, but skips.toml does not list it as omitted"
+                f"fixture `{fixture.id}` skips {language}, but skips.toml does not list it as omitted or skipped"
                 for language in fixture.skip_languages or self.languages
-                if self.how.get((language, fixture.id)) != "omitted"
+                if self.how.get((language, fixture.id)) not in ("omitted", "skipped")
             ]
 
     def _matching(self, language: str, how: str) -> list[Fixture]:
@@ -264,21 +265,14 @@ def unlisted_markers(language: str, e2e: Path, allowed: set[str]) -> list[str]:
     return problems
 
 
-# A test that finds no SUT_URL must fail. With a default address it can pass against whatever listens there. ~keep
+# A test that finds no SUT_URL must fail. With a default address it can pass against whatever listens there. alef
+# renders such a default for some languages; `text_replacements` in alef.toml remove it. ~keep
 URL_FALLBACK = re.compile(
     r"SUT_URL\W.{0,60}?(?:https?://(?:localhost|127\.0\.0\.1):\d+|\|\| mock_server_url\(\))", re.DOTALL
 )
-# The check does not apply to these suites yet: alef renders their tests, and the file named here, below `src/e2e`
-# in alef 1.0.3, writes the default. Remove a language as soon as its tests are rendered without one, by alef or by
-# spikard-e2e-http, and add none. ~keep
-KNOWN_URL_FALLBACKS = {
-    "python": "templates/python/http_test.jinja",
-    "node": "templates/typescript/http_test.jinja",
-    "elixir": "codegen/elixir/http.rs",
-    "go": "codegen/go/test_function.rs",
-    "java": "templates/java/http_test_open.jinja",
-    "swift": "codegen/swift/http.rs",
-}
+
+# The Java harness lies between the tests. It listens on the address in SUT_URL and sends no request. ~keep
+HARNESS_SOURCES = frozenset({"HarnessMain.java"})
 
 
 def url_fallbacks(language: str, e2e: Path) -> list[str]:
@@ -287,7 +281,7 @@ def url_fallbacks(language: str, e2e: Path) -> list[str]:
     return [
         f"{path.relative_to(e2e.parent)} falls back to a default address when SUT_URL is not set"
         for path in sorted(e2e.glob(pattern))
-        if URL_FALLBACK.search(path.read_text(encoding="utf-8"))
+        if path.name not in HARNESS_SOURCES and URL_FALLBACK.search(path.read_text(encoding="utf-8"))
     ]
 
 
@@ -444,7 +438,7 @@ def run_suite(language: str, command: list[str], reports: Path | None, root: Pat
     name = suite_name(language, contracts)
     expected = skips.expected(language)
     problems = [*skips.problems, *unlisted_markers(language, root / "e2e", skips.inline_names(language))]
-    if language not in contracts | NO_SERVER | KNOWN_URL_FALLBACKS.keys():
+    if language not in contracts | NO_SERVER:
         problems += url_fallbacks(language, root / "e2e")
 
     with tempfile.TemporaryDirectory(prefix=f"spikard-e2e-{language}-") as scratch:

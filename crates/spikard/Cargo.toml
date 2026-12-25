@@ -14,16 +14,16 @@ documentation = "https://docs.rs/spikard"
 readme = "README.md"
 include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
 
-[package.metadata.cargo-machete]
-ignored = ["anyhow"]
-
 [lib]
 name = "spikard"
 path = "src/lib.rs"
 
+[features]
+default = ["jwks"]
+# Verify JWTs with the public keys of a JWKS URL
+jwks = ["spikard-http/jwks"]
+
 [dependencies]
-anyhow = "1.0"
-async-graphql = "7"
 axum.workspace = true
 axum-test = "21"
 base64 = "0.23"
@@ -38,8 +38,10 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+async-graphql = "7"
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+# tests/{handler_errors,startup_logging}.rs include ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
 
 [lints]

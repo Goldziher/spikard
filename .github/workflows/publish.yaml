@@ -51,6 +51,8 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
+      # ~keep The version of spikard-graphql, which stays below 1.0 (`preview` in platforms.toml).
+      preview_version: ${{ steps.plan.outputs.preview_version }}
       npm_tag: ${{ steps.plan.outputs.npm_tag }}
       npm_tag_wasm: ${{ steps.plan.outputs.npm_tag_wasm }}
       # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
@@ -574,6 +576,9 @@ jobs:
         with:
           lang: ruby
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - name: Build the source gem
         run: |
           mkdir -p dist/source-gem
@@ -623,6 +628,9 @@ jobs:
         with:
           lang: php
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - uses: xberg-io/actions/package-php-pie@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: ${{ matrix.php }}
@@ -830,6 +838,9 @@ jobs:
         with:
           lang: elixir
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - name: Restore the lock file of the NIF crate
         run: cp "$RUNNER_TEMP/Cargo.lock" packages/elixir/native/spikard_nif/Cargo.lock
       - uses: xberg-io/actions/build-elixir-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -1003,7 +1014,7 @@ jobs:
             \( -name 'libspikard_ffi.*' -o -name 'spikard_ffi.dll' \) \
             -exec cp {} "$STAGE/lib/" \;
           cp crates/spikard-ffi/include/spikard.h "$STAGE/include/"
-          cp LICENSE "$STAGE/" 2>/dev/null || true
+          cp LICENSE "$STAGE/"
           mkdir -p dist/c-ffi
           tar -czf "dist/c-ffi/spikard-c-ffi-${VERSION}-${PLATFORM}.tar.gz" "$STAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1311,7 +1322,7 @@ jobs:
             fi
             mkdir -p "$out/$rid"
             cp "$stage_root"/lib/* "$out/$rid/"
-            cp "$stage_root"/include/*.h "$out/include/" 2>/dev/null || true
+            cp "$stage_root"/include/*.h "$out/include/"
             rm -rf "$tmp"
           done
           ls -la "$out"
@@ -1647,9 +1658,18 @@ jobs:
         with:
           toolchain: "1.101.0"
       # ~keep cargo has no way to upload a saved archive, so it packages the same commit again.
+      # ~keep The action takes one version, and spikard needs spikard-graphql, so the preview crate has a step in between.
       - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          crates: "spikard-core spikard-http spikard-graphql spikard spikard-codegen spikard-cli spikard-ffi"
+          crates: "spikard-core spikard-http"
+          version: ${{ needs.prepare.outputs.version }}
+      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crates: "spikard-graphql"
+          version: ${{ needs.prepare.outputs.preview_version }}
+      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crates: "spikard spikard-codegen spikard-cli spikard-ffi"
           version: ${{ needs.prepare.outputs.version }}
 
   publish-pypi:
@@ -2165,10 +2185,12 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/github.py ref "refs/heads/release/swift/$VERSION" "$GITHUB_SHA"
 
+  # ~keep The tap has one formula, so a candidate would become what every `brew install` and `brew upgrade` gives. The three
+  # ~keep Homebrew jobs run for a stable version only, and verify_registries.py expects no formula for a candidate.
   publish-homebrew-formula:
     name: Update Homebrew formula
     needs: [prepare, github-release]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -2206,7 +2228,7 @@ jobs:
   homebrew-bottles:
     name: Build Homebrew bottle (${{ matrix.bottle_tag }})
     needs: [prepare, publish-homebrew-formula]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     environment: release
@@ -2218,8 +2240,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # ~keep The tag that is published, not that of the runner: the action's default `bottle-floor` is sequoia
+          # ~keep (macOS 15), and update-homebrew-formula.sh sets the deployment target that this floor needs.
           - os: macos-26
-            bottle_tag: arm64_tahoe
+            bottle_tag: arm64_sequoia
             install_brew: false
           - os: ubuntu-latest
             bottle_tag: x86_64_linux
@@ -2263,7 +2287,7 @@ jobs:
   publish-homebrew-bottles:
     name: Merge Homebrew bottle DSL
     needs: [prepare, homebrew-bottles]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release

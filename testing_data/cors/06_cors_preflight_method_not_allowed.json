@@ -42,7 +42,14 @@
     }
   },
   "expected_response": {
-    "status_code": 403
+    "status_code": 403,
+    "body": {
+      "type": "https://goldziher.github.io/spikard/errors/forbidden",
+      "title": "Forbidden",
+      "status": 403,
+      "detail": "The requested method is not allowed",
+      "code": "forbidden"
+    }
   },
   "tags": ["cors", "preflight", "method", "validation", "error"]
 }

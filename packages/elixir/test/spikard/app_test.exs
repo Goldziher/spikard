@@ -2,13 +2,14 @@ defmodule Spikard.AppTest do
   use ExUnit.Case, async: true
 
   alias Spikard.{
-    ApiKeyAuthConfig,
+    ApiKeyConfig,
     App,
     AuthorizationConfig,
     CompressionConfig,
     CorsConfig,
     JsonRpcMethodInfo,
-    JwtAuthConfig,
+    JwtConfig,
+    JwtKeySource,
     RateLimitConfig,
     Request,
     ServerConfig
@@ -145,12 +146,12 @@ defmodule Spikard.AppTest do
     schema = %{"type" => "object", "properties" => %{}}
 
     middleware = [
-      api_key_auth: %ApiKeyAuthConfig{keys: ["key"]},
+      api_key_auth: %ApiKeyConfig{keys: ["key"]},
       authorization: %AuthorizationConfig{required_roles: ["admin"]},
       body_limit: 1_024,
       compression: %CompressionConfig{},
       cors: %CorsConfig{},
-      jwt_auth: %JwtAuthConfig{secret: "secret"},
+      jwt_auth: %JwtConfig{key: JwtKeySource.secret("a-secret-of-at-least-32-bytes-for-tests")},
       openrpc_spec: %{"name" => "items.create"},
       rate_limit: %RateLimitConfig{},
       request_id: true,

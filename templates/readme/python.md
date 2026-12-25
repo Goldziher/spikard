@@ -28,7 +28,7 @@
 
 - **Sync and async handlers** — `def` and `async def` functions as route handlers
 - **Validation** — The Rust core checks requests against the types of a handler before it runs
-- **Spec-driven codegen** — The `spikard` CLI generates code from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
+- **Spec-driven codegen** — The `spikard` CLI generates code from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
 - **Tower middleware** — Compression, rate limiting, timeouts, JWT/API-key auth via the Rust core
 - **Shared fixtures** — The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **No sidecar** — Calls the Rust core directly; no separate server process
@@ -84,7 +84,7 @@ See the [middleware guide]({{ docs_url }}/guides/middleware/) for the per-route 
 | **Handlers** | `def` and `async def` functions |
 | **Validation** | Request validation from type hints, with converted arguments |
 | **HTTP routing** | Path, query, body, and header parameter extraction |
-| **Code generation** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
+| **Code generation** | OpenAPI 3.0 and 3.1 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
 | **Middleware** | Compression · rate limiting · timeouts · auth, per route |
 | **Validation errors** | `422` responses with RFC 9457 problem details |
 

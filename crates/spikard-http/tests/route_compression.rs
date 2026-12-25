@@ -3,9 +3,16 @@
 //! is configured in these tests, so any `content-encoding` header observed can only have come
 //! from the per-route layer — proving it is genuinely per-route, not accidentally global.
 
-use axum::http::StatusCode;
+#[path = "common/problems.rs"]
+mod problems;
+
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{CompressionConfig, Handler, HandlerResult, RequestData, Route, ServerConfig};
+use spikard_http::{
+    CompressionConfig, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,18 +22,12 @@ use std::sync::Arc;
 struct LargeBodyHandler;
 
 impl Handler for LargeBodyHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let payload = format!("{{\"data\":\"{}\"}}", "x".repeat(2000));
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(payload))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from(payload))))
         })
     }
 }
@@ -65,7 +66,7 @@ async fn route_with_compression_config_gets_content_encoding() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/compressed").add_header("accept-encoding", "gzip").await;
 
@@ -90,7 +91,7 @@ async fn route_without_compression_config_gets_no_content_encoding() {
     )
     .expect("router");
 
-    let server = axum_test::TestServer::new(router);
+    let server = problems::server(router);
 
     let response = server.get("/plain").add_header("accept-encoding", "gzip").await;
 

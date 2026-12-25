@@ -10,20 +10,25 @@ brew install goldziher/tap/spikard
 
 ## State of the generated code
 
-The generators write models and handler stubs. The OpenAPI and OpenRPC output for Python, Ruby and Rust and the AsyncAPI output for Rust use the names that the packages export: complete the handler file. Do not expect this other output to run with the current packages:
+A command that succeeds does not prove that the code runs: generation does not load the packages. Some output uses names that the packages do not have, or needs more work:
 
-- `spikard init`: the applications for Python, TypeScript, PHP and Elixir import names that the packages do not export.
-- OpenAPI: the output for TypeScript can fail the type check, because it imports the types `TypedRequest` and `TypedResponse`. The output for PHP has controllers that no application calls.
-- AsyncAPI: the packages for Python, TypeScript and Ruby have no WebSocket or SSE routes. There is no output for PHP and Elixir.
-- OpenRPC: the output for PHP and Elixir is a dispatcher that no application calls.
-- Elixir: most of the output uses modules that the package does not have.
+| Output | State |
+| --- | --- |
+| `spikard init` | The projects for Python, TypeScript, PHP and Elixir do not run. The one for Ruby runs, except its route `/echo` |
+| OpenAPI | Runs for Python, TypeScript, Ruby and Rust. No application calls the PHP controllers. The Elixir code uses a module that the package does not have |
+| AsyncAPI | Runs for Rust only. The packages for Python, TypeScript and Ruby have no WebSocket or SSE routes. There is no output for PHP and Elixir |
+| OpenRPC | An application for Python, TypeScript, Ruby and Rust. PHP and Elixir get a dispatcher that you call from your own route |
+| GraphQL | Types, resolver stubs and a schema. Only Rust can serve a GraphQL route, with the crate `spikard-graphql`. The code for Python needs the package `ariadne` and the code for Ruby the gem `graphql`, which you install yourself. The Elixir code uses a module that the package does not have |
+| Protobuf | Types and stubs, without a server and without the binary format. The Elixir code uses a module that the package does not have |
+| SQL | JSON files, no code |
 
-A command that succeeds and a schema that is valid do not prove that the code runs. Work like this:
+The PHP and Elixir generators, and those for GraphQL, Protobuf and SQL, are previews.
 
-1. Generate.
-2. Implement the operations in the handler file. If the output is in the list above, keep its models and write the application and the handlers yourself, as in the reference of the language.
-3. Do not edit a file whose header forbids it: the next run replaces it.
-4. Start the application and send a request.
+1. Start a new project from the reference of the language, not from `spikard init`.
+2. Generate into a directory of its own, and implement the operations in the handler file.
+3. Where the output does not run, keep the models and write the handlers yourself, as the reference of the language shows.
+4. Do not edit a file whose header forbids it: the next run replaces it.
+5. Start the application and send a request.
 
 ## Create a project
 
@@ -45,7 +50,7 @@ Check a schema first. This writes nothing:
 spikard validate openapi api/openapi.yaml --lang python
 ```
 
-OpenAPI, for models and handlers of a REST API:
+OpenAPI 3.0 or 3.1, for the models, the routes and the handlers of a REST API. Python, TypeScript, Ruby and Rust also get a typed client and one test for each operation:
 
 ```bash
 spikard generate openapi api/openapi.yaml --lang python --dto msgspec --dry-run
@@ -63,7 +68,9 @@ The output directory gets files of two owners. A run replaces the files of Spika
 | PHP | `Models.php`, `Routes.php` | `Handlers.php` |
 | Elixir | `router.ex` | `handlers.ex` |
 
-After a change to the schema, generate again and add the missing operations to the handler file. The type checker, the compiler or the start of the application names them. The generated tests call every operation and fail until you write the handlers.
+After a change to the schema, generate again and add the missing operations to the handler file. The type checker, the compiler or the start of the application names them. The generated tests call every operation and fail until you write the handlers. Read the warnings of the command: they name what the code does not carry.
+
+The routes for Python, TypeScript, Ruby and Rust check the `security` of the document. PHP and Elixir code checks no credentials. The handler file reads the secrets from the environment, and has functions for the schemes that Spikard cannot check. Those functions answer 401 until you write them.
 
 AsyncAPI 3.0, for WebSocket channels and server-sent events, with the same two owners of the files:
 
@@ -71,7 +78,7 @@ AsyncAPI 3.0, for WebSocket channels and server-sent events, with the same two o
 spikard generate asyncapi api/asyncapi.yaml --lang rust --out src/generated
 ```
 
-OpenRPC, for JSON-RPC 2.0, also with a handler file of yours:
+OpenRPC 1.3, for JSON-RPC 2.0, also with a handler file of yours, and without tests:
 
 ```bash
 spikard generate jsonrpc api/openrpc.json --lang ruby
@@ -115,7 +122,7 @@ EOF
 spikard generate sql queries --schema schema.sql --lang python
 ```
 
-This output has no handler. You write the handler and the database access.
+This writes `handlers.json`, `openapi.json` and `spikard-sql.json`, and no handler. Pass `openapi.json` to `spikard generate openapi` for handlers. You write the database access.
 
 ## Check for stale output
 
@@ -156,7 +163,7 @@ spikard generate
 | `--check` | Write nothing, and fail with exit code 4 if a run would change a file |
 | `--diff` | Write nothing, and print what a run would change as a patch. Not together with `--check` |
 | `--force` | Replace files that Spikard did not generate, and the handler skeletons that you may have edited |
-| `--dto` | OpenAPI and AsyncAPI: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP |
+| `--dto` | OpenAPI and AsyncAPI: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP. A `dataclass` does not enforce limits such as a minimum length, `msgspec` does |
 | `--target` | GraphQL: `all`, `types`, `resolvers`, `schema`, or `rbs` for Ruby. Protobuf: `all`, `messages` or `services` |
 | `--include` | Protobuf: a directory for imports. Repeat it for more |
 | `--schema` | SQL: a file with the table definitions. Required, repeat it for more |
@@ -167,6 +174,8 @@ spikard generate
 | `--format` | `text` or `json` |
 
 Generation runs no compiler and no formatter. `spikard doctor` finds the language tools of a project and runs its type checks, linters and builds.
+
+`spikard features` lists the languages, the packages and what is generated for each.
 
 ## Errors
 

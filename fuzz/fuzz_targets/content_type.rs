@@ -24,10 +24,7 @@ fuzz_target!(|data: &[u8]| -> Corpus {
         );
         assert!(is_expected, "{path}: {}", exchange.status);
         assert_eq!(exchange.status == StatusCode::OK, exchange.received.is_some());
-        if let Some(header) = exchange
-            .received
-            .and_then(|data| data.headers.get("content-type").cloned())
-        {
+        if let Some(header) = exchange.received.and_then(|data| data.header("content-type").cloned()) {
             planted_bug(header.as_bytes());
         }
     }

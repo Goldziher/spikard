@@ -68,7 +68,7 @@ pub fn indent(code: &str, spaces: usize) -> String {
 
 /// A type of the schema as an identifier. It keeps its spelling, because the GraphQL libraries name
 /// a type after its class, unless the language does not allow that spelling.
-pub(crate) fn type_identifier(language: Language, name: &str) -> String {
+pub fn type_identifier(language: Language, name: &str) -> String {
     // Ruby types live in `module Types`, where a core class is no conflict, but a constant has to
     // start with a capital.
     let kind = match language {
@@ -81,7 +81,7 @@ pub(crate) fn type_identifier(language: Language, name: &str) -> String {
 
 /// A field, argument or enum value as an identifier. It keeps its spelling, because the GraphQL
 /// libraries look it up by its name in the schema, unless it is a reserved word.
-pub(crate) fn member_identifier(language: Language, name: &str) -> String {
+pub fn member_identifier(language: Language, name: &str) -> String {
     spelled(language, name, IdentifierKind::Variable)
 }
 
@@ -93,7 +93,7 @@ fn spelled(language: Language, name: &str, kind: IdentifierKind) -> String {
 }
 
 /// The escaped text of a string literal without its quotes, for a line of a multi-line literal.
-pub(crate) fn literal_content(literal: &Escaped) -> &str {
+pub fn literal_content(literal: &Escaped) -> &str {
     literal
         .as_str()
         .strip_prefix('"')
