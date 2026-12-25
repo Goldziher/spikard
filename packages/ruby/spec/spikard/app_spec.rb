@@ -33,6 +33,13 @@ RSpec.describe Spikard::App do
     end
   end
 
+  [0, -1, 1.5, "4"].each do |workers|
+    it "raises ArgumentError for #{workers.inspect} workers" do
+      expect { described_class.new(workers: workers) }
+        .to(raise_error(ArgumentError, "workers must be a positive Integer, got #{workers.inspect}"))
+    end
+  end
+
   it "registers a Method object" do
     expect { app.add_route("GET", "/length", "text".method(:length)) }.not_to(raise_error)
   end

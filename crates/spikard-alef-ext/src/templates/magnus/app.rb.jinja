@@ -8,10 +8,10 @@
 #
 # - verb methods (+get+, +post+, +put+, +patch+, +delete+, +head+, +options+, +trace+, +connect+);
 # - automatic parameter extraction and validation via Method#parameters introspection;
-# - a per-route Ruby adapter that bridges the Rust +handler_bridge+ contract:
-#   the bridge calls +adapter.call(request_data_hash)+ with one positional hash
-#   (a JSON-parsed +spikard::RequestData+) and returns the Rust struct encoding
-#   the wire +{content, status_code, headers}+ response envelope.
+# - a per-route Ruby adapter: +adapter.call(request_data_hash)+ takes one positional hash
+#   (a JSON-parsed +spikard::RequestData+) and returns the wire response envelope
+#   +{content, status_code, headers}+;
+# - the threads that run the handlers, so that a slow handler does not stop the server.
 #
 # All business logic (routing, validation, middleware) lives in the Rust core. This
 # layer only performs type introspection at registration time and type hydration/
@@ -97,10 +97,22 @@ module Spikard
     # keys raise rather than being dropped. ~keep
     ROUTE_MIDDLEWARE_KEYS = (ROUTE_MIDDLEWARE_SETTERS + [:openrpc_spec]).to_set.freeze
 
+    # The number of handlers that can run at the same time, unless +workers+ says otherwise.
+    DEFAULT_WORKERS = 16
+
     # +config+ is the server configuration; see +#config+ for the accepted forms.
-    def initialize(config: nil)
+    #
+    # +workers+ is the number of Ruby threads that run handlers, by default +DEFAULT_WORKERS+. Each runs
+    # one handler at a time; more requests wait. The +workers+ field of the configuration has no effect.
+    def initialize(config: nil, workers: nil)
+      workers = DEFAULT_WORKERS if workers.nil?
+      unless workers.is_a?(Integer) && workers.positive?
+        raise ArgumentError, "workers must be a positive Integer, got #{workers.inspect}"
+      end
+
       @registrations = []
       @config = config
+      @workers = workers
     end
 
     # Set the server configuration and return self for chaining.
@@ -138,11 +150,10 @@ module Spikard
       builder = create_route_builder_with_schemas(NATIVE_METHODS.fetch(method_upper), path, spec)
       builder = apply_middleware(builder, middleware) if middleware
 
-      # Build the adapter that bridges Rust RequestData → handler kwargs → response
+      # Build the adapter: request Hash → handler arguments → response envelope
       adapter = make_adapter(spec)
 
-      # Store as a "route" registration with the RouteBuilder and adapter
-      @registrations.push(["route", [builder], adapter])
+      @registrations.push([builder, adapter])
 
       handler
     rescue StandardError => e
@@ -199,14 +210,27 @@ module Spikard
       add_route(method, path, block, body_type: body, middleware: middleware)
     end
 
-    # Run the HTTP server using the configured routes.
+    # Run the HTTP server using the configured routes, and block until it stops.
+    #
+    # SIGINT and SIGTERM stop it after the open requests have their responses. An exception raised in
+    # this thread, for example by +Timeout.timeout+, stops it at once.
+    #
+    # The handlers run in +workers+ threads that this method starts. Code that they share must be
+    # thread-safe.
     def run
-      Native.app_run(@registrations, @config)
+      handlers = @registrations.map(&:last)
+      calls = Native::CallQueue.new(@workers)
+      threads = Array.new(@workers) { start_worker(calls, handlers) }
+      Native.app_run(@registrations.map(&:first), @config, calls)
+    ensure
+      calls&.close
+      # Nobody waits for a handler that still runs now.
+      threads&.each(&:kill)&.each(&:join)
     end
 
     # Build the underlying Axum router (for embedding/testing).
     def into_router
-      Native.app_into_router(@registrations, @config)
+      Native.app_into_router(@registrations.map(&:first), @config)
     end
 
     private
@@ -216,8 +240,27 @@ module Spikard
     # The handler is called with the request Hash and returns the response envelope,
     # +{ status_code:, content:, headers: }+. Nothing is bound or converted.
     def register_route(builder, handler)
-      @registrations.push(["route", [builder], handler])
+      @registrations.push([builder, handler])
       self
+    end
+
+    # Start a thread that answers calls until the queue is closed.
+    def start_worker(calls, handlers)
+      Thread.new do
+        while (call = calls.pop)
+          answer(call, handlers.fetch(call.route))
+        end
+      end
+    end
+
+    # Run a handler for a call. Nothing that it raises ends the thread, not even +exit+: the client gets
+    # a 500 response.
+    def answer(call, handler)
+      call.respond(JSON.generate(handler.call(JSON.parse(call.request))))
+    rescue Exception => e # rubocop:disable Lint/RescueException
+      call.fail(e)
+    ensure
+      call.abandon
     end
 
     # Create a RouteBuilder with request and params schemas attached for Rust-side validation.
@@ -279,10 +322,9 @@ module Spikard
       builder.openrpc_spec(spec.is_a?(String) ? spec : JSON.dump(spec))
     end
 
-    # Create the synchronous Ruby callable registered with the Rust bridge for one route.
+    # Create the callable that a worker thread runs for one route.
     #
-    # The Rust bridge invokes the returned callable as adapter.call(request_data_hash)
-    # and expects it to return { status_code:, content:, headers: }.
+    # It is called as adapter.call(request_data_hash) and returns { status_code:, content:, headers: }.
     #
     # Validation errors are caught by Rust core (via attached JSON schemas) before
     # the adapter is called, so only unexpected errors are handled here.

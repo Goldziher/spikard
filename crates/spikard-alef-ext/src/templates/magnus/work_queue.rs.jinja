@@ -1,0 +1,110 @@
+//! A bounded queue from async tasks to blocked threads.
+
+use std::collections::VecDeque;
+use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use tokio::sync::Semaphore;
+
+/// The result of [`WorkQueue::pop`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum Popped<T> {
+    /// The oldest live item.
+    Item(T),
+    /// The queue is closed and empty.
+    Closed,
+    /// [`WorkQueue::interrupt`] was called for this waiter.
+    Interrupted,
+}
+
+struct State<T> {
+    items: VecDeque<T>,
+    closed: bool,
+}
+
+/// Items wait here until a thread pops them. A task that finds the queue full waits without a thread.
+pub struct WorkQueue<T> {
+    state: Mutex<State<T>>,
+    changed: Condvar,
+    room: Semaphore,
+}
+
+impl<T> WorkQueue<T> {
+    /// Create a queue that holds at most `capacity` items.
+    pub fn new(capacity: NonZeroUsize) -> Self {
+        Self {
+            state: Mutex::new(State {
+                items: VecDeque::new(),
+                closed: false,
+            }),
+            changed: Condvar::new(),
+            room: Semaphore::new(capacity.get().min(Semaphore::MAX_PERMITS)),
+        }
+    }
+
+    /// Append `item`, waiting while the queue is full. A closed queue gives the item back.
+    ///
+    /// Nothing is queued when the future is dropped before it completes.
+    pub async fn push(&self, item: T) -> Result<(), T> {
+        let Ok(room) = self.room.acquire().await else {
+            return Err(item);
+        };
+        let mut state = self.lock();
+        if state.closed {
+            return Err(item);
+        }
+        // `pop` returns the permit with the item.
+        room.forget();
+        state.items.push_back(item);
+        drop(state);
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    /// Block until there is an item for which `is_live` is true, dropping the others.
+    ///
+    /// `interrupted` belongs to this one call; see [`Self::interrupt`].
+    pub fn pop(&self, interrupted: &AtomicBool, is_live: impl Fn(&T) -> bool) -> Popped<T> {
+        let mut state = self.lock();
+        loop {
+            if interrupted.load(Ordering::Relaxed) {
+                // This waiter may have taken the wake-up of an item that another one must now pop.
+                if !state.items.is_empty() {
+                    self.changed.notify_one();
+                }
+                return Popped::Interrupted;
+            }
+            while let Some(item) = state.items.pop_front() {
+                self.room.add_permits(1);
+                if is_live(&item) {
+                    return Popped::Item(item);
+                }
+            }
+            if state.closed {
+                return Popped::Closed;
+            }
+            state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// Make the [`Self::pop`] that was given `interrupted` return.
+    pub fn interrupt(&self, interrupted: &AtomicBool) {
+        // The lock orders the flag before the wait of a `pop` that is about to block.
+        let state = self.lock();
+        interrupted.store(true, Ordering::Relaxed);
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    /// Refuse new items. Items that are in the queue can still be popped.
+    pub fn close(&self) {
+        self.lock().closed = true;
+        self.room.close();
+        self.changed.notify_all();
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State<T>> {
+        // No code panics between two changes that belong together, so the state is valid.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

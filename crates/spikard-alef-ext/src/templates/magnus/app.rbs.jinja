@@ -1,9 +1,29 @@
 module Spikard
   # A private constant. RBS cannot state that.
   module Native
-    def self.app_run: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+    def self.app_run: (Array[RouteBuilder] builders, App::server_config config, CallQueue calls) -> nil
 
-    def self.app_into_router: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+    def self.app_into_router: (Array[RouteBuilder] builders, ?App::server_config config) -> untyped
+
+    class CallQueue
+      def initialize: (Integer capacity) -> void
+
+      def pop: () -> Call?
+
+      def close: () -> nil
+    end
+
+    class Call
+      def route: () -> Integer
+
+      def request: () -> String
+
+      def respond: (String response) -> bool
+
+      def fail: (Exception exception) -> bool
+
+      def abandon: () -> nil
+    end
   end
 
   class App
@@ -18,7 +38,10 @@ module Spikard
 
     type envelope = Hash[Symbol, untyped]
 
-    type registration = [ String, Array[RouteBuilder], ^(request) -> envelope ]
+    # Answers a request. A Proc or a Method.
+    type adapter = untyped
+
+    type registration = [ RouteBuilder, adapter ]
 
     # Values are `enum_Method` symbols. The frozen literal is inferred with plain symbols.
     NATIVE_METHODS: Hash[String, untyped]
@@ -27,11 +50,13 @@ module Spikard
     SPECIAL_PARAM_NAMES: Set[String]
     ROUTE_MIDDLEWARE_SETTERS: Array[Symbol]
     ROUTE_MIDDLEWARE_KEYS: Set[Symbol]
+    DEFAULT_WORKERS: Integer
 
     @registrations: Array[registration]
     @config: server_config
+    @workers: Integer
 
-    def initialize: (?config: server_config) -> void
+    def initialize: (?config: server_config, ?workers: Integer?) -> void
 
     def config: (server_config config) -> self
 
@@ -48,6 +73,10 @@ module Spikard
     private
 
     def register_route: (RouteBuilder builder, untyped handler) -> self
+
+    def start_worker: (Native::CallQueue calls, Array[adapter] handlers) -> Thread
+
+    def answer: (Native::Call call, adapter handler) -> bool
 
     def create_route_builder_with_schemas: (enum_Method native_method, String path, Introspection::RouteSpec spec) -> RouteBuilder
 
