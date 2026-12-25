@@ -1,10 +1,10 @@
 //! `X-Content-Type-Options: nosniff` on every response, and the optional security headers.
 
 use axum::body::Body;
-use axum::http::{HeaderMap, Request, Response, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
 use spikard_http::server::{build_router_with_handlers, build_router_with_handlers_and_config};
 use spikard_http::{
-    Error, FrameOptions, Handler, HandlerResult, HstsConfig, Method, ReferrerPolicy, RequestData, Route,
+    Error, FrameOptions, Handler, HandlerResult, HstsConfig, HttpResponse, Method, ReferrerPolicy, RequestData, Route,
     SecurityHeadersConfig, Server, ServerConfig,
 };
 use std::future::Future;
@@ -32,25 +32,25 @@ enum Outcome {
 }
 
 impl Handler for Outcome {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let response = Response::builder();
-            let response = match self {
-                Self::Succeed => response,
+            let headers: &[(HeaderName, &'static str)] = match self {
+                Self::Succeed => &[],
                 Self::Fail => return Err(Error::internal("the handler failed")),
                 Self::Panic => panic!("the handler panicked"),
-                Self::SetHeaders => response
-                    .header("x-content-type-options", "off")
-                    .header("strict-transport-security", "max-age=60")
-                    .header("x-frame-options", "SAMEORIGIN")
-                    .header("content-security-policy", "frame-ancestors 'self'")
-                    .header("referrer-policy", "same-origin"),
+                Self::SetHeaders => &[
+                    (header::X_CONTENT_TYPE_OPTIONS, "off"),
+                    (header::STRICT_TRANSPORT_SECURITY, "max-age=60"),
+                    (header::X_FRAME_OPTIONS, "SAMEORIGIN"),
+                    (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'self'"),
+                    (header::REFERRER_POLICY, "same-origin"),
+                ],
             };
-            response.body(Body::from("ok")).map_err(Error::internal)
+            Ok(headers
+                .iter()
+                .fold(HttpResponse::text("ok"), |response, (name, value)| {
+                    response.with_header(name.clone(), HeaderValue::from_static(value))
+                }))
         })
     }
 }

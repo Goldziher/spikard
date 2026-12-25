@@ -2,7 +2,10 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use spikard::{App, AppError, FrameOptions, SecurityHeadersConfig, ServerConfig, SseEvent, SseEventProducer};
+use spikard::{
+    App, AppError, FrameOptions, HttpResponse, RequestContext, SecurityHeadersConfig, ServerConfig, SseEvent,
+    SseEventProducer,
+};
 use std::future::Future;
 use tower::ServiceExt;
 
@@ -27,8 +30,8 @@ fn app(security_headers: SecurityHeadersConfig) -> App {
         security_headers,
         ..ServerConfig::default()
     });
-    app.route(spikard::get("/route"), |_ctx| async {
-        Ok(axum::http::Response::new(Body::from("route")))
+    app.route(spikard::get("/route"), |_ctx: RequestContext| async {
+        Ok(HttpResponse::text("route"))
     })
     .expect("route");
     app.sse("/events", OneEvent);
