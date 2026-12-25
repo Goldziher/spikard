@@ -437,6 +437,11 @@ mod tests {
                 "(atoms::spikard_cancel(), self.call)",
             ),
             (
+                "def handle_info({:spikard_failed, reason}, state)",
+                "(atoms::spikard_failed(), error.to_string())",
+            ),
+            ("{:error, {_reason, true}} when", "(reason, address_in_use)\n"),
+            (
                 "def handle_info({:spikard_stopped, reason}, state)",
                 "(atoms::spikard_stopped(), reason)",
             ),
@@ -473,7 +478,7 @@ mod tests {
         for text in [
             "    {Enum.with_index(refs), List.to_tuple(handlers), encode_config(app.config)}\n",
             "    app |> definition() |> Server.start_link(opts)\n",
-            "    case app |> definition() |> Server.run() do\n",
+            "    case app |> definition() |> Server.run(@shutdown_ms) do\n",
             "    Native.app_into_router({routes, config})\n",
             "    |> drop_unset()\n",
         ] {

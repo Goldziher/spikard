@@ -7,7 +7,7 @@ defmodule Spikard.AppSupervisionTest do
 
   import ExUnit.CaptureLog
 
-  alias Spikard.{App, ServerConfig}
+  alias Spikard.{App, Server, ServerConfig}
 
   @moduletag capture_log: true
 
@@ -41,15 +41,27 @@ defmodule Spikard.AppSupervisionTest do
   test "a supervisor restarts a server that was killed" do
     port = free_port()
     app = app(port, &App.get(&1, "/", fn _request -> reply("ready") end))
-    first = start_supervised!({App, app: app, name: :restarted}, restart: :temporary)
-    monitor = Process.monitor(first)
+    kills = 3
 
-    Process.exit(first, :kill)
-    assert_receive {:DOWN, ^monitor, :process, ^first, :killed}
+    # Each kill may use one restart. A start that fails uses another one and ends the supervisor.
+    assert {:ok, supervisor} =
+             Supervisor.start_link([{App, app: app, name: :restarted}],
+               strategy: :one_for_one,
+               max_restarts: kills,
+               max_seconds: 60
+             )
 
-    # The port closes when the dead process is collected.
-    wait_until(fn -> match?({:ok, _server}, start_supervised({App, app: app, name: :restarted}, id: :second)) end)
-    assert {200, _headers, "ready"} = get(port, "/")
+    for _ <- 1..kills do
+      killed = child(supervisor)
+      monitor = Process.monitor(killed)
+      Process.exit(killed, :kill)
+      assert_receive {:DOWN, ^monitor, :process, ^killed, :killed}
+
+      wait_until(fn -> child(supervisor) not in [killed, :restarting, :undefined] end)
+      assert {200, _headers, "ready"} = get(port, "/")
+    end
+
+    assert Supervisor.stop(supervisor) == :ok
   end
 
   test "child_spec takes the name and the shutdown of the server" do
@@ -130,6 +142,22 @@ defmodule Spikard.AppSupervisionTest do
 
     assert log =~ "the handler returned an invalid response"
     assert log =~ "status_code"
+  end
+
+  test "the log has the reason of a request whose process ends without an error of its own" do
+    for {reason, handler} <- [
+          {":normal", fn _request -> exit(:normal) end},
+          {":shutdown", fn _request -> exit(:shutdown) end},
+          {"{:shutdown, :refused}", fn _request -> exit({:shutdown, :refused}) end},
+          {":killed", fn _request -> Process.exit(self(), :kill) end}
+        ] do
+      port = free_port()
+      start_app(port, &App.get(&1, "/", handler))
+
+      log = capture_log(fn -> assert {500, _headers, _body} = get(port, "/") end)
+
+      assert log =~ "the process of a request ended without a response: #{reason}"
+    end
   end
 
   test "a handler that never answers gives a timeout and its process ends" do
@@ -237,6 +265,31 @@ defmodule Spikard.AppSupervisionTest do
     wait_until(fn -> not listening?(port) end)
   end
 
+  test "run kills a server whose open request outlives its caller" do
+    port = free_port()
+    test = self()
+
+    handler = fn _request ->
+      send(test, {:handler, self()})
+      Process.sleep(:infinity)
+    end
+
+    %App{registrations: [{route, ^handler}]} = App.get(App.new(), "/never", handler)
+    definition = {[{route, 0}], {handler}, Jason.encode!(%{port: port})}
+    caller = spawn(fn -> Server.run(definition, 100) end)
+    wait_until(fn -> listening?(port) end)
+
+    request = Task.async(fn -> get(port, "/never") end)
+    assert_receive {:handler, pid}, @client_timeout_ms
+    monitor = Process.monitor(pid)
+
+    Process.exit(caller, :kill)
+
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _reason}, @client_timeout_ms
+    assert {500, _headers, _body} = Task.await(request, @client_timeout_ms)
+    refute listening?(port)
+  end
+
   test "running servers leave the dirty CPU schedulers free" do
     for _ <- 1..:erlang.system_info(:dirty_cpu_schedulers), do: start_app(free_port(), & &1)
 
@@ -250,6 +303,11 @@ defmodule Spikard.AppSupervisionTest do
   # Temporary, so that a server which a test stops is not started again.
   defp start_app(port, routes) do
     start_supervised!({App, app: app(port, routes)}, id: port, restart: :temporary)
+  end
+
+  defp child(supervisor) do
+    [{_id, child, :worker, [App]}] = Supervisor.which_children(supervisor)
+    child
   end
 
   defp reply(text), do: %{"status_code" => 200, "content" => text, "headers" => %{}}
