@@ -4,8 +4,12 @@ use super::rewrite::replace_exactly;
 use super::service_api::{self, SERVICE_FILE};
 use alef::core::backend::GeneratedFile;
 use alef::core::config::Language;
-use alef::core::ir::{ApiSurface, EntrypointKind, TypeRef};
-use anyhow::{Context as _, Result, ensure};
+use alef::core::ir::{
+    ApiSurface, EntrypointKind, RegistrationDef, RegistrationVariant, ServiceDef, TypeRef, WrapperConstructorArg,
+};
+use anyhow::{Context as _, Result, bail, ensure};
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{Environment, UndefinedBehavior, Value, context};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -32,23 +36,53 @@ default worker stack can overflow on a deeply nested
 // catchable panic.
 ";
 
-/// The panic guard alef writes into the service glue. Unlike the guard in `lib.rs`, it neither clears
-/// the last error nor reports a panic there.
-const LOCAL_PANIC_GUARD: &str = "\
-fn catch_ffi_panic<T>(fallback: T, body: impl FnOnce() -> T) -> T {
-    match panic::catch_unwind(panic::AssertUnwindSafe(body)) {
-        Ok(value) => value,
-        Err(_) => fallback,
-    }
-}
-";
+/// The service glue. It replaces the one alef renders, which drops the reason of most failures and
+/// never tells the host when a handler context is unused.
+const SERVICE_TEMPLATE: &str = include_str!("../templates/ffi/service.rs.jinja");
 
-const PARENT_IMPORT: &str = "use super::{AlefHandle, HandleError, ";
-const PARENT_IMPORT_WITH_GUARD: &str = "use super::{AlefHandle, HandleError, catch_ffi_panic, ";
+/// The end of a line in the error mapping that gives a variant no code of its own.
+const UNKNOWN_ERROR_ARM: &str = " => ALEF_FFI_UNKNOWN_ERROR,";
 
-const OWNER_PARAMETER: &str = "\n    owner: AlefHandle";
-const OWNER_CHECK: &str = "    if owner == 0 {\n";
-const REPORTED_OWNER_CHECK: &str = "    if owner == 0 {\n        set_handle_error(&HandleError::InvalidZero);\n";
+/// The error code of each variant of the errors that cross the C ABI, by error type.
+///
+/// The codes are part of the C ABI: add one for a new variant, and never change or reuse one. alef keeps
+/// the codes below 100 for its own failures, such as an invalid handle or a panic.
+const ERROR_CODES: &[(&str, &[(&str, u32)])] = &[
+    (
+        "AppError",
+        &[("Route", 100), ("Server", 101), ("Decode", 102), ("GraphQL", 103)],
+    ),
+    (
+        "GraphQLError",
+        &[
+            ("ExecutionError", 200),
+            ("SchemaBuildError", 201),
+            ("RequestHandlingError", 202),
+            ("SerializationError", 203),
+            ("JsonError", 204),
+            ("ValidationError", 205),
+            ("ParseError", 206),
+            ("AuthenticationError", 207),
+            ("AuthorizationError", 208),
+            ("NotFound", 209),
+            ("RateLimitExceeded", 210),
+            ("InvalidInput", 211),
+            ("ComplexityLimitExceeded", 212),
+            ("DepthLimitExceeded", 213),
+            ("IntrospectionDisabled", 214),
+            ("InternalError", 215),
+        ],
+    ),
+    (
+        "SchemaError",
+        &[
+            ("BuildingFailed", 300),
+            ("ValidationError", 301),
+            ("ComplexityLimitExceeded", 302),
+            ("DepthLimitExceeded", 303),
+        ],
+    ),
+];
 
 const DECLARATIONS_START: &str = "after_includes = \"\"\"\n/* Opaque type forward declarations */\n";
 const DECLARATIONS_END: &str = "\n\"\"\"\n";
@@ -68,22 +102,53 @@ pub fn hide_consuming_entrypoints(api: &mut ApiSurface) {
     }
 }
 
+/// Give the variants of each error in [`ERROR_CODES`] their codes.
+///
+/// Without a code, alef reports every variant as an unknown error in the C ABI and in the bindings on
+/// top of it. A code that the core sets with an attribute stays. [`transform`] rejects a variant that
+/// has no code after this.
+///
+/// # Errors
+///
+/// Returns an error if [`ERROR_CODES`] names a variant that the error does not have.
+pub fn assign_error_codes(api: &mut ApiSurface) -> Result<()> {
+    for error in &mut api.errors {
+        let Some((_, codes)) = ERROR_CODES.iter().find(|(name, _)| *name == error.name) else {
+            continue;
+        };
+        for (name, code) in *codes {
+            let variant = error
+                .variants
+                .iter_mut()
+                .find(|variant| variant.name == *name)
+                .with_context(|| format!("{}::{name} has error code {code} but does not exist", error.name))?;
+            variant.error_code = variant.error_code.or(Some(*code));
+        }
+    }
+    Ok(())
+}
+
 /// Rewrite the generated C ABI crate.
 ///
-/// - Compile the service glue from a file this extension can rewrite, and set the last error on
-///   every rejected argument.
+/// - Compile the service glue of this extension instead of the one alef renders.
 /// - Drop the forward declarations no exported function uses.
 /// - Describe the runtime stack size without naming another project's features.
 ///
 /// # Errors
 ///
-/// Returns an error if alef output has a form a rewrite does not recognize.
+/// Returns an error if alef output has a form a rewrite does not recognize, or if the service is not
+/// the one [`SERVICE_TEMPLATE`] is written for.
 pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
     if !api.services.is_empty() {
         service_api::take_over(api, Language::Ffi, files)?;
         let service = Path::new(SOURCES).join(SERVICE_FILE);
-        report_rejected_arguments(files, &service)?;
+        let file = files
+            .iter_mut()
+            .find(|file| file.path == service)
+            .with_context(|| format!("{}: not among the generated files", service.display()))?;
+        file.content = render_service(api)?;
     }
+    require_error_codes(files)?;
     neutralize_runtime_comment(files)?;
     let pointees = pointee_types(files);
     let config = files
@@ -94,6 +159,121 @@ pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()>
     Ok(())
 }
 
+/// Fail when the mapping in `lib.rs` reports a named variant as an unknown error.
+fn require_error_codes(files: &[GeneratedFile]) -> Result<()> {
+    let library = files
+        .iter()
+        .find(|file| file.path == Path::new(LIB))
+        .with_context(|| format!("{LIB}: not among the generated files"))?;
+    let missing: Vec<_> = library
+        .content
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(UNKNOWN_ERROR_ARM))
+        .filter(|pattern| *pattern != "_")
+        .collect();
+    ensure!(
+        missing.is_empty(),
+        "no error code for {}; add new ones to ERROR_CODES in emit/ffi.rs",
+        missing.join(", ")
+    );
+    Ok(())
+}
+
+/// Render [`SERVICE_TEMPLATE`] for the service of `api`.
+fn render_service(api: &ApiSurface) -> Result<String> {
+    let [service] = api.services.as_slice() else {
+        bail!("the C ABI has glue for one service, found {}", api.services.len());
+    };
+    let [registration] = service.registrations.as_slice() else {
+        bail!(
+            "{}: the C ABI has glue for one registration, found {}",
+            service.name,
+            service.registrations.len()
+        );
+    };
+    let contract = api
+        .handler_contracts
+        .iter()
+        .find(|contract| contract.trait_name == registration.callback_contract)
+        .with_context(|| format!("no handler contract {}", registration.callback_contract))?;
+    check_service(service, registration)?;
+    let routes = registration.variants.iter().map(route).collect::<Result<Vec<_>>>()?;
+    let mut environment = Environment::new();
+    environment.set_syntax(
+        SyntaxConfig::builder()
+            .trim_blocks(true)
+            .lstrip_blocks(true)
+            .keep_trailing_newline(true)
+            .build()?,
+    );
+    environment.set_undefined_behavior(UndefinedBehavior::Strict);
+    environment.add_template("service.rs.jinja", SERVICE_TEMPLATE)?;
+    let rendered = environment.get_template("service.rs.jinja")?.render(context! {
+        app => service.rust_path,
+        contract => contract.rust_path,
+        register_method => registration.method,
+        routes,
+    })?;
+    Ok(rendered)
+}
+
+/// Fail when the service has a method that the template does not export, or lacks one that it does.
+fn check_service(service: &ServiceDef, registration: &RegistrationDef) -> Result<()> {
+    ensure!(service.name == "App", "the C ABI has no glue for {}", service.name);
+    let parameters: Vec<_> = registration.metadata_params.iter().map(|param| &param.ty).collect();
+    ensure!(
+        parameters == [&TypeRef::Named("RouteBuilder".to_owned())],
+        "App::{}: the C ABI passes one RouteBuilder, found {parameters:?}",
+        registration.method
+    );
+    let configurators: Vec<_> = service
+        .configurators
+        .iter()
+        .map(|method| method.name.as_str())
+        .collect();
+    ensure!(
+        configurators == ["config"],
+        "App: the C ABI exports the configurator `config`, found {configurators:?}"
+    );
+    let run: Vec<_> = service
+        .entrypoints
+        .iter()
+        .filter(|entrypoint| entrypoint.kind == EntrypointKind::Run)
+        .map(|entrypoint| entrypoint.method.as_str())
+        .collect();
+    ensure!(
+        run == ["run"],
+        "App: the C ABI exports the entrypoint `run`, found {run:?}"
+    );
+    Ok(())
+}
+
+/// The template values of a registration that fixes the method and takes the path.
+fn route(variant: &RegistrationVariant) -> Result<Value> {
+    let call = variant
+        .wrapper_call
+        .as_ref()
+        .with_context(|| format!("App::{}: no constructor call", variant.name))?;
+    let [
+        WrapperConstructorArg::Fixed { value_expr, .. },
+        WrapperConstructorArg::Free { param },
+    ] = call.args.as_slice()
+    else {
+        bail!("App::{}: expected a fixed method and a path", variant.name);
+    };
+    ensure!(
+        param.name == "path" && param.ty == TypeRef::String,
+        "App::{}: expected a path, found {}",
+        variant.name,
+        param.name
+    );
+    let doc = variant
+        .doc
+        .as_deref()
+        .with_context(|| format!("App::{}: no description", variant.name))?;
+    Ok(context! { name => variant.name, method => value_expr, doc })
+}
+
 fn neutralize_runtime_comment(files: &mut [GeneratedFile]) -> Result<()> {
     let count = files
         .iter()
@@ -101,45 +281,6 @@ fn neutralize_runtime_comment(files: &mut [GeneratedFile]) -> Result<()> {
         .map(|file| file.content.matches(RUNTIME_CONSTANT).count())
         .sum();
     replace_exactly(files, Path::new(LIB), RUNTIME_COMMENT, NEUTRAL_RUNTIME_COMMENT, count)
-}
-
-/// Make every service function that rejects an argument say why in the last error.
-///
-/// alef checks the owner handle and the string parameters first, but returns the failure code without
-/// a message. The panic guard of `lib.rs` replaces the local one, so a panic is reported as well and
-/// an old error does not outlive the next call.
-fn report_rejected_arguments(files: &mut [GeneratedFile], service: &Path) -> Result<()> {
-    let content = files
-        .iter()
-        .find(|file| file.path == service)
-        .map(|file| file.content.clone())
-        .with_context(|| format!("{}: not among the generated files", service.display()))?;
-    let owners = content.matches(OWNER_PARAMETER).count();
-    ensure!(owners > 0, "{}: no function takes an owner", service.display());
-
-    replace_exactly(files, service, LOCAL_PANIC_GUARD, "", 1)?;
-    replace_exactly(files, service, PARENT_IMPORT, PARENT_IMPORT_WITH_GUARD, 1)?;
-    replace_exactly(files, service, OWNER_CHECK, REPORTED_OWNER_CHECK, owners)?;
-
-    let strings: Vec<&str> = content.lines().filter_map(string_parameter).collect();
-    for name in strings.iter().collect::<BTreeSet<_>>() {
-        let count = strings.iter().filter(|other| *other == name).count();
-        // ~keep alef puts the comment before the semicolon; the formatter moves it afterwards.
-        let check = format!("    if {name}.is_null() {{\n        return 1 // Error: null pointer;\n    }}\n");
-        let reported = format!(
-            "    if {name}.is_null() {{\n        \
-             set_last_error(1, \"Null pointer passed for parameter '{name}'\");\n        \
-             return 1;\n    }}\n"
-        );
-        replace_exactly(files, service, &check, &reported, count)?;
-    }
-    Ok(())
-}
-
-/// The name in a parameter line `    name: *const c_char`, without the callback parameters.
-fn string_parameter(line: &str) -> Option<&str> {
-    let (name, ty) = line.strip_prefix("    ")?.split_once(": ")?;
-    (ty.trim_end_matches(',') == "*const c_char").then_some(name)
 }
 
 /// The last path segment of every type that the exported code uses behind a raw pointer.
@@ -222,19 +363,21 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CBINDGEN, LIB, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT, RUNTIME_CONSTANT, drop_unused_declarations,
-        hide_consuming_entrypoints, neutralize_runtime_comment, pointee_types, report_rejected_arguments,
+        CBINDGEN, ERROR_CODES, LIB, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT, RUNTIME_CONSTANT, assign_error_codes,
+        drop_unused_declarations, hide_consuming_entrypoints, neutralize_runtime_comment, pointee_types,
+        render_service, require_error_codes,
     };
-    use crate::emit::service_api::{crate_config, render_named};
+    use crate::emit::service_api::crate_config;
     use alef::cli::registry::try_get_backend;
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use alef::core::ir::{
-        ApiSurface, EntrypointDef, EntrypointKind, HandlerContractDef, MethodDef, ParamDef, RegistrationDef,
-        RegistrationVariant, ServiceDef, TypeDef, TypeRef, WrapperConstructorArg, WrapperConstructorCall,
+        ApiSurface, EntrypointDef, EntrypointKind, ErrorDef, ErrorVariant, HandlerContractDef, MethodDef, ParamDef,
+        RegistrationDef, RegistrationVariant, ServiceDef, TypeDef, TypeRef, WrapperConstructorArg,
+        WrapperConstructorCall,
     };
     use std::collections::BTreeSet;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
 
@@ -291,6 +434,7 @@ mod tests {
                     options: Vec::new(),
                 }),
                 signature_params: vec![path],
+                doc: Some("Register a GET route at the given path.".to_owned()),
                 ..RegistrationVariant::default()
             }],
             ..RegistrationDef::default()
@@ -376,38 +520,167 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_rejected_argument_sets_the_last_error() {
+    /// [`surface`] with the configurator that the template exports.
+    fn service_surface() -> ApiSurface {
         let mut api = surface();
-        hide_consuming_entrypoints(&mut api);
-        let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
-        let service = render_named(&api, Language::Ffi, &config, "service.rs").unwrap();
-        let path = service.path.clone();
-        let mut files = vec![service];
-        report_rejected_arguments(&mut files, &path).unwrap();
+        api.services[0].configurators.push(MethodDef {
+            name: "config".to_owned(),
+            ..MethodDef::default()
+        });
+        api
+    }
 
-        let content = &files[0].content;
-        assert_eq!(content.matches("if owner == 0 {").count(), 3);
-        assert_eq!(
-            content.matches("set_handle_error(&HandleError::InvalidZero);").count(),
-            3
-        );
-        assert_eq!(
-            content
-                .matches("set_last_error(1, \"Null pointer passed for parameter 'path'\");")
-                .count(),
-            1
-        );
-        assert!(!content.contains("// Error: null pointer;"));
-        assert!(!content.contains("fn catch_ffi_panic"));
-        assert!(content.contains("use super::{AlefHandle, HandleError, catch_ffi_panic, "));
+    /// The exported functions of a rendered service, from the attribute to the end of the parameters.
+    fn exports(service: &str) -> Vec<&str> {
+        service
+            .split("#[unsafe(no_mangle)]\n")
+            .skip(1)
+            .filter_map(|rest| rest.split_once(" {\n").map(|(signature, _)| signature))
+            .collect()
     }
 
     #[test]
-    fn service_glue_without_an_owner_is_an_error() {
-        let mut files = vec![file("service.rs", "fn other() {}\n")];
-        let error = report_rejected_arguments(&mut files, Path::new("service.rs")).unwrap_err();
-        assert_eq!(error.to_string(), "service.rs: no function takes an owner");
+    fn every_registration_takes_the_context_destructor_after_the_context() {
+        let service = render_service(&service_surface()).unwrap();
+        let exports = exports(&service);
+        assert_eq!(exports.len(), 6, "{exports:#?}");
+        let registrations: Vec<_> = exports
+            .iter()
+            .filter(|signature| signature.contains("callback:"))
+            .collect();
+        assert_eq!(registrations.len(), 2);
+        for signature in registrations {
+            assert!(
+                signature.contains(
+                    "    context: *mut c_void,\n    context_free: Option<unsafe extern \"C\" fn(context: *mut c_void)>,\n"
+                ),
+                "{signature}"
+            );
+        }
+        assert_eq!(service.matches("/// `context_free` releases `context`").count(), 2);
+        assert!(service.contains("spikard::RouteBuilder::new(spikard::Method::Get, path)"));
+    }
+
+    #[test]
+    fn an_export_is_unsafe_exactly_when_it_takes_a_pointer() {
+        let service = render_service(&service_surface()).unwrap();
+        for signature in exports(&service) {
+            assert_eq!(
+                signature.starts_with("pub unsafe extern"),
+                signature.contains("*mut ") || signature.contains("*const "),
+                "{signature}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_service_returns_no_numeric_literal() {
+        let service = render_service(&service_surface()).unwrap();
+        for line in service.lines().map(str::trim) {
+            let value = line.trim_start_matches("return ").rsplit("=> ").next().unwrap_or(line);
+            assert!(value.trim_end_matches([';', ',']).parse::<i64>().is_err(), "{line:?}");
+        }
+        assert!(!service.contains("set_last_error(1") && !service.contains("set_last_error(2"));
+    }
+
+    #[test]
+    fn a_service_the_template_does_not_cover_is_an_error() {
+        let changes: [(&str, fn(&mut ApiSurface)); 6] = [
+            ("one service", |api| api.services.clear()),
+            ("one registration", |api| api.services[0].registrations.clear()),
+            ("no handler contract", |api| api.handler_contracts.clear()),
+            ("configurator", |api| api.services[0].configurators.clear()),
+            ("entrypoint", |api| {
+                api.services[0]
+                    .entrypoints
+                    .push(entrypoint("serve", EntrypointKind::Run, TypeRef::Unit));
+            }),
+            ("no constructor call", |api| {
+                api.services[0].registrations[0].variants[0].wrapper_call = None;
+            }),
+        ];
+        for (expected, change) in changes {
+            let mut api = service_surface();
+            change(&mut api);
+            let error = render_service(&api).unwrap_err().to_string();
+            assert!(error.contains(expected), "{expected:?} is not in {error:?}");
+        }
+    }
+
+    fn error(name: &str, variants: &[&str]) -> ErrorDef {
+        ErrorDef {
+            name: name.to_owned(),
+            rust_path: format!("spikard::{name}"),
+            original_rust_path: String::new(),
+            variants: variants
+                .iter()
+                .map(|variant| ErrorVariant {
+                    name: (*variant).to_owned(),
+                    ..ErrorVariant::default()
+                })
+                .collect(),
+            doc: String::new(),
+            methods: Vec::new(),
+            binding_excluded: false,
+            binding_exclusion_reason: None,
+            version: Default::default(),
+            exception_base: None,
+        }
+    }
+
+    #[test]
+    fn the_error_codes_are_unique_and_leave_the_range_of_alef() {
+        let codes: Vec<_> = ERROR_CODES
+            .iter()
+            .flat_map(|(_, codes)| codes.iter().map(|(_, code)| *code))
+            .collect();
+        assert_eq!(codes.iter().collect::<BTreeSet<_>>().len(), codes.len());
+        assert!(codes.iter().all(|code| *code >= 100));
+    }
+
+    #[test]
+    fn each_variant_gets_its_code_and_a_code_of_the_core_stays() {
+        let mut api = surface();
+        api.errors = vec![
+            error("AppError", &["Route", "Server", "Decode", "GraphQL"]),
+            error("OtherError", &["Unlisted"]),
+        ];
+        api.errors[0].variants[1].error_code = Some(900);
+        assign_error_codes(&mut api).unwrap();
+        let codes = |index: usize| -> Vec<_> {
+            api.errors[index]
+                .variants
+                .iter()
+                .map(|variant| variant.error_code)
+                .collect()
+        };
+        assert_eq!(codes(0), [Some(100), Some(900), Some(102), Some(103)]);
+        assert_eq!(codes(1), [None]);
+    }
+
+    #[test]
+    fn a_code_for_a_missing_variant_is_an_error() {
+        let mut api = surface();
+        api.errors = vec![error("AppError", &["Route"])];
+        let error = assign_error_codes(&mut api).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "AppError::Server has error code 101 but does not exist"
+        );
+    }
+
+    #[test]
+    fn a_variant_without_a_code_is_an_error() {
+        let mapped = "            spikard::AppError::Route(..) => 100,\n            _ => ALEF_FFI_UNKNOWN_ERROR,\n";
+        require_error_codes(&[file(LIB, mapped)]).unwrap();
+        let unmapped = format!("{mapped}            spikard::AppError::New(..) => ALEF_FFI_UNKNOWN_ERROR,\n");
+        let error = require_error_codes(&[file(LIB, &unmapped)]).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with("no error code for spikard::AppError::New(..);")
+        );
+        assert!(require_error_codes(&[]).is_err());
     }
 
     #[test]

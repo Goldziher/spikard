@@ -78,18 +78,20 @@ impl Extension for HttpExtension {
     }
 
     /// Hide the consuming service entrypoints from the C ABI and the bindings on top of it; see
-    /// [`emit::ffi::hide_consuming_entrypoints`].
+    /// [`emit::ffi::hide_consuming_entrypoints`]. Give each error variant its code in the C ABI; see
+    /// [`emit::ffi::assign_error_codes`].
     ///
     /// The HTTP IR from `alef.toml` is self-contained in the extension config. It is not reflected
     /// back into `ApiSurface` fields; [`emit_for_language`] emits from it directly.
     ///
     /// # Errors
     ///
-    /// Returns an error if `spikard-http.toml` cannot be read or parsed.
+    /// Returns an error if `spikard-http.toml` cannot be read or parsed, or if a listed error variant
+    /// does not exist.
     fn augment_surface(&self, api: &mut ApiSurface, _cfg: &ExtensionConfig) -> Result<()> {
         self.loaded_config()?;
         emit::ffi::hide_consuming_entrypoints(api);
-        Ok(())
+        emit::ffi::assign_error_codes(api)
     }
 
     /// Emit extra files for the given language using the HTTP IR from `alef.toml`.
@@ -180,7 +182,7 @@ impl Extension for HttpExtension {
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].
     ///
-    /// For the C ABI, set the last error on every rejected argument and drop unused declarations; see
+    /// For the C ABI, compile this extension's service glue and drop unused declarations; see
     /// [`emit::ffi::transform`].
     ///
     /// The JNI route makes no change.
