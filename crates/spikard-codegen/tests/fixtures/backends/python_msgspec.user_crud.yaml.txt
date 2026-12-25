@@ -11,6 +11,7 @@ from typing import (
     Any,
     Literal,
     TypeAlias,
+    TypeVar,
 )
 from uuid import UUID
 
@@ -169,6 +170,23 @@ class Security:
     bearer_auth: JwtAuthConfig
 
 
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+
 def _required(variable: str) -> str:
     value = os.environ.get(variable)
     if not value:
@@ -210,7 +228,7 @@ async def create_user(
 
     Register a new user account with validation
     """
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError
 
 
@@ -241,7 +259,7 @@ async def delete_user(
     user_id: UUID,
 ) -> None:
     """Delete user"""
-    # The documented status is 204.
+    # The documented status is 204: `return _answer(204, value)`.
     raise NotImplementedError
 
 
@@ -278,7 +296,7 @@ async def login(
 @app.post("/auth/logout", middleware={"jwt_auth": security.bearer_auth})
 async def logout() -> None:
     """User logout"""
-    # The documented status is 204.
+    # The documented status is 204: `return _answer(204, value)`.
     raise NotImplementedError
 
 

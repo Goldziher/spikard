@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import (
     Literal,
     TypeAlias,
+    TypeVar,
 )
 from uuid import UUID
 
@@ -45,6 +46,23 @@ PaymentKind: TypeAlias = Literal["card"]
 PaymentStatus: TypeAlias = Literal["pending", "settled"]
 PaymentReference: TypeAlias = str | int
 
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
 app = App()
 
 
@@ -52,7 +70,7 @@ app = App()
 async def create_payment(
     body: Payment,
 ) -> None:
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError
 
 

@@ -35,6 +35,14 @@ module Routes
     }
   end
 
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+
   # The application with a route for every operation. Fails when a handler is missing.
   def create_app(api_handlers, security)
     missing = (OPERATIONS + HOOKS).reject { |operation| api_handlers.respond_to?(operation) }
@@ -54,7 +62,7 @@ module Routes
       api_handlers.reports
     end
     app.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: security.bearer_auth, api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: security.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
-      api_handlers.replace_report(body, report_id: report_id)
+      answer(201, api_handlers.replace_report(body, report_id: report_id))
     end
     app.get("/feed") do
       api_handlers.feed

@@ -42,7 +42,7 @@ export const ReplaceReportParamsSchema = z.object({
   reportId: z.string(),
 });
 
-// The documented status is 200.
+// The documented status is 201.
 /** Needs the token and the API key together. */
 export async function replaceReport(
   _request: TypedRequest<Reply>,

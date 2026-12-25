@@ -36,7 +36,7 @@ class ApiHandlers(Handlers):
         report_id: str,
     ) -> models.Reply:
         """Needs the token and the API key together."""
-        # The documented status is 200.
+        # The documented status is 201.
         raise NotImplementedError
 
     async def feed(self) -> models.Reply:

@@ -30,7 +30,7 @@ module Handlers
 
   # Needs the token and the API key together.
   #
-  # The documented status is 200.
+  # The documented status is 201.
   def replace_report(_body, report_id:)
     raise NotImplementedError
   end

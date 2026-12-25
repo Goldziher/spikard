@@ -63,7 +63,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } }
       responses:
-        "200":
+        "201":
           { description: Replaced., content: { application/json: { schema: { $ref: "#/components/schemas/Reply" } } } }
   /feed:
     get:

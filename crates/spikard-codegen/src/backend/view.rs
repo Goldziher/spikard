@@ -35,8 +35,8 @@ pub(super) struct View {
     decodes: bool,
     /// The part of the output to write.
     part: Part,
-    /// The kinds of expressions in this part, and `struct`, `limits` and `extra_properties`, for the
-    /// imports.
+    /// What this part needs imports or helpers for: the kinds of expressions, `struct`, `limits` and
+    /// `extra_properties`, and `status` for an operation that does not answer 200.
     uses: BTreeSet<&'static str>,
     #[serde(skip)]
     type_uses: BTreeSet<&'static str>,
@@ -758,6 +758,10 @@ impl<'a> Builder<'a, '_> {
             .collect();
         let security = security.checks(operation, &arguments, functions, self.diagnostics);
         self.uses.extend(security.uses());
+        let status = response.map_or(200, |(status, _)| status);
+        if status != 200 {
+            self.uses.insert("status");
+        }
         OperationView {
             name,
             security,
@@ -776,7 +780,7 @@ impl<'a> Builder<'a, '_> {
             response: response
                 .and_then(|(_, response)| json(&response.content))
                 .map(|(media_type, schema)| self.expression(schema, Site::operation(&media_type.pointer))),
-            status: response.map_or(200, |(status, _)| status),
+            status,
         }
     }
 
