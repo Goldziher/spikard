@@ -1,6 +1,7 @@
 //! Ruby (magnus) emission for HTTP extension: ergonomic App layer and error classes.
 
 use crate::config::HttpExtensionConfig;
+use crate::emit::rewrite::replace_exactly;
 use crate::emit::service_api;
 use alef::core::backend::GeneratedFile;
 use alef::core::config::Language;
@@ -9,7 +10,7 @@ use anyhow::Result;
 use heck::ToUpperCamelCase;
 use minijinja::{Environment, context};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
@@ -169,15 +170,79 @@ fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
     files
 }
 
+/// The directory of the native extension sources.
+const NATIVE_SOURCE_DIR: &str = "packages/ruby/ext/spikard_rb/src";
+
+/// The native functions alef registers for the service entrypoints.
+const ENTRYPOINTS: &[&str] = &["app_run", "app_into_router"];
+
+/// The start of each entrypoint in the text alef renders.
+const ALEF_OWNER: &str = r#"    let mut owner = spikard::App::new();
+
+    let ruby = Ruby::get().expect("function! macro callbacks run on a Ruby thread");
+"#;
+
+/// The replacement for [`ALEF_OWNER`].
+const CONFIGURED_OWNER: &str = r#"    let ruby = Ruby::get().expect("function! macro callbacks run on a Ruby thread");
+
+    let (mut owner, registrations) = entrypoint_arguments(&ruby, args)?;
+"#;
+
+/// The last import in the text alef renders. The conversion helpers follow it.
+const ALEF_LAST_IMPORT: &str = "use std::sync::Arc;";
+
+/// The Rust helpers that read the server configuration. This is plain Rust, not rendered.
+const CONFIG_HELPERS: &str = include_str!("../templates/magnus/service_config.rs.jinja");
+
+/// Make the service entrypoints accept a server configuration as an optional second argument.
+///
+/// It stays optional because `service.rb`, which alef writes in a stage no hook reaches, passes only
+/// the registrations.
+fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
+    let source = Path::new(NATIVE_SOURCE_DIR);
+    let service = source.join(service_api::SERVICE_FILE);
+    let library = source.join("lib.rs");
+
+    let imports = format!("{ALEF_LAST_IMPORT}\n\n{CONFIG_HELPERS}");
+    replace_exactly(files, &service, ALEF_LAST_IMPORT, &imports, 1)?;
+    replace_exactly(files, &service, ALEF_OWNER, CONFIGURED_OWNER, ENTRYPOINTS.len())?;
+    for entrypoint in ENTRYPOINTS {
+        replace_exactly(
+            files,
+            &service,
+            &format!("pub fn {entrypoint}(registrations: Value)"),
+            &format!(
+                "///\n/// `args` holds the registrations and an optional server configuration.\n\
+                 pub fn {entrypoint}(args: &[Value])"
+            ),
+            1,
+        )?;
+        replace_exactly(
+            files,
+            &library,
+            &format!("function!(service::{entrypoint}, 1)"),
+            &format!("function!(service::{entrypoint}, -1)"),
+            1,
+        )?;
+    }
+    Ok(())
+}
+
 /// Rewrite the Ruby bindings.
 ///
-/// Compiles the service glue from [`service_api::SERVICE_FILE`]; see [`service_api::take_over`].
+/// Compiles the service glue from [`service_api::SERVICE_FILE`] (see [`service_api::take_over`]) and
+/// makes its entrypoints apply the server configuration. Does nothing for an API surface without
+/// services.
 ///
 /// # Errors
 ///
 /// Returns an error if the service glue cannot be rendered or `lib.rs` has an unexpected form.
 pub fn transform(api: &ApiSurface, files: &mut Vec<GeneratedFile>) -> Result<()> {
-    service_api::take_over(api, Language::Ruby, files)
+    if api.services.is_empty() {
+        return Ok(());
+    }
+    service_api::take_over(api, Language::Ruby, files)?;
+    accept_server_config(files)
 }
 
 /// Emit Ruby HTTP extension files.
@@ -252,5 +317,151 @@ pub fn wire_steep_ignores(files: &mut [GeneratedFile]) {
             let _ = writeln!(additions, "  ignore \"{path}\"");
         }
         file.content.insert_str(anchor_end, &additions);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ENTRYPOINTS, NATIVE_SOURCE_DIR, accept_server_config, emit, transform};
+    use crate::config::HttpExtensionConfig;
+    use crate::emit::service_api::SERVICE_FILE;
+    use alef::cli::registry::try_get_backend;
+    use alef::core::backend::GeneratedFile;
+    use alef::core::config::{Language, NewAlefConfig};
+    use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
+    use std::path::Path;
+
+    const LIBRARY: &str = r#"    module.define_module_function("app_run", function!(service::app_run, 1))?;
+    module.define_module_function("app_into_router", function!(service::app_into_router, 1))?;
+"#;
+
+    fn entrypoint(method: &str, kind: EntrypointKind, is_async: bool) -> EntrypointDef {
+        EntrypointDef {
+            method: method.to_owned(),
+            kind,
+            is_async,
+            params: Vec::new(),
+            return_type: TypeRef::Unit,
+            error_type: None,
+            doc: String::new(),
+        }
+    }
+
+    /// The service glue as alef renders it, before any rewrite.
+    fn alef_service() -> String {
+        let api = ApiSurface {
+            crate_name: "spikard".to_owned(),
+            services: vec![ServiceDef {
+                name: "App".to_owned(),
+                rust_path: "spikard::App".to_owned(),
+                constructor: MethodDef {
+                    name: "new".to_owned(),
+                    is_static: true,
+                    ..MethodDef::default()
+                },
+                configurators: Vec::new(),
+                registrations: Vec::new(),
+                entrypoints: vec![
+                    entrypoint("run", EntrypointKind::Run, true),
+                    entrypoint("into_router", EntrypointKind::Finalize, false),
+                ],
+                doc: String::new(),
+                cfg: None,
+            }],
+            ..ApiSurface::default()
+        };
+        let config: NewAlefConfig = toml::from_str(include_str!("../../../../alef.toml")).unwrap();
+        let config = config
+            .resolve()
+            .unwrap()
+            .into_iter()
+            .find(|config| config.name == api.crate_name)
+            .unwrap();
+        try_get_backend(Language::Ruby)
+            .unwrap()
+            .generate_service_api(&api, &config)
+            .unwrap()
+            .into_iter()
+            .find(|file| file.path == Path::new(NATIVE_SOURCE_DIR).join("service.rs"))
+            .unwrap()
+            .content
+    }
+
+    fn native_sources(service: String) -> Vec<GeneratedFile> {
+        [("lib.rs", LIBRARY.to_owned()), (SERVICE_FILE, service)]
+            .into_iter()
+            .map(|(name, content)| GeneratedFile {
+                path: Path::new(NATIVE_SOURCE_DIR).join(name),
+                content,
+                generated_header: true,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_entrypoint_applies_the_server_configuration() {
+        let mut files = native_sources(alef_service());
+        accept_server_config(&mut files).unwrap();
+
+        let library = &files[0].content;
+        let service = &files[1].content;
+        for entrypoint in ENTRYPOINTS {
+            assert_eq!(
+                library
+                    .matches(&format!("function!(service::{entrypoint}, -1)"))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                service
+                    .matches(&format!("pub fn {entrypoint}(args: &[Value]) -> "))
+                    .count(),
+                1
+            );
+        }
+        assert_eq!(
+            service
+                .matches("let (mut owner, registrations) = entrypoint_arguments(&ruby, args)?;")
+                .count(),
+            2
+        );
+        assert_eq!(service.matches("let mut owner = spikard::App::new();").count(), 0);
+        assert_eq!(service.matches("fn entrypoint_arguments(").count(), 1);
+    }
+
+    #[test]
+    fn an_unknown_entrypoint_form_stops_generation() {
+        let service = alef_service().replace("pub fn app_run(registrations: Value)", "pub fn app_run(items: Value)");
+        let error = accept_server_config(&mut native_sources(service)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("expected 1 occurrences of \"pub fn app_run(registrations: Value)\", found 0")
+        );
+    }
+
+    #[test]
+    fn a_surface_without_services_changes_nothing() {
+        let mut files = native_sources(String::new());
+        transform(&ApiSurface::default(), &mut files).unwrap();
+        assert_eq!(files[0].content, LIBRARY);
+        assert_eq!(files[1].content, "");
+    }
+
+    #[test]
+    fn the_ergonomic_app_passes_its_configuration_to_every_entrypoint() {
+        let files = emit(&ApiSurface::default(), &HttpExtensionConfig::default()).unwrap();
+        let app = files
+            .iter()
+            .find(|file| file.path == Path::new("packages/ruby/lib/spikard/app.rb"))
+            .unwrap();
+        for entrypoint in ENTRYPOINTS {
+            assert_eq!(
+                app.content
+                    .matches(&format!("Spikard.{entrypoint}(@registrations, @config)"))
+                    .count(),
+                1
+            );
+        }
     }
 }

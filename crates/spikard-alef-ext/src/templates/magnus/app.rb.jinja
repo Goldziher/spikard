@@ -65,6 +65,7 @@ module Spikard
     # keys raise rather than being dropped. ~keep
     ROUTE_MIDDLEWARE_KEYS = (ROUTE_MIDDLEWARE_SETTERS + [:openrpc_spec]).to_set.freeze
 
+    # +config+ is the server configuration; see +#config+ for the accepted forms.
     def initialize(config = nil)
       # Create a low-level App via the native extension interface
       # The low-level App is already available in the Spikard namespace
@@ -73,6 +74,10 @@ module Spikard
     end
 
     # Set the server configuration and return self for chaining.
+    #
+    # +config+ is a +Spikard::ServerConfig+, a Hash of its fields, or a JSON string. Fields that a
+    # Hash or a JSON string leaves out keep their defaults. +#run+ and +#into_router+ raise
+    # ArgumentError, naming the field, when a value in a Hash or a JSON string is invalid.
     def config(config)
       @config = config
       self
@@ -158,12 +163,12 @@ module Spikard
 
     # Run the HTTP server using the configured routes.
     def run
-      Spikard.app_run(@registrations)
+      Spikard.app_run(@registrations, @config)
     end
 
     # Build the underlying Axum router (for embedding/testing).
     def into_router
-      Spikard.app_into_router(@registrations)
+      Spikard.app_into_router(@registrations, @config)
     end
 
     private
