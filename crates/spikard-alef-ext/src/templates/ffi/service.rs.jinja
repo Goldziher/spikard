@@ -17,13 +17,18 @@
 /// until the process ends when it is null.
 /// `callback` must return null or a null-terminated string that `response_free` accepts.
 {%- endmacro %}
+//! The exported functions of the `App` service.
+//!
+//! crates/spikard-alef-ext renders this file. It is the `service` module of the crate; `service.rs`
+//! beside it holds no code.
 
 use super::{
     ALEF_FFI_CONVERSION_ERROR, ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefFfiErrorCode, AlefHandle,
-    HandleError, LAST_ERROR_CODE, alef_block_on, catch_ffi_panic, clear_last_error, get_ffi_runtime, insert_handle,
-    remove_handle, set_handle_error, set_last_error, set_last_error_from, take_handle, with_handle, with_handle_mut,
+    HandleError, LAST_ERROR_CODE, alef_block_on, clear_last_error, get_ffi_runtime, insert_handle, remove_handle,
+    set_handle_error, set_last_error, set_last_error_from, set_panic_error, take_handle, with_handle, with_handle_mut,
 };
 use std::ffi::{CStr, CString, c_char, c_void};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 const SUCCESS: i32 = AlefFfiErrorCode::SpikardAlefNone as i32;
@@ -75,9 +80,20 @@ impl Failure {
     }
 }
 
+/// Run the body of an exported function, and set the last error and return `failed` when it panics.
+fn contain<T>(failed: T, body: impl FnOnce() -> T) -> T {
+    clear_last_error();
+    catch_unwind(AssertUnwindSafe(body)).unwrap_or_else(|_| {
+        // ~keep Replaces an error that is already set. The unwinding can drop a handler, and its
+        // `context_free` can call this library and fail there.
+        set_panic_error();
+        failed
+    })
+}
+
 /// Run the body of an exported function and return its error code.
 fn status(body: impl FnOnce() -> Result<(), Failure>) -> i32 {
-    catch_ffi_panic(ALEF_FFI_PANIC_ERROR, || match body() {
+    contain(ALEF_FFI_PANIC_ERROR, || match body() {
         Ok(()) => {
             // ~keep `body` can drop a handler, and its `context_free` can call this library and fail there.
             clear_last_error();
@@ -89,7 +105,7 @@ fn status(body: impl FnOnce() -> Result<(), Failure>) -> i32 {
 
 /// Run the body of an exported function that returns a handle.
 fn handle(body: impl FnOnce() -> Result<AlefHandle, Failure>) -> AlefHandle {
-    catch_ffi_panic(NO_HANDLE, || {
+    contain(NO_HANDLE, || {
         body().unwrap_or_else(|failure| {
             failure.report();
             NO_HANDLE
@@ -322,7 +338,8 @@ pub extern "C" fn spikard_app_ep_run(owner: AlefHandle) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        ALEF_FFI_PANIC_ERROR, Callback, FfiHandlerBridge, HostContext, HostHandler, LAST_ERROR_CODE, SUCCESS, status,
+        ALEF_FFI_PANIC_ERROR, ALEF_INVALID_HANDLE_ERROR, AlefHandle, Callback, FfiHandlerBridge, HostContext,
+        HostHandler, LAST_ERROR_CODE, NO_HANDLE, SUCCESS, handle, spikard_app_free, status,
     };
     use crate::spikard_last_error_context;
     use std::ffi::{CStr, c_char, c_void};
@@ -400,6 +417,37 @@ mod tests {
         assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), SUCCESS);
         // SAFETY: the function has no arguments.
         assert!(unsafe { spikard_last_error_context() }.is_null());
+    }
+
+    /// Releases a context and leaves the error of another call behind.
+    unsafe extern "C" fn fail_in_library(_context: *mut c_void) {
+        spikard_app_free(AlefHandle::MAX);
+    }
+
+    #[test]
+    fn a_panic_replaces_the_error_of_a_context_destructor() {
+        let context = || HostContext {
+            pointer: std::ptr::null_mut(),
+            free: Some(fail_in_library),
+        };
+        drop(context());
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_INVALID_HANDLE_ERROR);
+
+        let held = context();
+        let code = status(move || {
+            let _held = held;
+            panic!("planted")
+        });
+        assert_eq!(code, ALEF_FFI_PANIC_ERROR);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_FFI_PANIC_ERROR);
+
+        let held = context();
+        let created = handle(move || {
+            let _held = held;
+            panic!("planted")
+        });
+        assert_eq!(created, NO_HANDLE);
+        assert_eq!(LAST_ERROR_CODE.with_borrow(|code| *code), ALEF_FFI_PANIC_ERROR);
     }
 
     #[test]
