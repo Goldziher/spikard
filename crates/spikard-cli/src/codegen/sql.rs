@@ -70,7 +70,7 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         RenderedFile::covered_by(
             config.output_dir.join("handlers.json"),
             "SQL-derived route metadata".to_string(),
-            serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
+            &serde_json::to_string_pretty(&set.routes).context("Failed to serialize routes")?,
             sidecar_path.clone(),
         ),
         RenderedFile::json_object(
@@ -83,7 +83,7 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         files.push(RenderedFile::covered_by(
             config.output_dir.join("openapi.json"),
             "OpenAPI 3.1 spec derived from SQL annotations".to_string(),
-            serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
+            &serde_json::to_string_pretty(&set.openapi).context("Failed to serialize OpenAPI spec")?,
             sidecar_path,
         ));
     }

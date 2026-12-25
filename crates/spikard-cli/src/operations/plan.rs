@@ -402,7 +402,7 @@ mod tests {
         let (_directory, workspace) = project();
         let files = || {
             vec![
-                RenderedFile::covered_by("routes.json".into(), String::new(), "[]".into(), "sidecar.json".into()),
+                RenderedFile::covered_by("routes.json".into(), String::new(), "[]", "sidecar.json".into()),
                 RenderedFile::json_object("sidecar.json".into(), String::new(), "{\n  \"a\": 1\n}"),
             ]
         };

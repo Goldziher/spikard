@@ -82,7 +82,7 @@ impl Case {
 
 /// `text` in ASCII: a non-ASCII letter or digit becomes a word with its code point, and any other
 /// non-ASCII character a space.
-fn spell_out(text: &str) -> String {
+pub fn spell_out(text: &str) -> String {
     let mut ascii = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_ascii() {

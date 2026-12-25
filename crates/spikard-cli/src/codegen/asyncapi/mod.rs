@@ -22,6 +22,7 @@ pub use spec_parser::{
 use super::rendered::RenderedFile;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
+use spikard_codegen::paths::output_path;
 use std::path::Path;
 
 /// Render one JSON fixture below `output_dir` for each message type
@@ -77,7 +78,7 @@ pub fn render_fixtures(spec: &AsyncApiV3Spec, output_dir: &Path, protocol: Proto
         let fixture_json = serde_json::to_string_pretty(&fixture).context("Failed to serialize fixture to JSON")?;
 
         fixtures.push(RenderedFile::json_object(
-            target_dir.join(format!("{message_name}.json")),
+            output_path(&target_dir, message_name, "json"),
             format!("{} fixture", protocol.as_str()),
             &fixture_json,
         ));

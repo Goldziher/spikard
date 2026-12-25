@@ -29,6 +29,7 @@ use asyncapiv3::spec::AsyncApiV3Spec;
 use heck::ToKebabCase;
 use scythe_core::dialect::SqlDialect;
 use spikard_codegen::frontend::Diagnostic;
+use spikard_codegen::paths::output_path;
 use spikard_codegen::sql::DecimalMode;
 use std::path::{Path, PathBuf};
 
@@ -178,7 +179,8 @@ impl CodegenEngine {
         }
     }
 
-    /// Render the requested artifacts without writing anything.
+    /// Render the requested artifacts without writing anything. The header of every generated file
+    /// names the schema.
     ///
     /// This parses the schema and renders the code. It never starts an external process:
     /// `spikard doctor` runs the language toolchains. With a workspace, files that a schema refers
@@ -188,8 +190,19 @@ impl CodegenEngine {
     ///
     /// Returns an error if the schema cannot be read or parsed, or if the schema kind does not
     /// support the requested target.
-    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
     pub fn render(request: &CodegenRequest, workspace: Option<&Workspace>) -> Result<Rendered> {
+        let mut rendered = Self::render_target(request, workspace)?;
+        if let Artifacts::Files(files) = &mut rendered.artifacts {
+            let spec = spec_name(&request.schema_path, workspace);
+            for file in files {
+                file.name_spec(&spec);
+            }
+        }
+        Ok(rendered)
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one flat sequence of cases")]
+    fn render_target(request: &CodegenRequest, workspace: Option<&Workspace>) -> Result<Rendered> {
         match (&request.schema_kind, &request.target) {
             (SchemaKind::OpenApi, CodegenTargetKind::Server { language, output }) => {
                 let dto = request.dto.clone().unwrap_or_default();
@@ -378,55 +391,18 @@ impl CodegenEngine {
         assets.extend(render_fixtures(spec, &fixtures_dir, protocol)?);
 
         let app_dir = output.join("apps");
-        let base_name = spec.info.title.to_kebab_case();
-
-        let python_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::Python,
-            &app_dir.join(format!("{base_name}-asyncapi.py")),
-        )?;
-        assets.push(python_asset);
-
-        let node_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::TypeScript,
-            &app_dir.join(format!("{base_name}-asyncapi.ts")),
-        )?;
-        assets.push(node_asset);
-
-        let rust_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::Rust,
-            &app_dir.join(format!("{base_name}-asyncapi.rs")),
-        )?;
-        assets.push(rust_asset);
-
-        let ruby_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::Ruby,
-            &app_dir.join(format!("{base_name}-asyncapi.rb")),
-        )?;
-        assets.push(ruby_asset);
-
-        let php_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::Php,
-            &app_dir.join(format!("{base_name}-asyncapi.php")),
-        )?;
-        assets.push(php_asset);
-
-        let elixir_asset = Self::generate_asyncapi_app(
-            spec,
-            protocol,
-            TargetLanguage::Elixir,
-            &app_dir.join(format!("{base_name}-asyncapi.ex")),
-        )?;
-        assets.push(elixir_asset);
+        let app_name = format!("{}-asyncapi", spec.info.title.to_kebab_case());
+        for (language, extension) in [
+            (TargetLanguage::Python, "py"),
+            (TargetLanguage::TypeScript, "ts"),
+            (TargetLanguage::Rust, "rs"),
+            (TargetLanguage::Ruby, "rb"),
+            (TargetLanguage::Php, "php"),
+            (TargetLanguage::Elixir, "ex"),
+        ] {
+            let path = output_path(&app_dir, &app_name, extension);
+            assets.push(Self::generate_asyncapi_app(spec, protocol, language, &path)?);
+        }
 
         Ok(assets)
     }
@@ -551,6 +527,19 @@ impl CodegenEngine {
     }
 }
 
+/// How generated files refer to their schema: the path below the project root, or the file name when
+/// there is no root. An absolute path would make the output depend on the machine.
+fn spec_name(schema: &Path, workspace: Option<&Workspace>) -> String {
+    workspace
+        .and_then(|workspace| schema.strip_prefix(workspace.root()).ok())
+        .or_else(|| schema.file_name().map(Path::new))
+        .unwrap_or(schema)
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 const fn language_name(language: TargetLanguage) -> &'static str {
     match language {
         TargetLanguage::Python => "Python",
@@ -642,6 +631,15 @@ mod tests {
             report.is_valid(),
             "generated Rust code should validate cleanly: {report}"
         );
+    }
+
+    #[test]
+    fn a_schema_is_named_relative_to_the_project_root() {
+        let dir = tempdir().unwrap();
+        let workspace = Workspace::at(dir.path()).unwrap();
+        let schema = workspace.root().join("api").join("openapi.yaml");
+        assert_eq!(spec_name(&schema, Some(&workspace)), "api/openapi.yaml");
+        assert_eq!(spec_name(&schema, None), "openapi.yaml");
     }
 
     fn write_minimal_openapi_schema(path: &Path) {
