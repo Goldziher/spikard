@@ -3,11 +3,60 @@
 //! This module handles routing gRPC requests to the appropriate handlers
 //! and multiplexing between HTTP/1.1 REST and HTTP/2 gRPC traffic.
 
+use crate::error::Error;
 use crate::grpc::framing::{GRPC_MESSAGE_HEADER_LEN, encode_grpc_message, parse_unary_grpc_message};
 use crate::grpc::{GrpcConfig, GrpcRegistry, RpcMode, parse_grpc_path};
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
+use spikard_core::ProblemCode;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// `Retry-After` of a call that fails with `ResourceExhausted`, which does not say how long to wait.
+const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
+
+/// A gRPC call that failed before its response started.
+#[derive(Debug)]
+pub(crate) struct GrpcFailure {
+    status: StatusCode,
+    message: String,
+}
+
+impl GrpcFailure {
+    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<tonic::Status> for GrpcFailure {
+    fn from(status: tonic::Status) -> Self {
+        Self::new(grpc_status_to_http(status.code()), status.message())
+    }
+}
+
+impl From<GrpcFailure> for Error {
+    fn from(GrpcFailure { status, message }: GrpcFailure) -> Self {
+        match status {
+            StatusCode::INTERNAL_SERVER_ERROR => Self::internal(message),
+            StatusCode::TOO_MANY_REQUESTS => Self::Rejected {
+                code: ProblemCode::RateLimited,
+                detail: Some(message),
+                retry_after: Some(RESOURCE_EXHAUSTED_RETRY_AFTER),
+            },
+            // ~keep `Unimplemented` tells the client what it must change, for example the encoding.
+            status if status.is_client_error() || status == StatusCode::NOT_IMPLEMENTED => {
+                Self::from(Self::HandlerStatus(status).to_problem().with_detail(message))
+            }
+            status => {
+                tracing::warn!(status = status.as_u16(), error = %message, "gRPC call failed");
+                Self::HandlerStatus(status)
+            }
+        }
+    }
+}
 
 /// Convert gRPC status code to HTTP status code
 ///
@@ -53,13 +102,13 @@ pub(crate) async fn route_grpc_request(
     registry: Arc<GrpcRegistry>,
     config: &GrpcConfig,
     request: Request<Body>,
-) -> Result<Response<Body>, (StatusCode, String)> {
+) -> Result<Response<Body>, GrpcFailure> {
     let path = request.uri().path();
 
     let (service_name, method_name) = match parse_grpc_path(path) {
         Ok(names) => names,
         Err(status) => {
-            return Err((
+            return Err(GrpcFailure::new(
                 StatusCode::BAD_REQUEST,
                 format!("Invalid gRPC path: {}", status.message()),
             ));
@@ -74,7 +123,7 @@ pub(crate) async fn route_grpc_request(
             } else {
                 format!("Service not found: {service_name}")
             };
-            return Err((StatusCode::NOT_FOUND, message));
+            return Err(GrpcFailure::new(StatusCode::NOT_FOUND, message));
         }
     };
 
@@ -142,7 +191,7 @@ async fn handle_unary_request(
     max_message_size: usize,
     compression_enabled: bool,
     request: Request<Body>,
-) -> Result<Response<Body>, (StatusCode, String)> {
+) -> Result<Response<Body>, GrpcFailure> {
     let (parts, body) = request.into_parts();
     let request_encoding = parts.headers.get("grpc-encoding").and_then(|value| value.to_str().ok());
     let body_bytes = match axum::body::to_bytes(body, unary_message_read_limit(max_message_size)).await {
@@ -150,21 +199,21 @@ async fn handle_unary_request(
         Err(e) => {
             let error_msg = e.to_string();
             if error_msg.contains("body") || error_msg.contains("size") || error_msg.contains("exceeded") {
-                return Err((
+                return Err(GrpcFailure::new(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("Message exceeds maximum size of {} bytes", max_message_size),
                 ));
             }
-            return Err((StatusCode::BAD_REQUEST, format!("Failed to read request body: {}", e)));
+            return Err(GrpcFailure::new(
+                StatusCode::BAD_REQUEST,
+                format!("Failed to read request body: {}", e),
+            ));
         }
     };
 
     let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
         Ok(message) => message,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let mut tonic_request = tonic::Request::new(payload);
@@ -182,19 +231,13 @@ async fn handle_unary_request(
 
     let tonic_response = match service.handle_unary(service_name, method_name, tonic_request).await {
         Ok(resp) => resp,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let payload = tonic_response.get_ref().clone();
     let framed_payload = match encode_grpc_message(payload) {
         Ok(framed) => framed,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
     let metadata = tonic_response.metadata();
 
@@ -213,7 +256,7 @@ async fn handle_unary_request(
     response = response.header("grpc-status", "0");
 
     let response = response.body(Body::from(framed_payload)).map_err(|e| {
-        (
+        GrpcFailure::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to build response: {}", e),
         )
@@ -231,7 +274,7 @@ async fn handle_server_streaming_request(
     compression_enabled: bool,
     max_stream_response_bytes: Option<usize>,
     request: Request<Body>,
-) -> Result<Response<Body>, (StatusCode, String)> {
+) -> Result<Response<Body>, GrpcFailure> {
     let (parts, body) = request.into_parts();
     let request_encoding = parts.headers.get("grpc-encoding").and_then(|value| value.to_str().ok());
     let body_bytes = match axum::body::to_bytes(body, unary_message_read_limit(max_message_size)).await {
@@ -239,21 +282,21 @@ async fn handle_server_streaming_request(
         Err(e) => {
             let error_msg = e.to_string();
             if error_msg.contains("body") || error_msg.contains("size") || error_msg.contains("exceeded") {
-                return Err((
+                return Err(GrpcFailure::new(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("Message exceeds maximum size of {} bytes", max_message_size),
                 ));
             }
-            return Err((StatusCode::BAD_REQUEST, format!("Failed to read request body: {}", e)));
+            return Err(GrpcFailure::new(
+                StatusCode::BAD_REQUEST,
+                format!("Failed to read request body: {}", e),
+            ));
         }
     };
 
     let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
         Ok(message) => message,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let mut tonic_request = tonic::Request::new(payload);
@@ -274,10 +317,7 @@ async fn handle_server_streaming_request(
         .await
     {
         Ok(resp) => resp,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let body = tonic_response.into_inner();
@@ -286,7 +326,7 @@ async fn handle_server_streaming_request(
         .header("content-type", "application/grpc+proto");
 
     let response = response.body(body).map_err(|e| {
-        (
+        GrpcFailure::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to build response: {}", e),
         )
@@ -303,7 +343,7 @@ async fn handle_client_streaming_request(
     max_message_size: usize,
     compression_enabled: bool,
     request: Request<Body>,
-) -> Result<Response<Body>, (StatusCode, String)> {
+) -> Result<Response<Body>, GrpcFailure> {
     let (parts, body) = request.into_parts();
 
     let mut tonic_request = tonic::Request::new(body);
@@ -330,19 +370,13 @@ async fn handle_client_streaming_request(
         .await
     {
         Ok(resp) => resp,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let payload = tonic_response.get_ref().clone();
     let framed_payload = match encode_grpc_message(payload) {
         Ok(framed) => framed,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
     let metadata = tonic_response.metadata();
 
@@ -361,7 +395,7 @@ async fn handle_client_streaming_request(
     response = response.header("grpc-status", "0");
 
     let response = response.body(Body::from(framed_payload)).map_err(|e| {
-        (
+        GrpcFailure::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to build response: {}", e),
         )
@@ -400,7 +434,7 @@ async fn handle_bidirectional_streaming_request(
     compression_enabled: bool,
     max_stream_response_bytes: Option<usize>,
     request: Request<Body>,
-) -> Result<Response<Body>, (StatusCode, String)> {
+) -> Result<Response<Body>, GrpcFailure> {
     let (parts, body) = request.into_parts();
 
     let mut tonic_request = tonic::Request::new(body);
@@ -428,10 +462,7 @@ async fn handle_bidirectional_streaming_request(
         .await
     {
         Ok(response) => response,
-        Err(status) => {
-            let status_code = grpc_status_to_http(status.code());
-            return Err((status_code, status.message().to_string()));
-        }
+        Err(status) => return Err(status.into()),
     };
 
     let body = tonic_response.into_inner();
@@ -440,7 +471,7 @@ async fn handle_bidirectional_streaming_request(
         .header("content-type", "application/grpc+proto");
 
     let response = response.body(body).map_err(|e| {
-        (
+        GrpcFailure::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to build response: {}", e),
         )
@@ -478,6 +509,51 @@ mod tests {
 
     fn framed_message(payload: &[u8]) -> Bytes {
         encode_grpc_message(Bytes::copy_from_slice(payload)).expect("test payload should frame")
+    }
+
+    #[test]
+    fn a_client_failure_becomes_a_problem_with_its_message() {
+        for (status, code) in [
+            (StatusCode::BAD_REQUEST, "bad_request"),
+            (StatusCode::NOT_FOUND, "not_found"),
+            (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
+            (StatusCode::NOT_IMPLEMENTED, "internal_server_error"),
+        ] {
+            let error = Error::from(GrpcFailure::new(status, "what to change"));
+
+            assert_eq!(error.status(), status);
+            assert_eq!(error.code().as_str(), code);
+            let problem = error.to_problem();
+            assert_eq!(problem.status, status.as_u16());
+            assert_eq!(problem.code, code);
+            assert_eq!(problem.detail.as_deref(), Some("what to change"));
+        }
+    }
+
+    #[test]
+    fn a_server_failure_does_not_send_its_message() {
+        for code in [
+            tonic::Code::Internal,
+            tonic::Code::Unavailable,
+            tonic::Code::DeadlineExceeded,
+        ] {
+            let status = grpc_status_to_http(code);
+            let error = Error::from(GrpcFailure::from(tonic::Status::new(code, "secret-marker")));
+
+            assert_eq!(error.status(), status);
+            let body = error.to_problem().to_json().expect("a problem serializes");
+            assert!(!body.contains("secret-marker"), "{body}");
+        }
+    }
+
+    #[test]
+    fn an_exhausted_resource_tells_the_client_when_to_retry() {
+        let failure = GrpcFailure::from(tonic::Status::resource_exhausted("quota used"));
+        let response = Error::from(failure).into_axum();
+
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers()["retry-after"], "1");
+        assert_eq!(response.headers()["content-type"], "application/problem+json");
     }
 
     struct EchoHandler;
@@ -615,7 +691,7 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let (status, message) = result.unwrap_err();
+        let GrpcFailure { status, message } = result.unwrap_err();
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(message.contains("Service not found"));
     }
@@ -636,7 +712,7 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let (status, message) = result.unwrap_err();
+        let GrpcFailure { status, message } = result.unwrap_err();
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(message.contains("Method not found"));
     }
@@ -655,7 +731,7 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let (status, _message) = result.unwrap_err();
+        let GrpcFailure { status, .. } = result.unwrap_err();
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
@@ -792,7 +868,7 @@ mod tests {
         let result = route_grpc_request(registry, &config, request).await;
         assert!(result.is_err());
 
-        let (status, message) = result.unwrap_err();
+        let GrpcFailure { status, message } = result.unwrap_err();
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
         assert!(message.contains("Message exceeds maximum size"));
     }
@@ -1023,8 +1099,8 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::NOT_IMPLEMENTED);
-        assert!(err.1.contains("Unsupported grpc-encoding"));
+        assert_eq!(err.status, StatusCode::NOT_IMPLEMENTED);
+        assert!(err.message.contains("Unsupported grpc-encoding"));
     }
 
     #[tokio::test]
@@ -1071,8 +1147,8 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("missing grpc-encoding"));
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("missing grpc-encoding"));
     }
 
     #[tokio::test]
@@ -1192,7 +1268,7 @@ mod tests {
             .unwrap();
 
         let err = route_grpc_request(registry, &config, request).await.unwrap_err();
-        assert_eq!(err.0, StatusCode::NOT_IMPLEMENTED);
-        assert!(err.1.contains("disabled"));
+        assert_eq!(err.status, StatusCode::NOT_IMPLEMENTED);
+        assert!(err.message.contains("disabled"));
     }
 }

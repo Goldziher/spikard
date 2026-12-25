@@ -9,12 +9,15 @@ pub(crate) mod handler;
 pub(crate) mod lifecycle_execution;
 pub(crate) mod request_extraction;
 
+use crate::error::Error;
 use crate::handler_trait::{Handler, HandlerResult, RequestData};
 use crate::{CorsConfig, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Path};
+use axum::extract::rejection::PathRejection;
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path};
 use axum::http::StatusCode;
+use axum::http::header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER};
 use axum::routing::{MethodRouter, get, post};
 use spikard_core::type_hints;
 use std::collections::HashMap;
@@ -22,6 +25,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
+use tower_governor::GovernorError;
 use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::key_extractor::GlobalKeyExtractor;
 use tower_http::compression::CompressionLayer;
@@ -30,7 +34,6 @@ use tower_http::request_id::{MakeRequestId, PropagateRequestIdLayer, RequestId, 
 use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
-use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -53,11 +56,6 @@ fn extract_handler_dependencies(route: &crate::Route) -> Vec<String> {
 /// Determines if a method typically has a request body
 fn method_expects_body(method: &crate::Method) -> bool {
     matches!(method, crate::Method::Post | crate::Method::Put | crate::Method::Patch)
-}
-
-fn looks_like_json(body: &str) -> bool {
-    let trimmed = body.trim_start();
-    trimmed.starts_with('{') || trimmed.starts_with('[')
 }
 
 fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
@@ -100,24 +98,92 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
     }
 }
 
-fn error_to_response(status: StatusCode, body: String) -> axum::response::Response {
-    let content_type = if looks_like_json(&body) {
-        "application/json"
-    } else {
-        "text/plain; charset=utf-8"
-    };
+/// Path parameters whose rejection is a problem response.
+struct PathParams(HashMap<String, String>);
 
-    axum::response::Response::builder()
-        .status(status)
-        .header(axum::http::header::CONTENT_TYPE, content_type)
-        .body(Body::from(body))
-        .unwrap_or_else(|_| {
-            axum::response::Response::builder()
-                .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .header(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")
-                .body(Body::from("Failed to build error response"))
-                .unwrap()
-        })
+impl<S: Send + Sync> FromRequestParts<S> for PathParams {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &S) -> Result<Self, Self::Rejection> {
+        match Path::<HashMap<String, String>>::from_request_parts(parts, state).await {
+            Ok(Path(params)) => Ok(Self(params)),
+            Err(rejection) => Err(path_rejection_error(rejection).into_axum()),
+        }
+    }
+}
+
+fn path_rejection_error(rejection: PathRejection) -> Error {
+    if rejection.status().is_client_error() {
+        Error::BadRequest {
+            detail: rejection.body_text(),
+        }
+    } else {
+        Error::internal(rejection)
+    }
+}
+
+/// Answer a request that no route matches.
+async fn unknown_route() -> axum::response::Response {
+    Error::RouteNotFound.into_axum()
+}
+
+/// Answer a request whose path exists for other methods.
+async fn method_not_allowed() -> axum::response::Response {
+    let mut response = Error::MethodNotAllowed { allow: Vec::new() }.into_axum();
+    // ~keep Only axum knows the methods of the path. It adds `Allow` to a response that has no such header.
+    response.headers_mut().remove(ALLOW);
+    response
+}
+
+/// Answer with a problem when the response headers are not ready after the time limit.
+async fn enforce_timeout(
+    axum::extract::State(after): axum::extract::State<Duration>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    tokio::time::timeout(after, next.run(request))
+        .await
+        .unwrap_or_else(|_| Error::Timeout { after }.into_axum())
+}
+
+/// Render a rejection of the rate limiter as a problem.
+fn governor_error_to_response(error: GovernorError) -> axum::response::Response {
+    match error {
+        GovernorError::TooManyRequests { wait_time, .. } => {
+            // ~keep The limiter drops the fraction of a second, so a client that waits `wait_time` is too early.
+            let retry_after = Duration::from_secs(wait_time.saturating_add(1));
+            let mut response = Error::RateLimited { retry_after }.into_axum();
+            if let Some(seconds) = response.headers().get(RETRY_AFTER).cloned() {
+                response.headers_mut().insert("x-ratelimit-after", seconds);
+            }
+            response
+        }
+        error => Error::internal(error).into_axum(),
+    }
+}
+
+/// Give the bare error responses of `ServeDir` a problem body.
+async fn render_static_file_error(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let response = next.run(request).await;
+    let status = response.status();
+    if !status.is_client_error() && !status.is_server_error() {
+        return response;
+    }
+
+    let mut headers = response.into_parts().0.headers;
+    headers.remove(CONTENT_TYPE);
+    headers.remove(CONTENT_LENGTH);
+
+    let mut problem = match status {
+        StatusCode::NOT_FOUND => Error::RouteNotFound.into_axum(),
+        StatusCode::METHOD_NOT_ALLOWED => method_not_allowed().await,
+        status => Error::HandlerStatus(status).into_axum(),
+    };
+    problem.headers_mut().extend(headers);
+    problem
 }
 
 fn handler_result_to_response(result: HandlerResult) -> axum::response::Response {
@@ -135,7 +201,7 @@ async fn grpc_routing_middleware(
     if grpc_routing::is_grpc_request(&request) {
         return match grpc_routing::route_grpc_request(Arc::clone(&state.registry), &state.config, request).await {
             Ok(response) => response,
-            Err((status, body)) => error_to_response(status, body),
+            Err(failure) => Error::from(failure).into_axum(),
         };
     }
 
@@ -193,8 +259,8 @@ fn create_method_router(
             let handler_clone = handler.clone();
             let hooks_clone = hooks.clone();
             match method {
-                crate::Method::Post => axum::routing::post(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                crate::Method::Post => {
+                    axum::routing::post(move |path_params: PathParams, req: axum::extract::Request| async move {
                         let (parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
                             &parts,
@@ -208,16 +274,16 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return Error::from(error).into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
                             call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                         )
-                    },
-                ),
-                crate::Method::Put => axum::routing::put(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                    })
+                }
+                crate::Method::Put => {
+                    axum::routing::put(move |path_params: PathParams, req: axum::extract::Request| async move {
                         let (parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
                             &parts,
@@ -231,16 +297,16 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return Error::from(error).into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
                             call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                         )
-                    },
-                ),
-                crate::Method::Patch => axum::routing::patch(
-                    move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                    })
+                }
+                crate::Method::Patch => {
+                    axum::routing::patch(move |path_params: PathParams, req: axum::extract::Request| async move {
                         let (parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
                             &parts,
@@ -254,14 +320,14 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err((status, body)) => return error_to_response(status, body),
+                            Err(error) => return Error::from(error).into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
                             call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                         )
-                    },
-                ),
+                    })
+                }
                 crate::Method::Get
                 | crate::Method::Delete
                 | crate::Method::Head
@@ -287,7 +353,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return Error::from(error).into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
@@ -308,7 +374,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return Error::from(error).into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
@@ -329,7 +395,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err((status, body)) => return error_to_response(status, body),
+                        Err(error) => return Error::from(error).into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
@@ -348,8 +414,8 @@ fn create_method_router(
         let handler_clone = handler.clone();
         let hooks_clone = hooks.clone();
         match method {
-            crate::Method::Get => axum::routing::get(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+            crate::Method::Get => {
+                axum::routing::get(move |path_params: PathParams, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
                         req.method(),
@@ -360,10 +426,10 @@ fn create_method_router(
                     handler_result_to_response(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
-                },
-            ),
-            crate::Method::Delete => axum::routing::delete(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                })
+            }
+            crate::Method::Delete => {
+                axum::routing::delete(move |path_params: PathParams, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
                         req.method(),
@@ -374,10 +440,10 @@ fn create_method_router(
                     handler_result_to_response(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
-                },
-            ),
-            crate::Method::Head => axum::routing::head(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                })
+            }
+            crate::Method::Head => {
+                axum::routing::head(move |path_params: PathParams, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
                         req.method(),
@@ -388,10 +454,10 @@ fn create_method_router(
                     handler_result_to_response(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
-                },
-            ),
-            crate::Method::Trace => axum::routing::trace(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                })
+            }
+            crate::Method::Trace => {
+                axum::routing::trace(move |path_params: PathParams, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
                         req.method(),
@@ -402,10 +468,10 @@ fn create_method_router(
                     handler_result_to_response(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
-                },
-            ),
-            crate::Method::Options => axum::routing::options(
-                move |path_params: Path<HashMap<String, String>>, req: axum::extract::Request| async move {
+                })
+            }
+            crate::Method::Options => {
+                axum::routing::options(move |path_params: PathParams, req: axum::extract::Request| async move {
                     let request_data = request_extraction::create_request_data_without_body(
                         req.uri(),
                         req.method(),
@@ -416,8 +482,8 @@ fn create_method_router(
                     handler_result_to_response(
                         call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
                     )
-                },
-            ),
+                })
+            }
             crate::Method::Post | crate::Method::Put | crate::Method::Patch | crate::Method::Connect => {
                 MethodRouter::new()
             }
@@ -951,7 +1017,9 @@ fn build_router_with_handlers_inner(
                             .finish()
                             .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
                     );
-                    method_router.layer(tower_governor::GovernorLayer::new(governor_conf))
+                    method_router.layer(
+                        tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response),
+                    )
                 } else {
                     let governor_conf = Arc::new(
                         GovernorConfigBuilder::default()
@@ -961,7 +1029,9 @@ fn build_router_with_handlers_inner(
                             .finish()
                             .ok_or_else(|| format!("route '{}': failed to create rate limiter", path))?,
                     );
-                    method_router.layer(tower_governor::GovernorLayer::new(governor_conf))
+                    method_router.layer(
+                        tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response),
+                    )
                 }
             } else {
                 method_router
@@ -1029,9 +1099,9 @@ fn build_router_with_handlers_inner(
             };
 
             let method_router = if let Some(timeout_secs) = route.request_timeout_secs {
-                method_router.layer(TimeoutLayer::with_status_code(
-                    StatusCode::REQUEST_TIMEOUT,
+                method_router.layer(axum::middleware::from_fn_with_state(
                     Duration::from_secs(timeout_secs),
+                    enforce_timeout,
                 ))
             } else {
                 method_router
@@ -1072,6 +1142,11 @@ fn build_router_with_handlers_inner(
             app = app.route(&axum_path, router);
         }
     }
+
+    // ~keep Before the layers, so that authentication and rate limits also apply to a request without a route.
+    app = app
+        .fallback(unknown_route)
+        .method_not_allowed_fallback(method_not_allowed);
 
     if enable_http_trace {
         app = app.layer(TraceLayer::new_for_http());
@@ -1227,7 +1302,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
                     .finish()
                     .ok_or_else(|| "Failed to create rate limiter".to_string())?,
             );
-            app = app.layer(tower_governor::GovernorLayer::new(governor_conf));
+            app =
+                app.layer(tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response));
         } else {
             let governor_conf = Arc::new(
                 GovernorConfigBuilder::default()
@@ -1237,7 +1313,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
                     .finish()
                     .ok_or_else(|| "Failed to create rate limiter".to_string())?,
             );
-            app = app.layer(tower_governor::GovernorLayer::new(governor_conf));
+            app =
+                app.layer(tower_governor::GovernorLayer::new(governor_conf).error_handler(governor_error_to_response));
         }
     }
 
@@ -1256,9 +1333,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
     }
 
     if let Some(timeout_secs) = config.request_timeout {
-        app = app.layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
+        app = app.layer(axum::middleware::from_fn_with_state(
             Duration::from_secs(timeout_secs),
+            enforce_timeout,
         ));
     }
 
@@ -1278,7 +1355,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             serve_dir = serve_dir.append_index_html_on_directories(true);
         }
 
-        let mut static_router = AxumRouter::new().fallback_service(serve_dir);
+        let mut static_router = AxumRouter::new()
+            .fallback_service(serve_dir)
+            .layer(axum::middleware::from_fn(render_static_file_error));
         if let Some(ref cache_control) = static_config.cache_control {
             let header_value = axum::http::HeaderValue::from_str(cache_control)
                 .map_err(|e| format!("Invalid cache-control header: {}", e))?;
@@ -1406,6 +1485,9 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             "OpenRPC documentation enabled"
         );
     }
+
+    // ~keep Again, because the call in `build_router_with_handlers_inner` reaches only the routes of that time.
+    app = app.method_not_allowed_fallback(method_not_allowed);
 
     // Added last so it wraps every route registered above: `Router::layer` only applies to routes
     // already present, so an earlier call would leave the OpenAPI/JSON-RPC/static routes without a
@@ -1543,6 +1625,7 @@ mod tests {
     use super::*;
     use std::pin::Pin;
     use std::sync::Arc;
+    use tower::ServiceExt;
 
     struct TestHandler;
 
@@ -2160,5 +2243,183 @@ mod tests {
 
         let result = build_router_for_tests(routes, None);
         assert!(result.is_ok());
+    }
+
+    /// Never answers.
+    struct PendingHandler;
+
+    impl Handler for PendingHandler {
+        fn call(
+            &self,
+            _request: axum::http::Request<Body>,
+            _request_data: RequestData,
+        ) -> Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    fn build_configured_router(route: crate::Route, handler: Arc<dyn Handler>, config: ServerConfig) -> AxumRouter {
+        build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("the router builds")
+    }
+
+    async fn send(router: &AxumRouter, method: &str, uri: &str) -> axum::response::Response {
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .expect("a valid request");
+        router.clone().oneshot(request).await.expect("the router is infallible")
+    }
+
+    /// Assert that the response is a problem with this status and code, and return the document.
+    async fn assert_problem(response: axum::response::Response, status: u16, code: &str) -> serde_json::Value {
+        assert_eq!(response.status().as_u16(), status);
+        assert_eq!(
+            response.headers().get(CONTENT_TYPE).expect("a content type"),
+            "application/problem+json"
+        );
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("the body can be read");
+        let problem: serde_json::Value = serde_json::from_slice(&body).expect("the body is JSON");
+        assert_eq!(problem["status"], status);
+        assert_eq!(problem["code"], code);
+        problem
+    }
+
+    #[tokio::test]
+    async fn an_unknown_route_is_a_problem() {
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        assert_problem(send(&router, "GET", "/missing").await, 404, "not_found").await;
+    }
+
+    #[tokio::test]
+    async fn a_wrong_method_is_a_problem_that_lists_the_methods() {
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let config = ServerConfig {
+            openapi: Some(crate::OpenApiConfig {
+                enabled: true,
+                title: "Test".to_string(),
+                version: "1.0.0".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let router = build_configured_router(route, Arc::new(TestHandler), config);
+
+        for path in ["/users", "/openapi.json"] {
+            let response = send(&router, "DELETE", path).await;
+            assert_eq!(response.headers().get(ALLOW).expect("an Allow header"), "GET,HEAD");
+            assert_problem(response, 405, "method_not_allowed").await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_path_parameter_that_is_not_utf8_is_a_problem() {
+        let route = build_test_route("/users/{id}", "GET", "get_user", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        assert_problem(send(&router, "GET", "/users/%FF").await, 400, "bad_request").await;
+    }
+
+    #[tokio::test]
+    async fn a_slow_handler_is_a_timeout_problem() {
+        let mut limited_route = build_test_route("/slow", "GET", "slow", false);
+        limited_route.request_timeout_secs = Some(1);
+        let route = build_test_route("/slow", "GET", "slow", false);
+        let global = ServerConfig {
+            request_timeout: Some(1),
+            ..Default::default()
+        };
+
+        for (route, config) in [(limited_route, ServerConfig::default()), (route, global)] {
+            let router = build_configured_router(route, Arc::new(PendingHandler), config);
+            assert_problem(send(&router, "GET", "/slow").await, 408, "request_timeout").await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_request_is_a_problem_with_retry_after() {
+        let rate_limit = crate::RateLimitConfig {
+            per_second: 60,
+            burst: 1,
+            ip_based: false,
+        };
+        let mut limited_route = build_test_route("/limited", "GET", "limited", false);
+        limited_route.rate_limit = Some(rate_limit.clone());
+        let route = build_test_route("/limited", "GET", "limited", false);
+        let global = ServerConfig {
+            rate_limit: Some(rate_limit),
+            ..Default::default()
+        };
+
+        for (route, config) in [(limited_route, ServerConfig::default()), (route, global)] {
+            let router = build_configured_router(route, Arc::new(TestHandler), config);
+            assert_eq!(send(&router, "GET", "/limited").await.status(), StatusCode::OK);
+
+            let response = send(&router, "GET", "/limited").await;
+            let retry_after = response.headers()[RETRY_AFTER].to_str().expect("ASCII").to_string();
+            let seconds: u64 = retry_after.parse().expect("whole seconds");
+            assert!((1..=60).contains(&seconds), "{seconds}");
+            assert_eq!(response.headers()["x-ratelimit-after"], retry_after.as_str());
+            assert_problem(response, 429, "rate_limited").await;
+        }
+    }
+
+    #[test]
+    fn the_retry_delay_covers_the_fraction_that_the_limiter_drops() {
+        for (wait_time, retry_after) in [(0, "1"), (1, "2")] {
+            let response = governor_error_to_response(GovernorError::TooManyRequests {
+                wait_time,
+                headers: None,
+            });
+            assert_eq!(response.headers()[RETRY_AFTER], retry_after);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rate_limiter_without_a_key_is_an_internal_problem() {
+        let mut route = build_test_route("/limited", "GET", "limited", false);
+        route.rate_limit = Some(crate::RateLimitConfig {
+            per_second: 1,
+            burst: 1,
+            ip_based: true,
+        });
+        let router = build_configured_router(route, Arc::new(TestHandler), ServerConfig::default());
+
+        // ~keep `oneshot` gives the request no peer address, so the limiter finds no key.
+        let problem = assert_problem(send(&router, "GET", "/limited").await, 500, "internal_server_error").await;
+        assert_eq!(problem["detail"], "The server failed to process the request");
+    }
+
+    #[tokio::test]
+    async fn a_static_file_error_is_a_problem() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(directory.path().join("hello.txt"), "hello").expect("the file is written");
+        let config = ServerConfig {
+            static_files: vec![crate::StaticFilesConfig {
+                directory: directory.path().to_string_lossy().into_owned(),
+                route_prefix: "/static".to_string(),
+                index_file: false,
+                cache_control: None,
+            }],
+            ..Default::default()
+        };
+        let route = build_test_route("/users", "GET", "list_users", false);
+        let router = build_configured_router(route, Arc::new(TestHandler), config);
+
+        let found = send(&router, "GET", "/static/hello.txt").await;
+        assert_eq!(found.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(found.into_body(), usize::MAX)
+            .await
+            .expect("the body can be read");
+        assert_eq!(body.as_ref(), b"hello");
+
+        assert_problem(send(&router, "GET", "/static/missing.txt").await, 404, "not_found").await;
+        let response = send(&router, "POST", "/static/hello.txt").await;
+        assert!(response.headers().contains_key(ALLOW));
+        assert_problem(response, 405, "method_not_allowed").await;
     }
 }
