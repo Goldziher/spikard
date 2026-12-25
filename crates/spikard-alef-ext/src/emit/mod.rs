@@ -3,6 +3,7 @@
 pub mod csharp;
 pub mod dart;
 pub mod go;
+pub mod java;
 pub mod jni;
 pub mod kotlin;
 pub mod magnus;

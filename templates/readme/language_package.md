@@ -40,11 +40,11 @@
 {% elif language == "go" %}
 - **CGO-backed Go module** — statically-linked library for self-contained binaries
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM / JNI for Java 17+ applications
+- **JVM binding** — foreign function and memory API, no JNI, for Java 25+ applications
 {% elif language == "csharp" %}
 - **.NET async API** — P/Invoke bindings with async/await for .NET 8.0+
 {% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding with Kotlin 1.9+ data classes and suspend functions
+- **Kotlin coroutines** — `suspend` route handlers, a route DSL and request helpers on top of the Java artifact `dev.spikard:spikard`
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Dart 3.13+ with Future and Stream APIs
 {% elif language == "wasm" %}

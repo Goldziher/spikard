@@ -1075,7 +1075,7 @@ name = "Spikard"
 package_name = "dev.spikard:spikard"
 badge_url = "https://img.shields.io/maven-central/v/dev.spikard/spikard?label=Java&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings via JNI/Panama with type-safe API."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Java bindings for Java 25 and later, through the foreign function and memory API."
 package_manager = ["maven", "gradle"]
 snippets = {}
 
@@ -1092,10 +1092,10 @@ snippets = {}
 [crates.readme.languages.kotlin]
 template = "language_package.md"
 name = "Spikard"
-package_name = "dev.spikard:spikard"
+package_name = "dev.spikard:spikard-kotlin"
 badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM bindings with idiomatic data classes and coroutine-based async."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM extensions for the Java artifact: suspend route handlers, a route DSL and request helpers."
 package_manager = ["gradle", "maven"]
 snippets = {}
 

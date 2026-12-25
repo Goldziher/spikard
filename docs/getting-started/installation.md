@@ -86,10 +86,11 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to `build.gradle.kts`:
 
     ```kotlin
-    implementation("dev.spikard:spikard:0.18.0")
+    implementation("dev.spikard:spikard-kotlin:0.18.0")
     ```
 
-    Requires Kotlin ≥ 1.8.
+    The artifact adds `suspend` handlers and a route DSL to `dev.spikard:spikard`, which it depends on.
+    Requires Java ≥ 25 and Kotlin ≥ 2.4.
 
 === "Dart"
 

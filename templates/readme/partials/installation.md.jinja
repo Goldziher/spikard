@@ -22,14 +22,14 @@ Build with the FFI static library — see [FFI build instructions](https://githu
 ```xml
 <dependency>
     <groupId>dev.spikard</groupId>
-    <artifactId>spikard</artifactId>
+    <artifactId>spikard{% if language == "kotlin" %}-kotlin{% endif %}</artifactId>
     <version>{{ version }}</version>
 </dependency>
 ```
 
 **Gradle:**
 ```gradle
-implementation 'dev.spikard:spikard:{{ version }}'
+implementation '{{ package_name }}:{{ version }}'
 ```
 
 {% elif pm == "rubygems" %}
@@ -114,7 +114,7 @@ yarn add {{ package_name }}
 ```xml
 <dependency>
     <groupId>dev.spikard</groupId>
-    <artifactId>spikard</artifactId>
+    <artifactId>spikard{% if language == "kotlin" %}-kotlin{% endif %}</artifactId>
     <version>{{ version }}</version>
 </dependency>
 ```
@@ -123,7 +123,7 @@ yarn add {{ package_name }}
 **Gradle:**
 
 ```gradle
-implementation 'dev.spikard:spikard:{{ version }}'
+implementation '{{ package_name }}:{{ version }}'
 ```
 
 {% elif pm == "rubygems" %}
@@ -155,7 +155,7 @@ gem '{{ package_name }}'
 {% elif language == "go" %}
 - **Go 1.27+** required; needs `spikard-ffi` static library at link time
 {% elif language == "java" %}
-- **Java 17+** required
+- **Java 25+** required
 {% elif language == "ruby" %}
 - **Ruby 3.3+** required
 {% elif language == "php" %}
@@ -167,7 +167,7 @@ gem '{{ package_name }}'
 {% elif language == "wasm" %}
 - Modern browser with WebAssembly support, or Node.js 22+, or Deno 1.0+
 {% elif language == "kotlin" %}
-- **Kotlin 1.9+ / JVM 17+** required
+- **Kotlin 2.4+ / JVM 25+** required
 {% elif language == "dart" %}
 - **Dart 3.13+** required
 {% elif language == "gleam" %}
