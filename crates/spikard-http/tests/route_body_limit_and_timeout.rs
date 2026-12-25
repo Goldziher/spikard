@@ -135,8 +135,8 @@ async fn server_limit_applies_to_every_route_that_reads_a_body() {
         let post = async |body_limit, size| {
             router(expects_json_body, body_limit)
                 .post("/body-limit")
-                .add_header("content-type", "application/json")
-                .text(body(size))
+                .bytes(Bytes::from(body(size)))
+                .content_type("application/json")
                 .await
         };
 

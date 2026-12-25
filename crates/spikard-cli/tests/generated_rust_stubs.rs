@@ -4,13 +4,13 @@
 mod cases;
 
 use cases::{read_tree, reset, run_cli};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 const PANICS: [&str; 4] = ["unreachable!", "todo!", "unimplemented!", "panic!"];
 
 /// Every command that writes Rust.
-const COMMANDS: [&[&str]; 6] = [
+const COMMANDS: [&[&str]; 5] = [
     &["generate", "openapi", "openapi.yaml", "--lang", "rust", "--out", "out"],
     &[
         "generate",
@@ -42,17 +42,6 @@ const COMMANDS: [&[&str]; 6] = [
         "--out",
         "out",
     ],
-    &[
-        "generate",
-        "sql",
-        "queries.sql",
-        "--schema",
-        "tables.sql",
-        "--lang",
-        "rust",
-        "--out",
-        "out",
-    ],
 ];
 
 #[test]
@@ -68,12 +57,12 @@ fn no_generator_writes_a_panic_into_rust() {
             "{command:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert_no_panics(&workdir, &command.join(" "));
+        assert_no_panic(&command.join(" "), &workdir);
     }
 }
 
-fn assert_no_panics(workdir: &Path, command: &str) {
-    let files: Vec<_> = read_tree(workdir)
+fn assert_no_panic(command: &str, directory: &Path) {
+    let files: Vec<_> = read_tree(directory)
         .into_iter()
         .filter(|(path, _)| path.extension().is_some_and(|extension| extension == "rs"))
         .collect();
@@ -88,6 +77,49 @@ fn assert_no_panics(workdir: &Path, command: &str) {
             );
         }
     }
+}
+
+/// `generate sql` describes the queries. The Rust for them comes from the `OpenAPI` document it writes.
+#[test]
+fn the_sql_generator_writes_documents_that_openapi_turns_into_rust() {
+    let dir = tempdir().expect("temp dir");
+    let workdir = dir.path().join("work");
+    reset(&workdir);
+    let run = |arguments: &[&str]| {
+        let output = run_cli(&workdir, arguments);
+        assert!(
+            output.status.success(),
+            "{arguments:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run(&[
+        "generate",
+        "sql",
+        "queries.sql",
+        "--schema",
+        "tables.sql",
+        "--lang",
+        "rust",
+        "--out",
+        "out",
+    ]);
+    let written: Vec<_> = read_tree(&workdir.join("out")).into_keys().collect();
+    assert_eq!(
+        written,
+        ["handlers.json", "openapi.json", "spikard-sql.json"].map(PathBuf::from)
+    );
+
+    run(&[
+        "generate",
+        "openapi",
+        "out/openapi.json",
+        "--lang",
+        "rust",
+        "--out",
+        "api",
+    ]);
+    assert_no_panic("generate sql", &workdir.join("api"));
 }
 
 #[test]

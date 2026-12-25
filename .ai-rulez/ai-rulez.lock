@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:7ee449015ba3b78f9b8ba2d06a5633e79d8c1aa0170ab1ba854abf35a1a9170f'
+tree = 'sha256:94243db1517b5d53c3438c3bcc0b6982ca1a21e822acdca8e55af309f92d1ae2'
 
 [[include]]
 name = 'xberg-bindings'
@@ -389,7 +389,7 @@ digest = 'sha256:c4d2e549d2640d3eedc7d9acaf48194f721e7cee8fcc21c694b3fc5bd38340e
 kind = 'rule'
 id = 'agent-plugin'
 path = 'rules/agent-plugin.md'
-digest = 'sha256:2768d2c668b5379c8fd3ebeeba74b33a2c31ba6390f70cdf39bedd5af63f1327'
+digest = 'sha256:7e338ef4b6fa877c1556848e2613fc81b2a91714146368e862736e30f748901d'
 
 [[item]]
 kind = 'rule'
@@ -437,7 +437,7 @@ digest = 'sha256:d88fb37ded6a2437cc2f23bbc223f412fb2ad4a7f3a71a6793f84199aa4fe2f
 kind = 'rule'
 id = 'rust-native-bindings'
 path = 'rules/rust-native-bindings.md'
-digest = 'sha256:3dad73aacb453d06bba5ba03bb718c99c93bdf8047da5f77caf8a9303e453cdc'
+digest = 'sha256:97b65bf26d4254158dc8def4397ecf3c4e96c918fc1612896eb1ff5bcadd0c9d'
 
 [[item]]
 kind = 'rule'

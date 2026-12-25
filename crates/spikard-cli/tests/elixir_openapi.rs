@@ -237,6 +237,33 @@ components:
     assert_ne!(types[0], types[1]);
 }
 
+#[test]
+fn a_union_is_any_term_and_an_all_of_is_a_map() {
+    let code = openapi(
+        r#"
+openapi: 3.1.0
+info: { title: Unions, version: 1.0.0 }
+paths: {}
+components:
+  schemas:
+    Choice: { oneOf: [{ type: string }, { type: object }] }
+    Either: { anyOf: [{ type: string }, { type: integer }] }
+    Mixed: { type: [string, integer] }
+    Combined: { allOf: [{ type: object }, { type: object }] }
+"#,
+    )
+    .code;
+    assert_contains(
+        &code,
+        &[
+            "@type choice :: term()\n",
+            "@type either :: term()\n",
+            "@type mixed :: term()\n",
+            "@type combined :: map()\n",
+        ],
+    );
+}
+
 const PARAMETERS: &str = r##"
 openapi: 3.0.3
 info: { title: Parameters, version: 1.0.0 }

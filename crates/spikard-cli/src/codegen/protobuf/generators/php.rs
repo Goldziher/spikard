@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn test_generate_messages_with_namespace() {
         let schema = ProtobufSchema {
-            package: Some("Example\\Api".to_string()),
+            package: Some("example.api".to_string()),
             messages: vec![(
                 "User".to_string(),
                 MessageDef {
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn test_generate_services_with_namespace() {
         let schema = ProtobufSchema {
-            package: Some("Example\\Service".to_string()),
+            package: Some("example.service".to_string()),
             messages: std::collections::BTreeMap::new(),
             services: vec![(
                 "UserService".to_string(),

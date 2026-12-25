@@ -740,8 +740,9 @@ assert instance.message == "hello"
     );
 
     let pythonpath = pythonpath_value(&stub_dir);
+    // The stubs replace `spikard` and `msgspec`, so the test does not build the Python package.
     let status = Command::new("uv")
-        .args(["run", "python"])
+        .args(["run", "--no-project", "python"])
         .env("PYTHONPATH", pythonpath)
         .arg("-c")
         .arg(script)

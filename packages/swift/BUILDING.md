@@ -19,7 +19,7 @@ cargo build -p spikard-swift
 
 This compiles `target/debug/libspikard_swift.a` and runs
 `swift-bridge-build` in `build.rs`, which writes generated Swift and C sources
-into `target/debug/build/spikard-swift-*/out/`.
+into `target/debug/build/spikard-swift/*/out/`.
 
 ### 2. Copy generated sources into the SwiftPM targets
 
@@ -29,7 +29,7 @@ The package uses two internal targets:
 - `Sources/RustBridge/` — Swift bridge files that `import RustBridgeC`
 
 ```sh
-OUT=$(ls -dt target/debug/build/spikard-swift-*/out 2>/dev/null | head -1)
+OUT=$(dirname "$(ls -t target/debug/build/spikard-swift/*/out/SwiftBridgeCore.h | head -1)")
 
 # Combine C headers into the RustBridgeC target
 cat "$OUT/SwiftBridgeCore.h" "$OUT/spikard-swift/spikard-swift.h" \
@@ -42,8 +42,7 @@ printf "import RustBridgeC\n$(cat "$OUT/spikard-swift/spikard-swift.swift")" \
     > packages/swift/Sources/RustBridge/spikard-swift.swift
 ```
 
-If the glob `spikard-swift-*/out` matches multiple directories, `ls -dt ... | head -1`
-picks the most recently modified one.
+Cargo has one `out` directory for each compiled unit. The command picks the newest one that holds the bridge header.
 
 ### 3. Build and test the Swift package
 
@@ -66,7 +65,7 @@ Replace `target/debug` with `target/release` and pass
 
 ```sh
 cargo build --release -p spikard-swift
-OUT=$(ls -dt target/release/build/spikard-swift-*/out 2>/dev/null | head -1)
+OUT=$(dirname "$(ls -t target/release/build/spikard-swift/*/out/SwiftBridgeCore.h | head -1)")
 
 cat "$OUT/SwiftBridgeCore.h" "$OUT/spikard-swift/spikard-swift.h" \
     > packages/swift/Sources/RustBridgeC/RustBridgeC.h

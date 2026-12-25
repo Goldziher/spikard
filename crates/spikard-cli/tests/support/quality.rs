@@ -398,8 +398,9 @@ impl QualityValidator {
             TargetLanguage::Ruby => {
                 let file = self.write_temp_file(code, "rb")?;
                 let package_dir = workspace_root().join("packages/ruby");
-                // RuboCop reads no configuration for a file in the temporary directory. The cops left out
-                // besides the file name are the ones `packages/ruby/.rubocop.yml` turns off or reverses.
+                // RuboCop reads no configuration for a file in the temporary directory. The API document
+                // decides the names of the handlers, such as `get_health`. The other cops left out besides
+                // the file name are the ones `packages/ruby/.rubocop.yml` turns off or reverses.
                 self.run_tool_in_dir(
                     "bundle",
                     &[
@@ -407,7 +408,7 @@ impl QualityValidator {
                         "rubocop",
                         "--disable-pending-cops",
                         "--except",
-                        "Naming/FileName,Layout/LineLength,Style/Documentation,Style/StringLiterals",
+                        "Naming/FileName,Naming/AccessorMethodName,Layout/LineLength,Style/Documentation,Style/StringLiterals",
                         file.path().to_str().unwrap(),
                     ],
                     &package_dir,
@@ -1352,11 +1353,8 @@ class Schema
 
             let stderr = String::from_utf8_lossy(&output.stderr);
             let stdout = String::from_utf8_lossy(&output.stdout);
-            let message = if stderr.is_empty() {
-                stdout.to_string()
-            } else {
-                stderr.to_string()
-            };
+            // `cargo test` writes the failed assertions to stdout and its own status to stderr.
+            let message = [stdout.trim(), stderr.trim()].join("\n").trim().to_string();
             let is_transient_internal_error = message.contains("INTERNAL ERROR");
             last_err = Some(QualityError::ValidationFailed(message));
             if !is_transient_internal_error {
@@ -1712,6 +1710,10 @@ spikard = {{ path = "{}" }}
 tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
 uuid = {{ version = "1", features = ["serde", "v4"] }}
+
+# The manifest serves every kind of generated code, and none of them uses all the dependencies.
+[lints.cargo]
+unused_dependencies = "allow"
 "#,
         spikard_path.display()
     )

@@ -485,7 +485,7 @@ mod service;
         );
         assert_eq!(app.matches("app_run(").count(), 1);
         assert_eq!(
-            app.matches("$this->config === null ? null : app_config_json($this->config),")
+            app.matches("$this->config === null ? null : \\app_config_json($this->config),")
                 .count(),
             1
         );

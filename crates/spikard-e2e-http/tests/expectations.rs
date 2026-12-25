@@ -73,7 +73,7 @@ fn a_streamed_body_is_the_text_of_its_chunks() {
 }
 
 #[test]
-fn an_unknown_path_satisfies_a_bare_404_only() {
+fn an_unknown_path_satisfies_the_404_of_an_unknown_route_only() {
     let satisfied = |expected: Value| {
         let expected: HttpExpectedResponse = serde_json::from_value(expected).expect("expected response");
         unknown_path_satisfies(&expected)
@@ -82,10 +82,16 @@ fn an_unknown_path_satisfies_a_bare_404_only() {
     assert!(satisfied(
         json!({ "status_code": 404, "body": "", "headers": { "x-gone": ABSENT } })
     ));
+    // The server's own answer, so that a change of its text fails here. ~keep
+    let problem = serde_json::to_value(spikard_http::Error::RouteNotFound.to_problem()).expect("a problem is JSON");
+    assert!(satisfied(json!({ "status_code": 404, "body": problem })));
+    assert!(satisfied(
+        json!({ "status_code": 404, "body_partial": { "status": 404 } })
+    ));
     assert!(!satisfied(json!({ "status_code": 200 })));
     assert!(!satisfied(json!({ "status_code": 404, "body": { "status": 404 } })));
     assert!(!satisfied(
-        json!({ "status_code": 404, "body_partial": { "status": 404 } })
+        json!({ "status_code": 404, "body_partial": { "detail": "Item not found" } })
     ));
     assert!(!satisfied(
         json!({ "status_code": 404, "headers": { "x-here": "<<present>>" } })

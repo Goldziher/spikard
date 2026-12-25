@@ -459,26 +459,45 @@ fn schemas_are_json_schema_draft_7() {
     let foreign = parse(
         &json!([]),
         &json!({ "schemas": {
-            "Old": { "type": "string", "nullable": true },
             "Next": { "type": "object", "properties": {
                 "old": { "$ref": "#/components/schemas/Old", "description": "ignored in draft 7" }
-            } }
+            } },
+            "Old": { "type": "string", "nullable": true }
         } }),
     );
     assert_eq!(
         found(&foreign),
         [
-            (DiagnosticKind::VersionMismatch, "/components/schemas/Old/nullable"),
             (
                 DiagnosticKind::VersionMismatch,
                 "/components/schemas/Next/properties/old"
             ),
+            (DiagnosticKind::VersionMismatch, "/components/schemas/Old/nullable"),
         ]
     );
     assert_eq!(
-        foreign.diagnostics[1].message,
+        foreign.diagnostics[0].message,
         "JSON Schema draft 7 ignores keywords next to `$ref`; they were applied anyway"
     );
+}
+
+/// The documents are text, because `serde_json` sorts keys unless a feature that another crate can turn on
+/// keeps their order.
+#[test]
+fn diagnostics_are_in_the_order_of_the_document() {
+    let old = r#""Old": { "type": "string", "nullable": true }"#;
+    let next = r##""Next": { "$ref": "#/components/schemas/Old", "description": "ignored in draft 7" }"##;
+    let at_old = (DiagnosticKind::VersionMismatch, "/components/schemas/Old/nullable");
+    let at_next = (DiagnosticKind::VersionMismatch, "/components/schemas/Next");
+    for (schemas, expected) in [([old, next], [at_old, at_next]), ([next, old], [at_next, at_old])] {
+        let text = format!(
+            r#"{{ "openrpc": "1.3.2", "info": {{ "title": "Test", "version": "1" }}, "methods": [],
+                "components": {{ "schemas": {{ {} }} }} }}"#,
+            schemas.join(", ")
+        );
+        let parsed = openrpc::parse(&text).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(found(&parsed), expected);
+    }
 }
 
 #[test]

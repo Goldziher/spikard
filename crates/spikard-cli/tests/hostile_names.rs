@@ -177,15 +177,23 @@ fn openrpc_names_are_escaped_in_literals_and_comments() {
         std::fs::write(&schema_path, OPENRPC).expect("write schema");
         let project = generate_project_from_openrpc(&schema_path, language).expect("generation should succeed");
         let mut literals = 0;
+        let mut title_lines = 0;
         for file in &project.files {
             literals += usize::from(file.code.contains(r#"say\"hi""#));
             if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
-                assert!(
-                    !file.code.contains("Echo */"),
-                    "{language:?} ends the header early:\n{}",
-                    file.code
-                );
+                // `*/` ends a block comment, but it is only text in a line comment.
+                for line in file.code.lines().filter(|line| line.contains("Echo */")) {
+                    title_lines += 1;
+                    assert!(
+                        line.starts_with("// "),
+                        "{language:?} ends the header early:\n{}",
+                        file.code
+                    );
+                }
             }
+        }
+        if matches!(language, TargetLanguage::TypeScript | TargetLanguage::Php) {
+            assert!(title_lines > 0, "{language:?} has no title line: {:#?}", project.files);
         }
         // The dispatcher and the handlers name the method.
         assert_eq!(literals, 2, "{language:?}: {:#?}", project.files);

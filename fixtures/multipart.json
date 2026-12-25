@@ -1166,7 +1166,7 @@
       "expected_response": {
         "status_code": 413,
         "headers": {
-          "content-type": "application/problem+json"
+          "content-type": "application/problem+json; charset=utf-8"
         },
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/multipart-too-many-parts",
@@ -1209,7 +1209,7 @@
       "expected_response": {
         "status_code": 400,
         "headers": {
-          "content-type": "application/problem+json"
+          "content-type": "application/problem+json; charset=utf-8"
         },
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/multipart-filename-too-long",
@@ -1288,7 +1288,7 @@
       "expected_response": {
         "status_code": 400,
         "headers": {
-          "content-type": "application/problem+json"
+          "content-type": "application/problem+json; charset=utf-8"
         },
         "body": {
           "type": "https://goldziher.github.io/spikard/errors/bad-request",
