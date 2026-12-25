@@ -43,13 +43,13 @@
 {% elif language == "java" %}
 - **JVM binding** — Panama FFM over the C FFI
 {% elif language == "csharp" %}
-- **.NET async API** — P/Invoke bindings with async/await
+- **.NET binding** — P/Invoke over the C FFI
 {% elif language == "kotlin" %}
 - **Kotlin coroutines** — JVM binding with data classes and suspend functions
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
 {% elif language == "wasm" %}
-- **Browser and server WASM** — wasm-bindgen for browsers, Node.js and Deno
+- **WebAssembly module** — wasm-bindgen for browsers, Node.js and Deno
 {% elif language == "swift" %}
 - **SwiftPM package** — swift-bridge over the shared HTTP core
 {% elif language == "zig" %}
