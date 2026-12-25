@@ -236,7 +236,10 @@ mod tests {
                     .unwrap();
 
             assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
-            assert_eq!(resp.headers()["content-type"], "application/problem+json");
+            assert_eq!(
+                resp.headers()["content-type"],
+                spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+            );
             let body = resp.into_body().collect().await.unwrap().to_bytes();
             let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(problem["code"], "internal_server_error");

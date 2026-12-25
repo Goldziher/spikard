@@ -1844,6 +1844,44 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
+    #[tokio::test]
+    async fn a_truncated_multipart_body_is_malformed() {
+        let route = spikard_core::Route {
+            method: spikard_core::http::Method::Post,
+            path: "/upload".to_string(),
+            handler_name: "upload_handler".to_string(),
+            ..Default::default()
+        };
+        let validator_handler = ValidatingHandler::new(Arc::new(SuccessEchoHandler), &route);
+
+        for body in [
+            "--TestBoundary1234\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nhel",
+            "--TestBoundary1234\r\nContent-Disposition: form-da",
+        ] {
+            let mut request_data = create_request_data_with_raw_body(body.as_bytes().to_vec());
+            request_data.headers = Arc::new(HashMap::from([(
+                "content-type".to_string(),
+                "multipart/form-data; boundary=TestBoundary1234".to_string(),
+            )]));
+            let request = Request::builder()
+                .method("POST")
+                .uri("/upload")
+                .body(Body::empty())
+                .unwrap();
+
+            let error = validator_handler
+                .call(request, request_data)
+                .await
+                .expect_err("a truncated body is an error");
+
+            assert!(matches!(error, Error::MalformedBody { .. }), "{error:?}");
+            assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(error.code().as_str(), "bad_request");
+            let detail = error.to_problem().detail.expect("a detail");
+            assert!(detail.starts_with("Invalid multipart body:"), "{detail}");
+        }
+    }
+
     /// Fixture: path_parameter_type_syntax_invalid_uuid
     /// Route /type-syntax/items/{id:uuid}, GET /type-syntax/items/not-a-uuid → 422
     /// Asserts UUID error type is "uuid_parsing" and message is exactly
