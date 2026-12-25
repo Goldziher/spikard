@@ -728,7 +728,6 @@ impl QualityValidator {
         let entry_path = workdir.path().join("generated.ts");
         let config_path = workdir.path().join("tsconfig.json");
         let spikard_stub_path = workdir.path().join("spikard.d.ts");
-        let spikard_node_path = workdir.path().join("spikard-node.d.ts");
         let zod_to_json_schema_stub_path = workdir.path().join("zod-to-json-schema.d.ts");
         let zod_stub_path = workdir.path().join("zod.d.ts");
         let graphql_stub_path = workdir.path().join("graphql.d.ts");
@@ -746,7 +745,7 @@ impl QualityValidator {
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": { "@spikard/node": ["./spikard-node.d.ts"] }
+    "paths": { "@spikard/node": ["./spikard-node/index-wrapper.d.cts"] }
   },
   "files": [
     "generated.ts",
@@ -796,9 +795,7 @@ declare module "spikard" {
 "#,
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
-        // The declarations the package ships, so that the generated code is checked against its real API.
-        fs::write(&spikard_node_path, include_str!("../../../spikard-node/app.d.ts"))
-            .map_err(|e| QualityError::IoError(e.to_string()))?;
+        copy_node_declarations(&workdir.path().join("spikard-node"))?;
         fs::write(
             &zod_to_json_schema_stub_path,
             r#"declare module "zod-to-json-schema" {
@@ -1342,6 +1339,23 @@ const RUBY_SPIKARD_STUB: &str = r"module Spikard
   end
 end
 ";
+
+/// Copy the declarations that `@spikard/node` ships, so that the generated code is checked against its
+/// real API.
+fn copy_node_declarations(to: &Path) -> Result<(), QualityError> {
+    let package = workspace_root().join("crates/spikard-node");
+    fs::create_dir_all(to)?;
+    for name in ["index-wrapper.d.cts", "index.d.ts", "app.d.ts", "service.d.cts"] {
+        let from = package.join(name);
+        fs::copy(&from, to.join(name)).map_err(|error| {
+            QualityError::IoError(format!(
+                "{}: {error}. `alef generate` writes the declarations of the package",
+                from.display()
+            ))
+        })?;
+    }
+    Ok(())
+}
 
 fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
     fs::create_dir_all(to)?;

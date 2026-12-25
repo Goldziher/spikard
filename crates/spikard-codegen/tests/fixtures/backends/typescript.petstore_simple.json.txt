@@ -135,7 +135,7 @@ export const ListPetsQuerySchema = z.object({
  * Retrieve a list of all pets in the store
  */
 export async function listPets(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, z.infer<typeof ListPetsQuerySchema>>,
 ): Promise<TypedResponse<ListPetsResponse200>> {
   throw new Error("Not implemented");
 }
@@ -165,7 +165,7 @@ export const GetPetByIdParamsSchema = z.object({
  * Retrieve details of a specific pet
  */
 export async function getPetById(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetPetByIdParamsSchema>>,
 ): Promise<TypedResponse<Pet>> {
   throw new Error("Not implemented");
 }
@@ -182,7 +182,7 @@ export const UpdatePetParamsSchema = z.object({
  * Update an existing pet
  */
 export async function updatePet(
-  _request: TypedRequest<UpdatePetRequest>,
+  _request: TypedRequest<UpdatePetRequest, TypedRequest["query"], z.infer<typeof UpdatePetParamsSchema>>,
 ): Promise<TypedResponse<Pet>> {
   throw new Error("Not implemented");
 }
@@ -199,7 +199,7 @@ export const DeletePetParamsSchema = z.object({
  * Remove a pet from the store
  */
 export async function deletePet(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof DeletePetParamsSchema>>,
 ): Promise<TypedResponse> {
   throw new Error("Not implemented");
 }
@@ -228,7 +228,7 @@ export const GetUserByIdParamsSchema = z.object({
 // The documented status is 200.
 /** Get user by ID */
 export async function getUserById(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserByIdParamsSchema>>,
 ): Promise<TypedResponse<User>> {
   throw new Error("Not implemented");
 }

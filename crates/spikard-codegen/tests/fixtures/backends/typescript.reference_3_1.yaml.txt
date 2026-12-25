@@ -125,7 +125,7 @@ export const ListShipmentsQuerySchema = z.object({
 // The documented status is 200.
 /** Shipment collection */
 export async function listShipments(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, z.infer<typeof ListShipmentsQuerySchema>>,
 ): Promise<TypedResponse<Array<Shipment>>> {
   throw new Error("Not implemented");
 }
@@ -147,7 +147,7 @@ export const HeadShipmentsShipmentIdLabelParamsSchema = z.object({
 // The documented status is 204.
 /** Whether a label exists */
 export async function headShipmentsShipmentIdLabel(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof HeadShipmentsShipmentIdLabelParamsSchema>>,
 ): Promise<TypedResponse> {
   throw new Error("Not implemented");
 }
@@ -162,7 +162,7 @@ export const UploadLabelParamsSchema = z.object({
 // The documented status is 204.
 /** Deprecated. */
 export async function uploadLabel(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof UploadLabelParamsSchema>>,
 ): Promise<TypedResponse> {
   throw new Error("Not implemented");
 }
