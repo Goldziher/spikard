@@ -83,6 +83,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:reference:check" },
   { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
@@ -855,6 +856,19 @@ run = [
   "python3 scripts/tests/test_readme_examples.py",
   "python3 scripts/ci/python/readme_examples_check.py",
   "python3 scripts/ci/python/docs_build.py check",
+]
+
+[tasks."docs:reference:render"]
+description = "Write the App sections of the API references into alef.toml, and the decision records into the navigation"
+# Run it between two runs of alef:generate: the first writes the packages it reads, the second applies its rules to
+# the pages and records the new alef.toml. alef:docs does not record it, and alef:verify then fails. ~keep
+run = "python3 scripts/ci/python/docs_reference.py render"
+
+[tasks."docs:reference:check"]
+description = "Check that each API reference documents the App of its package and the navigation lists every ADR"
+run = [
+  "python3 scripts/tests/test_docs_reference.py",
+  "python3 scripts/ci/python/docs_reference.py check",
 ]
 
 [tasks."docs:support:check"]

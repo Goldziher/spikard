@@ -71,6 +71,10 @@ Editing a generated file wastes the edit; the next regen reverts it.
 - `packages/*/README.md` and the README of each binding crate ← `templates/readme/*.md` + the
   per-language `[crates.readme.languages.*]` blocks in `alef.toml` (`mise run readme:generate`).
 - `docs/reference/**` — wiped and rewritten by `alef all --clean`.
+  The App section of each page comes from the `App` of the package, through rules that `mise run docs:reference:render`
+  writes into `alef.toml`. After a change of an App, run `mise run alef:generate`, `mise run docs:render`,
+  `mise run docs:reference:render` and `mise run alef:generate` again. `mise run alef:docs` does not replace the last run:
+  it does not record the changed `alef.toml`, so `mise run alef:verify` fails.
 - Package manifests (`package.json`, `composer.json`, `pubspec.yaml`, `*.gemspec`) ← `alef.toml`, with
   the version from `Cargo.toml` (`mise run alef:sync`).
 - Binding sources, `e2e/<lang>/` and `test_apps/`. The file header says so; `.alef-ownership.toml` lists
@@ -81,6 +85,7 @@ Editing a generated file wastes the edit; the next regen reverts it.
 
 - `README.md` at the repo root ← `templates/readme/root.md`, rendered by `mise run readme:generate`.
   Edit the template and commit both files.
+- The ADR entries of `zensical.toml` ← `docs/adr/` (`mise run docs:reference:render`).
 - `plugin/` except `plugin/.ai-rulez/` and `plugin/README.md`, and `skills/` ← `plugin/.ai-rulez/`
   (`mise run plugin:generate`).
 - `AGENTS.md`, `CLAUDE.md` and the per-tool directories ← `.ai-rulez/`. They are gitignored.
