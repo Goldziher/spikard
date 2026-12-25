@@ -1,4 +1,4 @@
-//! Values that fit a schema, for the requests of the generated tests.
+//! Values that fit a schema, for the requests and the messages of the generated tests.
 
 use std::iter;
 
@@ -6,8 +6,8 @@ use serde_json::{Map, Number, Value, json};
 
 use super::sample_text;
 use crate::ir::{
-    AdditionalProperties, Api, Constraints, Discriminator, Facets, Field, MediaType, Parameter, Schema, Shape, Type,
-    TypeDef,
+    AdditionalProperties, Api, Constraints, Discriminator, Facets, Field, MediaType, Parameter, Schema, Shape,
+    StreamMessage, Type, TypeDef,
 };
 
 /// Nesting after which a value is refused. A union can contain itself, so a type has no bound.
@@ -38,6 +38,12 @@ impl<'a> Sampler<'a> {
 
     pub(super) fn body(&self, media_type: &'a MediaType, schema: &'a Schema) -> Option<Value> {
         self.example(&media_type.docs.examples, schema)
+            .or_else(|| self.derive(schema, &mut Vec::new()))
+    }
+
+    pub(super) fn message(&self, message: &'a StreamMessage) -> Option<Value> {
+        let schema = &message.payload;
+        self.example(&message.docs.examples, schema)
             .or_else(|| self.derive(schema, &mut Vec::new()))
     }
 

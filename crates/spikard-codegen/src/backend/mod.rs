@@ -17,22 +17,25 @@ mod sample;
 mod sample_text;
 mod schema;
 mod security;
+mod streams;
 mod typescript;
 mod union;
+mod url;
 mod view;
 
 use minijinja::Value;
 use minijinja::syntax::SyntaxConfig;
 use serde::Serialize;
 
+use self::streams::Streams;
 use self::view::View;
 use crate::error::{CodegenError, Result};
 use crate::escape::{Escaped, Language, Scope};
-use crate::frontend::{Diagnostic, Diagnostics, Parsed, Support};
-use crate::ir::{HttpMethod, Parameter};
+use crate::frontend::{Diagnostic, DiagnosticKind, Diagnostics, Parsed, Support};
+use crate::ir::{HttpMethod, Parameter, SpecFormat};
 use crate::render;
 
-/// A language `OpenAPI` handlers are generated for.
+/// A language that handlers are generated for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Backend {
     /// Serde types and handlers for the `spikard` crate.
@@ -121,13 +124,26 @@ impl Backend {
 
     /// Generate one source file with the types, handler stubs and routes of `parsed`.
     ///
+    /// Message channels have code only in a [`project`](Self::project). Here each of them is a diagnostic.
+    ///
     /// # Errors
     ///
     /// [`CodegenError::Render`] when the template is wrong. What the language cannot express is a
     /// diagnostic, not an error.
     pub fn generate(self, parsed: Parsed) -> Result<Generated> {
         let profile = self.profile();
-        let (view, diagnostics) = profile.view(parsed, &[]);
+        let channels: Vec<Diagnostic> = parsed
+            .api
+            .streams
+            .iter()
+            .map(|stream| Diagnostic {
+                kind: DiagnosticKind::Unsupported,
+                pointer: stream.pointer.clone(),
+                message: "a single file has no code for a channel".to_owned(),
+            })
+            .collect();
+        let (view, mut diagnostics) = profile.view(parsed, &[]);
+        diagnostics.extend(channels);
         let code = profile.render(&view, profile.template)?;
         Ok(Generated { code, diagnostics })
     }
@@ -139,22 +155,36 @@ impl Backend {
     /// fail the type check, or in Ruby the start of the application. The tests call the application
     /// through the client.
     ///
+    /// For an `AsyncAPI` document the interface has one member for every channel, and there is a test that
+    /// opens each channel and exchanges one message.
+    ///
     /// # Errors
     ///
     /// The same as for [`generate`](Self::generate).
     pub fn project(self, parsed: Parsed) -> Result<Project> {
         let profile = self.profile();
-        let (mut view, diagnostics) = profile.view(parsed, profile.files);
-        let files = profile
-            .files
+        let has_channels = parsed.api.source.format == SpecFormat::AsyncApi;
+        let files = if has_channels {
+            profile.streams.files
+        } else {
+            profile.files
+        };
+        let (mut view, diagnostics) = profile.view(parsed, files);
+        let files = files
             .iter()
             .map(|file| {
                 view.show(file.part);
+                let default = if has_channels && file.part != Part::Models {
+                    profile.streams.template
+                } else {
+                    profile.template
+                };
+                let template = file.template.unwrap_or(default);
                 Ok(ProjectFile {
                     name: file.name,
                     extension: file.extension.unwrap_or(profile.extension),
                     owner: file.part.owner(),
-                    code: profile.render(&view, file.template.unwrap_or(profile.template))?,
+                    code: profile.render(&view, template)?,
                 })
             })
             .collect::<Result<_>>()?;
@@ -186,7 +216,7 @@ enum Part {
     Handlers,
     /// A typed client with a method for every operation.
     Client,
-    /// Tests that call the application through the client, one for every operation.
+    /// Tests of the application, one for every operation or message channel.
     Tests,
 }
 
@@ -205,6 +235,7 @@ struct File {
     part: Part,
     /// Instead of those of the profile.
     template: Option<&'static str>,
+    /// Instead of that of the language.
     extension: Option<&'static str>,
 }
 
@@ -305,6 +336,7 @@ struct Profile {
     /// The regular expression of the language that matches like the one of the document.
     pattern: fn(&str) -> Option<String>,
     inputs: Inputs,
+    streams: Streams,
 }
 
 /// Where the name of a field comes from.

@@ -1,13 +1,13 @@
 //! What the templates of the client and of its tests read.
 
 use std::collections::{BTreeSet, HashSet};
-use std::fmt::Write as _;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use super::sample::Sampler;
 use super::security::{Checks, Header};
+use super::url;
 use super::view::{Builder, Expression, OperationView, Site, documentation, json, location};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::ir::{
@@ -488,23 +488,16 @@ fn segments(path: &str, members: &[MemberView]) -> Result<Vec<SegmentView>, Stri
 
 /// Text of a path, with an escape for every character that a URL cannot hold there.
 fn literal_segment(text: &str) -> SegmentView {
-    let mut escaped = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_graphic() && !b"\"#<>?[\\]^`{|}".contains(&byte) {
-            escaped.push(char::from(byte));
-        } else {
-            // Writing to a `String` cannot fail.
-            let _ = write!(escaped, "%{byte:02X}");
-        }
-    }
     SegmentView {
-        text: escaped,
+        text: url::encode(text, |byte| {
+            byte.is_ascii_graphic() && !b"\"#<>?[\\]^`{|}".contains(&byte)
+        }),
         name: None,
     }
 }
 
 /// Whether a request can carry `value` as this parameter.
-fn is_sendable(parameter: &Parameter, value: &Value) -> bool {
+pub(super) fn is_sendable(parameter: &Parameter, value: &Value) -> bool {
     let is_text = |text: &str| match parameter.location {
         ParameterLocation::Path => !(["", ".", ".."].contains(&text) || text.contains('/')),
         ParameterLocation::Cookie => text

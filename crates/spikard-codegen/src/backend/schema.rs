@@ -3,7 +3,7 @@
 use heck::ToLowerCamelCase;
 use serde_json::{Map, Value, json};
 
-use super::union;
+use super::{union, url};
 use crate::ir::{AdditionalProperties, Api, Constraints, EnumBase, Schema, Shape, Type, TypeDef};
 
 /// The keywords that `constraints` were written as.
@@ -76,6 +76,27 @@ fn or_null(members: Map<String, Value>) -> Map<String, Value> {
     Map::from_iter([("anyOf".to_owned(), json!([members, nothing]))])
 }
 
+/// The JSON Schema of a value that fits one of `schemas`. It declares each type once, so a recursive
+/// type keeps its schema.
+pub(super) fn any_of<'a>(api: &'a Api, schemas: impl IntoIterator<Item = &'a Schema>) -> Value {
+    let mut inliner = Inliner {
+        definitions: Some(Map::new()),
+        ..Inliner::new(api, true)
+    };
+    let variants: Vec<Value> = schemas
+        .into_iter()
+        .map(|schema| Value::Object(inliner.schema(schema)))
+        .collect();
+    let mut members = Map::from_iter([("anyOf".to_owned(), Value::Array(variants))]);
+    members.extend(
+        inliner
+            .definitions
+            .filter(|definitions| !definitions.is_empty())
+            .map(|definitions| ("$defs".to_owned(), Value::Object(definitions))),
+    );
+    Value::Object(members)
+}
+
 struct Inliner<'a> {
     api: &'a Api,
     /// Whether a nullable schema accepts null.
@@ -85,6 +106,8 @@ struct Inliner<'a> {
     /// How many references can still be replaced.
     left: usize,
     complete: bool,
+    /// The types under `$defs`, when references are kept.
+    definitions: Option<Map<String, Value>>,
 }
 
 impl<'a> Inliner<'a> {
@@ -95,6 +118,7 @@ impl<'a> Inliner<'a> {
             active: Vec::new(),
             left: MAX_REFERENCES,
             complete: true,
+            definitions: None,
         }
     }
 
@@ -149,6 +173,9 @@ impl<'a> Inliner<'a> {
     }
 
     fn named(&mut self, name: &'a str) -> Map<String, Value> {
+        if self.definitions.is_some() {
+            return self.reference(name);
+        }
         let api = self.api;
         let Some(definition) = api.types.get(name).filter(|_| !self.active.contains(&name)) else {
             return Map::new();
@@ -163,6 +190,34 @@ impl<'a> Inliner<'a> {
         self.active.pop();
         members.extend(limits(&definition.facets.constraints));
         self.nullable(members, definition.facets.nullable)
+    }
+
+    /// A `$ref` to the type, which is declared at the first reference.
+    fn reference(&mut self, name: &'a str) -> Map<String, Value> {
+        let api = self.api;
+        let Some(definition) = api.types.get(name) else {
+            return Map::new();
+        };
+        let is_new = self
+            .definitions
+            .as_mut()
+            .is_some_and(|definitions| !definitions.contains_key(name));
+        if is_new {
+            // The entry ends a recursion. The schema replaces it below.
+            self.declare(name, Map::new());
+            let mut members = self.definition(definition);
+            members.extend(limits(&definition.facets.constraints));
+            let members = self.nullable(members, definition.facets.nullable);
+            self.declare(name, members);
+        }
+        let name = url::segment(&name.replace('~', "~0").replace('/', "~1"));
+        Map::from_iter([("$ref".to_owned(), json!(format!("#/$defs/{name}")))])
+    }
+
+    fn declare(&mut self, name: &str, members: Map<String, Value>) {
+        if let Some(definitions) = &mut self.definitions {
+            definitions.insert(name.to_owned(), Value::Object(members));
+        }
     }
 
     fn definition(&mut self, definition: &'a TypeDef) -> Map<String, Value> {
@@ -223,10 +278,15 @@ impl<'a> Inliner<'a> {
                     .iter()
                     .map(|variant| {
                         let mut variant = self.schema(variant);
-                        if let (Some(property), Some(tags)) = (property, tags.next())
-                            && let Some(Value::Object(properties)) = variant.get_mut("properties")
-                        {
-                            properties.insert(property.clone(), json!({ "enum": tags.values }));
+                        if let (Some(property), Some(tags)) = (property, tags.next()) {
+                            let tag = json!({ "enum": tags.values });
+                            if let Some(Value::Object(properties)) = variant.get_mut("properties") {
+                                properties.insert(property.clone(), tag);
+                            } else if variant.contains_key("$ref") {
+                                // It applies beside the reference.
+                                let properties = Map::from_iter([(property.clone(), tag)]);
+                                variant.insert("properties".to_owned(), Value::Object(properties));
+                            }
                         }
                         Value::Object(variant)
                     })
@@ -243,8 +303,9 @@ impl<'a> Inliner<'a> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{component, inline};
+    use super::{any_of, component, inline};
     use crate::frontend::openapi;
+    use crate::ir::Shape;
 
     /// The first parameter of a document whose components are `schemas`.
     fn parameter(schema: &Value, schemas: &Value) -> Value {
@@ -365,5 +426,67 @@ mod tests {
             .collect();
         let (_, complete) = schema_of("T0", &Value::Object(schemas));
         assert!(!complete);
+    }
+
+    #[test]
+    fn a_message_schema_keeps_recursive_and_nullable_types() {
+        let document = json!({
+            "openapi": "3.1.0",
+            "info": { "title": "Messages", "version": "1" },
+            "paths": {},
+            "components": { "schemas": {
+                "Tree": { "type": "object", "properties": {
+                    "label": { "type": ["string", "null"] },
+                    "next": { "$ref": "#/components/schemas/Tree" }
+                } }
+            } }
+        });
+        let api = openapi::parse(&document.to_string()).expect("a valid document").api;
+        let Shape::Struct { fields, .. } = &api.types["Tree"].shape else {
+            panic!("not a struct");
+        };
+        assert_eq!(
+            any_of(&api, [&fields[1].schema]),
+            json!({
+                "anyOf": [{ "$ref": "#/$defs/Tree" }],
+                "$defs": { "Tree": {
+                    "type": "object",
+                    "properties": {
+                        "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "next": { "$ref": "#/$defs/Tree" }
+                    },
+                    "required": []
+                } }
+            })
+        );
+    }
+
+    #[test]
+    fn a_message_schema_states_the_tag_of_each_variant() {
+        let document = json!({
+            "openapi": "3.1.0",
+            "info": { "title": "Messages", "version": "1" },
+            "paths": {},
+            "components": { "schemas": {
+                "Cat": { "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string" } } },
+                "Dog": { "type": "object", "required": ["kind"], "properties": { "kind": { "type": "string" } } },
+                "Pet": {
+                    "oneOf": [{ "$ref": "#/components/schemas/Cat" }, { "$ref": "#/components/schemas/Dog" }],
+                    "discriminator": { "propertyName": "kind" }
+                },
+                "Owner": { "type": "object", "properties": { "pet": { "$ref": "#/components/schemas/Pet" } } }
+            } }
+        });
+        let api = openapi::parse(&document.to_string()).expect("a valid document").api;
+        let Shape::Struct { fields, .. } = &api.types["Owner"].shape else {
+            panic!("not a struct");
+        };
+        assert_eq!(
+            any_of(&api, [&fields[0].schema])["$defs"]["Pet"],
+            json!({ "anyOf": [
+                { "$ref": "#/$defs/Cat", "properties": { "kind": { "enum": ["Cat"] } } },
+                { "$ref": "#/$defs/Dog", "properties": { "kind": { "enum": ["Dog"] } } }
+            ] })
+        );
     }
 }

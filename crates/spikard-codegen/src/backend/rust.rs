@@ -1,6 +1,6 @@
 //! The Rust back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile, Streams};
 use crate::escape::Language;
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind};
@@ -69,4 +69,53 @@ pub(super) const PROFILE: Profile = Profile {
     // The pattern becomes part of a JSON Schema.
     pattern: |pattern| Some(pattern.to_owned()),
     inputs: Inputs::Request { validated: true },
+    streams: Streams {
+        template: include_str!("templates/rust_streams.jinja"),
+        files: &[
+            File::new("mod", Part::Module),
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+            File::new("tests", Part::Tests),
+        ],
+        reserved_types: &[
+            "ApiHandlers",
+            "Arc",
+            "Clone",
+            "Debug",
+            "Duration",
+            "Err",
+            "Future",
+            "Handlers",
+            "None",
+            "Ok",
+            "Option",
+            "PartialEq",
+            "Result",
+            "Send",
+            "Some",
+            "SseEvent",
+            "SseEventProducer",
+            "String",
+            "Sync",
+            "TcpListener",
+            "TcpStream",
+            "TestServer",
+            "Value",
+            "WebSocketHandler",
+        ],
+        reserved_functions: &[
+            "app",
+            "build_app",
+            "connect",
+            "first_event",
+            "handlers",
+            "message_schema",
+            "models",
+            "timeout",
+        ],
+        is_available: true,
+        has_request: false,
+        has_push: false,
+    },
 };

@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use super::client::ClientView;
 use super::order::Order;
 use super::security::{Argument, Checks, Credential, Hook, Security};
+use super::streams::{self, StreamView};
 use super::{ARGUMENT_NAMES, FieldNames, File, Inputs, Limits, Part, Profile, schema, union};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
@@ -35,6 +36,8 @@ pub(super) struct View {
     /// Whether the models decode a union that the validation library cannot.
     decodes: bool,
     client: ClientView,
+    /// The message channels.
+    streams: Vec<StreamView>,
     /// The part of the output to write.
     part: Part,
     /// What this part needs imports or helpers for: the kinds of expressions, `struct`, `limits` and
@@ -233,6 +236,8 @@ impl View {
             ClientView::default()
         };
         let (credentials, hooks) = security.into_parts();
+        let Builder { names, diagnostics, .. } = builder;
+        let streams = streams::views(api, profile, &names, &mut type_names, diagnostics);
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
@@ -243,6 +248,7 @@ impl View {
             credentials,
             hooks,
             client,
+            streams,
             part: Part::Sketch,
             uses: type_uses.union(&operation_uses).copied().collect(),
             type_uses,
