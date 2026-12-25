@@ -3,12 +3,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: xberg-io/actions/setup-ai-rulez@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -51,7 +52,20 @@ jobs:
         run: uv run --no-project --python 3.11 --with PyYAML==6.0.3 --with mcp==1.28.1 python scripts/tests/test_hermes_skills.py
       - name: Verify real MCP bridge requests and handler result contracts
         run: uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_hermes_plugin.py
-      - name: Verify published CLI digest and real product MCP requests
+      - name: Set up Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: plugin-cli
+      - name: Build the CLI
+        run: cargo build --locked -p spikard-cli
+      - name: Verify real product MCP requests
+        env:
+          SPIKARD_TEST_BIN: ${{ github.workspace }}/target/debug/spikard
+        run: uv run --no-project --python 3.11 --with mcp==1.28.1 --with PyYAML==6.0.3 python scripts/tests/test_native_mcp.py
+      # ~keep The release of a new version does not exist until after its pull request merges.
+      - name: Verify the published CLI digest and its MCP requests
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
