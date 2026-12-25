@@ -856,9 +856,6 @@ mod tests {
             &HashMap::new(),
             &HashMap::new(),
         );
-        if result.is_err() {
-            eprintln!("Error for 'True': {result:?}");
-        }
         assert!(result.is_ok(), "Validation should succeed for 'True': {result:?}");
         let params = result.unwrap();
         assert_eq!(params, json!({"value": true}));
