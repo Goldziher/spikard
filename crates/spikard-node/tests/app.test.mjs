@@ -169,6 +169,42 @@ test("every HTTP method registers, with or without options", () => {
   assert.throws(() => app.get("/missing"), /the handler must be a function/);
 });
 
+test("only POST, PUT, PATCH and DELETE routes declare a body", () => {
+  const body = z.object({ reason: z.string() });
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    app.route(method, "/items", { body }, () => ({}));
+    app[method.toLowerCase()]("/items", { body }, () => ({}));
+  }
+  assert.equal(routes().length, 8);
+  assert.ok(routes().every(({ builder }) => builder.settings.requestSchemaJson.properties.reason !== undefined));
+
+  for (const method of ["GET", "HEAD", "OPTIONS", "CONNECT", "TRACE"]) {
+    const message = new RegExp(`a ${method} route cannot declare a request body`);
+    assert.throws(() => app.route(method, "/items", { body }, () => ({})), message);
+    assert.throws(() => app[method.toLowerCase()]("/items", { body }, () => ({})), message);
+  }
+  assert.equal(routes().length, 8);
+});
+
+test("a DELETE handler gets the parsed body", () => {
+  app.delete("/items/{id}", { body: z.object({ reason: z.string().trim() }) }, ({ body }) => ({ content: body }));
+  assert.deepEqual(call({ method: "DELETE", body: { reason: " obsolete " } }).content, { reason: "obsolete" });
+  assertValidationProblem(call({ method: "DELETE", body: { reason: 1 } }), ["body", "reason"]);
+});
+
+test("route takes the method by name and the same arguments as the verbs", () => {
+  const handler = () => ({});
+  app.route("GET", "/short", handler).route("PATCH", "/long", { bodyLimit: 10 }, handler);
+  assert.deepEqual(
+    routes().map(({ builder }) => [builder.method, builder.path, builder.settings]),
+    [
+      ["Get", "/short", {}],
+      ["Patch", "/long", { bodyLimit: 10 }],
+    ],
+  );
+  assert.throws(() => app.route("FETCH", "/unknown", handler), /Unknown HTTP method: FETCH/);
+});
+
 test("a handler that throws or rejects gets a 500 without the exception text", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const failures = [

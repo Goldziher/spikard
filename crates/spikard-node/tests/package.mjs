@@ -46,7 +46,8 @@ class App {
   async nativeRun() {}
   nativeIntoRouter() {}
 }
-module.exports = { App, Method, RouteBuilder };
+// alef has exported the native class under a second name before.
+module.exports = { App, JsApp: App, Method, RouteBuilder, serverConfigDefault: () => ({}) };
 `;
 
 /** Directory of an installed package. It does not depend on what the package lists in `exports`. */

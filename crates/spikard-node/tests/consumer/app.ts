@@ -1,5 +1,5 @@
-import { App, type CorsConfig, Method, RouteBuilder as PackageRouteBuilder, serverConfigDefault } from "@spikard/node";
-import { App as ServiceApp, RouteBuilder } from "@spikard/node/service";
+import { App, type CorsConfig, type Method, serverConfigDefault } from "@spikard/node";
+import { Method as ServiceMethod, RouteBuilder, App as ServiceApp } from "@spikard/node/service";
 import { z } from "zod";
 
 const app = new App();
@@ -35,7 +35,19 @@ app
   )
   .connect("/tunnel", {}, async () => ({ statusCode: 200 }))
   .trace("/trace", async (request) => ({ content: request.method }))
-  .registerRoute("PATCH", "/orders", async () => ({ statusCode: 204 }));
+  .delete("/orders/{orderId}", { body: z.object({ reason: z.string() }) }, async (request) => {
+    const reason: string = request.body.reason;
+    return { content: { reason } };
+  })
+  .route("PATCH", "/orders", async () => ({ statusCode: 204 }))
+  .route("PUT", "/orders", { body: Order }, async (request) => ({ content: request.body.item }))
+  .route("GET", "/orders", { query: z.object({ page: z.number() }) }, async (request) => {
+    const page: number = request.query.page;
+    return { content: page };
+  });
+
+const verb: Method = "GET";
+app.route(verb, "/by-name", async () => ({}));
 
 // Without a schema a parameter is a string and a query value is any JSON value.
 app.get("/plain/{id}", {}, async (request) => {
@@ -46,19 +58,23 @@ app.get("/plain/{id}", {}, async (request) => {
 app.config({ ...serverConfigDefault(), port: 9000, maxBodySize: 1024 });
 
 const service: ServiceApp = app.getServiceApp();
-const raw = new RouteBuilder(Method.Post, "/raw").bodyLimit(1024);
+const raw = new RouteBuilder(ServiceMethod.Post, "/raw").bodyLimit(1024);
 service.registerRoute(raw, async (_error, request) => ({ status_code: 200, content: request.body }));
-service.registerRoute(new PackageRouteBuilder(Method.Get, "/raw"), async () => ({ status_code: 204 }));
 
 const running: Promise<void> = app.run();
 void running;
-void Method.Get;
 
 // @ts-expect-error the native constructor throws without a method and a path
 new RouteBuilder();
 
-// @ts-expect-error the package entry declares the same constructor
-new PackageRouteBuilder();
+// @ts-expect-error the low-level builder is an export of `@spikard/node/service` only
+type RootRouteBuilder = import("@spikard/node").RouteBuilder;
+
+// @ts-expect-error a GET route cannot declare a request body
+app.get("/body", { body: Order }, async () => ({}));
+
+// @ts-expect-error the same holds for a route given by name
+app.route("GET", "/body", { body: Order }, async () => ({}));
 
 // @ts-expect-error an unknown option is a type error
 app.get("/typo", { bodyLimits: 1 }, async () => ({}));
@@ -72,4 +88,4 @@ app.post("/typed", { body: Order }, async (request) => {
 app.config({ port: "9000" });
 
 // @ts-expect-error the native class with this method is not what the package exports as `App`
-app.registerGraphqlRoute("/graphql", Method.Post, "query_only");
+app.registerGraphqlRoute("/graphql", "POST", "query_only");

@@ -7,14 +7,14 @@
     "type": "git",
     "url": "git+https://github.com/Goldziher/spikard.git"
   },
-  "main": "index-wrapper.cjs",
-  "types": "index-wrapper.d.cts",
+  "main": "entry.cjs",
+  "types": "entry.d.ts",
   "exports": {
     ".": {
-      "types": "./index-wrapper.d.cts",
-      "import": "./index.mjs",
-      "require": "./index-wrapper.cjs",
-      "default": "./index-wrapper.cjs"
+      "types": "./entry.d.ts",
+      "import": "./entry.mjs",
+      "require": "./entry.cjs",
+      "default": "./entry.cjs"
     },
     "./service": {
       "types": "./service.d.cts",
@@ -26,11 +26,11 @@
   "files": [
     "app.cjs",
     "app.d.ts",
+    "entry.cjs",
+    "entry.d.ts",
+    "entry.mjs",
     "index.js",
     "binding.cjs",
-    "index.mjs",
-    "index-wrapper.cjs",
-    "index-wrapper.d.cts",
     "index.d.ts",
     "service.cjs",
     "service.d.cts",

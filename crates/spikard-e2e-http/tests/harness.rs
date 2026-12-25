@@ -601,7 +601,12 @@ fn harnesses_import_the_package_entry_point_only() {
             "from spikard import (",
             &["_spikard", "spikard.service", "_internal"][..],
         ),
-        ("node", "from 'spikard';", &["/service", "_servicePkg"][..]),
+        // `/service` is an export of the package, and the only one with a `RouteBuilder`. ~keep
+        (
+            "node",
+            "from 'spikard';",
+            &["_servicePkg", "service.cjs", "app.cjs", "index.js"][..],
+        ),
         (
             "ruby",
             "require \"spikard\"",

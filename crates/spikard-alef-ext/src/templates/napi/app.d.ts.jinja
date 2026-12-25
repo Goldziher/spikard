@@ -21,17 +21,11 @@ import type {
 } from "./index";
 import type { App as ServiceApp } from "./service.cjs";
 
+/** Name of an HTTP method whose routes can declare a request body. */
+export type BodyMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
 /** Name of an HTTP method. */
-export type HttpMethodName =
-  | "GET"
-  | "POST"
-  | "PUT"
-  | "PATCH"
-  | "DELETE"
-  | "HEAD"
-  | "OPTIONS"
-  | "CONNECT"
-  | "TRACE";
+export type Method = BodyMethod | "GET" | "HEAD" | "OPTIONS" | "CONNECT" | "TRACE";
 
 /** Query parameters of a route without a `query` schema. Text such as `1` or `true` is already converted. */
 export type QueryParams = Record<string, JsonValue>;
@@ -100,7 +94,17 @@ export interface RouteMiddleware {
   openrpcSpec?: JsonValue;
 }
 
-/** Schemas, middleware and security settings of one route. */
+/** Schemas, middleware and security settings of a route that cannot declare a request body. */
+export interface BodylessRouteOptions<Query = QueryParams, Params = PathParams> extends RouteMiddleware {
+  /** Only a `POST`, `PUT`, `PATCH` or `DELETE` route takes a body schema. */
+  body?: never;
+  /** Schema of the query string: an object schema with one property for each parameter. */
+  query?: z.ZodType<Query>;
+  /** Schema of the path parameters: an object schema with one property for each parameter. */
+  params?: z.ZodType<Params>;
+}
+
+/** Schemas, middleware and security settings of a route. */
 export interface RouteOptions<Body = unknown, Query = QueryParams, Params = PathParams> extends RouteMiddleware {
   /** Schema of the request body. */
   body?: z.ZodType<Body>;
@@ -117,10 +121,10 @@ export declare class App {
   /** Register a GET route. */
   get<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
   /** Register a GET route with schemas, middleware or security settings. */
-  get<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  get<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    options: RouteOptions<Body, Query, Params>,
-    handler: Handler<Body, Query, Params, Content>,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
   /** Register a POST route. */
@@ -162,46 +166,58 @@ export declare class App {
   /** Register a HEAD route. */
   head<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
   /** Register a HEAD route with schemas, middleware or security settings. */
-  head<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  head<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    options: RouteOptions<Body, Query, Params>,
-    handler: Handler<Body, Query, Params, Content>,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
   /** Register an OPTIONS route. */
   options<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
   /** Register an OPTIONS route with schemas, middleware or security settings. */
-  options<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  options<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    options: RouteOptions<Body, Query, Params>,
-    handler: Handler<Body, Query, Params, Content>,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
   /** Register a CONNECT route. */
   connect<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
   /** Register a CONNECT route with schemas, middleware or security settings. */
-  connect<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  connect<Query = QueryParams, Params = PathParams, Content = unknown>(
     path: string,
-    options: RouteOptions<Body, Query, Params>,
-    handler: Handler<Body, Query, Params, Content>,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
   /** Register a TRACE route. */
   trace<Content = unknown>(path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
   /** Register a TRACE route with schemas, middleware or security settings. */
-  trace<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+  trace<Query = QueryParams, Params = PathParams, Content = unknown>(
+    path: string,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
+  ): this;
+
+  /** Register a route for an HTTP method given by name. */
+  route<Content = unknown>(
+    method: Method,
+    path: string,
+    handler: Handler<unknown, QueryParams, PathParams, Content>,
+  ): this;
+  /** Register a route that can declare a request body, with schemas, middleware or security settings. */
+  route<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
+    method: BodyMethod,
     path: string,
     options: RouteOptions<Body, Query, Params>,
     handler: Handler<Body, Query, Params, Content>,
   ): this;
-
-  /** Register a route for an HTTP method given by name. */
-  registerRoute<Content = unknown>(method: HttpMethodName, path: string, handler: Handler<unknown, QueryParams, PathParams, Content>): this;
-  /** Register a route for an HTTP method given by name with schemas, middleware or security settings. */
-  registerRoute<Body = unknown, Query = QueryParams, Params = PathParams, Content = unknown>(
-    method: HttpMethodName, path: string,
-    options: RouteOptions<Body, Query, Params>,
-    handler: Handler<Body, Query, Params, Content>,
+  /** Register a route for any HTTP method with schemas, middleware or security settings. */
+  route<Query = QueryParams, Params = PathParams, Content = unknown>(
+    method: Method,
+    path: string,
+    options: BodylessRouteOptions<Query, Params>,
+    handler: Handler<unknown, Query, Params, Content>,
   ): this;
 
   /** Set the server configuration. */

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -107,6 +108,32 @@ test("the core rejects parameters that the derived schema excludes", async () =>
     ["path", "id"],
     ["query", "limit"],
   ]);
+});
+
+test("a DELETE body is validated and reaches the handler", async () => {
+  const remove = (body) =>
+    fetch(`${url}/items/7`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const response = await remove({ reason: "obsolete" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: "7", reason: "obsolete" });
+
+  const rejected = await remove({ reason: 7 });
+  assert.equal(rejected.status, 422);
+  assert.deepEqual(await errorLocations(rejected), [["body", "reason"]]);
+});
+
+test("the native module has every name the package entry exports", () => {
+  const entry = createRequire(import.meta.url)("../entry.cjs");
+  const names = Object.keys(entry);
+  assert.ok(names.length > 1);
+  assert.deepEqual(
+    names.filter((name) => entry[name] === undefined),
+    [],
+  );
 });
 
 test("the status, the headers and the content of a response are sent", async () => {

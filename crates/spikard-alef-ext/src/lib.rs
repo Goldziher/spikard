@@ -114,8 +114,8 @@ impl Extension for HttpExtension {
     /// Rewrite scaffold-pass entry files so the ergonomic surface is reachable
     /// through the package's real resolution path.
     ///
-    /// For Node the package `main` is the `CommonJS` `index-wrapper.cjs` (a scaffold
-    /// file), which `transform_emitted_files` cannot reach because it only sees the
+    /// For Node this points `package.json` at the emitted entry files. It is a scaffold
+    /// file, which `transform_emitted_files` cannot reach because it only sees the
     /// bindings pass. See [`emit::napi::wire_ergonomic_entry`].
     ///
     /// For Java, build the package without preview features; see [`emit::java::drop_preview_features`].
