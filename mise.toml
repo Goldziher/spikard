@@ -463,6 +463,22 @@ run = "python3 scripts/bench/run_micro.py --no-run"
 description = "Test the benchmark harness, the workload file and the result schema (rust:test includes them)"
 run = "cargo test --locked --release --package benchmark-harness"
 
+[tasks."bench:overhead"]
+description = "Compare the benchmark app of each Tier 1 binding with the Rust app (arguments after -- : [--workload ID] [--runs N] [--duration SECONDS] [--noise-floor FILE])"
+# The harness reads memory and CPU time from a cgroup of each app, so it needs one it may divide.
+# cargo run becomes the harness, which is then alone in the scope. ~keep
+run = [
+  "cargo build --locked --release --package benchmark-harness",
+  "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- overhead",
+]
+
+[tasks."bench:profile"]
+description = "Record a flamegraph of a benchmark app (arguments after -- : --lang rust|python|typescript|ruby [--workload ID] [--duration SECONDS])"
+run = [
+  "cargo build --locked --release --package benchmark-harness",
+  "systemd-run --user --scope --quiet --property=Delegate=yes cargo run --locked --release --package benchmark-harness -- profile",
+]
+
 # ---- Per-binding checks ------------------------------------------------------------------------
 
 [tasks."python:audit"]
