@@ -36,7 +36,7 @@ Python, TypeScript, Rust, Ruby, PHP and Elixir. SQL writes route metadata, an Op
 
 ## v1.0.0 design
 
-ADR 0032: one intermediate representation in `spikard-codegen`, templates with one escaping module per language, generated files separate from user-owned files, `--check` and `--diff`, and no toolchain calls from `spikard generate`. ADR 0033 gives the CLI and the MCP server one operation layer and a JSON contract.
+Not all of this has shipped. ADR 0032: one intermediate representation in `spikard-codegen`, templates with one escaping module per language, generated files separate from user-owned files, `--check` and `--diff`, and no toolchain calls from `spikard generate`. ADR 0033 gives the CLI and the MCP server one operation layer and a JSON contract.
 
 ## Tests
 

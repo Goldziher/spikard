@@ -21,11 +21,13 @@ places. Before editing any README, docs page, or package description, use the ca
 - **The 14 bindings**: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift,
   Zig, C FFI, WebAssembly. Rust is the **core**, not a binding — "a Rust core plus 14 language
   bindings" is the correct phrasing. Never write 15 (that miscounts Rust as a binding), and never list R.
-- **Tiers**: the bindings are not equals. ADR 0026 puts Python, TypeScript/Node and Ruby in
+- **Tiers**: the bindings are not equals. [ADR 0026](https://github.com/Goldziher/spikard/blob/main/docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) puts Python, TypeScript/Node and Ruby in
   Tier 1; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI in Tier 2; Swift, Dart, Zig, WebAssembly and
-  the Kotlin-Android package in Tier 3. Say "planned for 1.0.0", not "guaranteed", until 1.0.0 ships.
-- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are `status: accepted`:
-  they describe the v1.0.0 design, not shipped behaviour.
+  the Kotlin-Android package in Tier 3. The guarantee starts with the 1.0.0 release: until then
+  say "planned for 1.0.0", not "guaranteed".
+- **Decisions**: the ADR log is `docs/adr/` (`.adrlint.toml`). ADR 0025 to 0039 are accepted and
+  decide the v1.0.0 design. Not all of it has shipped, so check the code before you describe a part as
+  available.
 - **Maturity**: experimental and pre-1.0. APIs change between releases. Do **not** claim the project
   or its Rust core is "stable" or "production-ready" — that claim was removed deliberately. The
   honest framing also recruits contributors, which is the current goal (feedback, users, contributors).
