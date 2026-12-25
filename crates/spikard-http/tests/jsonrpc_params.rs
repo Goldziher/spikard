@@ -6,6 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use common::test_builders::load_fixture;
 use serde_json::{Value, json};
+use spikard_core::SchemaValidator;
 use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{Handler, HandlerResult, JsonRpcConfig, Method, RequestData, Route, ServerConfig};
@@ -97,22 +98,67 @@ fn rpc_route(method_name: &str, handler: Arc<dyn Handler>) -> (Route, Arc<dyn Ha
     (route, handler)
 }
 
+/// Returns the dependency `greeting`, or fails when it was not injected.
+struct GreetingHandler;
+
+impl Handler for GreetingHandler {
+    fn call(
+        &self,
+        _request: Request<Body>,
+        request_data: RequestData,
+    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            let greeting = request_data
+                .dependencies
+                .as_ref()
+                .and_then(|dependencies| dependencies.get::<String>("greeting"))
+                .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "no greeting".to_string()))?;
+            Ok(json_response(&json!(*greeting)))
+        })
+    }
+}
+
+/// Answers every call with a 404 response.
+struct NotFoundHandler;
+
+impl Handler for NotFoundHandler {
+    fn call(
+        &self,
+        _request: Request<Body>,
+        _request_data: RequestData,
+    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move {
+            let mut response = json_response(&json!({"title": "No such order"}));
+            *response.status_mut() = StatusCode::NOT_FOUND;
+            Ok(response)
+        })
+    }
+}
+
+fn serve(routes: Vec<(Route, Arc<dyn Handler>)>, config: ServerConfig) -> axum_test::TestServer {
+    let config = ServerConfig {
+        jsonrpc: Some(JsonRpcConfig::default()),
+        ..config
+    };
+    let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router");
+    axum_test::TestServer::new(router)
+}
+
 fn rpc_server() -> axum_test::TestServer {
     let routes = vec![
         rpc_route("subtract", Arc::new(SubtractHandler)),
         rpc_route("echo", Arc::new(EchoHandler)),
         rpc_route("inspect", Arc::new(InspectHandler)),
     ];
-    let config = ServerConfig {
-        jsonrpc: Some(JsonRpcConfig::default()),
-        ..Default::default()
-    };
-    let router = build_router_with_handlers_and_config(routes, config, Vec::new()).expect("router");
-    axum_test::TestServer::new(router)
+    serve(routes, ServerConfig::default())
 }
 
 async fn call_rpc(request: &Value) -> Value {
-    let response = rpc_server().post("/rpc").json(request).await;
+    call(&rpc_server(), request).await
+}
+
+async fn call(server: &axum_test::TestServer, request: &Value) -> Value {
+    let response = server.post("/rpc").json(request).await;
     assert_eq!(response.status_code(), StatusCode::OK);
     serde_json::from_str(&response.text()).expect("JSON-RPC response")
 }
@@ -206,4 +252,72 @@ async fn echo_fixtures_return_their_params() {
 
         assert_eq!(response, fixture["http"]["expected_response"]["body"], "{id}");
     }
+}
+
+#[tokio::test]
+async fn params_are_validated_against_the_request_schema() {
+    let (mut route, handler) = rpc_route("echo", Arc::new(EchoHandler));
+    let schema = json!({
+        "type": "object",
+        "required": ["quantity"],
+        "properties": {"quantity": {"type": "integer", "minimum": 1}}
+    });
+    route.request_validator = Some(Arc::new(SchemaValidator::new(schema).expect("schema")));
+    let server = serve(vec![(route, handler)], ServerConfig::default());
+
+    let accepted = call(
+        &server,
+        &json!({"jsonrpc": "2.0", "method": "echo", "params": {"quantity": 1}, "id": 1}),
+    )
+    .await;
+    assert_eq!(accepted["result"], json!({"quantity": 1}));
+
+    let rejected = call(
+        &server,
+        &json!([
+            {"jsonrpc": "2.0", "method": "echo", "params": {"quantity": 0}, "id": 2},
+            {"jsonrpc": "2.0", "method": "echo", "params": [1], "id": 3},
+            {"jsonrpc": "2.0", "method": "echo", "id": 4}
+        ]),
+    )
+    .await;
+    let rejected = rejected.as_array().expect("batch response");
+    assert_eq!(rejected.len(), 3);
+    for (response, id) in rejected.iter().zip([2, 3, 4]) {
+        assert_eq!(response["id"], id);
+        assert_eq!(response["error"]["code"], -32602, "{response}");
+        assert!(response.get("result").is_none(), "{response}");
+    }
+}
+
+#[tokio::test]
+async fn route_dependencies_reach_the_method_handler() {
+    let (mut route, handler) = rpc_route("greet", Arc::new(GreetingHandler));
+    route.handler_dependencies = vec!["greeting".to_string()];
+    let config = ServerConfig::builder()
+        .provide_value("greeting", "hello".to_string())
+        .build()
+        .expect("config should build");
+    let server = serve(vec![(route, handler)], config);
+
+    let response = call(&server, &json!({"jsonrpc": "2.0", "method": "greet", "id": 1})).await;
+
+    assert_eq!(response, json!({"jsonrpc": "2.0", "result": "hello", "id": 1}));
+}
+
+#[tokio::test]
+async fn an_error_response_is_not_a_result() {
+    let server = serve(
+        vec![rpc_route("find", Arc::new(NotFoundHandler))],
+        ServerConfig::default(),
+    );
+
+    let response = call(&server, &json!({"jsonrpc": "2.0", "method": "find", "id": 1})).await;
+
+    assert!(response.get("result").is_none(), "{response}");
+    assert_eq!(response["error"]["code"], -32603);
+    assert_eq!(
+        response["error"]["data"],
+        json!({"details": {"title": "No such order"}})
+    );
 }

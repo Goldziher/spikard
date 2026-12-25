@@ -50,6 +50,41 @@ fn extract_handler_dependencies(route: &crate::Route) -> Vec<String> {
     route.handler_dependencies.clone()
 }
 
+/// Resolve the dependencies the route declares before its handler runs, if there is a container.
+fn inject_dependencies(
+    route: &crate::Route,
+    handler: Arc<dyn Handler>,
+    di_container: Option<&Arc<spikard_core::di::DependencyContainer>>,
+) -> Arc<dyn Handler> {
+    let required_deps = extract_handler_dependencies(route);
+    match di_container {
+        Some(container) if !required_deps.is_empty() => Arc::new(crate::di_handler::DependencyInjectingHandler::new(
+            handler,
+            Arc::clone(container),
+            required_deps,
+        )),
+        _ => handler,
+    }
+}
+
+/// The handler that answers the JSON-RPC calls of a route.
+///
+/// The `params` of a call are the request body, so the route's request schema applies to them and
+/// its dependencies are resolved. A call has no path, query or cookie parameters, so the route's
+/// parameter schema does not apply.
+fn jsonrpc_method_handler(
+    route: &crate::Route,
+    handler: &Arc<dyn Handler>,
+    di_container: Option<&Arc<spikard_core::di::DependencyContainer>>,
+) -> Arc<dyn Handler> {
+    let body_only = crate::Route {
+        parameter_validator: None,
+        ..route.clone()
+    };
+    let handler = inject_dependencies(route, Arc::clone(handler), di_container);
+    Arc::new(handler::ValidatingHandler::new(handler, &body_only))
+}
+
 /// Determines if a method typically has a request body
 fn method_expects_body(method: &crate::Method) -> bool {
     matches!(method, crate::Method::Post | crate::Method::Put | crate::Method::Patch)
@@ -726,20 +761,7 @@ fn build_router_with_handlers_inner(
         type RouteEntry = (crate::Route, Arc<dyn Handler>, Option<crate::StaticResponse>);
         let mut handlers_by_method: HashMap<crate::Method, RouteEntry> = HashMap::new();
         for (route, handler) in route_handlers {
-            let handler = if let Some(ref container) = di_container {
-                let required_deps = extract_handler_dependencies(&route);
-                if !required_deps.is_empty() {
-                    Arc::new(crate::di_handler::DependencyInjectingHandler::new(
-                        handler,
-                        Arc::clone(container),
-                        required_deps,
-                    )) as Arc<dyn Handler>
-                } else {
-                    handler
-                }
-            } else {
-                handler
-            };
+            let handler = inject_dependencies(&route, handler, di_container.as_ref());
 
             let static_resp = handler.static_response();
             let validating_handler = Arc::new(handler::ValidatingHandler::new(handler, &route));
@@ -1142,7 +1164,8 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
                         metadata = metadata.with_tag(tag.clone());
                     }
 
-                    if let Err(e) = registry.register(&method_name, Arc::clone(handler), metadata) {
+                    let method_handler = jsonrpc_method_handler(route, handler, config.di_container.as_ref());
+                    if let Err(e) = registry.register(&method_name, method_handler, metadata) {
                         tracing::warn!(
                             rpc.method = %method_name,
                             method = route.method.as_str(),
