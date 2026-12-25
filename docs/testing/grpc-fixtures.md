@@ -486,10 +486,6 @@ mise run test:grpc:php
 cd packages/python
 pytest tests/test_grpc_fixtures.py::test_server_streaming_fixture -v
 
-# TypeScript - error cases only
-cd packages/typescript
-pnpm vitest run tests/grpc_fixtures.spec.ts -t "error"
-
 # Ruby - bidirectional only
 cd packages/ruby
 bundle exec rspec spec/grpc_fixtures_spec.rb --pattern "*bidirectional*"
@@ -505,10 +501,6 @@ composer run test -- --filter "ClientStreaming"
 # Python
 cd packages/python
 pytest tests/test_grpc_fixtures.py --cov=spikard_py --cov-report=html
-
-# TypeScript
-cd packages/typescript
-pnpm vitest run --coverage
 
 # Ruby
 cd packages/ruby
