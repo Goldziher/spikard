@@ -4,9 +4,10 @@
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::http::{Request, StatusCode};
+use axum::http::{HeaderName, Request, StatusCode};
 use axum::response::Response;
 use futures::FutureExt;
+use serde_json::Value;
 use spikard_http::telemetry::names;
 use spikard_http::{
     Error, Handler, HandlerResult, HttpResponse, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata,
@@ -24,6 +25,8 @@ use tracing::span::{Attributes, Id, Record};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
+
+const FIXTURES: &str = include_str!("../../../fixtures/server_config.json");
 
 /// A request span with the fields that it was created with and those that were recorded later.
 #[derive(Clone, Debug)]
@@ -296,6 +299,35 @@ async fn only_the_listed_headers_are_on_the_span() {
     assert_eq!(
         span.field(names::HTTP_REQUEST_HEADERS),
         Some(r#"{"user-agent": "curl/8"}"#)
+    );
+}
+
+/// `accept` is in the default list, so the span has it when the setting does nothing.
+#[tokio::test]
+async fn the_list_of_the_fixture_replaces_the_default() {
+    let fixtures: Vec<Value> = serde_json::from_str(FIXTURES).expect("valid fixtures");
+    let fixture = fixtures
+        .iter()
+        .find(|fixture| fixture["id"] == "server_recorded_headers_setting")
+        .expect("the fixture of the setting");
+    let config: ServerConfig = serde_json::from_value(fixture["server_config"].clone()).expect("valid settings");
+    let sent = &fixture["http"]["request"];
+    let path = sent["path"].as_str().expect("a path");
+    let router = router(config, path, Answer::TraceId);
+    let mut request = get(path);
+    for (name, value) in sent["headers"].as_object().expect("headers") {
+        let name: HeaderName = name.parse().expect("a header name");
+        let value = value.as_str().and_then(|value| value.parse().ok());
+        request.headers_mut().insert(name, value.expect("a header value"));
+    }
+    assert!(request.headers().contains_key("accept"));
+
+    let response = send(&router, request).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        span_of(path).field(names::HTTP_REQUEST_HEADERS),
+        Some(r#"{"user-agent": "spikard-fixture/1.0"}"#)
     );
 }
 

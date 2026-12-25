@@ -471,13 +471,16 @@
   },
   {
     "id": "server_recorded_headers_setting",
-    "description": "Tests server with a list of the request headers that a span shows",
+    "description": "The span of a request shows only the listed request headers; the response does not depend on the list",
     "category": "server_config",
     "docs": {
       "topic": "server_config",
       "stem": "server_recorded_headers_setting"
     },
     "features": ["server_config"],
+    "server_config": {
+      "recorded_headers": ["user-agent"]
+    },
     "behaviour": {
       "kind": "fixed",
       "status": 200,
@@ -492,7 +495,11 @@
       },
       "request": {
         "method": "GET",
-        "path": "/recorded-headers"
+        "path": "/recorded-headers",
+        "headers": {
+          "User-Agent": "spikard-fixture/1.0",
+          "Accept": "application/json"
+        }
       },
       "expected_response": {
         "status_code": 200,
