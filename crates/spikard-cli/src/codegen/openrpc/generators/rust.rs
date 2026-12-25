@@ -27,7 +27,9 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
         code.push_str("use schemars::JsonSchema;\n");
         code.push_str("use serde::{Deserialize, Serialize};\n");
         code.push_str("use serde_json::Value;\n");
-        code.push_str("use spikard::{App, AppError, HandlerResult, RequestContext, post};\n\n");
+        code.push_str(
+            "use spikard::{App, AppError, HandlerError, HandlerResult, ProblemCode, RequestContext, post};\n\n",
+        );
 
         code.push_str("#[derive(Debug, Clone, Deserialize, JsonSchema)]\n");
         code.push_str("pub struct JsonRpcRequest {\n");
@@ -123,16 +125,12 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
             ));
             code.push_str("                Ok(result) => result,\n");
             code.push_str("                Err(err) => {\n");
-            code.push_str(
-                "                    return JsonRpcResponse::error(-32603, \"Internal error\", Some(serde_json::json!({ \"details\": err })), request_id);\n",
-            );
+            code.push_str("                    return internal_error(method_name, err, request_id);\n");
             code.push_str("                }\n");
             code.push_str("            };\n");
             code.push_str("            match serde_json::to_value(result) {\n");
             code.push_str("                Ok(value) => JsonRpcResponse::success(value, request_id),\n");
-            code.push_str(
-                "                Err(err) => JsonRpcResponse::error(-32603, \"Internal error\", Some(serde_json::json!({ \"details\": err.to_string() })), request_id),\n",
-            );
+            code.push_str("                Err(err) => internal_error(method_name, err, request_id),\n");
             code.push_str("            }\n");
             code.push_str("        }\n");
         }
@@ -141,11 +139,26 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
         code.push_str("    }\n");
         code.push_str("}\n\n");
 
+        if !spec.methods.is_empty() {
+            code.push_str("/// Log why a method failed and answer without the cause, which can hold internal data.\n");
+            code.push_str(
+                "fn internal_error(method_name: &str, cause: impl std::fmt::Display, id: Option<Value>) -> JsonRpcResponse {\n",
+            );
+            code.push_str("    tracing::error!(method = method_name, error = %cause, \"JSON-RPC method failed\");\n");
+            code.push_str(
+                "    let data = serde_json::json!({ \"details\": \"The server failed to process the request\" });\n",
+            );
+            code.push_str("    JsonRpcResponse::error(-32603, \"Internal error\", Some(data), id)\n");
+            code.push_str("}\n\n");
+        }
+
         code.push_str("pub async fn jsonrpc_handler(ctx: RequestContext) -> HandlerResult {\n");
         code.push_str("    let request: JsonRpcRequest = serde_json::from_value(ctx.body_value().clone())\n");
-        code.push_str(
-            "        .map_err(|err| (StatusCode::BAD_REQUEST, format!(\"Invalid JSON-RPC request: {err}\")))?;\n",
-        );
+        code.push_str("        .map_err(|err| HandlerError::Rejected {\n");
+        code.push_str("            code: ProblemCode::JsonrpcInvalidRequest,\n");
+        code.push_str("            detail: Some(format!(\"Invalid JSON-RPC request: {err}\")),\n");
+        code.push_str("            retry_after: None,\n");
+        code.push_str("        })?;\n");
         code.push_str("    let response = handle_jsonrpc_call(&request.method, request.params, request.id).await;\n");
         code.push_str("    json_response(StatusCode::OK, &response)\n");
         code.push_str("}\n\n");
@@ -156,13 +169,12 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
         code.push_str("}\n\n");
 
         code.push_str("fn json_response<T: Serialize>(status: StatusCode, value: &T) -> HandlerResult {\n");
-        code.push_str("    let body = serde_json::to_vec(value)\n");
-        code.push_str("        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;\n");
+        code.push_str("    let body = serde_json::to_vec(value).map_err(HandlerError::internal)?;\n");
         code.push_str("    Response::builder()\n");
         code.push_str("        .status(status)\n");
         code.push_str("        .header(\"content-type\", \"application/json\")\n");
         code.push_str("        .body(Body::from(body))\n");
-        code.push_str("        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))\n");
+        code.push_str("        .map_err(HandlerError::internal)\n");
         code.push_str("}\n");
 
         Ok(code)
@@ -508,6 +520,44 @@ mod tests {
         assert!(output.contains("pub async fn jsonrpc_handler"));
         assert!(output.contains("pub fn register_jsonrpc_route"));
         assert!(output.contains("post(path).handler_name(\"jsonrpc\")"));
+    }
+
+    #[test]
+    fn rust_generator_hides_the_cause_of_a_failed_method() {
+        let output = RustOpenRpcGenerator.generate_handler_app(&sample_spec()).unwrap();
+
+        assert_eq!(
+            output.matches("-32603").count(),
+            1,
+            "one function builds every internal error"
+        );
+        assert_eq!(
+            output.matches("internal_error(method_name, err, request_id)").count(),
+            2
+        );
+        assert!(output.contains(r#"tracing::error!(method = method_name, error = %cause, "JSON-RPC method failed");"#));
+        assert!(output.contains(r#"json!({ "details": "The server failed to process the request" })"#));
+        assert!(!output.contains(r#""details": err }"#));
+    }
+
+    #[test]
+    fn rust_generator_ends_a_request_with_a_handler_error() {
+        let output = RustOpenRpcGenerator.generate_handler_app(&sample_spec()).unwrap();
+
+        assert!(output.contains("code: ProblemCode::JsonrpcInvalidRequest,"));
+        assert_eq!(output.matches("map_err(HandlerError::internal)").count(), 2);
+        assert!(!output.contains("(StatusCode::BAD_REQUEST"));
+        assert!(!output.contains("(StatusCode::INTERNAL_SERVER_ERROR"));
+    }
+
+    #[test]
+    fn rust_generator_omits_the_error_helper_without_methods() {
+        let mut spec = sample_spec();
+        spec.methods.clear();
+        let output = RustOpenRpcGenerator.generate_handler_app(&spec).unwrap();
+
+        assert!(!output.contains("internal_error"));
+        assert!(output.contains("pub async fn jsonrpc_handler"));
     }
 
     #[test]

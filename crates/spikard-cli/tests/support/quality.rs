@@ -1321,6 +1321,7 @@ serde_json = "1"
 spikard = {{ path = "{}" }}
 tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
+tracing = "0.1"
 uuid = {{ version = "1", features = ["serde", "v4"] }}
 "#,
         spikard_path.display()
