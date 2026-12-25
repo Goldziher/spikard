@@ -1,0 +1,22 @@
+{% for text in comments %}
+{{ text | comment }}
+{% endfor %}
+{% for type in types %}
+defmodule {{ type.name }} do
+  @moduledoc {{ type.docs | docstring(2) }}
+{% for member in type.members %}
+  @doc {{ member.docs | docstring(2) }}
+{% for example in member.examples %}
+  {{ example | comment(2) }}
+{% endfor %}
+  def {{ member.name }}, do: [{{ member.wire | string_literal }}{% if member.default is not none %}, {{ member.default | string_literal }}{% endif %}]
+{% endfor %}
+end
+{% endfor %}
+defmodule Operations do
+{% for operation in operations %}
+  @doc {{ operation.docs | docstring(2) }}
+  def {{ operation.name }}({% for parameter in operation.parameters %}{{ parameter.name }}{% if not loop.last %}, {% endif %}{% endfor %}),
+    do: [{% for parameter in operation.parameters %}{{ parameter.wire | string_literal }}, {% endfor %}{{ operation.path | string_literal }}]
+{% endfor %}
+end
