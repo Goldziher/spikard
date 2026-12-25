@@ -47,7 +47,7 @@ fn parsed_json(value: Value) -> JsonCache {
 /// `Serialize` writes the JSON object that the generated bindings read. `headers` has one string for each name:
 /// repeated headers are joined with `, ` (`cookie` with `; `), and bytes that are not UTF-8 are replaced.
 /// `headers_multi` lists every value. `body` is what [`json`](Self::json) returns, so a body without a content type
-/// is parsed, and `null` when that is an error.
+/// is parsed, and `null` when that is an error. `trace_context` is the JSON form of a [`TraceContext`].
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct RequestData {
@@ -319,6 +319,7 @@ impl RequestData {
 
     /// The trace that the request belongs to
     ///
+    /// The server continues the trace of the `traceparent` header. Without a valid one, the request starts a new trace.
     /// Clones of a request share it. A request that did not pass the server starts a trace of its own.
     #[must_use]
     pub fn trace_context(&self) -> &TraceContext {
@@ -572,7 +573,7 @@ impl Serialize for RequestData {
             .collect();
         let raw_body = (!self.body.is_empty()).then_some(&self.body[..]);
 
-        let mut state = serializer.serialize_struct("RequestData", 13)?;
+        let mut state = serializer.serialize_struct("RequestData", 14)?;
         state.serialize_field("path_params", &*self.path_params)?;
         state.serialize_field("query_params", &*self.query)?;
         state.serialize_field("validated_params", &self.validated_params())?;
@@ -586,6 +587,7 @@ impl Serialize for RequestData {
         state.serialize_field("path", self.path())?;
         state.serialize_field("claims", &self.claims())?;
         state.serialize_field("request_id", &self.request_id())?;
+        state.serialize_field("trace_context", self.trace_context())?;
         state.end()
     }
 }
@@ -606,6 +608,7 @@ struct WireRequest {
     path: String,
     claims: Option<Claims>,
     request_id: Option<String>,
+    trace_context: Option<TraceContext>,
 }
 
 impl TryFrom<WireRequest> for RequestData {
@@ -637,6 +640,9 @@ impl TryFrom<WireRequest> for RequestData {
         }
         if let Some(id) = wire.request_id {
             builder = builder.request_id(id);
+        }
+        if let Some(context) = wire.trace_context {
+            builder = builder.trace_context(context);
         }
         // `null` stands for an empty body or one that is not JSON; the bytes tell which.
         if !wire.body.is_null() {

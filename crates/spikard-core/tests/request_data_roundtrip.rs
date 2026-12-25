@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use bytes::Bytes;
 use http::{HeaderName, HeaderValue, Method, Uri};
 use serde_json::json;
-use spikard_core::RequestData;
+use spikard_core::{RequestData, TraceContext};
+
+const TRACEPARENT: &str = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
 
 fn make_request_data() -> RequestData {
     RequestData::builder(Method::POST, Uri::from_static("/widgets/42"))
@@ -25,6 +27,7 @@ fn make_request_data() -> RequestData {
             HeaderValue::from_static("req-123"),
         )
         .cookies(HashMap::from([("session".to_string(), "abc123".to_string())]))
+        .trace_context(TraceContext::parse(TRACEPARENT, Some("vendor=1")).expect("a valid header"))
         .build()
 }
 
@@ -44,6 +47,14 @@ fn expected_wire() -> serde_json::Value {
         "path": "/widgets/42",
         "claims": null,
         "request_id": null,
+        "trace_context": {
+            "trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "span_id": "b7ad6b7169203331",
+            "parent_span_id": null,
+            "sampled": true,
+            "tracestate": "vendor=1",
+            "traceparent": TRACEPARENT,
+        },
     })
 }
 
@@ -70,6 +81,7 @@ fn request_data_serialization_roundtrip() {
     assert_eq!(original.cookies(), decoded.cookies());
     assert_eq!(original.method(), decoded.method());
     assert_eq!(original.path(), decoded.path());
+    assert_eq!(original.trace_context(), decoded.trace_context());
 }
 
 #[test]

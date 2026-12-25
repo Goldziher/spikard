@@ -342,6 +342,7 @@ fn the_wire_form_round_trips() {
     assert_eq!(decoded.headers(), request.headers());
     assert_eq!(decoded.body(), request.body());
     assert_eq!(decoded.claims(), request.claims());
+    assert_eq!(decoded.trace_context(), request.trace_context());
     assert_eq!(serde_json::to_value(&decoded).unwrap(), wire);
 }
 
@@ -398,6 +399,7 @@ fn invalid_wire_values_are_rejected() {
         ("path", json!("no leading slash")),
         ("headers", json!({"bad name": "value"})),
         ("headers", json!({"x-split": "a\r\nb"})),
+        ("trace_context", json!({"traceparent": "00"})),
     ] {
         let mut request = wire();
         request[key] = value.clone();
