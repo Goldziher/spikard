@@ -53,10 +53,8 @@
 //! let mut stream = parse_grpc_client_stream(body, max_size, None, true).await?;
 //!
 //! while let Some(result) = stream.next().await {
-//!     match result {
-//!         Ok(message) => println!("Message: {:?}", message),
-//!         Err(status) => eprintln!("Error: {}", status),
-//!     }
+//!     let message = result?;
+//!     assert!(message.len() <= max_size);
 //! }
 //! ```
 
