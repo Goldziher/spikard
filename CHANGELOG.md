@@ -59,8 +59,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The Elixir package finds its native library on Windows. The release archive had a `lib` prefix that the package does not ask for there.
 - The installation page and package READMEs name the Go module `github.com/Goldziher/spikard/packages/go`, the Kotlin artifact `dev.spikard:spikard-kotlin`, and the oldest Java and .NET versions that the packages accept.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
-- JSON-RPC: `params` are validated against the request schema of the route. A failure answers `-32602` with the problem document as an object in `error.data.details`. The declared dependencies of the route are injected, and a 4xx or 5xx response from a handler is an error instead of a result.
-- JSON-RPC: the content type of a request is compared by media type, and the request data of a method call always has the content type `application/json`.
+- JSON-RPC: a validation failure answers `-32602` with the problem document as an object in `error.data.details`, and a 4xx or 5xx response from a handler is an error instead of a result.
+- JSON-RPC: the request data of a method call always has the content type `application/json`.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
 - `spikard generate` writes the same output on every run. The order of AsyncAPI, GraphQL, Protobuf and OpenRPC types, PHP controllers and Zod schemas changed from run to run.
 - `spikard generate openapi` for TypeScript declares Zod schemas that refer to each other in a cycle; it left them out. A component that is not an object keeps its type instead of `z.unknown()`.
