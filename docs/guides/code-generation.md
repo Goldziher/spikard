@@ -387,11 +387,13 @@ The names of parameters do not distinguish addresses: `/rooms/{id}` and `/rooms/
 - When the security requirements of the channels differ, none of them gets code either.
 - Otherwise the first channel gets the code and the others get none.
 
-Each channel without code has its own warning with all the reasons.
+Each channel without code has its own warning with all the reasons. Security requirements are compared separately for
+receiving and for sending.
 
 Different addresses can also fit the same request, such as `/rooms/{id}` and `/rooms/public`. The channels get code as
 usual. When their security requirements differ, each of them has a warning that names the other one, unless neither gets
-code.
+code. A channel without code because an earlier channel has the same address is left out of these warnings: the earlier
+channel stands for it.
 
 ### Server-Sent Events Example
 

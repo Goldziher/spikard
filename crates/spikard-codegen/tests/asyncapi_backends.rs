@@ -625,6 +625,136 @@ fn overlapping_addresses_with_the_same_security_are_not_reported() {
     }
 }
 
+/// Give `a` and `b` one operation for each direction, protected with `bearer` where `is_secured` says so
+/// for receiving and for sending.
+fn both_directions(source: &mut Value, a: [bool; 2], b: [bool; 2]) {
+    for (id, name, is_secured) in [("a", "A", a), ("b", "B", b)] {
+        for (action, is_secured) in ["receive", "send"].into_iter().zip(is_secured) {
+            let key = if action == "receive" {
+                format!("on{name}")
+            } else {
+                format!("send{name}")
+            };
+            let reference = format!("#/channels/{id}");
+            source["operations"][key.as_str()] = json!({ "action": action, "channel": { "$ref": reference } });
+            if is_secured {
+                protect(source, &key, "bearer");
+            }
+        }
+    }
+}
+
+/// Documents in which `a` and `b` name the same scheme but let an anonymous client do different things.
+fn different_directions(a: &str, b: &str) -> Vec<Value> {
+    let mut documents = Vec::new();
+    for (for_a, for_b) in [([true, false], [false, true]), ([false, true], [true, false])] {
+        let mut source = neighbours(a, b);
+        both_directions(&mut source, for_a, for_b);
+        documents.push(source);
+    }
+    // Only one of the channels has the open operation.
+    for (id, operation) in [("a", "sendA"), ("b", "sendB")] {
+        let mut source = neighbours(a, b);
+        protect(&mut source, "onA", "bearer");
+        protect(&mut source, "onB", "bearer");
+        let reference = format!("#/channels/{id}");
+        source["operations"][operation] = json!({ "action": "send", "channel": { "$ref": reference } });
+        documents.push(source);
+    }
+    documents
+}
+
+#[test]
+fn security_is_compared_for_each_direction() {
+    for backend in Backend::ALL {
+        let reasons = if backend == Backend::Rust {
+            format!("{REFUSED}{OWN_SECURITY}; {SHARED_SECURITY}")
+        } else {
+            format!("{REFUSED}{DIFFERENT_SECURITY}")
+        };
+        for source in different_directions("/rooms/{id}", "/rooms/{name}") {
+            let project = project(backend, &source.to_string());
+            let routes = file(&project, "routes");
+            assert!(!routes.contains("\"/rooms/"), "{backend:?}\n{routes}");
+            for id in ["a", "b"] {
+                assert_eq!(about(&project, id, REFUSED), [reasons.as_str()], "{backend:?} {id}");
+            }
+        }
+        for (a, b) in [("/rooms/{id}", "/rooms/public"), ("/rooms/public", "/rooms/{id}")] {
+            for source in different_directions(a, b) {
+                let project = project(backend, &source.to_string());
+                // The Rust back end has code for neither of them.
+                let expected = usize::from(backend != Backend::Rust);
+                for (id, other) in [("a", "b"), ("b", "a")] {
+                    let overlap = format!("of the channel `{other}`, which has other security requirements");
+                    assert_eq!(about(&project, id, &overlap).len(), expected, "{backend:?} {id}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_same_security_is_not_a_difference() {
+    let open = neighbours("/rooms/{id}", "/rooms/{name}");
+    let mut on_both = open.clone();
+    both_directions(&mut on_both, [true, true], [true, true]);
+    // `b` only receives, with the requirement that `a` has for both directions.
+    let mut on_one = on_both.clone();
+    on_one["operations"]
+        .as_object_mut()
+        .expect("operations")
+        .remove("sendB");
+    // `a` only receives and `b` only sends.
+    let mut apart = open;
+    protect(&mut apart, "onA", "bearer");
+    protect(&mut apart, "onB", "bearer");
+    apart["operations"]["onB"]["action"] = json!("send");
+    for backend in Backend::ALL.into_iter().filter(|backend| *backend != Backend::Rust) {
+        for source in [&on_both, &on_one, &apart] {
+            let project = project(backend, &source.to_string());
+            assert!(about(&project, "a", REFUSED).is_empty(), "{backend:?}\n{source}");
+            assert_eq!(
+                about(&project, "b", REFUSED),
+                [format!("{REFUSED}another channel has the same address")],
+                "{backend:?}\n{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_overlap_names_the_first_channel_with_an_address() {
+    const START: &str = "the address overlaps";
+    for (public, public_operation, first, second) in [("c", "onC", "a", "b"), ("a", "onA", "b", "c")] {
+        let mut source = neighbours("/rooms/{x}", "/rooms/{y}");
+        source["channels"]["c"]["address"] = json!("/rooms/{z}");
+        source["channels"][public]["address"] = json!("/rooms/public");
+        protect(&mut source, public_operation, "bearer");
+        for backend in Backend::ALL {
+            let project = project(backend, &source.to_string());
+            assert_eq!(
+                about(&project, second, "")
+                    .into_iter()
+                    .filter(|message| message.starts_with(REFUSED) || message.starts_with(START))
+                    .collect::<Vec<_>>(),
+                [format!("{REFUSED}another channel has the same address")],
+                "{backend:?}"
+            );
+            for (id, other) in [(public, first), (first, public)] {
+                let reported = about(&project, id, START);
+                assert_eq!(reported.len(), 1, "{backend:?} {id} {reported:?}");
+                assert!(
+                    reported
+                        .iter()
+                        .all(|message| message.contains(&format!("of the channel `{other}`"))),
+                    "{backend:?} {id} {reported:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn a_channel_without_a_sample_has_no_test() {
     let source = document(

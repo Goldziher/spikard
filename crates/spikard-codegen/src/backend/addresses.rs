@@ -1,8 +1,9 @@
 //! Which channels get code when their addresses fit the same requests.
 //!
 //! The runtime opens a request with one handler, so channels with the same address are treated alike: when
-//! one of them cannot have code or their security requirements differ, none of them gets it. The result
-//! does not depend on their order in the document.
+//! one of them cannot have code or their security requirements differ, none of them gets it. Whether an
+//! address gets code does not depend on the order in the document. When it does, the first channel with the
+//! address has the code.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ptr;
@@ -60,15 +61,55 @@ const DIFFERENT_SECURITY: &str = "another channel with the same address has othe
 /// The scopes of the schemes that a client needs together.
 type Alternative<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
 
-/// The alternatives of the channel and of its operations, without the lists that an anonymous client
-/// satisfies.
-type Requirements<'a> = BTreeSet<BTreeSet<Alternative<'a>>>;
+/// The lists of alternatives that a client has to satisfy together. Empty when an anonymous client is
+/// allowed.
+type Requirement<'a> = BTreeSet<BTreeSet<Alternative<'a>>>;
+
+/// What a client needs to use a channel, by direction. The operations of one direction are not told apart.
+#[derive(PartialEq, Eq)]
+struct Access<'a> {
+    receive: BTreeSet<Requirement<'a>>,
+    send: BTreeSet<Requirement<'a>>,
+}
+
+impl<'a> Access<'a> {
+    fn of(stream: &'a Stream) -> Self {
+        let direction = |action: StreamAction| -> BTreeSet<_> {
+            stream
+                .operations
+                .iter()
+                .filter(|operation| operation.action == action)
+                .map(|operation| requirement([&stream.security, &operation.security]))
+                .collect()
+        };
+        let mut receive = direction(StreamAction::Receive);
+        let mut send = direction(StreamAction::Send);
+        if receive.is_empty() && send.is_empty() {
+            receive.insert(requirement([&stream.security]));
+        }
+        // A direction without operations gives a client nothing, so it must not count as a difference.
+        if receive.is_empty() {
+            receive.clone_from(&send);
+        } else if send.is_empty() {
+            send.clone_from(&receive);
+        }
+        Self { receive, send }
+    }
+
+    /// Whether an anonymous client cannot use the whole channel.
+    fn is_secured(&self) -> bool {
+        self.receive
+            .iter()
+            .chain(&self.send)
+            .any(|requirement| !requirement.is_empty())
+    }
+}
 
 struct Channel<'a> {
     stream: &'a Stream,
     route: String,
     causes: Vec<Cause>,
-    requirements: Requirements<'a>,
+    access: Access<'a>,
 }
 
 /// The decision for a channel, before the overlaps are known.
@@ -84,12 +125,12 @@ pub(super) fn plans(streams: &[Stream], language: &Streams) -> Vec<Plan> {
     let channels: Vec<_> = streams
         .iter()
         .map(|stream| {
-            let requirements = requirements(stream);
+            let access = Access::of(stream);
             Channel {
                 stream,
                 route: route(&stream.address),
-                causes: causes(stream, !requirements.is_empty(), language),
-                requirements,
+                causes: causes(stream, access.is_secured(), language),
+                access,
             }
         })
         .collect();
@@ -125,13 +166,13 @@ pub(super) fn plans(streams: &[Stream], language: &Streams) -> Vec<Plan> {
 
 /// Whether an anonymous client cannot use the whole channel.
 pub(super) fn is_secured(stream: &Stream) -> bool {
-    !requirements(stream).is_empty()
+    Access::of(stream).is_secured()
 }
 
-fn requirements(stream: &Stream) -> Requirements<'_> {
-    let operations = stream.operations.iter().map(|operation| operation.security.as_slice());
-    std::iter::once(stream.security.as_slice())
-        .chain(operations)
+/// All of `lists`, without those that an anonymous client satisfies.
+fn requirement<'a, const N: usize>(lists: [&'a Vec<SecurityRequirement>; N]) -> Requirement<'a> {
+    lists
+        .into_iter()
         .filter(|alternatives| {
             !alternatives.is_empty() && alternatives.iter().all(|alternative| !alternative.schemes.is_empty())
         })
@@ -177,7 +218,7 @@ fn fate(channel: &Channel<'_>, index: usize, channels: &[Channel<'_>], language:
     let mut reasons: Vec<_> = channel.causes.iter().map(|cause| cause.own()).collect();
     reasons.extend(shared.into_iter().map(Cause::shared));
     // Without the request, a requirement is a cause already.
-    if language.has_request && others().any(|other| other.requirements != channel.requirements) {
+    if language.has_request && others().any(|other| other.access != channel.access) {
         reasons.push(DIFFERENT_SECURITY);
     }
     if !reasons.is_empty() {
@@ -200,7 +241,7 @@ fn overlap(channel: &Channel<'_>, fate: &Fate, other: &Channel<'_>, other_fate: 
         (Fate::Refused(_), Fate::Refused(_)) | (Fate::Duplicate, _) | (_, Fate::Duplicate) => return None,
     };
     let is_reported = channel.route != other.route
-        && channel.requirements != other.requirements
+        && channel.access != other.access
         && overlaps(&channel.stream.address, &other.stream.address);
     is_reported.then(|| {
         format!(
