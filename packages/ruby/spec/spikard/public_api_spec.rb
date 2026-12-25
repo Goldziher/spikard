@@ -139,7 +139,7 @@ RSpec.describe Spikard do
     signatures = methods.to_h { |name| [name.to_s, signature(Spikard::App.instance_method(name))] }
 
     expect(signatures).to(eq(app_methods))
-    expect(signature(Spikard::App.instance_method(:initialize))).to(eq("config:"))
+    expect(signature(Spikard::App.instance_method(:initialize))).to(eq("config:, workers:"))
   end
 
   it "has no public module function that runs an application" do
