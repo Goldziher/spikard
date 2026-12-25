@@ -216,8 +216,12 @@ class BindingLegTests(unittest.TestCase):
     def test_only_a_step_that_runs_tests_is_named_test(self) -> None:
         """A build or a lint under the name of a test is a false claim."""
         named = [step for step in self.job["steps"] if re.search(r"\btests?\b", step.get("name", ""), re.IGNORECASE)]
-        assert [step["run"] for step in named] == ["python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"]
-        assert named[0]["if"] == "matrix.package-tests"
+        package, deno = named
+        assert package["run"] == "python3 scripts/ci/python/package_tests.py ${{ matrix.language }}"
+        assert package["if"] == "matrix.package-tests"
+        assert "pnpm run test:deno" in deno["run"]
+        assert re.search(r"\^ok \\\| [1-9]\d* passed \\\| 0 failed", deno["run"]), "the step has to count the tests"
+        assert "matrix.language == 'wasm'" in deno["if"]
 
     def test_the_node_suite_runs_the_tests_of_the_package(self) -> None:
         """alef writes the package.json of the binding, so the workspace root declares vitest."""
