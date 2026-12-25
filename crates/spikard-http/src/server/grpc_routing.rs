@@ -37,6 +37,15 @@ impl From<tonic::Status> for GrpcFailure {
     }
 }
 
+/// Convert the failure to read the message of a request. A message over the size limit is not a quota: the same
+/// request always fails, so the client must not retry it.
+fn message_failure(status: tonic::Status) -> GrpcFailure {
+    match status.code() {
+        tonic::Code::ResourceExhausted => GrpcFailure::new(StatusCode::PAYLOAD_TOO_LARGE, status.message()),
+        _ => status.into(),
+    }
+}
+
 impl From<GrpcFailure> for Error {
     fn from(GrpcFailure { status, message }: GrpcFailure) -> Self {
         match status {
@@ -51,6 +60,8 @@ impl From<GrpcFailure> for Error {
                 Self::from(Self::HandlerStatus(status).to_problem().with_detail(message))
             }
             status => {
+                // ~keep The answer logs `request failed` too, but `HandlerStatus` has no source, so only this
+                // ~keep event has the cause.
                 tracing::warn!(status = status.as_u16(), error = %message, "gRPC call failed");
                 Self::HandlerStatus(status)
             }
@@ -213,7 +224,7 @@ async fn handle_unary_request(
 
     let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
         Ok(message) => message,
-        Err(status) => return Err(status.into()),
+        Err(status) => return Err(message_failure(status)),
     };
 
     let mut tonic_request = tonic::Request::new(payload);
@@ -296,7 +307,7 @@ async fn handle_server_streaming_request(
 
     let payload = match parse_unary_grpc_message(&body_bytes, max_message_size, request_encoding, compression_enabled) {
         Ok(message) => message,
-        Err(status) => return Err(status.into()),
+        Err(status) => return Err(message_failure(status)),
     };
 
     let mut tonic_request = tonic::Request::new(payload);
@@ -553,7 +564,10 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(response.headers()["retry-after"], "1");
-        assert_eq!(response.headers()["content-type"], "application/problem+json");
+        assert_eq!(
+            response.headers()["content-type"],
+            spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+        );
     }
 
     struct EchoHandler;
@@ -871,6 +885,49 @@ mod tests {
         let GrpcFailure { status, message } = result.unwrap_err();
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
         assert!(message.contains("Message exceeds maximum size"));
+    }
+
+    #[tokio::test]
+    async fn a_frame_over_the_message_limit_is_too_large_and_not_retryable() {
+        const LIMIT: usize = 100;
+        let declared_length = Bytes::from_static(&[0, 0, 0, 4, 0]);
+
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&[b'x'; 1000]).expect("the payload compresses");
+        let compressed = encoder.finish().expect("the payload compresses");
+        assert!(compressed.len() < LIMIT, "the read limit of the body must not apply");
+        let mut inflated = encode_grpc_message(Bytes::from(compressed))
+            .expect("the payload frames")
+            .to_vec();
+        inflated[0] = 1;
+
+        for rpc_mode in [RpcMode::Unary, RpcMode::ServerStreaming] {
+            for (body, cause) in [
+                (declared_length.clone(), "exceeds maximum allowed size"),
+                (Bytes::from(inflated.clone()), "Decompressed message size 1000"),
+            ] {
+                let mut registry = GrpcRegistry::new();
+                registry.register_service("test.EchoService", Arc::new(EchoHandler), rpc_mode);
+                let mut config = GrpcConfig::default();
+                config.max_message_size = LIMIT;
+                config.enable_compression = true;
+                let request = Request::builder()
+                    .uri("/test.EchoService/Echo")
+                    .header("content-type", "application/grpc")
+                    .header("grpc-encoding", "gzip")
+                    .body(Body::from(body))
+                    .expect("a valid request");
+
+                let failure = route_grpc_request(Arc::new(registry), &config, request)
+                    .await
+                    .expect_err("the message is over the limit");
+                assert!(failure.message.contains(cause), "{}", failure.message);
+
+                let response = Error::from(failure).into_axum();
+                assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+                assert!(!response.headers().contains_key("retry-after"));
+            }
+        }
     }
 
     #[tokio::test]
