@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Spikard\Php\RouteBuilder;
 use Spikard\Php\ServerConfig;
 
 /**
@@ -16,6 +17,8 @@ use Spikard\Php\ServerConfig;
 final class ServerConfigTest extends TestCase
 {
     private const float START_TIMEOUT_SECONDS = 15.0;
+
+    private const int LARGE_FIELD_BYTES = 5 * 1024 * 1024;
 
     /** @var resource|null */
     private $server = null;
@@ -64,6 +67,20 @@ final class ServerConfigTest extends TestCase
         self::assertSame(422, $status);
     }
 
+    /** The server runs with the default `memory_limit` of PHP, 128M. */
+    public function test_a_large_body_does_not_stop_the_server(): void
+    {
+        $this->startServer(['maxBodySize' => 2 * self::LARGE_FIELD_BYTES]);
+
+        $name = str_repeat('a', self::LARGE_FIELD_BYTES);
+        [$large, , $body] = $this->request('POST', '/users', ['name' => $name, 'age' => 30]);
+        [$next] = $this->request('POST', '/users', ['name' => 'Alice', 'age' => 30]);
+
+        self::assertSame(200, $large);
+        self::assertGreaterThan(self::LARGE_FIELD_BYTES, strlen($body));
+        self::assertSame(200, $next);
+    }
+
     public function test_the_server_answers_after_a_handler_threw(): void
     {
         $this->startServer([]);
@@ -91,6 +108,24 @@ final class ServerConfigTest extends TestCase
         $this->expectExceptionMessage($message);
 
         app_run([], $json);
+    }
+
+    #[DataProvider('invalidConfigurations')]
+    public function test_the_router_rejects_an_invalid_configuration(string $json, string $message): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage($message);
+
+        app_into_router([], $json);
+    }
+
+    public function test_the_router_is_built_from_registrations_and_a_configuration(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        $registration = ['route', [new RouteBuilder('Get', '/x')], static fn(): array => []];
+
+        app_into_router([$registration], '{"port":9000}');
     }
 
     /** @return iterable<string, array{string, string}> */
