@@ -20,15 +20,11 @@ fn an_unknown_order_is_a_not_found_problem() -> TestResult {
 
     assert_eq!(reply.status, 404);
     assert_eq!(reply.header("content-type"), Some("application/problem+json"));
-    assert_eq!(
-        reply.json()?,
-        json!({
-            "type": "https://goldziher.github.io/spikard/errors/not-found",
-            "title": "Resource Not Found",
-            "status": 404,
-            "detail": "There is no such order",
-        })
-    );
+    let problem = reply.json()?;
+    assert_eq!(problem["type"], "https://goldziher.github.io/spikard/errors/not-found");
+    assert_eq!(problem["title"], "Resource Not Found");
+    assert_eq!(problem["status"], 404);
+    assert_eq!(problem["detail"], "There is no such order");
     Ok(())
 }
 
@@ -38,16 +34,13 @@ fn cancelling_a_shipped_order_is_a_conflict() -> TestResult {
 
     let conflict = server.delete("/orders/2")?;
     assert_eq!(conflict.status, 409);
-    assert_eq!(
-        conflict.json()?,
-        json!({
-            "type": "https://example.com/problems/order-shipped",
-            "title": "Order Already Shipped",
-            "status": 409,
-            "detail": "A shipped order cannot be cancelled",
-            "order_id": "2",
-        })
-    );
+    let problem = conflict.json()?;
+    assert_eq!(problem["type"], "https://example.com/problems/order-shipped");
+    assert_eq!(problem["title"], "Order Already Shipped");
+    assert_eq!(problem["status"], 409);
+    assert_eq!(problem["detail"], "A shipped order cannot be cancelled");
+    assert_eq!(problem["code"], "order_shipped");
+    assert_eq!(problem["order_id"], "2");
 
     let cancelled = server.delete("/orders/1")?;
     assert_eq!(cancelled.status, 200);
