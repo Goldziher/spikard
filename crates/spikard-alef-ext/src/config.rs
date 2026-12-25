@@ -21,6 +21,18 @@ pub struct HttpExtensionConfig {
     pub sse_routes: Vec<SseRouteDef>,
     #[serde(default, rename = "error_types")]
     pub error_types: Vec<ErrorTypeDef>,
+    #[serde(default)]
+    pub go_native: Option<GoNativeConfig>,
+}
+
+/// Native library archives a release publishes for the Go binding.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoNativeConfig {
+    /// Archive file name with `{version}` and `{platform}` placeholders.
+    pub asset_name: String,
+    /// Rust target triples an archive is built for.
+    pub targets: Vec<String>,
 }
 
 impl HttpExtensionConfig {

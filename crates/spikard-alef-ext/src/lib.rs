@@ -1,9 +1,9 @@
 //! spikard-alef-ext — Alef HTTP extension for the spikard polyglot framework.
 //!
 //! This crate implements [`alef::Extension`] for spikard. It emits the ergonomic
-//! `App` layers and, from the `error_types` in `spikard-http.toml`, the Ruby and
-//! Elixir error classes. Lifecycle hooks and WebSocket/SSE routes are parsed from
-//! that file but no emitter produces output from them.
+//! `App` layers and, from `spikard-http.toml`, the Ruby and Elixir error classes
+//! (`error_types`) and the Go native archive names (`go_native`). Lifecycle hooks and
+//! WebSocket/SSE routes are parsed from that file but no emitter produces output from them.
 //!
 //! # Usage
 //!
@@ -168,6 +168,9 @@ impl Extension for HttpExtension {
     /// Also removes the `FromHandle` decoders alef emits in `binding.go` for types the Go
     /// binding excludes; see [`emit::go::drop_orphaned_handle_decoders`].
     ///
+    /// Also points the Go native-library installer and link flags at the archives a release publishes;
+    /// see [`emit::go_native::use_release_archives`].
+    ///
     /// For Python and Ruby, compile the service glue from a file this extension can rewrite; see
     /// [`emit::service_api`].
     ///
@@ -195,6 +198,7 @@ impl Extension for HttpExtension {
             Language::Go => {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
+                emit::go_native::use_release_archives(files, self.loaded_config())?;
             }
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Ruby => emit::magnus::transform(api, files)?,
