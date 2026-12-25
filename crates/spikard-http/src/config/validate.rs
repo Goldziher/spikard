@@ -1,6 +1,8 @@
 //! The settings that no server can use.
 
 use super::ServerConfig;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::BackgroundTaskConfig;
 use crate::auth::ApiKeyVerifier;
 use crate::auth::jwt::JwtVerifier;
 #[cfg(not(target_arch = "wasm32"))]
@@ -8,6 +10,8 @@ use crate::rate_limiter::RateLimiter;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::server::{client_address::TrustedProxies, layers::compression, security_headers::SecurityHeaders};
 use crate::{ConfigError, Route};
+#[cfg(not(target_arch = "wasm32"))]
+use tokio::sync::Semaphore;
 
 impl ServerConfig {
     /// Check the settings of the server without starting it.
@@ -29,6 +33,7 @@ impl ServerConfig {
             if let Some(config) = &self.rate_limit {
                 RateLimiter::from_config("rate_limit", config)?;
             }
+            check_background_tasks(&self.background_tasks)?;
         }
         if let Some(config) = &self.jwt_auth {
             JwtVerifier::from_config("server.jwt_auth", config)?;
@@ -112,6 +117,27 @@ impl ServerConfig {
     }
 }
 
+/// Check the sizes, which count only when background tasks are on.
+#[cfg(not(target_arch = "wasm32"))]
+fn check_background_tasks(config: &BackgroundTaskConfig) -> Result<(), ConfigError> {
+    if !config.enabled {
+        return Ok(());
+    }
+    // ~keep The queue of tokio panics for a size outside this range.
+    for (setting, value) in [
+        ("max_queue_size", config.max_queue_size),
+        ("max_concurrent_tasks", config.max_concurrent_tasks),
+    ] {
+        if !(1..=Semaphore::MAX_PERMITS).contains(&value) {
+            return Err(ConfigError::InvalidValue {
+                field: format!("background_tasks.{setting}"),
+                reason: format!("{value} is not between 1 and {}", Semaphore::MAX_PERMITS),
+            });
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +153,58 @@ mod tests {
         for config in [ServerConfig::default(), ServerConfig::development()] {
             assert!(config.validate().is_ok(), "{config:?}");
         }
+    }
+
+    fn with_background_tasks(config: BackgroundTaskConfig) -> ServerConfig {
+        ServerConfig {
+            background_tasks: BackgroundTaskConfig {
+                enabled: true,
+                ..config
+            },
+            ..ServerConfig::default()
+        }
+    }
+
+    #[test]
+    fn background_tasks_need_sizes_that_the_queue_can_have() {
+        for value in [0, usize::MAX] {
+            let queue = BackgroundTaskConfig {
+                max_queue_size: value,
+                ..BackgroundTaskConfig::default()
+            };
+            let concurrency = BackgroundTaskConfig {
+                max_concurrent_tasks: value,
+                ..BackgroundTaskConfig::default()
+            };
+            for (name, config) in [("max_queue_size", queue), ("max_concurrent_tasks", concurrency)] {
+                let error = with_background_tasks(config).validate().expect_err(name);
+
+                assert!(
+                    matches!(&error, ConfigError::InvalidValue { field, .. } if *field == format!("background_tasks.{name}")),
+                    "{error}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_sizes_of_background_tasks_do_not_count_when_they_are_off() {
+        let config = ServerConfig {
+            background_tasks: BackgroundTaskConfig {
+                enabled: false,
+                max_queue_size: 0,
+                max_concurrent_tasks: 0,
+                ..BackgroundTaskConfig::default()
+            },
+            ..ServerConfig::default()
+        };
+
+        assert!(config.validate().is_ok());
+        assert!(
+            with_background_tasks(BackgroundTaskConfig::default())
+                .validate()
+                .is_ok()
+        );
     }
 
     #[test]
