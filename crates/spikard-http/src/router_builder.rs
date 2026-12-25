@@ -1,16 +1,29 @@
 //! The builder that takes every route of an application and builds one router from them.
 
+use crate::auth::credential_headers;
 use crate::error::BuildError;
 use crate::grpc::GrpcRegistry;
-use crate::server::Step;
-use crate::server::layers::StepProbe;
-use crate::server::route_table::{RouteFamily, check_template, template_of};
-use crate::service::AppService;
+use crate::jsonrpc::{
+    JsonRpcMethodRegistry, JsonRpcRouter, JsonRpcState, MethodMetadata, generate_openrpc_spec, handle_jsonrpc,
+};
+use crate::server::api_documents::{self, DocumentEndpoint};
+use crate::server::client_address::TrustedProxies;
+use crate::server::grpc_routing::GrpcServices;
+use crate::server::layers::{LayerState, StepProbe};
+use crate::server::pipeline::RouteRuntime;
+use crate::server::policy::{PolicyResolver, PolicyTable};
+use crate::server::route_table::{Endpoint, NewRoute, RouteFamily, RouteTable, check_template, template_of};
+use crate::server::security_headers::SecurityHeaders;
+use crate::server::stack::Stack;
+use crate::server::{Step, static_files};
+use crate::service::{AppResources, AppService};
 use crate::sse::{SseEventProducer, SseState, sse_handler};
 use crate::websocket::{WebSocketHandler, WebSocketState, websocket_handler};
-use crate::{Handler, Route, RouteMetadata, ServerConfig};
+use crate::{Handler, JsonRpcConfig, JsonRpcMethodInfo, Route, RouteMetadata, ServerConfig};
 use axum::Router as AxumRouter;
-use axum::routing::{MethodRouter, get};
+use axum::http::Method;
+use axum::routing::{MethodRouter, get, post};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 /// A handler route with the metadata for the API documents.
@@ -113,6 +126,9 @@ impl RouterBuilder {
     }
 
     /// Serve the gRPC services of a registry, with the settings in `ServerConfig::grpc`.
+    ///
+    /// Only tests can fill a [`GrpcRegistry`], so only they can call this. ~keep
+    #[cfg(test)]
     pub(crate) fn grpc(&mut self, registry: Arc<GrpcRegistry>) -> &mut Self {
         self.grpc = Some(registry);
         self
@@ -136,6 +152,259 @@ impl RouterBuilder {
     ///
     /// Returns [`BuildError`] when a setting or a route is not valid, or when two routes conflict.
     pub fn build(self) -> Result<AppService, BuildError> {
-        todo!("phase one of the router build")
+        let Self {
+            config,
+            handlers,
+            connections,
+            attached,
+            grpc,
+            probe,
+        } = self;
+        let credential_headers = credential_headers(&config, handlers.iter().map(|handler| &handler.route));
+        let security_headers = SecurityHeaders::try_from(&config.security_headers)?;
+        let trusted_proxies = TrustedProxies::from_config("trusted_proxies", &config.trusted_proxies)?;
+
+        let mut routes = RouteCollector::new(&config, probe.clone())?;
+        let supplied_openrpc = api_documents::supplied_openrpc(handlers.iter().map(|handler| &handler.route))?;
+        let metadata = routes.add_handlers(handlers)?;
+        for ConnectionRoute {
+            family,
+            template,
+            service,
+        } in connections
+        {
+            routes.add_service(family, Some(Method::GET), template, service)?;
+        }
+        for router in attached {
+            routes.table.attach(router);
+        }
+        routes.add_static_files()?;
+        routes.add_documents(&metadata)?;
+        routes.add_jsonrpc(supplied_openrpc)?;
+        let (table, policies) = routes.finish()?;
+
+        // Last, so that a build that fails starts no background task. ~keep
+        let resources = AppResources::start(&config.background_tasks)?;
+        let stack = Stack {
+            state: LayerState {
+                policies: Arc::new(policies),
+                trusted_proxies: Arc::new(trusted_proxies),
+                resources: Arc::new(resources),
+                probe,
+            },
+            credential_headers,
+            security_headers,
+            grpc: grpc.and_then(|registry| GrpcServices::new(registry, config.grpc.unwrap_or_default())),
+            http_trace: config.enable_http_trace,
+        };
+        Ok(AppService::new(stack.assemble(table)))
     }
+}
+
+/// Phase one of the build: every route goes through [`RouteTable::insert`] with a policy of the resolver.
+struct RouteCollector<'a> {
+    config: &'a ServerConfig,
+    policies: PolicyResolver,
+    table: RouteTable,
+    /// The handler routes that are JSON-RPC methods too
+    methods: Vec<(JsonRpcMethodInfo, Arc<RouteRuntime>)>,
+    probe: StepProbe,
+}
+
+impl<'a> RouteCollector<'a> {
+    fn new(config: &'a ServerConfig, probe: StepProbe) -> Result<Self, BuildError> {
+        Ok(Self {
+            config,
+            policies: PolicyResolver::new(config)?,
+            table: RouteTable::default(),
+            methods: Vec::new(),
+            probe,
+        })
+    }
+
+    /// Add the routes of the application. Returns their metadata, for the API documents.
+    fn add_handlers(&mut self, handlers: Vec<HandlerRoute>) -> Result<Vec<RouteMetadata>, BuildError> {
+        let mut described = Vec::with_capacity(handlers.len());
+        for HandlerRoute {
+            route,
+            metadata,
+            handler,
+        } in handlers
+        {
+            described.push(metadata);
+            self.add_handler(route, handler)?;
+        }
+        Ok(described)
+    }
+
+    fn add_handler(&mut self, route: Route, handler: Arc<dyn Handler>) -> Result<(), BuildError> {
+        let family = if handler.capabilities().static_response.is_some() {
+            RouteFamily::StaticResponse
+        } else {
+            RouteFamily::User
+        };
+        let template = template_of(&route.path);
+        let policy = self.policies.resolve(family, &template, &route)?;
+        let method = Method::from(&route.method);
+        let jsonrpc_method = route.jsonrpc_method.clone();
+
+        let runtime = Arc::new(RouteRuntime::new(
+            route,
+            handler,
+            Arc::clone(&policy),
+            self.config.di_container.clone(),
+            &self.config.multipart,
+            self.probe.clone(),
+        ));
+        self.table.insert(NewRoute {
+            family,
+            method: Some(method),
+            template,
+            endpoint: Endpoint::Handler(Arc::clone(&runtime)),
+            policy,
+        })?;
+        self.methods.extend(jsonrpc_method.map(|method| (method, runtime)));
+        Ok(())
+    }
+
+    fn add_service(
+        &mut self,
+        family: RouteFamily,
+        method: Option<Method>,
+        template: String,
+        service: MethodRouter,
+    ) -> Result<(), BuildError> {
+        let policy = self.policies.resolve_service(family, &template);
+        let endpoint = if family == RouteFamily::WebSocket {
+            Endpoint::Upgrade(service)
+        } else {
+            Endpoint::Service(service)
+        };
+        self.table
+            .insert(NewRoute {
+                family,
+                method,
+                template,
+                endpoint,
+                policy,
+            })
+            .map(drop)
+    }
+
+    fn add_static_files(&mut self) -> Result<(), BuildError> {
+        let config = self.config;
+        for directory in &config.static_files {
+            let endpoint = static_files::endpoint(directory)?;
+            for template in endpoint.templates {
+                self.add_service(RouteFamily::StaticFiles, None, template, endpoint.service.clone())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Add the OpenAPI and AsyncAPI documents, if they are enabled.
+    fn add_documents(&mut self, routes: &[RouteMetadata]) -> Result<(), BuildError> {
+        let config = self.config;
+        if let Some(openapi) = config.openapi.as_ref().filter(|openapi| openapi.enabled) {
+            for endpoint in api_documents::openapi(openapi, routes, config)? {
+                self.add_document(endpoint)?;
+            }
+        }
+        if let Some(asyncapi) = config.asyncapi.as_ref().filter(|asyncapi| asyncapi.enabled) {
+            for endpoint in api_documents::asyncapi(asyncapi) {
+                self.add_document(endpoint)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn add_document(&mut self, endpoint: DocumentEndpoint) -> Result<(), BuildError> {
+        self.add_service(
+            RouteFamily::Documentation,
+            Some(endpoint.method),
+            endpoint.template,
+            endpoint.service,
+        )
+    }
+
+    /// Add the JSON-RPC endpoint and its OpenRPC document, if JSON-RPC is enabled.
+    fn add_jsonrpc(&mut self, supplied_document: Option<Value>) -> Result<(), BuildError> {
+        let config = self.config;
+        let Some(jsonrpc) = config.jsonrpc.as_ref().filter(|jsonrpc| jsonrpc.enabled) else {
+            if supplied_document.is_some() {
+                tracing::warn!(
+                    "a route supplies an OpenRPC spec document, but JSON-RPC is not enabled, so no \
+                     /openrpc.json endpoint is served and the document is unused"
+                );
+            }
+            return Ok(());
+        };
+
+        let registry = jsonrpc_registry(std::mem::take(&mut self.methods));
+        let document = match supplied_document {
+            Some(document) => document,
+            None => generate_openrpc_spec(&registry, config).map_err(|reason| BuildError::Documentation { reason })?,
+        };
+        self.add_service(
+            RouteFamily::JsonRpc,
+            Some(Method::POST),
+            jsonrpc.endpoint_path.clone(),
+            jsonrpc_endpoint(jsonrpc, registry),
+        )?;
+        self.add_document(api_documents::openrpc(&document))
+    }
+
+    /// The complete table and the policies of its routes.
+    fn finish(mut self) -> Result<(RouteTable, PolicyTable), BuildError> {
+        self.table.add_trailing_slash_routes();
+        self.policies.check_public_routes()?;
+        let policies = PolicyTable::new(&self.table, self.policies.default_policy());
+        Ok((self.table, policies))
+    }
+}
+
+/// The registry of the JSON-RPC methods.
+fn jsonrpc_registry(methods: Vec<(JsonRpcMethodInfo, Arc<RouteRuntime>)>) -> Arc<JsonRpcMethodRegistry> {
+    let registry = JsonRpcMethodRegistry::new();
+    for (info, runtime) in methods {
+        let mut metadata = MethodMetadata::new(&info.method_name)
+            .with_params_schema(info.params_schema.unwrap_or_else(|| json!({})))
+            .with_result_schema(info.result_schema.unwrap_or_else(|| json!({})));
+        if let Some(description) = info.description {
+            metadata = metadata.with_description(description);
+        }
+        if info.deprecated {
+            metadata = metadata.mark_deprecated();
+        }
+        for tag in info.tags {
+            metadata = metadata.with_tag(tag);
+        }
+
+        let route = &runtime.route;
+        match registry.register(&info.method_name, Arc::clone(&runtime.handler), metadata) {
+            Ok(()) => tracing::debug!(
+                rpc.method = %info.method_name,
+                method = route.method.as_str(),
+                route = %route.path,
+                handler = %route.handler_name,
+                "Registered JSON-RPC method"
+            ),
+            Err(error) => tracing::warn!(
+                rpc.method = %info.method_name,
+                method = route.method.as_str(),
+                route = %route.path,
+                %error,
+                "Failed to register JSON-RPC method"
+            ),
+        }
+    }
+    Arc::new(registry)
+}
+
+fn jsonrpc_endpoint(config: &JsonRpcConfig, registry: Arc<JsonRpcMethodRegistry>) -> MethodRouter {
+    let router = JsonRpcRouter::new(registry, config.enable_batch, config.max_batch_size);
+    let state = JsonRpcState {
+        router: Arc::new(router),
+    };
+    post(handle_jsonrpc).with_state(Arc::new(state))
 }

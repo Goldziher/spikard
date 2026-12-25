@@ -5,7 +5,6 @@
 //! updates the pins; it reads the [`Asset`] constants in this file, so keep their layout. ~keep
 
 use crate::OpenApiConfig;
-use axum::Router as AxumRouter;
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
 
@@ -59,13 +58,6 @@ impl Asset {
             self.integrity
         )
     }
-}
-
-/// Add the Swagger UI and ReDoc pages to `app`, at the paths `config` sets.
-pub(crate) fn mount(app: AxumRouter, config: &OpenApiConfig) -> AxumRouter {
-    pages(config)
-        .into_iter()
-        .fold(app, |app, (path, page)| app.route(&path, page))
 }
 
 /// The path and the endpoint of the Swagger UI page and of the ReDoc page, for the route table.

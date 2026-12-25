@@ -7,13 +7,63 @@ use crate::error::Error;
 use crate::grpc::framing::{GRPC_MESSAGE_HEADER_LEN, encode_grpc_message, parse_unary_grpc_message};
 use crate::grpc::{GrpcConfig, GrpcRegistry, RpcMode, parse_grpc_path};
 use axum::body::Body;
+use axum::extract::{MatchedPath, State};
 use axum::http::{Request, Response, StatusCode};
+use axum::middleware::Next;
 use spikard_core::ProblemCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 /// `Retry-After` of a call that fails with `ResourceExhausted`, which does not say how long to wait.
 const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
+
+/// The gRPC services of an application, for the layers of `stack.rs`.
+#[derive(Clone)]
+pub(crate) struct GrpcServices {
+    registry: Arc<GrpcRegistry>,
+    config: Arc<GrpcConfig>,
+}
+
+impl GrpcServices {
+    /// `None` when gRPC is turned off or no service is registered.
+    pub(crate) fn new(registry: Arc<GrpcRegistry>, config: GrpcConfig) -> Option<Self> {
+        (config.enabled && !registry.is_empty()).then(|| Self {
+            registry,
+            config: Arc::new(config),
+        })
+    }
+}
+
+/// Marks a request that [`mark_call`] recognized as a gRPC call.
+#[derive(Debug, Clone, Copy)]
+struct GrpcCall;
+
+/// Recognize a gRPC call by its content type, before anything looks up the policy of the request.
+///
+/// The path of a call can also match a route of the application. The call is not a request for that route, so it must
+/// not get the policy of the route, which can be public: without the matched path it gets the default policy.
+pub(crate) async fn mark_call(mut request: Request<Body>, next: Next) -> Response<Body> {
+    if is_grpc_request(&request) {
+        let extensions = request.extensions_mut();
+        extensions.remove::<MatchedPath>();
+        extensions.insert(GrpcCall);
+    }
+    next.run(request).await
+}
+
+/// Answer a request that [`mark_call`] recognized. It runs inside steps 1 to 8, in place of the matched route.
+pub(crate) async fn dispatch(
+    State(services): State<GrpcServices>,
+    request: Request<Body>,
+    next: Next,
+) -> Response<Body> {
+    if request.extensions().get::<GrpcCall>().is_none() {
+        return next.run(request).await;
+    }
+    route_grpc_request(services.registry, &services.config, request)
+        .await
+        .unwrap_or_else(|failure| Error::from(failure).into_axum())
+}
 
 /// A gRPC call that failed before its response started.
 #[derive(Debug)]
