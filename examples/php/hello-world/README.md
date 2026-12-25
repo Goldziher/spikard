@@ -1,5 +1,8 @@
 # Hello world
 
+> [!WARNING]
+> This program does not work with the current source. See [PHP examples](../README.md).
+
 One route that returns JSON.
 
 Run it from the repository root, after the [setup](../README.md#setup):

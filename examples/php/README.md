@@ -1,5 +1,9 @@
 # PHP examples
 
+> [!WARNING]
+> These programs do not work with the current source. They use the class `Spikard\App` and its method `registerRoute`; the
+> `App` of the package is global and has no such method.
+
 Small applications that use the public API of the `goldziher/spikard` package. Each directory holds the program
 (`app.php`), its tests (`tests/`) and a README with the command to run it and the expected output.
 

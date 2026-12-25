@@ -1,5 +1,10 @@
 # Elixir examples
 
+> [!WARNING]
+> `hello-world`, `error-handling` and the handler test of `testing` do not work with the current source. They use
+> `Spikard.Request`, which the package names `Spikard.Conn`. The handler test does not compile, so
+> `mise run examples:elixir` and `mix test` without a file name fail for all examples.
+
 Small applications that use the public API of the `spikard` package. Each directory holds the program (`app.exs`) and a
 README with the command to run it and the expected output. All tests are in `test/`, where Mix expects them.
 

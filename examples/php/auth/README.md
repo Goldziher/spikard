@@ -1,5 +1,8 @@
 # Authentication
 
+> [!WARNING]
+> This program does not work with the current source. See [PHP examples](../README.md).
+
 `/account` needs a JWT, `/admin` needs a JWT with the `admin` role, and `/report` needs an API key. The app reads
 both secrets from the environment and does not start without them.
 

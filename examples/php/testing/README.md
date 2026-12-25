@@ -1,5 +1,8 @@
 # Testing
 
+> [!WARNING]
+> This program does not work with the current source. See [PHP examples](../README.md).
+
 The handler is a class of its own in `Calculator.php`, so a test can call it without a server. A second test runs the
 program on a free port. Both are in `tests/TestingTest.php`.
 
