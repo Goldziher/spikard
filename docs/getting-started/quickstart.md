@@ -84,4 +84,5 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 - Turn on [middleware](../guides/middleware.md), such as rate limits and auth, for a route.
 - Wire JSON Schema validation so request/response contracts stay enforced.
-- Deploy a Rust binary or a container image (see [Deployment](../guides/deployment.md)).
+- Deploy a Rust binary or a container image (see [Deployment](../guides/deployment.md)). The server listens on `127.0.0.1`
+  and has no TLS, so read [Bind address](../guides/deployment.md#bind-address) and [TLS](../guides/deployment.md#tls) first.

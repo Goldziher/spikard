@@ -147,6 +147,11 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
     Requires Rust ≥ 1.99.
 
+## Before you expose a service
+
+The server listens on `127.0.0.1:8000` and serves plain HTTP. See [Deployment](../guides/deployment.md#bind-address) for
+the bind address in containers, TLS and a security checklist.
+
 ## CLI
 
 Install the CLI for code generation and schema validation:
