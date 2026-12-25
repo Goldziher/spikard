@@ -55,7 +55,8 @@ A deliberate breaking change must fail each check once before this page calls th
 Cargo features are additive: a feature may add items, but may not change a type, a field or an arity.
 `mise run rust:api:check` fails when an item of the default features is missing with all features.
 
-`spikard`, `spikard-core`, `spikard-http` and `spikard-graphql` declare no feature today: every item is always compiled.
+One feature exists today: `jwks` fetches the public keys of a JWT issuer from a JWKS URL. It is on by default in
+`spikard`, and off by default in `spikard-http`. `spikard-core` and `spikard-graphql` declare no feature.
 
 ### Minimum supported Rust version
 

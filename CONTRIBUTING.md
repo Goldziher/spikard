@@ -102,6 +102,8 @@ mise run test:bindings      # Package tests of the bindings
 mise run test:all           # Rust core and bindings
 ```
 
+`mise run test` runs the tests with [cargo-nextest](https://nexte.st) and fails when a test that cargo lists did not run. `mise run setup` installs nextest; `mise run rust:nextest:install` installs only that.
+
 The first two need the PHP, Elixir, Ruby and Node.js tools listed under [Prerequisites](#prerequisites). To test the core crates with only Rust installed, run:
 
 ```bash
@@ -191,7 +193,7 @@ Most of the files in this repository are generated. An edit to one is lost at th
 | `skills/`, and `plugin/` except its `README.md` | `plugin/.ai-rulez/` | `mise run plugin:generate` |
 | `AGENTS.md`, `CLAUDE.md` (not committed) | `.ai-rulez/` | `npx -y ai-rulez@latest generate` |
 
-`mise run alef:generate` runs `alef all --clean`, which also formats the output, and then builds the Dart bridge crate. It warns about a formatter that is not installed and skips it; after you install that formatter, run `mise run alef:format`. Commit the source and the regenerated output together. `mise run alef:verify` tells you whether the output is current.
+`mise run alef:generate` runs `alef all --clean`, which also formats the output, then `mise run alef:replace`, which applies the text replacements of `alef.toml` and formats the Elixir suites again (it needs `mix`), and then builds the Dart bridge crate. It warns about a formatter that is not installed and skips it; after you install that formatter, run `mise run alef:format`. Commit the source and the regenerated output together. `mise run alef:verify` tells you whether the output is current.
 
 If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
 

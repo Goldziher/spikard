@@ -112,6 +112,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
   - `RouteTool` derives the input and output schema from the validators of the route. The input has one property for each part (`path`, `query`, `headers`, `body`), or all members side by side with `flatten_input`. Cookies, `Authorization`, configured API keys and transport headers such as `Host` are never in it. A response schema that is not of an object is put under `result`.
   - `RouteTool::map_arguments` turns the arguments of a call into the path, query, headers and body of a request. It refuses only what HTTP cannot express; the validators of the route check the rest.
   - A route is refused as a tool if its schemas have no tool form, for example a parameter of type `["integer", "null"]`, an array outside the query string, `$id` or `$anchor` in the body, or, with `flatten_input`, a name that is both a parameter and a body member. A route that takes uploaded files, by `file_params` or by a `format: binary` field of its body, and one with a path parameter that is not in its path are refused as well.
+- The agent skill shows how to build a service in Python, TypeScript, Ruby and Rust. Its programs are regions of `examples/`, and the docs build fails when one differs.
 
 ### Changed
 
@@ -137,6 +138,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
 - With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
 - WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
+- The README and the plugin guide list the coding agents with an install command, and those that have only a manifest.
 
 ### Fixed
 
@@ -179,6 +181,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
 - The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
 - An optional query, header or cookie parameter with the same name as a typed placeholder is no longer required.
+- Homebrew: a release candidate no longer replaces the stable formula, and the macOS bottle is built for macOS 15 and later.
 
 ### Internal
 
@@ -193,6 +196,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Removed the leftover `packages/go/v5` module, which contained no Go files.
 - The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
 - Upgraded alef to 1.1.0 (from 1.0.3).
+- CI runs the Rust tests with cargo-nextest and fails when a test that cargo lists did not run. One job builds the C library for the Go, Java, C#, Kotlin and Zig jobs.
+- `spikard-graphql` has a version of its own. It equals the workspace version while that is 0.x, and stays below 1.0 after that.
 
 ## [0.18.0] - 2026-12-24
 
