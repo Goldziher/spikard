@@ -28,6 +28,10 @@ app.get("/items/{id}") { |id:, tag:, limit: 10| {id: id, tag: tag, limit: limit}
 
 app.get("/teapot") { {status_code: 418, content: "short and stout", headers: {"x-kind" => "teapot"}} }
 
+app.get("/nested") { [1, nil, [2, [nil, "a"]], {owner: User.new(name: "Ada", age: 36), team: nil}] }
+
+app.get("/accepted") { {status_code: 202, content: {users: [User.new(name: "Ada", age: 36)]}, headers: {}} }
+
 app.get("/raise") { raise ArgumentError, "refused" }
 
 request_headers = lambda do |request|

@@ -327,17 +327,26 @@ module Spikard
       return { status_code: 200, content: nil, headers: {} } if result.nil?
 
       if result.is_a?(Hash) && result.key?(:status_code) && result.key?(:content) && result.key?(:headers)
-        return result
+        return result.merge(content: to_content(result[:content]))
       end
 
       { status_code: 200, content: to_content(result), headers: {} }
     end
 
-    # Convert each Dry::Struct, or another object with +to_h+, to a Hash, also inside an Array.
+    # Convert each Dry::Struct, or another object with +to_h+, to a Hash, also inside an Array or a Hash.
+    #
+    # +nil+ responds to +to_h+ as well, but stays +nil+.
     def to_content(value)
-      return value.map { |element| to_content(element) } if value.is_a?(Array)
-
-      value.respond_to?(:to_h) ? value.to_h : value
+      case value
+      when nil
+        nil
+      when Array
+        value.map { |element| to_content(element) }
+      when Hash
+        value.transform_values { |element| to_content(element) }
+      else
+        value.respond_to?(:to_h) ? to_content(value.to_h) : value
+      end
     end
 
     # Convert a raw request value to the target type.
