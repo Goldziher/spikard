@@ -28,6 +28,7 @@ pub mod harness;
 #[allow(dead_code)]
 pub mod lang;
 pub mod middleware;
+pub mod mutation;
 #[allow(dead_code)]
 pub mod streaming;
 
