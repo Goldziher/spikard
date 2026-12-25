@@ -11,6 +11,8 @@ module Spikard
       def pop: () -> Call?
 
       def close: () -> nil
+
+      def closed?: () -> bool
     end
 
     class Call
@@ -19,8 +21,6 @@ module Spikard
       def request: () -> String
 
       def respond: (String response) -> bool
-
-      def fail: (Exception exception) -> bool
 
       def abandon: () -> nil
     end
@@ -74,9 +74,9 @@ module Spikard
 
     def register_route: (RouteBuilder builder, untyped handler) -> self
 
-    def start_worker: (Native::CallQueue calls, Array[adapter] handlers) -> Thread
+    def start_worker: (Array[Thread] threads, Native::CallQueue calls, Array[adapter] handlers) -> Array[Thread]
 
-    def answer: (Native::Call call, adapter handler) -> bool
+    def answer: (Native::Call call, adapter handler) -> bool?
 
     def create_route_builder_with_schemas: (enum_Method native_method, String path, Introspection::RouteSpec spec) -> RouteBuilder
 

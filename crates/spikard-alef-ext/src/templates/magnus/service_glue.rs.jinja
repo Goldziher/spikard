@@ -6,7 +6,8 @@
 
 mod work_queue;
 
-use magnus::{Error, Exception, RArray, RModule, RString, Ruby, Value, function, method, prelude::*};
+use magnus::error::ErrorType;
+use magnus::{Error, RArray, RModule, RString, Ruby, Value, function, method, prelude::*};
 use std::ffi::c_void;
 use std::future::Future;
 use std::num::NonZeroUsize;
@@ -14,12 +15,20 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::{Pin, pin};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
+use tokio::time::Instant;
 use work_queue::{Popped, WorkQueue};
 
 /// The stack of a Tokio thread. The shared runtime of `lib.rs` has the same: a deep future overflows
 /// the default one.
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
+
+/// SIGINT and, where the core listens for it, SIGTERM.
+const SHUTDOWN_SIGNALS: &[i32] = if cfg!(unix) { &[2, 15] } else { &[2] };
+
+/// How long the server can take to stop before the signal is sent again; see [`Shutdown`].
+const RESEND_AFTER: Duration = Duration::from_secs(2);
 
 /// Define the private module `Spikard::Native`. `app.rb` hides the constant.
 pub fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
@@ -31,12 +40,12 @@ pub fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
     queue.define_singleton_method("new", function!(CallQueue::new, 1))?;
     queue.define_method("pop", method!(CallQueue::pop, 0))?;
     queue.define_method("close", method!(CallQueue::close, 0))?;
+    queue.define_method("closed?", method!(CallQueue::is_closed, 0))?;
 
     let call = native.define_class("Call", ruby.class_object())?;
     call.define_method("route", method!(Call::route, 0))?;
     call.define_method("request", method!(Call::request, 0))?;
     call.define_method("respond", method!(Call::respond, 1))?;
-    call.define_method("fail", method!(Call::fail, 1))?;
     call.define_method("abandon", method!(Call::abandon, 0))?;
     Ok(())
 }
@@ -46,7 +55,7 @@ pub fn define(ruby: &Ruby, module: RModule) -> Result<(), Error> {
 pub struct Call {
     route: usize,
     request: String,
-    reply: Mutex<Option<oneshot::Sender<Result<String, String>>>>,
+    reply: Mutex<Option<oneshot::Sender<spikard::Response>>>,
 }
 
 impl Call {
@@ -61,13 +70,12 @@ impl Call {
     }
 
     /// Answer with a response envelope as JSON. `false` when nobody waits for it any more.
-    fn respond(&self, response: String) -> bool {
-        self.answer(Ok(response))
-    }
-
-    /// Answer with the exception that the handler raised.
-    fn fail(&self, exception: Exception) -> bool {
-        self.answer(Err(exception.to_string()))
+    ///
+    /// An invalid envelope raises here, so that the thread of the handler reports it.
+    fn respond(ruby: &Ruby, call: &Self, response: String) -> Result<bool, Error> {
+        let response = serde_json::from_str(&response)
+            .map_err(|error| Error::new(ruby.exception_arg_error(), format!("invalid response: {error}")))?;
+        Ok(call.take_reply().is_some_and(|reply| reply.send(response).is_ok()))
     }
 
     /// Fail the call unless it has an answer.
@@ -75,11 +83,7 @@ impl Call {
         drop(self.take_reply());
     }
 
-    fn answer(&self, outcome: Result<String, String>) -> bool {
-        self.take_reply().is_some_and(|reply| reply.send(outcome).is_ok())
-    }
-
-    fn take_reply(&self) -> Option<oneshot::Sender<Result<String, String>>> {
+    fn take_reply(&self) -> Option<oneshot::Sender<spikard::Response>> {
         self.reply.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
@@ -122,6 +126,10 @@ impl CallQueue {
     fn close(&self) {
         self.0.close();
     }
+
+    fn is_closed(&self) -> bool {
+        self.0.is_closed()
+    }
 }
 
 /// The handler of one route. It holds no Ruby object.
@@ -131,8 +139,9 @@ struct RubyHandler {
 }
 
 impl RubyHandler {
-    async fn dispatch(&self, request: spikard::RequestData) -> Result<spikard::Response, String> {
-        let json = serde_json::to_string(&request).map_err(|error| error.to_string())?;
+    /// The response of the handler. `None` when it raised, ended its thread or cannot run any more.
+    async fn dispatch(&self, request: spikard::RequestData) -> Option<spikard::Response> {
+        let json = serde_json::to_string(&request).ok()?;
         drop(request);
         let (reply, answer) = oneshot::channel();
         let call = Call {
@@ -140,13 +149,8 @@ impl RubyHandler {
             request: json,
             reply: Mutex::new(Some(reply)),
         };
-        if self.calls.push(call).await.is_err() {
-            return Err("the Ruby server is stopping".to_owned());
-        }
-        let response = answer
-            .await
-            .map_err(|_| "the handler ended without an answer".to_owned())??;
-        serde_json::from_str(&response).map_err(|error| error.to_string())
+        self.calls.push(call).await.ok()?;
+        answer.await.ok()
     }
 }
 
@@ -156,23 +160,32 @@ impl spikard::Handler for RubyHandler {
         _request: spikard::Request<spikard::Body>,
         request_data: spikard::RequestData,
     ) -> Pin<Box<dyn Future<Output = spikard::HandlerResult> + Send + '_>> {
-        Box::pin(
-            async move { spikard::handler_result_from_response(self.dispatch(request_data).await.map_err(Into::into)) },
-        )
+        Box::pin(async move {
+            match self.dispatch(request_data).await {
+                Some(response) => spikard::handler_result_from_response(Ok(response)),
+                None => handler_failure(),
+            }
+        })
     }
+}
+
+/// The answer when a handler gave none. `app.rb` reports the cause; the client does not learn it.
+fn handler_failure() -> spikard::HandlerResult {
+    let problem = spikard::ProblemDetails::internal_server_error("The handler failed");
+    let body = problem.to_json().unwrap_or_else(|_| "{}".to_owned());
+    Err((problem.status_code(), body))
 }
 
 /// Build the application from an Array of `Spikard::RouteBuilder` and an optional configuration.
 fn build_app(
     ruby: &Ruby,
     builders: RArray,
-    config: Option<Value>,
+    config: Option<spikard::ServerConfig>,
     calls: &Arc<WorkQueue<Call>>,
 ) -> Result<spikard::App, Error> {
     let mut app = spikard::App::new();
-    // An argument passed as `nil` arrives as `Some(nil)`; only an omitted one is `None`.
-    if let Some(config) = config.filter(|config| !config.is_nil()) {
-        app = app.config(server_config(ruby, config)?);
+    if let Some(config) = config {
+        app = app.config(config);
     }
     for (route, builder) in builders.into_iter().enumerate() {
         let builder = <&crate::RouteBuilder>::try_convert(builder)?;
@@ -188,10 +201,16 @@ fn build_app(
 
 /// Run the server until it stops. Other Ruby threads must pop `calls` meanwhile.
 ///
-/// The server stops by itself on SIGINT and SIGTERM. `Thread#raise`, `Thread#kill` and an exception
-/// from a signal handler stop it at once, without waiting for open requests.
+/// On SIGINT and SIGTERM the core stops the server after the open requests, and this returns without an
+/// exception. `Thread#raise`, `Thread#kill`, another signal and an exception from a signal handler stop
+/// the server at once, as does every signal when `graceful_shutdown` is off.
 pub fn app_run(ruby: &Ruby, builders: RArray, config: Value, calls: &CallQueue) -> Result<(), Error> {
-    let app = build_app(ruby, builders, Some(config), &calls.0)?;
+    let config = server_config(ruby, config)?;
+    let mut shutdown = Shutdown {
+        is_graceful: config.as_ref().is_none_or(|config| config.graceful_shutdown),
+        resend: Resend::Unneeded,
+    };
+    let app = build_app(ruby, builders, config, &calls.0)?;
     // The server owns this runtime, so that no connection outlives it.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -199,9 +218,21 @@ pub fn app_run(ruby: &Ruby, builders: RArray, config: Value, calls: &CallQueue) 
         .build()
         .map_err(|error| runtime_error(ruby, format!("failed to build the Tokio runtime: {error}")))?;
 
+    let outcome = serve(ruby, &runtime, app, &mut shutdown);
+    runtime.shutdown_background();
+    outcome
+}
+
+/// Drive the server on `runtime` and handle the interrupts of this Ruby thread meanwhile.
+fn serve(
+    ruby: &Ruby,
+    runtime: &tokio::runtime::Runtime,
+    app: spikard::App,
+    shutdown: &mut Shutdown,
+) -> Result<(), Error> {
     let interrupt = Notify::new();
     let mut server = pin!(app.run());
-    let outcome = loop {
+    loop {
         let turn = without_gvl(
             ruby,
             || {
@@ -210,31 +241,117 @@ pub fn app_run(ruby: &Ruby, builders: RArray, config: Value, calls: &CallQueue) 
                         biased;
                         result = server.as_mut() => Some(result.map_err(|error| error.to_string())),
                         () = interrupt.notified() => None,
+                        () = shutdown.resend_time() => None,
                     }
                 })
             },
             || interrupt.notify_one(),
-        );
-        match turn {
-            Ok(Some(Some(result))) => break result.map_err(|message| runtime_error(ruby, message)),
-            // A signal handler that returns leaves the server running.
-            Ok(Some(None) | None) => {
-                if let Err(error) = ruby.thread_check_ints() {
-                    break Err(error);
-                }
-            }
-            Err(error) => break Err(error),
+        )?;
+        // Also after the end: the signal that stopped the server must not raise in the caller.
+        shutdown.run_interrupts(ruby)?;
+        if let Some(Some(result)) = turn {
+            return result.map_err(|message| runtime_error(ruby, message));
         }
+        shutdown.resend_when_due(ruby)?;
+    }
+}
+
+/// The signals that stop the server.
+///
+/// The core and Ruby both see SIGINT and SIGTERM: the core drains the open requests, and Ruby raises
+/// `SignalException` in the main thread, unless the application handles the signal with `trap`. That
+/// exception must not cut the drain short.
+///
+/// The core listens for the signals only after it has bound the port, and does not tell when. A signal
+/// that came earlier is lost to it, so a server that still runs after [`RESEND_AFTER`] gets the signal
+/// once more. A server that is already stopping ignores it.
+struct Shutdown {
+    /// Whether the core listens for the signals at all.
+    is_graceful: bool,
+    resend: Resend,
+}
+
+#[derive(Clone, Copy)]
+enum Resend {
+    /// No signal came yet.
+    Unneeded,
+    At {
+        time: Instant,
+        signal: i32,
+    },
+    Done,
+}
+
+impl Shutdown {
+    /// Run the pending interrupts. A signal handler that returns leaves the server running.
+    fn run_interrupts(&mut self, ruby: &Ruby) -> Result<(), Error> {
+        while let Err(error) = ruby.thread_check_ints() {
+            self.accept(ruby, error)?;
+        }
+        Ok(())
+    }
+
+    /// Keep an exception that is a shutdown signal, and return every other one.
+    fn accept(&mut self, ruby: &Ruby, error: Error) -> Result<(), Error> {
+        let signal = shutdown_signal(ruby, &error).filter(|_| self.is_graceful);
+        let Some(signal) = signal else {
+            return Err(error);
+        };
+        if matches!(self.resend, Resend::Unneeded) {
+            self.resend = Resend::At {
+                time: Instant::now() + RESEND_AFTER,
+                signal,
+            };
+        }
+        Ok(())
+    }
+
+    /// Complete when the signal is due again.
+    async fn resend_time(&self) {
+        match self.resend {
+            Resend::At { time, .. } => tokio::time::sleep_until(time).await,
+            Resend::Unneeded | Resend::Done => std::future::pending().await,
+        }
+    }
+
+    fn resend_when_due(&mut self, ruby: &Ruby) -> Result<(), Error> {
+        let Resend::At { time, signal } = self.resend else {
+            return Ok(());
+        };
+        if Instant::now() < time {
+            return Ok(());
+        }
+        self.resend = Resend::Done;
+        let process = ruby.module_process();
+        let pid: i64 = process.funcall("pid", ())?;
+        // `kill` runs the interrupts itself, so it can raise the exception of the signal it sends.
+        match process.funcall::<_, _, Value>("kill", (signal, pid)) {
+            Ok(_) => Ok(()),
+            Err(error) => self.accept(ruby, error),
+        }
+    }
+}
+
+/// The number of the signal, if `error` is the exception that Ruby raises for one of [`SHUTDOWN_SIGNALS`].
+fn shutdown_signal(ruby: &Ruby, error: &Error) -> Option<i32> {
+    let ErrorType::Exception(exception) = error.error_type() else {
+        return None;
     };
-    runtime.shutdown_background();
-    outcome
+    if !exception.is_kind_of(ruby.exception_signal()) {
+        return None;
+    }
+    let signal: i32 = exception.funcall("signo", ()).ok()?;
+    SHUTDOWN_SIGNALS.contains(&signal).then_some(signal)
 }
 
 /// Check that the router can be built from the routes and an optional configuration.
 pub fn app_into_router(ruby: &Ruby, args: &[Value]) -> Result<(), Error> {
     let args = magnus::scan_args::scan_args::<(RArray,), (Option<Value>,), (), (), (), ()>(args)?;
     let (builders,) = args.required;
-    let (config,) = args.optional;
+    let config = match args.optional.0 {
+        Some(config) => server_config(ruby, config)?,
+        None => None,
+    };
     let calls = Arc::new(WorkQueue::new(NonZeroUsize::MIN));
     build_app(ruby, builders, config, &calls)?
         .into_router()
@@ -298,18 +415,24 @@ where
         .map_err(|_| runtime_error(ruby, "the Rust core panicked".to_owned()))
 }
 
-/// Convert a `Spikard::ServerConfig`, a JSON string, or an object with `to_json` such as a Hash.
+/// Convert a `Spikard::ServerConfig`, a JSON string, or an object with `to_json` such as a Hash. `nil`
+/// gives `None`.
 ///
 /// A `Spikard::ServerConfig` has no JSON form in Ruby, so it is converted without JSON.
-fn server_config(ruby: &Ruby, config: Value) -> Result<spikard::ServerConfig, Error> {
+fn server_config(ruby: &Ruby, config: Value) -> Result<Option<spikard::ServerConfig>, Error> {
+    if config.is_nil() {
+        return Ok(None);
+    }
     if let Ok(config) = <&crate::ServerConfig>::try_convert(config) {
-        return Ok(config.clone().into());
+        return Ok(Some(config.clone().into()));
     }
     let json = match String::try_convert(config) {
         Ok(json) => json,
         Err(_) => config.funcall::<_, _, String>("to_json", ())?,
     };
-    parse_server_config(&json).map_err(|message| Error::new(ruby.exception_arg_error(), message))
+    parse_server_config(&json)
+        .map(Some)
+        .map_err(|message| Error::new(ruby.exception_arg_error(), message))
 }
 
 /// Parse a JSON object into a server configuration. The error names the top-level field at fault.
