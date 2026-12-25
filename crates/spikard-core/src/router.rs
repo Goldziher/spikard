@@ -212,8 +212,10 @@ impl Route {
 
         let jsonrpc_method = metadata
             .jsonrpc_method
-            .as_ref()
-            .and_then(|json_value| serde_json::from_value(json_value.clone()).ok());
+            .filter(|value| !value.is_null())
+            .map(serde_json::from_value::<JsonRpcMethodInfo>)
+            .transpose()
+            .map_err(|error| format!("the JSON-RPC method of the route is not valid: {error}"))?;
 
         Ok(Self {
             method,
@@ -591,6 +593,28 @@ mod tests {
         assert_eq!(rpc.method_name, "user.create");
         assert_eq!(rpc.description.as_ref().unwrap(), "Creates a new user");
         assert!(!rpc.deprecated);
+    }
+
+    #[test]
+    fn a_route_with_invalid_jsonrpc_metadata_is_an_error() {
+        let metadata = |jsonrpc_method: Value| {
+            serde_json::from_value::<RouteMetadata>(json!({
+                "method": "POST",
+                "path": "/users",
+                "handler_name": "create_user",
+                "is_async": true,
+                "jsonrpc_method": jsonrpc_method,
+            }))
+            .unwrap()
+        };
+
+        let route = Route::from_metadata(metadata(json!({"method_name": "user.create"})), &SchemaRegistry::new());
+        assert_eq!(route.unwrap().jsonrpc_method_name(), Some("user.create"));
+
+        let error = Route::from_metadata(metadata(json!({"name": "user.create"})), &SchemaRegistry::new())
+            .err()
+            .unwrap();
+        assert!(error.contains("missing field `method_name`"), "{error}");
     }
 
     #[test]
