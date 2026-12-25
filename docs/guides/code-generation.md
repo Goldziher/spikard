@@ -124,12 +124,14 @@ What the code enforces depends on the language:
 ### Basic Usage
 
 ```bash
-# Generate Python handlers
-spikard generate openapi openapi.yaml --lang python --output ./generated
+# Generate Python models, routes and handlers into a directory
+spikard generate openapi openapi.yaml --lang python --output ./src/api
 
-# Generate TypeScript with custom target
-spikard generate openapi openapi.json --lang typescript --output ./src/generated
+# Generate TypeScript
+spikard generate openapi openapi.json --lang typescript --output ./src/api
 ```
+
+[Output organization](#output-organization) lists the files and says which of them are yours.
 
 ### Example Schema
 
@@ -208,13 +210,13 @@ components:
 
 ### Generated Output
 
-Without `--output`, the command prints the generated code:
+With `--output`, the command writes a directory of files. Without it, the command prints one sketch of the code:
 
 ```bash
 spikard generate openapi todo-api.openapi.yaml --lang python
 ```
 
-The file holds one model per schema and one stub per operation. Each stub is a placeholder for you to implement. Python models are dataclasses or `msgspec` structs, TypeScript models are Zod schemas with inferred types, Ruby models are `Dry::Struct` classes and Rust models are `serde` structs.
+The sketch holds one model per schema and one stub per operation. Each stub is a placeholder for you to implement. Python models are dataclasses or `msgspec` structs, TypeScript models are Zod schemas with inferred types, Ruby models are `Dry::Struct` classes and Rust models are `serde` structs.
 
 A name that the language reserves gets an underscore, for example `class_` in Python, or a raw identifier in Rust, for example `r#type`. The name on the wire does not change.
 
@@ -569,70 +571,45 @@ No package exports a way to register a gRPC service, so nothing serves the gener
 
 ## Output Organization
 
-Each command writes to the path that `--output` names. These layouts keep the files of each protocol apart:
+### OpenAPI
 
-### Python
+`--output` names a directory. The files in it have two owners: Spikard replaces its own files on every run, and it creates the handler file once and then leaves it to you.
 
-```text
-generated/
-├── __init__.py
-├── types.py              # DTOs/models
-├── handlers.py           # Request handlers
-└── graphql/
-    ├── __init__.py
-    ├── types.py          # GraphQL types
-    └── resolvers.py      # GraphQL resolvers
+| Language   | Spikard replaces                      | You own        | A missing handler                                      |
+| ---------- | ------------------------------------- | -------------- | ------------------------------------------------------ |
+| Python     | `__init__.py`, `models.py`, `routes.py` | `handlers.py`  | is a type error                                        |
+| TypeScript | `models.ts`, `routes.ts`              | `handlers.ts`  | is a type error                                        |
+| Rust       | `mod.rs`, `models.rs`, `routes.rs`    | `handlers.rs`  | does not compile                                       |
+| Ruby       | `models.rb`, `routes.rb`              | `handlers.rb`  | raises an `ArgumentError` when the application starts  |
+| PHP        | `Models.php`, `Routes.php`            | `Handlers.php` | is a fatal error when the file loads                   |
+| Elixir     | `router.ex`                           | `handlers.ex`  | is a compiler warning; use `--warnings-as-errors`      |
+
+The routes file declares what your handlers have to provide, with one function for every operation. After you add an operation to the specification and generate again, your handler file is unchanged and the checks above point to the function to add. An operation that you remove from the specification leaves its handler behind; delete it yourself.
+
+Every generated file starts with a header that names Spikard and the specification and says not to edit the file. JSON has no comments, so a JSON file has the members `x-generated-by` and `x-generated-from` instead. The `handlers.json` and `openapi.json` of `generate sql` have neither; `spikard-sql.json` beside them does.
+
+### Other protocols
+
+`--output` names one file for AsyncAPI, OpenRPC, GraphQL and Protobuf. AsyncAPI and OpenRPC handlers are in a file that you own, so a later run does not change it, also not after the specification changes. Generate to a new path and compare, or pass `--force` to replace your file.
+
+### Check for stale output
+
+`--check` compares the files with what a run would write, and writes nothing. It exits with 0 if they are up to date and with 4 if they are not, and lists the stale files. Use it in CI:
+
+```bash
+spikard generate openapi openapi.yaml --lang python --output src/api --check
 ```
 
-### TypeScript
+`--diff` prints the difference, which `patch` applies in the project root:
 
-```text
-src/generated/
-├── types.ts              # Interfaces/types
-├── handlers.ts           # Handler functions
-└── graphql/
-    ├── types.ts
-    └── resolvers.ts
+```bash
+spikard generate openapi openapi.yaml --lang python --output src/api --diff > api.patch
+patch -p1 < api.patch
 ```
 
-### Ruby
+Your own handler file is never stale. Neither option reports files that an earlier run wrote and this run no longer does.
 
-```text
-lib/generated/
-├── types.rb
-├── handlers.rb
-└── graphql/
-    ├── types.rb
-    └── resolvers.rb
-```
-
-### PHP
-
-```text
-src/Generated/
-├── Types/
-│   ├── User.php
-│   └── CreateUserRequest.php
-├── Handlers/
-│   ├── ListUsersHandler.php
-│   └── CreateUserHandler.php
-└── GraphQL/
-    ├── Types/
-    └── Resolvers/
-```
-
-### Rust
-
-```text
-src/generated/
-├── mod.rs
-├── types.rs
-├── handlers.rs
-└── graphql/
-    ├── mod.rs
-    ├── types.rs
-    └── resolvers.rs
-```
+The same version of Spikard writes the same bytes for the same input and options on Linux, macOS and Windows, with `\n` as the line ending.
 
 ## Quality Validation
 
@@ -736,11 +713,11 @@ cargo fmt -- --check
 ### Manual Quality Check
 
 ```bash
-# Generate to a file
-spikard generate openapi schema.yaml --lang python --output ./generated/handlers.py
+# Generate to a directory
+spikard generate openapi schema.yaml --lang python --output ./src/api
 
 # Then run project tooling explicitly
-python3 -m py_compile ./generated/handlers.py
+python3 -m compileall ./src/api
 ```
 
 ## CLI Options Reference
@@ -752,7 +729,11 @@ spikard generate <protocol> <schema> [OPTIONS]
 
 Options:
   --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
-  --output <path>            Output file path
+  --output <path>            Output file, or the output directory for OpenAPI
+  --dry-run                  Print the plan and write nothing
+  --force                    Replace files that Spikard did not generate, and your handlers
+  --check                    Exit with 4 if the files are not up to date; write nothing
+  --diff                     Print what a run would change; write nothing
   --help                     Show help message
 ```
 
@@ -796,7 +777,7 @@ spikard generate asyncapi <schema> [OPTIONS]
 
 ```bash
 # Generate Python DTOs from OpenAPI (choose dto style: dataclass, msgspec, zod, etc.)
-spikard generate openapi api.yaml --lang python --dto dataclass --output ./models.py
+spikard generate openapi api.yaml --lang python --dto dataclass --output ./src/api
 
 # Generate TypeScript types only from GraphQL
 spikard generate graphql schema.graphql --lang typescript --target types --output ./src/graphql/types.ts
@@ -940,7 +921,7 @@ Error: Permission denied: ./generated/handlers.py
 **Solution:**
 
 - Check write permissions on the parent directory
-- Pass a file path, not a directory path
+- Pass a directory for OpenAPI and a file for the other protocols
 - Avoid writing to system directories
 
 ### Debugging Tips
@@ -961,10 +942,10 @@ Error: Permission denied: ./generated/handlers.py
    pnpm dlx @asyncapi/cli validate asyncapi.yaml
    ```
 
-3. **Generate to a scratch file for inspection:**
+3. **Print the code for inspection:**
 
    ```bash
-   spikard generate openapi api.yaml --output test.py
+   spikard generate openapi api.yaml --lang python
    ```
 
 4. **Check generator version:**
@@ -1000,9 +981,9 @@ Error: Permission denied: ./generated/handlers.py
 ### Code Generation
 
 1. **Version control generated code**: Helps track schema changes
-2. **Use CI/CD**: Regenerate on schema changes
-3. **Don't edit generated files**: They'll be overwritten
-4. **Keep handlers separate**: Implement business logic in separate files
+2. **Regenerate on schema changes**: Commit the result with the schema
+3. **Don't edit generated files**: The next run replaces them; edit the handler file
+4. **Run `--check` in CI**: It fails when the generated files do not match the specification
 5. **Test generated code**: Write integration tests
 
 ### Project Organization
@@ -1012,11 +993,11 @@ my-api/
 ├── schemas/              # API schemas (version controlled)
 │   ├── openapi.yaml
 │   └── user.proto
-├── generated/            # Generated code (version controlled)
-│   ├── types.py
-│   └── handlers.py
-├── handlers/             # Custom handler implementations
-│   └── user_handlers.py
+├── api/                  # Output of generate openapi (version controlled)
+│   ├── __init__.py
+│   ├── models.py
+│   ├── routes.py
+│   └── handlers.py       # Yours: Spikard creates it once
 ├── tests/
 │   ├── test_generated.py
 │   └── test_handlers.py
@@ -1030,20 +1011,20 @@ my-api/
 vim schemas/api.yaml
 
 # 2. Regenerate code
-spikard generate openapi schemas/api.yaml --lang python --output generated/handlers.py
+spikard generate openapi schemas/api.yaml --lang python --output api
 
 # 3. Run quality checks
-pyrefly check generated/
+pyrefly check api/
 pytest tests/
 
 # 4. Implement custom logic
-vim handlers/user_handlers.py
+vim api/handlers.py
 
 # 5. Test integration
 pytest tests/test_handlers.py
 
 # 6. Commit changes
-git add schemas/ generated/ handlers/ tests/
+git add schemas/ api/ tests/
 git commit -m "feat: add user endpoints"
 ```
 
