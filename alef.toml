@@ -1051,6 +1051,8 @@ name = "spikard"
 [crates.e2e.registry.packages.swift]
 name = "Spikard"
 
+# No `hash`: it is known only when the release tarball exists. publish.yaml writes it into the README of the tarball,
+# and scripts/ci/zig-inject-dep-hashes.py into the test app. ~keep
 [crates.e2e.registry.packages.zig]
 name = "spikard"
 
