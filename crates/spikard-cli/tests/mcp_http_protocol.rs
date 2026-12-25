@@ -406,6 +406,37 @@ fn an_address_that_others_can_reach_needs_the_flag() {
     }
 }
 
+/// The HTTP transport leaves stdout free, so a server that does not start reports the document there.
+#[test]
+fn an_address_in_use_is_reported_as_a_document() {
+    let (_directory, work) = project();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = taken.local_addr().expect("the address").port().to_string();
+    let output = Command::new(env!("CARGO_BIN_EXE_spikard"))
+        .args([
+            "mcp",
+            "--transport",
+            "http",
+            "--port",
+            &port,
+            "--format",
+            "json",
+            "--root",
+        ])
+        .arg(&work)
+        .env(TOKEN_VARIABLE, TOKEN)
+        .output()
+        .expect("spikard should start");
+    assert_eq!(output.status.code(), Some(1));
+    let error = &document(&output)["error"];
+    assert_eq!(error["code"], "internal_error");
+    assert!(
+        error["message"].as_str().is_some_and(|text| text.contains(&port)),
+        "{error}"
+    );
+    assert_ne!(error["causes"], json!([]), "{error}");
+}
+
 /// The flag lifts the restriction on the address, not the need for a usable token.
 #[test]
 fn an_unusable_token_stops_the_start() {

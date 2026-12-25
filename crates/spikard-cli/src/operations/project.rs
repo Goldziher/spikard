@@ -7,6 +7,7 @@
 
 use super::error::OperationError;
 use super::generate::{SpecSource, render_spec};
+use super::locate::in_document;
 use super::options::{Language, SpecInput};
 use super::plan::{self, FileReport, WriteOptions};
 use super::spec;
@@ -351,7 +352,10 @@ pub fn validate_asyncapi(
 ) -> Result<AsyncApiValidationSummary, OperationError> {
     let path = plan::input(workspace, &request.schema)?;
     let text = spec::read(&path)?;
-    summarize_asyncapi(&path, &text).map_err(|error| OperationError::InvalidInput { path, error })
+    summarize_asyncapi(&path, &text).map_err(|error| OperationError::InvalidInput {
+        location: in_document(SpecInput::Asyncapi, &path, &text, &error),
+        error,
+    })
 }
 
 fn summarize_asyncapi(path: &Path, text: &str) -> anyhow::Result<AsyncApiValidationSummary> {

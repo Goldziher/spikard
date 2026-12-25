@@ -255,6 +255,63 @@ fn an_invalid_schema_of_every_kind_is_refused_with_its_location() {
     assert_eq!(kinds.len(), SpecInput::ALL.len());
 }
 
+/// A generator reports the place that `validate` reports, on the command line and in the MCP tool.
+#[test]
+fn a_failed_generation_has_the_location_of_the_diagnostic() {
+    let (_directory, work) = project();
+    let mut server = StdioServer::start(&work);
+    for case in &INVALID {
+        let spec = path_of(case);
+        let options = options_of(case.kind);
+        let mut lang = options.to_vec();
+        lang.extend(["--lang", "python"]);
+        let expected = validate(&work, case.kind, &spec, &lang, 3)["diagnostics"][0]["location"].clone();
+
+        let mut args = vec!["generate", case.kind.generator(), &spec, "--format", "json"];
+        args.extend(&lang);
+        let output = run_cli(&work, &args);
+        assert_eq!(output.status.code(), Some(3), "{spec}");
+        let printed = document(&output)["error"].clone();
+        assert_eq!(printed["code"], "invalid_input", "{spec}: {printed}");
+        assert_eq!(printed["location"], expected, "{spec}: {printed}");
+        assert_ne!(printed["causes"], json!([]), "{spec}: {printed}");
+
+        let (tool, arguments) = match case.kind {
+            SpecInput::Openapi => ("generate_openapi", json!({ "schema": spec, "language": "python" })),
+            SpecInput::Asyncapi => (
+                "generate_asyncapi_handlers",
+                json!({ "schema": spec, "language": "python" }),
+            ),
+            SpecInput::Openrpc => ("generate_jsonrpc", json!({ "schema": spec, "language": "python" })),
+            SpecInput::Graphql => ("generate_graphql", json!({ "schema": spec, "language": "python" })),
+            SpecInput::Protobuf => ("generate_protobuf", json!({ "schema": spec, "language": "python" })),
+            SpecInput::Sql => (
+                "generate_sql",
+                json!({ "queries": spec, "schema": ["invalid/tables.sql"], "language": "python" }),
+            ),
+        };
+        assert_eq!(server.call_tool_error(tool, &arguments), printed, "{spec}");
+    }
+    server.finish();
+}
+
+#[test]
+fn the_text_of_a_failed_generation_names_the_place() {
+    let (_directory, work) = project();
+    for (generator, file, place) in [
+        ("graphql", "graphql_syntax.graphql", "graphql_syntax.graphql:3:"),
+        ("asyncapi", "asyncapi_protocol.json", "asyncapi_protocol.json#/channels/a"),
+    ] {
+        let spec = format!("invalid/{file}");
+        let output = run_cli(&work, &["generate", generator, &spec, "--lang", "python"]);
+        assert_eq!(output.status.code(), Some(3), "{spec}");
+        assert!(output.stdout.is_empty(), "{spec}");
+        let text = String::from_utf8(output.stderr).expect("UTF-8");
+        let line = text.lines().find(|line| line.starts_with("  at: ")).expect("a place");
+        assert!(line.contains(place), "{text}");
+    }
+}
+
 #[test]
 fn an_error_in_the_ddl_is_located_there() {
     let (_directory, work) = project();

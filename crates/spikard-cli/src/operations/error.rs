@@ -1,5 +1,6 @@
 //! Errors of the operations, in the form both front ends report them.
 
+use super::locate::SpecLocation;
 use super::options::{DtoStyle, Language, SpecInput};
 use crate::doctor::DoctorError;
 use crate::workspace::{PROJECT_FILE, WorkspaceError};
@@ -97,8 +98,8 @@ pub enum OperationError {
     /// A schema cannot be read, parsed or turned into code
     #[error("{error}")]
     InvalidInput {
-        /// Schema of the request
-        path: PathBuf,
+        /// Where the schema is wrong
+        location: SpecLocation,
         /// What is wrong with it
         error: anyhow::Error,
     },
@@ -296,10 +297,23 @@ impl From<ErrorCode> for ExitStatus {
 pub struct ErrorLocation {
     /// File or directory
     pub path: PathBuf,
-    /// Line in the file, starting at 1, if the parser reported one
+    /// Line in the file, starting at 1, if it is known
     pub line: Option<u64>,
-    /// Column in the line, starting at 1, if the parser reported one
+    /// Column in the line, starting at 1, if it is known
     pub column: Option<u64>,
+    /// JSON Pointer to the value in the schema, empty for the whole document; absent if there is a line
+    pub pointer: Option<String>,
+}
+
+impl From<&SpecLocation> for ErrorLocation {
+    fn from(location: &SpecLocation) -> Self {
+        Self {
+            path: location.path.clone(),
+            line: location.line,
+            column: location.column,
+            pointer: location.pointer.clone(),
+        }
+    }
 }
 
 impl ErrorLocation {
@@ -308,6 +322,7 @@ impl ErrorLocation {
             path: path.to_path_buf(),
             line: None,
             column: None,
+            pointer: None,
         }
     }
 }
@@ -399,7 +414,7 @@ impl OperationError {
             message: self.to_string(),
             causes: self.causes(),
             location: self.location(),
-            hint: self.hint(),
+            hint: Some(self.hint()),
         }
     }
 
@@ -418,18 +433,12 @@ impl OperationError {
 
     fn location(&self) -> Option<ErrorLocation> {
         match self {
-            Self::InvalidInput { path, error } => {
-                let position = position(error);
-                Some(ErrorLocation {
-                    path: path.clone(),
-                    line: position.map(|(line, _)| line),
-                    column: position.map(|(_, column)| column),
-                })
-            }
+            Self::InvalidInput { location, .. } => Some(location.into()),
             Self::InvalidProjectFile { path, position, .. } => Some(ErrorLocation {
                 path: path.clone(),
                 line: position.map(|(line, _)| line),
                 column: position.map(|(_, column)| column),
+                pointer: None,
             }),
             Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
                 paths.first().map(|path| ErrorLocation::of_path(path))
@@ -451,21 +460,18 @@ impl OperationError {
         }
     }
 
-    fn hint(&self) -> Option<String> {
+    fn hint(&self) -> String {
         let hint = match self {
             Self::InputNotFound { root, .. } => {
-                return Some(format!(
-                    "Relative paths start at the project root '{}'.",
-                    root.display()
-                ));
+                return format!("Relative paths start at the project root '{}'.", root.display());
             }
-            Self::UnsupportedDto { language, .. } => return Some(dto_hint(*language)),
+            Self::UnsupportedDto { language, .. } => return dto_hint(*language),
             Self::MissingLanguage => {
                 let languages = Language::ALL.map(Language::id).join(", ");
-                return Some(format!(
+                return format!(
                     "Pass --lang (`language` in MCP), or set `lang` below `[generate]` in {PROJECT_FILE}. One of: \
                      {languages}."
-                ));
+                );
             }
             Self::OptionOfAnotherKind { .. } => "Leave the option out, or name the kind that it belongs to.",
             Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
@@ -511,9 +517,23 @@ impl OperationError {
             Self::Workspace(WorkspaceError::OutsideRoot { .. } | WorkspaceError::Unresolvable { .. }) => {
                 "Use a path inside the project root, or start spikard with another --root."
             }
-            _ => return None,
+            Self::Workspace(WorkspaceError::UnusableRoot { .. }) => {
+                "Pass --root with a directory that exists and can be read."
+            }
+            Self::MissingValue { .. } => "Pass the option at least once (a list with one entry in MCP).",
+            Self::InvalidProjectName { .. } => "Choose another name. The message says what the language allows.",
+            Self::Doctor(DoctorError::NotADirectory { .. }) => {
+                "Pass the root directory of a project as --dir (`directory` in MCP)."
+            }
+            Self::Doctor(DoctorError::NoLanguageDetected { .. }) => {
+                "Pass --lang (`languages` in MCP), or name the root of a project with --dir (`directory`)."
+            }
+            Self::Failed(_) => {
+                "The causes say what failed. If they do not name a file to correct, run the command again with \
+                 RUST_LOG=debug and report the output at https://github.com/Goldziher/spikard/issues."
+            }
         };
-        Some(hint.to_string())
+        hint.to_string()
     }
 }
 
@@ -573,6 +593,7 @@ pub(super) fn line_and_column(line: &str, column: &str) -> Option<(u64, u64)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::locate::in_document;
     use super::*;
     use anyhow::Context;
 
@@ -582,8 +603,9 @@ mod tests {
             .context("Failed to parse")
             .context("Failed to generate")
             .expect_err("not JSON");
+        let text = "{\n  \"a\": }";
         let report = OperationError::InvalidInput {
-            path: "api.json".into(),
+            location: in_document(SpecInput::Openapi, Path::new("api.json"), text, &error),
             error,
         }
         .report();
@@ -604,7 +626,7 @@ mod tests {
             root: "/project".into(),
         };
         let error = OperationError::InvalidInput {
-            path: "api.proto".into(),
+            location: SpecLocation::of_file(Path::new("api.proto")),
             error: anyhow::Error::from(refused).context("Refused the import"),
         };
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);

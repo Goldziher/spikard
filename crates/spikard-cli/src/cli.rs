@@ -154,6 +154,26 @@ enum GenerateCommand {
     Sql(GenerateSqlRequest),
 }
 
+/// Transport of a running MCP server.
+#[cfg(feature = "mcp")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerTransport {
+    /// Protocol messages on stdin and stdout
+    Stdio,
+    /// HTTP at this address; stdout stays free
+    Http(ListenAddress),
+}
+
+#[cfg(feature = "mcp")]
+impl fmt::Display for ServerTransport {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Stdio => formatter.write_str("stdio"),
+            Self::Http(address) => write!(formatter, "http://{address}"),
+        }
+    }
+}
+
 /// Why a command failed.
 #[derive(Debug, Error)]
 pub enum CliError {
@@ -178,7 +198,7 @@ pub enum CliError {
     #[error("Failed to start MCP server over {transport}")]
     Serve {
         /// Transport of the server
-        transport: String,
+        transport: ServerTransport,
         /// Reason
         source: McpServerError,
     },
@@ -231,12 +251,12 @@ impl CliError {
         }
     }
 
-    /// Whether stdout holds a document already: a report with failures, or the messages of a server.
+    /// Whether stdout holds a document already: a report with failures, or the messages of a server over stdio.
     const fn follows_a_document(&self) -> bool {
         match self {
             Self::ChecksFailed(_) | Self::InvalidSpec(_) => true,
             #[cfg(feature = "mcp")]
-            Self::Serve { .. } => true,
+            Self::Serve { transport, .. } => matches!(transport, ServerTransport::Stdio),
             _ => false,
         }
     }
@@ -263,6 +283,7 @@ impl CliError {
             _ => ErrorCode::InternalError,
         };
         let hint = match self {
+            Self::Arguments(_) => Some("`spikard <command> --help` lists the arguments."),
             #[cfg(feature = "mcp")]
             Self::NonLoopbackHost(_) => Some("Pass --allow-non-loopback if other machines should reach the server."),
             #[cfg(feature = "mcp-http")]
@@ -356,10 +377,14 @@ fn failure_text(error: &CliError) -> String {
         text.push_str("\n  caused by: ");
         text.push_str(cause);
     }
-    if let Some(location) = &report.location
-        && let (Some(line), Some(column)) = (location.line, location.column)
-    {
-        let _ = write!(text, "\n  at: {}:{line}:{column}", location.path.display());
+    if let Some(location) = &report.location {
+        let path = location.path.display();
+        let _ = match (location.line, location.column, &location.pointer) {
+            (Some(line), Some(column), _) => write!(text, "\n  at: {path}:{line}:{column}"),
+            (_, _, Some(pointer)) => write!(text, "\n  at: {path}#{pointer}"),
+            // The message names the file.
+            _ => Ok(()),
+        };
     }
     if let Some(hint) = &report.hint {
         text.push_str("\n  hint: ");
@@ -521,7 +546,7 @@ fn serve_mcp(root: Option<&Path>, args: &McpArgs) -> Result<(), CliError> {
                 Err(WorkspaceError::NoProjectRoot { .. }) => None,
                 Err(error) => return Err(error.into()),
             };
-            serve("stdio".to_string(), crate::mcp::start_mcp_server(workspace))
+            serve(ServerTransport::Stdio, crate::mcp::start_mcp_server(workspace))
         }
         Transport::Http => {
             let address = if args.allow_non_loopback {
@@ -555,14 +580,14 @@ fn serve_mcp_http(workspace: Result<Workspace, WorkspaceError>, address: ListenA
         token
     };
     serve(
-        format!("http://{address}"),
+        ServerTransport::Http(address),
         crate::mcp::start_mcp_server_http(workspace, address, token),
     )
 }
 
 /// Run a server until it stops.
 #[cfg(feature = "mcp")]
-fn serve(transport: String, server: impl Future<Output = Result<(), McpServerError>>) -> Result<(), CliError> {
+fn serve(transport: ServerTransport, server: impl Future<Output = Result<(), McpServerError>>) -> Result<(), CliError> {
     let runtime = tokio::runtime::Runtime::new().map_err(CliError::Runtime)?;
     let result = runtime
         .block_on(server)

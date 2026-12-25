@@ -5,7 +5,7 @@
 
 use super::error::{ErrorCode, OperationError};
 use super::generate::{SpecSource, render_spec};
-use super::locate::{SpecLocation, locate};
+use super::locate::SpecLocation;
 use super::options::{Language, SpecInput, SqlDialect};
 use super::plan::input;
 use super::spec;
@@ -174,8 +174,8 @@ pub fn validate(workspace: &Workspace, request: &ValidateRequest) -> Result<Vali
             Err(error) => error,
         };
         let code = error.code();
-        let error = match error {
-            OperationError::InvalidInput { error, .. } if code == ErrorCode::InvalidInput => error,
+        let (location, error) = match error {
+            OperationError::InvalidInput { location, error } if code == ErrorCode::InvalidInput => (location, error),
             // A missing file and a refused path are failures of the request, not of the schema.
             other => return Err(other),
         };
@@ -186,7 +186,7 @@ pub fn validate(workspace: &Workspace, request: &ValidateRequest) -> Result<Vali
             diagnostics.push(SpecDiagnostic {
                 severity: Severity::Error,
                 message,
-                location: locate(workspace, kind, &source, &path, &text, &error),
+                location,
                 languages: vec![*language],
             });
         }

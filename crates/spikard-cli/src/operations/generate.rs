@@ -1,6 +1,7 @@
 //! Code generation operations.
 
 use super::error::OperationError;
+use super::locate::{SpecLocation, locate};
 use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use super::project_file::{ProjectFile, Target};
@@ -468,10 +469,13 @@ fn render_openapi(workspace: &Workspace, request: &GenerateOpenapiRequest) -> Re
         dto: Some(dto),
     };
     let rendered = render(workspace, &codegen, FAILURE)?;
-    if request.strict && !rendered.diagnostics.is_empty() {
+    if request.strict
+        && let Some(first) = rendered.diagnostics.first()
+    {
+        let location = SpecLocation::at_pointer(&codegen.schema_path, first.pointer.clone());
         let unsupported = CodegenError::UnsupportedConstructs(rendered.diagnostics);
         return Err(OperationError::InvalidInput {
-            path: codegen.schema_path,
+            location,
             error: anyhow::Error::new(unsupported).context(FAILURE),
         });
     }
@@ -730,7 +734,7 @@ pub(super) fn render(
     CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
-            path: request.schema_path.clone(),
+            location: locate(workspace, request, &error),
             error,
         })
 }
