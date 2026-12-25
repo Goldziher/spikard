@@ -180,6 +180,14 @@ SITE_PAGES = {
     '=== "Python"\n\n    --8<-- "snippets/python/hello-world/app.md"\n\n=== "TypeScript"\n\n'
     '    --8<-- "snippets/typescript/hello-world/app.md"\n',
 }
+# One type from the registry, and one that another crate writes as text. ~keep
+PROBLEMS = {
+    "crates/spikard-core/src/problem_code.rs": 'pub const PROBLEM_BASE_URI: &str = "https://example.com/test/errors/";\n'
+    'problem_codes! {\n    NotFound {\n        code: "not_found",\n        slug: "not-found",\n    },\n}\n',
+    "crates/spikard-graphql/src/error.rs": 'const TYPE: &str = "https://example.com/test/errors/json-error";\n',
+    "docs/errors/not-found.md": "# Not found\n",
+    "docs/errors/json-error.md": "# JSON error\n",
+}
 STUB = """#!{python}
 import pathlib, sys
 docs = pathlib.Path("docs")
@@ -209,7 +217,7 @@ class DocsTree(unittest.TestCase):
         self.write("CHANGELOG.md", "# Changelog\n\n## [0.18.0]\n\n## [0.17.2]\n")
         self.write("platforms.toml", PLATFORMS)
         self.write("zensical.toml", ZENSICAL)
-        for name, text in (MANIFESTS | SUPPORT | PROGRAMS | SITE_PAGES).items():
+        for name, text in (MANIFESTS | SUPPORT | PROGRAMS | SITE_PAGES | PROBLEMS).items():
             self.write(name, text)
         self.write(
             "alef.toml",
@@ -277,6 +285,12 @@ class DocsTree(unittest.TestCase):
         )
         return result.returncode, result.stdout + result.stderr
 
+    def stub_zensical(self) -> str:
+        """Install a `zensical` that writes one HTML file for each page, and return its directory."""
+        self.write("tools/zensical", STUB.format(python=sys.executable))
+        (self.root / "tools/zensical").chmod(0o755)
+        return str(self.root / "tools")
+
     def assert_reported(self, message: str) -> None:
         """The check fails and names the problem, and nothing else."""
         status, output = self.run_docs("check")
@@ -293,7 +307,7 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("check")
         assert status == 0, output
         assert "regions  3 extracted from 3 example files" in output
-        assert "pages    11 checked" in output
+        assert "pages    13 checked" in output
         assert "3 from a region, 2 shell, configuration or output" in output
 
     def test_region_is_extracted_without_its_indentation(self) -> None:
@@ -543,15 +557,13 @@ class DocsBuildTests(DocsTree):
 
     def test_build_puts_a_new_version_on_every_page(self) -> None:
         """A version bump changes the built pages without an edit to them."""
-        tools = self.root / "tools"
-        self.write("tools/zensical", STUB.format(python=sys.executable))
-        (tools / "zensical").chmod(0o755)
+        tools = self.stub_zensical()
         self.append(GUIDE, '\n--8<-- "CHANGELOG.md"\n')
         page = self.read(INSTALL)
         for version in ("0.18.0", "0.19.0-rc.1"):
             with self.subTest(version=version):
                 self.write("Cargo.toml", cargo(version))
-                status, output = self.run_docs("build", "--strict", path=str(tools))
+                status, output = self.run_docs("build", "--strict", path=tools)
                 assert status == 0, output
                 assert "stub build --clean --strict" in output
                 built = self.read("site/getting-started/installation/index.html")
@@ -569,6 +581,38 @@ class DocsBuildTests(DocsTree):
         status, output = self.run_docs("build")
         assert status == 1, output
         assert not (self.root / "site").exists()
+
+
+class ProblemPageTests(DocsTree):
+    """The build of a site without the page of a problem type."""
+
+    def test_build_needs_a_page_for_every_problem_type(self) -> None:
+        """A type URI is an address of the site, also when it is not in the registry or not under the site."""
+        tools = self.stub_zensical()
+        status, output = self.run_docs("build", path=tools)
+        assert status == 0, output
+        assert "problems 2 type URIs compared" in output
+        for slug in ("not-found", "json-error"):
+            with self.subTest(slug=slug):
+                page = self.root / f"docs/errors/{slug}.md"
+                text = page.read_text(encoding="utf-8")
+                page.unlink()
+                status, output = self.run_docs("build", path=tools)
+                assert status == 1, output
+                assert f"https://example.com/test/errors/{slug}: the site has no page" in output
+                assert output.count("the site has no page") == 1, output
+                page.write_text(text, encoding="utf-8")
+        self.replace("zensical.toml", "https://example.com/test", "https://example.com/moved")
+        status, output = self.run_docs("build", path=tools)
+        assert status == 1, output
+        assert output.count("the site has no page") == len(("not-found", "json-error")), output
+
+    def test_build_fails_without_a_problem_type_to_check(self) -> None:
+        """A registry that the pattern no longer matches is an error, not a pass."""
+        self.replace("crates/spikard-core/src/problem_code.rs", "slug:", "path:")
+        status, output = self.run_docs("build", path=self.stub_zensical())
+        assert status == 1, output
+        assert "found no type URI of a problem to check" in output
 
 
 class SnippetCheckTests(DocsTree):
