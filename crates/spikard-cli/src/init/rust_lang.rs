@@ -86,10 +86,8 @@ name = "{kebab_name}"
 version = "0.1.0"
 edition = "2024"
 rust-version = "{RUST_VERSION}"
-authors = ["Your Name <you@example.com>"]
 license = "MIT"
 description = "A Spikard-powered HTTP application"
-repository = "https://github.com/yourusername/{kebab_name}"
 
 [dependencies]
 {spikard} = "{PACKAGE_VERSION}"

@@ -17,6 +17,7 @@ mod project;
 mod project_file;
 #[cfg(feature = "mcp")]
 pub mod schemas;
+mod spec;
 
 pub use error::{ErrorCode, ErrorDocument, ErrorLocation, ErrorReport, ExitStatus, OperationError, sources};
 pub use generate::{
@@ -27,12 +28,11 @@ pub use generate::{
     generate_graphql, generate_jsonrpc, generate_openapi, generate_php_dto, generate_project, generate_protobuf,
     generate_sql,
 };
-pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect, Transport};
+pub use options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect, Transport};
 pub use plan::{FileAction, FileReport, GenerationResult};
 pub use project::{
     AsyncApiValidationSummary, FeatureSummary, FeaturesRequest, GeneratedOutput, InitProjectRequest, InitResult,
-    InputSupport, LanguageSupport, SpecInput, ValidateAsyncapiRequest, doctor, features, init_project,
-    validate_asyncapi,
+    InputSupport, LanguageSupport, ValidateAsyncapiRequest, doctor, features, init_project, validate_asyncapi,
 };
 
 pub use crate::doctor::{DoctorReport, DoctorRequest};

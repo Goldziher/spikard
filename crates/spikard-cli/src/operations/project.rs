@@ -1,19 +1,31 @@
 //! Project operations: scaffolding, validation, toolchain checks and the support matrix.
 
 use super::error::OperationError;
-use super::options::Language;
+use super::generate::{SpecSource, render_spec};
+use super::options::{Language, SpecInput};
 use super::plan::{self, FileReport, WriteOptions};
+use super::spec;
 use crate::codegen::{detect_primary_protocol, parse_asyncapi_schema};
 use crate::coordinates::{self, PACKAGE_VERSION, PackageCoordinate, SupportTier};
 use crate::doctor::{self as toolchains, DoctorReport, DoctorRequest};
-use crate::init::{InitEngine, InitError, InitRequest};
+use crate::init::{InitEngine, InitError, InitRequest, InitSchema};
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::Context;
 use clap::Args;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const DOCUMENTATION_URL: &str = "https://goldziher.github.io/spikard";
+
+/// Directory of a new project that holds its schema.
+const SCHEMA_DIRECTORY: &str = "api";
+
+/// Directory of a new project that `spikard.toml` names for the generated code.
+const GENERATED_DIRECTORY: &str = "generated";
+
+/// Scaffolded files that a repository usually has before the project. An existing one stays, and is no
+/// conflict, because the project works without the scaffolded version.
+const KEPT_FILES: [&str; 2] = ["README.md", ".gitignore"];
 
 /// Create a new Spikard project.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
@@ -37,6 +49,19 @@ pub struct InitProjectRequest {
     #[arg(long = "dir", short = 'd', default_value_os_t = default_directory())]
     #[serde(default = "default_directory")]
     pub directory: ProjectPath,
+
+    /// Create the project in the directory itself, such as a cloned repository, not in a new one named after
+    /// the project
+    #[arg(long)]
+    #[serde(default)]
+    pub here: bool,
+
+    /// Schema to make the project from: `OpenAPI`, `AsyncAPI`, `OpenRPC`, GraphQL or Protobuf. It is copied to
+    /// `api/` unless it is in the project directory, and its code is generated in the same run
+    #[arg(long, value_name = "SPEC")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "mcp", schemars(example = &"specs/openapi.yaml"))]
+    pub from: Option<ProjectPath>,
 
     /// Report what would be written and write nothing
     #[arg(long)]
@@ -176,23 +201,6 @@ pub struct InputSupport {
     pub outputs: Vec<GeneratedOutput>,
 }
 
-/// Kind of schema that code is generated from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-#[cfg_attr(
-    feature = "mcp",
-    derive(rmcp::schemars::JsonSchema),
-    schemars(crate = "rmcp::schemars")
-)]
-pub enum SpecInput {
-    Openapi,
-    Asyncapi,
-    Openrpc,
-    Graphql,
-    Protobuf,
-    Sql,
-}
-
 /// Generated artifact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -216,33 +224,115 @@ pub enum GeneratedOutput {
     Sidecar,
 }
 
-/// Create a new project.
+/// Create a new project, in a directory that may exist. Either every file is written or none.
 ///
 /// # Errors
 ///
 /// Returns an error if the name is not valid for the language, the project directory holds one of the
-/// files already or a file cannot be written.
+/// files already, the schema cannot be turned into code or a file cannot be written.
 pub fn init_project(workspace: &Workspace, request: &InitProjectRequest) -> Result<InitResult, OperationError> {
-    let plan = InitEngine::plan(&InitRequest {
-        project_dir: workspace.resolve(&request.directory)?.join(&request.name),
+    InitEngine::validate_project_name(&request.name, request.language.into()).map_err(init_error)?;
+    let directory = workspace.resolve(&request.directory)?;
+    let target = if request.here {
+        directory
+    } else {
+        workspace.confine(&directory.join(&request.name))?
+    };
+    let source = match &request.from {
+        Some(from) => Some(schema_source(workspace, from, &target)?),
+        None => None,
+    };
+    let (schema, generated) = match source {
+        Some((kind, schema, path)) => {
+            let source = SpecSource::of(ProjectPath::from(path));
+            let out = ProjectPath::from(target.join(GENERATED_DIRECTORY));
+            let files = render_spec(workspace, kind, &source, request.language, &out)?;
+            (Some(schema), files)
+        }
+        None => (None, Vec::new()),
+    };
+    let mut plan = InitEngine::plan(&InitRequest {
+        project_dir: target.clone(),
         project_name: request.name.clone(),
         language: request.language.into(),
-        schema_path: None,
+        schema,
     })
-    .map_err(|error| match error.downcast_ref::<InitError>() {
-        Some(InitError::InvalidProjectName { .. }) => OperationError::InvalidProjectName {
-            reason: error.to_string(),
-        },
-        _ => OperationError::Failed(error),
-    })?;
+    .map_err(init_error)?;
+    plan.files.extend(generated);
+
     let options = WriteOptions::new(request.dry_run, request.force);
-    let files = plan::run(workspace, plan.files, options)?;
+    let kept = KEPT_FILES.map(|name| target.join(name));
+    let files = plan::run_in_directory(workspace, plan.files, options, &target, &kept)?;
     Ok(InitResult {
         dry_run: options.dry_run,
         warnings: plan::warnings(&files),
         files,
-        next_steps: plan.next_steps,
+        next_steps: next_steps(workspace, &target, plan.next_steps, request.from.is_some()),
     })
+}
+
+fn init_error(error: anyhow::Error) -> OperationError {
+    match error.downcast_ref::<InitError>() {
+        Some(InitError::InvalidProjectName { .. }) => OperationError::InvalidProjectName {
+            reason: error.to_string(),
+        },
+        _ => OperationError::Failed(error),
+    }
+}
+
+/// Kind and path of the schema `from`, and what the project in `target` has to know about it.
+fn schema_source(
+    workspace: &Workspace,
+    from: &ProjectPath,
+    target: &Path,
+) -> Result<(SpecInput, InitSchema, PathBuf), OperationError> {
+    let path = plan::input(workspace, from)?;
+    let text = spec::read(&path)?;
+    let unusable = |reason| OperationError::UnusableSchema {
+        path: path.clone(),
+        reason,
+    };
+    let kind = match spec::kind_of(&path, &text) {
+        Some(SpecInput::Sql) => {
+            return Err(unusable(
+                "SQL queries need the tables they read, which `from` cannot name",
+            ));
+        }
+        Some(kind) => kind,
+        None => {
+            return Err(unusable(
+                "it is not an OpenAPI, AsyncAPI, OpenRPC, GraphQL or Protobuf schema",
+            ));
+        }
+    };
+    let (relative, content) = if let Ok(relative) = path.strip_prefix(target) {
+        (relative.to_path_buf(), None)
+    } else {
+        if kind == SpecInput::Protobuf && spec::imports_files(&text) {
+            return Err(unusable("it imports other files, which are not copied with it"));
+        }
+        let name = path.file_name().unwrap_or_default();
+        (Path::new(SCHEMA_DIRECTORY).join(name), Some(text))
+    };
+    let names: Vec<_> = relative.iter().map(|name| name.to_string_lossy()).collect();
+    let schema = InitSchema {
+        generator: kind.generator(),
+        kind: kind.id(),
+        path: names.join("/"),
+        content,
+    };
+    Ok((kind, schema, path))
+}
+
+/// The steps of the scaffold, starting at the project root, and the generation if it did not run yet.
+fn next_steps(workspace: &Workspace, target: &Path, steps: Vec<String>, is_generated: bool) -> Vec<String> {
+    let relative = target.strip_prefix(workspace.root()).unwrap_or(target);
+    let enter = (!relative.as_os_str().is_empty()).then(|| format!("cd {}", relative.display()));
+    enter
+        .into_iter()
+        .chain(steps.into_iter().filter(|step| !step.starts_with("cd ")))
+        .chain((!is_generated).then(|| "spikard generate".to_string()))
+        .collect()
 }
 
 /// Validate an `AsyncAPI` schema.

@@ -72,6 +72,7 @@ spikard.workspace = true
 spikard-codegen = { workspace = true }
 spikard-http = { workspace = true }
 subtle = { version = "2.6", optional = true }
+tempfile = "3.27"
 thiserror.workspace = true
 tokio.workspace = true
 toml = "1.2"
@@ -82,7 +83,6 @@ tracing-subscriber.workspace = true
 assert_cmd = "2.2"
 jsonschema.workspace = true
 predicates = "3.1"
-tempfile = "3.27"
 
 [lints]
 workspace = true

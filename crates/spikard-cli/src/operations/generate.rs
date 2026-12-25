@@ -1,7 +1,7 @@
 //! Code generation operations.
 
 use super::error::OperationError;
-use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect};
+use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use super::project_file::{ProjectFile, Target};
 use crate::codegen::{
@@ -420,6 +420,92 @@ fn render_target(workspace: &Workspace, target: &Target) -> Result<Vec<RenderedF
         Target::PhpDto(request) => render_php_dto(workspace, request),
         Target::Sql(request) => render_sql(workspace, request),
     }
+}
+
+/// A schema of any kind, with the inputs that only some kinds have.
+#[derive(Debug, Clone)]
+pub(super) struct SpecSource {
+    /// The schema; for SQL, the queries
+    pub(super) schema: ProjectPath,
+    /// Schema DDL for SQL
+    pub(super) tables: Vec<ProjectPath>,
+    /// SQL dialect of the queries and the DDL
+    pub(super) dialect: SqlDialect,
+    /// Directories with imported .proto files
+    pub(super) include: Vec<ProjectPath>,
+}
+
+impl SpecSource {
+    /// A schema that is one file.
+    pub(super) fn of(schema: ProjectPath) -> Self {
+        Self {
+            schema,
+            tables: Vec::new(),
+            dialect: SqlDialect::default(),
+            include: Vec::new(),
+        }
+    }
+}
+
+/// Render everything that `spikard generate` writes for a schema of `kind` with default options.
+pub(super) fn render_spec(
+    workspace: &Workspace,
+    kind: SpecInput,
+    source: &SpecSource,
+    language: Language,
+    out: &ProjectPath,
+) -> Result<Vec<RenderedFile>, OperationError> {
+    let schema = source.schema.clone();
+    let options = GenerateOptions {
+        language: Some(language),
+        out: Some(out.clone()),
+        ..GenerateOptions::default()
+    };
+    let (dto, stdout) = (None, false);
+    let target = match kind {
+        SpecInput::Openapi => Target::Openapi(GenerateOpenapiRequest {
+            schema,
+            dto,
+            stdout,
+            options,
+        }),
+        SpecInput::Asyncapi => Target::Asyncapi(GenerateAsyncapiHandlersRequest {
+            schema,
+            dto,
+            stdout,
+            options,
+        }),
+        SpecInput::Openrpc => Target::Jsonrpc(GenerateJsonrpcRequest {
+            schema,
+            stdout,
+            options,
+        }),
+        SpecInput::Graphql => Target::Graphql(GenerateGraphqlRequest {
+            schema,
+            target: GraphqlTarget::default(),
+            stdout,
+            options,
+        }),
+        SpecInput::Protobuf => Target::Protobuf(GenerateProtobufRequest {
+            schema,
+            target: ProtobufTarget::default(),
+            include: source.include.clone(),
+            stdout,
+            options,
+        }),
+        SpecInput::Sql => Target::Sql(GenerateSqlRequest {
+            queries: schema,
+            schema: source.tables.clone(),
+            dialect: source.dialect,
+            decimal_mode: DecimalMode::default(),
+            strict: false,
+            no_openapi: false,
+            api_title: default_api_title(),
+            api_version: default_api_version(),
+            options,
+        }),
+    };
+    render_target(workspace, &target)
 }
 
 /// Generate REST handlers from an `OpenAPI` schema.

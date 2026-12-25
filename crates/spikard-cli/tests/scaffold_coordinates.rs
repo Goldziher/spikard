@@ -57,7 +57,7 @@ fn scaffolded_manifests_depend_on_the_published_package() {
             project_name: "demo".to_string(),
             language,
             project_dir: project_dir.clone(),
-            schema_path: None,
+            schema: None,
         })
         .expect("scaffold the project");
 

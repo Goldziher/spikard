@@ -27,6 +27,7 @@ fn path_parameters() -> Vec<(&'static str, &'static str, Spelling)> {
     use Spelling::{Option, Positional};
     vec![
         ("init_project", "directory", Option("--dir")),
+        ("init_project", "from", Option("--from")),
         ("generate_openapi", "schema", Positional),
         ("generate_openapi", "out", Option("--out")),
         ("generate_asyncapi_handlers", "schema", Positional),

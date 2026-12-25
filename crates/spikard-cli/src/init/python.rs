@@ -188,8 +188,7 @@ uv run ruff format src/{package_name}/ tests/
 ## Documentation
 
 For more information about Spikard, visit:
-- [Spikard Documentation](https://goldziher.github.io/spikard)
-- [Spikard GitHub](https://github.com/Goldziher/spikard)
+- [Spikard Documentation](https://goldziher.github.io/spikard/)
 "
         )
     }
