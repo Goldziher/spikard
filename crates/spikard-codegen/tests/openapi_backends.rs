@@ -14,12 +14,13 @@ use spikard_codegen::error::CodegenError;
 use spikard_codegen::frontend::openapi;
 
 const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
-const SPECS: [&str; 6] = [
+const SPECS: [&str; 7] = [
     "complex_nested.json",
     "constructs_3_0.yaml",
     "constructs_3_1.yaml",
     "petstore_simple.json",
     "reference_3_1.yaml",
+    "unions_3_1.yaml",
     "user_crud.yaml",
 ];
 
@@ -383,4 +384,118 @@ fn a_construct_without_code_is_an_error_in_strict_mode() {
     let error = python.strict().expect_err("a diagnostic is an error");
     assert!(matches!(error, CodegenError::UnsupportedConstructs(found) if found.len() == 1));
     assert!(generate(Backend::Rust, &source).strict().is_ok());
+}
+
+/// A document with a union of `A` and `B`, which have these schemas for the property `kind`.
+fn tagged_union(a: &Value, b: &Value) -> String {
+    let variant = |kind: &Value, own: &str| {
+        json!({
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": kind, own: { "type": "string" } }
+        })
+    };
+    document(
+        &json!({}),
+        &json!({
+            "A": variant(a, "first"),
+            "B": variant(b, "second"),
+            "Either": {
+                "oneOf": [{ "$ref": "#/components/schemas/A" }, { "$ref": "#/components/schemas/B" }],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": { "a": "#/components/schemas/A", "b": "#/components/schemas/B" }
+                }
+            }
+        }),
+    )
+}
+
+#[test]
+fn a_discriminator_selects_the_variant() {
+    let source = tagged_union(&json!({ "type": "string" }), &json!({ "const": "b" }));
+    for (backend, expected) in [
+        (
+            Backend::Rust,
+            r#"            Some("a") => serde_json::from_value(value).map(Self::A),
+            Some("b") => serde_json::from_value(value).map(Self::B),"#,
+        ),
+        (
+            Backend::Python(PythonModels::Dataclass),
+            "    Either: TypeAlias = A | B\nelse:",
+        ),
+        (Backend::Python(PythonModels::Msgspec), r#"        (A, ("a",)),"#),
+        (
+            Backend::TypeScript,
+            r#"z.discriminatedUnion("kind", [ASchema.extend({ kind: z.literal("a") }), BSchema])"#,
+        ),
+        (
+            Backend::Ruby,
+            r#"Either = Class.new(A) { attribute :kind, Types::String.enum("a") } | B"#,
+        ),
+    ] {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains(expected), "{backend:?}:\n{}", generated.code);
+        assert_eq!(messages(&generated), Vec::<&str>::new(), "{backend:?}");
+    }
+}
+
+#[test]
+fn a_discriminator_that_selects_nothing_is_reported() {
+    let source = tagged_union(&json!({ "const": "a" }), &json!({ "const": "a" }));
+    for backend in Backend::ALL {
+        let generated = generate(backend, &source);
+        assert_eq!(
+            messages(&generated),
+            [
+                "the first variant that matches is used instead of the discriminator, because the value `a` selects \
+                 several variants"
+            ],
+            "{backend:?}"
+        );
+        assert!(!generated.code.contains("Any"), "{backend:?}:\n{}", generated.code);
+    }
+}
+
+#[test]
+fn a_recursive_variant_is_selected_by_its_tag() {
+    let source = document(
+        &json!({}),
+        &json!({
+            "Leaf": {
+                "type": "object",
+                "required": ["kind"],
+                "properties": { "kind": { "const": "leaf" } }
+            },
+            "Branch": {
+                "type": "object",
+                "required": ["kind", "left"],
+                "additionalProperties": false,
+                "properties": { "kind": { "type": "string" }, "left": { "$ref": "#/components/schemas/Tree" } }
+            },
+            "Tree": {
+                "oneOf": [{ "$ref": "#/components/schemas/Leaf" }, { "$ref": "#/components/schemas/Branch" }],
+                "discriminator": { "propertyName": "kind" }
+            }
+        }),
+    );
+    for (backend, expected) in [
+        (
+            Backend::Rust,
+            r#"Some("Branch") => serde_json::from_value(value).map(Self::Branch),"#,
+        ),
+        (
+            Backend::TypeScript,
+            r#"z.intersection(z.object({ kind: z.literal("Branch") }).passthrough(), "#,
+        ),
+        // The class that the union derives from `Branch` inherits only what `Branch` has by then.
+        (
+            Backend::Ruby,
+            "Branch = Class.new(Dry::Struct) { schema schema.strict }",
+        ),
+        (Backend::Python(PythonModels::Msgspec), r#"(Branch, ("Branch",)),"#),
+    ] {
+        let code = generate(backend, &source).code;
+        assert!(code.contains(expected), "{backend:?}:\n{code}");
+    }
 }

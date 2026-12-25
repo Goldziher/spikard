@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tempfile::{Builder, NamedTempFile, TempDir, tempdir};
+use tempfile::{Builder, NamedTempFile, TempDir, tempdir, tempdir_in};
 
 /// Process-wide lock guarding every cargo invocation made by the quality
 /// validator. Multiple parallel cargo runs against the global `~/.cargo`
@@ -622,6 +622,31 @@ impl QualityValidator {
             code,
         )
         .map(|_| ())
+    }
+
+    /// Runs `script` beside the models of the project in `directory`, with the validation library that
+    /// the models import.
+    pub fn run_models(&self, directory: &Path, script: &str) -> Result<(), QualityError> {
+        let root = workspace_root();
+        // Node resolves `zod` from a directory above the file, so this one is inside the repository.
+        let parent = root.join("target");
+        fs::create_dir_all(&parent)?;
+        let workdir = tempdir_in(parent)?;
+        copy_files(directory, workdir.path())?;
+        fs::write(workdir.path().join("package.json"), r#"{ "type": "module" }"#)?;
+        let root = root.to_string_lossy();
+        let (name, tool, args): (_, _, &[&str]) = match self.language {
+            TargetLanguage::Python => ("check.py", "uv", &["run", "--project", &root, "python", "check.py"]),
+            TargetLanguage::TypeScript => ("check.ts", "node", &["check.ts"]),
+            TargetLanguage::Ruby => ("check.rb", "ruby", &["check.rb"]),
+            language => {
+                return Err(QualityError::ValidationFailed(format!(
+                    "the models of {language:?} have no script to run"
+                )));
+            }
+        };
+        fs::write(workdir.path().join(name), script)?;
+        self.run_tool_in_dir(tool, args, workdir.path(), script).map(|_| ())
     }
 
     /// Writes code to a temporary file with the specified extension
@@ -1301,7 +1326,10 @@ fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
 fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {
     write_stub_file(
         &root.join("msgspec.py"),
-        r#"from typing import Any, TypeVar, cast
+        r#"from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
@@ -1320,12 +1348,19 @@ class Struct:
 class Meta:
     def __init__(self, **kwargs: object) -> None: ...
 
+class ValidationError(Exception): ...
+
 def field(*, default: object = ..., name: str | None = None) -> Any: ...
 
-def convert(value: object, *, type: object) -> Any:
+def convert(value: object, *, type: object, dec_hook: Callable[[type, object], object] | None = None) -> Any:
     return value
 
 def to_builtins(value: object) -> object: ...
+
+class _Json:
+    def decode(self, value: str | bytes, *, type: Callable[..., T]) -> T: ...
+
+json = _Json()
 "#,
     )?;
 
@@ -1382,6 +1417,8 @@ class Cookie:
     def __init__(self, default: object = ...) -> None: ...
 
 class Request: ...
+
+def register_decoder(_decoder: Callable[[type, object], object]) -> None: ...
 
 class App:
     def _route(self, _path: str) -> Callable[[F], F]:

@@ -61,11 +61,47 @@ pub struct ScanEvent {
     pub location: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Event {
     ScanEvent(ScanEvent),
     DelayEvent(Box<DelayEvent>),
+}
+
+// Not `#[serde(tag = ...)]`, which removes the tag from the variants that declare it.
+impl<'de> Deserialize<'de> for Event {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match value.get("kind").and_then(serde_json::Value::as_str) {
+            Some("scan") => serde_json::from_value(value).map(Self::ScanEvent),
+            Some("DelayEvent") => serde_json::from_value(value).map(Self::DelayEvent),
+            _ => Err(serde::de::Error::custom("the property `kind` selects no variant")),
+        }
+        .map_err(serde::de::Error::custom)
+    }
+}
+
+impl JsonSchema for Event {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Event".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "oneOf": [
+                {
+                    "allOf": [generator.subschema_for::<ScanEvent>()],
+                    "properties": { "kind": { "enum": ["scan"] } },
+                    "required": ["kind"]
+                },
+                {
+                    "allOf": [generator.subschema_for::<Box<DelayEvent>>()],
+                    "properties": { "kind": { "enum": ["DelayEvent"] } },
+                    "required": ["kind"]
+                }
+            ]
+        })
+    }
 }
 
 /// A stored shipment
