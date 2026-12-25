@@ -249,7 +249,7 @@ fn render_root_resolver_module(
     code.push_str("  @type resolver_error :: %{required(:message) => String.t(), optional(:details) => term()}\n\n");
 
     for field in fields {
-        let function_name = function_name(&field.name);
+        let resolver_name = function_name(&field.name);
         let args_type_name = function_name(&format!("{module_suffix} {} args", field.name));
         let result_type_name = function_name(&format!("{module_suffix} {} result", field.name));
 
@@ -270,10 +270,10 @@ fn render_root_resolver_module(
             )
         ));
         code.push_str(&format!(
-            "  @spec {function_name}({args_type_name}, Request.t() | nil) :: {{:ok, {result_type_name}}} | {{:error, resolver_error}}\n"
+            "  @spec {resolver_name}({args_type_name}, Request.t() | nil) :: {{:ok, {result_type_name}}} | {{:error, resolver_error}}\n"
         ));
         code.push_str(&format!(
-            "  def {function_name}(args \\\\ %{{}}, _request \\\\ nil) do\n"
+            "  def {resolver_name}(args \\\\ %{{}}, _request \\\\ nil) do\n"
         ));
         code.push_str("    _ = args\n");
         code.push_str("    result = ");
