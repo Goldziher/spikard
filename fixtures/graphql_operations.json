@@ -537,6 +537,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_ops_default_depth_limit"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -587,6 +594,13 @@
       "topic": "graphql_operations",
       "stem": "graphql_ops_default_complexity_limit"
     },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
+    },
     "http": {
       "handler": {
         "route": "/graphql",
@@ -636,6 +650,13 @@
     "docs": {
       "topic": "graphql_operations",
       "stem": "graphql_ops_default_introspection_disabled"
+    },
+    "behaviour": {
+      "kind": "fixed",
+      "status": 200,
+      "body": {
+        "handler": "reached"
+      }
     },
     "http": {
       "handler": {
