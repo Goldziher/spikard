@@ -100,6 +100,19 @@ pub fn wire_nif_source_lint_scope(files: &mut [GeneratedFile]) {
     }
 }
 
+/// Rewrite the Elixir bindings.
+///
+/// Makes no change yet. `files` holds the Rust `lib.rs` and what [`emit`] adds. alef writes
+/// `service.rs`, `service.ex` and `native.ex` in later stages that call no transform hook, and a NIF
+/// whose arity `native.ex` does not declare fails to load.
+///
+/// # Errors
+///
+/// Never fails; always returns `Ok(())`.
+pub const fn transform(_files: &mut [GeneratedFile]) -> Result<()> {
+    Ok(())
+}
+
 /// Emit Elixir HTTP extension files.
 ///
 /// # Errors
