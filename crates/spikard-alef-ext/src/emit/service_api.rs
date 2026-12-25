@@ -92,12 +92,45 @@ fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result
     Ok(())
 }
 
+/// An API surface whose only item is the `App` service.
+#[cfg(test)]
+pub(super) fn surface_with_app() -> ApiSurface {
+    use alef::core::ir::{EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
+
+    ApiSurface {
+        crate_name: "spikard".to_owned(),
+        services: vec![ServiceDef {
+            name: "App".to_owned(),
+            rust_path: "spikard::App".to_owned(),
+            constructor: MethodDef {
+                name: "new".to_owned(),
+                is_static: true,
+                ..MethodDef::default()
+            },
+            configurators: Vec::new(),
+            registrations: Vec::new(),
+            entrypoints: vec![EntrypointDef {
+                method: "run".to_owned(),
+                kind: EntrypointKind::Run,
+                is_async: true,
+                params: Vec::new(),
+                return_type: TypeRef::Unit,
+                error_type: None,
+                doc: String::new(),
+            }],
+            doc: String::new(),
+            cfg: None,
+        }],
+        ..ApiSurface::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, take_over};
+    use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, surface_with_app, take_over};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
-    use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
+    use alef::core::ir::ApiSurface;
     use std::path::{Path, PathBuf};
 
     const ALEF_TOML: &str = include_str!("../../../../alef.toml");
@@ -107,35 +140,6 @@ mod tests {
             path: PathBuf::from(path),
             content: content.to_owned(),
             generated_header: false,
-        }
-    }
-
-    fn surface_with_app() -> ApiSurface {
-        ApiSurface {
-            crate_name: "spikard".to_owned(),
-            services: vec![ServiceDef {
-                name: "App".to_owned(),
-                rust_path: "spikard::App".to_owned(),
-                constructor: MethodDef {
-                    name: "new".to_owned(),
-                    is_static: true,
-                    ..MethodDef::default()
-                },
-                configurators: Vec::new(),
-                registrations: Vec::new(),
-                entrypoints: vec![EntrypointDef {
-                    method: "run".to_owned(),
-                    kind: EntrypointKind::Run,
-                    is_async: true,
-                    params: Vec::new(),
-                    return_type: TypeRef::Unit,
-                    error_type: None,
-                    doc: String::new(),
-                }],
-                doc: String::new(),
-                cfg: None,
-            }],
-            ..ApiSurface::default()
         }
     }
 

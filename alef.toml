@@ -72,6 +72,9 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  # alef renders exports for the App service here although the service skips Kotlin-Android. No Kotlin
+  # class declares them, so the committed file holds only a comment. ~keep
+  "crates/spikard-jni/src/service.rs",
   "e2e/csharp/Spikard.E2eTests.csproj",
   "e2e/dart/pubspec.yaml",
   "e2e/elixir/test/test_helper.exs",
@@ -440,6 +443,10 @@ target = "jvm"
 
 [crates.kotlin_android]
 package = "dev.spikard"
+# Every type here wraps a native handle and none has a constructor in this package, which holds codecs,
+# validation and configuration but no server. Without them the JNI crate exports no function that takes a
+# handle; `emit::jni` in crates/spikard-alef-ext fails the generation if one comes back. ~keep
+exclude_types = ["App", "GraphQLRouteConfig", "RouteBuilder"]
 
 [crates.swift]
 module_name = "Spikard"
@@ -575,7 +582,7 @@ go = "packages/go/"
 java = "packages/java/src/main/java/"
 csharp = "packages/csharp/src/"
 kotlin = "packages/kotlin/src/main/kotlin/dev/spikard/kt/"
-kotlin_android = "packages/kotlin-android/src/main/kotlin/dev/spikard/android/"
+kotlin_android = "packages/kotlin-android/"
 dart = "packages/dart/lib/src/"
 swift = "packages/swift/Sources/Spikard/"
 zig = "packages/zig/src/"
@@ -969,7 +976,7 @@ name = "Spikard"
 name = "spikard-kotlin"
 
 [crates.e2e.registry.packages.kotlin_android]
-name = "spikard-kotlin-android"
+name = "spikard-android"
 
 [crates.e2e.registry.packages.dart]
 name = "spikard"
@@ -1097,6 +1104,15 @@ badge_url = "https://img.shields.io/badge/Kotlin-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
 description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Kotlin/JVM extensions for the Java artifact: suspend route handlers, a route DSL and request helpers."
 package_manager = ["gradle", "maven"]
+snippets = {}
+
+[crates.readme.languages.kotlin_android]
+template = "kotlin_android.md"
+output_path = "packages/kotlin-android/README.md"
+name = "Spikard for Android"
+package_name = "dev.spikard:spikard-android"
+docs_url = "https://goldziher.github.io/spikard"
+description = "The Spikard types as Kotlin data classes for Android: codecs, validation and configuration, without a server."
 snippets = {}
 
 [crates.readme.languages.dart]
