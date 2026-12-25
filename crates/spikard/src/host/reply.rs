@@ -73,7 +73,6 @@ pub struct Reply<T> {
 
 impl<T: Send + 'static> Reply<T> {
     /// Create a reply and the future of its answer.
-    #[must_use]
     pub fn channel() -> (Self, HostCall<T>) {
         let (sender, receiver) = oneshot::channel();
         let cancel = Arc::new(CancelState(Mutex::new(Waiting::Yes(Vec::new()))));
