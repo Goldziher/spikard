@@ -63,6 +63,18 @@ RSpec.describe Spikard::App do
     expect(response["x-request-id"]).to(be_nil)
   end
 
+  it "keeps every default when no configuration is given" do
+    expect { described_class.new.into_router }.not_to(raise_error)
+  end
+
+  it "treats a nil configuration as absent" do
+    expect { described_class.new(nil).into_router }.not_to(raise_error)
+  end
+
+  it "accepts a native call without the configuration argument" do
+    expect { Spikard.app_into_router([]) }.not_to(raise_error)
+  end
+
   it "names the invalid field" do
     app = described_class.new({ enable_request_id: true, port: "eighty" })
 
