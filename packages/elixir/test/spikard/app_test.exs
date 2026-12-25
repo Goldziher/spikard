@@ -3,16 +3,19 @@ defmodule Spikard.AppTest do
 
   alias Spikard.{App, Method, Request, RouteBuilder, ServerConfig}
 
+  # Functions with `@doc false`: other modules of the package call them, applications do not.
+  @internal %{App => [], Request => [from_native: 1]}
+
   @verbs [:get, :post, :put, :patch, :delete, :head, :options, :connect, :trace]
 
   for module <- [App, Request] do
-    test "every public function of #{inspect(module)} has a spec and a doc entry" do
-      functions = documented_functions(unquote(module))
+    test "every public function of #{inspect(module)} has a spec and a doc" do
+      functions = public_functions(unquote(module))
       {:ok, specs} = Code.Typespec.fetch_specs(unquote(module))
 
       refute functions == []
       assert functions -- Enum.map(specs, &elem(&1, 0)) == []
-      assert functions == public_functions(unquote(module))
+      assert documented_functions(unquote(module)) == functions -- @internal[unquote(module)]
     end
   end
 
@@ -54,13 +57,12 @@ defmodule Spikard.AppTest do
     assert_raise ErlangError, ~r/port/, fn -> App.into_router(app) end
   end
 
-  # The functions with a visible doc or with `@doc false`.
   defp documented_functions(module) do
     {:docs_v1, _, :elixir, _, _, _, docs} = Code.fetch_docs(module)
 
     docs
     |> Enum.flat_map(fn
-      {{:function, name, arity}, _, _, doc, _} when is_map(doc) or doc == :hidden -> [{name, arity}]
+      {{:function, name, arity}, _, _, doc, _} when is_map(doc) -> [{name, arity}]
       _entry -> []
     end)
     |> Enum.sort()
@@ -68,7 +70,7 @@ defmodule Spikard.AppTest do
 
   defp public_functions(module) do
     module.__info__(:functions)
-    |> Enum.reject(fn {name, _arity} -> name in [:__struct__] end)
+    |> Keyword.delete(:__struct__)
     |> Enum.sort()
   end
 end
