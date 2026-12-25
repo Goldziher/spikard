@@ -1,0 +1,19 @@
+# Number of tests that must pass in each example. `run_tests.py` fails on any other number.
+
+[rust]
+auth = 5
+dependency-injection = 1
+error-handling = 3
+hello-world = 2
+lifecycle-hooks = 3
+sse = 1
+testing = 2
+validation = 3
+websocket = 1
+
+[python]
+auth = 5
+error-handling = 3
+hello-world = 2
+testing = 2
+validation = 3
