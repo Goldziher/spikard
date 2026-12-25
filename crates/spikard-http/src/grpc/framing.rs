@@ -1,101 +1,44 @@
-//! HTTP/2 gRPC frame parsing for client streaming support
+//! The messages of a gRPC call on the wire.
 //!
-//! This module provides parsing of gRPC messages from HTTP/2 request bodies.
-//! gRPC frames are structured according to RFC 9109 (gRPC over HTTP/2):
-//!
-//! ```text
-//! +----------+----------+-+-+-+-+-+-+-+-+
-//! |Compression|          Length        |
-//! | Flags (1) |        (4 bytes)       |
-//! +----------+----------+-+-+-+-+-+-+-+-+-+-+
-//! |                                     |
-//! |      Serialized Message (N bytes)  |
-//! |                                     |
-//! +-------------------------------------+
-//! ```
-//!
-//! The compression flag indicates whether the message is compressed (1 = compressed, 0 = uncompressed).
-//! The length is encoded as a big-endian u32, indicating the size of the message bytes.
-//!
-//! # Protocol Details
-//!
-//! - **Compression Flag**: 1 byte, value 0 or 1
-//! - **Message Length**: 4 bytes, big-endian u32, maximum 4GB
-//! - **Message Data**: N bytes, where N is the length from the header
-//!
-//! # Stream Processing
-//!
-//! The parser processes the HTTP/2 body stream by:
-//! 1. Reading the 5-byte frame header (compression flag + length)
-//! 2. Parsing the length as big-endian u32
-//! 3. Validating the length against `max_message_size`
-//! 4. Reading the message bytes
-//! 5. Yielding the message
-//! 6. Repeating until the body is exhausted
-//!
-//! # Error Handling
-//!
-//! The parser returns gRPC status codes according to RFC 9110:
-//! - `INTERNAL`: Protocol parsing errors (incomplete frames, read errors)
-//! - `RESOURCE_EXHAUSTED`: Message size exceeds limit
-//! - `UNIMPLEMENTED`: Unsupported compression algorithm or compression disabled
-//!
-//! # Example
-//!
-//! ```ignore
-//! use spikard_http::grpc::framing::parse_grpc_client_stream;
-//! use axum::body::Body;
-//! use bytes::Bytes;
-//! use futures_util::StreamExt;
-//!
-//! let body = Body::from("...");
-//! let max_size = 4 * 1024 * 1024; // 4MB
-//! let mut stream = parse_grpc_client_stream(body, max_size, None, true).await?;
-//!
-//! while let Some(result) = stream.next().await {
-//!     let message = result?;
-//!     assert!(message.len() <= max_size);
-//! }
-//! ```
+//! A message has a header of five bytes: a flag that says whether the message is compressed, and its length as a
+//! big-endian `u32`. The messages of a request do not have to match the frames of its body.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use flate2::read::GzDecoder;
-use futures_util::stream;
+use futures_util::{StreamExt, stream};
+use http_body_util::{BodyExt, LengthLimitError};
 use std::io::Read;
 use tonic::Status;
 
 use super::streaming::MessageStream;
 
 /// Size of the gRPC message header in bytes.
-///
-/// The header consists of:
-/// - 1 byte compression flag
-/// - 4 bytes big-endian message length
 pub const GRPC_MESSAGE_HEADER_LEN: usize = 5;
 
-/// Parses a unary gRPC payload from framed HTTP/2 body bytes.
+/// Read the only message of a unary or server-streaming request.
 ///
-/// Unary and server-streaming requests must carry exactly one framed message.
-pub fn parse_unary_grpc_message(
-    framed_body: &[u8],
+/// # Errors
+///
+/// Returns the status of [`parse_grpc_client_stream`], and `INVALID_ARGUMENT` for a request with no message or with
+/// more than one.
+pub async fn read_unary_message(
+    body: axum::body::Body,
     max_message_size: usize,
     grpc_encoding: Option<&str>,
     compression_enabled: bool,
 ) -> Result<Bytes, Status> {
-    let messages = parse_all_frames(
-        BytesMut::from(framed_body),
-        max_message_size,
-        grpc_encoding,
-        compression_enabled,
-    )?;
-
-    match messages.len() {
-        1 => Ok(messages.into_iter().next().expect("single message exists")),
-        count => Err(Status::invalid_argument(format!(
-            "Unary gRPC request must contain exactly one message frame, got {}",
-            count
-        ))),
+    let mut messages = MessageReader::new(body, max_message_size, grpc_encoding, compression_enabled)?;
+    let Some(message) = messages.read().await? else {
+        return Err(Status::invalid_argument(
+            "The request must contain one message, got none",
+        ));
+    };
+    if messages.read().await?.is_some() {
+        return Err(Status::invalid_argument(
+            "The request must contain exactly one message, got more",
+        ));
     }
+    Ok(message)
 }
 
 /// Encodes a protobuf payload into a single gRPC message frame.
@@ -111,177 +54,200 @@ pub fn encode_grpc_message(payload: Bytes) -> Result<Bytes, Status> {
     Ok(framed.freeze())
 }
 
-/// Parses an HTTP/2 gRPC request body as a stream of messages
+/// Read the messages of a request one by one, each when the handler asks for it.
 ///
-/// Reads the gRPC frame format from the body stream, validating each frame
-/// and yielding individual message bytes.
+/// The stream ends after its first error:
 ///
-/// # Arguments
-///
-/// * `body` - The HTTP/2 request body stream
-/// * `max_message_size` - Maximum allowed message size in bytes (validated per message)
-/// * `grpc_encoding` - Value of the request `grpc-encoding` header, if present
-/// * `compression_enabled` - Whether compressed gRPC payloads are allowed
-///
-/// # Returns
-///
-/// A `MessageStream` yielding:
-/// - `Ok(Bytes)`: A complete parsed message
-/// - `Err(Status)`: A gRPC protocol error
+/// - `RESOURCE_EXHAUSTED` for a message over `max_message_size`, or a body over the limit of the server
+/// - `INVALID_ARGUMENT` for an unknown flag, or a compressed message without a coding in `grpc-encoding`
+/// - `INTERNAL` for a body that ends inside a message, or a message that cannot be decompressed
+/// - `CANCELLED` for a body that cannot be read, because the client is gone
 ///
 /// # Errors
 ///
-/// Returns gRPC errors for:
-/// - Incomplete frame (EOF before 5-byte header): `INTERNAL`
-/// - Incomplete message (EOF before all message bytes): `INTERNAL`
-/// - Message size > max_message_size: `RESOURCE_EXHAUSTED`
-/// - Compression flag set without valid `grpc-encoding`: `INVALID_ARGUMENT`
-/// - Unsupported or disabled compression: `UNIMPLEMENTED`
-/// - Read errors from the body stream: `INTERNAL`
-///
-/// # Example
-///
-/// ```ignore
-/// let body = Body::from(vec![
-///     0x00,                      // compression: no
-///     0x00, 0x00, 0x00, 0x05,   // length: 5 bytes
-///     b'h', b'e', b'l', b'l', b'o',  // message
-/// ]);
-///
-/// let stream = parse_grpc_client_stream(body, 1024, None, true).await?;
-/// ```
-pub async fn parse_grpc_client_stream(
+/// Returns `UNIMPLEMENTED` when `grpc_encoding`, the value of the header `grpc-encoding`, is not supported.
+pub fn parse_grpc_client_stream(
     body: axum::body::Body,
     max_message_size: usize,
     grpc_encoding: Option<&str>,
     compression_enabled: bool,
 ) -> Result<MessageStream, Status> {
-    let body_bytes = axum::body::to_bytes(body, usize::MAX)
-        .await
-        .map_err(|e| Status::internal(format!("Failed to read body: {}", e)))?;
-
-    let buffer = BytesMut::from(&body_bytes[..]);
-
-    let messages = parse_all_frames(buffer, max_message_size, grpc_encoding, compression_enabled)?;
-
-    Ok(Box::pin(stream::iter(messages.into_iter().map(Ok))))
+    let messages = MessageReader::new(body, max_message_size, grpc_encoding, compression_enabled)?;
+    let messages = stream::unfold(Some(messages), |messages| async move {
+        let mut messages = messages?;
+        match messages.read().await {
+            Ok(Some(message)) => Some((Ok(message), Some(messages))),
+            Ok(None) => None,
+            Err(status) => Some((Err(status), None)),
+        }
+    });
+    // ~keep An unfold panics when a handler polls it after its end.
+    Ok(Box::pin(messages.fuse()))
 }
 
-/// Internal: Parse all frames from a buffer
-fn parse_all_frames(
-    mut buffer: BytesMut,
-    max_message_size: usize,
-    grpc_encoding: Option<&str>,
-    compression_enabled: bool,
-) -> Result<Vec<Bytes>, Status> {
-    let mut messages = Vec::new();
+/// What the header `grpc-encoding` says about the compressed messages.
+#[derive(Debug, Clone, Copy)]
+enum Coding {
+    /// There is no header
+    Missing,
+    Identity,
+    Gzip,
+}
 
-    while !buffer.is_empty() {
-        if buffer.len() < GRPC_MESSAGE_HEADER_LEN {
-            return Err(Status::internal(
-                "Incomplete gRPC frame header: expected 5 bytes, got less",
-            ));
-        }
-
-        let compression_flag = buffer[0];
-        if compression_flag > 1 {
-            return Err(Status::invalid_argument(format!(
-                "Invalid gRPC compression flag: {}",
-                compression_flag
-            )));
-        }
-
-        let length_bytes = &buffer[1..GRPC_MESSAGE_HEADER_LEN];
-        let message_length =
-            u32::from_be_bytes([length_bytes[0], length_bytes[1], length_bytes[2], length_bytes[3]]) as usize;
-
-        if message_length > max_message_size {
-            return Err(Status::resource_exhausted(format!(
-                "Message size {} exceeds maximum allowed size of {}",
-                message_length, max_message_size
-            )));
-        }
-
-        let total_frame_size = GRPC_MESSAGE_HEADER_LEN + message_length;
-        if buffer.len() < total_frame_size {
-            return Err(Status::internal(
-                "Incomplete gRPC message: expected more bytes than available",
-            ));
-        }
-
-        let message_bytes = &buffer[GRPC_MESSAGE_HEADER_LEN..total_frame_size];
-        let message = if compression_flag == 0 {
-            Bytes::copy_from_slice(message_bytes)
-        } else {
-            decompress_message(message_bytes, grpc_encoding, compression_enabled, max_message_size)?
+impl Coding {
+    fn parse(grpc_encoding: Option<&str>, compression_enabled: bool) -> Result<Self, Status> {
+        let Some(encoding) = grpc_encoding else {
+            return Ok(Self::Missing);
         };
-        messages.push(message);
-
-        buffer.advance(total_frame_size);
+        match encoding.trim().to_ascii_lowercase().as_str() {
+            "identity" => Ok(Self::Identity),
+            "gzip" if compression_enabled => Ok(Self::Gzip),
+            "gzip" => Err(Status::unimplemented(
+                "gRPC message compression is disabled by server configuration",
+            )),
+            other => Err(Status::unimplemented(format!("Unsupported grpc-encoding '{other}'"))),
+        }
     }
-
-    Ok(messages)
 }
 
-fn decompress_message(
-    message_bytes: &[u8],
-    grpc_encoding: Option<&str>,
-    compression_enabled: bool,
+/// Takes messages out of a request body. It holds no more than one message and the rest of one body frame.
+struct MessageReader {
+    body: axum::body::Body,
+    /// Received, but not yet returned
+    buffer: BytesMut,
     max_message_size: usize,
-) -> Result<Bytes, Status> {
-    if !compression_enabled {
-        return Err(Status::unimplemented(
-            "gRPC message compression is disabled by server configuration",
-        ));
+    coding: Coding,
+}
+
+impl MessageReader {
+    fn new(
+        body: axum::body::Body,
+        max_message_size: usize,
+        grpc_encoding: Option<&str>,
+        compression_enabled: bool,
+    ) -> Result<Self, Status> {
+        Ok(Self {
+            body,
+            buffer: BytesMut::new(),
+            max_message_size,
+            coding: Coding::parse(grpc_encoding, compression_enabled)?,
+        })
     }
 
-    let encoding = grpc_encoding
-        .map(|value| value.trim().to_ascii_lowercase())
-        .ok_or_else(|| Status::invalid_argument("Compressed gRPC message missing grpc-encoding header"))?;
-
-    let decompressed = match encoding.as_str() {
-        "gzip" => {
-            let mut decoder = GzDecoder::new(message_bytes);
-            let mut out = Vec::new();
-            decoder
-                .read_to_end(&mut out)
-                .map_err(|e| Status::internal(format!("Failed to decompress gzip gRPC frame: {}", e)))?;
-            out
+    /// The next message, or `None` at the end of the body.
+    async fn read(&mut self) -> Result<Option<Bytes>, Status> {
+        loop {
+            if let Some(message) = self.take_message()? {
+                return Ok(Some(message));
+            }
+            match self.body.frame().await {
+                Some(Ok(frame)) => {
+                    if let Ok(data) = frame.into_data() {
+                        self.buffer.extend_from_slice(&data);
+                    }
+                }
+                Some(Err(error)) => return Err(unreadable(&error)),
+                None if self.buffer.is_empty() => return Ok(None),
+                None => return Err(Status::internal("The request ended inside a gRPC message")),
+            }
         }
-        "identity" => {
-            return Err(Status::invalid_argument(
-                "Compressed gRPC frame cannot use grpc-encoding=identity",
-            ));
-        }
-        other => {
-            return Err(Status::unimplemented(format!("Unsupported grpc-encoding '{}'", other)));
-        }
-    };
-
-    if decompressed.len() > max_message_size {
-        return Err(Status::resource_exhausted(format!(
-            "Decompressed message size {} exceeds maximum allowed size of {}",
-            decompressed.len(),
-            max_message_size
-        )));
     }
 
-    Ok(Bytes::from(decompressed))
+    /// Take a message from the buffer, if all of it is there. Its header is checked before the message is complete.
+    fn take_message(&mut self) -> Result<Option<Bytes>, Status> {
+        let Some(&[flag, ref length @ ..]) = self.buffer.first_chunk::<GRPC_MESSAGE_HEADER_LEN>() else {
+            return Ok(None);
+        };
+        if flag > 1 {
+            return Err(Status::invalid_argument(format!(
+                "Invalid gRPC compression flag: {flag}"
+            )));
+        }
+        let length = usize::try_from(u32::from_be_bytes(*length)).unwrap_or(usize::MAX);
+        if length > self.max_message_size {
+            return Err(Status::resource_exhausted(format!(
+                "Message size {length} exceeds maximum allowed size of {}",
+                self.max_message_size
+            )));
+        }
+        if self.buffer.len() - GRPC_MESSAGE_HEADER_LEN < length {
+            return Ok(None);
+        }
+
+        self.buffer.advance(GRPC_MESSAGE_HEADER_LEN);
+        let message = self.buffer.split_to(length).freeze();
+        if flag == 0 {
+            Ok(Some(message))
+        } else {
+            self.decompress(&message).map(Some)
+        }
+    }
+
+    fn decompress(&self, message: &[u8]) -> Result<Bytes, Status> {
+        match self.coding {
+            Coding::Gzip => {}
+            Coding::Identity => {
+                return Err(Status::invalid_argument(
+                    "Compressed gRPC frame cannot use grpc-encoding=identity",
+                ));
+            }
+            Coding::Missing => {
+                return Err(Status::invalid_argument(
+                    "Compressed gRPC message missing grpc-encoding header",
+                ));
+            }
+        }
+
+        let limit = u64::try_from(self.max_message_size).unwrap_or(u64::MAX);
+        let mut decompressed = Vec::new();
+        GzDecoder::new(message)
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut decompressed)
+            .map_err(|error| Status::internal(format!("Failed to decompress gzip gRPC frame: {error}")))?;
+        if decompressed.len() > self.max_message_size {
+            return Err(Status::resource_exhausted(format!(
+                "Decompressed message exceeds maximum allowed size of {}",
+                self.max_message_size
+            )));
+        }
+        Ok(decompressed.into())
+    }
+}
+
+fn unreadable(error: &axum::Error) -> Status {
+    let is_too_large = std::iter::successors(std::error::Error::source(error), |&cause| cause.source())
+        .any(|cause| cause.is::<LengthLimitError>());
+    if is_too_large {
+        Status::resource_exhausted("The request body is larger than the limit of the server")
+    } else {
+        Status::cancelled("The request body could not be read to its end")
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::Body;
     use flate2::{Compression, write::GzEncoder};
-    use futures_util::StreamExt;
     use std::io::Write;
+
+    /// The first item of the stream, or the error that prevents one.
+    async fn first_message(
+        body: Body,
+        max_message_size: usize,
+        grpc_encoding: Option<&str>,
+        compression_enabled: bool,
+    ) -> Result<Bytes, Status> {
+        let mut messages = parse_grpc_client_stream(body, max_message_size, grpc_encoding, compression_enabled)?;
+        messages.next().await.expect("the body is not empty")
+    }
 
     #[tokio::test]
     async fn test_single_frame_parsing() {
         let frame = vec![0x00, 0x00, 0x00, 0x00, 0x05, b'h', b'e', b'l', b'l', b'o'];
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
         let msg = stream.next().await;
 
         assert!(msg.is_some());
@@ -299,14 +265,94 @@ mod tests {
         assert_eq!(&framed[5..], b"hello");
     }
 
-    #[test]
-    fn test_parse_unary_grpc_message_requires_exactly_one_frame() {
-        let mut body = Vec::new();
-        body.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x01, b'a']);
-        body.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x01, b'b']);
+    #[tokio::test]
+    async fn a_unary_request_has_exactly_one_message() {
+        const MESSAGE: &[u8] = &[0x00, 0x00, 0x00, 0x00, 0x01, b'a'];
 
-        let err = parse_unary_grpc_message(&body, 1024, None, true).unwrap_err();
+        let message = read_unary_message(Body::from(MESSAGE), 1024, None, true).await;
+        assert_eq!(message.unwrap(), "a");
+
+        for body in [Vec::new(), [MESSAGE, MESSAGE].concat()] {
+            let err = read_unary_message(Body::from(body), 1024, None, true)
+                .await
+                .unwrap_err();
+            assert_eq!(err.code(), tonic::Code::InvalidArgument);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_message_can_span_frames_and_a_frame_can_have_many_messages() {
+        let body = [
+            encode_grpc_message(Bytes::from_static(b"first")).unwrap(),
+            encode_grpc_message(Bytes::new()).unwrap(),
+            encode_grpc_message(Bytes::from_static(b"last")).unwrap(),
+        ]
+        .concat();
+
+        for size in 1..=body.len() {
+            let chunks: Vec<_> = body.chunks(size).map(Bytes::copy_from_slice).collect();
+            let body = Body::from_stream(stream::iter(chunks.into_iter().map(Ok::<_, std::io::Error>)));
+            let messages: Vec<_> = parse_grpc_client_stream(body, 1024, None, true)
+                .unwrap()
+                .collect()
+                .await;
+            let messages: Vec<_> = messages.into_iter().map(Result::unwrap).collect();
+
+            assert_eq!(messages, ["first", "", "last"], "chunks of {size} bytes");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_message_arrives_while_the_client_still_sends() {
+        let (sender, chunks) = futures::channel::mpsc::unbounded::<Result<Bytes, std::io::Error>>();
+        let mut messages = parse_grpc_client_stream(Body::from_stream(chunks), 1024, None, true).unwrap();
+        assert!(futures_util::FutureExt::now_or_never(messages.next()).is_none());
+
+        sender
+            .unbounded_send(Ok(encode_grpc_message(Bytes::from_static(b"first")).unwrap()))
+            .expect("the body is still read");
+
+        assert_eq!(messages.next().await.unwrap().unwrap(), "first");
+    }
+
+    #[tokio::test]
+    async fn a_stream_ends_after_its_first_error() {
+        let mut body = encode_grpc_message(Bytes::from_static(b"first")).unwrap().to_vec();
+        body.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00]);
+        body.extend_from_slice(&encode_grpc_message(Bytes::from_static(b"last")).unwrap());
+
+        let mut messages = parse_grpc_client_stream(Body::from(body), 1024, None, true).unwrap();
+
+        assert_eq!(messages.next().await.unwrap().unwrap(), "first");
+        let err = messages.next().await.unwrap().unwrap_err();
         assert_eq!(err.code(), tonic::Code::InvalidArgument);
+        assert!(messages.next().await.is_none());
+        assert!(messages.next().await.is_none(), "a second poll after the end");
+    }
+
+    #[tokio::test]
+    async fn the_header_of_a_large_message_is_enough_to_refuse_it() {
+        let header = Bytes::from_static(&[0x00, 0x00, 0x00, 0x04, 0x01]);
+        let endless = stream::iter([Ok::<_, std::io::Error>(header)]).chain(stream::pending());
+
+        let result = first_message(Body::from_stream(endless), 1024, None, true).await;
+
+        assert_eq!(result.unwrap_err().code(), tonic::Code::ResourceExhausted);
+    }
+
+    #[tokio::test]
+    async fn the_cause_of_an_unreadable_body_decides_the_status() {
+        let limited = Body::new(http_body_util::Limited::new(Body::from(vec![0_u8; 64]), 8));
+        let broken = Body::from_stream(stream::iter([Err::<Bytes, _>(std::io::Error::other("reset"))]));
+
+        for (body, code) in [
+            (limited, tonic::Code::ResourceExhausted),
+            (broken, tonic::Code::Cancelled),
+        ] {
+            let status = first_message(body, 1024, None, true).await.unwrap_err();
+
+            assert_eq!(status.code(), code, "{status:?}");
+        }
     }
 
     #[tokio::test]
@@ -322,7 +368,7 @@ mod tests {
         frame.extend_from_slice(b"world");
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
 
         let msg1 = stream.next().await;
         assert!(msg1.is_some());
@@ -339,7 +385,7 @@ mod tests {
     #[tokio::test]
     async fn test_empty_body() {
         let body = axum::body::Body::from(Vec::<u8>::new());
-        let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
 
         let result = stream.next().await;
         assert!(result.is_none());
@@ -356,7 +402,7 @@ mod tests {
         frame.extend_from_slice(message);
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, max_size, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, max_size, None, true).unwrap();
 
         let msg = stream.next().await;
         assert!(msg.is_some());
@@ -374,7 +420,7 @@ mod tests {
         frame.extend_from_slice(message);
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, max_size, None, true).await;
+        let result = first_message(body, max_size, None, true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -387,7 +433,7 @@ mod tests {
         let frame = vec![0x00, 0x00, 0x00];
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, 1024, None, true).await;
+        let result = first_message(body, 1024, None, true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -403,7 +449,7 @@ mod tests {
         frame.extend_from_slice(b"short");
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, 1024, None, true).await;
+        let result = first_message(body, 1024, None, true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -419,7 +465,7 @@ mod tests {
         frame.extend_from_slice(b"hello");
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, 1024, None, true).await;
+        let result = first_message(body, 1024, None, true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -435,7 +481,7 @@ mod tests {
         frame.extend_from_slice(b"hello");
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, 1024, Some("br"), true).await;
+        let result = first_message(body, 1024, Some("br"), true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -452,7 +498,7 @@ mod tests {
         frame.extend_from_slice(b"hello");
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, 1024, Some("gzip"), false).await;
+        let result = first_message(body, 1024, Some("gzip"), false).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -473,7 +519,7 @@ mod tests {
         frame.extend_from_slice(&compressed);
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 1024, Some("gzip"), true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, Some("gzip"), true).unwrap();
 
         let msg = stream.next().await.unwrap().unwrap();
         assert_eq!(msg, Bytes::from_static(b"hello"));
@@ -489,7 +535,7 @@ mod tests {
         frame.extend_from_slice(&message);
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 2000, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 2000, None, true).unwrap();
 
         let msg = stream.next().await;
         assert!(msg.is_some());
@@ -503,7 +549,7 @@ mod tests {
         frame.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]);
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
 
         let msg = stream.next().await;
         assert!(msg.is_some());
@@ -530,7 +576,7 @@ mod tests {
         frame.extend_from_slice(b"x");
 
         let body = axum::body::Body::from(frame);
-        let mut stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let mut stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
 
         let msg1 = stream.next().await.unwrap().unwrap();
         assert_eq!(msg1, b"abc"[..]);
@@ -579,7 +625,7 @@ mod tests {
         frame.extend_from_slice(&message);
 
         let body = axum::body::Body::from(frame);
-        let result = parse_grpc_client_stream(body, max_size, None, true).await;
+        let result = first_message(body, max_size, None, true).await;
 
         assert!(result.is_err());
         if let Err(status) = result {
@@ -599,7 +645,7 @@ mod tests {
         }
 
         let body = axum::body::Body::from(frame);
-        let stream = parse_grpc_client_stream(body, 1024, None, true).await.unwrap();
+        let stream = parse_grpc_client_stream(body, 1024, None, true).unwrap();
         let messages: Vec<_> = futures_util::StreamExt::collect(stream).await;
 
         assert_eq!(messages.len(), 10);

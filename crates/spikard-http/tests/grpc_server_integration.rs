@@ -3,17 +3,18 @@
 use axum::Router;
 use axum::routing::get;
 use bytes::{Buf, BufMut, Bytes};
+use futures::channel::mpsc;
 use futures_util::{StreamExt, stream};
 use spikard_http::grpc::{
     GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, MessageStream, RpcMode,
     StreamingRequest,
 };
-use spikard_http::{RouterBuilder, Server, ServerConfig, ServerHandle};
+use spikard_http::{ApiKeyConfig, RouterBuilder, Server, ServerConfig, ServerError, ServerHandle};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tonic::client::Grpc;
@@ -142,10 +143,11 @@ impl GrpcHandler for Shout {
 
 /// An application with one HTTP route, and with the gRPC service when `grpc` has its settings.
 async fn start(grpc: Option<GrpcConfig>) -> ServerHandle {
-    let config = ServerConfig {
-        port: 0,
-        ..ServerConfig::default()
-    };
+    start_with(ServerConfig::default(), grpc).await
+}
+
+async fn start_with(config: ServerConfig, grpc: Option<GrpcConfig>) -> ServerHandle {
+    let config = ServerConfig { port: 0, ..config };
     let mut builder = RouterBuilder::new(config);
     builder.attach(Router::new().route("/health", get(|| async { "from the route" })));
     if let Some(config) = grpc {
@@ -266,6 +268,146 @@ async fn a_client_calls_a_method_of_each_mode() {
     assert_eq!(exercised, 4);
 }
 
+/// Open a bidirectional call and leave its request open. The first item is the sender for more messages.
+async fn converse(channel: &Channel) -> (mpsc::UnboundedSender<Bytes>, Streaming<Bytes>) {
+    let mut client = Grpc::new(channel.clone());
+    client.ready().await.expect("an open connection");
+    let (sender, messages) = mpsc::unbounded();
+    let path = PathAndQuery::from_static("/test.Shout/Bidirectional");
+    let answers = client
+        .streaming(Request::new(messages), path, RawCodec)
+        .await
+        .expect("the call starts")
+        .into_inner();
+    (sender, answers)
+}
+
+/// Send one message and wait for the answer to it.
+async fn say(sender: &mpsc::UnboundedSender<Bytes>, answers: &mut Streaming<Bytes>, text: &'static str) -> Bytes {
+    sender
+        .unbounded_send(Bytes::from_static(text.as_bytes()))
+        .expect("the call is open");
+    tokio::time::timeout(WAIT_LIMIT, answers.message())
+        .await
+        .expect("an answer while the request is open")
+        .expect("no failure")
+        .expect("a message")
+}
+
+#[tokio::test]
+async fn a_message_is_answered_before_the_client_sends_the_next_one() {
+    let server = start(Some(GrpcConfig::default())).await;
+    let channel = connect(server.local_addr()).await;
+    let (sender, mut answers) = converse(&channel).await;
+
+    assert_eq!(say(&sender, &mut answers, "a").await, "a!");
+    assert_eq!(say(&sender, &mut answers, "b").await, "b!");
+
+    drop(sender);
+    assert!(answers.message().await.expect("no failure").is_none());
+}
+
+#[tokio::test]
+async fn a_call_in_progress_completes_after_a_stop() {
+    let server = start(Some(GrpcConfig::default())).await;
+    let channel = connect(server.local_addr()).await;
+    let (sender, mut answers) = converse(&channel).await;
+    assert_eq!(say(&sender, &mut answers, "a").await, "a!");
+
+    server.stop();
+    // Long enough for the server to tell the client that it takes no more calls. ~keep
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(say(&sender, &mut answers, "b").await, "b!");
+    drop(sender);
+    assert!(answers.message().await.expect("no failure").is_none());
+
+    tokio::time::timeout(WAIT_LIMIT, server.wait())
+        .await
+        .expect("the server ends")
+        .expect("every call completed");
+}
+
+#[tokio::test]
+async fn a_call_that_does_not_end_is_aborted() {
+    let config = ServerConfig {
+        shutdown_timeout_ms: Some(300),
+        ..ServerConfig::default()
+    };
+    let server = start_with(config, Some(GrpcConfig::default())).await;
+    let channel = connect(server.local_addr()).await;
+    let (sender, mut answers) = converse(&channel).await;
+    assert_eq!(say(&sender, &mut answers, "a").await, "a!");
+
+    let error = tokio::time::timeout(WAIT_LIMIT, server.shutdown())
+        .await
+        .expect("the server ends")
+        .expect_err("the call is open");
+
+    assert!(
+        matches!(&*error, ServerError::DrainTimeout { aborted_connections: 1 }),
+        "{error}"
+    );
+    answers.message().await.expect_err("the connection is gone");
+}
+
+/// Call the client-streaming method with a request that does not end.
+async fn call_without_end(channel: &Channel) -> Status {
+    let mut client = Grpc::new(channel.clone());
+    client.ready().await.expect("an open connection");
+    let path = PathAndQuery::from_static("/test.Shout/ClientStream");
+    let endless = Request::new(stream::pending::<Bytes>());
+    client
+        .client_streaming(endless, path, RawCodec)
+        .await
+        .expect_err("the method cannot answer")
+}
+
+#[tokio::test]
+async fn a_method_that_does_not_answer_exceeds_its_deadline() {
+    let limited_server = ServerConfig {
+        response_headers_timeout_ms: Some(200),
+        ..ServerConfig::default()
+    };
+    let limited_service = GrpcConfig {
+        request_timeout: Some(1),
+        ..GrpcConfig::default()
+    };
+    for (config, grpc, message) in [
+        (
+            limited_server,
+            GrpcConfig::default(),
+            "The request did not complete within the time limit",
+        ),
+        (
+            ServerConfig::default(),
+            limited_service,
+            "The method did not answer within 1 s",
+        ),
+    ] {
+        let server = start_with(config, Some(grpc)).await;
+        let channel = connect(server.local_addr()).await;
+
+        let status = call_without_end(&channel).await;
+
+        assert_eq!((status.code(), status.message()), (Code::DeadlineExceeded, message));
+    }
+}
+
+#[tokio::test]
+async fn a_call_without_credentials_is_unauthenticated() {
+    let config = ServerConfig {
+        api_key_auth: Some(ApiKeyConfig::from_keys(["server-key"])),
+        ..ServerConfig::default()
+    };
+    let server = start_with(config, Some(GrpcConfig::default())).await;
+    let channel = connect(server.local_addr()).await;
+
+    let outcome = call(&channel, RpcMode::Unary, "Unary", &["a"]).await;
+
+    let status = outcome.failure.expect("there is no key");
+    assert_eq!(status.code(), Code::Unauthenticated, "{status:?}");
+}
+
 #[tokio::test]
 async fn a_stream_that_fails_late_delivers_its_messages_and_then_the_status() {
     let server = start(Some(GrpcConfig::default())).await;
@@ -341,16 +483,109 @@ async fn an_http1_route_works_beside_grpc() {
 async fn an_http2_client_is_refused_without_a_grpc_service() {
     let server = start(None).await;
 
-    // The preface of a client and an empty SETTINGS frame. ~keep
-    let received = exchange(
-        server.local_addr(),
-        b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00",
-    )
-    .await;
+    let received = exchange(server.local_addr(), HTTP2_HELLO).await;
 
     assert!(
         received.is_empty() || received.starts_with(b"HTTP/1.1 400"),
         "{}",
         String::from_utf8_lossy(&received)
     );
+}
+
+/// The preface of a client and an empty SETTINGS frame.
+const HTTP2_HELLO: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00";
+
+const FRAME_SETTINGS: u8 = 4;
+const FRAME_PING: u8 = 6;
+
+/// The types of the HTTP/2 frames in `received`.
+fn frame_types(mut received: &[u8]) -> Vec<u8> {
+    let mut types = Vec::new();
+    while let Some((&[a, b, c, kind, ..], rest)) = received.split_first_chunk::<9>() {
+        types.push(kind);
+        let length = usize::try_from(u32::from_be_bytes([0, a, b, c])).expect("24 bits");
+        received = rest.get(length..).unwrap_or_default();
+    }
+    types
+}
+
+#[tokio::test]
+async fn a_client_that_does_not_answer_a_ping_is_disconnected() {
+    let server = start(Some(GrpcConfig {
+        keepalive_interval: 1,
+        keepalive_timeout: 1,
+        ..GrpcConfig::default()
+    }))
+    .await;
+
+    let received = exchange(server.local_addr(), HTTP2_HELLO).await;
+
+    let types = frame_types(&received);
+    assert_eq!(types.first(), Some(&FRAME_SETTINGS), "{types:?}");
+    assert!(types.contains(&FRAME_PING), "{types:?}");
+}
+
+#[tokio::test]
+async fn a_server_without_keep_alive_sends_no_ping() {
+    let server = start(Some(GrpcConfig {
+        enable_keepalive: false,
+        keepalive_interval: 1,
+        keepalive_timeout: 1,
+        ..GrpcConfig::default()
+    }))
+    .await;
+    let mut stream = TcpStream::connect(server.local_addr()).await.expect("connect");
+    stream.write_all(HTTP2_HELLO).await.expect("write the preface");
+
+    let mut received = Vec::new();
+    tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut received))
+        .await
+        .expect_err("the connection stays open");
+
+    let types = frame_types(&received);
+    assert_eq!(types.first(), Some(&FRAME_SETTINGS), "{types:?}");
+    assert!(!types.contains(&FRAME_PING), "{types:?}");
+}
+
+#[tokio::test]
+async fn a_client_has_a_limited_time_for_its_first_bytes() {
+    let limit = Duration::from_millis(300);
+    let config = ServerConfig {
+        header_read_timeout_ms: Some(300),
+        ..ServerConfig::default()
+    };
+    let server = start_with(config, Some(GrpcConfig::default())).await;
+
+    for sent in ["", "PRI * HTTP/2.0\r\n", "GET /health HTTP/1.1\r\n"] {
+        let start = Instant::now();
+
+        let received = exchange(server.local_addr(), sent.as_bytes()).await;
+
+        assert!(received.is_empty(), "{sent:?}: {}", String::from_utf8_lossy(&received));
+        assert!(start.elapsed() >= limit, "{sent:?}: {:?}", start.elapsed());
+    }
+}
+
+#[tokio::test]
+async fn an_http1_request_can_arrive_in_pieces() {
+    let server = start(Some(GrpcConfig::default())).await;
+    let mut stream = TcpStream::connect(server.local_addr()).await.expect("connect");
+    stream.set_nodelay(true).expect("a TCP option");
+
+    // The first piece could also be the start of the HTTP/2 preface. ~keep
+    for piece in [
+        "P",
+        "UT /health HTTP/1.1\r\nHost: localhost\r\n",
+        "Connection: close\r\n\r\n",
+    ] {
+        stream.write_all(piece.as_bytes()).await.expect("write a piece");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let mut received = String::new();
+    tokio::time::timeout(WAIT_LIMIT, stream.read_to_string(&mut received))
+        .await
+        .expect("the server closes the connection")
+        .expect("a text response");
+    assert!(received.starts_with("HTTP/1.1 405"), "{received}");
 }

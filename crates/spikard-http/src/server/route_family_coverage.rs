@@ -226,13 +226,33 @@ async fn send(router: &AxumRouter, request: Request<Body>) -> Response {
     response
 }
 
+/// Assert that a step refused the request. A gRPC client gets the refusal as a gRPC status.
 async fn assert_problem(family: RouteFamily, response: Response, status: StatusCode, code: &str) {
+    if family == RouteFamily::Grpc {
+        assert_call_failed(&response, status);
+        return;
+    }
     assert_eq!(response.status(), status, "{family:?}");
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("the body can be read");
     let problem: Value = serde_json::from_slice(&body).unwrap_or_else(|error| panic!("{family:?}: {error}"));
     assert_eq!(problem["code"], code, "{family:?}");
+}
+
+/// Assert that the response has only the gRPC status that belongs to an HTTP status.
+fn assert_call_failed(response: &Response, status: StatusCode) {
+    let code = match status {
+        StatusCode::REQUEST_TIMEOUT => "4",
+        StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => "8",
+        StatusCode::UNAUTHORIZED => "16",
+        other => panic!("no gRPC code for {other}"),
+    };
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[CONTENT_TYPE], "application/grpc");
+    assert_eq!(response.headers()["grpc-status"], code);
+    assert!(!response.headers()["grpc-message"].is_empty());
+    assert!(axum::body::HttpBody::is_end_stream(response.body()));
 }
 
 /// Assert that the response is the one of the endpoint, and return the marker of the family.

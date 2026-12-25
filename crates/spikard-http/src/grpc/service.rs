@@ -1,298 +1,70 @@
-//! Tonic service bridge
-//!
-//! This module bridges Tonic's service traits with our GrpcHandler trait.
-//! It handles the conversion between Tonic's types and our internal representation,
-//! enabling language-agnostic gRPC handling.
+//! The parts of a gRPC response: the messages, and the status after them.
 
 use crate::grpc::framing::encode_grpc_message;
-use crate::grpc::handler::{GrpcHandler, GrpcHandlerResult, GrpcRequestData};
 use crate::grpc::streaming::MessageStream;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::body::Body;
+use axum::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http_body::Frame;
 use http_body_util::StreamBody;
 use std::convert::Infallible;
-use std::sync::Arc;
-use tonic::{Request, Response, Status};
+use tonic::Status;
+use tonic::metadata::MetadataMap;
 
-/// Generic gRPC service that routes requests to a GrpcHandler
-///
-/// This service implements Tonic's server traits and routes all requests
-/// to the provided GrpcHandler implementation. It handles serialization
-/// at the boundary between Tonic and our handler trait.
-///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::grpc::service::GenericGrpcService;
-/// use std::sync::Arc;
-///
-/// let handler = Arc::new(MyGrpcHandler);
-/// let service = GenericGrpcService::new(handler);
-/// ```
-pub struct GenericGrpcService {
-    handler: Arc<dyn GrpcHandler>,
+/// The start of the content type of every gRPC request and response.
+pub const GRPC_CONTENT_TYPE: &str = "application/grpc";
+
+/// Headers that belong to the protocol, so the metadata of a handler cannot set them.
+const RESERVED_HEADERS: [&str; 6] = [
+    "content-length",
+    "content-type",
+    "te",
+    "grpc-status",
+    "grpc-message",
+    "grpc-message-type",
+];
+
+/// Whether the content type is the one of gRPC, with or without the format of the messages.
+pub fn is_grpc(headers: &HeaderMap) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with(GRPC_CONTENT_TYPE))
 }
 
-impl GenericGrpcService {
-    /// Create a new generic gRPC service with the given handler
-    pub fn new(handler: Arc<dyn GrpcHandler>) -> Self {
-        Self { handler }
+/// Answer with the metadata as headers, then the messages, then the status as trailers.
+///
+/// An error of the stream ends the response. The client has the messages before it, and gets its status.
+pub fn message_response(metadata: MetadataMap, messages: MessageStream) -> Response<Body> {
+    let mut headers = metadata.into_headers();
+    for name in RESERVED_HEADERS {
+        headers.remove(name);
     }
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/grpc+proto"));
 
-    /// Handle a unary RPC call
-    ///
-    /// Converts the Tonic Request into our GrpcRequestData format,
-    /// calls the handler, and converts the result back to a Tonic Response.
-    ///
-    /// # Arguments
-    ///
-    /// * `service_name` - Fully qualified service name
-    /// * `method_name` - Method name
-    /// * `request` - Tonic request containing the serialized protobuf message
-    pub async fn handle_unary(
-        &self,
-        service_name: String,
-        method_name: String,
-        request: Request<Bytes>,
-    ) -> Result<Response<Bytes>, Status> {
-        let (metadata, _extensions, payload) = request.into_parts();
-
-        let grpc_request = GrpcRequestData {
-            service_name,
-            method_name,
-            payload,
-            metadata,
-        };
-
-        let result: GrpcHandlerResult = self.handler.call(grpc_request).await;
-
-        match result {
-            Ok(grpc_response) => {
-                let mut response = Response::new(grpc_response.payload);
-                copy_metadata(&grpc_response.metadata, response.metadata_mut());
-                Ok(response)
-            }
-            Err(status) => Err(status),
-        }
-    }
-
-    /// Handle a server streaming RPC call
-    ///
-    /// Takes a single request and returns a stream of response messages.
-    /// Converts the Tonic Request into our GrpcRequestData format, calls the
-    /// handler's call_server_stream method, and converts the MessageStream
-    /// into a Tonic streaming response body.
-    ///
-    /// # Arguments
-    ///
-    /// * `service_name` - Fully qualified service name
-    /// * `method_name` - Method name
-    /// * `request` - Tonic request containing the serialized protobuf message
-    /// * `max_stream_response_bytes` - Optional cumulative byte cap for the entire response stream
-    ///
-    /// # Returns
-    ///
-    /// A Response with a streaming body containing the message stream
-    ///
-    /// # Error Propagation
-    ///
-    /// When a stream returns an error mid-stream (after messages have begun
-    /// being sent), Spikard preserves the partial messages that were already
-    /// produced and terminates the stream with gRPC trailers:
-    ///
-    /// - **Pre-stream errors** (before any messages): Properly converted to
-    ///   HTTP status codes and returned to the client
-    /// - **Mid-stream errors** (after messages have begun): The error is converted
-    ///   into terminal `grpc-status` / `grpc-message` trailers
-    /// - **Successful completion**: The stream ends with `grpc-status: 0`
-    ///
-    /// This preserves the gRPC terminal status contract without discarding
-    /// already-delivered stream data.
-    pub async fn handle_server_stream(
-        &self,
-        service_name: String,
-        method_name: String,
-        request: Request<Bytes>,
-        max_stream_response_bytes: Option<usize>,
-    ) -> Result<Response<axum::body::Body>, Status> {
-        let (metadata, _extensions, payload) = request.into_parts();
-
-        let grpc_request = GrpcRequestData {
-            service_name,
-            method_name,
-            payload,
-            metadata,
-        };
-
-        let message_stream: MessageStream = self.handler.call_server_stream(grpc_request).await?;
-
-        let message_stream = crate::grpc::streaming::limit_message_stream(message_stream, max_stream_response_bytes);
-
-        let body = grpc_stream_body(message_stream);
-
-        let response = Response::new(body);
-
-        Ok(response)
-    }
-
-    /// Handle a client streaming RPC call
-    ///
-    /// Takes a request body stream of protobuf messages and returns a single response.
-    /// Parses the HTTP/2 body stream using gRPC frame parser, creates a MessageStream,
-    /// calls the handler's call_client_stream method, and converts the GrpcResponseData
-    /// back to a Tonic Response.
-    ///
-    /// # Arguments
-    ///
-    /// * `service_name` - Fully qualified service name
-    /// * `method_name` - Method name
-    /// * `request` - Axum request with streaming body containing HTTP/2 framed protobuf messages
-    /// * `max_message_size` - Maximum size per message (bytes)
-    /// * `compression_enabled` - Whether compressed gRPC messages are accepted
-    ///
-    /// # Returns
-    ///
-    /// A Response with a single message body
-    ///
-    /// # Stream Handling
-    ///
-    /// The request body stream contains framed protobuf messages. Each frame is parsed
-    /// and validated for size:
-    /// - Messages within `max_message_size` are passed to the handler
-    /// - Messages exceeding the limit result in a ResourceExhausted error
-    /// - Invalid frames result in InvalidArgument errors
-    /// - The stream terminates when the client closes the write side
-    ///
-    /// # Frame Format
-    ///
-    /// Frames follow the gRPC HTTP/2 protocol format:
-    /// - 1 byte: compression flag (0 = uncompressed)
-    /// - 4 bytes: message size (big-endian)
-    /// - N bytes: message payload
-    ///
-    /// # Metadata and Trailers
-    ///
-    /// - Request metadata (headers) from the Tonic request is passed to the handler
-    /// - Response metadata from the handler is included in the response headers
-    /// - gRPC trailers (like grpc-status) should be handled by the caller
-    pub async fn handle_client_stream(
-        &self,
-        service_name: String,
-        method_name: String,
-        request: Request<axum::body::Body>,
-        max_message_size: usize,
-        compression_enabled: bool,
-    ) -> Result<Response<Bytes>, Status> {
-        let (metadata, _extensions, body) = request.into_parts();
-        let request_encoding = metadata
-            .get("grpc-encoding")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-
-        let message_stream = crate::grpc::framing::parse_grpc_client_stream(
-            body,
-            max_message_size,
-            request_encoding.as_deref(),
-            compression_enabled,
-        )
-        .await?;
-
-        let streaming_request = crate::grpc::streaming::StreamingRequest {
-            service_name,
-            method_name,
-            message_stream,
-            metadata,
-        };
-
-        let response: crate::grpc::handler::GrpcHandlerResult =
-            self.handler.call_client_stream(streaming_request).await;
-
-        match response {
-            Ok(grpc_response) => {
-                let mut tonic_response = Response::new(grpc_response.payload);
-                copy_metadata(&grpc_response.metadata, tonic_response.metadata_mut());
-                Ok(tonic_response)
-            }
-            Err(status) => Err(status),
-        }
-    }
-
-    /// Handle a bidirectional streaming RPC call
-    ///
-    /// Takes a request body stream and returns a stream of response messages.
-    /// Parses the HTTP/2 body stream using gRPC frame parser, creates a StreamingRequest,
-    /// calls the handler's call_bidi_stream method, and converts the MessageStream
-    /// back to an Axum streaming response body.
-    ///
-    /// # Arguments
-    ///
-    /// * `service_name` - Fully qualified service name
-    /// * `method_name` - Method name
-    /// * `request` - Axum request with streaming body containing HTTP/2 framed protobuf messages
-    /// * `max_message_size` - Maximum size per message (bytes)
-    /// * `compression_enabled` - Whether compressed gRPC messages are accepted
-    /// * `max_stream_response_bytes` - Optional cumulative byte cap for the entire response stream
-    ///
-    /// # Returns
-    ///
-    /// A Response with a streaming body containing response messages
-    ///
-    /// # Stream Handling
-    ///
-    /// - Request stream: Parsed from HTTP/2 body using frame parser
-    /// - Response stream: Converted from MessageStream to Axum Body
-    /// - Both streams are independent (full-duplex)
-    /// - Errors in either stream are propagated appropriately
-    ///
-    /// # Error Propagation
-    ///
-    /// Bidirectional responses use the same terminal-trailer handling as
-    /// server-streaming responses. Partial messages are preserved, and the
-    /// final gRPC status is emitted in trailers.
-    pub async fn handle_bidi_stream(
-        &self,
-        service_name: String,
-        method_name: String,
-        request: Request<axum::body::Body>,
-        max_message_size: usize,
-        compression_enabled: bool,
-        max_stream_response_bytes: Option<usize>,
-    ) -> Result<Response<axum::body::Body>, Status> {
-        let (metadata, _extensions, body) = request.into_parts();
-        let request_encoding = metadata
-            .get("grpc-encoding")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-
-        let message_stream = crate::grpc::framing::parse_grpc_client_stream(
-            body,
-            max_message_size,
-            request_encoding.as_deref(),
-            compression_enabled,
-        )
-        .await?;
-
-        let streaming_request = crate::grpc::streaming::StreamingRequest {
-            service_name,
-            method_name,
-            message_stream,
-            metadata,
-        };
-
-        let response_stream: MessageStream = self.handler.call_bidi_stream(streaming_request).await?;
-
-        let response_stream = crate::grpc::streaming::limit_message_stream(response_stream, max_stream_response_bytes);
-
-        let body = grpc_stream_body(response_stream);
-        let response = Response::new(body);
-
-        Ok(response)
-    }
+    let mut response = Response::new(grpc_stream_body(messages));
+    *response.headers_mut() = headers;
+    response
 }
 
-fn grpc_stream_body(message_stream: MessageStream) -> axum::body::Body {
+/// Turn `response` into one that has only a status: HTTP 200, no body, and the status in the headers.
+///
+/// The other headers and the extensions of `response` stay, such as the ID of the request.
+pub fn status_response(status: &Status, response: Response<Body>) -> Response<Body> {
+    let (mut parts, _) = response.into_parts();
+    parts.status = StatusCode::OK;
+    add_status(status, &mut parts.headers);
+    parts.headers.remove(CONTENT_LENGTH);
+    parts.headers.remove(CONTENT_ENCODING);
+    parts
+        .headers
+        .insert(CONTENT_TYPE, HeaderValue::from_static(GRPC_CONTENT_TYPE));
+    Response::from_parts(parts, Body::empty())
+}
+
+fn grpc_stream_body(message_stream: MessageStream) -> Body {
     let frame_stream = futures_util::stream::unfold(
         GrpcFrameStreamState {
             stream: message_stream,
@@ -303,27 +75,19 @@ fn grpc_stream_body(message_stream: MessageStream) -> axum::body::Body {
                 return None;
             }
 
-            match state.stream.next().await {
-                Some(Ok(bytes)) => match encode_grpc_message(bytes) {
-                    Ok(framed) => Some((Ok::<Frame<Bytes>, Infallible>(Frame::data(framed)), state)),
-                    Err(status) => {
-                        state.finished = true;
-                        Some((Ok(Frame::trailers(grpc_status_trailers(&status))), state))
-                    }
+            let trailers = match state.stream.next().await {
+                Some(message) => match message.and_then(encode_grpc_message) {
+                    Ok(framed) => return Some((Ok::<Frame<Bytes>, Infallible>(Frame::data(framed)), state)),
+                    Err(status) => grpc_status_trailers(&status),
                 },
-                Some(Err(status)) => {
-                    state.finished = true;
-                    Some((Ok(Frame::trailers(grpc_status_trailers(&status))), state))
-                }
-                None => {
-                    state.finished = true;
-                    Some((Ok(Frame::trailers(grpc_success_trailers())), state))
-                }
-            }
+                None => grpc_success_trailers(),
+            };
+            state.finished = true;
+            Some((Ok(Frame::trailers(trailers)), state))
         },
     );
 
-    axum::body::Body::new(StreamBody::new(frame_stream))
+    Body::new(StreamBody::new(frame_stream))
 }
 
 struct GrpcFrameStreamState {
@@ -340,96 +104,101 @@ fn grpc_success_trailers() -> HeaderMap {
 
 fn grpc_status_trailers(status: &Status) -> HeaderMap {
     let mut trailers = HeaderMap::new();
-    let code = grpc_code_number(status.code());
-    trailers.insert(
-        "grpc-status",
-        HeaderValue::from_str(code).unwrap_or_else(|_| HeaderValue::from_static("2")),
-    );
-
-    let encoded_message = if status.message().is_empty() {
-        "unknown".to_string()
-    } else {
-        urlencoding::encode(status.message()).into_owned()
-    };
-    trailers.insert(
-        "grpc-message",
-        HeaderValue::from_str(&encoded_message).unwrap_or_else(|_| HeaderValue::from_static("unknown")),
-    );
-
+    add_status(status, &mut trailers);
     trailers
 }
 
-fn grpc_code_number(code: tonic::Code) -> &'static str {
-    match code {
-        tonic::Code::Ok => "0",
-        tonic::Code::Cancelled => "1",
-        tonic::Code::Unknown => "2",
-        tonic::Code::InvalidArgument => "3",
-        tonic::Code::DeadlineExceeded => "4",
-        tonic::Code::NotFound => "5",
-        tonic::Code::AlreadyExists => "6",
-        tonic::Code::PermissionDenied => "7",
-        tonic::Code::ResourceExhausted => "8",
-        tonic::Code::FailedPrecondition => "9",
-        tonic::Code::Aborted => "10",
-        tonic::Code::OutOfRange => "11",
-        tonic::Code::Unimplemented => "12",
-        tonic::Code::Internal => "13",
-        tonic::Code::Unavailable => "14",
-        tonic::Code::DataLoss => "15",
-        tonic::Code::Unauthenticated => "16",
+/// Write the code, the percent-encoded message, the details and the metadata of a status.
+fn add_status(status: &Status, headers: &mut HeaderMap) {
+    // ~keep tonic writes the code before the parts that can be invalid, so the client always gets the code.
+    if let Err(error) = status.add_header(headers) {
+        tracing::warn!(%error, "a part of a gRPC status cannot be sent");
     }
 }
 
-/// Helper function to parse gRPC path into service and method names
+/// Split the path of a call, `/<package>.<service>/<method>`, into the service and the method.
 ///
-/// gRPC paths follow the format: `/<package>.<service>/<method>`
+/// # Errors
 ///
-/// # Example
-///
-/// ```ignore
-/// use spikard_http::grpc::service::parse_grpc_path;
-///
-/// let (service, method) = parse_grpc_path("/mypackage.UserService/GetUser").unwrap();
-/// assert_eq!(service, "mypackage.UserService");
-/// assert_eq!(method, "GetUser");
-/// ```
+/// Returns `UNIMPLEMENTED` for any other path, as for a method that does not exist.
 pub fn parse_grpc_path(path: &str) -> Result<(String, String), Status> {
-    let path = path.trim_start_matches('/');
-    let parts: Vec<&str> = path.split('/').collect();
-
-    if parts.len() != 2 {
-        return Err(Status::invalid_argument(format!("Invalid gRPC path: {}", path)));
+    match path.trim_start_matches('/').split_once('/') {
+        Some((service, method)) if !service.is_empty() && !method.is_empty() && !method.contains('/') => {
+            Ok((service.to_string(), method.to_string()))
+        }
+        _ => Err(Status::unimplemented(format!("Invalid gRPC path: {path}"))),
     }
-
-    let service_name = parts[0].to_string();
-    let method_name = parts[1].to_string();
-
-    if service_name.is_empty() || method_name.is_empty() {
-        return Err(Status::invalid_argument("Service or method name is empty"));
-    }
-
-    Ok((service_name, method_name))
 }
 
-/// Copy metadata from source to destination MetadataMap
-///
-/// Efficiently copies all metadata entries (both ASCII and binary)
-/// from one MetadataMap to another without unnecessary allocations.
-///
-/// # Arguments
-///
-/// * `source` - Source metadata to copy from
-/// * `dest` - Destination metadata to copy into
-pub fn copy_metadata(source: &tonic::metadata::MetadataMap, dest: &mut tonic::metadata::MetadataMap) {
-    for key_value in source.iter() {
-        match key_value {
-            tonic::metadata::KeyAndValueRef::Ascii(key, value) => {
-                dest.insert(key, value.clone());
-            }
-            tonic::metadata::KeyAndValueRef::Binary(key, value) => {
-                dest.insert_bin(key, value.clone());
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grpc::streaming::single_message_stream;
+    use http_body_util::BodyExt;
+
+    #[test]
+    fn a_path_has_a_service_and_a_method() {
+        assert_eq!(
+            parse_grpc_path("/shop.v1.Orders/Get").expect("a valid path"),
+            ("shop.v1.Orders".to_string(), "Get".to_string())
+        );
+        for path in [
+            "",
+            "/",
+            "/shop.Orders",
+            "/shop.Orders/",
+            "//Get",
+            "/shop.Orders/Get/All",
+        ] {
+            let status = parse_grpc_path(path).expect_err(path);
+            assert_eq!(status.code(), tonic::Code::Unimplemented, "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_metadata_of_a_handler_cannot_replace_the_headers_of_the_protocol() {
+        let mut headers = HeaderMap::new();
+        headers.insert("grpc-status", HeaderValue::from_static("0"));
+        headers.insert("content-length", HeaderValue::from_static("1"));
+        headers.insert("content-type", HeaderValue::from_static("text/plain"));
+        headers.append("x-shard", HeaderValue::from_static("a"));
+        headers.append("x-shard", HeaderValue::from_static("b"));
+
+        let response = message_response(
+            MetadataMap::from_headers(headers),
+            single_message_stream(Bytes::from_static(b"message")),
+        );
+
+        assert_eq!(response.headers().len(), 3, "{:?}", response.headers());
+        assert_eq!(response.headers()["content-type"], "application/grpc+proto");
+        assert_eq!(response.headers().get_all("x-shard").iter().count(), 2);
+        let body = response.into_body().collect().await.expect("the body reads");
+        assert_eq!(body.trailers().expect("trailers")["grpc-status"], "0");
+    }
+
+    #[test]
+    fn a_status_is_sent_in_the_headers_with_its_text_encoded() {
+        let status = Status::failed_precondition("50% paid\n\u{e9}");
+        let mut refused = Response::new(Body::from("{}"));
+        *refused.status_mut() = StatusCode::BAD_REQUEST;
+        for (name, value) in [
+            ("content-length", "2"),
+            ("content-encoding", "gzip"),
+            ("content-type", "text/plain"),
+            ("x-id", "7"),
+        ] {
+            refused.headers_mut().insert(name, HeaderValue::from_static(value));
+        }
+
+        let response = status_response(&status, refused);
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(headers.len(), 4, "{headers:?}");
+        assert_eq!(headers["content-type"], "application/grpc");
+        assert_eq!(headers["grpc-status"], "9");
+        assert_eq!(headers["grpc-message"], "50%25%20paid%0A%C3%A9");
+        assert_eq!(headers["x-id"], "7");
+        assert!(http_body::Body::is_end_stream(response.body()));
     }
 }
