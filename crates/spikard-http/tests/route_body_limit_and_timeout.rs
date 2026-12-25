@@ -136,7 +136,8 @@ async fn server_limit_applies_to_every_route_that_reads_a_body() {
             router(expects_json_body, body_limit)
                 .post("/body-limit")
                 .add_header("content-type", "application/json")
-                .text(body(size))
+                // `text` sends a `text/plain` content type before this one. ~keep
+                .bytes(body(size).into())
                 .await
         };
 
