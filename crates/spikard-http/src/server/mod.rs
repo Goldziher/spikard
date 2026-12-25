@@ -274,7 +274,7 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err(error) => return Error::from(error).into_axum(),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
@@ -297,7 +297,7 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err(error) => return Error::from(error).into_axum(),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
@@ -320,7 +320,7 @@ fn create_method_router(
                         .await
                         {
                             Ok(data) => data,
-                            Err(error) => return Error::from(error).into_axum(),
+                            Err(error) => return error.into_axum(),
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
@@ -353,7 +353,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err(error) => return Error::from(error).into_axum(),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
@@ -374,7 +374,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err(error) => return Error::from(error).into_axum(),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
@@ -395,7 +395,7 @@ fn create_method_router(
                     .await
                     {
                         Ok(data) => data,
-                        Err(error) => return Error::from(error).into_axum(),
+                        Err(error) => return error.into_axum(),
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(

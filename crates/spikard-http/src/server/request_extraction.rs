@@ -5,6 +5,7 @@
 //! - HashMap::with_capacity pre-allocates based on expected sizes
 //! - Arc wrapping enables cheap cloning of RequestData
 
+use crate::error::Error;
 use crate::handler_trait::RequestData;
 use crate::query_parser::{parse_query_pairs_to_json, parse_query_string};
 use axum::body::Body;
@@ -203,17 +204,14 @@ pub async fn create_request_data_with_body(
     include_query_params_json: bool,
     include_headers: bool,
     include_cookies: bool,
-) -> Result<RequestData, (axum::http::StatusCode, String)> {
+) -> Result<RequestData, Error> {
     let body_bytes = if let Some(pre_read) = parts.extensions.get::<crate::middleware::PreReadBody>() {
         pre_read.0.clone()
     } else {
         body.collect()
             .await
-            .map_err(|e| {
-                (
-                    axum::http::StatusCode::BAD_REQUEST,
-                    format!("Failed to read body: {}", e),
-                )
+            .map_err(|e| Error::BadRequest {
+                detail: format!("Failed to read body: {e}"),
             })?
             .to_bytes()
     };
@@ -717,7 +715,7 @@ mod tests {
         let err = create_request_data_with_body(&parts, HashMap::new(), body, true, true, true, true)
             .await
             .unwrap_err();
-        assert_eq!(err.0, axum::http::StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("Failed to read body:"));
+        assert_eq!(err.code().as_str(), "bad_request");
+        assert!(matches!(err, Error::BadRequest { detail } if detail.contains("Failed to read body:")));
     }
 }
