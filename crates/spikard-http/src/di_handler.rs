@@ -133,35 +133,52 @@ impl Drop for CleanupGuard {
     }
 }
 
+/// Resolve `keys`, call the handler with the request that carries them, and clean them up.
+///
+/// A dependency factory sees the whole request; the handler sees what its `capabilities` ask for. The cleanup also
+/// runs when a dependency fails, the handler panics or the request is cancelled.
+pub(crate) async fn call_with_dependencies(
+    handler: &dyn Handler,
+    capabilities: &HandlerCapabilities,
+    container: &DependencyContainer,
+    keys: &[String],
+    mut request: RequestData,
+) -> HandlerResult {
+    let mut resolved = ResolvedDependencies::new();
+    let guard = CleanupGuard(Some(resolved.clone()));
+
+    let resolution = container
+        .resolve_into(keys, &request, &mut resolved)
+        .instrument(info_span!("resolve_dependencies", count = keys.len()))
+        .await;
+    if let Err(error) = resolution {
+        guard.run().await;
+        return Err(error.into());
+    }
+
+    request.set_dependencies(Arc::new(resolved));
+    capabilities.restrict(&mut request);
+    let result = handler.call(request).await;
+    guard.run().await;
+    result
+}
+
 impl Handler for DependencyInjectingHandler {
     fn capabilities(&self) -> HandlerCapabilities {
         self.inner.capabilities()
     }
 
     #[instrument(skip(self, request), fields(deps = ?self.required_dependencies))]
-    fn call(&self, mut request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let mut resolved = ResolvedDependencies::new();
-            let guard = CleanupGuard(Some(resolved.clone()));
-
-            let resolution = self
-                .container
-                .resolve_into(&self.required_dependencies, &request, &mut resolved)
-                .instrument(info_span!(
-                    "resolve_dependencies",
-                    count = self.required_dependencies.len()
-                ))
-                .await;
-            if let Err(error) = resolution {
-                guard.run().await;
-                return Err(error.into());
-            }
-
-            request.set_dependencies(Arc::new(resolved));
-            self.inner.capabilities().restrict(&mut request);
-            let result = self.inner.call(request).await;
-            guard.run().await;
-            result
+            call_with_dependencies(
+                self.inner.as_ref(),
+                &self.inner.capabilities(),
+                &self.container,
+                &self.required_dependencies,
+                request,
+            )
+            .await
         })
     }
 }
