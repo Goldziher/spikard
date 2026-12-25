@@ -79,6 +79,26 @@ pub fn strip_type_hints(route_path: &str) -> String {
     re.replace_all(&route_path, "{$1}").to_string()
 }
 
+/// The names of the placeholders in a route path, in order, without type hints and the `*` of a catch-all.
+///
+/// `{{` is an escaped brace, not a placeholder.
+pub(crate) fn path_placeholders(route_path: &str) -> impl Iterator<Item = &str> {
+    let mut rest = route_path;
+    std::iter::from_fn(move || {
+        loop {
+            rest = rest.split_once('{')?.1;
+            if let Some(after_escape) = rest.strip_prefix('{') {
+                rest = after_escape;
+                continue;
+            }
+            let (placeholder, tail) = rest.split_once('}')?;
+            rest = tail;
+            let name = placeholder.split_once(':').map_or(placeholder, |(name, _)| name);
+            return Some(name.strip_prefix('*').unwrap_or(name));
+        }
+    })
+}
+
 /// Generate JSON Schema from a type hint
 ///
 /// # Supported Types
@@ -254,6 +274,20 @@ mod tests {
             strip_type_hints("/users/{user_id:int}/posts/{post_id:int}"),
             "/users/{user_id}/posts/{post_id}"
         );
+    }
+
+    #[test]
+    fn path_placeholders_lists_every_kind_of_placeholder_in_order() {
+        let cases: [(&str, &[&str]); 5] = [
+            ("/users", &[]),
+            ("/users/{id}/posts/{post_id:int}", &["id", "post_id"]),
+            ("/files/{*rest}", &["rest"]),
+            ("/files/{path:path}", &["path"]),
+            ("/{{literal}}/{id}", &["id"]),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(path_placeholders(path).collect::<Vec<_>>(), expected, "{path}");
+        }
     }
 
     #[test]

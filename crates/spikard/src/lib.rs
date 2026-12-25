@@ -29,7 +29,8 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-use spikard_core::di;
+use spikard_core::{RouteTool, di};
+pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
 pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
@@ -215,13 +216,15 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if route construction fails or if the handler registration fails.
+    /// Returns an error if route construction fails, or if the route has tool metadata that is not valid or
+    /// that the route cannot carry.
     pub fn route<H>(&mut self, builder: RouteBuilder, handler: H) -> std::result::Result<&mut Self, AppError>
     where
         H: IntoHandler + 'static,
     {
         let metadata = builder.into_metadata();
         let route = Route::from_metadata(metadata.clone(), &self.registry).map_err(AppError::Route)?;
+        check_tool(&route)?;
         let handler = handler.into_handler();
         self.routes.push((route, handler));
         self.metadata.push(metadata);
@@ -404,6 +407,21 @@ impl App {
     }
 }
 
+/// Check the tool metadata of a route.
+///
+/// The API key names of the server are not known yet, because [`App::config`] can follow the route.
+fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
+    let Some(info) = &route.tool else {
+        return Ok(());
+    };
+    let api_key = route.api_key_auth.as_ref();
+    let header = api_key.map(|config| config.effective_header_name().to_ascii_lowercase());
+    let query = api_key.and_then(|config| config.query_parameter.as_deref());
+    RouteTool::from_route(route, info, header.as_deref().as_slice(), query.as_slice())
+        .map(drop)
+        .map_err(|error| AppError::Route(error.to_string()))
+}
+
 fn merge_attached_routers(router: AxumRouter, attached_routers: Vec<AxumRouter>) -> AxumRouter {
     // ~keep The server router has a fallback, and axum panics when it merges two routers that both have one.
     attached_routers
@@ -439,6 +457,7 @@ pub struct RouteBuilder {
     lifecycle_hooks: Option<LifecycleHooksConfig>,
     jsonrpc_method: Option<JsonRpcMethodInfo>,
     openrpc_spec: Option<serde_json::Value>,
+    tool: Option<ToolInfo>,
     is_async: bool,
     handler_dependencies: Option<Vec<String>>,
 }
@@ -469,6 +488,7 @@ impl RouteBuilder {
             lifecycle_hooks: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             is_async: true,
             handler_dependencies: None,
         }
@@ -620,6 +640,16 @@ impl RouteBuilder {
         self
     }
 
+    /// Expose this route as a tool that an agent can call.
+    ///
+    /// [`App::route`] checks the metadata and derives the tool's schemas from the schemas of the route. A route
+    /// without this call is in no tool listing.
+    #[must_use]
+    pub fn tool(mut self, tool: ToolInfo) -> Self {
+        self.tool = Some(tool);
+        self
+    }
+
     /// Mark the route as synchronous.
     #[must_use]
     pub const fn sync(mut self) -> Self {
@@ -660,6 +690,7 @@ impl RouteBuilder {
             handler_dependencies: self.handler_dependencies,
             jsonrpc_method,
             openrpc_spec: self.openrpc_spec,
+            tool: self.tool,
             static_response: None,
         }
     }
@@ -1005,6 +1036,7 @@ mod tests {
         assert!(meta.lifecycle_hooks.is_none());
         assert!(meta.jsonrpc_method.is_none());
         assert!(meta.openrpc_spec.is_none());
+        assert!(meta.tool.is_none());
     }
 
     #[test]
@@ -1079,6 +1111,13 @@ mod tests {
         let spec = json!({ "name": "user.create", "params": [] });
         let meta = post("items").openrpc_spec(spec.clone()).into_metadata();
         assert_eq!(meta.openrpc_spec, Some(spec));
+    }
+
+    #[test]
+    fn route_builder_tool_setter_populates_metadata() {
+        let info = ToolInfo::new("get_item", "Return one item by ID.").idempotent(false);
+        let meta = get("/items/{id}").tool(info.clone()).into_metadata();
+        assert_eq!(meta.tool, Some(info));
     }
 
     #[test]

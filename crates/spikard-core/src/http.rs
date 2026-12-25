@@ -1,4 +1,5 @@
 use crate::security::{ApiKeyConfig, JwtConfig};
+use crate::tool::ToolInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -229,6 +230,9 @@ pub struct RouteMetadata {
     /// `jsonrpc_method` when present
     #[serde(skip_serializing_if = "Option::is_none")]
     pub openrpc_spec: Option<Value>,
+    /// Exposes this route as a tool. A route without it is in no tool listing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolInfo>,
     /// Optional static response configuration: `{"status": 200, "body": "OK", "content_type": "text/plain"}`
     /// When present, the handler is replaced by a `StaticResponseHandler` that bypasses the full
     /// middleware pipeline for maximum throughput.
@@ -252,6 +256,7 @@ impl Default for RouteMetadata {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,
@@ -833,6 +838,7 @@ mod tests {
             handler_dependencies: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             static_response: None,
             compression: None,
             body_limit: None,

@@ -4,6 +4,7 @@ use crate::http::{AuthorizationConfig, LifecycleHooksConfig, RequestIdConfig};
 use crate::parameters::ParameterValidator;
 use crate::schema_registry::SchemaRegistry;
 use crate::security::{ApiKeyConfig, JwtConfig};
+use crate::tool::ToolInfo;
 use crate::validation::SchemaValidator;
 use crate::{CorsConfig, Method, RateLimitConfig, RouteMetadata};
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,8 @@ pub struct Route {
     pub lifecycle_hooks: Option<LifecycleHooksConfig>,
     /// Optional literal `OpenRPC` method spec document, overriding auto-derivation from `jsonrpc_method`
     pub openrpc_spec: Option<Value>,
+    /// Exposes this route as a tool. A route without it is in no tool listing.
+    pub tool: Option<Arc<ToolInfo>>,
 }
 
 impl Default for Route {
@@ -142,6 +145,7 @@ impl Default for Route {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
         }
     }
 }
@@ -230,6 +234,7 @@ impl Route {
             authorization: metadata.authorization,
             lifecycle_hooks: metadata.lifecycle_hooks,
             openrpc_spec: metadata.openrpc_spec,
+            tool: metadata.tool.map(Arc::new),
         })
     }
 
@@ -337,6 +342,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -381,6 +387,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -423,6 +430,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -449,6 +457,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -537,6 +546,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -620,6 +630,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: None,
         };
 
@@ -728,6 +739,23 @@ mod tests {
         assert_eq!(lifecycle_hooks.on_request[0].name, "audit_log");
         assert_eq!(lifecycle_hooks.on_error[0].name, "alert");
         assert!(lifecycle_hooks.pre_handler.is_empty());
+    }
+
+    #[test]
+    fn a_route_carries_a_tool_only_if_its_metadata_has_one() {
+        let registry = SchemaRegistry::new();
+        let mut metadata = json!(RouteMetadata::default());
+        assert_eq!(metadata.get("tool"), None);
+
+        let plain: RouteMetadata = serde_json::from_value(metadata.clone()).unwrap();
+        assert_eq!(Route::from_metadata(plain, &registry).unwrap().tool, None);
+
+        metadata["tool"] = json!({ "name": "get_user", "description": "Return one user by ID." });
+        let exposed: RouteMetadata = serde_json::from_value(metadata).unwrap();
+        assert_eq!(
+            Route::from_metadata(exposed, &registry).unwrap().tool.as_deref(),
+            Some(&ToolInfo::new("get_user", "Return one user by ID."))
+        );
     }
 
     #[test]

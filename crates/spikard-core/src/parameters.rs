@@ -47,6 +47,7 @@ struct ParameterValidatorInner {
     schema: Value,
     schema_validator: Option<SchemaValidator>,
     parameter_defs: Vec<ParameterDef>,
+    part_schemas: Vec<(ParameterSource, Value)>,
 }
 
 /// Parameter validator that uses JSON Schema
@@ -74,6 +75,7 @@ impl ParameterValidator {
     /// Returns an error if the schema is invalid or malformed.
     pub fn new(schema: Value) -> Result<Self, String> {
         let parameter_defs = Self::extract_parameter_defs(&schema)?;
+        let part_schemas = Self::part_schemas(&schema, &parameter_defs);
         let validation_schema = Self::create_validation_schema(&schema);
         let schema_validator = if Self::requires_full_schema_validation(&validation_schema) {
             Some(SchemaValidator::new(validation_schema)?)
@@ -86,6 +88,7 @@ impl ParameterValidator {
                 schema,
                 schema_validator,
                 parameter_defs,
+                part_schemas,
             }),
         })
     }
@@ -225,6 +228,38 @@ impl ParameterValidator {
     #[must_use]
     pub fn schema(&self) -> &Value {
         &self.inner.schema
+    }
+
+    /// The declared schema of one part of the request, or `None` if the part has no parameter.
+    ///
+    /// It is an object schema with `type`, `properties` and, if a member is required, `required`. The members are as
+    /// declared, without `source` and `optional`. Every other keyword beside `properties`, such as `$defs`, applies to
+    /// all parts and is only in [`Self::schema`].
+    #[must_use]
+    pub fn part_schema(&self, part: ParameterSource) -> Option<&Value> {
+        self.inner
+            .part_schemas
+            .iter()
+            .find(|(source, _)| *source == part)
+            .map(|(_, schema)| schema)
+    }
+
+    /// The members of one part: property name, name in the request, and schema as in [`Self::part_schema`].
+    ///
+    /// The name in the request differs for a header only: the property `x_token` reads the header `x-token`.
+    pub(crate) fn part_members(&self, part: ParameterSource) -> impl Iterator<Item = (&str, &str, &Value)> {
+        let properties = self
+            .part_schema(part)
+            .and_then(|schema| schema.get("properties"))
+            .and_then(Value::as_object);
+        self.inner
+            .parameter_defs
+            .iter()
+            .filter(move |def| def.source == part)
+            .filter_map(move |def| {
+                let schema = properties?.get(&def.name)?;
+                Some((def.name.as_str(), def.lookup_key.as_str(), schema))
+            })
     }
 
     /// Validate and extract parameters from the request
@@ -686,6 +721,42 @@ impl ParameterValidator {
                 value.chars().position(|c| !c.is_ascii_hexdigit() && c != '-').unwrap_or(0)))
     }
 
+    /// Split the schema into one object schema for each part that has a parameter
+    fn part_schemas(schema: &Value, parameter_defs: &[ParameterDef]) -> Vec<(ParameterSource, Value)> {
+        let declared = schema.get("properties").and_then(Value::as_object);
+        [
+            ParameterSource::Path,
+            ParameterSource::Query,
+            ParameterSource::Header,
+            ParameterSource::Cookie,
+        ]
+        .into_iter()
+        .filter_map(|source| {
+            let mut properties = serde_json::Map::new();
+            let mut required = Vec::new();
+            for def in parameter_defs.iter().filter(|def| def.source == source) {
+                let mut member = declared?.get(&def.name)?.clone();
+                if let Some(keywords) = member.as_object_mut() {
+                    keywords.remove("source");
+                    keywords.remove("optional");
+                }
+                properties.insert(def.name.clone(), member);
+                if def.required {
+                    required.push(Value::String(def.name.clone()));
+                }
+            }
+            if properties.is_empty() {
+                return None;
+            }
+            let mut part = json!({ "type": "object", "properties": properties });
+            if !required.is_empty() {
+                part["required"] = Value::Array(required);
+            }
+            Some((source, part))
+        })
+        .collect()
+    }
+
     /// Create a validation schema without the "source" fields
     /// (JSON Schema doesn't recognize "source" as a standard field)
     fn create_validation_schema(schema: &Value) -> Value {
@@ -755,6 +826,39 @@ mod tests {
 
         let err = ParameterValidator::new(schema).expect_err("invalid source should error");
         assert!(err.contains("Invalid source"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn part_schema_has_no_source_or_optional() {
+        let validator = ParameterValidator::new(json!({
+            "type": "object",
+            "$defs": { "Page": { "type": "integer" } },
+            "properties": {
+                "id": { "type": "string", "format": "uuid", "source": "path" },
+                "limit": { "type": "integer", "minimum": 1, "source": "query", "optional": true },
+                "x_token": { "type": "string", "source": "header" }
+            },
+            "required": ["id", "limit"]
+        }))
+        .unwrap();
+
+        assert_eq!(
+            validator.part_schema(ParameterSource::Path),
+            Some(&json!({
+                "type": "object",
+                "properties": { "id": { "type": "string", "format": "uuid" } },
+                "required": ["id"]
+            }))
+        );
+        assert_eq!(
+            validator.part_schema(ParameterSource::Query),
+            Some(&json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1 } } }))
+        );
+        assert_eq!(validator.part_schema(ParameterSource::Cookie), None);
+
+        let headers: Vec<_> = validator.part_members(ParameterSource::Header).collect();
+        assert_eq!(headers, [("x_token", "x-token", &json!({ "type": "string" }))]);
+        assert_eq!(validator.part_members(ParameterSource::Cookie).count(), 0);
     }
 
     #[test]
