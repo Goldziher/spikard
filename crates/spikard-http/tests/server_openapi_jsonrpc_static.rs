@@ -25,7 +25,7 @@ impl Handler for EchoHandler {
                 "method": request_data.method,
                 "path": request_data.path,
                 "path_params": &*request_data.path_params,
-                "body": request_data.body,
+                "body": *request_data.body,
                 "raw_body_json": request_data
                     .raw_body
                     .as_ref()

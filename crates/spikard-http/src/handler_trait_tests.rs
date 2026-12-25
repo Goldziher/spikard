@@ -26,8 +26,8 @@ mod tests {
             Box::pin(async move {
                 let response_body = json!({
                     "path_params": &*request_data.path_params,
-                    "query_params": request_data.query_params,
-                    "body": request_data.body,
+                    "query_params": *request_data.query_params,
+                    "body": *request_data.body,
                     "headers_count": request_data.headers.len(),
                     "cookies_count": request_data.cookies.len(),
                     "method": request_data.method,
