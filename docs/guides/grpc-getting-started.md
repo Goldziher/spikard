@@ -1,11 +1,10 @@
 # Getting Started with gRPC
 
-!!! warning "Preview"
-    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
-    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
-    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
 
-What works today is code generation: write a `.proto` file and generate typed messages from it.
+Write a `.proto` file, generate typed messages from it, and serve its methods from a Rust application.
 
 ## 1. Install the tools
 
@@ -26,6 +25,39 @@ spikard generate protobuf user_service.proto --lang python --output ./generated/
 ```
 
 `--lang` picks the target language, and `--target messages` leaves the service classes out.
+
+## 4. Serve the methods from Rust
+
+Turn on the preview feature, and add `tonic` for the status and metadata types:
+
+```bash
+cargo add {{ package.rust }} --features unstable-grpc
+cargo add tonic@0.14
+```
+
+1. Implement `GrpcHandler` from `spikard::grpc`. A handler receives and returns the bytes of a message. The types that
+   `spikard generate protobuf` writes for Rust do not read or write that format, so use a library such as
+   [prost](https://docs.rs/prost) for it.
+2. Create the service with `GrpcService::new("userservice.UserService")`. The name includes the package of the `.proto`
+   file. Add each method with `method("GetUser", RpcMode::Unary, handler)`.
+3. Pass the service and a `GrpcConfig` to `App::grpc_service`, and start the `App` as usual. Its REST routes stay on the
+   same port.
+
+`RpcMode` selects the function of the handler that answers a call:
+
+| `RpcMode` | Function | Request | Response |
+| --- | --- | --- | --- |
+| `Unary` | `call` | One message | One message |
+| `ServerStreaming` | `call_server_stream` | One message | A stream |
+| `ClientStreaming` | `call_client_stream` | A stream | One message |
+| `BidirectionalStreaming` | `call_bidi_stream` | A stream | A stream |
+
+The settings and hooks of the server also apply to gRPC calls, authentication and rate limits included. `GrpcConfig` adds
+limits for messages, streams and calls. Its `max_concurrent_streams` and keep-alive settings belong to the connection, so
+every service of an application needs the same values there.
+
+The [server test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/grpc_server_integration.rs) has
+a handler for all four modes and a `tonic` client that calls it.
 
 ## Next steps
 

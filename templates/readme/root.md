@@ -49,7 +49,8 @@ No tier is in force before 1.0.0. See [Versioning and stability](https://goldzih
 | **SQL to HTTP codegen** | Annotate SQL queries with `@http GET /path`, `@http_auth bearer:jwt`, and emit route metadata and OpenAPI specs. |
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
-| **WebSocket & SSE** | WebSocket and Server-Sent Events, in the Rust crates only today. |
+| **WebSocket & SSE** | WebSocket handlers that send and receive at any time, and Server-Sent Events, in the Rust crates only today. |
+| **GraphQL & gRPC** | Previews in the Rust crates only: GraphQL queries and mutations, and gRPC services behind the Cargo feature `unstable-grpc`. No binding has handlers for them. |
 | **Fixture-driven testing** | The generated e2e suites share JSON fixtures, but [not all of them exercise the real binding yet](https://github.com/Goldziher/spikard/issues/212). |
 | **CLI & MCP server** | Initialize projects, generate code, validate schemas, and integrate with MCP-compatible tools. |
 
@@ -159,9 +160,10 @@ Bindings are generated from the Rust API surface via [alef](https://github.com/x
 <summary><strong>Specification support</strong></summary>
 
 - **OpenAPI 3.0** — Route definitions to specs, parameter validators, Swagger/ReDoc UI
-- **GraphQL** — SDL schema parsing, query execution, introspection, Handler trait integration
-- **AsyncAPI 3.0** — Channel/operation extraction, message validators, WebSocket integration
-- **OpenRPC** — JSON-RPC 2.0 method handlers, parameter validation, batch requests
+- **GraphQL SDL** — Types and resolver stubs. Serving a schema is a Rust-only preview in `spikard-graphql`
+- **Protobuf** — Message types and service stubs. Serving gRPC methods is a Rust-only preview behind `unstable-grpc`
+- **AsyncAPI 3.0** — Handler stubs, test fixtures and test apps for WebSocket and SSE channels
+- **OpenRPC** — Types and handler stubs for JSON-RPC 2.0 methods
 
 </details>
 

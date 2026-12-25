@@ -1,12 +1,11 @@
 # gRPC Error Handling
 
-!!! warning "Preview"
-    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
-    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
-    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
 
 A gRPC method reports its result with a status code. In Rust, a `GrpcHandler` returns a `tonic::Status` for a
-failed call.
+failed call, and a message stream can end with one. The client gets its code and its message.
 
 --8<-- "snippets/grpc/common/status_codes_table.md"
 

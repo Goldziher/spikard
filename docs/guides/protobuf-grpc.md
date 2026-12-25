@@ -1,15 +1,15 @@
 # Protobuf/gRPC Guide
 
-!!! warning "Preview"
-    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
-    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
-    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers.
 
-This guide covers proto3 syntax, type mapping and code generation.
+This guide covers proto3 syntax, type mapping and code generation. [Getting Started with gRPC](./grpc-getting-started.md)
+shows how a Rust application serves the methods.
 
 ## Why gRPC and Protobuf?
 
-**Protocol Buffers** provide type safety, 3-5x smaller payloads than JSON, cross-language code generation, and schema evolution support.
+**Protocol Buffers** provide type safety, a compact binary encoding, cross-language code generation, and schema evolution support.
 
 **gRPC** adds HTTP/2 multiplexing, four streaming modes, standardized error codes, and metadata support.
 

@@ -44,8 +44,7 @@ Each connection has a handler or a producer of its own, which a factory creates 
 ### Previews
 
 - GraphQL queries over GET and POST, and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route.rs), [guide](guides/graphql.md)
-
-No package can serve a gRPC method yet. See the [gRPC guide](guides/protobuf-grpc.md).
+- gRPC services with unary and streaming methods, in the Rust crates only, behind the Cargo feature `unstable-grpc`: [gRPC test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/grpc_server_integration.rs), [guide](guides/grpc-getting-started.md)
 
 ## Language bindings
 

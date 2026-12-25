@@ -45,6 +45,9 @@ A deliberate breaking change must fail each check once before this page calls th
 - Items behind an `unstable-*` Cargo feature may change in any release.
 - `spikard-codegen`, `spikard-graphql`, the binding crates, `spikard-alef`, `spikard-alef-ext` and
   `spikard-e2e-http` are preview or internal. The preview crates stay below 1.0.
+- gRPC and GraphQL are previews in the Rust crates only
+  ([ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md)). The `grpc` module needs
+  the feature `unstable-grpc`.
 
 ### Cargo features
 

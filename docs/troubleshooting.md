@@ -1,6 +1,9 @@
 # Spikard Troubleshooting Guide
 
-This comprehensive guide covers common issues encountered when working with Spikard across OpenAPI, GraphQL, and Protobuf/gRPC protocols. Solutions are organized by problem category with clear error examples, root causes, and prevention strategies.
+This page lists common problems by category, each with its error message, cause and fix.
+
+!!! warning "Rust-only preview"
+    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them.
 
 ## Table of Contents
 
@@ -101,7 +104,7 @@ const response = await fetch("/users", {
 ```
 
 **Root Cause:**
-The GraphQL query contains syntax errors such as mismatched braces, missing colons, or invalid field names.
+The GraphQL query, sent to a Rust service that uses `spikard-graphql`, contains syntax errors such as mismatched braces, missing colons, or invalid field names.
 
 **Solution:**
 
@@ -413,7 +416,8 @@ ImportError: cannot import name 'UserServiceStub' from 'gen.user_pb2_grpc'
 ```
 
 **Root Cause:**
-The gRPC Python code wasn't generated or is out of sync with the `.proto` files.
+The gRPC Python code wasn't generated or is out of sync with the `.proto` files. `protoc` writes these modules for the
+`grpcio` package, not for Spikard.
 
 **Solution:**
 
@@ -1015,8 +1019,8 @@ WebSocket support is managed through AsyncAPI specifications. Define your WebSoc
 
 ## gRPC-Specific Issues
 
-These apply to gRPC clients and servers built with other libraries. Spikard cannot serve gRPC methods yet; see
-[Getting Started with gRPC](guides/grpc-getting-started.md).
+These apply to gRPC clients and servers built with other libraries. Spikard serves gRPC methods in the Rust crates only:
+see [Getting Started with gRPC](guides/grpc-getting-started.md).
 
 ### Problem 21: Protobuf Serialization Error
 
