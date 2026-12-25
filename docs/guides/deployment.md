@@ -77,8 +77,9 @@ USER nobody
 CMD ["your_app"]
 ```
 
-Replace `your_app` with the name of your binary. To try the image without exposing it to your network, publish the port
-on the loopback address of the host:
+Replace `your_app` with the name of your binary. The build needs Rust 1.99 or later, so any `rust` image from that
+version on works. To try the image without exposing it to your network, publish the port on the loopback address of the
+host:
 
 ```bash
 docker build -t your-app .
