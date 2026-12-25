@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8",
+  "source_hash": "blake3:fbb4b566b7292cbd258e6bf82cc3e86cd278d1303c06c2005928a4fea76de1fc",
   "outputs": {
     ".claude-plugin/plugin.json": {
       "content_hash": "blake3:907239030b11f179a9efdefaf7746ce0de4212f35836bb0511a590173ac66c9c",
@@ -35,7 +35,7 @@
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/project-scaffolding.md": {
@@ -87,7 +87,7 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/project-scaffolding.md": {
@@ -131,7 +131,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/project-scaffolding.md": {
@@ -179,7 +179,7 @@
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/project-scaffolding.md": {
@@ -211,7 +211,7 @@
       "mode": "0644"
     },
     ".pi/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     ".pi/skills/spikard/references/project-scaffolding.md": {
@@ -271,7 +271,7 @@
       "mode": "0644"
     },
     "skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7",
+      "content_hash": "blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8",
       "mode": "0644"
     },
     "skills/spikard/references/project-scaffolding.md": {
