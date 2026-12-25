@@ -2,8 +2,8 @@
 
 usage: version_pins.py [--write] [--root repository-root]
 
-Covers the installation instructions in PROSE and the project version in GRADLE. Alef skips the Gradle file because it
-looks for it in the Kotlin source directory. `--write` sets every recognised pin; `mise run version:sync` uses it.
+Covers the rendered README in PROSE, and the build files in BUILD_FILES. Alef skips the Gradle file because it looks for
+it in the Kotlin source directory, and it does not write the hand-written POM of the Java examples. `--write` sets every recognised pin; `mise run version:sync` uses it.
 
 Prose fails when a recognised pin has another version, when it names any older release of CHANGELOG.md, or when a file
 has no pin at all. A pin with two numbers, such as `~> 1.2`, is compared with the first two numbers of the version.
@@ -19,8 +19,8 @@ from pathlib import Path
 import changelog
 import platforms
 
-PROSE = ("docs/getting-started/installation.md", "docs/llms.txt", "README.md", "templates/readme/root.md")
-GRADLE = "packages/kotlin/build.gradle.kts"
+# The docs and the README template name a variable instead of a version; docs_build.py checks them. ~keep
+PROSE = ("README.md",)
 
 NUMBER = r"\d+\.\d+(?:\.\d+(?:-(?:alpha|beta|rc)\.?\d+)?)?"
 END = r"(?!\.?\d)"
@@ -40,7 +40,12 @@ PIN = re.compile(
     rf"(?P<lead>spikard(?:[/-][\w-]+)*(?!\w)(?:{'|'.join(SEPARATORS)})?\s*(?:~>|\^|==|>=)?\s*v?)(?P<version>{NUMBER}){END}",
     re.IGNORECASE,
 )
-GRADLE_PIN = re.compile(r'^(?P<lead>version = ")(?P<version>[^"]*)(?=")', re.MULTILINE)
+GRADLE = "packages/kotlin/build.gradle.kts"
+BUILD_FILES = {
+    GRADLE: re.compile(r'^(?P<lead>version = ")(?P<version>[^"]*)(?=")', re.MULTILINE),
+    "examples/java/pom.xml": re.compile(r"(?P<lead><spikard\.version>)(?P<version>[^<]*)(?=</spikard\.version>)"),
+}
+PATTERNS = dict.fromkeys(PROSE, PIN) | BUILD_FILES
 RELEASED = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
 
 
@@ -81,8 +86,8 @@ def main(argv: list[str]) -> int:
     releases = RELEASED.findall((root / changelog.CHANGELOG).read_text(encoding="utf-8"))
     old = [release for release in releases if release != version]
     total, errors = 0, []
-    for name in (*PROSE, GRADLE):
-        path, pattern = root / name, GRADLE_PIN if name == GRADLE else PIN
+    for name, pattern in PATTERNS.items():
+        path = root / name
         text = path.read_text(encoding="utf-8")
         if arguments.write:
             updated = pattern.sub(lambda pin: pin["lead"] + wanted(pin["version"], version), text)
@@ -90,12 +95,12 @@ def main(argv: list[str]) -> int:
                 path.write_text(updated, encoding="utf-8")
                 print(f"updated {name}")
             text = updated
-        count, found = check(name, text, pattern, version, [] if name == GRADLE else old)
+        count, found = check(name, text, pattern, version, [] if name in BUILD_FILES else old)
         total += count
         errors += found
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)
-    print(f"compared {total} version pins in {len(PROSE) + 1} files with {version}, found {len(errors)} errors")
+    print(f"compared {total} version pins in {len(PATTERNS)} files with {version}, found {len(errors)} errors")
     return 1 if errors else 0
 
 
