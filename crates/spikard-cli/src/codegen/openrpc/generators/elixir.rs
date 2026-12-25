@@ -1,11 +1,10 @@
 //! Elixir `OpenRPC` code generation.
 
+use crate::codegen::common::ensure_trailing_newline;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use crate::codegen::openrpc::spec_parser::{OpenRpcSpec, resolve_schema, schema_ref_name};
 
@@ -15,6 +14,7 @@ use super::OpenRpcGenerator;
 pub struct ElixirOpenRpcGenerator;
 
 impl OpenRpcGenerator for ElixirOpenRpcGenerator {
+    #[allow(clippy::too_many_lines, reason = "renders one output document top to bottom")]
     fn generate_handler_app(&self, spec: &OpenRpcSpec) -> Result<String> {
         let mut code = String::new();
         let module_name = root_module_name(spec);
@@ -208,7 +208,7 @@ end
 "#,
         );
 
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn language_name(&self) -> &'static str {
@@ -296,7 +296,14 @@ fn schema_uses_component_ref(schema: &Value) -> bool {
 }
 
 fn json_key_typespec(name: &str) -> String {
-    format!(":\"{}\"", escape_string(name))
+    let is_plain_atom = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    // The Elixir compiler warns about quotes that an atom does not need.
+    if is_plain_atom {
+        format!(":{name}")
+    } else {
+        format!(":\"{}\"", escape_string(name))
+    }
 }
 
 fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_prefix: Option<&str>) -> String {
@@ -462,44 +469,6 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
             }
         }
     }
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }
 
 fn escape_string(value: &str) -> String {

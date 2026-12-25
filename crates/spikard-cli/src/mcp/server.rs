@@ -171,7 +171,7 @@ impl SpikardMcp {
     fn generate_asyncapi_fixtures_impl(
         params: GenerateAsyncapiFixturesParams,
     ) -> Result<CodegenOutcome, rmcp::ErrorData> {
-        app::execute_codegen_unvalidated(CodegenRequest {
+        app::execute_codegen(CodegenRequest {
             schema_path: PathBuf::from(params.schema),
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncFixtures {
@@ -186,7 +186,7 @@ impl SpikardMcp {
         params: GenerateAsyncapiTestAppParams,
     ) -> Result<CodegenOutcome, rmcp::ErrorData> {
         let language = parse_target_language(&params.language)?;
-        app::execute_codegen_unvalidated(CodegenRequest {
+        app::execute_codegen(CodegenRequest {
             schema_path: PathBuf::from(params.schema),
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncTestApp {
@@ -199,7 +199,7 @@ impl SpikardMcp {
     }
 
     fn generate_asyncapi_bundle_impl(params: GenerateAsyncapiBundleParams) -> Result<CodegenOutcome, rmcp::ErrorData> {
-        app::execute_codegen_unvalidated(CodegenRequest {
+        app::execute_codegen(CodegenRequest {
             schema_path: PathBuf::from(params.schema),
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncAll {
@@ -520,6 +520,10 @@ impl Default for SpikardMcp {
 }
 
 /// Start the MCP server over stdio.
+///
+/// # Errors
+///
+/// Returns an error if the transport cannot start or fails while serving.
 pub async fn start_mcp_server() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let service = SpikardMcp::new().serve(stdio()).await?;
     service.waiting().await?;
@@ -527,6 +531,10 @@ pub async fn start_mcp_server() -> Result<(), Box<dyn std::error::Error + Send +
 }
 
 /// Start the MCP server over HTTP stream transport.
+///
+/// # Errors
+///
+/// Returns an error if the transport cannot start or fails while serving.
 #[cfg(feature = "mcp-http")]
 pub async fn start_mcp_server_http(
     host: impl AsRef<str>,
@@ -946,7 +954,7 @@ mod tests {
             output: Some(tool_tmp.path().display().to_string()),
         })?;
 
-        let app_result = app::execute_codegen_unvalidated(CodegenRequest {
+        let app_result = app::execute_codegen(CodegenRequest {
             schema_path: schema,
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncAll {
@@ -1022,7 +1030,7 @@ mod tests {
             output: Some(tool_tmp.path().display().to_string()),
         })?;
 
-        let app_result = app::execute_codegen_unvalidated(CodegenRequest {
+        let app_result = app::execute_codegen(CodegenRequest {
             schema_path: schema,
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncFixtures {
@@ -1055,7 +1063,7 @@ mod tests {
             output: tool_output.display().to_string(),
         })?;
 
-        let app_result = app::execute_codegen_unvalidated(CodegenRequest {
+        let app_result = app::execute_codegen(CodegenRequest {
             schema_path: schema,
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncTestApp {

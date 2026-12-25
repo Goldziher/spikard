@@ -70,7 +70,6 @@ serde_json.workspace = true
 spikard.workspace = true
 spikard-codegen = { workspace = true }
 spikard-http = { workspace = true }
-tempfile = "3.27"                                                                    # For quality validation temporary files
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

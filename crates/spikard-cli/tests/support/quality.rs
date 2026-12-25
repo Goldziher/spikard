@@ -1,8 +1,13 @@
-//! Quality validation implementation for generated code
+//! Quality gates for generated code: syntax, types and linting per target language.
 //!
-//! This module implements language-specific validation for syntax, types, and linting.
+//! These gates run the toolchains of this repository, so they are test support and not part of
+//! the `spikard` binary: `spikard generate` never starts a process, and `spikard doctor` checks
+//! a user's project with that project's own tools. The unit tests in `src/` include this file
+//! through `lib.rs`; the integration tests include it with a `#[path]` module.
 
-use crate::codegen::TargetLanguage;
+#![allow(dead_code, reason = "each test binary uses a different subset of the gates")]
+
+use spikard_cli::codegen::TargetLanguage;
 use std::fmt;
 use std::fs;
 use std::io::Write;
@@ -78,7 +83,7 @@ pub struct ValidationReport {
 
 impl ValidationReport {
     /// Creates a new empty validation report
-    const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             syntax_passed: false,
             types_passed: false,
@@ -102,7 +107,7 @@ impl ValidationReport {
     }
 
     /// Adds an error message to the report
-    fn add_error(&mut self, error: String) {
+    pub fn add_error(&mut self, error: String) {
         self.errors.push(error);
     }
 }
@@ -145,7 +150,8 @@ impl fmt::Display for ValidationReport {
 /// I/O overhead. Tools operate directly on the filesystem.
 #[derive(Debug)]
 pub struct QualityValidator {
-    language: TargetLanguage,
+    /// Language whose toolchain runs the gates
+    pub language: TargetLanguage,
 }
 
 impl QualityValidator {
@@ -431,24 +437,23 @@ impl QualityValidator {
                 .map(|_| ())
             }
             TargetLanguage::Elixir => {
+                // The generator does not run `mix format`, so its output is formatted here first.
+                // The gate fails when the formatter rejects the source or is not stable on it.
                 let project = self.write_temp_elixir_project(code)?;
                 let generated = project.generated_path.strip_prefix(project.workdir.path()).unwrap();
-                self.run_tool_in_dir(
-                    "mix",
-                    &[
-                        "format",
-                        "--check-formatted",
-                        generated.to_str().unwrap(),
-                        "mix.exs",
-                        ".formatter.exs",
-                        "lib/spikard/router.ex",
-                        "lib/spikard/request.ex",
-                        "lib/spikard/response.ex",
-                    ],
-                    project.workdir.path(),
-                    code,
-                )
-                .map(|_| ())
+                let files = [
+                    generated.to_str().unwrap(),
+                    "mix.exs",
+                    ".formatter.exs",
+                    "lib/spikard/router.ex",
+                    "lib/spikard/request.ex",
+                    "lib/spikard/response.ex",
+                ];
+                let workdir = project.workdir.path();
+                self.run_tool_in_dir("mix", &["format", files[0]], workdir, code)?;
+                let mut check = vec!["format", "--check-formatted"];
+                check.extend(files);
+                self.run_tool_in_dir("mix", &check, workdir, code).map(|_| ())
             }
             TargetLanguage::Rust => {
                 let project = self.write_temp_rust_project(code)?;
@@ -1327,81 +1332,4 @@ fn workspace_root() -> &'static Path {
         .parent()
         .and_then(Path::parent)
         .expect("workspace root should be two levels above crates/spikard-cli")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_validation_report_is_valid() {
-        let mut report = ValidationReport::new();
-        assert!(!report.is_valid());
-
-        report.syntax_passed = true;
-        report.types_passed = true;
-        report.lint_passed = true;
-        assert!(report.is_valid());
-
-        report.add_error("test error".to_string());
-        assert!(!report.is_valid());
-    }
-
-    #[test]
-    fn test_validation_report_error_count() {
-        let mut report = ValidationReport::new();
-        assert_eq!(report.error_count(), 0);
-
-        report.add_error("error 1".to_string());
-        report.add_error("error 2".to_string());
-        assert_eq!(report.error_count(), 2);
-    }
-
-    #[test]
-    fn test_quality_validator_creation() {
-        let validator = QualityValidator::new(TargetLanguage::Python);
-        assert_eq!(validator.language, TargetLanguage::Python);
-
-        let validator = QualityValidator::new(TargetLanguage::TypeScript);
-        assert_eq!(validator.language, TargetLanguage::TypeScript);
-
-        let validator = QualityValidator::new(TargetLanguage::Elixir);
-        assert_eq!(validator.language, TargetLanguage::Elixir);
-    }
-
-    #[test]
-    fn test_quality_error_display() {
-        let err = QualityError::ToolNotFound("pyrefly".to_string());
-        assert_eq!(err.to_string(), "Required validation tool not found: pyrefly");
-
-        let err = QualityError::ValidationFailed("syntax error".to_string());
-        assert!(err.to_string().contains("Validation failed"));
-
-        let err = QualityError::IoError("file not found".to_string());
-        assert!(err.to_string().contains("I/O error"));
-    }
-
-    #[test]
-    fn test_validation_report_display() {
-        let mut report = ValidationReport::new();
-        report.syntax_passed = true;
-        report.types_passed = false;
-        report.add_error("type mismatch".to_string());
-
-        let display = report.to_string();
-        assert!(display.contains("Syntax: PASS"));
-        assert!(display.contains("Types:  FAIL"));
-        assert!(display.contains("type mismatch"));
-    }
-
-    #[test]
-    fn test_rust_quality_validator_accepts_valid_code() {
-        let validator = QualityValidator::new(TargetLanguage::Rust);
-        validator
-            .validate_syntax("pub fn add(a: i32, b: i32) -> i32 { a + b }")
-            .expect("rust syntax validation should pass");
-        validator
-            .validate_types("pub fn add(a: i32, b: i32) -> i32 { a + b }")
-            .expect("rust type validation should pass");
-    }
 }

@@ -6,12 +6,11 @@
 //! registration surface.
 
 use super::ProtobufGenerator;
+use crate::codegen::common::ensure_trailing_newline;
 use crate::codegen::protobuf::spec_parser::{
     EnumDef, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, ServiceDef,
 };
 use anyhow::Result;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct ElixirProtobufGenerator;
@@ -24,19 +23,19 @@ impl ProtobufGenerator for ElixirProtobufGenerator {
             code.push('\n');
         }
         code.push_str(&render_services(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_messages(&self, schema: &ProtobufSchema) -> Result<String> {
         let mut code = header(schema);
         code.push_str(&render_messages(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 
     fn generate_services(&self, schema: &ProtobufSchema) -> Result<String> {
         let mut code = header(schema);
         code.push_str(&render_services(schema));
-        Ok(format_elixir(&code))
+        Ok(ensure_trailing_newline(code))
     }
 }
 
@@ -381,42 +380,4 @@ fn function_name(name: &str) -> String {
         }
     }
     result
-}
-
-fn format_elixir(code: &str) -> String {
-    let mut command = match Command::new("elixir")
-        .arg("-e")
-        .arg(
-            r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(command) => command,
-        Err(_) => return ensure_trailing_newline(code.to_string()),
-    };
-
-    let Some(stdin) = command.stdin.as_mut() else {
-        return ensure_trailing_newline(code.to_string());
-    };
-    if stdin.write_all(code.as_bytes()).is_err() {
-        return ensure_trailing_newline(code.to_string());
-    }
-
-    match command.wait_with_output() {
-        Ok(output) if output.status.success() => {
-            ensure_trailing_newline(String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string()))
-        }
-        _ => ensure_trailing_newline(code.to_string()),
-    }
-}
-
-fn ensure_trailing_newline(mut code: String) -> String {
-    if !code.ends_with('\n') {
-        code.push('\n');
-    }
-    code
 }

@@ -1,6 +1,5 @@
-fn main() {
-    if let Err(err) = spikard_cli::cli::run_from_env() {
-        eprintln!("{err:?}");
-        std::process::exit(1);
-    }
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    spikard_cli::cli::main()
 }

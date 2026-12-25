@@ -2,6 +2,7 @@
 
 use super::ElixirDtoStyle;
 use super::base::OpenApiGenerator;
+use super::common::ensure_trailing_newline;
 use anyhow::Result;
 use heck::{ToPascalCase, ToSnakeCase};
 use openapiv3::{
@@ -9,10 +10,11 @@ use openapiv3::{
     StatusCode, StringFormat, Type, VariantOrUnknownOrEmpty,
 };
 use serde_json::{Map, Number, Value};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 use crate::codegen::SchemaRegistry;
+
+/// Line length of the scaffolded `.formatter.exs`; longer bindings are broken after the `=`.
+const MAX_LINE_LENGTH: usize = 120;
 
 pub struct ElixirGenerator {
     spec: OpenAPI,
@@ -32,6 +34,7 @@ struct ElixirParamHelperUsage {
 }
 
 impl ElixirGenerator {
+    #[must_use]
     pub fn new(spec: OpenAPI, style: ElixirDtoStyle) -> Self {
         let registry = SchemaRegistry::from_spec(&spec);
         Self { spec, registry, style }
@@ -217,7 +220,7 @@ impl ElixirGenerator {
                     Value::String("TODO".to_string())
                 }
             }
-            SchemaKind::Type(Type::Number(_)) => Value::Number(Number::from_f64(0.0).unwrap()),
+            SchemaKind::Type(Type::Number(_)) => Value::from(0.0),
             SchemaKind::Type(Type::Integer(_)) => Value::Number(Number::from(0)),
             SchemaKind::Type(Type::Boolean(_)) => Value::Bool(false),
             SchemaKind::Type(Type::Array(array)) => {
@@ -372,11 +375,13 @@ impl ElixirGenerator {
 
         let variable = format!("_{}", parameter_data.name.to_snake_case());
         let access = format!("Spikard.Request.{getter}(request, \"{}\")", parameter_data.name);
-        Some(format!(
-            "    {} = {}\n",
-            variable,
-            self.parameter_coercion_expr(parameter_data, &access)
-        ))
+        let expression = self.parameter_coercion_expr(parameter_data, &access);
+        let binding = format!("    {variable} = {expression}");
+        if binding.chars().count() > MAX_LINE_LENGTH {
+            Some(format!("    {variable} =\n      {expression}\n"))
+        } else {
+            Some(format!("{binding}\n"))
+        }
     }
 
     fn parameter_coercion_expr(&self, parameter_data: &ParameterData, access: &str) -> String {
@@ -652,47 +657,6 @@ impl ElixirGenerator {
         code.push_str("  end\n\n");
         code
     }
-
-    fn format_generated(&self, code: &str) -> String {
-        let mut command = match Command::new("elixir")
-            .arg("-e")
-            .arg(
-                r#"input = IO.read(:stdio, :all)
-IO.write(IO.iodata_to_binary(Code.format_string!(input, line_length: 120)))"#,
-            )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
-            Ok(command) => command,
-            Err(_) => return code.to_string(),
-        };
-
-        let Some(stdin) = command.stdin.as_mut() else {
-            return code.to_string();
-        };
-        if stdin.write_all(code.as_bytes()).is_err() {
-            return code.to_string();
-        }
-
-        match command.wait_with_output() {
-            Ok(output) if output.status.success() => {
-                let mut formatted = String::from_utf8(output.stdout).unwrap_or_else(|_| code.to_string());
-                if !formatted.ends_with('\n') {
-                    formatted.push('\n');
-                }
-                formatted
-            }
-            _ => {
-                let mut fallback = code.to_string();
-                if !fallback.ends_with('\n') {
-                    fallback.push('\n');
-                }
-                fallback
-            }
-        }
-    }
 }
 
 impl OpenApiGenerator for ElixirGenerator {
@@ -710,7 +674,7 @@ impl OpenApiGenerator for ElixirGenerator {
         output.push_str(&self.generate_models()?);
         output.push_str(&self.generate_routes()?);
 
-        Ok(self.format_generated(&output))
+        Ok(ensure_trailing_newline(output))
     }
 
     fn generate_header(&self) -> String {
