@@ -7,6 +7,7 @@
 - [Installation](https://goldziher.github.io/spikard/getting-started/installation/): Install the binding for your language.
 - [Quick Start](https://goldziher.github.io/spikard/getting-started/quickstart/): Build and run your first app in 5 minutes.
 - [Init Command](https://goldziher.github.io/spikard/getting-started/init-command/): Generate a project scaffold with `spikard init`.
+- [Comparison](https://goldziher.github.io/spikard/comparison/): Spikard next to FastAPI, Hono, Rails and Axum, with sources.
 
 ## Guides
 
@@ -17,7 +18,7 @@
 - [Validation Flows](https://goldziher.github.io/spikard/guides/validation/): Schema validation, error responses, constraint parsing.
 - [Dependency Injection](https://goldziher.github.io/spikard/guides/dependency-injection/): Values and factories for Rust route handlers.
 - [Testing](https://goldziher.github.io/spikard/guides/testing/): In-process test client for Rust, and how to test the bindings.
-- [Deployment](https://goldziher.github.io/spikard/guides/deployment/): Run locally and in a container.
+- [Deployment](https://goldziher.github.io/spikard/guides/deployment/): Bind address in containers, TLS at a reverse proxy, security checklist.
 - [Code Generation](https://goldziher.github.io/spikard/guides/code-generation/): OpenAPI, GraphQL, JSON-RPC schema handlers.
 - [Streaming & Real-Time](https://goldziher.github.io/spikard/playbooks/streaming/): WebSocket, Server-sent events (SSE), chunked responses.
 

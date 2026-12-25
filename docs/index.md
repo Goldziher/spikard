@@ -1,13 +1,23 @@
 # Spikard Documentation
 
-Spikard is a codegen-first polyglot web toolkit with a Rust core and 14 language bindings: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, C FFI, and WebAssembly. It keeps routing, middleware, validation, and streaming semantics identical across languages so teams can mix runtimes without relearning frameworks.
+Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings that alef generates from it. It is for teams that write services in more than one language, and that want an API contract (OpenAPI, AsyncAPI, GraphQL SDL, OpenRPC or Protobuf) to come before the handlers. Choose it to get the same Rust routing, validation and middleware in each language that has a server, and one command-line tool that writes types and handler stubs from the contract, for you or for a coding agent over MCP.
 
 !!! warning "Experimental"
 
     Spikard is experimental and pre-1.0. APIs change between releases and not every binding is at the
     same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted
-    at this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is
+    at this stage: [open an issue](https://github.com/Goldziher/spikard/issues) if something is
     wrong, awkward, or missing.
+
+## Binding tiers
+
+| Tier from 1.0.0 | Bindings | Promise |
+| --- | --- | --- |
+| 1: stable | Python, TypeScript/Node, Ruby | Semantic versioning |
+| 2: preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | May break in any release |
+| 3: experimental | Swift, Dart, Zig, WebAssembly, Kotlin-Android | None |
+
+No tier is in force before 1.0.0. See [Versioning and stability](concepts/versioning.md#binding-tiers).
 
 ## Hello Route (pick a binding)
 
@@ -35,10 +45,12 @@ Spikard is a codegen-first polyglot web toolkit with a Rust core and 14 language
 
 - **[Getting Started](getting-started/quickstart.md)** – First route in each language plus how to run it.
 - **[Installation](getting-started/installation.md)** – Binding install commands and repo setup.
+- **[Comparison](comparison.md)** – Spikard next to FastAPI, Hono, Rails and Axum.
 - **[Guides](guides/routing.md)** – Routing, requests/responses, middleware, validation, dependency injection, deployment.
 - **[Concepts](concepts/architecture.md)** – Architecture, runtime model, validation, middleware, streaming internals.
 - **[Reference](reference/feature-parity.md)** – Cross-language feature parity, types, and configuration surface.
 - **[CLI](cli/usage.md)** – Scaffolding projects and running the code generators with `spikard-cli`.
+- **[Security policy](https://github.com/Goldziher/spikard/blob/main/SECURITY.md)** – Supported versions and how to report a vulnerability.
 - **[ADRs](adr-index.md)** – Design history and rationale behind the runtime.
 
 ## Getting Help
