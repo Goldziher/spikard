@@ -108,7 +108,7 @@ impl TypeScriptScaffolder {
 		"vitest": "^5.1.2"
 	}},
 	"engines": {{
-		"node": ">=22.12"
+		"node": "^22.12.0 || ^24.0.0 || >=26.0.0"
 	}}
 }}
 "#
@@ -152,6 +152,7 @@ impl TypeScriptScaffolder {
 		"strictNullChecks": true,
 		"strictPropertyInitialization": true,
 		"target": "ES2022",
+		"tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
 		"types": ["node"]
 	},
 	"include": ["src/**/*.ts"],
@@ -226,7 +227,7 @@ A Spikard TypeScript application.
 
 ## Requirements
 
-- Node.js 22.12+
+- Node.js 22.12+, 24 or 26+
 - pnpm 12+
 
 ## Installation
@@ -430,6 +431,21 @@ mod tests {
         Ok(())
     }
 
+    /// The range is the one Vitest 5 declares, which leaves out Node.js 23 and 25.
+    #[test]
+    fn test_typescript_scaffold_requires_a_node_version_vitest_supports() -> Result<()> {
+        let manifest: serde_json::Value = serde_json::from_str(&TypeScriptScaffolder.generate_package_json("my-app"))?;
+
+        assert_eq!(manifest["engines"]["node"], "^22.12.0 || ^24.0.0 || >=26.0.0");
+        assert!(
+            TypeScriptScaffolder
+                .generate_readme("my-app")
+                .contains("- Node.js 22.12+, 24 or 26+\n")
+        );
+
+        Ok(())
+    }
+
     #[test]
     fn test_typescript_scaffold_tsconfig_has_strict_mode() -> Result<()> {
         let temp_dir = TempDir::new()?;
@@ -449,8 +465,11 @@ mod tests {
         Ok(())
     }
 
-    /// TypeScript 7 rejects `baseUrl`, loads no `@types` package that `types` does not name, and lays
-    /// `outDir` out from the project root unless `rootDir` is set.
+    /// TypeScript 7 rejects `baseUrl`, reports TS5011 when `outDir` is set without `rootDir` and the
+    /// sources are in a subdirectory, and loads no `@types` package that `types` does not name.
+    ///
+    /// With `rootDir` set, the incremental state file defaults to the project root. It would then
+    /// survive the removal of `dist`, and the next build would emit nothing.
     #[test]
     fn test_typescript_scaffold_tsconfig_suits_typescript_7() -> Result<()> {
         let tsconfig: serde_json::Value = serde_json::from_str(&TypeScriptScaffolder.generate_tsconfig())?;
@@ -460,6 +479,7 @@ mod tests {
         assert!(options.get("baseUrl").is_none());
         assert_eq!(options["rootDir"], "src");
         assert_eq!(options["outDir"], "dist");
+        assert_eq!(options["tsBuildInfoFile"], "dist/tsconfig.tsbuildinfo");
         assert_eq!(options["types"], serde_json::json!(["node"]));
 
         Ok(())
