@@ -184,7 +184,8 @@ defmodule Spikard.App do
   Start a server that is linked to the caller. It accepts connections when this function returns.
 
   See `t:server_option/0` for the options `app` and `name`. Returns `{:error, reason}` when the server
-  cannot start, for example because the port is in use.
+  cannot start, for example because the port is still in use after one second. The start waits that long
+  because the port of a killed server closes shortly after its process ends, which a supervisor does not wait for.
 
   The server stops with its supervisor and not on a signal, whatever `graceful_shutdown` of
   `Spikard.ServerConfig` is. It closes its port first and then waits for the open requests.
@@ -202,12 +203,15 @@ defmodule Spikard.App do
   `{:error, reason}` when the server cannot start or fails. Raises `ErlangError` when an option of the
   server configuration is invalid; the message names the option.
 
+  When the calling process dies, the server closes its port and waits up to 30 seconds for the open
+  requests before it ends them.
+
   The server emits one `info` event, `server started`, with the bound address, the port and
   `route_count`. The application installs the `tracing` subscriber; without one the event is discarded.
   """
   @spec run(t()) :: :ok | {:error, term()}
   def run(%__MODULE__{} = app) do
-    case app |> definition() |> Server.run() do
+    case app |> definition() |> Server.run(@shutdown_ms) do
       {:error, %ErlangError{} = error} -> raise error
       outcome -> outcome
     end

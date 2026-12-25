@@ -24,6 +24,7 @@ mod atoms {
         stop,
         spikard_call,
         spikard_cancel,
+        spikard_failed,
         spikard_stopped,
     }
 }
@@ -54,7 +55,12 @@ impl RunningServer {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
-    /// Close the listener and return when it is closed. Open connections finish their request.
+    /// Close the listener and return when it is closed.
+    ///
+    /// Open connections finish their request and then close, but only when the core does not handle
+    /// signals, as for `Spikard.App.start_link/1`. With `graceful_shutdown`, which `Spikard.App.run/1`
+    /// passes on, a task of axum waits for the signal and keeps idle connections open. They answer 500
+    /// once the server process is gone.
     fn stop(&self) -> std::io::Result<()> {
         if let Some(task) = self.take() {
             task.abort();
@@ -118,7 +124,13 @@ impl spikard::Handler for ElixirHandler {
 /// The core drops this future when the request times out or the client goes away. The server process
 /// then ends the task of the request.
 async fn dispatch(server: LocalPid, handler: usize, request: &spikard::RequestData) -> Option<spikard::Response> {
-    let request_json = serde_json::to_string(request).ok()?;
+    let request_json = match serde_json::to_string(request) {
+        Ok(json) => json,
+        Err(error) => {
+            send(server, (atoms::spikard_failed(), error.to_string()));
+            return None;
+        }
+    };
     let call = NEXT_CALL.fetch_add(1, Ordering::Relaxed);
     let (sender, answer) = oneshot::channel();
     let reply = ResourceArc::new(Reply(Mutex::new(Some(sender))));
@@ -136,7 +148,7 @@ async fn dispatch(server: LocalPid, handler: usize, request: &spikard::RequestDa
     response
 }
 
-/// The response to a request whose handler failed. The cause is in the log of the task, not here.
+/// The response to a request that has no answer. It leaves out the cause, which the Elixir side logs.
 fn handler_failed() -> spikard::Response {
     let problem = spikard::ProblemDetails::internal_server_error("The request handler failed");
     let mut response = spikard::Response::with_status(serde_json::to_value(&problem).ok(), problem.status);
@@ -169,9 +181,10 @@ pub fn complete_trait_call(reply: ResourceArc<Reply>, response_json: Option<Stri
 /// Start or stop a server.
 ///
 /// - `{:start, server, routes, config_json, handle_signals}` returns `{:ok, listener}` when the server
-///   accepts connections, or `{:error, reason}`. `server` receives `{:spikard_call, call, reply, handler,
-///   request_json}` for a request, `{:spikard_cancel, call}` when nobody waits for its answer any more, and
-///   `{:spikard_stopped, reason}` when the server ends by itself; `reason` is `nil` after a signal.
+///   accepts connections, or `{:error, {reason, address_in_use}}`. `server` receives `{:spikard_call, call,
+///   reply, handler, request_json}` for a request, `{:spikard_cancel, call}` when nobody waits for its answer
+///   any more, `{:spikard_failed, reason}` when a request cannot be sent, and `{:spikard_stopped, reason}`
+///   when the server ends by itself; `reason` is `nil` after a signal.
 /// - `{:stop, listener}` returns `:ok` when the listener is closed.
 #[rustler::nif(schedule = "DirtyCpu")]
 pub fn app_run(command: Term<'_>) -> NifResult<Term<'_>> {
@@ -192,7 +205,22 @@ pub fn app_run(command: Term<'_>) -> NifResult<Term<'_>> {
     }
     let mut config = server_config(config_json.as_deref())?;
     config.graceful_shutdown &= handle_signals;
-    Ok(start(server, routes, config).encode(env))
+    let started = start(server, routes, config).map_err(|reason| {
+        let address_in_use = is_address_in_use(&reason);
+        (reason, address_in_use)
+    });
+    Ok(started.encode(env))
+}
+
+/// Whether the core failed to start because another socket has the address.
+///
+/// `App::run` returns the text of the I/O error, which ends with the number that the system gave it.
+fn is_address_in_use(reason: &str) -> bool {
+    reason
+        .rsplit_once("(os error ")
+        .and_then(|(_, code)| code.strip_suffix(')'))
+        .and_then(|code| code.parse::<i32>().ok())
+        .is_some_and(|code| std::io::Error::from_raw_os_error(code).kind() == std::io::ErrorKind::AddrInUse)
 }
 
 /// Build the router without starting a server, to check the routes and the configuration.

@@ -13,6 +13,10 @@ defmodule Spikard.Server do
   @typedoc "The routes with the positions of their handlers, the handlers, and the configuration as JSON."
   @type definition :: {[{reference(), non_neg_integer()}], tuple(), String.t() | nil}
 
+  # Tries for one second to take a port that is in use, see `start_listener/2`.
+  @bind_attempts 50
+  @bind_retry_ms 20
+
   @doc false
   @spec start_link(definition(), GenServer.options()) :: GenServer.on_start()
   def start_link(definition, options), do: GenServer.start_link(__MODULE__, {definition, false}, options)
@@ -20,12 +24,13 @@ defmodule Spikard.Server do
   # Runs a server that also stops on SIGINT and SIGTERM, and waits for its end.
   #
   # A process between the caller and the server traps exits, so a failed start is a result and not an exit
-  # signal to the caller. It stops the server when the caller dies.
+  # signal to the caller. When the caller dies it stops the server, and kills it when its open requests do not
+  # end within `shutdown_ms`.
   @doc false
-  @spec run(definition()) :: :ok | {:error, term()}
-  def run(definition) do
+  @spec run(definition(), pos_integer()) :: :ok | {:error, term()}
+  def run(definition, shutdown_ms) do
     caller = self()
-    {runner, monitor} = spawn_monitor(fn -> exit({:finished, run_for(caller, definition)}) end)
+    {runner, monitor} = spawn_monitor(fn -> exit({:finished, run_for(caller, definition, shutdown_ms)}) end)
 
     receive do
       {:DOWN, ^monitor, :process, ^runner, {:finished, outcome}} -> outcome
@@ -33,7 +38,7 @@ defmodule Spikard.Server do
     end
   end
 
-  defp run_for(caller, definition) do
+  defp run_for(caller, definition, shutdown_ms) do
     Process.flag(:trap_exit, true)
     monitor = Process.monitor(caller)
 
@@ -41,9 +46,15 @@ defmodule Spikard.Server do
       receive do
         {:EXIT, ^server, {:shutdown, {:stopped, outcome}}} -> outcome
         {:EXIT, ^server, reason} -> {:error, reason}
-        {:DOWN, ^monitor, :process, ^caller, _reason} -> GenServer.stop(server)
+        {:DOWN, ^monitor, :process, ^caller, _reason} -> stop_or_kill(server, shutdown_ms)
       end
     end
+  end
+
+  defp stop_or_kill(server, shutdown_ms) do
+    GenServer.stop(server, :shutdown, shutdown_ms)
+  catch
+    :exit, _reason -> Process.exit(server, :kill)
   end
 
   # `calls` maps the monitor of a task to its request, and `monitors` the number of a request to the
@@ -88,10 +99,17 @@ defmodule Spikard.Server do
     {:noreply, state}
   end
 
-  # A task that raised, threw, exited or was killed. The task has logged the reason.
-  def handle_info({:DOWN, monitor, :process, _pid, _reason}, %{calls: calls} = state) when is_map_key(calls, monitor) do
+  # A task that raised, threw, exited or was killed.
+  def handle_info({:DOWN, monitor, :process, _pid, reason}, %{calls: calls} = state) when is_map_key(calls, monitor) do
+    log_exit(reason)
     {call, state} = close_call(state, monitor)
     Native.complete_trait_call(call.reply, nil)
+    {:noreply, state}
+  end
+
+  # A request that could not be sent here. The client has a 500 response.
+  def handle_info({:spikard_failed, reason}, state) do
+    :logger.error("a request did not reach its handler: ~ts", [reason])
     {:noreply, state}
   end
 
@@ -125,11 +143,34 @@ defmodule Spikard.Server do
     end
   end
 
+  # The port of a server that was killed closes only after the process is gone, so the server that a
+  # supervisor starts in its place can find it in use. Each failed start would count as a restart.
+  #
   # An invalid configuration raises. Here that is the reason of the failed start.
-  defp start_listener(command) do
-    Native.app_run(command)
+  defp start_listener(command, attempts \\ @bind_attempts) do
+    case Native.app_run(command) do
+      {:error, {_reason, true}} when attempts > 1 ->
+        Process.sleep(@bind_retry_ms)
+        start_listener(command, attempts - 1)
+
+      {:error, {reason, _address_in_use}} ->
+        {:error, reason}
+
+      {:ok, listener} ->
+        {:ok, listener}
+    end
   rescue
     error in ErlangError -> {:error, error}
+  end
+
+  # `Task` logs every reason but these: it takes a normal end or a shutdown as intended, and a killed
+  # process cannot log. The erlang module needs no `:logger` application.
+  defp log_exit(reason) when reason in [:normal, :shutdown, :killed], do: log_missing_response(reason)
+  defp log_exit({:shutdown, _detail} = reason), do: log_missing_response(reason)
+  defp log_exit(_reason), do: :ok
+
+  defp log_missing_response(reason) do
+    :logger.error("the process of a request ended without a response: ~ts", [inspect(reason)])
   end
 
   defp close_call(state, monitor) do
