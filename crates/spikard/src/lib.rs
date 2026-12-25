@@ -495,6 +495,10 @@ impl App {
 
     /// Run the HTTP server using the configured routes.
     ///
+    /// Emits one `info` event, `server started`, with the bound address, the port and
+    /// `route_count`. An attached Axum router counts as one route. The application installs the
+    /// `tracing` subscriber; without one the event is discarded.
+    ///
     /// # Errors
     ///
     /// Returns an error if server construction or execution fails.
@@ -506,12 +510,13 @@ impl App {
             attached_routers,
             ..
         } = self;
+        let route_count = routes.len() + attached_routers.len();
         let mut router =
             Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
         for extra in attached_routers {
             router = router.merge(extra);
         }
-        Server::run_with_config(router, config)
+        Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
@@ -842,7 +847,7 @@ fn schema_for<T: JsonSchema>() -> serde_json::Value {
     match serde_json::to_value(root) {
         Ok(value) => value.get("schema").cloned().unwrap_or(value),
         Err(e) => {
-            eprintln!("warning: failed to serialize schema: {e}, returning null");
+            tracing::error!(error = %e, "failed to serialize a JSON schema; using null");
             serde_json::Value::Null
         }
     }
