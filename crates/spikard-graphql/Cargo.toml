@@ -26,10 +26,6 @@ ignored = [
     "tracing",
 ]
 
-[features]
-default = []
-subscription = []
-
 [dependencies]
 async-graphql = "7"
 async-graphql-parser = "7"

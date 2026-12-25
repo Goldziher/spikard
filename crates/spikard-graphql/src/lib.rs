@@ -3,16 +3,21 @@
 //! This crate provides a high-level, type-safe GraphQL implementation built on
 //! async-graphql, with support for:
 //!
-//! - Query, Mutation, and Subscription types
+//! - Query and Mutation operations over HTTP
 //! - Builder pattern for schema construction
 //! - Introspection control
 //! - Complexity and depth limits
-//! - Federation support (via feature flag)
 //! - Integration with Spikard's HTTP runtime
 //!
-//! # Features
+//! # Not supported
 //!
-//! - `federation` - Enable Apollo Federation support
+//! GraphQL subscriptions are not supported. A schema may name a subscription root type,
+//! because async-graphql requires one, but the handler has no subscription transport.
+//! Use `EmptySubscription`. Apollo Federation has no dedicated support either.
+//!
+//! # Cargo features
+//!
+//! This crate declares no Cargo features. Every item is always compiled.
 
 #![forbid(unsafe_code)]
 #![warn(
