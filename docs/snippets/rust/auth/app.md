@@ -1,7 +1,6 @@
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{ApiKeyAuthConfig, App, AuthorizationConfig, JwtAuthConfig, RequestContext, get};
+use spikard::{ApiKeyAuthConfig, App, AuthorizationConfig, HttpResponse, JwtAuthConfig, RequestContext, get};
 
 fn required_env(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("set the {name} environment variable"))
@@ -31,16 +30,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
     app.route(get("/account").jwt_auth(jwt.clone()), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "plan": "free" })).into_response())
+        Ok(HttpResponse::json(json!({ "plan": "free" })))
     })?;
 
     app.route(
         get("/admin").jwt_auth(jwt).authorization(admins),
-        |_ctx: RequestContext| async { Ok(Json(json!({ "users": 3 })).into_response()) },
+        |_ctx: RequestContext| async { Ok(HttpResponse::json(json!({ "users": 3 }))) },
     )?;
 
     app.route(get("/report").api_key_auth(api_key), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "orders": 12 })).into_response())
+        Ok(HttpResponse::json(json!({ "orders": 12 })))
     })?;
 
     app.run().await?;

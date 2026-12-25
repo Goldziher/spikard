@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
   - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
-- **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments, and `spikard_core::RequestData::raw_body` is always `Option<Bytes>`.
+- **Breaking:** dependency injection is always compiled in the Rust crates. `build_router_with_handlers` always takes three arguments.
 - **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
@@ -29,11 +29,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header.
 - **Breaking:** the fallback of a router passed to `App::merge_axum_router` or `App::attach_axum_router` is not used. Attach a wildcard route instead.
 - **Breaking:** validation failures are in `ProblemDetails::errors`, not in `extensions["errors"]`; the JSON keeps the key `errors`. `ProblemDetails::with_extension("code", ..)` sets the `code` field.
+- **Breaking:** `App::register_graphql_route` and `App::register_graphql_sdl_route` are removed from `spikard` and from every binding, together with `AppError::GraphQL` and the `DynamicSchemaConfig` and `FieldErrorSpec` re-exports. They served fixture schemas. In Rust, mount your own `GraphQLHandler` with `App::route`; the SDL types remain in `spikard_graphql`.
+- **Breaking:** GraphQL schemas are limited by default. This applies to `SchemaConfig`, `QueryOnlyConfig`, `QueryMutationConfig`, `FullSchemaConfig` and `DynamicSchemaConfig` in Rust. To restore the old behavior:
+  - Introspection is off: call `set_introspection_enabled(true)`, or start from `SchemaConfig::development()`.
+  - Query depth is limited to 15: call `set_depth_limit(0)` for no limit.
+  - Query complexity is limited to 1000: call `set_complexity_limit(0)` for no limit.
+  - The other configuration types have no setters: set `introspection_enabled: true` and the limits to `None`. `DynamicSchemaConfig` names its limits `max_depth` and `max_complexity`.
+- **Breaking:** `GraphQLExecutor::new` takes an `async_graphql::Schema::build(...)` builder instead of a finished schema, and applies the default limits. Use `GraphQLExecutor::with_config` to change them, or `GraphQLExecutor::with_introspection` to pass a finished schema.
+- **Breaking:** `GraphQLExecutor::execute` takes a `GraphQLRequestPayload` and a `GraphQLRequestContext`. `DynamicGraphQLHandler::handle` is removed; use `execute_dynamic`.
+- **Breaking:** GraphQL requests that fail before execution answer with an RFC 9457 problem document instead of a GraphQL `errors` array: 400 for malformed JSON or a malformed URL, 422 for a request of the wrong shape, 405, 413, 415 and 500, without the internal cause. There is no switch for the old format.
+- **Breaking:** a GraphQL POST request must have a JSON content type, and `variables` must be an object or `null`.
+- The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB; `None` means no limit.
+- GraphQL depth, complexity and introspection rejections carry `extensions.code`: `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` and `GRAPHQL_INTROSPECTION_DISABLED`. SDL schemas report disabled introspection as an unknown field, without a code.
+- **Breaking (Rust):** `Handler::call` takes one argument, the `RequestData`, and `HandlerResult` holds a `spikard::HttpResponse` instead of an axum response. The fields of `RequestData` and `SseEvent` are read through accessors. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) shows each change.
+- **Breaking (Rust):** `Handler::capabilities()` replaces `prefers_raw_json_body`, `prefers_parameter_extraction`, `wants_headers`, `wants_cookies`, `wants_request_extensions` and `static_response`.
+- **Breaking (Rust):** `Dependency::resolve` and factory closures receive the request once, as `&RequestData`.
+- **Breaking (Rust):** `RequestContext::json` follows the declared content type: JSON sent as `text/plain` to a route without a request schema answers 400.
+- The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
+- A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
 
 ### Added
 
 - `ProblemCode`: the registry of problem codes with status, title and type URI. `ProblemDetails` carries `code` and `errors`.
 - `spikard_http::Error` (`spikard::HandlerError`), `BuildError` and `ServerError`.
+- `GraphQLHandler` and `DynamicGraphQLHandler` accept GET: `query`, `variables` and `operationName` come from the URL. Only a query runs over GET; any other operation answers 405 with `Allow: POST` and is not executed. Register the handler on a GET route to use it.
+- GraphQL resolvers can read the HTTP request (headers, cookies, dependencies and JWT claims) with `ctx.data::<GraphQLRequestContext>()`.
+- `HttpResponse`, with JSON, text, bytes, byte streams and Server-Sent Events as bodies.
+- `RequestContext::claims` returns the claims of a verified token.
 
 ### Fixed
 
@@ -48,6 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+- A GraphQL depth limit above 32 takes effect, up to 64. Before, every query nested more than 32 levels deep was rejected.
+- Disabling GraphQL introspection no longer rejects queries that only mention `__schema` or `__type` in a string, a comment or an alias.
+- Repeated request headers, and values that are not UTF-8, reach a Rust handler.
+- The cleanup of a dependency runs once, also when the request is cancelled, the handler panics or a later dependency fails.
 
 ### Removed
 
@@ -57,6 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the `ProblemDetails::TYPE_*` constants (use `ProblemCode::type_uri`) and `ProblemDetails::internal_server_error_debug`.
 - The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
+- **Breaking (Rust):** `HandlerResponse` and `RequestContext::request()`. Use `HttpResponse` and `RequestContext::data()`.
+- `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays.
 
 ## [0.18.0] - 2026-12-24
 

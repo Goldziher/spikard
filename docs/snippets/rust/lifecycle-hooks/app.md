@@ -1,10 +1,10 @@
 ```rust
 use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Json};
+use axum::response::IntoResponse;
 use serde_json::json;
 use spikard::{
-    App, HookResult, LifecycleHookRef, LifecycleHooksConfig, ProblemDetails, RequestContext, get, request_hook,
-    response_hook,
+    App, HookResult, HttpResponse, LifecycleHookRef, LifecycleHooksConfig, ProblemDetails, RequestContext, get,
+    request_hook, response_hook,
 };
 
 fn hook(name: &str) -> LifecycleHookRef {
@@ -47,10 +47,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     app.route(get("/projects").lifecycle_hooks(hooks), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "projects": ["apollo"] })).into_response())
+        Ok(HttpResponse::json(json!({ "projects": ["apollo"] })))
     })?;
     app.route(get("/health"), |_ctx: RequestContext| async {
-        Ok(Json(json!({ "status": "ok" })).into_response())
+        Ok(HttpResponse::json(json!({ "status": "ok" })))
     })?;
 
     app.run().await?;

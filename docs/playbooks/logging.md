@@ -53,9 +53,8 @@ trace logs on for the whole server.
 === "Rust"
 
     ```rust
-    use axum::response::{IntoResponse, Json};
     use serde_json::json;
-    use spikard::{App, RequestContext, ServerConfig, get};
+    use spikard::{App, HttpResponse, RequestContext, ServerConfig, get};
 
     #[tokio::main]
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -67,7 +66,7 @@ trace logs on for the whole server.
         let mut app = App::new().config(config);
 
         app.route(get("/"), |ctx: RequestContext| async move {
-            Ok(Json(json!({ "request_id": ctx.header("x-request-id") })).into_response())
+            Ok(HttpResponse::json(json!({ "request_id": ctx.header("x-request-id") })))
         })?;
 
         app.run().await?;

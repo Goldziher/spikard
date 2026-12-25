@@ -1,7 +1,6 @@
 ```rust
-use axum::response::{IntoResponse, Json};
 use serde_json::json;
-use spikard::{App, HandlerError, RequestContext, ServerConfig, get};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, ServerConfig, get};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -31,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: RequestContext| async move {
             let shop: Arc<String> = dependency(&ctx, "shop")?;
             let visit: Arc<u64> = dependency(&ctx, "visit")?;
-            Ok(Json(json!({ "shop": *shop, "visit": *visit })).into_response())
+            Ok(HttpResponse::json(json!({ "shop": *shop, "visit": *visit })))
         },
     )?;
 

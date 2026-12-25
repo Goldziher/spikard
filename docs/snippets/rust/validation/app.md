@@ -1,9 +1,8 @@
 ```rust
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Json};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{App, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
 
 #[derive(Deserialize, JsonSchema, Serialize)]
 struct Order {
@@ -21,7 +20,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         post("/orders").request_body::<Order>(),
         |ctx: RequestContext| async move {
             let order: Order = ctx.json()?;
-            Ok((StatusCode::CREATED, Json(order)).into_response())
+            let response = HttpResponse::json_from(&order).map_err(HandlerError::internal)?;
+            Ok(response.with_status(StatusCode::CREATED))
         },
     )?;
 

@@ -15,7 +15,10 @@ impl SseEventProducer for Ticker {
     async fn next_event(&self) -> Option<SseEvent> {
         tokio::time::sleep(INTERVAL).await;
         let count = self.count.fetch_add(1, Ordering::Relaxed) + 1;
-        Some(SseEvent::with_type("tick", json!({ "count": count })).with_id(count.to_string()))
+        // An event type or an ID with a line break is an error.
+        SseEvent::with_type("tick", json!({ "count": count }))
+            .and_then(|event| event.with_id(count.to_string()))
+            .ok()
     }
 }
 
