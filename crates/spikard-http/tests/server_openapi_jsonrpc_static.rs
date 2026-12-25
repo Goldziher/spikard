@@ -36,6 +36,17 @@ fn api_items_path() -> String {
     ["api/items/", "{", "id:uuid", "}"].concat()
 }
 
+fn echo_method() -> JsonRpcMethodInfo {
+    JsonRpcMethodInfo {
+        method_name: "spikard.test.echo".to_string(),
+        description: Some("Echo JSON-RPC".to_string()),
+        params_schema: None,
+        result_schema: None,
+        deprecated: false,
+        tags: vec!["test".to_string()],
+    }
+}
+
 fn build_routes(path: &str) -> Vec<(Route, Arc<dyn Handler>)> {
     vec![
         (
@@ -44,14 +55,6 @@ fn build_routes(path: &str) -> Vec<(Route, Arc<dyn Handler>)> {
                 path: path.to_string(),
                 handler_name: "echo_get".to_string(),
                 expects_json_body: false,
-                jsonrpc_method: Some(JsonRpcMethodInfo {
-                    method_name: "spikard.test.echo".to_string(),
-                    description: Some("Echo JSON-RPC".to_string()),
-                    params_schema: None,
-                    result_schema: None,
-                    deprecated: false,
-                    tags: vec!["test".to_string()],
-                }),
                 ..Default::default()
             },
             Arc::new(EchoHandler) as Arc<dyn Handler>,
@@ -62,6 +65,16 @@ fn build_routes(path: &str) -> Vec<(Route, Arc<dyn Handler>)> {
                 path: path.to_string(),
                 handler_name: "echo_post".to_string(),
                 expects_json_body: true,
+                ..Default::default()
+            },
+            Arc::new(EchoHandler) as Arc<dyn Handler>,
+        ),
+        (
+            Route {
+                method: Method::Put,
+                path: "/echo".to_string(),
+                handler_name: "echo_rpc".to_string(),
+                jsonrpc_method: Some(echo_method()),
                 ..Default::default()
             },
             Arc::new(EchoHandler) as Arc<dyn Handler>,
@@ -91,17 +104,6 @@ fn build_route_metadata(path: &str) -> Vec<RouteMetadata> {
             method: "GET".to_string(),
             path: path.to_string(),
             handler_name: "echo_get".to_string(),
-            jsonrpc_method: Some(
-                serde_json::to_value(JsonRpcMethodInfo {
-                    method_name: "spikard.test.echo".to_string(),
-                    description: Some("Echo JSON-RPC".to_string()),
-                    params_schema: None,
-                    result_schema: None,
-                    deprecated: false,
-                    tags: vec!["test".to_string()],
-                })
-                .expect("jsonrpc method info"),
-            ),
             ..Default::default()
         },
         RouteMetadata {
@@ -111,6 +113,13 @@ fn build_route_metadata(path: &str) -> Vec<RouteMetadata> {
             request_schema: Some(request_schema),
             response_schema: Some(response_schema),
             body_param_name: Some("body".to_string()),
+            ..Default::default()
+        },
+        RouteMetadata {
+            method: "PUT".to_string(),
+            path: "/echo".to_string(),
+            handler_name: "echo_rpc".to_string(),
+            jsonrpc_method: Some(serde_json::to_value(echo_method()).expect("jsonrpc method info")),
             ..Default::default()
         },
     ]
@@ -190,8 +199,9 @@ async fn assert_jsonrpc_and_http_routes(server: &axum_test::TestServer) {
     let rpc_json: Value = serde_json::from_str(&rpc_response.text()).expect("jsonrpc response");
     assert_eq!(rpc_json["jsonrpc"], "2.0");
     assert_eq!(rpc_json["id"], 1);
-    assert_eq!(rpc_json["result"]["path"], "/rpc");
-    assert_eq!(rpc_json["result"]["method"], "POST");
+    assert_eq!(rpc_json["result"]["path"], "/echo");
+    assert_eq!(rpc_json["result"]["method"], "PUT");
+    assert_eq!(rpc_json["result"]["body"], rpc_request["params"]);
 
     let openrpc_response = server.get("/openrpc.json").await;
     assert_eq!(openrpc_response.status_code(), StatusCode::OK);

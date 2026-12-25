@@ -8,9 +8,9 @@ use crate::grpc::{
 use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
     ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
-    OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
-    SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig, StaticResponseHandler, WebSocketContext,
-    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
+    OpenApiConfig, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata,
+    RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;
 use axum::body::Body;
@@ -304,30 +304,122 @@ async fn every_family_takes_a_token_of_the_rate_limit() {
     assert_complete(&covered);
 }
 
-#[tokio::test]
-async fn each_call_of_a_batch_takes_one_token() {
-    let files = files();
-    let config = ServerConfig {
-        rate_limit: Some(RateLimitConfig::per_period(2, Duration::from_secs(3600)).with_key(RateLimitKey::Global)),
-        ..ServerConfig::default()
-    };
-    let calls: Vec<_> = (1..=3)
-        .map(|id| json!({"jsonrpc": "2.0", "method": "user.read", "id": id}))
-        .collect();
-    let batch = Request::post("/rpc")
+/// The body of a JSON-RPC request with one call, and of a batch in which the call comes after another one.
+///
+/// The JSON pointer finds the answer to that call.
+fn single_and_batch(call: &Value) -> [(Value, &'static str); 2] {
+    let first = json!({"jsonrpc": "2.0", "method": "user.read", "id": "first"});
+    [(call.clone(), ""), (json!([first, call]), "/1")]
+}
+
+fn user_call() -> Value {
+    json!({"jsonrpc": "2.0", "method": "user.read", "id": 2})
+}
+
+fn rpc(body: &Value) -> Request<Body> {
+    Request::post("/rpc")
         .header(CONTENT_TYPE, "application/json")
-        .body(Body::from(json!(calls).to_string()))
-        .expect("a valid request");
+        .body(Body::from(body.to_string()))
+        .expect("a valid request")
+}
 
-    let response = send(&application(config, files.path()), batch).await;
-
+/// The error object for the call at `pointer` in a 200 response, after a check that its data is a problem.
+async fn rpc_error(response: Response, pointer: &str) -> (Value, String) {
+    assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("the body can be read");
     let answers: Value = serde_json::from_slice(&body).expect("a JSON body");
-    assert_eq!(answers[0]["result"], "from the user handler");
-    assert_eq!(answers[1]["result"], "from the user handler");
-    assert_eq!(answers[2]["error"]["code"], -32029);
+    let answer = answers.pointer(pointer).unwrap_or_else(|| panic!("{answers}"));
+    assert_eq!(answer["id"], 2, "{answers}");
+    let error = &answer["error"];
+    let problem: ProblemDetails = serde_json::from_value(error["data"].clone()).expect("a problem");
+    let code = ProblemCode::from_code(&problem.code).unwrap_or_else(|| panic!("{} is not registered", problem.code));
+    (error["code"].clone(), code.as_str().to_string())
+}
+
+/// The endpoint is open here, so only the policy of the call can refuse it.
+#[tokio::test]
+async fn each_jsonrpc_call_needs_the_credentials_of_its_method() {
+    let files = files();
+    let config = ServerConfig {
+        public_routes: vec!["/rpc".to_string()],
+        ..protected()
+    };
+    let router = application(config, files.path());
+    let unknown = json!({"jsonrpc": "2.0", "method": "user.unknown", "id": 2});
+
+    for call in [user_call(), unknown.clone()] {
+        for (body, pointer) in single_and_batch(&call) {
+            let error = rpc_error(send(&router, rpc(&body)).await, pointer).await;
+            assert_eq!(error, (json!(-32001), "unauthorized".to_string()), "{body}");
+        }
+    }
+
+    for (body, pointer) in single_and_batch(&unknown) {
+        let error = rpc_error(send(&router, with_key(rpc(&body))).await, pointer).await;
+        assert_eq!(error, (json!(-32601), "jsonrpc_method_not_found".to_string()), "{body}");
+    }
+    for (body, _) in single_and_batch(&user_call()) {
+        let response = send(&router, with_key(rpc(&body))).await;
+        assert_answer(RouteFamily::JsonRpc, response).await;
+    }
+}
+
+#[tokio::test]
+async fn each_jsonrpc_call_takes_a_token_of_the_rate_limit() {
+    let files = files();
+    let limited = |requests| ServerConfig {
+        rate_limit: Some(
+            RateLimitConfig::per_period(requests, Duration::from_secs(3600)).with_key(RateLimitKey::Global),
+        ),
+        ..ServerConfig::default()
+    };
+
+    let router = application(limited(1), files.path());
+    assert_answer(RouteFamily::JsonRpc, send(&router, rpc(&user_call())).await).await;
+    let second = send(&router, rpc(&user_call())).await;
+    assert_problem(
+        RouteFamily::JsonRpc,
+        second,
+        StatusCode::TOO_MANY_REQUESTS,
+        "rate_limited",
+    )
+    .await;
+
+    // ~keep The first item is paid with the token of the HTTP request.
+    let first = json!({"jsonrpc": "2.0", "method": "user.read", "id": 1});
+    let batch = json!([first, first, user_call()]);
+    let response = send(&application(limited(2), files.path()), rpc(&batch)).await;
+    let error = rpc_error(response, "/2").await;
+    assert_eq!(error, (json!(-32029), "rate_limited".to_string()));
+}
+
+/// The hook runs in step 11, inside the call, so the timeout of the HTTP request has to cover the calls.
+#[tokio::test(start_paused = true)]
+async fn each_jsonrpc_call_has_the_timeout() {
+    let files = files();
+    let stuck = request_hook("stuck", |_request| {
+        std::future::pending::<Result<HookOutcome, HookError>>()
+    });
+    let config = ServerConfig {
+        response_headers_timeout_ms: Some(1_000),
+        lifecycle_hooks: Some(Arc::new(LifecycleHooks::builder().pre_handler(stuck).build())),
+        ..ServerConfig::default()
+    };
+    let router = application(config, files.path());
+
+    for (body, _) in single_and_batch(&user_call()) {
+        let response = send(&router, rpc(&body)).await;
+
+        assert_problem(
+            RouteFamily::JsonRpc,
+            response,
+            StatusCode::REQUEST_TIMEOUT,
+            "request_timeout",
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
