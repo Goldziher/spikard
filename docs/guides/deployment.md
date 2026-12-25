@@ -54,11 +54,8 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
-!!! warning "Python, Ruby, PHP and Elixir cannot change the address yet"
-    `run()` in these packages ignores the server configuration and always listens on `127.0.0.1`. Only the
-    address is fixed: set `SPIKARD_SERVER_PORT` to change the port. To run one of them in a container, put the reverse
-    proxy in the same network namespace: the same pod in Kubernetes, or `network_mode: "service:<name>"` in Docker
-    Compose.
+The bindings take the address from their `ServerConfig` too. Only the low-level Python class `spikard.service.App` ignores
+it; use `spikard.App`.
 
 ### Container image
 

@@ -17,11 +17,11 @@ Spikard is experimental and pre-1.0, which means contributions land quickly and 
 
 You need no language toolchain for these.
 
-1. Edit the Markdown under `docs/`, except `docs/reference/`, which is partly generated: check the file header first. To change the root `README.md`, edit `templates/readme/root.md` and make the same edit in `README.md`.
+1. Edit the Markdown under `docs/`, except `docs/reference/`, which is partly generated: check the file header first. To change the root `README.md`, edit `templates/readme/root.md`, run `python3 scripts/ci/python/docs_build.py render` and commit both files.
 2. Preview the site if you want to. This needs only [uv](https://docs.astral.sh/uv/):
 
    ```bash
-   uv run --frozen --only-group docs zensical serve
+   uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve
    ```
 
 3. Open a pull request with a `docs: ...` title. CI lints the prose.
@@ -183,9 +183,9 @@ Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spika
 
 All business logic lives in the Rust core. Bindings convert types and errors, and integrate with the host runtime. Never duplicate logic across bindings.
 
-The 14 bindings do not carry the same guarantee. [ADR 0026](docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) proposes three tiers for 1.0.0: Python, TypeScript/Node and Ruby first; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI as previews; Swift, Dart, Zig, WebAssembly and Kotlin-Android as experimental.
+The 14 bindings do not carry the same guarantee. [ADR 0026](docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) sets three tiers for 1.0.0: Python, TypeScript/Node and Ruby first; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI as previews; Swift, Dart, Zig, WebAssembly and Kotlin-Android as experimental.
 
-See the [Architecture Decision Records](docs/adr/) for the design rationale. ADR 0025 to 0039 are proposals for 1.0.0, not a description of current behaviour.
+See the [Architecture Decision Records](docs/adr/) for the design rationale. ADR 0025 to 0039 are the accepted design of 1.0.0, not a description of current behaviour.
 
 ## Adding a feature
 
