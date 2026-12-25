@@ -27,7 +27,7 @@ const README: &str = "README.md";
 const SOURCE_PREFIX: &str = "benchmarks";
 const RESULTS_PAGE: &str = "benchmarks.md";
 /// Units that make a number a result.
-const UNITS: [&str; 25] = [
+const UNITS: [&str; 29] = [
     "%",
     "percent",
     "x",
@@ -46,6 +46,9 @@ const UNITS: [&str; 25] = [
     "microseconds",
     "milliseconds",
     "seconds",
+    "microsecond",
+    "millisecond",
+    "second",
     "kb",
     "kib",
     "mb",
@@ -53,6 +56,8 @@ const UNITS: [&str; 25] = [
     "gb",
     "gib",
     "bytes",
+    // After the units that begin with it.
+    "requests",
 ];
 const NO_RESULT: &str = "no result";
 const BYTES_PER_MIB: f64 = 1_048_576.0;
@@ -104,7 +109,8 @@ pub fn build(results: &Path, docs: &Path, output: &Path) -> Result<Built, Error>
 /// Check that no result is typed by hand in `benchmarks*.md`, and return how many pages that are.
 ///
 /// # Errors
-/// If there is a number with a unit in one of them, or if `benchmarks.md` does not include [`OUTPUT`].
+/// If there is a number with a unit or a table with a number in one of them, or if `benchmarks.md` does not
+/// include [`OUTPUT`].
 pub fn check_sources(docs: &Path) -> Result<usize, Error> {
     let mut problems = Vec::new();
     let mut includes_tables = false;
@@ -118,8 +124,10 @@ pub fn check_sources(docs: &Path) -> Result<usize, Error> {
         sources += 1;
         let text = read(&path)?;
         includes_tables |= name == RESULTS_PAGE && text.lines().any(|line| line == include);
-        for (index, line) in text.lines().enumerate() {
-            for number in typed_results(line) {
+        let mut lines = text.lines().enumerate().peekable();
+        while let Some((index, line)) = lines.next() {
+            let next = lines.peek().map_or("", |&(_, next)| next);
+            for number in typed_results(line, next) {
                 problems.push(format!("{name}, line {}: '{number}' is typed by hand", index + 1));
             }
         }
@@ -517,32 +525,87 @@ fn date(seconds: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// The numbers with a unit in a line, such as `12.5 ms`.
-fn typed_results(line: &str) -> Vec<String> {
+/// The numbers in a line that look like results: those with a unit, such as `12.5 ms`, and all in a table, where
+/// the unit is in the header. The unit may be on the `next` line.
+fn typed_results(line: &str, next: &str) -> Vec<String> {
+    let is_table = line.contains('|');
+    let is_list_item = ["- ", "* ", "+ "]
+        .iter()
+        .any(|marker| next.trim_start().starts_with(marker));
+    let text = format!("{line}\n{}", if is_list_item { "" } else { next });
     let mut found = Vec::new();
-    let mut previous = ' ';
-    let mut rest = line;
-    while let Some(character) = rest.chars().next() {
-        if !character.is_ascii_digit() || previous.is_alphanumeric() {
-            previous = character;
-            rest = &rest[character.len_utf8()..];
+    let mut position = 0;
+    while position < line.len() {
+        let rest = &text[position..];
+        let length = number_length(rest);
+        if length == 0 {
+            // A digit in a word, such as `p99.9`, is not a number.
+            let word = run_length(rest, char::is_alphanumeric, &['.', '_']);
+            position += word.max(rest.chars().next().map_or(1, char::len_utf8));
             continue;
         }
-        let end = rest
-            .find(|character: char| !(character.is_ascii_digit() || matches!(character, '.' | ',' | '_')))
-            .unwrap_or(rest.len());
-        let (number, after) = rest.split_at(end);
-        let after_space = after.trim_start_matches([' ', '\u{a0}']).to_lowercase();
-        let unit = UNITS.into_iter().find(|unit| {
-            after_space
-                .strip_prefix(unit)
-                .is_some_and(|next| !next.starts_with(char::is_alphanumeric))
-        });
-        found.extend(unit.map(|unit| format!("{number} {unit}")));
-        previous = '0';
-        rest = after;
+        let (number, after) = rest.split_at(length);
+        match unit(after) {
+            Some(unit) => found.push(format!("{number} {unit}")),
+            None if is_table => found.push(number.to_string()),
+            None => {}
+        }
+        position += length;
     }
     found
+}
+
+/// The length of the number a text begins with, or 0. Its digits may be in groups: `12,345` or `12 345`.
+fn number_length(text: &str) -> usize {
+    let is_digit = |character: char| character.is_ascii_digit();
+    let mut length = run_length(text, is_digit, &['.', ',', '_', '\'']);
+    while length > 0 {
+        let rest = &text[length..];
+        let group = rest.trim_start_matches(|character: char| character.is_whitespace() && character != '\n');
+        if group.len() == rest.len() || run_length(group, is_digit, &[]) != 3 {
+            break;
+        }
+        length = text.len() - group.len() + run_length(group, is_digit, &['.']);
+    }
+    length
+}
+
+/// The unit at the start of a text, with a `k` or `m` before it, as in `12k req/s`.
+fn unit(text: &str) -> Option<String> {
+    fn skip_gap(text: &str) -> &str {
+        text.trim_start_matches(|character: char| {
+            character.is_whitespace() || matches!(character, '*' | '_' | '`' | '~' | '-')
+        })
+    }
+    let named = |text: &str| {
+        UNITS.into_iter().find(|unit| {
+            text.strip_prefix(unit)
+                .is_some_and(|next| !next.starts_with(char::is_alphanumeric))
+        })
+    };
+    let text = text.to_lowercase().replace("&nbsp;", " ");
+    let text = skip_gap(&text);
+    named(text).map(str::to_string).or_else(|| {
+        ["k", "m"].into_iter().find_map(|scale| {
+            let unit = named(skip_gap(text.strip_prefix(scale)?))?;
+            Some(format!("{scale} {unit}"))
+        })
+    })
+}
+
+/// The length of the `allowed` characters at the start of a text, with single `joiners` between them.
+fn run_length(text: &str, allowed: fn(char) -> bool, joiners: &[char]) -> usize {
+    let mut length = 0;
+    let mut characters = text.char_indices().peekable();
+    while let Some((index, character)) = characters.next() {
+        let joins =
+            index > 0 && joiners.contains(&character) && characters.peek().is_some_and(|(_, next)| allowed(*next));
+        if !(allowed(character) || joins) {
+            break;
+        }
+        length = index + character.len_utf8();
+    }
+    length
 }
 
 fn entries(directory: &Path) -> Result<Vec<PathBuf>, Error> {
@@ -610,7 +673,46 @@ mod tests {
             ("about 40\u{a0}µs", vec!["40 µs"]),
             ("1000 requests per second", vec!["1000 requests per second"]),
         ] {
-            assert_eq!(typed_results(line), expected, "{line}");
+            assert_eq!(typed_results(line, ""), expected, "{line}");
+        }
+    }
+
+    #[test]
+    fn should_find_numbers_in_other_spellings() {
+        for (line, expected) in [
+            ("It serves 12k req/s", "12 k req/s"),
+            ("or 1.2 M requests", "1.2 m requests"),
+            ("or 81 000 requests", "81 000 requests"),
+            ("or 81\u{202f}000.5\u{202f}ms", "81\u{202f}000.5 ms"),
+            ("**1.5** ms", "1.5 ms"),
+            ("_1.5_ **ms**", "1.5 ms"),
+            ("`1.5`&nbsp;ms", "1.5 ms"),
+            ("a 1.5-second pause", "1.5 second"),
+        ] {
+            assert_eq!(typed_results(line, ""), [expected], "{line}");
+        }
+    }
+
+    #[test]
+    fn should_find_a_number_with_its_unit_on_the_next_line() {
+        assert_eq!(
+            typed_results("It answers 12,345", "requests per second."),
+            ["12,345 requests per second"]
+        );
+        for next in ["", "- Requests are sent", "Latency is 2 ms"] {
+            assert!(typed_results("as ADR 0035", next).is_empty(), "{next}");
+        }
+    }
+
+    #[test]
+    fn should_find_every_number_in_a_table() {
+        for (line, expected) in [
+            ("| App | p50 (ms) | p99.9 (ms) |", vec![]),
+            ("| --- | ---: | ---: |", vec![]),
+            ("| Python | 1.5 | **20** |", vec!["1.5", "20"]),
+            ("Python | 81 000 | 2 ms", vec!["81 000", "2 ms"]),
+        ] {
+            assert_eq!(typed_results(line, ""), expected, "{line}");
         }
     }
 
@@ -621,8 +723,10 @@ mod tests {
             "The p50 ms column has the median, p99.9 the tail.",
             "Five valid runs, or 3 msgpack bodies.",
             "[ADR](adr/0035-restore-benchmarks.md)",
+            "1. Requests are sent.",
+            "HTTP/1.1, x86_64 and HS256",
         ] {
-            assert!(typed_results(line).is_empty(), "{line}");
+            assert!(typed_results(line, "").is_empty(), "{line}");
         }
     }
 

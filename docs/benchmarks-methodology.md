@@ -60,4 +60,5 @@ not larger is shown as a tie. Results from a host without a measured noise floor
 The tables are generated from result files that follow a
 [versioned schema](https://github.com/Goldziher/spikard/blob/main/tools/benchmark-harness/schema/result.schema.json).
 The build of the page fails if a file is invalid, has an unknown schema version, or has no link to the workflow run
-that produced it. It also fails if a result is typed into the text by hand.
+that produced it. It also fails if the text has a number with a unit, or a table with a number,
+because a result must not be typed by hand.

@@ -314,12 +314,18 @@ fn should_refuse_edited_numbers() {
 fn should_refuse_results_typed_into_the_page() {
     let docs = docs("Spikard answers 12,345 req/s.");
     write(docs.path(), "benchmarks-methodology.md", "The p99 is 1.5 ms.\n");
+    write(
+        docs.path(),
+        "benchmarks-table.md",
+        "| App | p50 (ms) |\n| --- | --- |\n| Python | 1.5 |\n",
+    );
     write(docs.path(), "features.md", "Not checked: 1.5 ms.\n");
     match check_sources(docs.path()) {
         Err(Error::InvalidDocument { problems, .. }) => assert_eq!(
             problems,
             [
                 "benchmarks-methodology.md, line 1: '1.5 ms' is typed by hand",
+                "benchmarks-table.md, line 3: '1.5' is typed by hand",
                 "benchmarks.md, line 3: '12,345 req/s' is typed by hand",
             ]
         ),

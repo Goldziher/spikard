@@ -208,7 +208,8 @@ It fails, and leaves no output, if:
 - a file is invalid, has an unknown `schema_version`, or a median or ratio that does not follow from its samples;
 - the files are not the four of one run, or the run has no noise floor or no link to a workflow run;
 - a result is of another framework;
-- there is a number with a unit, such as a latency or a percentage, in `docs/benchmarks*.md`.
+- there is a number with a unit, such as a latency or a percentage, or a table with a number in
+  `docs/benchmarks*.md`. A line with a `|` counts as a table.
 
 ## Noise floor
 
