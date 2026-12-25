@@ -1,7 +1,7 @@
 //! GraphQL schema builder with support for Query, Mutation, and Subscription types.
 //!
 //! Provides a builder pattern for constructing async-graphql schemas with optional
-//! features like introspection, complexity limits, depth limits, and federation support.
+//! features like introspection, complexity limits, and depth limits.
 //!
 //! # Examples
 //!
