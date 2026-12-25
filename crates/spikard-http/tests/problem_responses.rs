@@ -12,10 +12,10 @@ use spikard_core::di::{Dependency, DependencyContainer, DependencyError, Resolve
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
-    HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks,
-    LifecycleHooksConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey,
-    RequestData, Route, SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState,
-    request_hook, response_hook, websocket_handler,
+    HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHooks, LifecycleHooksBuilder, Method,
+    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
+    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
+    websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -529,33 +529,26 @@ fn unrouted_requests() -> Vec<Case> {
     ]
 }
 
-/// A route that runs one hook, which fails with a cause, in the given phase.
-fn failing_hook(phase: fn(&mut LifecycleHooksConfig) -> &mut Vec<LifecycleHookRef>) -> Router {
-    let request = || request_hook("failing", |_request| async { Err(HookError::new(HIDDEN)) });
-    let hooks = LifecycleHooks::builder()
-        .on_request(request())
-        .pre_validation(request())
-        .pre_handler(request())
-        .on_response(response_hook("failing", |_response| async {
-            Err(HookError::new(HIDDEN))
-        }))
-        .build();
-
-    let mut selected = LifecycleHooksConfig::default();
-    phase(&mut selected).push(LifecycleHookRef {
-        name: "failing".to_string(),
-        handler: "failing".to_string(),
-        ..LifecycleHookRef::default()
-    });
-    let route = Route {
-        lifecycle_hooks: Some(selected),
-        ..get_route()
-    };
+/// A server with the given hooks.
+fn with_hooks(hooks: LifecycleHooksBuilder) -> Router {
     let config = ServerConfig {
-        lifecycle_hooks: Some(Arc::new(hooks)),
+        lifecycle_hooks: Some(Arc::new(hooks.build())),
         ..ServerConfig::default()
     };
-    accepting(route, config)
+    accepting(get_route(), config)
+}
+
+/// One server for each phase, with a hook that fails with a cause in that phase only.
+fn failing_hooks() -> [(&'static str, Router); 4] {
+    let request = || request_hook("failing", |_request| async { Err(HookError::new(HIDDEN)) });
+    let response = response_hook("failing", |_response| async { Err(HookError::new(HIDDEN)) });
+    let hooks = LifecycleHooks::builder;
+    [
+        ("on_request hook", with_hooks(hooks().on_request(request()))),
+        ("pre_validation hook", with_hooks(hooks().pre_validation(request()))),
+        ("pre_handler hook", with_hooks(hooks().pre_handler(request()))),
+        ("on_response hook", with_hooks(hooks().on_response(response))),
+    ]
 }
 
 /// Failures of the server. The cause contains [`HIDDEN`] where the application supplies it.
@@ -598,13 +591,7 @@ fn server_failures() -> Vec<Case> {
         ),
     ];
     cases.extend(
-        [
-            ("on_request hook", failing_hook(|hooks| &mut hooks.on_request)),
-            ("pre_validation hook", failing_hook(|hooks| &mut hooks.pre_validation)),
-            ("pre_handler hook", failing_hook(|hooks| &mut hooks.pre_handler)),
-            ("on_response hook", failing_hook(|hooks| &mut hooks.on_response)),
-        ]
-        .map(|(source, router)| Case::new(source, router, get, ProblemCode::InternalServerError)),
+        failing_hooks().map(|(source, router)| Case::new(source, router, get, ProblemCode::InternalServerError)),
     );
     cases
 }
