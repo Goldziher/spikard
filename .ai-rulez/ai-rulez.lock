@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:8662d2ee5766165c0bd15b622a20392b0f8f8c5b1a2ad0c84eaeba42d34456fb'
+tree = 'sha256:19356a25c612aa87a0736f64e53ebd6eeb7f02c3f15dc50054405431a59f8d18'
 
 [[include]]
 name = 'xberg-bindings'
@@ -437,7 +437,7 @@ digest = 'sha256:25ccf74caeceb48464b95559053b40d478d336095cfababcdbe199a52b12a55
 kind = 'rule'
 id = 'toolchain-management'
 path = 'rules/toolchain-management.md'
-digest = 'sha256:91b6dfdc25fdfb2bf343599306355ce4eca66a3bf99fcaf50856dbd255757c2f'
+digest = 'sha256:39e91221f60b10964142066a761dd6fc7fe8d6e2d95a687248e7d96f720400a8'
 
 [[item]]
 kind = 'rule'
