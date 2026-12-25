@@ -61,7 +61,7 @@ pub enum CodegenTargetKind {
         target: String,
         include_paths: Vec<PathBuf>,
     },
-    /// Generate routes + OpenAPI + sidecar from annotated SQL queries
+    /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries
     SqlHandlers {
         schema_paths: Vec<PathBuf>,
         output: PathBuf,

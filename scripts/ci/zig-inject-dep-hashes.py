@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Recompute and inject dependency hashes into ``build.zig.zon`` before ``zig build``.
 
-The published spikard zig package's ``.hash`` in ``build.zig.zon`` is a placeholder:
-the real hash can only be computed from the release tarball, which does not exist
-until after the GitHub release publishes. This strips any stale/placeholder
-``.hash`` lines and runs ``zig fetch`` per dependency URL to inject the correct
+The hash of the published spikard zig package can only be computed from the release
+tarball, which does not exist when ``build.zig.zon`` is generated. This strips any
+stale ``.hash`` line and runs ``zig fetch`` per dependency URL to inject the correct
 hash. Mirrors alef's canonical test-app zig run prelude so local and CI runs of the
 published package succeed without hand-patching the generated ``build.zig.zon``.
+
+Fails when a hash is empty and when the file names no dependency.
 
 Run from the directory containing ``build.zig.zon`` (``test_apps/zig``).
 """
@@ -47,9 +48,14 @@ def main() -> None:
     content = HASH_LINE.sub("", zon.read_text())
 
     deps = DEP.findall(content)
+    if not deps:
+        raise SystemExit(f"{zon.resolve()} names no dependency with a URL")
     for name, url in deps:
         result = subprocess.run(["zig", "fetch", url], capture_output=True, text=True, check=True)  # noqa: S603, S607
-        content = _inject(content, name, url, result.stdout.strip())
+        digest = result.stdout.strip()
+        if not digest:
+            raise SystemExit(f"zig fetch printed no hash for {url}")
+        content = _inject(content, name, url, digest)
 
     zon.write_text(content)
     print(f"Injected hashes for {len(deps)} dependency(ies) into build.zig.zon")  # noqa: T201

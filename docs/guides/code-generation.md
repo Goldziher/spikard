@@ -938,7 +938,7 @@ Spikard's code generator transforms schemas into typed models and handler skelet
 
 For more details, see:
 
-- [ADR 0004: Code Generation Architecture](../adr/0004-code-generation.md)
+- [ADR 0032: Code generation design for 1.0.0](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)
 - [ADR 0010: Protobuf/gRPC Code Generation](../adr/0010-protobuf-grpc-code-generation.md)
 - [CLI Usage](../cli/usage.md)
 - [Configuration Guide](configuration.md)

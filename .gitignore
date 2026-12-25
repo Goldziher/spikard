@@ -135,7 +135,6 @@ coverage.lcov
 coverage.xml
 htmlcov/
 rust-coverage.lcov
-tarpaulin-report*
 reports/
 results/
 benchmark-results/
@@ -217,6 +216,7 @@ tools/benchmark-harness/apps/phalcon/tmp/
 
 # --- Misc ---
 snapshots
+!crates/spikard-cli/tests/snapshots/
 todo.md
 /*_TODO.md
 [Tt][Oo][Dd][Oo]*

@@ -1,13 +1,13 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7
-Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
+Content-Hash: blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8
+Source-Hash: blake3:0127dc00e3a78548916eb660101c37a3c7577b17227783fa947ec8a055142858
 Schema-Version: v1
 -->
 
 # Spikard MCP Tools
 
-Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The installed server's `tools/list` answer is authoritative.
+Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The tool list that the installed server returns is authoritative.
 
 ## `init_project`
 

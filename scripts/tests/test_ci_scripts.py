@@ -1,27 +1,48 @@
-"""Tests for the workflow policy check, the ci-ok aggregate and the advisory issues."""
+"""Tests for the workflow policy check, the ci-ok aggregate, cargo-deny and the advisory issues."""
 
 from __future__ import annotations
 
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/python"
 sys.path.insert(0, str(SCRIPTS))
 
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import cargo_deny  # noqa: E402
+import check_public_api  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
 
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+CODEQL_LANGUAGES = {
+    "c-ffi": "c-cpp",
+    "cli": "rust",
+    "csharp": "csharp",
+    "go": "go",
+    "java": "java-kotlin",
+    "kotlin": "java-kotlin",
+    "node": "javascript-typescript",
+    "python": "python",
+    "ruby": "ruby",
+    "swift": "swift",
+}
 PINNED = f"actions/checkout@{SHA} # v7.0.1"
 
 
@@ -62,7 +83,10 @@ class CheckWorkflowsTests(unittest.TestCase):
         """A full SHA with its version passes, and the counts are printed."""
         result = run_check(workflow())
         assert (result.returncode, result.stderr) == (0, "")
-        assert "examined 5 uses: lines, 15 jobs and 5 ci-ok jobs in 5 files, found 0 errors" in result.stdout
+        assert (
+            "examined 4 uses: lines, 8 run: scripts, 12 jobs and 4 ci-ok jobs in 4 files, found 0 errors"
+            in result.stdout
+        )
 
     def test_rejects_references_that_can_move(self) -> None:
         """Tags, branches, short SHAs and image tags fail with their line number."""
@@ -72,6 +96,16 @@ class CheckWorkflowsTests(unittest.TestCase):
                 result = run_check(workflow(reference))
                 assert result.returncode == 1
                 assert f"sample.yaml:14: {reference} is not pinned" in result.stderr
+
+    def test_rejects_an_input_pasted_into_a_run_script(self) -> None:
+        """A run script with an inputs expression fails; the same value passed through env passes."""
+        for expression in ("${{ inputs.version }}", "${{ github.event.inputs.tag || 'none' }}"):
+            with self.subTest(expression=expression):
+                result = run_check(workflow().replace("run: 'true'", f'run: echo "{expression}"', 1))
+                assert result.returncode == 1
+                assert f"sample.yaml:9: {expression} is pasted into a run script" in result.stderr
+        through_env = workflow().replace("run: 'true'", "run: 'true'\n        env:\n          V: ${{ inputs.v }}", 1)
+        assert run_check(through_env).returncode == 0
 
     def test_rejects_a_sha_without_a_version_comment(self) -> None:
         """Dependabot needs the version comment."""
@@ -102,6 +136,22 @@ class CheckWorkflowsTests(unittest.TestCase):
         assert result.returncode == 1
         assert "job changes has no timeout-minutes" in result.stderr
 
+    def test_rejects_a_limit_above_an_hour(self) -> None:
+        """A plain limit, one in an expression and one of a matrix leg are all read."""
+        limits = (
+            "    timeout-minutes: 61\n",
+            "    timeout-minutes: ${{ matrix.suite == 'lint' && 45 || 240 }}\n",
+            (
+                "    timeout-minutes: ${{ matrix.timeout-minutes || 45 }}\n"
+                "    strategy:\n      matrix:\n        include:\n          - timeout-minutes: 90\n"
+            ),
+        )
+        for limit, minutes in zip(limits, (61, 240, 90), strict=True):
+            with self.subTest(minutes=minutes):
+                result = run_check(workflow().replace("    timeout-minutes: 5\n", limit, 1))
+                assert result.returncode == 1
+                assert f"job changes may run for {minutes} minutes" in result.stderr
+
     def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
         """Every job is in needs."""
         result = run_check(workflow(needs="[changes]"))
@@ -116,7 +166,7 @@ class CheckWorkflowsTests(unittest.TestCase):
 
     def test_names_the_four_required_workflows(self) -> None:
         """The list matches the checks the ruleset requires."""
-        expected = ["ci-bindings.yaml", "ci-e2e.yaml", "ci-rust.yaml", "ci-validate.yaml"]
+        expected = ["ci-bindings.yaml", "ci-rust.yaml", "ci-validate.yaml"]
         assert sorted(required_workflows()) == expected
 
     def test_rejects_a_required_workflow_without_an_aggregate(self) -> None:
@@ -130,16 +180,16 @@ class CheckWorkflowsTests(unittest.TestCase):
     def test_rejects_a_missing_required_workflow(self) -> None:
         """Removing or renaming a required workflow fails and names it."""
         files = required_workflows()
-        del files["ci-e2e.yaml"]
+        del files["ci-rust.yaml"]
         result = run_check_files(files)
         assert result.returncode == 1
-        assert result.stderr == "::error::.github/workflows/ci-e2e.yaml: required workflow not found\n"
+        assert result.stderr == "::error::.github/workflows/ci-rust.yaml: required workflow not found\n"
 
     def test_rejects_a_tree_without_any_aggregate(self) -> None:
         """Zero aggregates is one error per required workflow."""
         result = run_check_files({name: without_aggregate(text) for name, text in required_workflows().items()})
         assert result.returncode == 1
-        assert "and 0 ci-ok jobs in 4 files, found 4 errors" in result.stdout
+        assert "and 0 ci-ok jobs in 3 files, found 3 errors" in result.stdout
 
 
 def without_aggregate(text: str) -> str:
@@ -239,6 +289,138 @@ class FileAdvisoryIssuesTests(unittest.TestCase):
         """A failed ban check and a missing log name no advisory."""
         assert file_issues("error[banned]: sample\n", []) == []
         assert file_issues(None, []) == []
+
+
+class RepositoryWorkflowTests(unittest.TestCase):
+    """Check what one workflow of this repository relies on in another."""
+
+    def read(self, name: str) -> dict:
+        """The parsed workflow."""
+        return yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
+
+    def filters(self, name: str, job: str) -> set[str]:
+        """The paths that start a job."""
+        steps = self.read(name)["jobs"]["changes"]["steps"]
+        filters = next(step["with"]["filters"] for step in steps if step.get("id") == "filter")
+        return set(yaml.safe_load(filters)[job])
+
+    def test_a_change_that_can_make_the_e2e_suites_stale_starts_the_freshness_check(self) -> None:
+        """The binding legs run the committed suites, so only `alef verify` can see that they are stale."""
+        bindings = self.read("ci-bindings.yaml")["jobs"]["bindings"]["steps"]
+        assert "mise run ${{ matrix.language }}:e2e" in [step.get("run") for step in bindings]
+        validate = self.read("ci-validate.yaml")["jobs"]["validate"]["steps"]
+        assert "mise run alef:verify" in [step.get("run") for step in validate]
+        inputs = {"alef.toml", "spikard-http.toml", "crates/**", "fixtures/**", "e2e/**", "packages/**"}
+        assert inputs <= self.filters("ci-validate.yaml", "validate")
+        assert inputs <= self.filters("ci-bindings.yaml", "bindings")
+
+    def test_a_file_that_the_rust_tests_read_starts_the_rust_job(self) -> None:
+        """A path literal that leaves crates/ names an input of the tests, which `crates/**` does not cover."""
+        literal = re.compile(r'"(?:\.\./){2,}((?:docs|examples|fixtures|testing_data)/?[^"]*|alef\.toml|config\.m4)"')
+        sources = [path for folder in ("src", "tests") for path in ROOT.glob(f"crates/*/{folder}/**/*.rs")]
+        inputs = {name for path in sources for name in literal.findall(path.read_text(encoding="utf-8"))}
+        assert {"alef.toml", "docs/mcp.md", "examples/sql/get-user"} <= inputs
+        filters = self.filters("ci-rust.yaml", "rust")
+        folders = tuple(entry.removesuffix("**") for entry in filters if entry.endswith("/**"))
+        assert [name for name in sorted(inputs) if name not in filters and not f"{name}/".startswith(folders)] == []
+
+    def test_a_failed_api_check_offers_the_snapshots_and_still_fails(self) -> None:
+        """Taking them needs a build with the pinned toolchain, which not every contributor has."""
+        steps = self.read("ci-rust.yaml")["jobs"]["api"]["steps"]
+        check = next(index for index, step in enumerate(steps) if step.get("id") == "api")
+        assert "mise run rust:api:check" in steps[check]["run"]
+        assert not any("continue-on-error" in step for step in steps)
+        take, upload = steps[check + 1 :]
+        assert take["run"] == "mise run rust:api:snapshot"
+        written = [f"{check_public_api.spec_dir(Path(), crate)}/" for crate in check_public_api.CRATES]
+        assert upload["with"]["path"].split() == written
+        assert {step["if"] for step in (take, upload)} == {"${{ failure() && steps.api.outcome == 'failure' }}"}
+
+    def test_every_e2e_task_has_one_leg(self) -> None:
+        """A language with a generated suite is tested, and only once."""
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        languages = sorted(name.removesuffix(":e2e") for name in tasks if name.endswith(":e2e"))
+        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        assert languages
+        assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
+        """No language is analyzed twice: the second upload would replace the first."""
+        bindings = set(tomllib.loads((ROOT / "platforms.toml").read_text(encoding="utf-8"))["bindings"])
+        # ~keep Swift, Kotlin and Rust have no entry in platforms.toml. CodeQL supports neither PHP, Elixir, Dart nor Zig.
+        published = (bindings | {"swift", "kotlin", "cli"}) - {"php", "elixir", "dart", "zig"}
+        jobs = self.read("codeql.yml")["jobs"]
+        legs = [leg for job in jobs.values() for leg in job["strategy"]["matrix"]["include"]]
+        analyzed = [language for leg in legs for language in leg["languages"].split(",")]
+        assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
+        assert len({leg["name"] for leg in legs}) == len(legs)
+
+    def test_every_rust_pin_is_the_toolchain_file_or_the_msrv(self) -> None:
+        """A pin left behind installs components and targets for a toolchain that cargo then does not use."""
+        channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        msrv = manifest["workspace"]["package"]["rust-version"]
+        files = check_workflows.workflow_files(ROOT)
+        pins = {
+            (path.name, pin)
+            for path in files
+            for pin in re.findall(r'(?:toolchain|TOOLCHAIN): "([\d.]+)"', path.read_text(encoding="utf-8"))
+        }
+        assert {"ci-rust.yaml", "publish.yaml", "action.yml"} <= {name for name, _ in pins}
+        assert {pin for _, pin in pins} == {channel}
+        tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
+        assert f"cargo +{msrv} check" in tasks["rust:check:msrv"]["run"]
+        lint = (ROOT / ".github/workflows/ci-rust.yaml").read_text(encoding="utf-8")
+        assert re.findall(r"rustup toolchain install (\S+)", lint) == [msrv]
+        published = self.read("test-published-packages.yaml")["jobs"]["test-rust"]["strategy"]["matrix"]
+        assert published["rust-version"] == ["stable", msrv]
+
+
+class CargoDenyTests(unittest.TestCase):
+    """Check which manifests cargo-deny reads, with cargo itself replaced."""
+
+    def test_every_shipped_lockfile_is_checked(self) -> None:
+        """Each committed Cargo.lock outside the example and test projects belongs to a checked manifest."""
+        git = shutil.which("git")
+        assert git is not None
+        command = [git, "ls-files", "*Cargo.lock"]
+        listing = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
+        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "test_apps/"))}
+        checked = {path.removesuffix("toml") + "lock" for path in cargo_deny.manifests(ROOT)}
+        assert len(shipped) > 1
+        assert checked == shipped
+
+    def test_only_a_listed_manifest_skips_bans(self) -> None:
+        """Advisories, licenses and sources run for every manifest."""
+        for manifest in cargo_deny.manifests(ROOT):
+            checks = cargo_deny.command(ROOT, manifest)
+            checks = checks[checks.index("check") + 1 :]
+            expected = [c for c in cargo_deny.CHECKS if c != "bans" or manifest not in cargo_deny.WITHOUT_BANS]
+            assert checks == expected
+            assert "advisories" in checks
+
+    def test_a_failure_does_not_hide_later_manifests(self) -> None:
+        """The run fails when the first manifest fails, after it checked all of them."""
+        results = [mock.Mock(returncode=code) for code in (1, 0, 0, 0, 0)]
+        with (
+            mock.patch.object(cargo_deny.shutil, "which", return_value="cargo"),
+            mock.patch.object(cargo_deny.subprocess, "run", side_effect=results) as run,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            assert cargo_deny.main() == 1
+        assert run.call_count == len(cargo_deny.manifests(ROOT)) == len(results)
+        assert "checked 5 manifests, 1 failed" in output.getvalue()
+
+    def test_an_empty_exclude_list_is_an_error(self) -> None:
+        """A moved crate list must not reduce the check to the workspace without notice."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.toml").write_text('[workspace]\nexclude = ["e2e/*"]\n', encoding="utf-8")
+            try:
+                found = cargo_deny.manifests(root)
+            except ValueError as error:
+                found = str(error)
+        assert found == "workspace.exclude in Cargo.toml names no crate"
 
 
 if __name__ == "__main__":

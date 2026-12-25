@@ -1,42 +1,106 @@
 # Features
 
-Spikard delivers the same runtime and developer experience across languages while letting you choose the binding that best fits your stack.
+This page lists what works today. Every item links to a test, an example or a reference entry. The
+[roadmap](roadmap.md) holds planned work, and [Versioning and stability](concepts/versioning.md) states what a
+version promises.
 
-## Core Runtime
+The lists are written by hand. The [support matrix](reference/support-matrix.md) is generated: it shows what each binding
+exports and which fixtures its test suite passes.
 
-- Rust HTTP server built on Axum/Tokio with a pluggable middleware pipeline
-- Shared request/response model with structured path/query/header/cookie parsing
-- Built-in JSON Schema validation for request bodies and parameters
-- First-class streaming: WebSockets, SSE, and long-running tasks
-- Strong typing across bindings (msgspec/Pydantic, Zod, RBS, serde)
+## Rust HTTP runtime
 
-## Polyglot Bindings
+These features are in the Rust crates. A binding has them only where
+[Language bindings](#language-bindings) says so.
 
-Rust is the core. 14 language bindings share its runtime:
+- Routing for every HTTP method, with path parameters: [method router test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_method_router_additional_behavior.rs)
+- Extraction of path, query, header, cookie and body values: [request extraction test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_extraction_full.rs)
+- Validation of parameters and JSON bodies: [parameter test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/parameters_full.rs), [validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/validation_coverage.rs)
+- RFC 9457 problem responses: [error reference](reference/errors.md), [error mapper test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/error_mapper.rs)
+- Dependency injection with values and factories: [injection test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/di_integration.rs), [guide](guides/dependency-injection.md)
+- Per-route lifecycle hooks: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
+- Background tasks that run after the response: [background test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_background_tasks.rs)
+- OpenAPI document with Swagger UI and ReDoc pages: [document test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
+- In-process test client: [test client test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/test_client_from_app.rs), [guide](guides/testing.md)
 
-- **Python** via PyO3 with async event-loop orchestration and msgspec validation
-- **TypeScript/Node** via NAPI-RS with Zod-powered schemas
-- **Ruby** via magnus with Ruby-friendly routing and middleware hooks
-- **PHP** via ext-php-rs with native OOP API and async support
-- **Elixir** via Rustler with OTP process integration
-- **Go** via cgo
-- **Java** via JNI and Panama FFM
-- **C#** via P/Invoke with .NET async/await support
-- **Kotlin** via JNI with Android support
-- **Dart** via FFI with Flutter compatibility
-- **Swift** via C FFI with SwiftPM integration
-- **Zig** via C ABI linking
-- **C** via native FFI headers
-- **WebAssembly** for client-side type stubs and serialization
+### Middleware and authentication
 
-## Developer Experience
+- Compression: [compression test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_compression.rs)
+- Rate limits: [rate limit test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_rate_limit.rs)
+- Timeouts and body size limits: [limit test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_body_limit_and_timeout.rs)
+- Request IDs: [request ID test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_request_id.rs)
+- CORS: [CORS test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_cors_simple_request.rs)
+- Static files: [static file test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
+- JWT and API key authentication: [auth test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_jwt_and_api_key_auth.rs)
+- Role checks on JWT claims: [authorization test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_authorization.rs)
 
-- CLI (`spikard-cli`) to scaffold projects and generate DTOs and handlers from OpenAPI, AsyncAPI, OpenRPC, and Protobuf schemas
-- mise tasks for installing deps, building bindings, and serving docs
-- Extensive fixture-driven tests to keep language parity
+### Streaming
 
-## Deployment
+- WebSocket handlers that answer JSON messages: [WebSocket test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/websocket_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/websocket-chat.rs)
+- Server-Sent Events from an event producer: [SSE test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/sse_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/sse-notifications.rs)
 
-- Run a Rust application as one compiled binary
-- Container-friendly with predictable ports and health checks
-- Configuration in code (see [Configuration](guides/configuration.md))
+A WebSocket handler cannot send a message on its own, and all clients of an SSE route share one producer.
+[#148](https://github.com/Goldziher/spikard/issues/148) tracks both.
+
+### Previews
+
+- GraphQL queries and mutations over POST, in the Rust crates only: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/graphql_route_integration.rs), [guide](guides/graphql.md)
+
+gRPC is planned as a second preview in the Rust crates only. No package can serve a gRPC method yet: see the [gRPC guide](guides/protobuf-grpc.md).
+
+## Language bindings
+
+Spikard has a Rust core and 14 language bindings. [ADR 0026](adr/0026-tier-the-language-bindings-for-v1-0-0.md) sorts
+them into three tiers.
+
+These bindings start a server and register routes with JSON handlers:
+
+- Python: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/python/server.py), [reference](reference/api-python.md)
+- TypeScript/Node: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/node/server.mjs), [reference](reference/api-typescript.md)
+- Ruby: [example app](https://github.com/Goldziher/spikard/blob/main/e2e/ergonomic/ruby/server.rb), [reference](reference/api-ruby.md)
+- PHP: [example](guides/deployment.md#local-run-options), [reference](reference/api-php.md)
+- Elixir: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/elixir/app_harness.exs), [reference](reference/api-elixir.md)
+- Go: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/go/cmd/harness/main.go), [reference](reference/api-go.md)
+- Java: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/java/src/test/java/dev/spikard/e2e/HarnessMain.java), [reference](reference/api-java.md)
+
+Some of them also have one of these features, with an example or a description in a guide:
+
+- Validation of JSON bodies against a declared type, in Python, TypeScript/Node, Ruby and PHP: [guide](guides/validation.md)
+- Per-route middleware options, in Python, Ruby, PHP and Go: [guide](guides/middleware.md)
+
+C# and Kotlin have an `App` class, but no test or example starts a server with it:
+
+- C#: [reference](reference/api-csharp.md)
+- Kotlin: [reference](reference/api-kotlin.md)
+
+CI has jobs that test the programs in `examples/` for Rust, Python, TypeScript, Ruby, PHP and Elixir, but
+[some of these programs do not work yet](guides/examples.md). CI does not run the example apps in `e2e/ergonomic/`, and
+the generated e2e suites do not yet show that every binding works
+([#212](https://github.com/Goldziher/spikard/issues/212)).
+
+These bindings are experimental:
+
+- Swift: [harness app](https://github.com/Goldziher/spikard/blob/main/e2e/swift_e2e), [reference](reference/api-swift.md)
+- Dart: [reference](reference/api-dart.md)
+- Zig: [reference](reference/api-zig.md)
+- WebAssembly, which has no server: [reference](reference/api-wasm.md)
+
+The fourteenth binding is the C FFI, which several of the others use: [header](https://github.com/Goldziher/spikard/blob/main/crates/spikard-ffi/include/spikard.h),
+[reference](reference/api-c.md).
+
+No binding exposes WebSocket, Server-Sent Events, lifecycle hooks, dependency injection or an HTTP test client.
+[#213](https://github.com/Goldziher/spikard/issues/213) tracks them for the Tier 1 bindings.
+
+## Command line
+
+- Project scaffolds for Python, TypeScript, Rust, Ruby, PHP and Elixir: [scaffold test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/init_integration.rs), [usage](cli/usage.md)
+- Types and handler stubs from OpenAPI 3.0: [OpenAPI test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/cli_codegen_smoke.rs), [guide](guides/code-generation.md)
+- Types and handler stubs from AsyncAPI 3.0: [AsyncAPI test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/codegen_engine_behavior.rs)
+- Types and handler stubs from OpenRPC: [OpenRPC test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/openrpc_codegen_behavior.rs)
+- Types and resolver stubs from GraphQL SDL: [GraphQL test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/graphql_codegen_integration.rs)
+- Types and service stubs from Protobuf: [Protobuf test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/cli_more_commands_smoke.rs)
+- Route metadata and an OpenAPI 3.1 document from annotated SQL: [guide](guides/sql-codegen.md)
+- MCP server for coding agents, over stdio by default: [MCP test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-cli/tests/cli_mcp_smoke.rs), [reference](mcp.md)
+
+The tests check the generated text and files, not that each generated project runs. Generated Python modules need
+[a manual fix](guides/code-generation.md#integration-example) before they import.
+[#320](https://github.com/Goldziher/spikard/issues/320) tracks the rebuild of the generators.

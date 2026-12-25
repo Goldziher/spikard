@@ -277,6 +277,7 @@ impl<'a> SchemaLowering<'a> {
             && let Some(body) = self.enumeration(&values, facets)?
         {
             self.report_left_out(at, &["allOf", "anyOf", "oneOf", "discriminator"], "next to `enum`");
+            self.check_enum_type(at, &values)?;
             return Ok(body);
         }
         if at.has("allOf")
@@ -483,6 +484,29 @@ impl<'a> SchemaLowering<'a> {
         })))
     }
 
+    /// Report the values of an `enum` that no `type` declared beside it accepts. They stay in the enum.
+    fn check_enum_type(&mut self, at: &At<'a>, values: &At<'a>) -> Result<()> {
+        let Some(declared) = at.get("type") else {
+            return Ok(());
+        };
+        let types = if matches!(declared.node, Node::Array(_)) {
+            declared.items()?.iter().map(At::string).collect::<Result<Vec<_>>>()?
+        } else {
+            vec![declared.string()?]
+        };
+        for item in values.items()? {
+            let value = item.node.to_value();
+            if !value.is_null() && !types.iter().any(|name| accepts(name, &value)) {
+                self.diagnostics.push(
+                    DiagnosticKind::Conflict,
+                    item.pointer,
+                    "an `enum` value that the declared `type` does not accept; the type was ignored",
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// Report the keywords that refine a string or number when none of `types` is one.
     fn check_format(&mut self, at: &At<'a>, types: &[&str]) {
         const CONTEXT: &str = "that applies to none of the declared types";
@@ -521,6 +545,21 @@ fn require_field(fields: &mut Vec<Field>, name: &str) {
             required: true,
             schema: Schema::new(Type::Any),
         });
+    }
+}
+
+/// Whether the schema type `name` accepts `value`.
+fn accepts(name: &str, value: &serde_json::Value) -> bool {
+    match name {
+        "string" => value.is_string(),
+        "integer" => {
+            value.is_i64() || value.is_u64() || value.as_f64().is_some_and(|number| number.fract().abs() < f64::EPSILON)
+        }
+        "number" => value.is_number(),
+        "boolean" => value.is_boolean(),
+        "array" => value.is_array(),
+        "object" => value.is_object(),
+        _ => false,
     }
 }
 

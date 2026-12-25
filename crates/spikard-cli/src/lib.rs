@@ -5,7 +5,7 @@
 //! | Feature | Default | Effect |
 //! | --- | --- | --- |
 //! | `mcp` | yes | the `mcp` module and command, over stdio |
-//! | `mcp-http` | no | the streamable HTTP transport for the MCP server; enables `mcp` |
+//! | `mcp-http` | yes | the streamable HTTP transport for the MCP server; enables `mcp` |
 //! | `all` | no | `mcp` and `mcp-http` |
 
 #![cfg_attr(
@@ -25,6 +25,24 @@ pub mod cli;
     clippy::match_same_arms,
     clippy::unused_self,
     reason = "the generators map one type per line, and share the shape of their methods across languages"
+)]
+// ~keep Style lints of the string-building generators. Remove them with those generators (#325).
+#[allow(
+    clippy::assigning_clones,
+    clippy::branches_sharing_code,
+    clippy::fn_params_excessive_bools,
+    clippy::format_collect,
+    clippy::format_push_string,
+    clippy::items_after_statements,
+    clippy::match_wildcard_for_single_variants,
+    clippy::missing_errors_doc,
+    clippy::needless_collect,
+    clippy::option_if_let_else,
+    clippy::struct_excessive_bools,
+    clippy::trivially_copy_pass_by_ref,
+    clippy::unnecessary_wraps,
+    clippy::useless_let_if_seq,
+    reason = "templates replace the generators that build their output with strings"
 )]
 pub mod codegen;
 pub mod coordinates;

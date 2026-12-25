@@ -151,6 +151,35 @@ fn a_second_run_keeps_the_handlers_of_the_user() {
     );
 }
 
+/// The sidecar carries the marker for the spec as well, but only if the run wrote the spec.
+#[test]
+fn an_openapi_spec_of_the_user_is_not_replaced_after_a_run_without_one() {
+    let cases = generation_cases();
+    let case = cases.iter().find(|case| case.tool == "generate_sql").expect("a case");
+    let (_directory, work) = project();
+    succeed(&work, case, &["--no-openapi"]);
+    let spec = work.join("generated/openapi.json");
+    assert!(!spec.exists());
+    std::fs::write(&spec, MINE).expect("write user file");
+    let before = read_tree(&work);
+
+    let output = run(&work, case, &[]);
+    assert_eq!(output.status.code(), Some(5));
+    assert_eq!(document(&output)["error"]["location"]["path"], json!(spec));
+    let mut server = StdioServer::start(&work);
+    let error = server.call_tool_error(case.tool, &case.arguments);
+    server.finish();
+    assert_eq!(error["code"], "write_conflict");
+    assert_eq!(read_tree(&work), before);
+
+    // The run without the spec still replaces its own files.
+    let again = actions(&work, &succeed(&work, case, &["--no-openapi"]));
+    assert!(
+        again.iter().all(|(_, action)| action == "overwrite-generated"),
+        "{again:?}"
+    );
+}
+
 #[test]
 fn the_tools_accept_the_options_and_return_the_same_plan() {
     for case in generation_cases() {

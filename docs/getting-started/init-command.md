@@ -1,7 +1,13 @@
 # Spikard Init Command
 
-`spikard init` creates a real starter project for a supported binding with the
-right package metadata, entrypoints, and starter tests already in place.
+`spikard init` creates a starter project for a supported binding, with package
+metadata, an entrypoint and starter tests.
+
+!!! warning "Most starter projects do not run"
+    The Python, TypeScript, PHP and Elixir starters use names that the packages
+    do not export. The Ruby starter runs, but its `/echo` route always answers
+    with an error, because the handler receives no request object. Start from the
+    [quick start](quickstart.md) instead.
 
 ## Quick Start
 
@@ -15,18 +21,19 @@ uv run python -m my_api.app
 ## Command Shape
 
 ```bash
-spikard init <project-name> --lang <language> [--dir <parent-directory>]
+spikard init <project-name> [--lang <language>] [--dir <parent-directory>] [--dry-run] [--force]
 ```
 
 ### Options
 
 - `project-name` - required positional project name
-- `--lang` / `-l` - one of `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
+- `--lang` / `-l` - one of `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`, default `python`
 - `--dir` / `-d` - parent directory to create the project inside, default `.`
+- `--dry-run` - print the files and write nothing
+- `--force` - replace files that exist in the project directory
 
-There is currently no CLI `--schema` option for `init`. If you want schema-aware
-automation, use the code generation commands after init, or the MCP `init_project`
-tool if you are integrating through MCP.
+`init` takes no schema, and neither does the MCP tool `init_project`. Run a
+`spikard generate` command after it to create code from a schema.
 
 ## Supported Bindings
 
@@ -71,6 +78,7 @@ Creates:
 ```text
 user-service/
 ├── package.json
+├── pnpm-workspace.yaml
 ├── tsconfig.json
 ├── vitest.config.ts
 ├── src/

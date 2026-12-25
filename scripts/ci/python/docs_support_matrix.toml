@@ -1,0 +1,216 @@
+# What docs_support_matrix.py looks for. This file holds no result: the script reads those from the exports, the
+# fixtures and the e2e reports. ~keep
+
+# ---- Features --------------------------------------------------------------------------------------------------------
+# tiers: the tiers whose feature set holds the feature (ADR 0026; ADR 0037 for streams and JSON-RPC).
+# exports: every member that must exist, as `Type.member`, or `Type` alone. `|` separates alternatives.
+#   Case and underscores do not count: `App.on_request` is also `onRequest`.
+# categories: the fixture categories that exercise it. Every category belongs to one feature. ~keep
+
+[[features]]
+name = "Routing"
+tiers = [1, 2]
+exports = ["App.get", "App.post", "App.put", "App.patch", "App.delete"]
+categories = ["http_methods", "path_params", "status_codes", "response", "edge_cases"]
+
+[[features]]
+name = "Validation"
+tiers = [1, 2]
+exports = ["RouteBuilder.request_schema_json", "RouteBuilder.params_schema_json", "RouteBuilder.file_params_json"]
+categories = [
+  "query_params",
+  "headers",
+  "cookies",
+  "json_bodies",
+  "url_encoded",
+  "content_types",
+  "multipart",
+  "upload",
+  "validation_errors",
+]
+
+[[features]]
+name = "Server configuration"
+tiers = [1, 2]
+exports = ["App.config", "ServerConfig.host", "ServerConfig.port"]
+categories = ["server_config"]
+
+[[features]]
+name = "Middleware configuration"
+tiers = [1, 2]
+exports = [
+  "RouteBuilder.body_limit",
+  "RouteBuilder.compression",
+  "RouteBuilder.cors",
+  "RouteBuilder.rate_limit",
+  "RouteBuilder.request_id",
+  "RouteBuilder.request_timeout",
+  "ServerConfig.static_files",
+]
+categories = ["body_limits", "compression", "cors", "rate_limit", "request_id", "request_timeout", "static_files"]
+
+[[features]]
+name = "Authentication"
+tiers = [1, 2]
+exports = ["RouteBuilder.jwt_auth", "RouteBuilder.api_key_auth", "RouteBuilder.authorization"]
+categories = ["auth"]
+
+[[features]]
+name = "Errors"
+tiers = [1, 2]
+exports = ["ProblemDetails"]
+categories = ["problem_details"]
+
+[[features]]
+name = "Shutdown"
+tiers = [1, 2]
+exports = ["App.start|App.start_background"]
+categories = []
+
+[[features]]
+name = "Test client"
+tiers = [1, 2]
+exports = ["App.test_client|TestClient.from_app|TestClient.from_router"]
+categories = []
+
+[[features]]
+name = "Lifecycle hooks"
+tiers = [1]
+exports = ["App.on_request", "App.pre_validation", "App.pre_handler", "App.on_response", "App.on_error"]
+categories = ["lifecycle_hooks"]
+
+[[features]]
+name = "Dependency injection"
+tiers = [1]
+exports = ["App.provide|DependencyContainer.register"]
+categories = ["di"]
+
+[[features]]
+name = "Streams and SSE"
+tiers = [1]
+exports = ["App.sse"]
+categories = ["sse", "streaming"]
+
+[[features]]
+name = "WebSocket"
+tiers = [1]
+exports = ["App.websocket"]
+categories = ["websocket"]
+
+[[features]]
+name = "JSON-RPC"
+tiers = [1]
+exports = ["App.config", "ServerConfig.jsonrpc", "RouteBuilder.jsonrpc_method"]
+categories = ["jsonrpc", "openrpc"]
+
+[[features]]
+name = "OpenAPI document"
+tiers = []
+exports = ["App.config", "ServerConfig.openapi"]
+categories = ["openapi"]
+
+[[features]]
+name = "Background tasks"
+tiers = []
+exports = ["BackgroundHandle.spawn"]
+categories = ["background", "background_tasks"]
+
+[[features]]
+name = "GraphQL"
+tiers = []
+exports = ["App.register_graphql_sdl_route"]
+categories = ["graphql_operations", "graphql_schema"]
+
+[[features]]
+name = "gRPC"
+tiers = []
+exports = ["GrpcHandler"]
+categories = ["grpc"]
+
+[[features]]
+name = "AsyncAPI document"
+tiers = []
+exports = ["App.config", "ServerConfig.asyncapi"]
+categories = ["asyncapi"]
+
+# ---- Bindings --------------------------------------------------------------------------------------------------------
+# page: the reference page that alef writes from the API model after its exclusions. It lists every type except `App`.
+# app: the files that declare the public `App`. `|` separates the places a file can be in; one must exist. A binding
+#   without `app` has no server.
+# suite: the language of its generated e2e suite, and directory: where under e2e/ the suite is. ~keep
+
+[bindings.python]
+page = "api-python.md"
+app = ["packages/python/spikard/app.py"]
+suite = "python"
+
+[bindings.typescript]
+page = "api-typescript.md"
+app = ["crates/spikard-node/app.d.ts"]
+suite = "node"
+
+[bindings.ruby]
+page = "api-ruby.md"
+app = ["packages/ruby/lib/spikard/app.rb"]
+suite = "ruby"
+
+[bindings.php]
+page = "api-php.md"
+app = ["packages/php/src/App.php"]
+suite = "php"
+
+[bindings.elixir]
+page = "api-elixir.md"
+app = ["packages/elixir/lib/spikard/app.ex|packages/elixir/lib/spikard/native.ex"]
+suite = "elixir"
+
+[bindings.go]
+page = "api-go.md"
+app = ["packages/go/app.go", "packages/go/service.go"]
+suite = "go"
+
+[bindings.java]
+page = "api-java.md"
+app = ["packages/java/src/main/java/dev/spikard/App.java"]
+suite = "java"
+
+[bindings.kotlin]
+page = "api-kotlin.md"
+app = [
+  "packages/java/src/main/java/dev/spikard/App.java",
+  "packages/kotlin/src/main/kotlin/dev/spikard/App.kt|packages/kotlin/src/main/kotlin/dev/spikard/kt/App.kt",
+]
+suite = "kotlin"
+
+[bindings.csharp]
+page = "api-csharp.md"
+app = ["packages/csharp/src/Spikard/App.cs"]
+suite = "csharp"
+
+[bindings.ffi]
+page = "api-c.md"
+app = ["crates/spikard-ffi/include/spikard.h"]
+
+[bindings.swift]
+page = "api-swift.md"
+app = ["packages/swift/Sources/Spikard/App.swift"]
+suite = "swift"
+directory = "swift_e2e"
+
+[bindings.dart]
+page = "api-dart.md"
+app = ["packages/dart/lib/src/spikard_bridge_generated/service_api.dart"]
+suite = "dart"
+
+[bindings.zig]
+page = "api-zig.md"
+app = ["packages/zig/src/app.zig|packages/zig/src/spikard_service.zig"]
+suite = "zig"
+
+[bindings.wasm]
+page = "api-wasm.md"
+suite = "wasm"
+
+[bindings.kotlin_android]
+page = "api-kotlin-android.md"
+suite = "kotlin_android"

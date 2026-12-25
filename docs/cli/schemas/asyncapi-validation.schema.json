@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AsyncApiValidationSummary",
+  "description": "Summary of a valid `AsyncAPI` schema.",
+  "type": "object",
+  "properties": {
+    "api_version": {
+      "description": "Version of the API",
+      "type": "string"
+    },
+    "channel_count": {
+      "description": "Number of channels",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "primary_protocol": {
+      "description": "Protocol of the first server",
+      "type": "string"
+    },
+    "spec_version": {
+      "description": "Version of the `AsyncAPI` specification",
+      "type": "string"
+    },
+    "title": {
+      "description": "Title of the API",
+      "type": "string"
+    }
+  },
+  "required": [
+    "spec_version",
+    "title",
+    "api_version",
+    "primary_protocol",
+    "channel_count"
+  ]
+}

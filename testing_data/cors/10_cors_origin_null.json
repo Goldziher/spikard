@@ -40,7 +40,7 @@
   "expected_response": {
     "status_code": 403,
     "body": {
-      "error": "Origin 'null' is not allowed"
+      "detail": "CORS request from origin 'null' not allowed"
     }
   },
   "tags": ["cors", "null_origin", "security", "error"]

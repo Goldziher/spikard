@@ -19,6 +19,7 @@ nav = [
   ] },
 
   { "Features" = "features.md" },
+  { "Comparison" = "comparison.md" },
   { "Roadmap" = "roadmap.md" },
   { "Concepts" = [
     { "Architecture" = "concepts/architecture.md" },
@@ -43,6 +44,7 @@ nav = [
     { "Coding Agent Plugins" = "guides/agent-plugins.md" },
     { "SQL Codegen" = "guides/sql-codegen.md" },
     { "Testing" = "guides/testing.md" },
+    { "Examples" = "guides/examples.md" },
     { "GraphQL" = "guides/graphql.md" },
     { "gRPC Getting Started" = "guides/grpc-getting-started.md" },
     { "gRPC Error Handling" = "guides/grpc-error-handling.md" },
@@ -53,7 +55,12 @@ nav = [
   { "CLI" = "cli/usage.md" },
   { "MCP Server" = "mcp.md" },
 
-  { "Migration" = [{ "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" }] },
+  { "Migration" = [
+    { "v0.x → v1.0" = "migration/v0.x-to-v1.0.md" },
+    { "v0.17 → v0.18" = "migration/v0.17-to-v0.18.md" },
+    { "v0.16 → v0.17" = "migration/v0.16-to-v0.17.md" },
+    { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
+  ] },
 
   { "Bindings" = [
     { "Python" = "reference/api-python.md" },
@@ -84,7 +91,8 @@ nav = [
   ] },
 
   { "API Reference" = [
-    { "Feature Parity" = "reference/feature-parity.md" },
+    { "Support Matrix" = "reference/support-matrix.md" },
+    { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
     { "Errors" = "reference/errors.md" },
@@ -139,6 +147,8 @@ nav = [
   { "Troubleshooting" = "troubleshooting.md" },
 
   { "Contributing" = "contributing.md" },
+  { "Promote a Binding" = "contributing/promote-a-binding.md" },
+  { "Releasing" = "contributing/releasing.md" },
   { "Changelog" = "changelog.md" },
 ]
 

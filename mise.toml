@@ -19,8 +19,8 @@ gradle = "9.9.4"
 ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
-"github:polylint/polylint" = "0.39.0"
-"github:Goldziher/adrlint" = "0.5.4"
+"github:polylint/polylint" = "0.40.0"
+"github:Goldziher/adrlint" = "0.5.5"
 cargo-deny = "0.20.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
@@ -77,17 +77,13 @@ run = [{ task = "rust:test" }]
 description = "Run all test suites (Rust core + bindings)"
 run = [{ task = "test" }, "alef test"]
 
-[tasks."test:cov"]
-description = "Run all tests with coverage"
-alias = ["test:ci", "cov:all"]
-run = [{ task = "rust:test:ci" }, "alef test --coverage"]
-
 [tasks.check]
 description = "Run all checks (format + lint + docs consistency, no modifications)"
 run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "docs:tasks:check" },
   { task = "adr:check" },
   { task = "ci:workflows:check" },
 ]
@@ -110,7 +106,7 @@ description = "Remove build artifacts across all languages"
 run = [
   "cargo clean",
   "alef clean",
-  "rm -rf coverage.lcov dist/ .alef/",
+  "rm -rf rust-coverage.lcov dist/ .alef/",
   "rm -rf .pytest_cache/ .ruff_cache/",
   'find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true',
   'find . -type f -name "*.pyc" -delete 2>/dev/null || true',
@@ -343,18 +339,44 @@ description = "Run all Rust tests"
 # first python on PATH. uv takes the python first on PATH (mise.toml's, or the one a CI job set up),
 # not a newer uv-managed one: spikard-cli's quality gates run python3 from PATH under that
 # PYTHONHOME, and a version mismatch fails them at interpreter start.
+# Those gates also run cargo on a generated project in a new temporary directory. Without a common target directory
+# each run compiles spikard and all its dependencies again, which was half of the time the tests took in CI.
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 run = """
 export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
 export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
-cargo test --locked --workspace --release {{vars.alef_excludes}}
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
+cargo test --locked --no-fail-fast --workspace --release {{vars.alef_excludes}}
 """
 
 [tasks."rust:test:ci"]
 description = "Run Rust tests in CI mode"
-alias = "cov:rust"
 env = { CARGO_TERM_COLOR = "always" }
 run = 'RUST_BACKTRACE="${RUST_BACKTRACE:-1}" mise run rust:test'
+
+[tasks."rust:coverage"]
+description = "Test the core Rust crates and report their line coverage (writes rust-coverage.lcov)"
+# ~keep The interpreter setup and the target directory are those of rust:test, for the same reasons.
+env = { UV_PYTHON_PREFERENCE = "only-system" }
+run = """
+rustup component add llvm-tools
+export PYO3_PYTHON="$(uv run which python 2>/dev/null || command -v python3 || echo python)"
+export PYTHONHOME="$(uv run python -c 'import sys; print(sys.base_prefix)' 2>/dev/null || echo '')"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-{{config_root}}/target}"
+python3 scripts/ci/python/rust_coverage.py rust-coverage.lcov
+"""
+
+[tasks."rust:test:uncovered"]
+description = "Run the Rust tests that rust:coverage leaves out: the doctests, and all tests of the other crates"
+# ~keep Together with rust:coverage this runs every test of rust:test. test_rust_coverage.py compares the crate lists.
+run = [
+  """\
+  cargo test --locked --no-fail-fast --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
+    --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
+  """\
+  cargo test --locked --no-fail-fast --doc --package spikard --package spikard-cli --package spikard-codegen \
+    --package spikard-core --package spikard-graphql --package spikard-http""",
+]
 
 [tasks."rust:check:msrv"]
 description = "Check the published crates build on the declared rust-version (1.99)"
@@ -387,8 +409,8 @@ description = "Check Rust formatting without modifications"
 run = "cargo fmt --all -- --check"
 
 [tasks."rust:deny"]
-description = "Check Rust dependency advisories, bans, licenses and sources with cargo-deny"
-run = "cargo deny --locked --all-features check advisories bans licenses sources"
+description = "Check advisories, bans, licenses and sources of every shipped Rust crate with cargo-deny"
+run = "python3 scripts/ci/python/cargo_deny.py"
 
 [tasks."rust:api:install"]
 description = "Install the cargo-public-api release that scripts/check_public_api.py requires"
@@ -480,6 +502,12 @@ run = [
 ]
 
 # ---- Per-binding checks ------------------------------------------------------------------------
+
+[tasks."bindings:test"]
+description = "Run the package tests of one Tier 1 or Tier 2 binding and fail when none ran (usage: mise run bindings:test go)"
+# The package, its dependencies and the native library must be built first; ci-bindings.yaml lists the steps. ~keep
+usage = 'arg "<language>" help="python, node, ruby, php, elixir, go, java, kotlin or csharp"'
+run = 'python3 scripts/ci/python/package_tests.py "{{usage.language}}"'
 
 [tasks."python:audit"]
 description = "Check the Python workspace and e2e lockfiles for known vulnerabilities with pip-audit"
@@ -624,13 +652,17 @@ run = "zig build test"
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest matches the Cargo.toml workspace version"
-run = "{{vars.alef}} validate versions"
+description = "Check that every language manifest, README.md and the build files alef skips match the Cargo.toml workspace version"
+run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
 description = "Lint the ADR log and check that no locked decision changed"
 # adrlint prints the number of files it checked, and exits 2 when it finds no ADR log. ~keep
 run = ["adrlint lint", "adrlint lock --check"]
+
+[tasks."docs:tasks:check"]
+description = "Check that every `mise run <task>` in the contributor docs and rules names an existing task"
+run = ["python3 scripts/tests/test_task_names.py", "python3 scripts/ci/python/check_task_names.py"]
 
 [tasks."docs:gaps"]
 description = "Report documentation snippet coverage gaps (informational; exits non-zero while gaps exist)"
@@ -652,29 +684,144 @@ run = [
   "alef snippets validate --snippets docs/snippets --level syntax",
 ]
 
+[tasks."docs:render"]
+description = "Write the snippets from the regions in examples/, and the README values from platforms.toml and the manifests"
+run = "python3 scripts/ci/python/docs_build.py render"
+
+[tasks."docs:sources:check"]
+description = "Check that every code block, version and coordinate in the docs comes from its source"
+run = [
+  "python3 scripts/tests/test_docs_build.py",
+  "python3 scripts/tests/test_docs_llms.py",
+  "python3 scripts/tests/test_docs_support_matrix.py",
+  { task = "evals:check" },
+  "python3 scripts/ci/python/docs_snippet_check.py",
+  "python3 scripts/tests/test_readme_examples.py",
+  "python3 scripts/ci/python/readme_examples_check.py",
+  "python3 scripts/ci/python/docs_build.py check",
+]
+
+[tasks."docs:support:check"]
+description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
+# Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
+run = "python3 scripts/ci/python/docs_support_matrix.py check"
+
+[tasks."evals:check"]
+description = "Test the agent evaluation; needs no API key and sends no request"
+run = "python3 scripts/evals/tests/test_agent_eval.py"
+
+[tasks."evals:agent"]
+description = "Give a Claude model only llms-full.txt and count the working programs it writes, for one Tier 1 language"
+# Costs money and runs code that a model wrote; scripts/evals/README.md says what to build first. ~keep
+usage = 'arg "<language>" help="python, typescript or ruby"'
+run = """
+uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scripts/evals/requirements.txt \
+  python scripts/evals/agent_eval.py run "$usage_language"
+"""
+
 [tasks."docs:build"]
-description = "Build documentation site"
-run = "uv run --frozen --only-group docs zensical build --clean"
+description = "Check the documentation sources and build the site"
+run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"
 
 [tasks."docs:serve"]
 description = "Serve documentation locally"
-run = "uv run --frozen --only-group docs zensical serve"
+run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"
 
 [tasks."docs:deploy"]
 description = "Build and deploy documentation"
-run = ["alef docs", "uv run --frozen --only-group docs zensical build --clean --strict"]
+run = ["alef docs", "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict"]
 
 [tasks."docs:lint:links"]
 description = "Check links in docs and READMEs with lychee"
 run = "lychee --config .lychee.toml docs/ README.md crates/*/README.md packages/*/README.md"
 
+[tasks."docs:claims:check"]
+description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold, and the changelog format"
+run = [
+  "python3 scripts/tests/test_docs_claims.py",
+  "python3 scripts/ci/python/docs_claims_check.py",
+  "python3 scripts/tests/test_changelog_check.py",
+  "python3 scripts/ci/python/changelog_check.py",
+]
+
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
-run = ["alef readme", { task = "readme:root" }]
+run = [{ task = "docs:render" }, "alef readme"]
 
 [tasks."readme:validate"]
 description = "Validate that generated READMEs are up to date"
-run = ["alef readme", { task = "readme:root" }, "git diff --exit-code"]
+run = [{ task = "docs:render" }, "alef readme", "git diff --exit-code"]
+
+# ---- Examples ----------------------------------------------------------------------------------
+
+[tasks."examples:rust"]
+description = "Build and test the Rust examples and check the number of tests of each"
+run = "python3 examples/run_tests.py rust"
+
+[tasks."examples:python"]
+description = "Build the Python package, test the Python examples and check the number of tests of each"
+run = "python3 examples/run_tests.py python"
+
+# ~keep `--dts` keeps napi from overwriting the committed index.d.ts.
+[tasks."examples:typescript"]
+description = "Build the Node package, type-check and test the TypeScript examples and check the number of tests of each"
+run = [
+  "pnpm install --frozen-lockfile",
+  "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
+  "pnpm --dir examples/typescript run typecheck",
+  "python3 examples/run_tests.py typescript",
+]
+
+[tasks."examples:ruby"]
+description = "Compile the Ruby extension, test the Ruby examples and check the number of tests of each"
+run = [
+  "cd packages/ruby && bundle install --quiet && bundle exec rake compile",
+  "cd examples/ruby && bundle install --quiet",
+  "python3 examples/run_tests.py ruby",
+]
+
+[tasks."examples:php"]
+description = "Build the PHP extension, test the PHP examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --manifest-path crates/spikard-php/Cargo.toml --target-dir crates/spikard-php/target --features extension-module
+composer --working-dir=examples/php install --no-interaction --no-progress
+case "$(uname -s)" in
+  Darwin) library=libspikard_php.dylib ;;
+  *) library=libspikard_php.so ;;
+esac
+SPIKARD_PHP_EXTENSION="$PWD/crates/spikard-php/target/release/$library" python3 examples/run_tests.py php
+'''
+
+# ~keep SPIKARD_BUILD compiles the native library. Without it the package downloads one that this version may not have.
+[tasks."examples:elixir"]
+description = "Build the Elixir package, test the Elixir examples and check the number of tests of each"
+env = { SPIKARD_BUILD = "1" }
+run = ["cd examples/elixir && mix deps.get", "python3 examples/run_tests.py elixir"]
+
+[tasks."examples:go"]
+description = "Build the C library, test the Go examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --package spikard-ffi
+CGO_LDFLAGS="-L$PWD/target/release -Wl,-rpath,$PWD/target/release" python3 examples/run_tests.py go
+'''
+
+[tasks."examples:java"]
+description = "Build the C library and the Java package, test the Java examples and check the number of tests of each"
+run = [
+  "cargo build --release --package spikard-ffi",
+  "mvn -B -f packages/java/pom.xml -DskipTests install",
+  "python3 examples/run_tests.py java",
+]
+
+[tasks."examples:csharp"]
+description = "Build the C library, test the C# examples and check the number of tests of each"
+run = ["cargo build --release --package spikard-ffi", "python3 examples/run_tests.py csharp"]
+
+[tasks."examples:check"]
+description = "Test the script that runs and counts the example tests"
+run = "uv run --no-project --with pytest==9.0.3 pytest examples/tests"
 
 # ---- Code generation -------------------------------------------------------------------
 
@@ -689,9 +836,20 @@ run = [
 # ---- Workflows ---------------------------------------------------------------------------------
 
 [tasks."ci:workflows:check"]
-description = "Check that workflows pin actions by SHA, set job timeouts and aggregate every job in ci-ok"
+description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rust_coverage.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_tier_versions.py",
+  "python3 scripts/ci/release/tier_versions.py check",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_zig_package.py",
+  "python3 scripts/ci/release/zig_package.py placeholders",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_rehearsal.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
   "uv run --no-project python scripts/tests/test_check_public_api.py",
 ]
@@ -710,7 +868,9 @@ run = ["uv sync --all-extras", "uv run pytest -v"]
 [tasks."test-apps:node"]
 description = "Run Node.js published package test app"
 dir = "test_apps/node"
-run = ["pnpm install --ignore-workspace", "pnpm test"]
+# ~keep The app has its own pnpm-workspace.yaml, which exempts our new packages from the minimum release age. pnpm skips
+# ~keep that file with --ignore-workspace. The lockfile cannot match a version that CI writes into package.json.
+run = ["pnpm install --no-frozen-lockfile", "pnpm test"]
 
 [tasks."test-apps:ruby"]
 description = "Run Ruby published package test app"
@@ -735,7 +895,14 @@ run = ["mix deps.get", "mix test"]
 [tasks."test-apps:go"]
 description = "Run Go published package test app"
 dir = "test_apps/go"
-run = ["go mod download", "go build -o cmd/harness/harness ./cmd/harness/", "go test ./..."]
+# ~keep The module has no native library. Its cmd/setup downloads it and writes the linker flags into the harness, the only
+# ~keep package that imports the module. Not -print-env: Go keeps the quotes it prints around the path.
+run = [
+  "go mod download",
+  "go run github.com/Goldziher/spikard/packages/go/cmd/setup -dir cmd/harness",
+  "go build -o cmd/harness/harness ./cmd/harness/",
+  "go test ./...",
+]
 
 [tasks."test-apps:java"]
 description = "Run Java published package test app"
@@ -762,15 +929,15 @@ run = "swift test"
 [tasks."test-apps:zig"]
 description = "Run Zig published package test app"
 dir = "test_apps/zig"
-# build.zig.zon ships a placeholder dep hash: the real hash only exists once the release tarball is
-# published. Recompute and inject it via `zig fetch` before building (mirrors alef's canonical zig
+# build.zig.zon has no valid dep hash: it only exists once the release tarball is
+# published. Compute and inject it via `zig fetch` before building (mirrors alef's canonical zig
 # run prelude). ~keep
 run = ["rm -rf zig-pkg .zig-cache", "python3 ../../scripts/ci/zig-inject-dep-hashes.py", "zig build test"]
 
 [tasks."test-apps:wasm"]
 description = "Run WASM published package test app"
 dir = "test_apps/wasm"
-run = ["cd ../rust && cargo build --release --bin mock-server", "pnpm install --ignore-workspace", "pnpm test"]
+run = ["cd ../rust && cargo build --release --bin mock-server", "pnpm install --no-frozen-lockfile", "pnpm test"]
 
 [tasks."test-apps:kotlin"]
 description = "Run Kotlin published package test app"

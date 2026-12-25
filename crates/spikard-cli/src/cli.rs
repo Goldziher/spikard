@@ -294,7 +294,6 @@ impl CliError {
 }
 
 /// Run the command line given by the process arguments, report a failure and return the exit code.
-#[must_use]
 pub fn main() -> ExitCode {
     install_diagnostics();
     let args: Vec<OsString> = std::env::args_os().collect();

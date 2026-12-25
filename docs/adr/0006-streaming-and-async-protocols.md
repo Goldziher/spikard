@@ -1,7 +1,8 @@
 ---
-status: accepted
+status: superseded
 date: 2025-11-20
 decision-makers: ["Project maintainers"]
+superseded-by: "0037"
 ---
 
 # Streaming, SSE, and WebSockets

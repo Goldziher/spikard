@@ -4,6 +4,7 @@
 //! and introspection JSON formats, extracting structured data for code generation including
 //! types, fields, arguments, directives, and their relationships.
 
+use crate::codegen::common::graphql_string;
 use anyhow::{Context, Result, anyhow};
 use graphql_parser::schema::{Document, ObjectType, TypeDefinition, parse_schema};
 use serde::{Deserialize, Serialize};
@@ -246,7 +247,7 @@ struct IntrospectionTypeRef {
     kind: String,
     name: Option<String>,
     #[serde(rename = "ofType")]
-    of_type: Option<Box<IntrospectionTypeRef>>,
+    of_type: Option<Box<Self>>,
 }
 
 /// Parse GraphQL SDL from a file
@@ -553,13 +554,13 @@ fn parse_graphql_introspection(path: &Path) -> Result<GraphQLSchema> {
 }
 
 /// Parse GraphQL introspection from a `serde_json` Value (internal - not exposed in mod.rs)
-fn parse_graphql_introspection_value(_value: &Value) -> Result<GraphQLSchema> {
+fn parse_graphql_introspection_value(value: &Value) -> Result<GraphQLSchema> {
     let envelope: IntrospectionEnvelope =
-        serde_json::from_value(_value.clone()).context("Failed to deserialize GraphQL introspection JSON")?;
+        serde_json::from_value(value.clone()).context("Failed to deserialize GraphQL introspection JSON")?;
 
     let introspection = envelope
         .schema
-        .or(envelope.data.map(|data| data.schema))
+        .or_else(|| envelope.data.map(|data| data.schema))
         .ok_or_else(|| anyhow!("GraphQL introspection JSON must contain '__schema' or 'data.__schema'"))?;
 
     let query_type_name = introspection.query_type.as_ref().map(|t| t.name.as_str());
@@ -791,11 +792,8 @@ fn introspection_is_list_type(type_ref: &IntrospectionTypeRef) -> bool {
 
 fn introspection_list_item_nullable(type_ref: &IntrospectionTypeRef) -> bool {
     match type_ref.kind.as_str() {
-        "NON_NULL" => type_ref
-            .of_type
-            .as_deref()
-            .map_or(true, introspection_list_item_nullable),
-        "LIST" => type_ref.of_type.as_deref().map_or(true, introspection_is_nullable_type),
+        "NON_NULL" => type_ref.of_type.as_deref().is_none_or(introspection_list_item_nullable),
+        "LIST" => type_ref.of_type.as_deref().is_none_or(introspection_is_nullable_type),
         _ => true,
     }
 }
@@ -814,9 +812,7 @@ fn format_default_value(value: &graphql_parser::schema::Value<String>) -> String
     match value {
         Value::Int(i) => i.as_i64().map_or_else(|| format!("{i:?}"), |num| format!("{num}")),
         Value::Float(f) => format!("{f}"),
-        Value::String(s) => {
-            format!("\"{}\"", s.replace('"', "\\\""))
-        }
+        Value::String(s) => graphql_string(s),
         Value::Boolean(b) => format!("{b}"),
         Value::Null => "null".to_string(),
         Value::Enum(e) => e.clone(),
@@ -980,6 +976,17 @@ mod tests {
         assert!(!schema.queries.is_empty());
         assert_eq!(schema.queries[0].name, "hello");
         assert!(schema.types.contains_key("User"));
+    }
+
+    #[test]
+    fn types_keep_one_order_across_runs() {
+        let names: Vec<String> = (0..12).rev().map(|index| format!("Type{index:02}")).collect();
+        let types: Vec<String> = names.iter().map(|name| format!("type {name} {{ id: ID! }}")).collect();
+        let sdl = format!("type Query {{ first: Type00 }}\n{}", types.join("\n"));
+        let schema = parse_graphql_sdl_string(&sdl).expect("Failed to parse SDL");
+        let found: Vec<_> = schema.types.keys().filter(|name| name.starts_with("Type")).collect();
+        assert_eq!(found.len(), 12);
+        assert!(found.is_sorted());
     }
 
     #[test]

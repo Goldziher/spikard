@@ -1,3 +1,4 @@
+{% import 'partials/facts.md.jinja' as facts %}
 <!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
@@ -20,14 +21,15 @@
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
+{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 
-- **Async/await routing** — Native Python async functions as route handlers, integrated with asyncio
-- **Type-safe validation** — Request validation with typed structs and dataclasses, error handling as exceptions
-- **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, JSON-RPC 2.0 code generation
-- **Tower middleware** — Compression, rate limiting, timeouts, JWT/API-key auth, static files via the Rust core
-- **Fixture-backed testing** — Behavior tested against shared fixtures with Node.js, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, WASM, Rust, and C FFI packages
+- **Sync and async handlers** — `def` and `async def` functions as route handlers
+- **Validation** — The Rust core checks requests against the types of a handler before it runs
+- **Spec-driven codegen** — The `spikard` CLI generates code from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
+- **Tower middleware** — Compression, rate limiting, timeouts, JWT/API-key auth via the Rust core
+- **Shared fixtures** — The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **No sidecar** — Calls the Rust core directly; no separate server process
 
 ## Installation
@@ -36,24 +38,20 @@
 pip install spikard
 ```
 
-**System requirements:** Python 3.11+. Pre-built wheels for Linux (x86_64, aarch64), macOS (arm64, x86_64), Windows (x86_64).
+**System requirements:** Python {{ facts.minimum.python }}+. The [support matrix]({{ docs_url }}/reference/support-matrix/) lists the platforms and test results.
 
 ## Quick example
 
-{{ 'quickstart_routes.md' | include_snippet('python') }}
+{{ snippets.quickstart | include_snippet(language) }}
 
 ## Async/await support
 
-Handlers are native async functions integrated with asyncio — full concurrency with async libraries:
+A handler can be a `def` or an `async def` function. All async handlers share one asyncio event loop, so a blocking call in
+one of them delays the others.
+
+Save the example as `app.py` and run it:
 
 {{ 'run_app.md' | include_snippet('python') }}
-
-<details>
-<summary><strong>Route definition</strong></summary>
-
-{{ 'hello_route.md' | include_snippet('python') }}
-
-</details>
 
 <details>
 <summary><strong>Request handling</strong></summary>
@@ -74,7 +72,7 @@ Handlers are native async functions integrated with asyncio — full concurrency
 
 {{ 'middleware_basic.md' | include_snippet('python') }}
 
-See [server configuration]({{ repository }}/tree/main/packages/python) for full options.
+See the [middleware guide]({{ docs_url }}/guides/middleware/) for the per-route options.
 
 </details>
 
@@ -82,14 +80,12 @@ See [server configuration]({{ repository }}/tree/main/packages/python) for full 
 
 | Feature | Details |
 |---|---|
-| **Async routes** | All handlers are native `async def`, fully concurrent with asyncio |
-| **Type safety** | Request validation with typed structs, automatic type conversion |
+| **Handlers** | `def` and `async def` functions |
+| **Validation** | Request validation from type hints, with converted arguments |
 | **HTTP routing** | Path, query, body, and header parameter extraction |
-| **Specs** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
-| **Middleware** | Compression · rate limiting · timeouts · auth · static files |
-| **Lifecycle** | Hooks for request, pre-validation, pre-handler, response, error |
-| **Error handling** | Consistent ProblemDetails JSON across all bindings |
-| **Testing** | Shared fixture suite drives behavior across all language bindings |
+| **Code generation** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
+| **Middleware** | Compression · rate limiting · timeouts · auth, per route |
+| **Validation errors** | `422` responses with RFC 9457 problem details |
 
 ## Resources
 

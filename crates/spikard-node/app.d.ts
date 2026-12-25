@@ -19,6 +19,16 @@
 
 import type { z } from "zod";
 import type { JsonSchema7Type } from "zod-to-json-schema";
+import type {
+  ApiKeyAuthConfig,
+  AuthorizationConfig,
+  CompressionConfig,
+  CorsConfig,
+  JsonValue,
+  JwtAuthConfig,
+  LifecycleHooksConfig,
+  RateLimitConfig,
+} from "./index";
 
 /**
  * Request object passed to typed handlers.
@@ -74,6 +84,28 @@ export interface RouteConfig<ReqBody = unknown> {
   query?: z.ZodType<unknown>;
   /** Optional path parameters schema (for future use) */
   params?: z.ZodType<unknown>;
+  /** Cross-origin resource sharing. */
+  cors?: CorsConfig;
+  /** Response compression. */
+  compression?: CompressionConfig;
+  /** Largest accepted request body, in bytes. */
+  bodyLimit?: number;
+  /** Request timeout, in seconds. */
+  requestTimeout?: number;
+  /** Rate limit. */
+  rateLimit?: RateLimitConfig;
+  /** Whether to create and forward request IDs. */
+  requestId?: boolean;
+  /** JWT authentication. */
+  jwtAuth?: JwtAuthConfig;
+  /** API key authentication. */
+  apiKeyAuth?: ApiKeyAuthConfig;
+  /** Roles, scopes and permissions the caller needs. */
+  authorization?: AuthorizationConfig;
+  /** Names of the lifecycle hooks that run for this route. Hooks are registered in Rust. */
+  lifecycleHooks?: LifecycleHooksConfig;
+  /** OpenRPC document of a JSON-RPC route. */
+  openrpcSpec?: JsonValue;
 }
 
 /**

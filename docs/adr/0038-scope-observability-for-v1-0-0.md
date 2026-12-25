@@ -1,7 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-24
 decision-makers: ["Project maintainers"]
+supersedes: "0007"
 ---
 
 # Scope observability for v1.0.0

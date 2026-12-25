@@ -1,0 +1,202 @@
+name: Agent Evaluation
+
+# ~keep Measures whether a model that reads only llms-full.txt can write a working service, for each Tier 1 language.
+# ~keep scripts/evals/README.md explains the result. Only a maintainer starts it: it needs a key and costs money.
+# ~keep The job that has the key runs no code of the model, and the job that runs this code gets no repository secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: Language to evaluate
+        type: choice
+        default: all
+        options: [all, python, typescript, ruby]
+      model:
+        description: Claude model ID
+        default: claude-opus-5-6
+      repetitions:
+        description: Attempts per task, with the documentation and again without it
+        type: number
+        default: 3
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  MATURIN_PEP517_ARGS: "--locked"
+
+jobs:
+  docs:
+    name: Build llms-full.txt
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      languages: ${{ steps.languages.outputs.languages }}
+    steps:
+      # ~keep A secret that does not exist is an empty string. Without this step the run would fail only after the build.
+      - name: Require the API key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::The repository secret ANTHROPIC_API_KEY is not set, so the evaluation cannot run."
+            exit 1
+          fi
+
+      - name: List the languages
+        id: languages
+        env:
+          EVAL_LANGUAGE: ${{ inputs.language }}
+        run: |
+          if [ "$EVAL_LANGUAGE" = all ]; then
+            echo 'languages=["python","typescript","ruby"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "languages=[\"$EVAL_LANGUAGE\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install-command: "uv sync --all-extras --all-packages --group dev --group docs --no-install-project --no-install-workspace"
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Build documentation
+        run: mise run docs:build
+
+      - name: Upload llms-full.txt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval-context
+          path: site/llms-full.txt
+          if-no-files-found: error
+
+  generate:
+    name: Write the ${{ matrix.language }} programs
+    needs: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.docs.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python uv
+
+      - name: Download llms-full.txt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-eval-context
+          path: site
+
+      - name: Ask the model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_LANGUAGE: ${{ matrix.language }}
+          MODEL: ${{ inputs.model }}
+          REPETITIONS: ${{ inputs.repetitions }}
+        run: >-
+          uv run --no-project --exclude-newer 2026-12-24T00:00:00Z --with-requirements scripts/evals/requirements.txt
+          python scripts/evals/agent_eval.py generate "$EVAL_LANGUAGE" --model "$MODEL" --repetitions "$REPETITIONS"
+
+      - name: Upload the programs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval-samples-${{ matrix.language }}
+          path: target/agent-eval/agent-eval-${{ matrix.language }}.samples.json
+          if-no-files-found: error
+
+  grade:
+    name: Test the ${{ matrix.language }} programs
+    needs: [docs, generate]
+    # ~keep A language whose requests failed must not hide the result of the others.
+    if: ${{ !cancelled() && needs.docs.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.docs.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download llms-full.txt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-eval-context
+          path: site
+
+      - name: Download the programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-eval-samples-${{ matrix.language }}
+          path: target/agent-eval
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: ${{ matrix.language != 'typescript' && 'true' || 'false' }}
+          tools: ${{ matrix.language == 'python' && 'python=3.14 uv' || matrix.language == 'ruby' && 'ruby' || '' }}
+
+      # ~keep Not setup-python-env: it always saves .venv and the uv cache after the last step, under a shared key.
+      - name: Setup Python
+        if: matrix.language == 'python'
+        run: |
+          uv python pin 3.14
+          uv sync --all-extras --all-packages --group dev --no-install-project --no-install-workspace
+
+      - name: Setup Node workspace
+        if: matrix.language == 'typescript'
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      # ~keep This job runs code that a model wrote. A cache is saved after the last step, so that code could change what a
+      # ~keep later run restores. sccache would also export the cache token of the job to every later step.
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          disable-cache: "true"
+          use-sccache: "false"
+
+      # ~keep Builds the package and shows that the examples pass before the programs of the model replace them.
+      - name: Build the package and test the examples
+        env:
+          EVAL_LANGUAGE: ${{ matrix.language }}
+        run: mise run "examples:$EVAL_LANGUAGE"
+
+      - name: Test the programs
+        shell: bash
+        env:
+          EVAL_LANGUAGE: ${{ matrix.language }}
+        run: python3 scripts/evals/agent_eval.py grade "$EVAL_LANGUAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval-${{ matrix.language }}
+          path: target/agent-eval/agent-eval-${{ matrix.language }}.json
+          if-no-files-found: error
+          retention-days: 90

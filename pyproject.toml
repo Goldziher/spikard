@@ -1,22 +1,22 @@
 [dependency-groups]
 dev = [
-  "annotated-types>=0.7.0",
-  "fastapi>=0.136.1",
+  "annotated-types>=0.8.0",
+  "fastapi>=0.168.4",
   "httpx-sse>=0.4.3",
   "jsonschema>=4.26.0",
-  "maturin>=1.13.1",
-  "msgspec>=0.21.1",
-  "pydantic>=2.13.3",
-  "pyjwt>=2.12.1",
-  "pyrefly>=1.1.1",
-  "pytest>=9.0.3",
-  "pytest-asyncio>=1.3.0",
+  "maturin>=1.17.0",
+  "msgspec>=0.23.0",
+  "pydantic>=2.14.4",
+  "pyjwt>=2.15.1",
+  "pyrefly>=1.5.3",
+  "pytest>=9.2.0",
+  "pytest-asyncio>=1.5.0",
   "pytest-cov>=7.1.0",
-  "pytest-mock>=3.15.1",
+  "pytest-mock>=3.17.0",
   "pytest-timeout>=2.4.0",
   "uv-bump",
-  "uvicorn>=0.46.0",
-  "websockets>=16.0",
+  "uvicorn>=0.58.0",
+  "websockets>=17.4",
 ]
 docs = ["zensical"]
 doc = ["zensical"]
@@ -41,41 +41,3 @@ ini_options.python_files = ["test_*.py", "*_test.py"]
 ini_options.norecursedirs = ["dist", "build", "*.egg"]
 ini_options.asyncio_mode = "auto"
 ini_options.asyncio_default_fixture_loop_scope = "function"
-
-[tool.coverage]
-run.branch = true
-run.omit = [
-  "*/__pycache__/*",
-  "*/site-packages/*",
-  "packages/python/spikard/_internal.py",
-  "packages/python/spikard/_internal/*",
-  "packages/python/spikard/background.py",
-  "packages/python/spikard/routing.py",
-  "packages/python/spikard/schema.py",
-  "packages/python/spikard/sse.py",
-  "packages/python/spikard/testing.py",
-  "packages/python/spikard/tests/*",
-  "packages/python/spikard/websocket.py",
-  "packages/python/tests/*",
-  "scripts/*",
-]
-run.relative_files = true
-run.source = ["packages/python/spikard"]
-report.exclude_lines = [
-  "@(abc\\.)?abstractmethod",
-  "class .*\\bProtocol\\):",
-  "def __repr__",
-  "def __str__",
-  "except ImportError:",
-  "if __name__ == .__main__.:",
-  "if sys.version_info",
-  "if TYPE_CHECKING:",
-  "pragma: no cover",
-  "raise AssertionError",
-  "raise NotImplementedError",
-  "raise NotImplementedError",
-]
-report.precision = 2
-report.skip_covered = false
-html.directory = "htmlcov"
-lcov.output = "coverage.lcov"

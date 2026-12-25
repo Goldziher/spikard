@@ -195,9 +195,7 @@ fn extract_schema_from_message(
 ) -> Result<Option<Value>> {
     use asyncapiv3::spec::common::Either;
 
-    let payload = if let Some(payload_ref_or) = &message.payload {
-        payload_ref_or
-    } else {
+    let Some(payload) = &message.payload else {
         tracing::debug!("Message {} has no payload", message_name);
         return Ok(None);
     };
@@ -556,7 +554,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (BTreeMap<String, Stri
             Either::Left(_) => continue,
         };
         let normalized_address = if address.starts_with('/') {
-            address.clone()
+            address
         } else {
             format!("/{address}")
         };
@@ -567,8 +565,7 @@ pub fn collect_message_channels(spec: &AsyncApiV3Spec) -> (BTreeMap<String, Stri
                 let inline_key = format!("{slug}_{message_name}");
                 match message_ref {
                     Either::Right(_) => {
-                        map.entry(inline_key.clone())
-                            .or_insert_with(|| normalized_address.clone());
+                        map.entry(inline_key).or_insert_with(|| normalized_address.clone());
                     }
                     Either::Left(reference) => {
                         let target =

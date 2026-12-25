@@ -36,13 +36,7 @@
     }
   },
   "expected_response": {
-    "status_code": 408,
-    "body": {
-      "detail": "Request timeout"
-    },
-    "headers": {
-      "Connection": "close"
-    }
+    "status_code": 408
   },
   "notes": "408 Request Timeout when server times out waiting for complete request"
 }

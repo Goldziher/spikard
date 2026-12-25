@@ -91,7 +91,7 @@ pub trait OpenApiGenerator {
                     ReferenceOr::Item(schema) => {
                         f(name, schema)?;
                     }
-                    ReferenceOr::Reference { .. } => continue,
+                    ReferenceOr::Reference { .. } => {}
                 }
             }
         }

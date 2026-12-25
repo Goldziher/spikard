@@ -134,9 +134,11 @@ impl<'a> Frontend<'a> {
     }
 
     fn operation_docs(&mut self, route: &Route<'a>) -> Result<Docs> {
-        let inherited = |key: &str| match route.at.opt_string(key)? {
-            Some(text) => Ok(Some(text)),
-            None => route.item.opt_string(key),
+        let inherited = |key: &str| {
+            route
+                .at
+                .opt_string(key)?
+                .map_or_else(|| route.item.opt_string(key), |text| Ok(Some(text)))
         };
         Ok(Docs {
             title: None,

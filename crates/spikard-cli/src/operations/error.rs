@@ -368,14 +368,14 @@ impl OperationError {
                     column: position.map(|(_, column)| column),
                 })
             }
-            Self::InputNotFound { path, .. }
-            | Self::OutputIsDirectory { path }
-            | Self::OutputIsFile { path }
-            | Self::DuplicateOutput { path } => Some(ErrorLocation::of_path(path)),
             Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
                 paths.first().map(|path| ErrorLocation::of_path(path))
             }
-            Self::Workspace(
+            Self::InputNotFound { path, .. }
+            | Self::OutputIsDirectory { path }
+            | Self::OutputIsFile { path }
+            | Self::DuplicateOutput { path }
+            | Self::Workspace(
                 WorkspaceError::UnusableRoot { path, .. }
                 | WorkspaceError::OutsideRoot { path, .. }
                 | WorkspaceError::Unresolvable { path, .. },

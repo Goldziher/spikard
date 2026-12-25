@@ -1,7 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-24
 decision-makers: ["Project maintainers"]
+amends: ["0009"]
 ---
 
 # Adopt one handler contract and one RFC 9457 error model

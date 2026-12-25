@@ -168,7 +168,7 @@ impl PhpGenerator {
     fn generate_model_class(&self, class_name: &str, schema: &Schema) -> Result<String> {
         let mut output = String::new();
 
-        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), &class_name);
+        self.append_php_doc(&mut output, schema.schema_data.description.as_deref(), class_name);
 
         output.push_str(&format!("readonly class {class_name}\n{{\n"));
 
@@ -728,7 +728,7 @@ impl PhpGenerator {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::Object(obj)) if !obj.properties.is_empty())
     }
 
-    fn is_enum_schema(schema: &Schema) -> bool {
+    const fn is_enum_schema(schema: &Schema) -> bool {
         matches!(&schema.schema_kind, SchemaKind::Type(Type::String(string_type)) if !string_type.enumeration.is_empty())
     }
 

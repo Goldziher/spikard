@@ -1,7 +1,9 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-24
 decision-makers: ["Project maintainers"]
+supersedes: "0004"
+amends: ["0010"]
 ---
 
 # Rebuild code generation on a shared IR with a regeneration contract

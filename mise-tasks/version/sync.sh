@@ -5,6 +5,9 @@ set -euo pipefail
 
 alef=(cargo run -p spikard-alef --release --)
 "${alef[@]}" sync-versions
+# ~keep Before `all`, which reads the README templates.
+python3 scripts/ci/release/version_pins.py --write
+python3 scripts/ci/python/docs_build.py render
 # ~keep `alef all --clean` regenerates every Alef-managed output (readme, docs, bindings,
 # scaffold, stubs, e2e, test-apps) in the correct internal order. Do NOT re-expand this into
 # individual sub-commands: hand-ordering `docs` before `generate --clean` lets the clean wipe
@@ -15,8 +18,18 @@ alef=(cargo run -p spikard-alef --release --)
 cargo build -p spikard-ffi
 # ~keep dart FRB codegen + fix_handler_executor_calls() only run during cargo build, not during
 # `alef all` (which emits Rust source only).
-cargo build --manifest-path packages/dart/rust/Cargo.toml 2>&1 | grep -v "^warning:" || true
-version=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
-for manifest in packages/dart/rust packages/ruby/ext/spikard_rb/native test_apps/rust; do
-  cargo update --manifest-path "$manifest/Cargo.toml" -p spikard --precise "$version" >/dev/null 2>&1 || true
+cargo build --manifest-path packages/dart/rust/Cargo.toml
+# ~keep `alef sync-versions` only warns when a lockfile cannot be updated, so every lockfile is updated here again and
+# ~keep a failure ends the task. test_apps/ is left out: it needs this version from crates.io, which does not have it
+# ~keep before the release. test-published-packages.yaml updates that lockfile.
+locks=$(git ls-files -- '*Cargo.lock' ':!test_apps')
+if [[ -z "$locks" ]]; then
+  echo "found no Cargo.lock to update" >&2
+  exit 1
+fi
+count=0
+for lock in $locks; do
+  cargo update --manifest-path "${lock%.lock}.toml" --workspace
+  count=$((count + 1))
 done
+echo "updated $count lockfiles"

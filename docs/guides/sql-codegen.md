@@ -178,7 +178,7 @@ Run the CLI:
 spikard generate sql users.sql --schema schema.sql -o ./out --lang python
 ```
 
-The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `testing_data/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by` and `x-generated-from`.
+The files `expected_handlers.json`, `expected_openapi.json` and `expected_sidecar.json` in `testing_data/sql_handlers/` show the output for these queries. The sidecar that you generate also starts with the members `x-generated-by`, `x-generated-from` and `x-generated-files`.
 
 ## What the sidecar carries
 
@@ -188,6 +188,7 @@ The files `expected_handlers.json`, `expected_openapi.json` and `expected_sideca
 {
   "x-generated-by": "spikard",
   "x-generated-from": "users.sql",
+  "x-generated-files": ["handlers.json", "openapi.json"],
   "by_language": {
     "python": {
       "GetUser": {

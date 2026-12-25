@@ -7,6 +7,7 @@ use crate::workspace::{ProjectPath, Workspace};
 use anyhow::anyhow;
 use serde::Serialize;
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 /// Options of every operation that writes files.
@@ -350,13 +351,15 @@ fn plan(workspace: &Workspace, mut file: RenderedFile, force: bool) -> Result<St
     if let Some(path) = file_above(workspace, &file.path) {
         return Err(OperationError::OutputIsFile { path });
     }
+    // The marker names the file as the run does, not as a link at its path does.
+    let name = file.path.file_name().unwrap_or_default().to_os_string();
     // File names can come from the schema, so every path is checked, not only the requested output.
     file.path = workspace.confine(&file.path)?;
     if file.path.is_dir() {
         return Err(OperationError::OutputIsDirectory { path: file.path });
     }
     let action = if file.path.exists() {
-        match (existing_owner(workspace, &file)?, file.owner) {
+        match (existing_owner(workspace, &file, &name)?, file.owner) {
             (Some(FileOwner::Generated), Some(FileOwner::Generated)) => FileAction::OverwriteGenerated,
             _ if force => FileAction::OverwriteForced,
             (Some(FileOwner::Skeleton), Some(FileOwner::Skeleton)) => FileAction::SkipUserOwned,
@@ -378,19 +381,18 @@ fn file_above(workspace: &Workspace, path: &Path) -> Option<PathBuf> {
 }
 
 /// Who owns the file that is at the path of `file` now.
-fn existing_owner(workspace: &Workspace, file: &RenderedFile) -> Result<Option<FileOwner>, OperationError> {
-    let marked = match &file.marked_by {
-        Some(marked_by) => workspace.confine(marked_by)?,
-        None => file.path.clone(),
-    };
-    Ok(read_owner(&marked))
-}
-
+///
 /// A file that cannot be read or is not text has no header, so it is not replaced.
-fn read_owner(path: &Path) -> Option<FileOwner> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|content| FileOwner::of(&content))
+fn existing_owner(
+    workspace: &Workspace,
+    file: &RenderedFile,
+    name: &OsStr,
+) -> Result<Option<FileOwner>, OperationError> {
+    let read = |path: &Path| std::fs::read_to_string(path).ok();
+    Ok(match &file.marked_by {
+        Some(marked_by) => read(&workspace.confine(marked_by)?).and_then(|marker| FileOwner::of_covered(name, &marker)),
+        None => read(&file.path).and_then(|content| FileOwner::of(&content)),
+    })
 }
 
 #[cfg(test)]
@@ -629,7 +631,12 @@ mod tests {
         let files = || {
             vec![
                 RenderedFile::covered_by("routes.json".into(), String::new(), "[]", "sidecar.json".into()),
-                RenderedFile::json_object("sidecar.json".into(), String::new(), "{\n  \"a\": 1\n}"),
+                RenderedFile::json_object_covering(
+                    "sidecar.json".into(),
+                    String::new(),
+                    "{\n  \"a\": 1\n}",
+                    &["routes.json"],
+                ),
             ]
         };
         fs::write(workspace.root().join("routes.json"), "[1]").expect("write user file");
@@ -642,6 +649,23 @@ mod tests {
             actions(&plan),
             [FileAction::OverwriteGenerated, FileAction::OverwriteGenerated]
         );
+    }
+
+    #[test]
+    fn a_marker_does_not_cover_a_file_that_its_run_left_out() {
+        let (_directory, workspace) = project();
+        let marker = |files: &[&str]| {
+            RenderedFile::json_object_covering("sidecar.json".into(), String::new(), "{\n  \"a\": 1\n}", files)
+        };
+        run(&workspace, vec![marker(&[])], WRITE).expect("a run without the routes");
+        let mine = workspace.root().join("routes.json");
+        fs::write(&mine, "[1]").expect("write user file");
+
+        let routes = RenderedFile::covered_by("routes.json".into(), String::new(), "[]", "sidecar.json".into());
+        let error = run(&workspace, vec![routes, marker(&["routes.json"])], WRITE).expect_err("conflict");
+
+        assert!(matches!(error, OperationError::WriteConflict { ref paths } if *paths == [mine.clone()]));
+        assert_eq!(fs::read_to_string(&mine).expect("read user file"), "[1]");
     }
 
     #[test]

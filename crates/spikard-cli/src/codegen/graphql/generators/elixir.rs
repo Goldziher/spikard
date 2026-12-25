@@ -59,7 +59,7 @@ fn header() -> String {
     code
 }
 
-fn root_module_name() -> &'static str {
+const fn root_module_name() -> &'static str {
     "GeneratedGraphQL"
 }
 
@@ -742,14 +742,12 @@ fn placeholder_value(
     indent_level: usize,
     visited: &mut HashSet<String>,
 ) -> String {
-    let base = if is_list {
+    if is_list {
         let item = placeholder_value(schema, type_name, false, indent_level + 1, visited);
         format!("[{item}]")
     } else {
         placeholder_scalar_or_object(schema, type_name, indent_level, visited)
-    };
-
-    base
+    }
 }
 
 fn placeholder_scalar_or_object(

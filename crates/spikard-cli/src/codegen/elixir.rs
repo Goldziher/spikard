@@ -160,13 +160,7 @@ impl ElixirGenerator {
 
     fn schema_to_typespec(&self, schema: &Schema, nullable: bool) -> String {
         let base = match &schema.schema_kind {
-            SchemaKind::Type(Type::String(string_type)) => {
-                if string_type.enumeration.iter().flatten().next().is_none() {
-                    "String.t()".to_string()
-                } else {
-                    "String.t()".to_string()
-                }
-            }
+            SchemaKind::Type(Type::String(_)) => "String.t()".to_string(),
             SchemaKind::Type(Type::Number(_)) => "float()".to_string(),
             SchemaKind::Type(Type::Integer(_)) => "integer()".to_string(),
             SchemaKind::Type(Type::Boolean(_)) => "boolean()".to_string(),

@@ -59,7 +59,7 @@ pub struct HeaderMetadata {
 pub struct Import {
     /// Module or package name (e.g., "typing", "graphql", "@apollo/client")
     pub module: String,
-    /// Specific items to import (e.g., ["List", "Dict"] for Python)
+    /// Specific items to import (for example `List` and `Dict` for Python)
     /// If empty, import the entire module
     pub items: Vec<String>,
     /// For TypeScript: whether this is a type-only import (import type { ... } from ...)
@@ -92,11 +92,11 @@ impl Import {
     ///
     /// ```
     /// use spikard_cli::codegen::formatters::Import;
-    /// let import = Import::with_items("typing", vec!["List", "Dict"]);
+    /// let import = Import::with_items("typing", &["List", "Dict"]);
     /// assert_eq!(import.items.len(), 2);
     /// ```
     #[must_use]
-    pub fn with_items(module: impl Into<String>, items: Vec<&str>) -> Self {
+    pub fn with_items(module: impl Into<String>, items: &[&str]) -> Self {
         Self {
             module: module.into(),
             items: items.iter().map(std::string::ToString::to_string).collect(),

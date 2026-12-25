@@ -41,6 +41,7 @@
 //! - **Complete coverage**: Handles Objects, `InputObjects`, Enums, Scalars, Unions, Interfaces
 //! - **Field arguments**: Properly formats field arguments with default values
 
+use crate::codegen::common::graphql_string;
 use crate::codegen::graphql::spec_parser::{
     GraphQLEnumValue, GraphQLField, GraphQLInputField, GraphQLSchema, TypeKind,
 };
@@ -104,9 +105,7 @@ impl<'a> SdlBuilder<'a> {
 
         for directive in &self.schema.directives {
             if let Some(desc) = &directive.description {
-                result.push_str("\"\"\"");
-                result.push_str(&block_string(desc));
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, ""));
             }
 
             result.push_str("directive @");
@@ -202,9 +201,7 @@ impl<'a> SdlBuilder<'a> {
             }
 
             if let Some(desc) = &type_def.description {
-                result.push_str("\"\"\"");
-                result.push_str(&block_string(desc));
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, ""));
             }
 
             match type_def.kind {
@@ -282,9 +279,7 @@ impl<'a> SdlBuilder<'a> {
 
         for value in values {
             if let Some(desc) = &value.description {
-                result.push_str("  \"\"\"");
-                result.push_str(&block_string(desc));
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, "  "));
             }
 
             result.push_str("  ");
@@ -292,9 +287,7 @@ impl<'a> SdlBuilder<'a> {
 
             if value.is_deprecated {
                 if let Some(reason) = &value.deprecation_reason {
-                    result.push_str(" @deprecated(reason: \"");
-                    result.push_str(&reason.replace('"', "\\\""));
-                    result.push_str("\")");
+                    result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
                 } else {
                     result.push_str(" @deprecated");
                 }
@@ -338,9 +331,7 @@ impl<'a> SdlBuilder<'a> {
 
         for field in fields {
             if let Some(desc) = &field.description {
-                result.push_str("  \"\"\"");
-                result.push_str(&block_string(desc));
-                result.push_str("\"\"\"\n");
+                result.push_str(&format_description(desc, "  "));
             }
 
             result.push_str("  ");
@@ -409,9 +400,7 @@ impl<'a> SdlBuilder<'a> {
         let mut result = String::new();
 
         if let Some(desc) = &field.description {
-            result.push_str("  \"\"\"");
-            result.push_str(&block_string(desc));
-            result.push_str("\"\"\"\n");
+            result.push_str(&format_description(desc, "  "));
         }
 
         result.push_str("  ");
@@ -448,9 +437,7 @@ impl<'a> SdlBuilder<'a> {
         ));
 
         if let Some(reason) = &field.deprecation_reason {
-            result.push_str(" @deprecated(reason: \"");
-            result.push_str(&reason.replace('"', "\\\""));
-            result.push_str("\")");
+            result.push_str(&format!(" @deprecated(reason: {})", graphql_string(reason)));
         }
 
         result.push('\n');
@@ -506,9 +493,16 @@ impl<'a> SdlBuilder<'a> {
     }
 }
 
-/// `text` as the content of a GraphQL block string.
-fn block_string(text: &str) -> String {
-    text.replace("\"\"\"", "\\\"\"\"")
+/// Format a description as a block string that ends its line.
+fn format_description(description: &str, indent: &str) -> String {
+    let text = description.replace("\"\"\"", "\\\"\"\"");
+    // A quote or backslash at the end would change the closing quotes. The blank line is not part of the value.
+    let separator = if text.ends_with(['"', '\\']) {
+        format!("\n{indent}")
+    } else {
+        String::new()
+    };
+    format!("{indent}\"\"\"{text}{separator}\"\"\"\n")
 }
 
 #[cfg(test)]

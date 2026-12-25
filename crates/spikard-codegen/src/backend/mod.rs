@@ -298,7 +298,7 @@ fn render_template(language: Language, view: &impl Serialize, template: &'static
         );
         environment
             .template_from_named_str(language.as_str(), template)?
-            .render(Value::from_serialize(view))
+            .render(Value::from(minijinja::value::Serde(view)))
     };
     write().map_err(|source| CodegenError::Render {
         language: language.as_str(),

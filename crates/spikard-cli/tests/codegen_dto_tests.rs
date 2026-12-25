@@ -1319,3 +1319,94 @@ def to_builtins(value):
 
     Ok(root)
 }
+
+#[test]
+fn the_version_and_the_title_stay_inside_the_header_comment() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0\nBREAK */ out",
+        "info": { "title": "Test API\nBREAK */ out", "version": "1.0.0" },
+        "paths": {}
+    });
+    let schema_path = write_temp_file(dir.path(), "version.json", &schema.to_string());
+
+    for language in [
+        TargetLanguage::Python,
+        TargetLanguage::TypeScript,
+        TargetLanguage::Rust,
+        TargetLanguage::Ruby,
+        TargetLanguage::Php,
+    ] {
+        let code = generate_from_openapi(&schema_path, language, &DtoConfig::default())?.code;
+        let marker = match language {
+            TargetLanguage::Python | TargetLanguage::Ruby => "# ",
+            TargetLanguage::Php => "* ",
+            _ => "// ",
+        };
+        let lines: Vec<_> = code.lines().filter(|line| line.contains("BREAK")).collect();
+        assert!(!lines.is_empty(), "{language:?}:\n{code}");
+        for line in lines {
+            assert!(line.trim_start().starts_with(marker), "{language:?}: {line}");
+            assert!(marker != "* " || !line.contains("*/"), "{language:?}: {line}");
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn openapi_parameter_names_are_escaped_or_reported() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/items": { "get": {
+            "parameters": [
+                { "name": "it's", "in": "query", "required": true, "schema": { "type": "integer" } },
+                { "name": "a\\", "in": "query", "schema": { "type": "string" } }
+            ],
+            "responses": {}
+        } } }
+    });
+    let schema_path = write_temp_file(dir.path(), "quotes.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &DtoConfig::default())?.code;
+    assert!(code.contains(r#""it's": z.coerce.number().int(),"#), "{code}");
+    assert!(code.contains(r#""a\\": z.string().optional(),"#), "{code}");
+
+    // Ruby passes a parameter as the keyword argument of the same name, which these cannot be.
+    let ruby = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+    assert!(!ruby.code.contains("it's"), "{}", ruby.code);
+    for name in ["`it's`", r"`a\`"] {
+        assert!(
+            ruby.diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains(name)),
+            "{name}: {:?}",
+            ruby.diagnostics
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn python_openapi_handler_names_are_valid() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/user-profiles": {
+            "get": { "responses": {} },
+            "post": { "operationId": "import", "responses": {} }
+        } }
+    });
+    let schema_path = write_temp_file(dir.path(), "names.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &DtoConfig::default())?.code;
+
+    assert!(code.contains("async def get_user_profiles("), "{code}");
+    assert!(code.contains("async def import_("), "{code}");
+
+    Ok(())
+}

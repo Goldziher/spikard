@@ -3,8 +3,9 @@
 Configure the server in code with `ServerConfig`.
 
 !!! warning "Some options have no effect yet"
-    `workers`, `shutdown_timeout` and `grpc` are accepted but not used. PHP serves one request at a time and
-    rejects `workers` above 1.
+    `shutdown_timeout` and `grpc` are accepted but not used. `run()` does not apply `workers` either: only
+    `spikard_http::build_server_runtime` reads it, when you build the Tokio runtime yourself. PHP serves one request at a
+    time and rejects `workers` above 1.
 
 ## Basic ServerConfig
 
@@ -82,59 +83,8 @@ Spikard does not check HTTP responses against their schema. See [Validation Flow
 
 ## TLS and HTTP/2 (via Reverse Proxy)
 
-Spikard listens on plain HTTP. Use a reverse proxy for TLS termination:
-
-=== "nginx"
-
-    ```nginx
-    upstream spikard_backend {
-        server 127.0.0.1:8080;
-    }
-
-    server {
-        listen 443 ssl http2;
-        server_name api.example.com;
-
-        ssl_certificate /etc/ssl/certs/api.example.com.crt;
-        ssl_certificate_key /etc/ssl/private/api.example.com.key;
-        ssl_protocols TLSv1.2 TLSv1.3;
-        ssl_ciphers HIGH:!aNULL:!MD5;
-
-        location / {
-            proxy_pass http://spikard_backend;
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-        }
-    }
-    ```
-
-=== "Caddy"
-
-    ```caddyfile
-    api.example.com {
-        reverse_proxy localhost:8080
-    }
-    ```
-
-=== "Traefik"
-
-    ```yaml
-    # docker-compose.yml
-    services:
-      traefik:
-        image: traefik:v3.7
-        command:
-          - --entrypoints.websecure.address=:443
-          - --certificatesresolvers.myresolver.acme.tlschallenge=true
-        ports:
-          - "443:443"
-        labels:
-          - "traefik.http.routers.api.rule=Host(`api.example.com`)"
-          - "traefik.http.routers.api.tls.certresolver=myresolver"
-          - "traefik.http.services.api.loadbalancer.server.port=8080"
-    ```
+Spikard serves plain HTTP and has no TLS option. A reverse proxy or a load balancer terminates TLS. See
+[TLS](deployment.md#tls) for proxy examples and [Bind address](deployment.md#bind-address) for containers.
 
 ## Verify It Works
 
@@ -147,5 +97,3 @@ curl http://localhost:8080/health
 
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
-
-Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

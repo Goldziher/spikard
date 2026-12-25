@@ -20,6 +20,7 @@
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
+{% include 'partials/tier.md.jinja' %}
 
 ## What this package provides
 
@@ -30,38 +31,48 @@
 {% elif language == "rust" %}
 - **Canonical Rust implementation** — the core HTTP server used by all other bindings
 {% elif language == "ruby" %}
-- **Magnus-backed native extension** — Ruby 3.3+ with native performance for routing and validation
+- **Magnus-backed native extension** — routing and validation run in the Rust core
 {% elif language == "php" %}
-- **PHP 8.3+ extension** — native ext-php-rs bindings for the shared HTTP core
+- **PHP extension** — native ext-php-rs bindings for the shared HTTP core
 {% elif language == "elixir" %}
-- **OTP-integrated Rustler bindings** — Elixir 1.17+ with Erlang 25+ for distributed systems
+- **OTP-integrated Rustler bindings** — NIFs over the shared HTTP core
 {% elif language == "ffi" %}
 - **C ABI** — shared and static library surface for custom hosts
 {% elif language == "go" %}
 - **CGO-backed Go module** — statically-linked library for self-contained binaries
 {% elif language == "java" %}
-- **JVM binding** — Panama FFM / JNI for Java 17+ applications
+- **JVM binding** — Panama FFM over the C FFI
 {% elif language == "csharp" %}
-- **.NET async API** — P/Invoke bindings with async/await for .NET 8.0+
+- **.NET binding** — P/Invoke over the C FFI
 {% elif language == "kotlin" %}
-- **Kotlin coroutines** — JVM binding with Kotlin 1.9+ data classes and suspend functions
+- **Kotlin coroutines** — JVM binding with data classes and suspend functions
 {% elif language == "dart" %}
-- **Flutter-compatible FFI** — Dart 3.13+ with Future and Stream APIs
+- **Flutter-compatible FFI** — Future and Stream APIs
 {% elif language == "wasm" %}
-- **Browser and server WASM** — wasm-bindgen for browsers, Node.js 22+, and Deno 1.0+
+- **WebAssembly module** — wasm-bindgen for browsers, Node.js and Deno
 {% elif language == "swift" %}
-- **SwiftPM package** — Swift 6.2+ with swift-bridge for macOS 26+ and Linux
+- **SwiftPM package** — swift-bridge over the shared HTTP core
 {% elif language == "zig" %}
 - **Zig wrapper** — explicit memory management over the C FFI
 {% else %}
 - **{{ name }}** — compiled from the shared Rust HTTP core via alef-generated bindings
 {% endif %}
 
-- **Type-safe routing** — HTTP definitions with path, query, body, and header validation across all bindings
-- **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 support
-- **Cross-language parity** — same DTOs, fixtures, and error model prevent runtime drift
-- **Tower middleware** — compression, rate limiting, timeouts, auth (JWT/API key), static files
-- **Lifecycle hooks** — `onRequest`, `preValidation`, `preHandler`, `onResponse`, `onError`
+{% if language == "wasm" %}
+- **Codecs, validation and configuration types** — this package has no server
+{% else %}
+- **Routing** — path, query, header and body validation in the Rust core
+{% endif %}
+{% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
+- **Spec-driven codegen** — the `spikard` CLI generates code from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and OpenRPC
+{% endif %}
+- **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
+{% if language != "wasm" %}
+- **Middleware** — compression, rate limiting, timeouts and auth (JWT/API key) from the Rust core
+{% endif %}
+{% if language == "rust" %}
+- **Lifecycle hooks** — `on_request`, `pre_validation`, `pre_handler`, `on_response`, `on_error`
+{% endif %}
 
 ## Installation
 
@@ -76,22 +87,32 @@
 {{ snippets.hello_route | include_snippet(language) }}
 
 {% else %}
-See the [spikard repository]({{ repository }}) for usage examples and guides.
+This package has no tested example yet. The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what it
+exports and which tests it passes.
 
 {% endif %}
 
 ## Features
 
+{% if language == "wasm" %}
+The [support matrix]({{ docs_url }}/reference/support-matrix/) lists what this package exports.
+{% else %}
 | Feature | Support |
 |---|---|
-| **Type-safe routing** | Path, query, body, and header parameter validation |
-| **Request extraction** | Typed structs for JSON, form data, multipart, and raw bodies |
-| **Spec support** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
-| **Middleware** | Compression, rate limiting, timeouts, authentication, static files |
+| **Routing** | Path, query, body, and header parameter validation |
+{% if language in ["typescript", "ruby", "php", "elixir", "rust"] %}
+| **Code generation** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · OpenRPC, through the `spikard` CLI |
+{% endif %}
+| **Middleware** | Compression, rate limiting, timeouts, authentication |
+{% if language == "rust" %}
+| **Static files** | Directories served by the HTTP server |
 | **Lifecycle hooks** | Request, pre-validation, pre-handler, response, and error hooks |
-| **WebSocket & SSE** | Bidirectional streams and server-sent events |
-| **Error handling** | Consistent error responses across all bindings via ProblemDetails |
-| **Fixture testing** | Shared JSON fixtures for behavioral consistency across languages |
+| **WebSocket & SSE** | Answers to WebSocket messages, and server-sent events |
+{% endif %}
+| **Validation errors** | `422` responses with RFC 9457 problem details |
+
+The [support matrix]({{ docs_url }}/reference/support-matrix/) lists what this package exports and which fixtures its
+suite passes.
 
 <details>
 <summary><strong>Routing</strong></summary>
@@ -125,6 +146,7 @@ See the [middleware guide]({{ docs_url }}/guides/middleware/).
 {% endif %}
 
 </details>
+{% endif %}
 
 ## Resources
 

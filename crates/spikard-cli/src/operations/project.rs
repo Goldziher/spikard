@@ -1,5 +1,10 @@
 //! Project operations: scaffolding, validation, toolchain checks and the support matrix.
 
+#![allow(
+    clippy::empty_enums,
+    reason = "the `Deserialize` derive of a request without fields emits one"
+)]
+
 use super::error::OperationError;
 use super::options::Language;
 use super::plan::{self, FileReport, WriteOptions};

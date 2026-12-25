@@ -82,11 +82,12 @@ the response. The adapter then converts the body to the annotated type, for exam
 - **Configuration classes**: `packages/python/spikard/options.py`
 - **Rust bridge**: `crates/spikard-py/src/service_configured.rs`
 
-The binding has no dependency injection API. See [Dependency Injection](../guides/dependency-injection.md) for the Rust
-API.
+alef generates these files from the Rust API, so change their source instead. See [Contributing](../contributing.md).
+
+The binding has no API for lifecycle hooks, dependency injection, WebSocket or Server-Sent Events.
+[#213](https://github.com/Goldziher/spikard/issues/213) tracks them.
 
 ## Related documentation
 
-- [ADR 0002: Runtime and Middleware](../adr/0002-runtime-and-middleware.md)
 - [ADR 0003: Validation and Fixtures](../adr/0003-validation-and-fixtures.md)
-- [ADR 0005: Lifecycle Hooks](../adr/0005-lifecycle-hooks.md)
+- [ADR 0028: Request pipeline order](../adr/0028-define-the-request-pipeline-order.md), the design for 1.0.0

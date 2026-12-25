@@ -1,7 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-24
 decision-makers: ["Project maintainers"]
+supersedes: ["0006", "0011"]
 ---
 
 # Scope the streaming and RPC protocols for v1.0.0

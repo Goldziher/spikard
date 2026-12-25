@@ -1,10 +1,26 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # ~keep Generated output is excluded so a regeneration does not push a pull request over the review's file
 # ~keep limit. Review the source instead: alef.toml, crates/spikard-alef-ext, templates/ and .ai-rulez/.
+# ~keep Use exclusions only: one pattern without `!` turns the list into an allowlist and skips every other file.
 reviews:
   path_filters:
-    - "!e2e/**"
-    - "e2e/ergonomic/**"
+    - "!e2e/brew/**"
+    - "!e2e/csharp/**"
+    - "!e2e/dart/**"
+    - "!e2e/elixir/**"
+    - "!e2e/go/**"
+    - "!e2e/java/**"
+    - "!e2e/kotlin/**"
+    - "!e2e/kotlin_android/**"
+    - "!e2e/node/**"
+    - "!e2e/php/**"
+    - "!e2e/python/**"
+    - "!e2e/ruby/**"
+    - "!e2e/rust/**"
+    - "!e2e/swift/**"
+    - "!e2e/swift_e2e/**"
+    - "!e2e/wasm/**"
+    - "!e2e/zig/**"
     - "!test_apps/**"
     - "!docs/reference/**"
     - "!plugin/**"

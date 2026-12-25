@@ -13,8 +13,7 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: plugin-artifacts-${{ inputs.tag }}
@@ -22,6 +21,8 @@ concurrency:
 
 jobs:
   package:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -223,13 +224,13 @@ jobs:
           ai-rulez verify --plugin
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: python=3.13 uv
+          tools: python uv
       - name: Read the verified Hermes package version
         id: wheel-version
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          uv run --no-project --with packaging==25.0 python - <<'PY'
+          uv run --no-project --with packaging==26.4 python - <<'PY'
           import os
           import tomllib
           from pathlib import Path
