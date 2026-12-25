@@ -168,9 +168,11 @@ impl<'a> SchemaLowering<'a> {
     /// Lower the schema at `at`, adding what it says about its position to `facets`.
     fn body(&mut self, at: &At<'a>, name: &str, facets: &mut Facets) -> Result<Body> {
         match at.node {
-            Node::Bool(true) => return Ok(Body::Inline(Type::Any)),
-            Node::Bool(false) => {
-                self.unsupported(&at.pointer, "a schema that accepts no value was widened to any value");
+            Node::Bool(accepts) => {
+                self.expect_dialect(at, Dialect::OpenApi31, "a boolean schema");
+                if !accepts {
+                    self.unsupported(&at.pointer, "a schema that accepts no value was widened to any value");
+                }
                 return Ok(Body::Inline(Type::Any));
             }
             Node::Object(_) => {}
@@ -217,6 +219,7 @@ impl<'a> SchemaLowering<'a> {
 
     fn shape(&mut self, at: &At<'a>, name: &str, facets: &mut Facets) -> Result<Body> {
         if let Some(value) = at.get("const") {
+            self.report_left_out(at, &["allOf", "anyOf", "oneOf"], "next to `const`");
             return Ok(Body::Inline(if value.node == &Node::Null {
                 Type::Null
             } else {
@@ -228,6 +231,7 @@ impl<'a> SchemaLowering<'a> {
         if let Some(values) = at.get("enum")
             && let Some(body) = self.enumeration(&values, facets)?
         {
+            self.report_left_out(at, &["allOf", "anyOf", "oneOf"], "next to `enum`");
             return Ok(body);
         }
         if at.has("allOf")
@@ -256,7 +260,14 @@ impl<'a> SchemaLowering<'a> {
             }
             [] if at.has("items") => self.typed(at, "array", name),
             [] if at.has("type") => Ok(Body::Inline(Type::Null)),
-            [] => Ok(Body::Inline(Type::Any)),
+            [] => {
+                self.report_left_out(
+                    at,
+                    &["format", "contentEncoding", "contentMediaType"],
+                    "without a `type`",
+                );
+                Ok(Body::Inline(Type::Any))
+            }
             [only] => self.typed(at, only, name),
             several => self.type_array(at, several, name),
         }
@@ -269,7 +280,11 @@ impl<'a> SchemaLowering<'a> {
         };
         if !matches!(declared.node, Node::Array(_)) {
             let name = declared.string()?;
-            return Ok(if name == "null" { Vec::new() } else { vec![name] });
+            if name == "null" {
+                self.expect_dialect(&declared, Dialect::OpenApi31, "the type `null`");
+                return Ok(Vec::new());
+            }
+            return Ok(vec![name]);
         }
         self.expect_dialect(&declared, Dialect::OpenApi31, "a `type` array");
         let mut names = declared.items()?.iter().map(At::string).collect::<Result<Vec<_>>>()?;
@@ -420,6 +435,15 @@ impl<'a> SchemaLowering<'a> {
             base: enum_base(&values),
             values,
         })))
+    }
+
+    /// Report each of `keys` that `at` has. `context` completes "`key` ... was left out".
+    fn report_left_out(&mut self, at: &At<'a>, keys: &[&str], context: &str) {
+        for key in keys {
+            if let Some(member) = at.get(key) {
+                self.unsupported(&member.pointer, format!("`{key}` {context} was left out"));
+            }
+        }
     }
 
     fn unsupported(&mut self, pointer: &str, message: impl Into<String>) {

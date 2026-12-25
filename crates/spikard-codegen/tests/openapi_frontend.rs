@@ -1,11 +1,14 @@
 //! Rules of the `OpenAPI` front end that the snapshots do not isolate.
 
+use std::fs;
+use std::path::Path;
+
 use serde_json::{Value, json};
 use spikard_codegen::CodegenError;
-use spikard_codegen::frontend::{DiagnosticKind, Parsed, openapi};
+use spikard_codegen::frontend::{DiagnosticKind, Parsed, Support, openapi};
 use spikard_codegen::ir::{
-    AdditionalProperties, ApiKeyLocation, DiscriminatorMapping, EnumBase, Facets, Field, Schema, SecuritySchemeKind,
-    Shape, Type,
+    AdditionalProperties, Api, ApiKeyLocation, DiscriminatorMapping, EnumBase, Facets, Field, HttpMethod, MediaKind,
+    ResponseCondition, Schema, SecuritySchemeKind, Shape, Type,
 };
 
 fn document(version: &str, schemas: &Value) -> Value {
@@ -567,4 +570,243 @@ fn a_path_template_that_disagrees_with_its_parameters_is_reported() {
             "#/paths/~1users~1{id}/get: the path parameter `userId` has no placeholder in the path",
         ]
     );
+}
+
+/// Read `constructs_<version>.yaml` and take out what the versions express differently: the version
+/// itself and `PaymentKind`, a `const` that 3.0 can only write as an enum with one value.
+fn constructs(version: &str) -> (Api, Shape, Vec<String>) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testing_data/openapi_schemas")
+        .join(format!("constructs_{version}.yaml"));
+    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let Parsed { mut api, diagnostics } = openapi::parse(&text).unwrap_or_else(|error| panic!("{error}"));
+    api.source.version.clear();
+    let kind = api.types.shift_remove("PaymentKind").expect("the payment kind");
+    let pointers = diagnostics.into_iter().map(|diagnostic| diagnostic.pointer).collect();
+    (api, kind.shape, pointers)
+}
+
+#[test]
+fn both_versions_describe_the_same_api_in_their_own_spelling() {
+    let (old, old_kind, old_diagnostics) = constructs("3_0");
+    let (new, new_kind, new_diagnostics) = constructs("3_1");
+    assert_eq!(old, new);
+    assert_eq!(new.types.len(), 5, "{:?}", new.types.keys());
+    assert_eq!(
+        old_kind,
+        Shape::Enum {
+            base: EnumBase::String,
+            values: vec![json!("card")]
+        }
+    );
+    assert_eq!(
+        new_kind,
+        Shape::Alias {
+            target: Type::Literal { value: json!("card") }
+        }
+    );
+    // Only 3.1 gives keywords beside a `$ref` a meaning.
+    assert_eq!(
+        old_diagnostics,
+        [
+            "/components/schemas/Payment/properties/payee",
+            "/paths/~1payments~1{paymentId}/get/responses/404/description",
+        ]
+    );
+    assert_eq!(new_diagnostics, Vec::<String>::new());
+}
+
+#[test]
+fn constructs_of_openapi_3_1_are_reported_in_a_3_0_document() {
+    let parsed = parse_schemas(
+        "3.0.3",
+        &json!({
+            "A": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "B": {"const": "x"},
+            "C": {"type": "string", "examples": ["x"]},
+            "D": {"type": "null"},
+            "E": {"type": "array", "items": true}
+        }),
+    );
+    assert!(parsed.api.types["A"].facets.nullable);
+    assert_eq!(parsed.api.types["D"].shape, Shape::Alias { target: Type::Null });
+    assert_eq!(
+        found(&parsed),
+        [
+            (DiagnosticKind::VersionMismatch, "/components/schemas/A/oneOf/1/type"),
+            (DiagnosticKind::VersionMismatch, "/components/schemas/B/const"),
+            (DiagnosticKind::VersionMismatch, "/components/schemas/C/examples"),
+            (DiagnosticKind::VersionMismatch, "/components/schemas/D/type"),
+            (DiagnosticKind::VersionMismatch, "/components/schemas/E/items"),
+        ]
+    );
+}
+
+#[test]
+fn schema_keywords_that_lose_to_another_are_reported() {
+    let parsed = parse_schemas(
+        "3.1.0",
+        &json!({
+            "Constant": {"const": 1, "oneOf": [{"type": "integer"}, {"type": "string"}]},
+            "Listed": {"enum": ["a"], "anyOf": [{"type": "string"}]},
+            "Untyped": {"format": "date-time"},
+            "Image": {"contentMediaType": "image/png"},
+            "Base": {"type": "object", "properties": {"kind": {"type": "string"}}},
+            "Child": {
+                "allOf": [{"$ref": "#/components/schemas/Base"}],
+                "discriminator": {"propertyName": "kind"}
+            },
+            "Mixed": {"type": ["string", "integer"], "anyOf": [{"minLength": 1}, {"minimum": 1}]}
+        }),
+    );
+    let unsupported = |pointer| (DiagnosticKind::Unsupported, pointer);
+    let mut diagnostics = found(&parsed);
+    diagnostics.sort_by_key(|(_, pointer)| *pointer);
+    assert_eq!(
+        diagnostics,
+        [
+            unsupported("/components/schemas/Child/discriminator"),
+            unsupported("/components/schemas/Constant/oneOf"),
+            unsupported("/components/schemas/Image/contentMediaType"),
+            unsupported("/components/schemas/Listed/anyOf"),
+            unsupported("/components/schemas/Mixed/type"),
+            unsupported("/components/schemas/Untyped/format"),
+        ]
+    );
+}
+
+#[test]
+fn the_description_beside_a_reference_replaces_the_one_of_its_target() {
+    let mut spec = document("3.1.0", &json!({}));
+    spec["components"]["responses"] = json!({"Problem": {"description": "Failed"}});
+    let reference = "#/components/responses/Problem";
+    spec["paths"] = json!({"/a": {"get": {"responses": {
+        "404": {"$ref": reference, "summary": "No effect on a response", "description": "Not found"},
+        "500": {"$ref": reference},
+        "503": {"$ref": reference, "headers": {}}
+    }}}});
+    let parsed = parse(&spec);
+    let descriptions: Vec<_> = parsed.api.operations[0]
+        .responses
+        .iter()
+        .map(|response| (&response.condition, response.description.as_deref()))
+        .collect();
+    assert_eq!(
+        descriptions,
+        [
+            (&ResponseCondition::Status { code: 404 }, Some("Not found")),
+            (&ResponseCondition::Status { code: 500 }, Some("Failed")),
+            (&ResponseCondition::Status { code: 503 }, Some("Failed")),
+        ]
+    );
+    assert_eq!(
+        found(&parsed),
+        [(DiagnosticKind::Unsupported, "/paths/~1a/get/responses/503/headers")]
+    );
+}
+
+/// A back end that only knows what the generators before the shared representation did.
+const JSON_ONLY: Support = Support {
+    methods: &[
+        HttpMethod::Get,
+        HttpMethod::Post,
+        HttpMethod::Put,
+        HttpMethod::Patch,
+        HttpMethod::Delete,
+    ],
+    request_bodies: &[MediaKind::Json],
+    response_bodies: &[MediaKind::Json],
+};
+
+const EVERYTHING: Support = Support {
+    methods: &[
+        HttpMethod::Get,
+        HttpMethod::Post,
+        HttpMethod::Put,
+        HttpMethod::Patch,
+        HttpMethod::Delete,
+        HttpMethod::Head,
+        HttpMethod::Options,
+        HttpMethod::Trace,
+    ],
+    request_bodies: &[
+        MediaKind::Json,
+        MediaKind::Form,
+        MediaKind::Multipart,
+        MediaKind::Text,
+        MediaKind::Other,
+    ],
+    response_bodies: &[
+        MediaKind::Json,
+        MediaKind::Form,
+        MediaKind::Multipart,
+        MediaKind::Text,
+        MediaKind::Other,
+    ],
+};
+
+/// Methods other than the common five, path items behind a `$ref` and bodies that are not JSON.
+fn document_with_unusual_operations() -> Value {
+    let schema = json!({"schema": {"type": "string"}});
+    let csv = json!({"text/csv": schema, "application/json": schema});
+    let mut spec = document("3.1.0", &json!({}));
+    spec["components"]["pathItems"] = json!({"Shared": {"get": {"responses": {"200": {
+        "description": "ok", "content": csv
+    }}}}});
+    spec["paths"] = json!({
+        "/a": {
+            "head": {"responses": {"200": {"description": "skipped with its body", "content": csv}}},
+            "options": {"responses": {}},
+            "trace": {"responses": {}},
+            "post": {"requestBody": {"content": {"application/xml": schema}}, "responses": {}}
+        },
+        "/external": {"$ref": "paths.yaml#/external"},
+        "/local": {"$ref": "#/components/pathItems/Shared"}
+    });
+    spec
+}
+
+#[test]
+fn skipped_methods_path_items_and_bodies_are_reported_with_their_pointer() {
+    let parsed = parse(&document_with_unusual_operations());
+    // The representation carries all of them except the path item in another document.
+    let external = (DiagnosticKind::ExternalReference, "/paths/~1external");
+    assert_eq!(found(&parsed), [external]);
+    assert_eq!(parsed.api.operations.len(), 5);
+    assert_eq!(found(&parsed.clone().supported_by(&EVERYTHING)), [external]);
+
+    let reported = parsed.supported_by(&JSON_ONLY);
+    let mut diagnostics = found(&reported);
+    diagnostics.sort_by_key(|(_, pointer)| *pointer);
+    let unsupported = |pointer| (DiagnosticKind::Unsupported, pointer);
+    assert_eq!(
+        diagnostics,
+        [
+            unsupported("/components/pathItems/Shared/get/responses/200/content/text~1csv"),
+            unsupported("/paths/~1a/head"),
+            unsupported("/paths/~1a/options"),
+            unsupported("/paths/~1a/post/requestBody/content/application~1xml"),
+            unsupported("/paths/~1a/trace"),
+            external,
+        ]
+    );
+}
+
+#[test]
+fn strict_turns_every_diagnostic_into_one_error() {
+    let clean = parse(&document("3.1.0", &json!({"T": {"type": "string"}})));
+    assert_eq!(clean.clone().strict().expect("no diagnostics"), clean);
+
+    let reported = parse(&document_with_unusual_operations()).supported_by(&JSON_ONLY);
+    let expected = reported.diagnostics.clone();
+    let error = reported.strict().expect_err("there are diagnostics");
+    let message = error.to_string();
+    for diagnostic in &expected {
+        assert!(message.contains(&format!("\n- {diagnostic}")), "{message}");
+    }
+    let CodegenError::UnsupportedConstructs(diagnostics) = error else {
+        panic!("expected the diagnostics, got {message}");
+    };
+    assert_eq!(diagnostics, expected);
+    assert_eq!(diagnostics.len(), 6);
 }

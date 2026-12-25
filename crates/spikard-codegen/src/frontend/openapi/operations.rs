@@ -47,7 +47,7 @@ impl<'a> Frontend<'a> {
             if !path.starts_with('/') {
                 return Err(entry.invalid("a path must start with `/`"));
             }
-            let Some(Resolved { at: item, .. }) = self.resolve(&entry)? else {
+            let Some(Resolved { at: item, .. }) = self.follow(&entry, &["$ref"])? else {
                 continue;
             };
             for (key, at) in item.entries()? {
@@ -229,7 +229,7 @@ impl<'a> Frontend<'a> {
         Ok(Parameter {
             schema,
             encoding,
-            docs: self.described_docs(at)?,
+            docs: self.described_docs(resolved)?,
             name,
             location,
             required,
@@ -328,7 +328,7 @@ impl<'a> Frontend<'a> {
         let hint = type_hint(&resolved, || format!("{hint}Request"));
         Ok(Some(Body {
             required: at.flag("required")?,
-            description: at.opt_string("description")?,
+            description: resolved.description()?,
             content: self.content(at, &hint)?,
         }))
     }
@@ -353,7 +353,7 @@ impl<'a> Frontend<'a> {
             let hint = type_hint(&resolved, || format!("{hint}Response{}", pascal(key)));
             responses.push(Response {
                 condition,
-                description: at.opt_string("description")?,
+                description: resolved.description()?,
                 headers: self.headers(at, &hint)?,
                 content: self.content(at, &hint)?,
             });
@@ -390,7 +390,7 @@ impl<'a> Frontend<'a> {
                 name: name.to_owned(),
                 required: at.flag("required")?,
                 schema,
-                docs: self.described_docs(at)?,
+                docs: self.described_docs(&resolved)?,
             });
         }
         Ok(headers)
@@ -447,9 +447,10 @@ impl<'a> Frontend<'a> {
     }
 
     /// The documentation of a parameter or header.
-    fn described_docs(&mut self, at: &At<'a>) -> Result<Docs> {
+    fn described_docs(&mut self, resolved: &Resolved<'a>) -> Result<Docs> {
+        let at = &resolved.at;
         Ok(Docs {
-            description: at.opt_string("description")?,
+            description: resolved.description()?,
             deprecated: at.flag("deprecated")?,
             examples: self.examples(at)?,
             ..Docs::default()

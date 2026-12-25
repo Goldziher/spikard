@@ -1,0 +1,87 @@
+# The constructs OpenAPI 3.0 and 3.1 spell differently, in the spelling of 3.0.
+# constructs_3_1.yaml describes the same API; the codegen tests compare the two.
+openapi: 3.0.4
+info:
+  title: Payments API
+  version: 1.0.0
+paths:
+  /payments:
+    post:
+      operationId: createPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Payment"
+      responses:
+        "201":
+          description: Created
+  /payments/{paymentId}:
+    get:
+      operationId: getPayment
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "404":
+          $ref: "#/components/responses/Problem"
+          description: No such payment
+components:
+  responses:
+    Problem:
+      description: The request failed
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [title]
+            properties:
+              title: { type: string }
+  schemas:
+    PaymentKind:
+      type: string
+      enum: [card]
+    Party:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    Payment:
+      type: object
+      required: [amount, kind, payer]
+      properties:
+        kind:
+          $ref: "#/components/schemas/PaymentKind"
+        amount: { type: number, minimum: 0, exclusiveMinimum: true }
+        currency: { type: string, example: EUR }
+        note: { type: string, nullable: true, maxLength: 140 }
+        status:
+          type: string
+          nullable: true
+          enum: [pending, settled, null]
+        reference:
+          anyOf:
+            - type: string
+            - type: integer
+        settledAt: { type: string, format: date-time, nullable: true }
+        payer:
+          description: Who pays
+          allOf:
+            - $ref: "#/components/schemas/Party"
+        agent:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Party"
+        payee:
+          $ref: "#/components/schemas/Party"
+          description: Who is paid
+        receipt: { type: string, format: byte }
