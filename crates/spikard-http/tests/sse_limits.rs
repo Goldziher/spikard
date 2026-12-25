@@ -51,6 +51,7 @@ async fn a_connection_over_the_maximum_gets_503() {
         received.contains("content-type: application/problem+json"),
         "{received}"
     );
+    drop(open);
 }
 
 #[tokio::test]
@@ -84,4 +85,5 @@ async fn zero_turns_the_maximum_off() {
         assert_eq!(connection.status(), "200");
         open.push(connection);
     }
+    drop(open);
 }

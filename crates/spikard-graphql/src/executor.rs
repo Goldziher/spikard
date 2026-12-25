@@ -170,6 +170,7 @@ mod tests {
     struct TestQuery;
 
     #[Object]
+    #[allow(clippy::unused_async, reason = "async-graphql accepts only async resolvers")]
     impl TestQuery {
         async fn hello(&self) -> &'static str {
             "world"

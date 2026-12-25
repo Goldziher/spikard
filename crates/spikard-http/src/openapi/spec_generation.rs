@@ -110,7 +110,12 @@ pub fn assemble_openapi_spec(
     let mut paths = Paths::new();
     for route in routes {
         let path_item = route_to_path_item(route)?;
-        paths.paths.insert(route.path.clone(), path_item);
+        match paths.paths.get_mut(&route.path) {
+            Some(existing) => existing.merge_operations(path_item),
+            None => {
+                paths.paths.insert(route.path.clone(), path_item);
+            }
+        }
     }
 
     let mut components = Components::new();
@@ -514,6 +519,11 @@ mod tests {
         assert!(!spec.paths.paths.is_empty());
         assert!(spec.paths.paths.contains_key("/users"));
         assert!(spec.paths.paths.contains_key("/users/{id}"));
+
+        let users = &spec.paths.paths["/users"];
+        assert!(users.get.is_some() && users.post.is_some());
+        let user = &spec.paths.paths["/users/{id}"];
+        assert!(user.get.is_some() && user.put.is_some() && user.delete.is_some());
     }
 
     #[test]

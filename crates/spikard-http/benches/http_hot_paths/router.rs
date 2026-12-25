@@ -90,7 +90,7 @@ fn checked_table(runtime: &Runtime, size: usize) -> Router {
     let handlers: Vec<Arc<RecordingHandler>> = (0..size)
         .map(|id| Arc::new(RecordingHandler::new(id.to_string())))
         .collect();
-    let routes = handlers
+    let table = handlers
         .iter()
         .enumerate()
         .map(|(id, handler)| {
@@ -102,7 +102,7 @@ fn checked_table(runtime: &Runtime, size: usize) -> Router {
             (route, Arc::clone(handler))
         })
         .collect();
-    let router = build_router(routes);
+    let router = build_router(table);
 
     for (id, handler) in handlers.iter().enumerate() {
         let shape = Shape::ALL[id % Shape::ALL.len()];
