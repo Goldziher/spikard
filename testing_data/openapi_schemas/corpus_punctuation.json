@@ -1,0 +1,2602 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Punctuation */ \"\"\" ?> #{1 + 1} \\",
+    "version": "1.0.0",
+    "description": "Text that would end a literal or comment, or start another construct."
+  },
+  "tags": [
+    {
+      "name": "?>"
+    },
+    {
+      "name": "*/"
+    },
+    {
+      "name": "\"\"\""
+    }
+  ],
+  "paths": {
+    "/operations/0": {
+      "get": {
+        "operationId": "it's",
+        "summary": "say \"hi\"",
+        "description": "back\\slash",
+        "responses": {
+          "200": {
+            "description": "back\\slash"
+          }
+        }
+      }
+    },
+    "/operations/1": {
+      "get": {
+        "operationId": "say \"hi\"",
+        "summary": "back\\slash",
+        "description": "trailing\\",
+        "responses": {
+          "200": {
+            "description": "trailing\\"
+          }
+        }
+      }
+    },
+    "/operations/2": {
+      "get": {
+        "operationId": "back\\slash",
+        "summary": "trailing\\",
+        "description": "ends with \"",
+        "responses": {
+          "200": {
+            "description": "ends with \""
+          }
+        }
+      }
+    },
+    "/operations/3": {
+      "get": {
+        "operationId": "trailing\\",
+        "summary": "ends with \"",
+        "description": "\"\"\"",
+        "responses": {
+          "200": {
+            "description": "\"\"\""
+          }
+        }
+      }
+    },
+    "/operations/4": {
+      "get": {
+        "operationId": "ends with \"",
+        "summary": "\"\"\"",
+        "description": "'''",
+        "responses": {
+          "200": {
+            "description": "'''"
+          }
+        }
+      }
+    },
+    "/operations/5": {
+      "get": {
+        "operationId": "\"\"\"",
+        "summary": "'''",
+        "description": "\\\"",
+        "responses": {
+          "200": {
+            "description": "\\\""
+          }
+        }
+      }
+    },
+    "/operations/6": {
+      "get": {
+        "operationId": "'''",
+        "summary": "\\\"",
+        "description": "`tick`",
+        "responses": {
+          "200": {
+            "description": "`tick`"
+          }
+        }
+      }
+    },
+    "/operations/7": {
+      "get": {
+        "operationId": "\\\"",
+        "summary": "`tick`",
+        "description": "```",
+        "responses": {
+          "200": {
+            "description": "```"
+          }
+        }
+      }
+    },
+    "/operations/8": {
+      "get": {
+        "operationId": "`tick`",
+        "summary": "```",
+        "description": "~~~",
+        "responses": {
+          "200": {
+            "description": "~~~"
+          }
+        }
+      }
+    },
+    "/operations/9": {
+      "get": {
+        "operationId": "```",
+        "summary": "~~~",
+        "description": "#",
+        "responses": {
+          "200": {
+            "description": "#"
+          }
+        }
+      }
+    },
+    "/operations/10": {
+      "get": {
+        "operationId": "~~~",
+        "summary": "#",
+        "description": "# hash",
+        "responses": {
+          "200": {
+            "description": "# hash"
+          }
+        }
+      }
+    },
+    "/operations/11": {
+      "get": {
+        "operationId": "#",
+        "summary": "# hash",
+        "description": "#{1 + 1}",
+        "responses": {
+          "200": {
+            "description": "#{1 + 1}"
+          }
+        }
+      }
+    },
+    "/operations/12": {
+      "get": {
+        "operationId": "# hash",
+        "summary": "#{1 + 1}",
+        "description": "#@ivar",
+        "responses": {
+          "200": {
+            "description": "#@ivar"
+          }
+        }
+      }
+    },
+    "/operations/13": {
+      "get": {
+        "operationId": "#{1 + 1}",
+        "summary": "#@ivar",
+        "description": "${1 + 1}",
+        "responses": {
+          "200": {
+            "description": "${1 + 1}"
+          }
+        }
+      }
+    },
+    "/operations/14": {
+      "get": {
+        "operationId": "#@ivar",
+        "summary": "${1 + 1}",
+        "description": "$name",
+        "responses": {
+          "200": {
+            "description": "$name"
+          }
+        }
+      }
+    },
+    "/operations/15": {
+      "get": {
+        "operationId": "${1 + 1}",
+        "summary": "$name",
+        "description": "{$name}",
+        "responses": {
+          "200": {
+            "description": "{$name}"
+          }
+        }
+      }
+    },
+    "/operations/16": {
+      "get": {
+        "operationId": "$name",
+        "summary": "{$name}",
+        "description": "{{ name }}",
+        "responses": {
+          "200": {
+            "description": "{{ name }}"
+          }
+        }
+      }
+    },
+    "/operations/17": {
+      "get": {
+        "operationId": "{$name}",
+        "summary": "{{ name }}",
+        "description": "{% raw %}",
+        "responses": {
+          "200": {
+            "description": "{% raw %}"
+          }
+        }
+      }
+    },
+    "/operations/18": {
+      "get": {
+        "operationId": "{{ name }}",
+        "summary": "{% raw %}",
+        "description": "%s %d %%",
+        "responses": {
+          "200": {
+            "description": "%s %d %%"
+          }
+        }
+      }
+    },
+    "/operations/19": {
+      "get": {
+        "operationId": "{% raw %}",
+        "summary": "%s %d %%",
+        "description": "{}",
+        "responses": {
+          "200": {
+            "description": "{}"
+          }
+        }
+      }
+    },
+    "/operations/20": {
+      "get": {
+        "operationId": "%s %d %%",
+        "summary": "{}",
+        "description": "{0}",
+        "responses": {
+          "200": {
+            "description": "{0}"
+          }
+        }
+      }
+    },
+    "/operations/21": {
+      "get": {
+        "operationId": "{}",
+        "summary": "{0}",
+        "description": "//",
+        "responses": {
+          "200": {
+            "description": "//"
+          }
+        }
+      }
+    },
+    "/operations/22": {
+      "get": {
+        "operationId": "{0}",
+        "summary": "//",
+        "description": "/* open",
+        "responses": {
+          "200": {
+            "description": "/* open"
+          }
+        }
+      }
+    },
+    "/operations/23": {
+      "get": {
+        "operationId": "//",
+        "summary": "/* open",
+        "description": "*/",
+        "responses": {
+          "200": {
+            "description": "*/"
+          }
+        }
+      }
+    },
+    "/operations/24": {
+      "get": {
+        "operationId": "/* open",
+        "summary": "*/",
+        "description": "**/",
+        "responses": {
+          "200": {
+            "description": "**/"
+          }
+        }
+      }
+    },
+    "/operations/25": {
+      "get": {
+        "operationId": "*/",
+        "summary": "**/",
+        "description": "?>",
+        "responses": {
+          "200": {
+            "description": "?>"
+          }
+        }
+      }
+    },
+    "/operations/26": {
+      "get": {
+        "operationId": "**/",
+        "summary": "?>",
+        "description": "<?php",
+        "responses": {
+          "200": {
+            "description": "<?php"
+          }
+        }
+      }
+    },
+    "/operations/27": {
+      "get": {
+        "operationId": "?>",
+        "summary": "<?php",
+        "description": "<!--",
+        "responses": {
+          "200": {
+            "description": "<!--"
+          }
+        }
+      }
+    },
+    "/operations/28": {
+      "get": {
+        "operationId": "<?php",
+        "summary": "<!--",
+        "description": "-->",
+        "responses": {
+          "200": {
+            "description": "-->"
+          }
+        }
+      }
+    },
+    "/operations/29": {
+      "get": {
+        "operationId": "<!--",
+        "summary": "-->",
+        "description": "</script>",
+        "responses": {
+          "200": {
+            "description": "</script>"
+          }
+        }
+      }
+    },
+    "/operations/30": {
+      "get": {
+        "operationId": "-->",
+        "summary": "</script>",
+        "description": "--",
+        "responses": {
+          "200": {
+            "description": "--"
+          }
+        }
+      }
+    },
+    "/operations/31": {
+      "get": {
+        "operationId": "</script>",
+        "summary": "--",
+        "description": "=begin",
+        "responses": {
+          "200": {
+            "description": "=begin"
+          }
+        }
+      }
+    },
+    "/operations/32": {
+      "get": {
+        "operationId": "--",
+        "summary": "=begin",
+        "description": "=end",
+        "responses": {
+          "200": {
+            "description": "=end"
+          }
+        }
+      }
+    },
+    "/operations/33": {
+      "get": {
+        "operationId": "=begin",
+        "summary": "=end",
+        "description": "__END__",
+        "responses": {
+          "200": {
+            "description": "__END__"
+          }
+        }
+      }
+    },
+    "/operations/34": {
+      "get": {
+        "operationId": "=end",
+        "summary": "__END__",
+        "description": "-1",
+        "responses": {
+          "200": {
+            "description": "-1"
+          }
+        }
+      }
+    },
+    "/operations/35": {
+      "get": {
+        "operationId": "__END__",
+        "summary": "-1",
+        "description": "+1",
+        "responses": {
+          "200": {
+            "description": "+1"
+          }
+        }
+      }
+    },
+    "/operations/36": {
+      "get": {
+        "operationId": "-1",
+        "summary": "+1",
+        "description": "1",
+        "responses": {
+          "200": {
+            "description": "1"
+          }
+        }
+      }
+    },
+    "/operations/37": {
+      "get": {
+        "operationId": "+1",
+        "summary": "1",
+        "description": "2fa_code",
+        "responses": {
+          "200": {
+            "description": "2fa_code"
+          }
+        }
+      }
+    },
+    "/operations/38": {
+      "get": {
+        "operationId": "1",
+        "summary": "2fa_code",
+        "description": "1.0",
+        "responses": {
+          "200": {
+            "description": "1.0"
+          }
+        }
+      }
+    },
+    "/operations/39": {
+      "get": {
+        "operationId": "2fa_code",
+        "summary": "1.0",
+        "description": "a/b",
+        "responses": {
+          "200": {
+            "description": "a/b"
+          }
+        }
+      }
+    },
+    "/operations/40": {
+      "get": {
+        "operationId": "1.0",
+        "summary": "a/b",
+        "description": "a~b",
+        "responses": {
+          "200": {
+            "description": "a~b"
+          }
+        }
+      }
+    },
+    "/operations/41": {
+      "get": {
+        "operationId": "a/b",
+        "summary": "a~b",
+        "description": "a.b",
+        "responses": {
+          "200": {
+            "description": "a.b"
+          }
+        }
+      }
+    },
+    "/operations/42": {
+      "get": {
+        "operationId": "a~b",
+        "summary": "a.b",
+        "description": "a:b",
+        "responses": {
+          "200": {
+            "description": "a:b"
+          }
+        }
+      }
+    },
+    "/operations/43": {
+      "get": {
+        "operationId": "a.b",
+        "summary": "a:b",
+        "description": "a,b",
+        "responses": {
+          "200": {
+            "description": "a,b"
+          }
+        }
+      }
+    },
+    "/operations/44": {
+      "get": {
+        "operationId": "a:b",
+        "summary": "a,b",
+        "description": "a|b",
+        "responses": {
+          "200": {
+            "description": "a|b"
+          }
+        }
+      }
+    },
+    "/operations/45": {
+      "get": {
+        "operationId": "a,b",
+        "summary": "a|b",
+        "description": "a&b",
+        "responses": {
+          "200": {
+            "description": "a&b"
+          }
+        }
+      }
+    },
+    "/operations/46": {
+      "get": {
+        "operationId": "a|b",
+        "summary": "a&b",
+        "description": "a;b",
+        "responses": {
+          "200": {
+            "description": "a;b"
+          }
+        }
+      }
+    },
+    "/operations/47": {
+      "get": {
+        "operationId": "a&b",
+        "summary": "a;b",
+        "description": "@param",
+        "responses": {
+          "200": {
+            "description": "@param"
+          }
+        }
+      }
+    },
+    "/operations/48": {
+      "get": {
+        "operationId": "a;b",
+        "summary": "@param",
+        "description": "@ts-nocheck",
+        "responses": {
+          "200": {
+            "description": "@ts-nocheck"
+          }
+        }
+      }
+    },
+    "/operations/49": {
+      "get": {
+        "operationId": "@param",
+        "summary": "@ts-nocheck",
+        "description": "@ts-ignore",
+        "responses": {
+          "200": {
+            "description": "@ts-ignore"
+          }
+        }
+      }
+    },
+    "/operations/50": {
+      "get": {
+        "operationId": "@ts-nocheck",
+        "summary": "@ts-ignore",
+        "description": "{@link a}",
+        "responses": {
+          "200": {
+            "description": "{@link a}"
+          }
+        }
+      }
+    },
+    "/operations/51": {
+      "get": {
+        "operationId": "@ts-ignore",
+        "summary": "{@link a}",
+        "description": "=",
+        "responses": {
+          "200": {
+            "description": "="
+          }
+        }
+      }
+    },
+    "/operations/52": {
+      "get": {
+        "operationId": "{@link a}",
+        "summary": "=",
+        "description": "*",
+        "responses": {
+          "200": {
+            "description": "*"
+          }
+        }
+      }
+    },
+    "/operations/53": {
+      "get": {
+        "operationId": "=",
+        "summary": "*",
+        "description": "_",
+        "responses": {
+          "200": {
+            "description": "_"
+          }
+        }
+      }
+    },
+    "/operations/54": {
+      "get": {
+        "operationId": "*",
+        "summary": "_",
+        "description": "__",
+        "responses": {
+          "200": {
+            "description": "__"
+          }
+        }
+      }
+    },
+    "/operations/55": {
+      "get": {
+        "operationId": "_",
+        "summary": "__",
+        "description": "(",
+        "responses": {
+          "200": {
+            "description": "("
+          }
+        }
+      }
+    },
+    "/operations/56": {
+      "get": {
+        "operationId": "__",
+        "summary": "(",
+        "description": ")",
+        "responses": {
+          "200": {
+            "description": ")"
+          }
+        }
+      }
+    },
+    "/operations/57": {
+      "get": {
+        "operationId": "(",
+        "summary": ")",
+        "description": "[]",
+        "responses": {
+          "200": {
+            "description": "[]"
+          }
+        }
+      }
+    },
+    "/operations/58": {
+      "get": {
+        "operationId": ")",
+        "summary": "[]",
+        "description": "r#type",
+        "responses": {
+          "200": {
+            "description": "r#type"
+          }
+        }
+      }
+    },
+    "/operations/59": {
+      "get": {
+        "operationId": "[]",
+        "summary": "r#type",
+        "description": "x\"#",
+        "responses": {
+          "200": {
+            "description": "x\"#"
+          }
+        }
+      }
+    },
+    "/operations/60": {
+      "get": {
+        "operationId": "r#type",
+        "summary": "x\"#",
+        "description": "*/ export class Injected {} /*",
+        "responses": {
+          "200": {
+            "description": "*/ export class Injected {} /*"
+          }
+        }
+      }
+    },
+    "/operations/61": {
+      "get": {
+        "operationId": "x\"#",
+        "summary": "*/ export class Injected {} /*",
+        "description": "*/ class Injected {} /*",
+        "responses": {
+          "200": {
+            "description": "*/ class Injected {} /*"
+          }
+        }
+      }
+    },
+    "/operations/62": {
+      "get": {
+        "operationId": "*/ export class Injected {} /*",
+        "summary": "*/ class Injected {} /*",
+        "description": "?> <?php class Injected {}",
+        "responses": {
+          "200": {
+            "description": "?> <?php class Injected {}"
+          }
+        }
+      }
+    },
+    "/operations/63": {
+      "get": {
+        "operationId": "*/ class Injected {} /*",
+        "summary": "?> <?php class Injected {}",
+        "description": "\"; class Injected {}; \"",
+        "responses": {
+          "200": {
+            "description": "\"; class Injected {}; \""
+          }
+        }
+      }
+    },
+    "/operations/64": {
+      "get": {
+        "operationId": "?> <?php class Injected {}",
+        "summary": "\"; class Injected {}; \"",
+        "description": "\"\nclass Injected:\n    pass\n",
+        "responses": {
+          "200": {
+            "description": "\"\nclass Injected:\n    pass\n"
+          }
+        }
+      }
+    },
+    "/operations/65": {
+      "get": {
+        "operationId": "\"; class Injected {}; \"",
+        "summary": "\"\nclass Injected:\n    pass\n",
+        "description": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+        "responses": {
+          "200": {
+            "description": "\"\"\"\nclass Injected:\n    pass\n\"\"\""
+          }
+        }
+      }
+    },
+    "/operations/66": {
+      "get": {
+        "operationId": "\"\nclass Injected:\n    pass\n",
+        "summary": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+        "description": "\\\"\"\"\nclass Injected:\n    pass\n",
+        "responses": {
+          "200": {
+            "description": "\\\"\"\"\nclass Injected:\n    pass\n"
+          }
+        }
+      }
+    },
+    "/operations/67": {
+      "get": {
+        "operationId": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+        "summary": "\\\"\"\"\nclass Injected:\n    pass\n",
+        "description": "\nend\nclass Injected\nend\n",
+        "responses": {
+          "200": {
+            "description": "\nend\nclass Injected\nend\n"
+          }
+        }
+      }
+    },
+    "/operations/68": {
+      "get": {
+        "operationId": "\\\"\"\"\nclass Injected:\n    pass\n",
+        "summary": "\nend\nclass Injected\nend\n",
+        "description": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+        "responses": {
+          "200": {
+            "description": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n"
+          }
+        }
+      }
+    },
+    "/operations/69": {
+      "get": {
+        "operationId": "\nend\nclass Injected\nend\n",
+        "summary": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+        "description": "#{raise}",
+        "responses": {
+          "200": {
+            "description": "#{raise}"
+          }
+        }
+      }
+    },
+    "/operations/70": {
+      "get": {
+        "operationId": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+        "summary": "#{raise}",
+        "description": "\npub struct Injected;\n",
+        "responses": {
+          "200": {
+            "description": "\npub struct Injected;\n"
+          }
+        }
+      }
+    },
+    "/operations/71": {
+      "get": {
+        "operationId": "#{raise}",
+        "summary": "\npub struct Injected;\n",
+        "description": "\"]\npub struct Injected;\n#[doc = \"",
+        "responses": {
+          "200": {
+            "description": "\"]\npub struct Injected;\n#[doc = \""
+          }
+        }
+      }
+    },
+    "/operations/72": {
+      "get": {
+        "operationId": "\npub struct Injected;\n",
+        "summary": "\"]\npub struct Injected;\n#[doc = \"",
+        "description": "```\npanic!()\n```",
+        "responses": {
+          "200": {
+            "description": "```\npanic!()\n```"
+          }
+        }
+      }
+    },
+    "/operations/73": {
+      "get": {
+        "operationId": "\"]\npub struct Injected;\n#[doc = \"",
+        "summary": "```\npanic!()\n```",
+        "description": "    panic!()",
+        "responses": {
+          "200": {
+            "description": "    panic!()"
+          }
+        }
+      }
+    },
+    "/operations/74": {
+      "get": {
+        "operationId": "```\npanic!()\n```",
+        "summary": "    panic!()",
+        "description": "-     panic!()",
+        "responses": {
+          "200": {
+            "description": "-     panic!()"
+          }
+        }
+      }
+    },
+    "/operations/75": {
+      "get": {
+        "operationId": "    panic!()",
+        "summary": "-     panic!()",
+        "description": ">>> raise SystemExit",
+        "responses": {
+          "200": {
+            "description": ">>> raise SystemExit"
+          }
+        }
+      }
+    },
+    "/operations/76": {
+      "get": {
+        "operationId": "-     panic!()",
+        "summary": ">>> raise SystemExit",
+        "description": "iex> raise \"injected\"",
+        "responses": {
+          "200": {
+            "description": "iex> raise \"injected\""
+          }
+        }
+      }
+    },
+    "/operations/77": {
+      "get": {
+        "operationId": ">>> raise SystemExit",
+        "summary": "iex> raise \"injected\"",
+        "description": "iex(1)> raise \"injected\"",
+        "responses": {
+          "200": {
+            "description": "iex(1)> raise \"injected\""
+          }
+        }
+      }
+    },
+    "/operations/78": {
+      "get": {
+        "operationId": "iex> raise \"injected\"",
+        "summary": "iex(1)> raise \"injected\"",
+        "description": "//# sourceMappingURL=injected.map",
+        "responses": {
+          "200": {
+            "description": "//# sourceMappingURL=injected.map"
+          }
+        }
+      }
+    },
+    "/operations/79": {
+      "get": {
+        "operationId": "iex(1)> raise \"injected\"",
+        "summary": "//# sourceMappingURL=injected.map",
+        "description": "/// <reference path=\"injected.d.ts\" />",
+        "responses": {
+          "200": {
+            "description": "/// <reference path=\"injected.d.ts\" />"
+          }
+        }
+      }
+    },
+    "/operations/80": {
+      "get": {
+        "operationId": "//# sourceMappingURL=injected.map",
+        "summary": "/// <reference path=\"injected.d.ts\" />",
+        "description": "it's",
+        "responses": {
+          "200": {
+            "description": "it's"
+          }
+        }
+      }
+    },
+    "/operations/81": {
+      "get": {
+        "operationId": "/// <reference path=\"injected.d.ts\" />",
+        "summary": "it's",
+        "description": "say \"hi\"",
+        "responses": {
+          "200": {
+            "description": "say \"hi\""
+          }
+        }
+      }
+    },
+    "/parameters": {
+      "get": {
+        "operationId": "parameters",
+        "summary": "Every string as a parameter.",
+        "description": "Every string as a parameter.",
+        "parameters": [
+          {
+            "name": "it's",
+            "in": "query",
+            "description": "trailing\\",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "say \"hi\"",
+            "in": "query",
+            "description": "ends with \"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "back\\slash",
+            "in": "query",
+            "description": "\"\"\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trailing\\",
+            "in": "query",
+            "description": "'''",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ends with \"",
+            "in": "query",
+            "description": "\\\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\"\"\"",
+            "in": "query",
+            "description": "`tick`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "'''",
+            "in": "query",
+            "description": "```",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\\\"",
+            "in": "query",
+            "description": "~~~",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "`tick`",
+            "in": "query",
+            "description": "#",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "```",
+            "in": "query",
+            "description": "# hash",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "~~~",
+            "in": "query",
+            "description": "#{1 + 1}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "#",
+            "in": "query",
+            "description": "#@ivar",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "# hash",
+            "in": "query",
+            "description": "${1 + 1}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "#{1 + 1}",
+            "in": "query",
+            "description": "$name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "#@ivar",
+            "in": "query",
+            "description": "{$name}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "${1 + 1}",
+            "in": "query",
+            "description": "{{ name }}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "$name",
+            "in": "query",
+            "description": "{% raw %}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{$name}",
+            "in": "query",
+            "description": "%s %d %%",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{{ name }}",
+            "in": "query",
+            "description": "{}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{% raw %}",
+            "in": "query",
+            "description": "{0}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "%s %d %%",
+            "in": "query",
+            "description": "//",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{}",
+            "in": "query",
+            "description": "/* open",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{0}",
+            "in": "query",
+            "description": "*/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "//",
+            "in": "query",
+            "description": "**/",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "/* open",
+            "in": "query",
+            "description": "?>",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "*/",
+            "in": "query",
+            "description": "<?php",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "**/",
+            "in": "query",
+            "description": "<!--",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "?>",
+            "in": "query",
+            "description": "-->",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "<?php",
+            "in": "query",
+            "description": "</script>",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "<!--",
+            "in": "query",
+            "description": "--",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "-->",
+            "in": "query",
+            "description": "=begin",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "</script>",
+            "in": "query",
+            "description": "=end",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "--",
+            "in": "query",
+            "description": "__END__",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "=begin",
+            "in": "query",
+            "description": "-1",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "=end",
+            "in": "query",
+            "description": "+1",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "__END__",
+            "in": "query",
+            "description": "1",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "-1",
+            "in": "query",
+            "description": "2fa_code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "+1",
+            "in": "query",
+            "description": "1.0",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "1",
+            "in": "query",
+            "description": "a/b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "2fa_code",
+            "in": "query",
+            "description": "a~b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "1.0",
+            "in": "query",
+            "description": "a.b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a/b",
+            "in": "query",
+            "description": "a:b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a~b",
+            "in": "query",
+            "description": "a,b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a.b",
+            "in": "query",
+            "description": "a|b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a:b",
+            "in": "query",
+            "description": "a&b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a,b",
+            "in": "query",
+            "description": "a;b",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a|b",
+            "in": "query",
+            "description": "@param",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a&b",
+            "in": "query",
+            "description": "@ts-nocheck",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a;b",
+            "in": "query",
+            "description": "@ts-ignore",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "@param",
+            "in": "query",
+            "description": "{@link a}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "@ts-nocheck",
+            "in": "query",
+            "description": "=",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "@ts-ignore",
+            "in": "query",
+            "description": "*",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "{@link a}",
+            "in": "query",
+            "description": "_",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "=",
+            "in": "query",
+            "description": "__",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "*",
+            "in": "query",
+            "description": "(",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "_",
+            "in": "query",
+            "description": ")",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "__",
+            "in": "query",
+            "description": "[]",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "(",
+            "in": "query",
+            "description": "r#type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": ")",
+            "in": "query",
+            "description": "x\"#",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "[]",
+            "in": "query",
+            "description": "*/ export class Injected {} /*",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "r#type",
+            "in": "query",
+            "description": "*/ class Injected {} /*",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x\"#",
+            "in": "query",
+            "description": "?> <?php class Injected {}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "*/ export class Injected {} /*",
+            "in": "query",
+            "description": "\"; class Injected {}; \"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "*/ class Injected {} /*",
+            "in": "query",
+            "description": "\"\nclass Injected:\n    pass\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "?> <?php class Injected {}",
+            "in": "query",
+            "description": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\"; class Injected {}; \"",
+            "in": "query",
+            "description": "\\\"\"\"\nclass Injected:\n    pass\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\"\nclass Injected:\n    pass\n",
+            "in": "query",
+            "description": "\nend\nclass Injected\nend\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+            "in": "query",
+            "description": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\\\"\"\"\nclass Injected:\n    pass\n",
+            "in": "query",
+            "description": "#{raise}",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\nend\nclass Injected\nend\n",
+            "in": "query",
+            "description": "\npub struct Injected;\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+            "in": "query",
+            "description": "\"]\npub struct Injected;\n#[doc = \"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "#{raise}",
+            "in": "query",
+            "description": "```\npanic!()\n```",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\npub struct Injected;\n",
+            "in": "query",
+            "description": "    panic!()",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\"]\npub struct Injected;\n#[doc = \"",
+            "in": "query",
+            "description": "-     panic!()",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "```\npanic!()\n```",
+            "in": "query",
+            "description": ">>> raise SystemExit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "    panic!()",
+            "in": "query",
+            "description": "iex> raise \"injected\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "-     panic!()",
+            "in": "query",
+            "description": "iex(1)> raise \"injected\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": ">>> raise SystemExit",
+            "in": "query",
+            "description": "//# sourceMappingURL=injected.map",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iex> raise \"injected\"",
+            "in": "query",
+            "description": "/// <reference path=\"injected.d.ts\" />",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "iex(1)> raise \"injected\"",
+            "in": "query",
+            "description": "it's",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "//# sourceMappingURL=injected.map",
+            "in": "query",
+            "description": "say \"hi\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "/// <reference path=\"injected.d.ts\" />",
+            "in": "query",
+            "description": "back\\slash",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every string as a parameter."
+          }
+        }
+      }
+    },
+    "/it's-\"quoted\"\\path*/?>/$name/#x": {
+      "post": {
+        "operationId": "postToPath",
+        "summary": "A path that needs escaping.",
+        "description": "A path that needs escaping.",
+        "responses": {
+          "200": {
+            "description": "A path that needs escaping."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Values": {
+        "type": "string",
+        "description": "it's",
+        "enum": [
+          "it's",
+          "say \"hi\"",
+          "back\\slash",
+          "trailing\\",
+          "ends with \"",
+          "\"\"\"",
+          "'''",
+          "\\\"",
+          "`tick`",
+          "```",
+          "~~~",
+          "#",
+          "# hash",
+          "#{1 + 1}",
+          "#@ivar",
+          "${1 + 1}",
+          "$name",
+          "{$name}",
+          "{{ name }}",
+          "{% raw %}",
+          "%s %d %%",
+          "{}",
+          "{0}",
+          "//",
+          "/* open",
+          "*/",
+          "**/",
+          "?>",
+          "<?php",
+          "<!--",
+          "-->",
+          "</script>",
+          "--",
+          "=begin",
+          "=end",
+          "__END__",
+          "-1",
+          "+1",
+          "1",
+          "2fa_code",
+          "1.0",
+          "a/b",
+          "a~b",
+          "a.b",
+          "a:b",
+          "a,b",
+          "a|b",
+          "a&b",
+          "a;b",
+          "@param",
+          "@ts-nocheck",
+          "@ts-ignore",
+          "{@link a}",
+          "=",
+          "*",
+          "_",
+          "__",
+          "(",
+          ")",
+          "[]",
+          "r#type",
+          "x\"#",
+          "*/ export class Injected {} /*",
+          "*/ class Injected {} /*",
+          "?> <?php class Injected {}",
+          "\"; class Injected {}; \"",
+          "\"\nclass Injected:\n    pass\n",
+          "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+          "\\\"\"\"\nclass Injected:\n    pass\n",
+          "\nend\nclass Injected\nend\n",
+          "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+          "#{raise}",
+          "\npub struct Injected;\n",
+          "\"]\npub struct Injected;\n#[doc = \"",
+          "```\npanic!()\n```",
+          "    panic!()",
+          "-     panic!()",
+          ">>> raise SystemExit",
+          "iex> raise \"injected\"",
+          "iex(1)> raise \"injected\"",
+          "//# sourceMappingURL=injected.map",
+          "/// <reference path=\"injected.d.ts\" />"
+        ]
+      },
+      "Names": {
+        "type": "object",
+        "description": "say \"hi\"",
+        "properties": {
+          "it's": {
+            "type": "string",
+            "description": "say \"hi\"",
+            "default": "back\\slash",
+            "examples": [
+              "trailing\\"
+            ]
+          },
+          "say \"hi\"": {
+            "type": "string",
+            "description": "back\\slash",
+            "default": "trailing\\",
+            "examples": [
+              "ends with \""
+            ]
+          },
+          "back\\slash": {
+            "type": "string",
+            "description": "trailing\\",
+            "default": "ends with \"",
+            "examples": [
+              "\"\"\""
+            ]
+          },
+          "trailing\\": {
+            "type": "string",
+            "description": "ends with \"",
+            "default": "\"\"\"",
+            "examples": [
+              "'''"
+            ]
+          },
+          "ends with \"": {
+            "type": "string",
+            "description": "\"\"\"",
+            "default": "'''",
+            "examples": [
+              "\\\""
+            ]
+          },
+          "\"\"\"": {
+            "type": "string",
+            "description": "'''",
+            "default": "\\\"",
+            "examples": [
+              "`tick`"
+            ]
+          },
+          "'''": {
+            "type": "string",
+            "description": "\\\"",
+            "default": "`tick`",
+            "examples": [
+              "```"
+            ]
+          },
+          "\\\"": {
+            "type": "string",
+            "description": "`tick`",
+            "default": "```",
+            "examples": [
+              "~~~"
+            ]
+          },
+          "`tick`": {
+            "type": "string",
+            "description": "```",
+            "default": "~~~",
+            "examples": [
+              "#"
+            ]
+          },
+          "```": {
+            "type": "string",
+            "description": "~~~",
+            "default": "#",
+            "examples": [
+              "# hash"
+            ]
+          },
+          "~~~": {
+            "type": "string",
+            "description": "#",
+            "default": "# hash",
+            "examples": [
+              "#{1 + 1}"
+            ]
+          },
+          "#": {
+            "type": "string",
+            "description": "# hash",
+            "default": "#{1 + 1}",
+            "examples": [
+              "#@ivar"
+            ]
+          },
+          "# hash": {
+            "type": "string",
+            "description": "#{1 + 1}",
+            "default": "#@ivar",
+            "examples": [
+              "${1 + 1}"
+            ]
+          },
+          "#{1 + 1}": {
+            "type": "string",
+            "description": "#@ivar",
+            "default": "${1 + 1}",
+            "examples": [
+              "$name"
+            ]
+          },
+          "#@ivar": {
+            "type": "string",
+            "description": "${1 + 1}",
+            "default": "$name",
+            "examples": [
+              "{$name}"
+            ]
+          },
+          "${1 + 1}": {
+            "type": "string",
+            "description": "$name",
+            "default": "{$name}",
+            "examples": [
+              "{{ name }}"
+            ]
+          },
+          "$name": {
+            "type": "string",
+            "description": "{$name}",
+            "default": "{{ name }}",
+            "examples": [
+              "{% raw %}"
+            ]
+          },
+          "{$name}": {
+            "type": "string",
+            "description": "{{ name }}",
+            "default": "{% raw %}",
+            "examples": [
+              "%s %d %%"
+            ]
+          },
+          "{{ name }}": {
+            "type": "string",
+            "description": "{% raw %}",
+            "default": "%s %d %%",
+            "examples": [
+              "{}"
+            ]
+          },
+          "{% raw %}": {
+            "type": "string",
+            "description": "%s %d %%",
+            "default": "{}",
+            "examples": [
+              "{0}"
+            ]
+          },
+          "%s %d %%": {
+            "type": "string",
+            "description": "{}",
+            "default": "{0}",
+            "examples": [
+              "//"
+            ]
+          },
+          "{}": {
+            "type": "string",
+            "description": "{0}",
+            "default": "//",
+            "examples": [
+              "/* open"
+            ]
+          },
+          "{0}": {
+            "type": "string",
+            "description": "//",
+            "default": "/* open",
+            "examples": [
+              "*/"
+            ]
+          },
+          "//": {
+            "type": "string",
+            "description": "/* open",
+            "default": "*/",
+            "examples": [
+              "**/"
+            ]
+          },
+          "/* open": {
+            "type": "string",
+            "description": "*/",
+            "default": "**/",
+            "examples": [
+              "?>"
+            ]
+          },
+          "*/": {
+            "type": "string",
+            "description": "**/",
+            "default": "?>",
+            "examples": [
+              "<?php"
+            ]
+          },
+          "**/": {
+            "type": "string",
+            "description": "?>",
+            "default": "<?php",
+            "examples": [
+              "<!--"
+            ]
+          },
+          "?>": {
+            "type": "string",
+            "description": "<?php",
+            "default": "<!--",
+            "examples": [
+              "-->"
+            ]
+          },
+          "<?php": {
+            "type": "string",
+            "description": "<!--",
+            "default": "-->",
+            "examples": [
+              "</script>"
+            ]
+          },
+          "<!--": {
+            "type": "string",
+            "description": "-->",
+            "default": "</script>",
+            "examples": [
+              "--"
+            ]
+          },
+          "-->": {
+            "type": "string",
+            "description": "</script>",
+            "default": "--",
+            "examples": [
+              "=begin"
+            ]
+          },
+          "</script>": {
+            "type": "string",
+            "description": "--",
+            "default": "=begin",
+            "examples": [
+              "=end"
+            ]
+          },
+          "--": {
+            "type": "string",
+            "description": "=begin",
+            "default": "=end",
+            "examples": [
+              "__END__"
+            ]
+          },
+          "=begin": {
+            "type": "string",
+            "description": "=end",
+            "default": "__END__",
+            "examples": [
+              "-1"
+            ]
+          },
+          "=end": {
+            "type": "string",
+            "description": "__END__",
+            "default": "-1",
+            "examples": [
+              "+1"
+            ]
+          },
+          "__END__": {
+            "type": "string",
+            "description": "-1",
+            "default": "+1",
+            "examples": [
+              "1"
+            ]
+          },
+          "-1": {
+            "type": "string",
+            "description": "+1",
+            "default": "1",
+            "examples": [
+              "2fa_code"
+            ]
+          },
+          "+1": {
+            "type": "string",
+            "description": "1",
+            "default": "2fa_code",
+            "examples": [
+              "1.0"
+            ]
+          },
+          "1": {
+            "type": "string",
+            "description": "2fa_code",
+            "default": "1.0",
+            "examples": [
+              "a/b"
+            ]
+          },
+          "2fa_code": {
+            "type": "string",
+            "description": "1.0",
+            "default": "a/b",
+            "examples": [
+              "a~b"
+            ]
+          },
+          "1.0": {
+            "type": "string",
+            "description": "a/b",
+            "default": "a~b",
+            "examples": [
+              "a.b"
+            ]
+          },
+          "a/b": {
+            "type": "string",
+            "description": "a~b",
+            "default": "a.b",
+            "examples": [
+              "a:b"
+            ]
+          },
+          "a~b": {
+            "type": "string",
+            "description": "a.b",
+            "default": "a:b",
+            "examples": [
+              "a,b"
+            ]
+          },
+          "a.b": {
+            "type": "string",
+            "description": "a:b",
+            "default": "a,b",
+            "examples": [
+              "a|b"
+            ]
+          },
+          "a:b": {
+            "type": "string",
+            "description": "a,b",
+            "default": "a|b",
+            "examples": [
+              "a&b"
+            ]
+          },
+          "a,b": {
+            "type": "string",
+            "description": "a|b",
+            "default": "a&b",
+            "examples": [
+              "a;b"
+            ]
+          },
+          "a|b": {
+            "type": "string",
+            "description": "a&b",
+            "default": "a;b",
+            "examples": [
+              "@param"
+            ]
+          },
+          "a&b": {
+            "type": "string",
+            "description": "a;b",
+            "default": "@param",
+            "examples": [
+              "@ts-nocheck"
+            ]
+          },
+          "a;b": {
+            "type": "string",
+            "description": "@param",
+            "default": "@ts-nocheck",
+            "examples": [
+              "@ts-ignore"
+            ]
+          },
+          "@param": {
+            "type": "string",
+            "description": "@ts-nocheck",
+            "default": "@ts-ignore",
+            "examples": [
+              "{@link a}"
+            ]
+          },
+          "@ts-nocheck": {
+            "type": "string",
+            "description": "@ts-ignore",
+            "default": "{@link a}",
+            "examples": [
+              "="
+            ]
+          },
+          "@ts-ignore": {
+            "type": "string",
+            "description": "{@link a}",
+            "default": "=",
+            "examples": [
+              "*"
+            ]
+          },
+          "{@link a}": {
+            "type": "string",
+            "description": "=",
+            "default": "*",
+            "examples": [
+              "_"
+            ]
+          },
+          "=": {
+            "type": "string",
+            "description": "*",
+            "default": "_",
+            "examples": [
+              "__"
+            ]
+          },
+          "*": {
+            "type": "string",
+            "description": "_",
+            "default": "__",
+            "examples": [
+              "("
+            ]
+          },
+          "_": {
+            "type": "string",
+            "description": "__",
+            "default": "(",
+            "examples": [
+              ")"
+            ]
+          },
+          "__": {
+            "type": "string",
+            "description": "(",
+            "default": ")",
+            "examples": [
+              "[]"
+            ]
+          },
+          "(": {
+            "type": "string",
+            "description": ")",
+            "default": "[]",
+            "examples": [
+              "r#type"
+            ]
+          },
+          ")": {
+            "type": "string",
+            "description": "[]",
+            "default": "r#type",
+            "examples": [
+              "x\"#"
+            ]
+          },
+          "[]": {
+            "type": "string",
+            "description": "r#type",
+            "default": "x\"#",
+            "examples": [
+              "*/ export class Injected {} /*"
+            ]
+          },
+          "r#type": {
+            "type": "string",
+            "description": "x\"#",
+            "default": "*/ export class Injected {} /*",
+            "examples": [
+              "*/ class Injected {} /*"
+            ]
+          },
+          "x\"#": {
+            "type": "string",
+            "description": "*/ export class Injected {} /*",
+            "default": "*/ class Injected {} /*",
+            "examples": [
+              "?> <?php class Injected {}"
+            ]
+          },
+          "*/ export class Injected {} /*": {
+            "type": "string",
+            "description": "*/ class Injected {} /*",
+            "default": "?> <?php class Injected {}",
+            "examples": [
+              "\"; class Injected {}; \""
+            ]
+          },
+          "*/ class Injected {} /*": {
+            "type": "string",
+            "description": "?> <?php class Injected {}",
+            "default": "\"; class Injected {}; \"",
+            "examples": [
+              "\"\nclass Injected:\n    pass\n"
+            ]
+          },
+          "?> <?php class Injected {}": {
+            "type": "string",
+            "description": "\"; class Injected {}; \"",
+            "default": "\"\nclass Injected:\n    pass\n",
+            "examples": [
+              "\"\"\"\nclass Injected:\n    pass\n\"\"\""
+            ]
+          },
+          "\"; class Injected {}; \"": {
+            "type": "string",
+            "description": "\"\nclass Injected:\n    pass\n",
+            "default": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+            "examples": [
+              "\\\"\"\"\nclass Injected:\n    pass\n"
+            ]
+          },
+          "\"\nclass Injected:\n    pass\n": {
+            "type": "string",
+            "description": "\"\"\"\nclass Injected:\n    pass\n\"\"\"",
+            "default": "\\\"\"\"\nclass Injected:\n    pass\n",
+            "examples": [
+              "\nend\nclass Injected\nend\n"
+            ]
+          },
+          "\"\"\"\nclass Injected:\n    pass\n\"\"\"": {
+            "type": "string",
+            "description": "\\\"\"\"\nclass Injected:\n    pass\n",
+            "default": "\nend\nclass Injected\nend\n",
+            "examples": [
+              "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n"
+            ]
+          },
+          "\\\"\"\"\nclass Injected:\n    pass\n": {
+            "type": "string",
+            "description": "\nend\nclass Injected\nend\n",
+            "default": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+            "examples": [
+              "#{raise}"
+            ]
+          },
+          "\nend\nclass Injected\nend\n": {
+            "type": "string",
+            "description": "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n",
+            "default": "#{raise}",
+            "examples": [
+              "\npub struct Injected;\n"
+            ]
+          },
+          "\n  \"\"\"\n  def injected, do: []\n  @doc \"\"\"\n": {
+            "type": "string",
+            "description": "#{raise}",
+            "default": "\npub struct Injected;\n",
+            "examples": [
+              "\"]\npub struct Injected;\n#[doc = \""
+            ]
+          },
+          "#{raise}": {
+            "type": "string",
+            "description": "\npub struct Injected;\n",
+            "default": "\"]\npub struct Injected;\n#[doc = \"",
+            "examples": [
+              "```\npanic!()\n```"
+            ]
+          },
+          "\npub struct Injected;\n": {
+            "type": "string",
+            "description": "\"]\npub struct Injected;\n#[doc = \"",
+            "default": "```\npanic!()\n```",
+            "examples": [
+              "    panic!()"
+            ]
+          },
+          "\"]\npub struct Injected;\n#[doc = \"": {
+            "type": "string",
+            "description": "```\npanic!()\n```",
+            "default": "    panic!()",
+            "examples": [
+              "-     panic!()"
+            ]
+          },
+          "```\npanic!()\n```": {
+            "type": "string",
+            "description": "    panic!()",
+            "default": "-     panic!()",
+            "examples": [
+              ">>> raise SystemExit"
+            ]
+          },
+          "    panic!()": {
+            "type": "string",
+            "description": "-     panic!()",
+            "default": ">>> raise SystemExit",
+            "examples": [
+              "iex> raise \"injected\""
+            ]
+          },
+          "-     panic!()": {
+            "type": "string",
+            "description": ">>> raise SystemExit",
+            "default": "iex> raise \"injected\"",
+            "examples": [
+              "iex(1)> raise \"injected\""
+            ]
+          },
+          ">>> raise SystemExit": {
+            "type": "string",
+            "description": "iex> raise \"injected\"",
+            "default": "iex(1)> raise \"injected\"",
+            "examples": [
+              "//# sourceMappingURL=injected.map"
+            ]
+          },
+          "iex> raise \"injected\"": {
+            "type": "string",
+            "description": "iex(1)> raise \"injected\"",
+            "default": "//# sourceMappingURL=injected.map",
+            "examples": [
+              "/// <reference path=\"injected.d.ts\" />"
+            ]
+          },
+          "iex(1)> raise \"injected\"": {
+            "type": "string",
+            "description": "//# sourceMappingURL=injected.map",
+            "default": "/// <reference path=\"injected.d.ts\" />",
+            "examples": [
+              "it's"
+            ]
+          },
+          "//# sourceMappingURL=injected.map": {
+            "type": "string",
+            "description": "/// <reference path=\"injected.d.ts\" />",
+            "default": "it's",
+            "examples": [
+              "say \"hi\""
+            ]
+          },
+          "/// <reference path=\"injected.d.ts\" />": {
+            "type": "string",
+            "description": "it's",
+            "default": "say \"hi\"",
+            "examples": [
+              "back\\slash"
+            ]
+          }
+        }
+      },
+      "Defaults": {
+        "type": "object",
+        "description": "Defaults and examples that are not strings.",
+        "properties": {
+          "object": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {
+              "back\\slash": "trailing\\"
+            },
+            "examples": [
+              {
+                "ends with \"": [
+                  "\"\"\"",
+                  null,
+                  1.5
+                ]
+              }
+            ]
+          },
+          "array": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "it's",
+              "say \"hi\"",
+              "back\\slash"
+            ]
+          }
+        }
+      },
+      "it's": {
+        "type": "object",
+        "description": "it's",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "say \"hi\"": {
+        "type": "object",
+        "description": "back\\slash",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "back\\slash": {
+        "type": "object",
+        "description": "ends with \"",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "a/b": {
+        "type": "object",
+        "description": "'''",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "a~b": {
+        "type": "object",
+        "description": "`tick`",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "#{1 + 1}": {
+        "type": "object",
+        "description": "~~~",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "*/": {
+        "type": "object",
+        "description": "# hash",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "?>": {
+        "type": "object",
+        "description": "#@ivar",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "\"\"\"": {
+        "type": "object",
+        "description": "$name",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "$name": {
+        "type": "object",
+        "description": "{{ name }}",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "2fa": {
+        "type": "object",
+        "description": "%s %d %%",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "-1": {
+        "type": "object",
+        "description": "{0}",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "+1": {
+        "type": "object",
+        "description": "/* open",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "*/ class Injected {} /*": {
+        "type": "object",
+        "description": "**/",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

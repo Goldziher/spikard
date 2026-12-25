@@ -1,0 +1,2370 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "coding: us-ascii",
+    "version": "1.0.0",
+    "description": "-*- coding: us-ascii; frozen_string_literal: true -*-\n\nMulti-line, invisible and non-ASCII text, and names that become the same identifier.\r\nThird line."
+  },
+  "tags": [
+    {
+      "name": "shareable_constant_value: literal"
+    },
+    {
+      "name": "@ts-nocheck"
+    },
+    {
+      "name": "\u540d\u524d"
+    }
+  ],
+  "paths": {
+    "/operations/0": {
+      "get": {
+        "operationId": "one\ntwo",
+        "summary": "one\r\ntwo",
+        "description": "one\rtwo",
+        "responses": {
+          "200": {
+            "description": "one\rtwo"
+          }
+        }
+      }
+    },
+    "/operations/1": {
+      "get": {
+        "operationId": "one\r\ntwo",
+        "summary": "one\rtwo",
+        "description": "\n\nleading",
+        "responses": {
+          "200": {
+            "description": "\n\nleading"
+          }
+        }
+      }
+    },
+    "/operations/2": {
+      "get": {
+        "operationId": "one\rtwo",
+        "summary": "\n\nleading",
+        "description": "trailing\n\n",
+        "responses": {
+          "200": {
+            "description": "trailing\n\n"
+          }
+        }
+      }
+    },
+    "/operations/3": {
+      "get": {
+        "operationId": "\n\nleading",
+        "summary": "trailing\n\n",
+        "description": "  indented\n    more",
+        "responses": {
+          "200": {
+            "description": "  indented\n    more"
+          }
+        }
+      }
+    },
+    "/operations/4": {
+      "get": {
+        "operationId": "trailing\n\n",
+        "summary": "  indented\n    more",
+        "description": "tab\tinside",
+        "responses": {
+          "200": {
+            "description": "tab\tinside"
+          }
+        }
+      }
+    },
+    "/operations/5": {
+      "get": {
+        "operationId": "  indented\n    more",
+        "summary": "tab\tinside",
+        "description": "\ttab first",
+        "responses": {
+          "200": {
+            "description": "\ttab first"
+          }
+        }
+      }
+    },
+    "/operations/6": {
+      "get": {
+        "operationId": "tab\tinside",
+        "summary": "\ttab first",
+        "description": "nul\u0000inside",
+        "responses": {
+          "200": {
+            "description": "nul\u0000inside"
+          }
+        }
+      }
+    },
+    "/operations/7": {
+      "get": {
+        "operationId": "\ttab first",
+        "summary": "nul\u0000inside",
+        "description": "bell\u0007",
+        "responses": {
+          "200": {
+            "description": "bell\u0007"
+          }
+        }
+      }
+    },
+    "/operations/8": {
+      "get": {
+        "operationId": "nul\u0000inside",
+        "summary": "bell\u0007",
+        "description": "escape \u001b[31m",
+        "responses": {
+          "200": {
+            "description": "escape \u001b[31m"
+          }
+        }
+      }
+    },
+    "/operations/9": {
+      "get": {
+        "operationId": "bell\u0007",
+        "summary": "escape \u001b[31m",
+        "description": "delete\u007f",
+        "responses": {
+          "200": {
+            "description": "delete\u007f"
+          }
+        }
+      }
+    },
+    "/operations/10": {
+      "get": {
+        "operationId": "escape \u001b[31m",
+        "summary": "delete\u007f",
+        "description": "next\u0085line",
+        "responses": {
+          "200": {
+            "description": "next\u0085line"
+          }
+        }
+      }
+    },
+    "/operations/11": {
+      "get": {
+        "operationId": "delete\u007f",
+        "summary": "next\u0085line",
+        "description": "vertical\u000btab",
+        "responses": {
+          "200": {
+            "description": "vertical\u000btab"
+          }
+        }
+      }
+    },
+    "/operations/12": {
+      "get": {
+        "operationId": "next\u0085line",
+        "summary": "vertical\u000btab",
+        "description": "form\ffeed",
+        "responses": {
+          "200": {
+            "description": "form\ffeed"
+          }
+        }
+      }
+    },
+    "/operations/13": {
+      "get": {
+        "operationId": "vertical\u000btab",
+        "summary": "form\ffeed",
+        "description": "line\u2028separator",
+        "responses": {
+          "200": {
+            "description": "line\u2028separator"
+          }
+        }
+      }
+    },
+    "/operations/14": {
+      "get": {
+        "operationId": "form\ffeed",
+        "summary": "line\u2028separator",
+        "description": "paragraph\u2029separator",
+        "responses": {
+          "200": {
+            "description": "paragraph\u2029separator"
+          }
+        }
+      }
+    },
+    "/operations/15": {
+      "get": {
+        "operationId": "line\u2028separator",
+        "summary": "paragraph\u2029separator",
+        "description": "right\u202eto left",
+        "responses": {
+          "200": {
+            "description": "right\u202eto left"
+          }
+        }
+      }
+    },
+    "/operations/16": {
+      "get": {
+        "operationId": "paragraph\u2029separator",
+        "summary": "right\u202eto left",
+        "description": "isolate\u2066d",
+        "responses": {
+          "200": {
+            "description": "isolate\u2066d"
+          }
+        }
+      }
+    },
+    "/operations/17": {
+      "get": {
+        "operationId": "right\u202eto left",
+        "summary": "isolate\u2066d",
+        "description": "mark\u200e",
+        "responses": {
+          "200": {
+            "description": "mark\u200e"
+          }
+        }
+      }
+    },
+    "/operations/18": {
+      "get": {
+        "operationId": "isolate\u2066d",
+        "summary": "mark\u200e",
+        "description": "\ufeffbyte order mark",
+        "responses": {
+          "200": {
+            "description": "\ufeffbyte order mark"
+          }
+        }
+      }
+    },
+    "/operations/19": {
+      "get": {
+        "operationId": "mark\u200e",
+        "summary": "\ufeffbyte order mark",
+        "description": "zero\u200bwidth",
+        "responses": {
+          "200": {
+            "description": "zero\u200bwidth"
+          }
+        }
+      }
+    },
+    "/operations/20": {
+      "get": {
+        "operationId": "\ufeffbyte order mark",
+        "summary": "zero\u200bwidth",
+        "description": "joiner\u200dinside",
+        "responses": {
+          "200": {
+            "description": "joiner\u200dinside"
+          }
+        }
+      }
+    },
+    "/operations/21": {
+      "get": {
+        "operationId": "zero\u200bwidth",
+        "summary": "joiner\u200dinside",
+        "description": "soft\u00adhyphen",
+        "responses": {
+          "200": {
+            "description": "soft\u00adhyphen"
+          }
+        }
+      }
+    },
+    "/operations/22": {
+      "get": {
+        "operationId": "joiner\u200dinside",
+        "summary": "soft\u00adhyphen",
+        "description": "no\u00a0break",
+        "responses": {
+          "200": {
+            "description": "no\u00a0break"
+          }
+        }
+      }
+    },
+    "/operations/23": {
+      "get": {
+        "operationId": "soft\u00adhyphen",
+        "summary": "no\u00a0break",
+        "description": "word\u2060joiner",
+        "responses": {
+          "200": {
+            "description": "word\u2060joiner"
+          }
+        }
+      }
+    },
+    "/operations/24": {
+      "get": {
+        "operationId": "no\u00a0break",
+        "summary": "word\u2060joiner",
+        "description": "annotation\ufff9",
+        "responses": {
+          "200": {
+            "description": "annotation\ufff9"
+          }
+        }
+      }
+    },
+    "/operations/25": {
+      "get": {
+        "operationId": "word\u2060joiner",
+        "summary": "annotation\ufff9",
+        "description": "tag\udb40\udc41",
+        "responses": {
+          "200": {
+            "description": "tag\udb40\udc41"
+          }
+        }
+      }
+    },
+    "/operations/26": {
+      "get": {
+        "operationId": "annotation\ufff9",
+        "summary": "tag\udb40\udc41",
+        "description": "noncharacter\uffff",
+        "responses": {
+          "200": {
+            "description": "noncharacter\uffff"
+          }
+        }
+      }
+    },
+    "/operations/27": {
+      "get": {
+        "operationId": "tag\udb40\udc41",
+        "summary": "noncharacter\uffff",
+        "description": "replacement\ufffd",
+        "responses": {
+          "200": {
+            "description": "replacement\ufffd"
+          }
+        }
+      }
+    },
+    "/operations/28": {
+      "get": {
+        "operationId": "noncharacter\uffff",
+        "summary": "replacement\ufffd",
+        "description": "gr\u00f6\u00dfe",
+        "responses": {
+          "200": {
+            "description": "gr\u00f6\u00dfe"
+          }
+        }
+      }
+    },
+    "/operations/29": {
+      "get": {
+        "operationId": "replacement\ufffd",
+        "summary": "gr\u00f6\u00dfe",
+        "description": "groesse",
+        "responses": {
+          "200": {
+            "description": "groesse"
+          }
+        }
+      }
+    },
+    "/operations/30": {
+      "get": {
+        "operationId": "gr\u00f6\u00dfe",
+        "summary": "groesse",
+        "description": "na\u00efve",
+        "responses": {
+          "200": {
+            "description": "na\u00efve"
+          }
+        }
+      }
+    },
+    "/operations/31": {
+      "get": {
+        "operationId": "groesse",
+        "summary": "na\u00efve",
+        "description": "nai\u0308ve",
+        "responses": {
+          "200": {
+            "description": "nai\u0308ve"
+          }
+        }
+      }
+    },
+    "/operations/32": {
+      "get": {
+        "operationId": "na\u00efve",
+        "summary": "nai\u0308ve",
+        "description": "\u540d\u524d",
+        "responses": {
+          "200": {
+            "description": "\u540d\u524d"
+          }
+        }
+      }
+    },
+    "/operations/33": {
+      "get": {
+        "operationId": "nai\u0308ve",
+        "summary": "\u540d\u524d",
+        "description": "\u306a\u307e\u3048",
+        "responses": {
+          "200": {
+            "description": "\u306a\u307e\u3048"
+          }
+        }
+      }
+    },
+    "/operations/34": {
+      "get": {
+        "operationId": "\u540d\u524d",
+        "summary": "\u306a\u307e\u3048",
+        "description": "\uc774\ub984",
+        "responses": {
+          "200": {
+            "description": "\uc774\ub984"
+          }
+        }
+      }
+    },
+    "/operations/35": {
+      "get": {
+        "operationId": "\u306a\u307e\u3048",
+        "summary": "\uc774\ub984",
+        "description": "\u0438\u043c\u044f",
+        "responses": {
+          "200": {
+            "description": "\u0438\u043c\u044f"
+          }
+        }
+      }
+    },
+    "/operations/36": {
+      "get": {
+        "operationId": "\uc774\ub984",
+        "summary": "\u0438\u043c\u044f",
+        "description": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+        "responses": {
+          "200": {
+            "description": "\u03cc\u03bd\u03bf\u03bc\u03b1"
+          }
+        }
+      }
+    },
+    "/operations/37": {
+      "get": {
+        "operationId": "\u0438\u043c\u044f",
+        "summary": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+        "description": "\u0627\u0633\u0645",
+        "responses": {
+          "200": {
+            "description": "\u0627\u0633\u0645"
+          }
+        }
+      }
+    },
+    "/operations/38": {
+      "get": {
+        "operationId": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+        "summary": "\u0627\u0633\u0645",
+        "description": "\u05e9\u05dd",
+        "responses": {
+          "200": {
+            "description": "\u05e9\u05dd"
+          }
+        }
+      }
+    },
+    "/operations/39": {
+      "get": {
+        "operationId": "\u0627\u0633\u0645",
+        "summary": "\u05e9\u05dd",
+        "description": "\u0928\u093e\u092e",
+        "responses": {
+          "200": {
+            "description": "\u0928\u093e\u092e"
+          }
+        }
+      }
+    },
+    "/operations/40": {
+      "get": {
+        "operationId": "\u05e9\u05dd",
+        "summary": "\u0928\u093e\u092e",
+        "description": "\u0e0a\u0e37\u0e48\u0e2d",
+        "responses": {
+          "200": {
+            "description": "\u0e0a\u0e37\u0e48\u0e2d"
+          }
+        }
+      }
+    },
+    "/operations/41": {
+      "get": {
+        "operationId": "\u0928\u093e\u092e",
+        "summary": "\u0e0a\u0e37\u0e48\u0e2d",
+        "description": "\u0130stanbul",
+        "responses": {
+          "200": {
+            "description": "\u0130stanbul"
+          }
+        }
+      }
+    },
+    "/operations/42": {
+      "get": {
+        "operationId": "\u0e0a\u0e37\u0e48\u0e2d",
+        "summary": "\u0130stanbul",
+        "description": "\ufb01rst",
+        "responses": {
+          "200": {
+            "description": "\ufb01rst"
+          }
+        }
+      }
+    },
+    "/operations/43": {
+      "get": {
+        "operationId": "\u0130stanbul",
+        "summary": "\ufb01rst",
+        "description": "\u2167",
+        "responses": {
+          "200": {
+            "description": "\u2167"
+          }
+        }
+      }
+    },
+    "/operations/44": {
+      "get": {
+        "operationId": "\ufb01rst",
+        "summary": "\u2167",
+        "description": "\u00b2",
+        "responses": {
+          "200": {
+            "description": "\u00b2"
+          }
+        }
+      }
+    },
+    "/operations/45": {
+      "get": {
+        "operationId": "\u2167",
+        "summary": "\u00b2",
+        "description": "\u00bd",
+        "responses": {
+          "200": {
+            "description": "\u00bd"
+          }
+        }
+      }
+    },
+    "/operations/46": {
+      "get": {
+        "operationId": "\u00b2",
+        "summary": "\u00bd",
+        "description": "\ud835\udcd0",
+        "responses": {
+          "200": {
+            "description": "\ud835\udcd0"
+          }
+        }
+      }
+    },
+    "/operations/47": {
+      "get": {
+        "operationId": "\u00bd",
+        "summary": "\ud835\udcd0",
+        "description": "\ud83d\ude00",
+        "responses": {
+          "200": {
+            "description": "\ud83d\ude00"
+          }
+        }
+      }
+    },
+    "/operations/48": {
+      "get": {
+        "operationId": "\ud835\udcd0",
+        "summary": "\ud83d\ude00",
+        "description": "\ud83d\ude01",
+        "responses": {
+          "200": {
+            "description": "\ud83d\ude01"
+          }
+        }
+      }
+    },
+    "/operations/49": {
+      "get": {
+        "operationId": "\ud83d\ude00",
+        "summary": "\ud83d\ude01",
+        "description": "\ud83d\udc69\u200d\ud83d\udcbb",
+        "responses": {
+          "200": {
+            "description": "\ud83d\udc69\u200d\ud83d\udcbb"
+          }
+        }
+      }
+    },
+    "/operations/50": {
+      "get": {
+        "operationId": "\ud83d\ude01",
+        "summary": "\ud83d\udc69\u200d\ud83d\udcbb",
+        "description": "p\u0430ssword",
+        "responses": {
+          "200": {
+            "description": "p\u0430ssword"
+          }
+        }
+      }
+    },
+    "/operations/51": {
+      "get": {
+        "operationId": "\ud83d\udc69\u200d\ud83d\udcbb",
+        "summary": "p\u0430ssword",
+        "description": "password",
+        "responses": {
+          "200": {
+            "description": "password"
+          }
+        }
+      }
+    },
+    "/operations/52": {
+      "get": {
+        "operationId": "p\u0430ssword",
+        "summary": "password",
+        "description": "coding: us-ascii",
+        "responses": {
+          "200": {
+            "description": "coding: us-ascii"
+          }
+        }
+      }
+    },
+    "/operations/53": {
+      "get": {
+        "operationId": "password",
+        "summary": "coding: us-ascii",
+        "description": "-*- coding: us-ascii -*-",
+        "responses": {
+          "200": {
+            "description": "-*- coding: us-ascii -*-"
+          }
+        }
+      }
+    },
+    "/operations/54": {
+      "get": {
+        "operationId": "coding: us-ascii",
+        "summary": "-*- coding: us-ascii -*-",
+        "description": "# coding=us-ascii",
+        "responses": {
+          "200": {
+            "description": "# coding=us-ascii"
+          }
+        }
+      }
+    },
+    "/operations/55": {
+      "get": {
+        "operationId": "-*- coding: us-ascii -*-",
+        "summary": "# coding=us-ascii",
+        "description": "vim: set fileencoding=us-ascii :",
+        "responses": {
+          "200": {
+            "description": "vim: set fileencoding=us-ascii :"
+          }
+        }
+      }
+    },
+    "/operations/56": {
+      "get": {
+        "operationId": "# coding=us-ascii",
+        "summary": "vim: set fileencoding=us-ascii :",
+        "description": "frozen_string_literal: true",
+        "responses": {
+          "200": {
+            "description": "frozen_string_literal: true"
+          }
+        }
+      }
+    },
+    "/operations/57": {
+      "get": {
+        "operationId": "vim: set fileencoding=us-ascii :",
+        "summary": "frozen_string_literal: true",
+        "description": "Frozen-String-Literal: true",
+        "responses": {
+          "200": {
+            "description": "Frozen-String-Literal: true"
+          }
+        }
+      }
+    },
+    "/operations/58": {
+      "get": {
+        "operationId": "frozen_string_literal: true",
+        "summary": "Frozen-String-Literal: true",
+        "description": "-*- frozen_string_literal: true -*-",
+        "responses": {
+          "200": {
+            "description": "-*- frozen_string_literal: true -*-"
+          }
+        }
+      }
+    },
+    "/operations/59": {
+      "get": {
+        "operationId": "Frozen-String-Literal: true",
+        "summary": "-*- frozen_string_literal: true -*-",
+        "description": "shareable_constant_value: literal",
+        "responses": {
+          "200": {
+            "description": "shareable_constant_value: literal"
+          }
+        }
+      }
+    },
+    "/operations/60": {
+      "get": {
+        "operationId": "-*- frozen_string_literal: true -*-",
+        "summary": "shareable_constant_value: literal",
+        "description": "warn_indent: true",
+        "responses": {
+          "200": {
+            "description": "warn_indent: true"
+          }
+        }
+      }
+    },
+    "/operations/61": {
+      "get": {
+        "operationId": "shareable_constant_value: literal",
+        "summary": "warn_indent: true",
+        "description": "user-id",
+        "responses": {
+          "200": {
+            "description": "user-id"
+          }
+        }
+      }
+    },
+    "/operations/62": {
+      "get": {
+        "operationId": "warn_indent: true",
+        "summary": "user-id",
+        "description": "user_id",
+        "responses": {
+          "200": {
+            "description": "user_id"
+          }
+        }
+      }
+    },
+    "/operations/63": {
+      "get": {
+        "operationId": "user-id",
+        "summary": "user_id",
+        "description": "userId",
+        "responses": {
+          "200": {
+            "description": "userId"
+          }
+        }
+      }
+    },
+    "/operations/64": {
+      "get": {
+        "operationId": "user_id",
+        "summary": "userId",
+        "description": "UserID",
+        "responses": {
+          "200": {
+            "description": "UserID"
+          }
+        }
+      }
+    },
+    "/operations/65": {
+      "get": {
+        "operationId": "userId",
+        "summary": "UserID",
+        "description": "user id",
+        "responses": {
+          "200": {
+            "description": "user id"
+          }
+        }
+      }
+    },
+    "/operations/66": {
+      "get": {
+        "operationId": "UserID",
+        "summary": "user id",
+        "description": "user.id",
+        "responses": {
+          "200": {
+            "description": "user.id"
+          }
+        }
+      }
+    },
+    "/operations/67": {
+      "get": {
+        "operationId": "user id",
+        "summary": "user.id",
+        "description": "USER_ID",
+        "responses": {
+          "200": {
+            "description": "USER_ID"
+          }
+        }
+      }
+    },
+    "/operations/68": {
+      "get": {
+        "operationId": "user.id",
+        "summary": "USER_ID",
+        "description": "_user_id",
+        "responses": {
+          "200": {
+            "description": "_user_id"
+          }
+        }
+      }
+    },
+    "/operations/69": {
+      "get": {
+        "operationId": "USER_ID",
+        "summary": "_user_id",
+        "description": "user_id_",
+        "responses": {
+          "200": {
+            "description": "user_id_"
+          }
+        }
+      }
+    },
+    "/operations/70": {
+      "get": {
+        "operationId": "_user_id",
+        "summary": "user_id_",
+        "description": " ",
+        "responses": {
+          "200": {
+            "description": " "
+          }
+        }
+      }
+    },
+    "/operations/71": {
+      "get": {
+        "operationId": "user_id_",
+        "summary": " ",
+        "description": "",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/operations/72": {
+      "get": {
+        "operationId": " ",
+        "summary": "",
+        "description": "one\ntwo",
+        "responses": {
+          "200": {
+            "description": "one\ntwo"
+          }
+        }
+      }
+    },
+    "/operations/73": {
+      "get": {
+        "operationId": "emptyName",
+        "summary": "one\ntwo",
+        "description": "one\r\ntwo",
+        "responses": {
+          "200": {
+            "description": "one\r\ntwo"
+          }
+        }
+      }
+    },
+    "/parameters": {
+      "get": {
+        "operationId": "parameters",
+        "summary": "Every string as a parameter.",
+        "description": "Every string as a parameter.",
+        "parameters": [
+          {
+            "name": "one\ntwo",
+            "in": "query",
+            "description": "\n\nleading",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "one\r\ntwo",
+            "in": "query",
+            "description": "trailing\n\n",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "one\rtwo",
+            "in": "query",
+            "description": "  indented\n    more",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\n\nleading",
+            "in": "query",
+            "description": "tab\tinside",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trailing\n\n",
+            "in": "query",
+            "description": "\ttab first",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "  indented\n    more",
+            "in": "query",
+            "description": "nul\u0000inside",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tab\tinside",
+            "in": "query",
+            "description": "bell\u0007",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ttab first",
+            "in": "query",
+            "description": "escape \u001b[31m",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nul\u0000inside",
+            "in": "query",
+            "description": "delete\u007f",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bell\u0007",
+            "in": "query",
+            "description": "next\u0085line",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "escape \u001b[31m",
+            "in": "query",
+            "description": "vertical\u000btab",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delete\u007f",
+            "in": "query",
+            "description": "form\ffeed",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "next\u0085line",
+            "in": "query",
+            "description": "line\u2028separator",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vertical\u000btab",
+            "in": "query",
+            "description": "paragraph\u2029separator",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "form\ffeed",
+            "in": "query",
+            "description": "right\u202eto left",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "line\u2028separator",
+            "in": "query",
+            "description": "isolate\u2066d",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "paragraph\u2029separator",
+            "in": "query",
+            "description": "mark\u200e",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "right\u202eto left",
+            "in": "query",
+            "description": "\ufeffbyte order mark",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isolate\u2066d",
+            "in": "query",
+            "description": "zero\u200bwidth",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mark\u200e",
+            "in": "query",
+            "description": "joiner\u200dinside",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ufeffbyte order mark",
+            "in": "query",
+            "description": "soft\u00adhyphen",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zero\u200bwidth",
+            "in": "query",
+            "description": "no\u00a0break",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "joiner\u200dinside",
+            "in": "query",
+            "description": "word\u2060joiner",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "soft\u00adhyphen",
+            "in": "query",
+            "description": "annotation\ufff9",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no\u00a0break",
+            "in": "query",
+            "description": "tag\udb40\udc41",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "word\u2060joiner",
+            "in": "query",
+            "description": "noncharacter\uffff",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "annotation\ufff9",
+            "in": "query",
+            "description": "replacement\ufffd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag\udb40\udc41",
+            "in": "query",
+            "description": "gr\u00f6\u00dfe",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noncharacter\uffff",
+            "in": "query",
+            "description": "groesse",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "replacement\ufffd",
+            "in": "query",
+            "description": "na\u00efve",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gr\u00f6\u00dfe",
+            "in": "query",
+            "description": "nai\u0308ve",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groesse",
+            "in": "query",
+            "description": "\u540d\u524d",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "na\u00efve",
+            "in": "query",
+            "description": "\u306a\u307e\u3048",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nai\u0308ve",
+            "in": "query",
+            "description": "\uc774\ub984",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u540d\u524d",
+            "in": "query",
+            "description": "\u0438\u043c\u044f",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u306a\u307e\u3048",
+            "in": "query",
+            "description": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\uc774\ub984",
+            "in": "query",
+            "description": "\u0627\u0633\u0645",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u0438\u043c\u044f",
+            "in": "query",
+            "description": "\u05e9\u05dd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+            "in": "query",
+            "description": "\u0928\u093e\u092e",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u0627\u0633\u0645",
+            "in": "query",
+            "description": "\u0e0a\u0e37\u0e48\u0e2d",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u05e9\u05dd",
+            "in": "query",
+            "description": "\u0130stanbul",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u0928\u093e\u092e",
+            "in": "query",
+            "description": "\ufb01rst",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u0e0a\u0e37\u0e48\u0e2d",
+            "in": "query",
+            "description": "\u2167",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u0130stanbul",
+            "in": "query",
+            "description": "\u00b2",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ufb01rst",
+            "in": "query",
+            "description": "\u00bd",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u2167",
+            "in": "query",
+            "description": "\ud835\udcd0",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u00b2",
+            "in": "query",
+            "description": "\ud83d\ude00",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\u00bd",
+            "in": "query",
+            "description": "\ud83d\ude01",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ud835\udcd0",
+            "in": "query",
+            "description": "\ud83d\udc69\u200d\ud83d\udcbb",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ud83d\ude00",
+            "in": "query",
+            "description": "p\u0430ssword",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ud83d\ude01",
+            "in": "query",
+            "description": "password",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "\ud83d\udc69\u200d\ud83d\udcbb",
+            "in": "query",
+            "description": "coding: us-ascii",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "p\u0430ssword",
+            "in": "query",
+            "description": "-*- coding: us-ascii -*-",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "password",
+            "in": "query",
+            "description": "# coding=us-ascii",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coding: us-ascii",
+            "in": "query",
+            "description": "vim: set fileencoding=us-ascii :",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "-*- coding: us-ascii -*-",
+            "in": "query",
+            "description": "frozen_string_literal: true",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "# coding=us-ascii",
+            "in": "query",
+            "description": "Frozen-String-Literal: true",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vim: set fileencoding=us-ascii :",
+            "in": "query",
+            "description": "-*- frozen_string_literal: true -*-",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frozen_string_literal: true",
+            "in": "query",
+            "description": "shareable_constant_value: literal",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Frozen-String-Literal: true",
+            "in": "query",
+            "description": "warn_indent: true",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "-*- frozen_string_literal: true -*-",
+            "in": "query",
+            "description": "user-id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shareable_constant_value: literal",
+            "in": "query",
+            "description": "user_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warn_indent: true",
+            "in": "query",
+            "description": "userId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user-id",
+            "in": "query",
+            "description": "UserID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "user id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "user.id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "UserID",
+            "in": "query",
+            "description": "USER_ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user id",
+            "in": "query",
+            "description": "_user_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user.id",
+            "in": "query",
+            "description": "user_id_",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "USER_ID",
+            "in": "query",
+            "description": " ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "_user_id",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id_",
+            "in": "query",
+            "description": "one\ntwo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": " ",
+            "in": "query",
+            "description": "one\r\ntwo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "emptyName",
+            "in": "query",
+            "description": "one\rtwo",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every string as a parameter."
+          }
+        }
+      }
+    },
+    "/gr\u00f6\u00dfe/\u540d\u524d/\u202e": {
+      "post": {
+        "operationId": "postToPath",
+        "summary": "A path that needs escaping.",
+        "description": "A path that needs escaping.",
+        "responses": {
+          "200": {
+            "description": "A path that needs escaping."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Values": {
+        "type": "string",
+        "description": "one\ntwo",
+        "enum": [
+          "one\ntwo",
+          "one\r\ntwo",
+          "one\rtwo",
+          "\n\nleading",
+          "trailing\n\n",
+          "  indented\n    more",
+          "tab\tinside",
+          "\ttab first",
+          "nul\u0000inside",
+          "bell\u0007",
+          "escape \u001b[31m",
+          "delete\u007f",
+          "next\u0085line",
+          "vertical\u000btab",
+          "form\ffeed",
+          "line\u2028separator",
+          "paragraph\u2029separator",
+          "right\u202eto left",
+          "isolate\u2066d",
+          "mark\u200e",
+          "\ufeffbyte order mark",
+          "zero\u200bwidth",
+          "joiner\u200dinside",
+          "soft\u00adhyphen",
+          "no\u00a0break",
+          "word\u2060joiner",
+          "annotation\ufff9",
+          "tag\udb40\udc41",
+          "noncharacter\uffff",
+          "replacement\ufffd",
+          "gr\u00f6\u00dfe",
+          "groesse",
+          "na\u00efve",
+          "nai\u0308ve",
+          "\u540d\u524d",
+          "\u306a\u307e\u3048",
+          "\uc774\ub984",
+          "\u0438\u043c\u044f",
+          "\u03cc\u03bd\u03bf\u03bc\u03b1",
+          "\u0627\u0633\u0645",
+          "\u05e9\u05dd",
+          "\u0928\u093e\u092e",
+          "\u0e0a\u0e37\u0e48\u0e2d",
+          "\u0130stanbul",
+          "\ufb01rst",
+          "\u2167",
+          "\u00b2",
+          "\u00bd",
+          "\ud835\udcd0",
+          "\ud83d\ude00",
+          "\ud83d\ude01",
+          "\ud83d\udc69\u200d\ud83d\udcbb",
+          "p\u0430ssword",
+          "password",
+          "coding: us-ascii",
+          "-*- coding: us-ascii -*-",
+          "# coding=us-ascii",
+          "vim: set fileencoding=us-ascii :",
+          "frozen_string_literal: true",
+          "Frozen-String-Literal: true",
+          "-*- frozen_string_literal: true -*-",
+          "shareable_constant_value: literal",
+          "warn_indent: true",
+          "user-id",
+          "user_id",
+          "userId",
+          "UserID",
+          "user id",
+          "user.id",
+          "USER_ID",
+          "_user_id",
+          "user_id_",
+          " ",
+          ""
+        ]
+      },
+      "Names": {
+        "type": "object",
+        "description": "one\r\ntwo",
+        "properties": {
+          "one\ntwo": {
+            "type": "string",
+            "description": "one\r\ntwo",
+            "default": "one\rtwo",
+            "examples": [
+              "\n\nleading"
+            ]
+          },
+          "one\r\ntwo": {
+            "type": "string",
+            "description": "one\rtwo",
+            "default": "\n\nleading",
+            "examples": [
+              "trailing\n\n"
+            ]
+          },
+          "one\rtwo": {
+            "type": "string",
+            "description": "\n\nleading",
+            "default": "trailing\n\n",
+            "examples": [
+              "  indented\n    more"
+            ]
+          },
+          "\n\nleading": {
+            "type": "string",
+            "description": "trailing\n\n",
+            "default": "  indented\n    more",
+            "examples": [
+              "tab\tinside"
+            ]
+          },
+          "trailing\n\n": {
+            "type": "string",
+            "description": "  indented\n    more",
+            "default": "tab\tinside",
+            "examples": [
+              "\ttab first"
+            ]
+          },
+          "  indented\n    more": {
+            "type": "string",
+            "description": "tab\tinside",
+            "default": "\ttab first",
+            "examples": [
+              "nul\u0000inside"
+            ]
+          },
+          "tab\tinside": {
+            "type": "string",
+            "description": "\ttab first",
+            "default": "nul\u0000inside",
+            "examples": [
+              "bell\u0007"
+            ]
+          },
+          "\ttab first": {
+            "type": "string",
+            "description": "nul\u0000inside",
+            "default": "bell\u0007",
+            "examples": [
+              "escape \u001b[31m"
+            ]
+          },
+          "nul\u0000inside": {
+            "type": "string",
+            "description": "bell\u0007",
+            "default": "escape \u001b[31m",
+            "examples": [
+              "delete\u007f"
+            ]
+          },
+          "bell\u0007": {
+            "type": "string",
+            "description": "escape \u001b[31m",
+            "default": "delete\u007f",
+            "examples": [
+              "next\u0085line"
+            ]
+          },
+          "escape \u001b[31m": {
+            "type": "string",
+            "description": "delete\u007f",
+            "default": "next\u0085line",
+            "examples": [
+              "vertical\u000btab"
+            ]
+          },
+          "delete\u007f": {
+            "type": "string",
+            "description": "next\u0085line",
+            "default": "vertical\u000btab",
+            "examples": [
+              "form\ffeed"
+            ]
+          },
+          "next\u0085line": {
+            "type": "string",
+            "description": "vertical\u000btab",
+            "default": "form\ffeed",
+            "examples": [
+              "line\u2028separator"
+            ]
+          },
+          "vertical\u000btab": {
+            "type": "string",
+            "description": "form\ffeed",
+            "default": "line\u2028separator",
+            "examples": [
+              "paragraph\u2029separator"
+            ]
+          },
+          "form\ffeed": {
+            "type": "string",
+            "description": "line\u2028separator",
+            "default": "paragraph\u2029separator",
+            "examples": [
+              "right\u202eto left"
+            ]
+          },
+          "line\u2028separator": {
+            "type": "string",
+            "description": "paragraph\u2029separator",
+            "default": "right\u202eto left",
+            "examples": [
+              "isolate\u2066d"
+            ]
+          },
+          "paragraph\u2029separator": {
+            "type": "string",
+            "description": "right\u202eto left",
+            "default": "isolate\u2066d",
+            "examples": [
+              "mark\u200e"
+            ]
+          },
+          "right\u202eto left": {
+            "type": "string",
+            "description": "isolate\u2066d",
+            "default": "mark\u200e",
+            "examples": [
+              "\ufeffbyte order mark"
+            ]
+          },
+          "isolate\u2066d": {
+            "type": "string",
+            "description": "mark\u200e",
+            "default": "\ufeffbyte order mark",
+            "examples": [
+              "zero\u200bwidth"
+            ]
+          },
+          "mark\u200e": {
+            "type": "string",
+            "description": "\ufeffbyte order mark",
+            "default": "zero\u200bwidth",
+            "examples": [
+              "joiner\u200dinside"
+            ]
+          },
+          "\ufeffbyte order mark": {
+            "type": "string",
+            "description": "zero\u200bwidth",
+            "default": "joiner\u200dinside",
+            "examples": [
+              "soft\u00adhyphen"
+            ]
+          },
+          "zero\u200bwidth": {
+            "type": "string",
+            "description": "joiner\u200dinside",
+            "default": "soft\u00adhyphen",
+            "examples": [
+              "no\u00a0break"
+            ]
+          },
+          "joiner\u200dinside": {
+            "type": "string",
+            "description": "soft\u00adhyphen",
+            "default": "no\u00a0break",
+            "examples": [
+              "word\u2060joiner"
+            ]
+          },
+          "soft\u00adhyphen": {
+            "type": "string",
+            "description": "no\u00a0break",
+            "default": "word\u2060joiner",
+            "examples": [
+              "annotation\ufff9"
+            ]
+          },
+          "no\u00a0break": {
+            "type": "string",
+            "description": "word\u2060joiner",
+            "default": "annotation\ufff9",
+            "examples": [
+              "tag\udb40\udc41"
+            ]
+          },
+          "word\u2060joiner": {
+            "type": "string",
+            "description": "annotation\ufff9",
+            "default": "tag\udb40\udc41",
+            "examples": [
+              "noncharacter\uffff"
+            ]
+          },
+          "annotation\ufff9": {
+            "type": "string",
+            "description": "tag\udb40\udc41",
+            "default": "noncharacter\uffff",
+            "examples": [
+              "replacement\ufffd"
+            ]
+          },
+          "tag\udb40\udc41": {
+            "type": "string",
+            "description": "noncharacter\uffff",
+            "default": "replacement\ufffd",
+            "examples": [
+              "gr\u00f6\u00dfe"
+            ]
+          },
+          "noncharacter\uffff": {
+            "type": "string",
+            "description": "replacement\ufffd",
+            "default": "gr\u00f6\u00dfe",
+            "examples": [
+              "groesse"
+            ]
+          },
+          "replacement\ufffd": {
+            "type": "string",
+            "description": "gr\u00f6\u00dfe",
+            "default": "groesse",
+            "examples": [
+              "na\u00efve"
+            ]
+          },
+          "gr\u00f6\u00dfe": {
+            "type": "string",
+            "description": "groesse",
+            "default": "na\u00efve",
+            "examples": [
+              "nai\u0308ve"
+            ]
+          },
+          "groesse": {
+            "type": "string",
+            "description": "na\u00efve",
+            "default": "nai\u0308ve",
+            "examples": [
+              "\u540d\u524d"
+            ]
+          },
+          "na\u00efve": {
+            "type": "string",
+            "description": "nai\u0308ve",
+            "default": "\u540d\u524d",
+            "examples": [
+              "\u306a\u307e\u3048"
+            ]
+          },
+          "nai\u0308ve": {
+            "type": "string",
+            "description": "\u540d\u524d",
+            "default": "\u306a\u307e\u3048",
+            "examples": [
+              "\uc774\ub984"
+            ]
+          },
+          "\u540d\u524d": {
+            "type": "string",
+            "description": "\u306a\u307e\u3048",
+            "default": "\uc774\ub984",
+            "examples": [
+              "\u0438\u043c\u044f"
+            ]
+          },
+          "\u306a\u307e\u3048": {
+            "type": "string",
+            "description": "\uc774\ub984",
+            "default": "\u0438\u043c\u044f",
+            "examples": [
+              "\u03cc\u03bd\u03bf\u03bc\u03b1"
+            ]
+          },
+          "\uc774\ub984": {
+            "type": "string",
+            "description": "\u0438\u043c\u044f",
+            "default": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+            "examples": [
+              "\u0627\u0633\u0645"
+            ]
+          },
+          "\u0438\u043c\u044f": {
+            "type": "string",
+            "description": "\u03cc\u03bd\u03bf\u03bc\u03b1",
+            "default": "\u0627\u0633\u0645",
+            "examples": [
+              "\u05e9\u05dd"
+            ]
+          },
+          "\u03cc\u03bd\u03bf\u03bc\u03b1": {
+            "type": "string",
+            "description": "\u0627\u0633\u0645",
+            "default": "\u05e9\u05dd",
+            "examples": [
+              "\u0928\u093e\u092e"
+            ]
+          },
+          "\u0627\u0633\u0645": {
+            "type": "string",
+            "description": "\u05e9\u05dd",
+            "default": "\u0928\u093e\u092e",
+            "examples": [
+              "\u0e0a\u0e37\u0e48\u0e2d"
+            ]
+          },
+          "\u05e9\u05dd": {
+            "type": "string",
+            "description": "\u0928\u093e\u092e",
+            "default": "\u0e0a\u0e37\u0e48\u0e2d",
+            "examples": [
+              "\u0130stanbul"
+            ]
+          },
+          "\u0928\u093e\u092e": {
+            "type": "string",
+            "description": "\u0e0a\u0e37\u0e48\u0e2d",
+            "default": "\u0130stanbul",
+            "examples": [
+              "\ufb01rst"
+            ]
+          },
+          "\u0e0a\u0e37\u0e48\u0e2d": {
+            "type": "string",
+            "description": "\u0130stanbul",
+            "default": "\ufb01rst",
+            "examples": [
+              "\u2167"
+            ]
+          },
+          "\u0130stanbul": {
+            "type": "string",
+            "description": "\ufb01rst",
+            "default": "\u2167",
+            "examples": [
+              "\u00b2"
+            ]
+          },
+          "\ufb01rst": {
+            "type": "string",
+            "description": "\u2167",
+            "default": "\u00b2",
+            "examples": [
+              "\u00bd"
+            ]
+          },
+          "\u2167": {
+            "type": "string",
+            "description": "\u00b2",
+            "default": "\u00bd",
+            "examples": [
+              "\ud835\udcd0"
+            ]
+          },
+          "\u00b2": {
+            "type": "string",
+            "description": "\u00bd",
+            "default": "\ud835\udcd0",
+            "examples": [
+              "\ud83d\ude00"
+            ]
+          },
+          "\u00bd": {
+            "type": "string",
+            "description": "\ud835\udcd0",
+            "default": "\ud83d\ude00",
+            "examples": [
+              "\ud83d\ude01"
+            ]
+          },
+          "\ud835\udcd0": {
+            "type": "string",
+            "description": "\ud83d\ude00",
+            "default": "\ud83d\ude01",
+            "examples": [
+              "\ud83d\udc69\u200d\ud83d\udcbb"
+            ]
+          },
+          "\ud83d\ude00": {
+            "type": "string",
+            "description": "\ud83d\ude01",
+            "default": "\ud83d\udc69\u200d\ud83d\udcbb",
+            "examples": [
+              "p\u0430ssword"
+            ]
+          },
+          "\ud83d\ude01": {
+            "type": "string",
+            "description": "\ud83d\udc69\u200d\ud83d\udcbb",
+            "default": "p\u0430ssword",
+            "examples": [
+              "password"
+            ]
+          },
+          "\ud83d\udc69\u200d\ud83d\udcbb": {
+            "type": "string",
+            "description": "p\u0430ssword",
+            "default": "password",
+            "examples": [
+              "coding: us-ascii"
+            ]
+          },
+          "p\u0430ssword": {
+            "type": "string",
+            "description": "password",
+            "default": "coding: us-ascii",
+            "examples": [
+              "-*- coding: us-ascii -*-"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "description": "coding: us-ascii",
+            "default": "-*- coding: us-ascii -*-",
+            "examples": [
+              "# coding=us-ascii"
+            ]
+          },
+          "coding: us-ascii": {
+            "type": "string",
+            "description": "-*- coding: us-ascii -*-",
+            "default": "# coding=us-ascii",
+            "examples": [
+              "vim: set fileencoding=us-ascii :"
+            ]
+          },
+          "-*- coding: us-ascii -*-": {
+            "type": "string",
+            "description": "# coding=us-ascii",
+            "default": "vim: set fileencoding=us-ascii :",
+            "examples": [
+              "frozen_string_literal: true"
+            ]
+          },
+          "# coding=us-ascii": {
+            "type": "string",
+            "description": "vim: set fileencoding=us-ascii :",
+            "default": "frozen_string_literal: true",
+            "examples": [
+              "Frozen-String-Literal: true"
+            ]
+          },
+          "vim: set fileencoding=us-ascii :": {
+            "type": "string",
+            "description": "frozen_string_literal: true",
+            "default": "Frozen-String-Literal: true",
+            "examples": [
+              "-*- frozen_string_literal: true -*-"
+            ]
+          },
+          "frozen_string_literal: true": {
+            "type": "string",
+            "description": "Frozen-String-Literal: true",
+            "default": "-*- frozen_string_literal: true -*-",
+            "examples": [
+              "shareable_constant_value: literal"
+            ]
+          },
+          "Frozen-String-Literal: true": {
+            "type": "string",
+            "description": "-*- frozen_string_literal: true -*-",
+            "default": "shareable_constant_value: literal",
+            "examples": [
+              "warn_indent: true"
+            ]
+          },
+          "-*- frozen_string_literal: true -*-": {
+            "type": "string",
+            "description": "shareable_constant_value: literal",
+            "default": "warn_indent: true",
+            "examples": [
+              "user-id"
+            ]
+          },
+          "shareable_constant_value: literal": {
+            "type": "string",
+            "description": "warn_indent: true",
+            "default": "user-id",
+            "examples": [
+              "user_id"
+            ]
+          },
+          "warn_indent: true": {
+            "type": "string",
+            "description": "user-id",
+            "default": "user_id",
+            "examples": [
+              "userId"
+            ]
+          },
+          "user-id": {
+            "type": "string",
+            "description": "user_id",
+            "default": "userId",
+            "examples": [
+              "UserID"
+            ]
+          },
+          "user_id": {
+            "type": "string",
+            "description": "userId",
+            "default": "UserID",
+            "examples": [
+              "user id"
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "description": "UserID",
+            "default": "user id",
+            "examples": [
+              "user.id"
+            ]
+          },
+          "UserID": {
+            "type": "string",
+            "description": "user id",
+            "default": "user.id",
+            "examples": [
+              "USER_ID"
+            ]
+          },
+          "user id": {
+            "type": "string",
+            "description": "user.id",
+            "default": "USER_ID",
+            "examples": [
+              "_user_id"
+            ]
+          },
+          "user.id": {
+            "type": "string",
+            "description": "USER_ID",
+            "default": "_user_id",
+            "examples": [
+              "user_id_"
+            ]
+          },
+          "USER_ID": {
+            "type": "string",
+            "description": "_user_id",
+            "default": "user_id_",
+            "examples": [
+              " "
+            ]
+          },
+          "_user_id": {
+            "type": "string",
+            "description": "user_id_",
+            "default": " ",
+            "examples": [
+              ""
+            ]
+          },
+          "user_id_": {
+            "type": "string",
+            "description": " ",
+            "default": "",
+            "examples": [
+              "one\ntwo"
+            ]
+          },
+          " ": {
+            "type": "string",
+            "description": "",
+            "default": "one\ntwo",
+            "examples": [
+              "one\r\ntwo"
+            ]
+          },
+          "": {
+            "type": "string",
+            "description": "one\ntwo",
+            "default": "one\r\ntwo",
+            "examples": [
+              "one\rtwo"
+            ]
+          }
+        }
+      },
+      "Defaults": {
+        "type": "object",
+        "description": "Defaults and examples that are not strings.",
+        "properties": {
+          "object": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {
+              "one\rtwo": "\n\nleading"
+            },
+            "examples": [
+              {
+                "trailing\n\n": [
+                  "  indented\n    more",
+                  null,
+                  1.5
+                ]
+              }
+            ]
+          },
+          "array": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "one\ntwo",
+              "one\r\ntwo",
+              "one\rtwo"
+            ]
+          }
+        }
+      },
+      "gr\u00f6\u00dfe": {
+        "type": "object",
+        "description": "one\ntwo",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "\u540d\u524d": {
+        "type": "object",
+        "description": "one\rtwo",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "\u0438\u043c\u044f": {
+        "type": "object",
+        "description": "trailing\n\n",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "user-id": {
+        "type": "object",
+        "description": "tab\tinside",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "user_id": {
+        "type": "object",
+        "description": "nul\u0000inside",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "UserId": {
+        "type": "object",
+        "description": "escape \u001b[31m",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "user.id": {
+        "type": "object",
+        "description": "next\u0085line",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "USER_ID": {
+        "type": "object",
+        "description": "form\ffeed",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "foobar": {
+        "type": "object",
+        "description": "paragraph\u2029separator",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "fooBar": {
+        "type": "object",
+        "description": "isolate\u2066d",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "one\ntwo": {
+        "type": "object",
+        "description": "\ufeffbyte order mark",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "right\u202eto left": {
+        "type": "object",
+        "description": "joiner\u200dinside",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "\ud83d\ude00": {
+        "type": "object",
+        "description": "no\u00a0break",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "\ud83d\ude01": {
+        "type": "object",
+        "description": "annotation\ufff9",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

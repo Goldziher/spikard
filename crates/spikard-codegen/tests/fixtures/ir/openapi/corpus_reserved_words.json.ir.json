@@ -1,0 +1,4032 @@
+{
+  "api": {
+    "source": {
+      "format": "openapi",
+      "version": "3.1.0"
+    },
+    "info": {
+      "title": "Reserved words",
+      "version": "1.0.0",
+      "docs": {
+        "description": "Names that mean something in a target language."
+      }
+    },
+    "tags": [
+      {
+        "name": "class"
+      }
+    ],
+    "types": {
+      "ReservedWords": {
+        "name": "ReservedWords",
+        "origin": "component",
+        "pointer": "/components/schemas/ReservedWords",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "Access",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Agent",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Annotated",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Any",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Application",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Array",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "ArrayBuffer",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Atom",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "BEGIN",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Base",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "BaseException",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "BaseModel",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "BasicObject",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Boolean",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Box",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Callable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Class",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Clone",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Code",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Comparable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Complex",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Copy",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Data",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Date",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "DateTime",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Default",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Dir",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Drop",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "END",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Encoding",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Enum",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Enumerable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Enumerator",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Eq",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Err",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Error",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Exception",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "False",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "FalseClass",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Fiber",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Field",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "File",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Float",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Fn",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "From",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Function",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "GenServer",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Generic",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Hash",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Inspect",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Integer",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Into",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Iterator",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Kernel",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Keyword",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "List",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Literal",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Macro",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Map",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "MapSet",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Mapping",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Marshal",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Method",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Module",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Monitor",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Mutex",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "NilClass",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Node",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "None",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Number",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Numeric",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Object",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Ok",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Omit",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Option",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Optional",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Ord",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Partial",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "PartialEq",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "PartialOrd",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Path",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Port",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Proc",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Process",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Promise",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Protocol",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Queue",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Random",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Range",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Rational",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Readonly",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Record",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "RegExp",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Regex",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Regexp",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Registry",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Request",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Response",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Result",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Self",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Send",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Sequence",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Set",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Signal",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Some",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "StandardError",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Stream",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "String",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Struct",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Supervisor",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Symbol",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Sync",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "System",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Task",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Thread",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Time",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "ToString",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "True",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "TrueClass",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "TryFrom",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "TryInto",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Tuple",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "TypeError",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "TypedDict",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Uint8Array",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Union",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "ValueError",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Vec",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Version",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "__END__",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "__LINE__",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "__init__",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "__proto__",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "abstract",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "after",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "alias",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "and",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "arguments",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "array",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "as",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "assert",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "async",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "attribute",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "await",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "backedenum",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "become",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "begin",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "bool",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "box",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "break",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "callable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "case",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "catch",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "class",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "clone",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "closure",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "cls",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "cond",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "const",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "constructor",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "continue",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "crate",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "datetimeimmutable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "datetimeinterface",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "debugger",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "declare",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "def",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "default",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "defmodule",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "defp",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "del",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "delete",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "die",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "do",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "dyn",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "echo",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "elif",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "else",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "elseif",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "elsif",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "empty",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "end",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "enddeclare",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "endfor",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "endforeach",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "endif",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "endswitch",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "endwhile",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "ensure",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "enum",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "error",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "eval",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "except",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "exception",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "exec",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "exit",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "export",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "extends",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "extern",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "false",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "final",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "finally",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "float",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "fn",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "for",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "foreach",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "freeze",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "from",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "function",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "gen",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "global",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "goto",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "hash",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "if",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "impl",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "implements",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "import",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "in",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "include",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "initialize",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "instanceof",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "insteadof",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "int",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "interface",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "is",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "isset",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "iterable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "jsonserializable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "lambda",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "let",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "list",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "loop",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "macro",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "match",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "method",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "mixed",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "mod",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "module",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "move",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "mut",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "namespace",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "never",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "new",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "next",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "nil",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "nonlocal",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "not",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "null",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "numeric",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "object",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "object_id",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "or",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "override",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "package",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "parent",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "pass",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "print",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "priv",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "private",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "protected",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "prototype",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "pub",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "public",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "public_send",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "quote",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "raise",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "readonly",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "receive",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "redo",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "ref",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "require",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "rescue",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "resource",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "retry",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "return",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "self",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "send",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "static",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "stdclass",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "string",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "stringable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "struct",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "super",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "switch",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "then",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "this",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "throw",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "throwable",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "trait",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "true",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "try",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "type",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "typeof",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "undef",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "undefined",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unitenum",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unless",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unquote",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unsafe",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unset",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "unsized",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "until",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "use",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "var",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "virtual",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "void",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "when",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "where",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "while",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "with",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "xor",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "yield",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        },
+        "docs": {
+          "description": "Every reserved word as a property."
+        }
+      },
+      "ReservedValues": {
+        "name": "ReservedValues",
+        "origin": "component",
+        "pointer": "/components/schemas/ReservedValues",
+        "shape": {
+          "kind": "enum",
+          "base": "string",
+          "values": [
+            "Access",
+            "Agent",
+            "Annotated",
+            "Any",
+            "Application",
+            "Array",
+            "ArrayBuffer",
+            "Atom",
+            "BEGIN",
+            "Base",
+            "BaseException",
+            "BaseModel",
+            "BasicObject",
+            "Boolean",
+            "Box",
+            "Callable",
+            "Class",
+            "Clone",
+            "Code",
+            "Comparable",
+            "Complex",
+            "Copy",
+            "Data",
+            "Date",
+            "DateTime",
+            "Default",
+            "Dir",
+            "Drop",
+            "END",
+            "Encoding",
+            "Enum",
+            "Enumerable",
+            "Enumerator",
+            "Eq",
+            "Err",
+            "Error",
+            "Exception",
+            "False",
+            "FalseClass",
+            "Fiber",
+            "Field",
+            "File",
+            "Float",
+            "Fn",
+            "From",
+            "Function",
+            "GenServer",
+            "Generic",
+            "Hash",
+            "Inspect",
+            "Integer",
+            "Into",
+            "Iterator",
+            "Kernel",
+            "Keyword",
+            "List",
+            "Literal",
+            "Macro",
+            "Map",
+            "MapSet",
+            "Mapping",
+            "Marshal",
+            "Method",
+            "Module",
+            "Monitor",
+            "Mutex",
+            "NilClass",
+            "Node",
+            "None",
+            "Number",
+            "Numeric",
+            "Object",
+            "Ok",
+            "Omit",
+            "Option",
+            "Optional",
+            "Ord",
+            "Partial",
+            "PartialEq",
+            "PartialOrd",
+            "Path",
+            "Port",
+            "Proc",
+            "Process",
+            "Promise",
+            "Protocol",
+            "Queue",
+            "Random",
+            "Range",
+            "Rational",
+            "Readonly",
+            "Record",
+            "RegExp",
+            "Regex",
+            "Regexp",
+            "Registry",
+            "Request",
+            "Response",
+            "Result",
+            "Self",
+            "Send",
+            "Sequence",
+            "Set",
+            "Signal",
+            "Some",
+            "StandardError",
+            "Stream",
+            "String",
+            "Struct",
+            "Supervisor",
+            "Symbol",
+            "Sync",
+            "System",
+            "Task",
+            "Thread",
+            "Time",
+            "ToString",
+            "True",
+            "TrueClass",
+            "TryFrom",
+            "TryInto",
+            "Tuple",
+            "TypeError",
+            "TypedDict",
+            "Uint8Array",
+            "Union",
+            "ValueError",
+            "Vec",
+            "Version",
+            "__END__",
+            "__LINE__",
+            "__init__",
+            "__proto__",
+            "abstract",
+            "after",
+            "alias",
+            "and",
+            "arguments",
+            "array",
+            "as",
+            "assert",
+            "async",
+            "attribute",
+            "await",
+            "backedenum",
+            "become",
+            "begin",
+            "bool",
+            "box",
+            "break",
+            "callable",
+            "case",
+            "catch",
+            "class",
+            "clone",
+            "closure",
+            "cls",
+            "cond",
+            "const",
+            "constructor",
+            "continue",
+            "crate",
+            "datetimeimmutable",
+            "datetimeinterface",
+            "debugger",
+            "declare",
+            "def",
+            "default",
+            "defmodule",
+            "defp",
+            "del",
+            "delete",
+            "die",
+            "do",
+            "dyn",
+            "echo",
+            "elif",
+            "else",
+            "elseif",
+            "elsif",
+            "empty",
+            "end",
+            "enddeclare",
+            "endfor",
+            "endforeach",
+            "endif",
+            "endswitch",
+            "endwhile",
+            "ensure",
+            "enum",
+            "error",
+            "eval",
+            "except",
+            "exception",
+            "exec",
+            "exit",
+            "export",
+            "extends",
+            "extern",
+            "false",
+            "final",
+            "finally",
+            "float",
+            "fn",
+            "for",
+            "foreach",
+            "freeze",
+            "from",
+            "function",
+            "gen",
+            "global",
+            "goto",
+            "hash",
+            "if",
+            "impl",
+            "implements",
+            "import",
+            "in",
+            "include",
+            "initialize",
+            "instanceof",
+            "insteadof",
+            "int",
+            "interface",
+            "is",
+            "isset",
+            "iterable",
+            "jsonserializable",
+            "lambda",
+            "let",
+            "list",
+            "loop",
+            "macro",
+            "match",
+            "method",
+            "mixed",
+            "mod",
+            "module",
+            "move",
+            "mut",
+            "namespace",
+            "never",
+            "new",
+            "next",
+            "nil",
+            "nonlocal",
+            "not",
+            "null",
+            "numeric",
+            "object",
+            "object_id",
+            "or",
+            "override",
+            "package",
+            "parent",
+            "pass",
+            "print",
+            "priv",
+            "private",
+            "protected",
+            "prototype",
+            "pub",
+            "public",
+            "public_send",
+            "quote",
+            "raise",
+            "readonly",
+            "receive",
+            "redo",
+            "ref",
+            "require",
+            "rescue",
+            "resource",
+            "retry",
+            "return",
+            "self",
+            "send",
+            "static",
+            "stdclass",
+            "string",
+            "stringable",
+            "struct",
+            "super",
+            "switch",
+            "then",
+            "this",
+            "throw",
+            "throwable",
+            "trait",
+            "true",
+            "try",
+            "type",
+            "typeof",
+            "undef",
+            "undefined",
+            "unitenum",
+            "unless",
+            "unquote",
+            "unsafe",
+            "unset",
+            "unsized",
+            "until",
+            "use",
+            "var",
+            "virtual",
+            "void",
+            "when",
+            "where",
+            "while",
+            "with",
+            "xor",
+            "yield"
+          ]
+        },
+        "docs": {
+          "description": "Every reserved word as a value."
+        }
+      },
+      "class": {
+        "name": "class",
+        "origin": "component",
+        "pointer": "/components/schemas/class",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "type": {
+        "name": "type",
+        "origin": "component",
+        "pointer": "/components/schemas/type",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "end": {
+        "name": "end",
+        "origin": "component",
+        "pointer": "/components/schemas/end",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "self": {
+        "name": "self",
+        "origin": "component",
+        "pointer": "/components/schemas/self",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Self": {
+        "name": "Self",
+        "origin": "component",
+        "pointer": "/components/schemas/Self",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "None": {
+        "name": "None",
+        "origin": "component",
+        "pointer": "/components/schemas/None",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "nil": {
+        "name": "nil",
+        "origin": "component",
+        "pointer": "/components/schemas/nil",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "null": {
+        "name": "null",
+        "origin": "component",
+        "pointer": "/components/schemas/null",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "true": {
+        "name": "true",
+        "origin": "component",
+        "pointer": "/components/schemas/true",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "object": {
+        "name": "object",
+        "origin": "component",
+        "pointer": "/components/schemas/object",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Object": {
+        "name": "Object",
+        "origin": "component",
+        "pointer": "/components/schemas/Object",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "string": {
+        "name": "string",
+        "origin": "component",
+        "pointer": "/components/schemas/string",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "String": {
+        "name": "String",
+        "origin": "component",
+        "pointer": "/components/schemas/String",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "list": {
+        "name": "list",
+        "origin": "component",
+        "pointer": "/components/schemas/list",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "List": {
+        "name": "List",
+        "origin": "component",
+        "pointer": "/components/schemas/List",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Array": {
+        "name": "Array",
+        "origin": "component",
+        "pointer": "/components/schemas/Array",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Enum": {
+        "name": "Enum",
+        "origin": "component",
+        "pointer": "/components/schemas/Enum",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Error": {
+        "name": "Error",
+        "origin": "component",
+        "pointer": "/components/schemas/Error",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Hash": {
+        "name": "Hash",
+        "origin": "component",
+        "pointer": "/components/schemas/Hash",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Map": {
+        "name": "Map",
+        "origin": "component",
+        "pointer": "/components/schemas/Map",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Module": {
+        "name": "Module",
+        "origin": "component",
+        "pointer": "/components/schemas/Module",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Option": {
+        "name": "Option",
+        "origin": "component",
+        "pointer": "/components/schemas/Option",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Result": {
+        "name": "Result",
+        "origin": "component",
+        "pointer": "/components/schemas/Result",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Vec": {
+        "name": "Vec",
+        "origin": "component",
+        "pointer": "/components/schemas/Vec",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Kernel": {
+        "name": "Kernel",
+        "origin": "component",
+        "pointer": "/components/schemas/Kernel",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Optional": {
+        "name": "Optional",
+        "origin": "component",
+        "pointer": "/components/schemas/Optional",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "Exception": {
+        "name": "Exception",
+        "origin": "component",
+        "pointer": "/components/schemas/Exception",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "stdClass": {
+        "name": "stdClass",
+        "origin": "component",
+        "pointer": "/components/schemas/stdClass",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "function": {
+        "name": "function",
+        "origin": "component",
+        "pointer": "/components/schemas/function",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "struct": {
+        "name": "struct",
+        "origin": "component",
+        "pointer": "/components/schemas/struct",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "enum": {
+        "name": "enum",
+        "origin": "component",
+        "pointer": "/components/schemas/enum",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "interface": {
+        "name": "interface",
+        "origin": "component",
+        "pointer": "/components/schemas/interface",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "namespace": {
+        "name": "namespace",
+        "origin": "component",
+        "pointer": "/components/schemas/namespace",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "module": {
+        "name": "module",
+        "origin": "component",
+        "pointer": "/components/schemas/module",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "import": {
+        "name": "import",
+        "origin": "component",
+        "pointer": "/components/schemas/import",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "def": {
+        "name": "def",
+        "origin": "component",
+        "pointer": "/components/schemas/def",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      },
+      "new": {
+        "name": "new",
+        "origin": "component",
+        "pointer": "/components/schemas/new",
+        "shape": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "additional_properties": {
+            "policy": "unspecified"
+          }
+        }
+      }
+    },
+    "operations": [
+      {
+        "id": "class",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/class"
+        },
+        "pointer": "/paths/~1class/get",
+        "docs": {
+          "summary": "class",
+          "description": "class"
+        },
+        "parameters": [
+          {
+            "name": "class",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "class"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "class"
+          }
+        ]
+      },
+      {
+        "id": "def",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/def"
+        },
+        "pointer": "/paths/~1def/get",
+        "docs": {
+          "summary": "def",
+          "description": "def"
+        },
+        "parameters": [
+          {
+            "name": "def",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "def"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "def"
+          }
+        ]
+      },
+      {
+        "id": "delete",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/delete"
+        },
+        "pointer": "/paths/~1delete/get",
+        "docs": {
+          "summary": "delete",
+          "description": "delete"
+        },
+        "parameters": [
+          {
+            "name": "delete",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "delete"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "delete"
+          }
+        ]
+      },
+      {
+        "id": "end",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/end"
+        },
+        "pointer": "/paths/~1end/get",
+        "docs": {
+          "summary": "end",
+          "description": "end"
+        },
+        "parameters": [
+          {
+            "name": "end",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "end"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "end"
+          }
+        ]
+      },
+      {
+        "id": "fn",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/fn"
+        },
+        "pointer": "/paths/~1fn/get",
+        "docs": {
+          "summary": "fn",
+          "description": "fn"
+        },
+        "parameters": [
+          {
+            "name": "fn",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "fn"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "fn"
+          }
+        ]
+      },
+      {
+        "id": "function",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/function"
+        },
+        "pointer": "/paths/~1function/get",
+        "docs": {
+          "summary": "function",
+          "description": "function"
+        },
+        "parameters": [
+          {
+            "name": "function",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "function"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "function"
+          }
+        ]
+      },
+      {
+        "id": "import",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/import"
+        },
+        "pointer": "/paths/~1import/get",
+        "docs": {
+          "summary": "import",
+          "description": "import"
+        },
+        "parameters": [
+          {
+            "name": "import",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "import"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "import"
+          }
+        ]
+      },
+      {
+        "id": "initialize",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/initialize"
+        },
+        "pointer": "/paths/~1initialize/get",
+        "docs": {
+          "summary": "initialize",
+          "description": "initialize"
+        },
+        "parameters": [
+          {
+            "name": "initialize",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "initialize"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "initialize"
+          }
+        ]
+      },
+      {
+        "id": "receive",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/receive"
+        },
+        "pointer": "/paths/~1receive/get",
+        "docs": {
+          "summary": "receive",
+          "description": "receive"
+        },
+        "parameters": [
+          {
+            "name": "receive",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "receive"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "receive"
+          }
+        ]
+      },
+      {
+        "id": "return",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/return"
+        },
+        "pointer": "/paths/~1return/get",
+        "docs": {
+          "summary": "return",
+          "description": "return"
+        },
+        "parameters": [
+          {
+            "name": "return",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "return"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "return"
+          }
+        ]
+      },
+      {
+        "id": "self",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/self"
+        },
+        "pointer": "/paths/~1self/get",
+        "docs": {
+          "summary": "self",
+          "description": "self"
+        },
+        "parameters": [
+          {
+            "name": "self",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "self"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "self"
+          }
+        ]
+      },
+      {
+        "id": "super",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/super"
+        },
+        "pointer": "/paths/~1super/get",
+        "docs": {
+          "summary": "super",
+          "description": "super"
+        },
+        "parameters": [
+          {
+            "name": "super",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "super"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "super"
+          }
+        ]
+      },
+      {
+        "id": "type",
+        "declared_id": true,
+        "binding": {
+          "protocol": "http",
+          "method": "GET",
+          "path": "/type"
+        },
+        "pointer": "/paths/~1type/get",
+        "docs": {
+          "summary": "type",
+          "description": "type"
+        },
+        "parameters": [
+          {
+            "name": "type",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "type"
+            }
+          },
+          {
+            "name": "in",
+            "location": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "encoding": {
+              "as": "styled",
+              "style": "form",
+              "explode": true
+            },
+            "docs": {
+              "description": "in"
+            }
+          }
+        ],
+        "responses": [
+          {
+            "condition": {
+              "on": "status",
+              "code": 200
+            },
+            "description": "type"
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": []
+}
