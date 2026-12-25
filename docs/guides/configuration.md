@@ -96,5 +96,3 @@ curl http://localhost:8080/health
 
 The examples on this page do not serve API docs or limit requests. `/docs`, `/redoc` and `/openapi.json` exist only when
 `openapi` is set in ServerConfig with `enabled` set to `true`, and `429` responses need `rate_limit`.
-
-Use the mise tasks (`mise run docs:serve`) to iterate on examples locally.

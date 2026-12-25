@@ -30,7 +30,7 @@ Middleware handles behavior that many routes share, such as auth, rate limits, a
 
 Set the JWT or API key option on a route, and the Rust core rejects requests that fail the check.
 
-Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
+See [Authenticate a request](examples.md#authenticate-a-request) for programs with a JWT, a role and an API key.
 
 ### Observability
 

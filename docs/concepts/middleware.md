@@ -11,7 +11,7 @@ A route can set these options. The Python, Ruby and PHP `App` classes accept the
 - Rate limit
 - Request ID
 - JWT authentication, API key authentication, and authorization
-- Lifecycle hooks and an OpenRPC document
+- An OpenRPC document, which `GET /openrpc.json` serves when JSON-RPC is on
 
 The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. See [Middleware](../guides/middleware.md) for examples.
 
