@@ -116,6 +116,22 @@ RSpec.describe Spikard do
     expect([response.code, response["x-kind"], response.body]).to(eq(["418", "teapot", "short and stout"]))
   end
 
+  it "keeps nulls and nested arrays and converts a struct inside a Hash" do
+    response = request(:get, "/nested")
+
+    expect(response.code).to(eq("200"))
+    expect(json(response)).to(
+      eq([1, nil, [2, [nil, "a"]], {"owner" => {"name" => "Ada", "age" => 36}, "team" => nil}])
+    )
+  end
+
+  it "converts the structs in the content of an envelope" do
+    response = request(:get, "/accepted")
+
+    expect(response.code).to(eq("202"))
+    expect(json(response)).to(eq({"users" => [{"name" => "Ada", "age" => 36}]}))
+  end
+
   it "answers 500 when a handler raises and keeps running" do
     expect(request(:get, "/raise").code).to(eq("500"))
     expect(request(:get, "/items/7?tag=a").code).to(eq("200"))
