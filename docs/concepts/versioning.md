@@ -32,7 +32,7 @@ Each surface has one rule and one check. The last column says how much of that c
 | Rust crates `spikard`, `spikard-core`, `spikard-http` | Semver. Config structs and public enums are `#[non_exhaustive]`; errors are enums, never `String`. | `cargo semver-checks` against the last release | Runs on pull requests: `mise run rust:semver`. Before 1.0.0, the `breaking-change` label lets a break through. |
 | Third-party types in those crates | Only `http`, `bytes`, `serde_json` and `tower` service traits appear in stable signatures. Others are wrapped, or exposed behind an `unstable-*` feature. | Public-API snapshot test that fails on a foreign path | Runs on pull requests: `mise run rust:api:check`. It fails until the first snapshots are committed ([#147](https://github.com/Goldziher/spikard/issues/147)). [#170](https://github.com/Goldziher/spikard/issues/170) removes the foreign types. |
 | Tier 1 binding APIs | Semver on exported names and signatures. | Export snapshot per binding, compared in CI | Planned: [#147](https://github.com/Goldziher/spikard/issues/147), [#231](https://github.com/Goldziher/spikard/issues/231) |
-| C ABI (`spikard-ffi`) | Layouts and signatures change only in a major version. New functions arrive in minor versions. | Header drift check, and an ABI-version test in a C smoke test | Partial: `mise run alef:verify` compares the header with the Rust API, and `crates/spikard-ffi/tests/abi_memory.rs` tests handles and ownership. The ABI version and the C smoke test are planned: [#226](https://github.com/Goldziher/spikard/issues/226), [#251](https://github.com/Goldziher/spikard/issues/251) |
+| C ABI (`spikard-ffi`) | Layouts and signatures change only in a major version. New functions arrive in minor versions. | Header drift check, and an ABI-version test in a C smoke test | Planned: [#214](https://github.com/Goldziher/spikard/issues/214) for the header drift check, [#226](https://github.com/Goldziher/spikard/issues/226), [#251](https://github.com/Goldziher/spikard/issues/251) for the ABI version and the C smoke test. A weekly CI job runs `crates/spikard-ffi/tests/abi_memory.rs`, which tests handles and ownership, not the signatures. |
 | CLI and MCP server | Flags, exit codes, `--format json` output, and MCP tool input and output schemas follow semver. | Schema snapshot tests | Runs with the Rust tests: `crates/spikard-cli/tests/cli_json_output.rs` for the exit codes and the JSON output, and `crates/spikard-cli/tests/snapshots/mcp_tools.json` for the MCP schemas. No snapshot covers the flags. |
 | Generated projects | The layout of guaranteed output and the `spikard.toml` schema follow semver. | Code generation snapshot tests | Planned: [#339](https://github.com/Goldziher/spikard/issues/339) |
 
@@ -102,11 +102,12 @@ Example: an item deprecated in 1.3 still works in every later 1.x release and ca
 Every binding package is built from one workspace version, the one in the root `Cargo.toml`. Patch releases follow
 the same rule: no binding has a version number of its own.
 
-The preview crate `spikard-graphql` is the exception. It has the workspace version until 1.0.0 and stays below 1.0 after
-it: with the workspace version 1.2.3, the crate is 0.102.3. `mise run version:sync` derives that number.
+The preview crate `spikard-graphql` is the exception. It has the workspace version while that is 0.x, and stays
+below 1.0 after that. From 1.0.0-rc.1 on, its version is derived: 1.0.0-rc.1 becomes 0.100.0-rc.1, and 1.2.3 becomes
+0.102.3. `mise run version:sync` writes that number.
 
-Every version before 1.0.0, and every release candidate of the workspace, is published unchanged. From 1.0.0, Tier 1
-packages publish it as is. Tier 2 and Tier 3 packages publish it with a pre-release marker: 1.2.3 becomes
+The other packages publish every version before 1.0.0, and every release candidate, unchanged. From 1.0.0, Tier 1
+packages publish the workspace version as is. Tier 2 and Tier 3 packages add a pre-release marker: 1.2.3 becomes
 `1.2.3-rc.100`, which sorts after every release candidate and before 1.2.3. Most package managers install it only when
 you name the version. The C FFI, PHP and Swift packages take their version from the Git tag and carry no marker.
 `tier` in `alef.toml` sets the tier of a binding.
