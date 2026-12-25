@@ -5,7 +5,7 @@
 
 use super::{Step, StepProbe};
 use crate::CompressionConfig;
-use crate::error::{Error, FailureInfo};
+use crate::error::{ConfigError, Error, FailureInfo};
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING};
@@ -16,9 +16,13 @@ use http_body_util::Limited;
 use spikard_core::ProblemCode;
 use std::convert::Infallible;
 use tower::{ServiceExt, service_fn};
+use tower_http::CompressionLevel;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{And, NotForContentType, Predicate, SizeAbove};
 use tower_http::decompression::{DecompressionBody, RequestDecompression};
+
+const MAX_GZIP_QUALITY: u32 = 9;
+const MAX_BROTLI_QUALITY: u32 = 11;
 
 /// Compresses a response from the minimum size on, but no gRPC message, image, event stream or failure.
 pub(crate) type CompressionPredicate = And<
@@ -122,9 +126,30 @@ fn unsupported_coding() -> Response {
     response
 }
 
+/// Check a compression setting. `field` is its path, for example `compression`.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::InvalidValue`] for a quality that no enabled encoding has.
+pub(crate) fn check(field: &str, config: &CompressionConfig) -> Result<(), ConfigError> {
+    let (maximum, encoding) = if config.gzip && !config.brotli {
+        (MAX_GZIP_QUALITY, "gzip")
+    } else {
+        (MAX_BROTLI_QUALITY, "brotli")
+    };
+    if config.quality > maximum {
+        return Err(ConfigError::InvalidValue {
+            field: format!("{field}.quality"),
+            reason: format!("must be at most {maximum}, the highest quality of {encoding}"),
+        });
+    }
+    Ok(())
+}
+
 /// The layer that compresses the responses of an endpoint with `RoutePolicy::compression`.
 ///
 /// A configuration with both encodings off compresses nothing, so a route can turn off the setting of the server.
+/// Gzip uses its highest quality for one that only brotli has.
 pub(crate) fn response_layer(config: &CompressionConfig) -> CompressionLayer<CompressionPredicate> {
     let min_size = u64::try_from(config.min_size).unwrap_or(u64::MAX);
     let predicate = SizeAbove::new(min_size)
@@ -132,9 +157,12 @@ pub(crate) fn response_layer(config: &CompressionConfig) -> CompressionLayer<Com
         .and(NotForContentType::IMAGES)
         .and(NotForContentType::SSE)
         .and(is_not_a_failure as fn(StatusCode, Version, &HeaderMap, &Extensions) -> bool);
+    let quality = i32::try_from(config.quality).unwrap_or(i32::MAX);
     CompressionLayer::new()
         .gzip(config.gzip)
         .br(config.brotli)
+        // ~keep Each encoder cuts the value to its own maximum.
+        .quality(CompressionLevel::Precise(quality))
         .compress_when(predicate)
 }
 
@@ -323,6 +351,43 @@ mod tests {
         for (config, content_type, expected) in cases {
             let coding = response_coding(config.clone(), content_type).await;
             assert_eq!(coding.as_deref(), expected, "{config:?} {content_type}");
+        }
+    }
+
+    #[test]
+    fn a_quality_that_no_enabled_encoding_has_is_refused() {
+        let config = |gzip, brotli, quality| CompressionConfig {
+            gzip,
+            brotli,
+            quality,
+            ..CompressionConfig::default()
+        };
+
+        for accepted in [
+            CompressionConfig::default(),
+            config(true, true, 0),
+            config(true, true, 11),
+            config(false, true, 11),
+            config(true, false, 9),
+        ] {
+            assert!(check("compression", &accepted).is_ok(), "{accepted:?}");
+        }
+        for (refused, expected) in [
+            (
+                config(true, true, 12),
+                "compression.quality: must be at most 11, the highest quality of brotli",
+            ),
+            (
+                config(false, true, u32::MAX),
+                "compression.quality: must be at most 11, the highest quality of brotli",
+            ),
+            (
+                config(true, false, 10),
+                "compression.quality: must be at most 9, the highest quality of gzip",
+            ),
+        ] {
+            let error = check("compression", &refused).expect_err(expected);
+            assert_eq!(error.to_string(), expected);
         }
     }
 
