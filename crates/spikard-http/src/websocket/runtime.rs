@@ -145,7 +145,7 @@ async fn run(socket: WebSocket, connection: Connection) {
     debug!(websocket.connection.id = %id, "WebSocket client connected");
 
     let activity = Arc::new(Activity::default());
-    let (sender, queue) = WebSocketSender::channel(endpoint.settings.send_buffer, endpoint.schemas.clone());
+    let (sender, queue) = WebSocketSender::channel(id, endpoint.settings.send_buffer, endpoint.schemas.clone());
     let (sink, source) = socket.split();
     let (end, ended) = oneshot::channel();
     let writer = Writer {

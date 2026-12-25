@@ -7,7 +7,7 @@ use super::policy::RoutePolicy;
 use super::request_extraction::extract_headers;
 use super::route_table::template_of;
 use crate::di_handler::call_with_dependencies;
-use crate::error::Error;
+use crate::error::{Error, loggable_failures};
 use crate::lifecycle::{HookOutcome, RequestHook, run_request_hooks, run_response_hooks};
 use crate::middleware::multipart::MultipartLimits;
 use crate::response::into_axum;
@@ -24,9 +24,6 @@ use spikard_core::di::DependencyContainer;
 use spikard_core::{ProblemFieldError, ResponseBody};
 use std::ops::ControlFlow;
 use std::sync::Arc;
-
-/// Most failures of one response that a log event lists.
-const MAX_LOGGED_FAILURES: usize = 20;
 
 /// Everything that steps 10 to 13 need for one route. Built once, with the router.
 pub(crate) struct RouteRuntime {
@@ -217,16 +214,10 @@ fn check_response(runtime: &RouteRuntime, response: &HttpResponse) -> Result<(),
         return Err(Error::ResponseValidation { errors });
     }
 
-    // ~keep The location and the type only: the other parts of a failure can hold data of the response.
-    let failures: Vec<String> = errors
-        .iter()
-        .take(MAX_LOGGED_FAILURES)
-        .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
-        .collect();
     tracing::warn!(
         code = ProblemCode::ResponseValidationFailed.as_str(),
         count = errors.len(),
-        failures = ?failures,
+        failures = ?loggable_failures(&errors),
         "the response does not match its schema"
     );
     Ok(())

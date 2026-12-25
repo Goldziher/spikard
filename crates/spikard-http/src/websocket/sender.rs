@@ -2,6 +2,8 @@
 
 use super::message::{CloseFrame, WebSocketPayload, WebSocketSendError};
 use crate::asyncapi::ChannelSchemas;
+use crate::connection::ConnectionId;
+use crate::error::loggable_failures;
 use serde::Serialize;
 use serde_json::Value;
 use spikard_core::{ConnectionClosed, TrySendError};
@@ -9,6 +11,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
+use tracing::error;
 
 /// What waits for the task that writes to the socket.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,6 +28,7 @@ pub(super) enum Outbound {
 #[derive(Clone)]
 #[cfg_attr(alef, alef(skip))]
 pub struct WebSocketSender {
+    id: ConnectionId,
     queue: mpsc::Sender<Outbound>,
     closing: Arc<AtomicBool>,
     schemas: Option<ChannelSchemas>,
@@ -34,9 +38,14 @@ impl WebSocketSender {
     /// A sender with room for `capacity` messages, and the queue that the writer of the connection empties.
     ///
     /// The connection is closed for every clone when the receiver is dropped.
-    pub(super) fn channel(capacity: usize, schemas: Option<ChannelSchemas>) -> (Self, mpsc::Receiver<Outbound>) {
+    pub(super) fn channel(
+        id: ConnectionId,
+        capacity: usize,
+        schemas: Option<ChannelSchemas>,
+    ) -> (Self, mpsc::Receiver<Outbound>) {
         let (queue, outbound) = mpsc::channel(capacity);
         let sender = Self {
+            id,
             queue,
             closing: Arc::default(),
             schemas,
@@ -61,7 +70,7 @@ impl WebSocketSender {
     /// # Errors
     ///
     /// Returns the message when the buffer is full, when the connection is closed, or when the message does not match
-    /// the schema of the route.
+    /// the schema of the route. The log says why a message does not match.
     pub fn try_send(&self, message: WebSocketPayload) -> Result<(), TrySendError<WebSocketPayload>> {
         if self.check(&message).is_err() {
             return Err(TrySendError::Rejected(message));
@@ -125,12 +134,29 @@ impl WebSocketSender {
         Ok(())
     }
 
+    /// Check a message against the outbound schemas. A failure is logged without the message.
     fn check(&self, message: &WebSocketPayload) -> Result<(), WebSocketSendError> {
         let Some(schemas) = self.schemas.as_ref().filter(|schemas| schemas.has_outbound()) else {
             return Ok(());
         };
-        let value: Value = serde_json::from_slice(message.as_bytes()).map_err(WebSocketSendError::Encode)?;
-        schemas.check_outbound(None, &value).map_err(WebSocketSendError::Schema)
+        let value: Value = serde_json::from_slice(message.as_bytes()).map_err(|error| {
+            error!(
+                websocket.connection.id = %self.id,
+                json.error.line = error.line(),
+                json.error.column = error.column(),
+                "a message is not JSON and was not sent"
+            );
+            WebSocketSendError::Encode(error)
+        })?;
+        schemas.check_outbound(None, &value).map_err(|failures| {
+            error!(
+                websocket.connection.id = %self.id,
+                count = failures.len(),
+                failures = ?loggable_failures(&failures),
+                "a message does not match the schemas of its channel and was not sent"
+            );
+            WebSocketSendError::Schema(failures)
+        })
     }
 }
 
@@ -157,7 +183,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_full_buffer_returns_the_message_and_holds_send_back() {
-        let (sender, mut outbound) = WebSocketSender::channel(1, None);
+        let (sender, mut outbound) = WebSocketSender::channel(ConnectionId::next(), 1, None);
         sender.send(text("a")).await.expect("room for one");
         assert_eq!(sender.try_send(text("b")), Err(TrySendError::Full(text("b"))));
 
@@ -175,7 +201,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_close_follows_the_queued_messages_and_ends_every_clone() {
-        let (sender, mut outbound) = WebSocketSender::channel(4, None);
+        let (sender, mut outbound) = WebSocketSender::channel(ConnectionId::next(), 4, None);
         let clone = sender.clone();
         sender.send(text("last")).await.expect("open");
 
@@ -195,7 +221,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_the_first_end_of_a_connection_counts() {
-        let (sender, mut outbound) = WebSocketSender::channel(4, None);
+        let (sender, mut outbound) = WebSocketSender::channel(ConnectionId::next(), 4, None);
         sender.send(text("queued")).await.expect("open");
 
         assert!(sender.shut());
@@ -207,14 +233,14 @@ mod tests {
         assert_eq!(outbound.recv().await, Some(Outbound::Message(text("queued"))));
         assert!(outbound.try_recv().is_err());
 
-        let (sender, _outbound) = WebSocketSender::channel(4, None);
+        let (sender, _outbound) = WebSocketSender::channel(ConnectionId::next(), 4, None);
         sender.close(normal()).await.expect("first close");
         assert!(!sender.shut());
     }
 
     #[tokio::test]
     async fn a_dropped_queue_closes_the_connection() {
-        let (sender, outbound) = WebSocketSender::channel(1, None);
+        let (sender, outbound) = WebSocketSender::channel(ConnectionId::next(), 1, None);
 
         drop(outbound);
 
@@ -228,7 +254,7 @@ mod tests {
     async fn a_message_that_does_not_match_the_schema_is_not_queued() {
         let schema = json!({"type": "object", "required": ["id"]});
         let schemas = ChannelSchemas::new(None, Some(&schema)).expect("valid schema");
-        let (sender, mut outbound) = WebSocketSender::channel(4, Some(schemas));
+        let (sender, mut outbound) = WebSocketSender::channel(ConnectionId::next(), 4, Some(schemas));
 
         assert!(matches!(
             sender.send_json(&json!({})).await,

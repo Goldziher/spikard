@@ -9,9 +9,13 @@ use log_capture::CapturedLogs;
 use serde_json::{Value, json};
 use spikard_http::{
     AsyncApiError, Error, ProblemDetails, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer,
-    SseRoute, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute,
-    WebSocketSendError, WebSocketSender,
+    SseRoute, TrySendError, WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload,
+    WebSocketRoute, WebSocketSendError, WebSocketSender,
 };
+use std::sync::LazyLock;
+
+/// What this binary logs. The two tests that read it look for different messages.
+static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_globally);
 
 const FIXTURES: &str = include_str!("../../../fixtures/asyncapi.json");
 
@@ -88,15 +92,20 @@ async fn invalid_inbound_message_is_rejected() {
     assert_eq!(rejected, 2);
 }
 
-/// Sends a reply without the field `handled` first, and then says whether the sender refused it.
+/// Sends a reply without the field `handled` in two ways, and then says how often the sender refused it.
 struct Careless;
 
 impl WebSocketHandler for Careless {
     async fn on_message(&mut self, socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
-        let refused = match socket.send_json(&json!({"text": "incomplete"})).await {
-            Err(WebSocketSendError::Schema(failures)) => failures.len(),
-            _ => 0,
-        };
+        let incomplete = json!({"text": "incomplete"});
+        let mut refused = 0;
+        if matches!(socket.send_json(&incomplete).await, Err(WebSocketSendError::Schema(_))) {
+            refused += 1;
+        }
+        let incomplete = WebSocketPayload::Text(incomplete.to_string());
+        if matches!(socket.try_send(incomplete), Err(TrySendError::Rejected(_))) {
+            refused += 1;
+        }
         let reply = json!({"text": "complete", "handled": refused});
         socket.send_json(&reply).await.map_err(Error::internal)
     }
@@ -104,6 +113,7 @@ impl WebSocketHandler for Careless {
 
 #[tokio::test]
 async fn invalid_outbound_websocket_message_is_refused() {
+    let logs = &*LOGS;
     let fixture = fixture("asyncapi_runtime_ws_reject");
     let server = serve_websocket(&fixture, |_: WebSocketContext| async { Ok(Careless) });
     let mut client = server.get_websocket("/chat").await.into_websocket().await;
@@ -112,9 +122,22 @@ async fn invalid_outbound_websocket_message_is_refused() {
         .send_json(&json!({"text": "hello", "author": {"name": "Ada"}}))
         .await;
 
-    // The first message on the wire is the second one of the handler. ~keep
+    // The first message on the wire is the last one of the handler. ~keep
     let answer: Value = client.receive_json().await;
-    assert_eq!(answer, json!({"text": "complete", "handled": 1}));
+    assert_eq!(answer, json!({"text": "complete", "handled": 2}));
+    let refused: Vec<_> = logs
+        .events()
+        .into_iter()
+        .filter(|event| event.has_message("a message does not match the schemas of its channel and was not sent"))
+        .collect();
+    assert_eq!(refused.len(), 2, "{refused:?}");
+    for event in &refused {
+        assert!(event.field("websocket.connection.id").is_some(), "{event:?}");
+        assert_eq!(event.field("count"), Some("1"));
+        assert_eq!(event.field("failures"), Some(r#"["body.handled: missing"]"#));
+    }
+    // The text of a refused message. ~keep
+    assert!(!format!("{refused:?}").contains("incomplete"), "{refused:?}");
 }
 
 struct Script(std::vec::IntoIter<SseEvent>);
@@ -154,7 +177,7 @@ fn read_events(stream: &str) -> Vec<Value> {
 
 #[tokio::test]
 async fn invalid_outbound_sse_event_is_dropped() {
-    let logs = CapturedLogs::install_globally();
+    let logs = &*LOGS;
     let fixture = fixture("asyncapi_runtime_sse_drop");
     let events = fixture["runtime"]["events"].clone();
     let route = SseRoute::new("/orders", move |_: SseContext| {
@@ -196,6 +219,26 @@ fn a_route_from_an_unknown_channel_is_refused() {
 
     assert!(
         matches!(&error, AsyncApiError::UnknownChannel(name) if name == "chat/lobby"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_event_stream_from_a_channel_that_only_receives_is_refused() {
+    let mut fixture = fixture("asyncapi_runtime_ws_reject");
+    fixture["spec"]["operations"]
+        .as_object_mut()
+        .expect("operations")
+        .remove("sendEcho")
+        .expect("the operation that sends");
+
+    let route = SseRoute::new("/chat", |_: SseContext| async { Ok(script(&json!([]))) });
+    let error = route
+        .from_asyncapi(&fixture["spec"], channel(&fixture))
+        .expect_err("nothing to check the events with");
+
+    assert!(
+        matches!(&error, AsyncApiError::NoOutboundMessages(name) if name == "chat/room"),
         "{error}"
     );
 }

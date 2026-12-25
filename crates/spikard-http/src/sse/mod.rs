@@ -129,7 +129,7 @@ impl<F: SseProducerFactory> SseRoute<F> {
     }
 
     /// Check the data of the events with the outbound schemas. The client does not get an event that does not match, and
-    /// the stream goes on. The log has the failure.
+    /// the stream goes on. The log has the failure. Inbound schemas have no effect.
     #[must_use]
     pub fn schemas(mut self, schemas: ChannelSchemas) -> Self {
         self.options.schemas = Some(schemas);
@@ -140,9 +140,15 @@ impl<F: SseProducerFactory> SseRoute<F> {
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`ChannelSchemas::from_asyncapi`].
+    /// Returns the errors of [`ChannelSchemas::from_asyncapi`], and [`AsyncApiError::NoOutboundMessages`] when the
+    /// channel has schemas only for messages with a `receive` operation. The document describes the server, not the
+    /// client.
     pub fn from_asyncapi(self, spec: &Value, channel: &str) -> Result<Self, AsyncApiError> {
-        Ok(self.schemas(ChannelSchemas::from_asyncapi(spec, channel)?))
+        let schemas = ChannelSchemas::from_asyncapi(spec, channel)?;
+        if !schemas.has_outbound() {
+            return Err(AsyncApiError::NoOutboundMessages(channel.to_string()));
+        }
+        Ok(self.schemas(schemas))
     }
 
     /// Forget the type of the factory, so that routes with different producers fit in one list.

@@ -2,6 +2,7 @@ use super::message::{CloseReason, WebSocketPayload, WebSocketSendError};
 use super::runtime::{check_message, handler_failed, loggable_socket_error, refuse_handshake};
 use super::sender::WebSocketSender;
 use crate::asyncapi::{AsyncApiError, ChannelSchemas};
+use crate::connection::ConnectionId;
 use crate::error::Error;
 use axum::extract::{FromRequestParts, WebSocketUpgrade};
 use axum::http::{Request, header};
@@ -201,6 +202,20 @@ fn a_failure_without_a_condition_of_its_own_masks_the_value() {
 }
 
 #[test]
+fn the_answer_to_a_message_with_many_failures_is_short() {
+    let schemas = inbound(&json!({ "type": "array", "items": { "type": "string" } }));
+    let message = WebSocketPayload::Text(format!("[1{}]", ",1".repeat(500_000)));
+
+    let problem = check_message(Some(&schemas), &message)
+        .expect_err("the items are not strings")
+        .to_problem();
+
+    assert_eq!(problem.errors.len(), 100);
+    let answer = problem.to_json().expect("a problem document");
+    assert!(answer.len() < 32 * 1024, "{} bytes", answer.len());
+}
+
+#[test]
 fn a_catastrophic_pattern_checks_an_adversarial_message_in_bounded_time() {
     let (sender, receiver) = std::sync::mpsc::channel();
     // On its own thread, so a hang fails the test instead of blocking it. ~keep
@@ -391,7 +406,7 @@ fn a_route_for_json_refuses_binary_messages_and_text_that_is_not_json() {
 #[tokio::test]
 async fn only_an_error_of_the_own_closed_connection_is_not_a_failure() {
     let closed_elsewhere = || Error::internal(WebSocketSendError::Closed(ConnectionClosed));
-    let (sender, queue) = WebSocketSender::channel(1, None);
+    let (sender, queue) = WebSocketSender::channel(ConnectionId::next(), 1, None);
 
     // The sender of another connection is closed, not this one. ~keep
     assert_eq!(handler_failed(&closed_elsewhere(), &sender), CloseReason::HandlerFailed);

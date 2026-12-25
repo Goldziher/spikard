@@ -19,8 +19,17 @@ use std::time::Duration;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Most entries of [`Error::ResponseValidation`] that one log event lists.
+/// Most failures of a validation that one log event lists.
 const MAX_LOGGED_FAILURES: usize = 20;
+
+/// The location and the type of the first failures, for the log. The other parts of a failure can hold rejected data.
+pub(crate) fn loggable_failures(failures: &[ProblemFieldError]) -> Vec<String> {
+    failures
+        .iter()
+        .take(MAX_LOGGED_FAILURES)
+        .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
+        .collect()
+}
 
 /// Body of a response whose problem document cannot be serialized.
 const FALLBACK_PROBLEM: &str = r#"{"type":"https://goldziher.github.io/spikard/errors/internal-server-error","title":"Internal Server Error","status":500,"code":"internal_server_error"}"#;
@@ -310,13 +319,7 @@ impl Error {
             return;
         }
         let failures = match self {
-            Self::ResponseValidation { errors } => Some(
-                errors
-                    .iter()
-                    .take(MAX_LOGGED_FAILURES)
-                    .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
-                    .collect::<Vec<_>>(),
-            ),
+            Self::ResponseValidation { errors } => Some(loggable_failures(errors)),
             _ => None,
         };
         tracing::error!(

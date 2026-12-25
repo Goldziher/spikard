@@ -30,6 +30,9 @@ pub enum AsyncApiError {
     /// No message of the channel has a schema
     #[error("channel {0:?} has no message with a payload schema")]
     NoMessages(String),
+    /// The channel of a server-sent events route has schemas only for the messages that it receives
+    #[error("channel {0:?} sends no message with a payload schema")]
+    NoOutboundMessages(String),
     /// The `$ref` of a channel, an operation, a message or a payload points to nothing in the document
     #[error("reference {0:?} does not resolve")]
     UnresolvedReference(String),

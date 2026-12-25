@@ -5,7 +5,7 @@ use super::context::SseContext;
 use super::{DynSseFactory, DynSseProducer, SseEvent};
 use crate::asyncapi::ChannelSchemas;
 use crate::connection::{Cancellation, ConnectionId, Handshake};
-use crate::error::Error;
+use crate::error::{Error, loggable_failures};
 use crate::response::sse_event_into_axum;
 use crate::server::connection_limit::ConnectionPermit;
 use crate::server::idle::{IdleLimit, end_when_silent};
@@ -23,9 +23,6 @@ use tokio::sync::mpsc;
 use tokio_util::sync::DropGuard;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error};
-
-/// Most failures of one event that a log entry lists.
-const MAX_LOGGED_FAILURES: usize = 20;
 
 /// Everything that the connections of one route share.
 pub(super) struct Endpoint {
@@ -175,17 +172,11 @@ async fn queue_events(
             schemas.check_outbound(event.event_type(), event.data())
         });
         if let Err(failures) = checked {
-            // The other parts of a failure can hold data of the event. ~keep
-            let logged: Vec<String> = failures
-                .iter()
-                .take(MAX_LOGGED_FAILURES)
-                .map(|failure| format!("{}: {}", failure.loc.join("."), failure.error_type))
-                .collect();
             error!(
                 connection_id = %id,
                 event_type = event.event_type(),
                 count = failures.len(),
-                failures = ?logged,
+                failures = ?loggable_failures(&failures),
                 "an event does not match the schemas of its channel and was not sent"
             );
             // A producer that is always ready would otherwise keep the thread. ~keep
