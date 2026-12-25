@@ -77,7 +77,10 @@ jobs:
               - "docs/errors/**"
               - "docs/mcp.md"
               - "docs/snippets/rust/dependency_injection.md"
+              - "examples/python/openapi/**"
+              - "examples/ruby/openapi/**"
               - "examples/sql/**"
+              - "examples/typescript/openapi/**"
               - "fixtures/**"
               - "packages/elixir/.credo.exs"
               - "packages/elixir/.formatter.exs"
@@ -252,11 +255,12 @@ jobs:
       - name: Install Ruby binding dependencies
         if: ${{ !cancelled() }}
         working-directory: packages/ruby
-        # ~keep The quality gates of spikard-cli load generated Ruby models, which need dry-struct. alef writes the
-        # ~keep Gemfile, so the gem is installed beside the bundle.
+        # ~keep The quality gates of spikard-cli load generated Ruby code, which needs dry-struct and graphql. alef
+        # ~keep writes the Gemfile, so the gems are installed beside the bundle.
         run: |
           bundle install
           gem install dry-struct --version '~> 1.6' --no-document
+          gem install graphql --version '~> 2.6' --no-document
 
       - name: Run Rust tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
