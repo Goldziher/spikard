@@ -36,6 +36,7 @@ tracing.workspace = true
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
 tower = { workspace = true, features = ["util"] }
+# tests/startup_logging.rs includes ../spikard-http/tests/common/log_capture.rs, which uses it. ~keep
 tracing-subscriber.workspace = true
 
 [lints]
