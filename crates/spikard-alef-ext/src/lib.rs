@@ -118,11 +118,11 @@ impl Extension for HttpExtension {
     /// bindings pass — cannot reach it. This scaffold hook rewrites the CJS wrapper
     /// to also spread the ergonomic `app.cjs` exports (shadowing the low-level
     /// `App`), appends the type re-export to `index.d.ts`, and adds the zod runtime
-    /// dependencies to `package.json`. Every rewrite is idempotent.
+    /// dependencies to `package.json`. Every Node rewrite is idempotent.
     ///
     /// # Errors
     ///
-    /// Never fails; always returns `Ok(())`.
+    /// Returns an error if the scaffolded Elixir `mix.exs` has a form the rewrite does not recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -143,7 +143,10 @@ impl Extension for HttpExtension {
             // extension hook, so golangci lints its alef-owned identifiers; we exclude
             // the revive linter on that file in the scaffolded golangci config.
             Language::Go => emit::go::wire_golangci_service_exclusion(files),
-            Language::Elixir => emit::rustler::wire_nif_source_lint_scope(files),
+            Language::Elixir => {
+                emit::rustler::wire_nif_source_lint_scope(files);
+                emit::rustler::compile_lib_only(files)?;
+            }
             _ => {}
         }
         Ok(())
@@ -170,7 +173,10 @@ impl Extension for HttpExtension {
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo.
     ///
-    /// The Elixir and JNI routes make no change yet.
+    /// For Elixir, also pass the server configuration to the native app; see
+    /// [`emit::rustler::transform`].
+    ///
+    /// The JNI route makes no change.
     ///
     /// # Errors
     ///
@@ -192,7 +198,7 @@ impl Extension for HttpExtension {
             Language::Python => emit::pyo3::transform(api, files)?,
             Language::Ruby => emit::magnus::transform(api, files)?,
             Language::Php => emit::php::transform(files)?,
-            Language::Elixir => emit::rustler::transform(files)?,
+            Language::Elixir => emit::rustler::transform(api, files)?,
             Language::Jni => emit::jni::transform(files)?,
             _ => {}
         }

@@ -5,8 +5,10 @@ use anyhow::Result;
 
 /// Rewrite the JNI bindings.
 ///
-/// Makes no change yet. `files` holds `crates/spikard-jni/src/lib.rs` only. That file does not
-/// declare a `service` module, so the `service.rs` alef writes beside it is not compiled.
+/// Makes no change. There is no running app to configure: `crates/spikard-jni/src/lib.rs` does not
+/// declare a `service` module, so the `nativeAppNew` and `nativeAppRun` functions in the
+/// `service.rs` alef writes beside it are not compiled, and no Kotlin or Java source declares them.
+/// The Java package runs its app through the C FFI library instead.
 ///
 /// # Errors
 ///

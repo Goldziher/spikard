@@ -43,13 +43,22 @@ pub fn take_over(api: &ApiSurface, language: Language, files: &mut Vec<Generated
     if api.services.is_empty() {
         return Ok(());
     }
+    install(render_file(api, language, ALEF_SERVICE_FILE)?, files)
+}
+
+/// Render the file named `file_name` that alef writes for the services of `language`.
+///
+/// # Errors
+///
+/// Returns an error if `alef.toml` cannot be read or resolved, or if alef renders no such file.
+pub fn render_file(api: &ApiSurface, language: Language, file_name: &str) -> Result<GeneratedFile> {
     let raw = std::fs::read_to_string(ALEF_CONFIG).with_context(|| format!("failed to read {ALEF_CONFIG}"))?;
     let config = crate_config(&raw, &api.crate_name)?;
-    install(render(api, language, &config)?, files)
+    render_named(api, language, &config, file_name)
 }
 
 /// Resolve the configuration of one crate from the text of `alef.toml`.
-fn crate_config(raw: &str, crate_name: &str) -> Result<ResolvedCrateConfig> {
+pub(super) fn crate_config(raw: &str, crate_name: &str) -> Result<ResolvedCrateConfig> {
     let config: NewAlefConfig = toml::from_str(raw).with_context(|| format!("failed to parse {ALEF_CONFIG}"))?;
     config
         .resolve()
@@ -59,14 +68,19 @@ fn crate_config(raw: &str, crate_name: &str) -> Result<ResolvedCrateConfig> {
         .with_context(|| format!("{ALEF_CONFIG} has no crate named {crate_name:?}"))
 }
 
-/// Render the Rust service glue for `language` as alef does.
-fn render(api: &ApiSurface, language: Language, config: &ResolvedCrateConfig) -> Result<GeneratedFile> {
+/// Render the service file named `file_name` for `language` as alef does.
+pub(super) fn render_named(
+    api: &ApiSurface,
+    language: Language,
+    config: &ResolvedCrateConfig,
+    file_name: &str,
+) -> Result<GeneratedFile> {
     try_get_backend(language)
         .with_context(|| format!("alef has no backend for {language}"))?
         .generate_service_api(api, config)?
         .into_iter()
-        .find(|file| file.path.file_name().is_some_and(|name| name == ALEF_SERVICE_FILE))
-        .with_context(|| format!("alef rendered no {ALEF_SERVICE_FILE} for {language}"))
+        .find(|file| file.path.file_name().is_some_and(|name| name == file_name))
+        .with_context(|| format!("alef rendered no {file_name} for {language}"))
 }
 
 /// Add `service` under [`SERVICE_FILE`] and redirect the module declaration in the `lib.rs` beside it.
@@ -80,7 +94,7 @@ fn install(mut service: GeneratedFile, files: &mut Vec<GeneratedFile>) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::{crate_config, install, render, take_over};
+    use super::{ALEF_SERVICE_FILE, crate_config, install, render_named, take_over};
     use alef::core::backend::GeneratedFile;
     use alef::core::config::Language;
     use alef::core::ir::{ApiSurface, EntrypointDef, EntrypointKind, MethodDef, ServiceDef, TypeRef};
@@ -157,7 +171,7 @@ mod tests {
             (Language::Python, "crates/spikard-py/src/service.rs"),
             (Language::Ruby, "packages/ruby/ext/spikard_rb/src/service.rs"),
         ] {
-            let service = render(&api, language, &config).unwrap();
+            let service = render_named(&api, language, &config, ALEF_SERVICE_FILE).unwrap();
             assert_eq!(service.path, Path::new(path));
             assert_eq!(
                 service.content.matches("let mut owner = spikard::App::new();").count(),
