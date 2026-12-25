@@ -65,6 +65,35 @@ class SanitizeFfiTests(unittest.TestCase):
             with self.subTest(output=output):
                 assert error_of(sanitize_ffi.checks_run, output)
 
+    def test_should_require_the_smoke_test_to_run_checks(self) -> None:
+        """A smoke test that exits 0 fails the command unless it reports a positive number of checks."""
+        for output, expected in (
+            ("noise\n12 checks, 0 failures\n", None),
+            ("0 checks, 0 failures\n", "positive number of checks"),
+            ("12 checks, 1 failures\n", "positive number of checks"),
+            ("", "positive number of checks"),
+        ):
+            outputs = {"ownership": "checks: 3, failures: 0\n", "smoke": output}
+            with (
+                self.subTest(output=output),
+                mock.patch.multiple(
+                    sanitize_ffi,
+                    build_library=mock.Mock(return_value={"spikard_ffi": [Path("libspikard_ffi.so")]}),
+                    require_symbol=mock.Mock(),
+                    compile_c=lambda source, _library: Path(source.stem),
+                    run_planted=mock.Mock(),
+                    run_clean=lambda program, outputs=outputs: outputs[program.name],
+                ),
+                redirect_stdout(io.StringIO()) as printed,
+            ):
+                error = error_of(sanitize_ffi.check_c_abi)
+                if expected is None:
+                    assert error is None
+                    assert "12 C smoke test checks passed" in printed.getvalue()
+                else:
+                    assert expected in str(error)
+                    assert "smoke" not in printed.getvalue()
+
     def test_should_require_every_miri_test_to_run(self) -> None:
         """Too few, too many, failed and missing tests are errors."""
         result = "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\n"

@@ -50,6 +50,7 @@ ADDRESS_REPORT = re.compile(r"ERROR: AddressSanitizer")
 LEAK = re.compile(r"^(?:Direct|Indirect) leak of [^\n]*\n((?:[ \t]+#\d+ [^\n]*(?:\n|\Z))*)", re.MULTILINE)
 SANITIZER_RUNTIME = re.compile(r"\(lib(?:asan|clang_rt\.asan)[^)]*\)")
 CHECKS = re.compile(r"^checks: (\d+), failures: 0$", re.MULTILINE)
+SMOKE_CHECKS = re.compile(r"^(\d+) checks, 0 failures$", re.MULTILINE)
 MIRI_RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", re.MULTILINE)
 RUST_TEST = re.compile(r"^#\[test\]$", re.MULTILINE)
 JNI_EXPORT = re.compile(r"\bT (Java_dev_spikard_SpikardBridge_\w+)")
@@ -95,9 +96,9 @@ def must_run(command: list[str | Path], environment: dict[str, str] | None = Non
     return output
 
 
-def checks_run(output: str) -> int:
+def checks_run(output: str, pattern: re.Pattern[str] = CHECKS) -> int:
     """The number of checks a test program reported, which has to be positive."""
-    match = CHECKS.search(output)
+    match = pattern.search(output)
     if not match or int(match[1]) == 0:
         raise CheckError("the test program did not report a positive number of checks without failures")
     return int(match[1])
@@ -224,8 +225,8 @@ def check_c_abi() -> None:
     report("ASan and LSan: found the planted leak and the planted use after free")
     report(f"ASan and LSan: {checks_run(run_clean(ownership))} C ABI checks passed without a report")
 
-    run_clean(compile_c(SMOKE_TEST, library))
-    report("ASan and LSan: the C smoke test passed without a report")
+    smoke = checks_run(run_clean(compile_c(SMOKE_TEST, library)), SMOKE_CHECKS)
+    report(f"ASan and LSan: {smoke} C smoke test checks passed without a report")
 
 
 def compile_handles(files: dict[str, list[Path]]) -> Path:

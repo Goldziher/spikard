@@ -1,9 +1,11 @@
 /* Create, use and free C ABI objects from C, for AddressSanitizer and LeakSanitizer.
  *
  * Built and run by `scripts/ci/python/sanitize_ffi.py c-abi`. Prints the number of checks and exits
- * 1 when one fails. With an argument it plants one defect instead, to show that the sanitizers
- * report it: ownership leak            skips spikard_free_string ownership use-after-free  reads a
- * string after spikard_free_string
+ * 1 when one fails.
+ *
+ * With an argument it plants one defect instead, to show that the sanitizers report it. The
+ * argument `leak` skips spikard_free_string. The argument `use-after-free` reads a string after
+ * spikard_free_string.
  */
 #include "spikard.h"
 
