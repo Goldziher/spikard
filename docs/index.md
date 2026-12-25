@@ -38,7 +38,7 @@ spikard generate openapi openapi.yaml --lang python --dto msgspec --output api
 Write the body of `create_order`, then start the service with `python -m api.handlers`. A request that does not match the
 document gets a `422` response before your handler runs. The finished project, with its tests, is in
 [examples/python/openapi](https://github.com/Goldziher/spikard/tree/main/examples/python/openapi); the other examples hold the same service in
-[TypeScript](https://github.com/Goldziher/spikard/tree/main/examples/typescript/openapi), [Ruby](https://github.com/Goldziher/spikard/tree/main/examples/ruby/openapi) and [Rust](https://github.com/Goldziher/spikard/tree/main/examples/rust/openapi).
+[TypeScript](https://github.com/Goldziher/spikard/tree/main/examples/typescript/openapi), [Ruby](https://github.com/Goldziher/spikard/tree/main/examples/ruby/openapi) and [Rust](https://github.com/Goldziher/spikard/tree/main/examples/rust/openapi). In Ruby, a value outside a limit such as `minimum` gets a `500` response for now.
 
 ## Hello Route (pick a binding)
 
