@@ -20,6 +20,7 @@ ruby = "4.0.10"
 zig = "0.17.1"
 # Poly release attestations are issued by polylint/polylint. ~keep
 "github:polylint/polylint" = "0.39.0"
+"github:Goldziher/adrlint" = "0.5.4"
 cargo-deny = "0.20.2"
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 "github:rustwasm/wasm-pack" = "0.15.2"
@@ -86,6 +87,7 @@ run = [
   { task = "format:check" },
   { task = "lint" },
   { task = "docs:check" },
+  { task = "adr:check" },
   { task = "ci:workflows:check" },
 ]
 
@@ -566,6 +568,11 @@ run = "zig build test"
 [tasks."docs:check"]
 description = "Check that every language manifest matches the Cargo.toml workspace version"
 run = "{{vars.alef}} validate versions"
+
+[tasks."adr:check"]
+description = "Lint the ADR log and check that no locked decision changed"
+# adrlint prints the number of files it checked, and exits 2 when it finds no ADR log. ~keep
+run = ["adrlint lint", "adrlint lock --check"]
 
 [tasks."docs:gaps"]
 description = "Report documentation snippet coverage gaps (informational; exits non-zero while gaps exist)"
