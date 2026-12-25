@@ -163,8 +163,9 @@ def test_an_operation_needs_its_credentials(url: str, path: str, headers: dict[s
     assert _status(url + path, headers) == status
 
 
-@pytest.mark.parametrize(("headers", "status"), [(_token(), 401), (KEY, 401), (_token() | KEY, 200)])
+@pytest.mark.parametrize(("headers", "status"), [(_token(), 401), (KEY, 401), (_token() | KEY, 201)])
 def test_two_schemes_are_needed_together(url: str, headers: dict[str, str], status: int) -> None:
+    # The handler returns a model, and the specification documents 201 for it.
     assert _status(f"{url}/reports/7", headers, {"ok": True}) == status
 
 

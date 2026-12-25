@@ -231,6 +231,14 @@
               "schema": {
                 "type": "string"
               }
+            },
+            {
+              "name": "extension",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "nullable": true
+              }
             }
           ],
           "additional_properties": {

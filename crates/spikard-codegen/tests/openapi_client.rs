@@ -147,15 +147,15 @@ fn a_route_answers_with_the_documented_status() {
         (
             MSGSPEC,
             [
-                "        return _answer(\n            await api_handlers.list_notes(),\n            204,\n        )\n",
-                "        return _answer(\n            await api_handlers.add_note(),\n            201,\n        )\n",
+                "        return _answer(204, await api_handlers.list_notes())\n",
+                "        return _answer(201, await api_handlers.add_note())\n",
             ],
         ),
         (
             Backend::Ruby,
             [
-                "      answer(api_handlers.list_notes, 204)\n",
-                "      answer(api_handlers.add_note, 201)\n",
+                "      answer(204, api_handlers.list_notes)\n",
+                "      answer(201, api_handlers.add_note)\n",
             ],
         ),
     ] {

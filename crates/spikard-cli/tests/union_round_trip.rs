@@ -28,8 +28,12 @@ const VALUES: &str = r#"{
     "rejected": [{ "method": "card" }, { "method": "barter" }]
   },
   "Contact": {
-    "accepted": [{ "address": "a@example.com" }, { "number": "555-0100" }],
-    "rejected": [{}, { "address": 7 }]
+    "accepted": [
+      { "address": "a@example.com" },
+      { "number": "555-0100" },
+      { "number": "555-0100", "extension": null }
+    ],
+    "rejected": [{}, { "address": 7 }, { "number": "555-0100", "extension": 7 }]
   },
   "Reference": { "accepted": ["A-1", 7], "rejected": [[]] },
   "Adoption": {
@@ -67,6 +71,7 @@ const VALUES: &str = r#"{
 const PYTHON: &str = r#"import json
 from pathlib import Path
 
+import jsonschema
 import models
 import msgspec
 
@@ -80,6 +85,15 @@ def present(value):
 
 for name, values in json.loads(Path("values.json").read_text()).items():
     type_ = getattr(models, name)
+    # The runtime checks a body against this schema before it decodes the body.
+    schema = type_.model_json_schema() if hasattr(type_, "model_json_schema") else None
+    assert schema or name not in ("Pet", "Payment", "Contact"), name
+    if schema:
+        validator = jsonschema.Draft202012Validator(schema)
+        for value in values["accepted"]:
+            validator.validate(value)
+        for value in values["rejected"]:
+            assert not validator.is_valid(value), (name, value)
     for value in values["accepted"]:
         model = msgspec.convert(value, type=type_, dec_hook=models.decode_union)
         assert present(msgspec.to_builtins(model)) == present(value), (name, value, model)

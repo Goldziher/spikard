@@ -278,7 +278,7 @@ export const GetOrganizationParamsSchema = z.object({
 // The documented status is 200.
 /** Get organization */
 export async function getOrganization(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetOrganizationParamsSchema>>,
 ): Promise<TypedResponse<Organization>> {
   throw new NotImplementedError("getOrganization");
 }
@@ -291,7 +291,7 @@ export const ListProjectsParamsSchema = z.object({
 // The documented status is 200.
 /** List projects */
 export async function listProjects(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof ListProjectsParamsSchema>>,
 ): Promise<TypedResponse<Array<Project>>> {
   throw new NotImplementedError("listProjects");
 }
@@ -310,7 +310,7 @@ export const ListTasksQuerySchema = z.object({
 // The documented status is 200.
 /** List tasks */
 export async function listTasks(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, z.infer<typeof ListTasksQuerySchema>, z.infer<typeof ListTasksParamsSchema>>,
 ): Promise<TypedResponse<Array<Task>>> {
   throw new NotImplementedError("listTasks");
 }
@@ -323,7 +323,7 @@ export const CreateTaskParamsSchema = z.object({
 // The documented status is 201.
 /** Create task */
 export async function createTask(
-  _request: TypedRequest<CreateTaskInput>,
+  _request: TypedRequest<CreateTaskInput, TypedRequest["query"], z.infer<typeof CreateTaskParamsSchema>>,
 ): Promise<TypedResponse<Task>> {
   throw new NotImplementedError("createTask");
 }

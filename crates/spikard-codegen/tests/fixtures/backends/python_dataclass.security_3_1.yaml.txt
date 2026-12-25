@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from typing import (
+    TypeVar,
+)
 
 from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, Header, JwtAuthConfig, Query
 
@@ -25,22 +28,32 @@ class Security:
 
 
 @dataclass(kw_only=True)
-class _Refusal:
+class _Response:
     status_code: int
-    content: dict[str, object]
+    content: object
     headers: dict[str, str]
 
 
-def _refusal(status: int) -> _Refusal | None:
+def _refusal(status: int) -> _Response | None:
     """The answer to a request that an `authorize` function refuses. Only 200 lets a request in."""
     if status == 200:
         return None
     code, title = (403, "Forbidden") if status == 403 else (401, "Unauthorized")
-    return _Refusal(
+    return _Response(
         status_code=code,
         content={"type": "about:blank", "title": title, "status": code},
         headers={"content-type": "application/problem+json"},
     )
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
 
 
 def _required(variable: str) -> str:
@@ -117,7 +130,7 @@ async def replace_report(
     report_id: str,
 ) -> Reply:
     """Needs the token and the API key together."""
-    # The documented status is 200.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError
 
 

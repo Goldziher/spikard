@@ -260,7 +260,7 @@
           {
             "condition": {
               "on": "status",
-              "code": 200
+              "code": 201
             },
             "description": "Replaced.",
             "content": [

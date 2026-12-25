@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import (
     Literal,
     TypeAlias,
+    TypeVar,
 )
 from uuid import UUID
 
@@ -106,6 +107,23 @@ CreatePetRequestStatus: TypeAlias = Literal["available", "adopted", "reserved"]
 UpdatePetRequestStatus: TypeAlias = Literal["available", "adopted", "reserved"]
 CreateUserRequestRole: TypeAlias = Literal["admin", "user", "guest"]
 ListPetsStatus: TypeAlias = Literal["available", "adopted", "reserved"]
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
 
 app = App()
 

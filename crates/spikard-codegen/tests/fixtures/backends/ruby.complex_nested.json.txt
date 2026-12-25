@@ -260,12 +260,25 @@ module Handlers
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.get("/organizations") do
   Handlers.list_organizations
 end
 APP.post("/organizations", body: CreateOrganizationInput) do |body|
-  Handlers.create_organization(body)
+  Answers.answer(201, Handlers.create_organization(body))
 end
 APP.get("/organizations/{org_id}") do |org_id:|
   Handlers.get_organization(org_id: org_id)
@@ -277,7 +290,7 @@ APP.get("/projects/{project_id}/tasks") do |project_id:|
   Handlers.list_tasks(project_id: project_id)
 end
 APP.post("/projects/{project_id}/tasks", body: CreateTaskInput) do |body, project_id:|
-  Handlers.create_task(body, project_id: project_id)
+  Answers.answer(201, Handlers.create_task(body, project_id: project_id))
 end
 
 APP.run if $PROGRAM_NAME == __FILE__

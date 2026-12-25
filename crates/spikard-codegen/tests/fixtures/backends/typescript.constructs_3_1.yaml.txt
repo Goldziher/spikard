@@ -66,7 +66,7 @@ export const GetPaymentParamsSchema = z.object({
 
 // The documented status is 200.
 export async function getPayment(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetPaymentParamsSchema>>,
 ): Promise<TypedResponse<Payment>> {
   throw new NotImplementedError("getPayment");
 }

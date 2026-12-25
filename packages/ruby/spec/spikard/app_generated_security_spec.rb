@@ -153,12 +153,12 @@ RSpec.describe Spikard::App do
     expect(answers).to(eq(expected))
   end
 
-  it "needs two schemes together" do
+  it "needs two schemes together and answers with the documented status" do
     answers = with_server do
       [token, key, token.merge(key)].map { |headers| status("/reports/7", headers, {ok: true}) }
     end
 
-    expect(answers).to(eq([401, 401, 200]))
+    expect(answers).to(eq([401, 401, 201]))
   end
 
   it "does not start without a secret" do

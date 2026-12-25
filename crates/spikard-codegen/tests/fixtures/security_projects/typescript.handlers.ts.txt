@@ -20,7 +20,7 @@ export const handlers: Handlers = {
   async reports(_request) {
     throw new Error("Not implemented");
   },
-  // The documented status is 200.
+  // The documented status is 201.
   /** Needs the token and the API key together. */
   async replaceReport(_request) {
     throw new Error("Not implemented");

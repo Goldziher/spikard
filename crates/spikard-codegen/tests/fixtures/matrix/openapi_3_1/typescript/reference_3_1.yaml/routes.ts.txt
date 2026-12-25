@@ -59,13 +59,13 @@ function refusal(status: number): TypedResponse<never> | undefined {
 /** What the application needs: one method for every operation. */
 export interface Handlers {
   /** Shipment collection */
-  listShipments(request: TypedRequest): Promise<TypedResponse<Array<models.Shipment>>>;
+  listShipments(request: TypedRequest<unknown, z.infer<typeof ListShipmentsQuerySchema>>): Promise<TypedResponse<Array<models.Shipment>>>;
   /** Shipment collection */
   createShipment(request: TypedRequest<models.NewShipment>): Promise<TypedResponse<models.Shipment>>;
   /** Whether a label exists */
-  headShipmentsShipmentIdLabel(request: TypedRequest): Promise<TypedResponse>;
+  headShipmentsShipmentIdLabel(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof HeadShipmentsShipmentIdLabelParamsSchema>>): Promise<TypedResponse>;
   /** Deprecated. */
-  uploadLabel(request: TypedRequest): Promise<TypedResponse>;
+  uploadLabel(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof UploadLabelParamsSchema>>): Promise<TypedResponse>;
   /** Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403. */
   authorizeApiKeyAuth(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
 }

@@ -336,6 +336,65 @@ fn recursive_types_are_declared_in_a_valid_order() {
     }
 }
 
+/// Every union refers to all the others, so the number of paths between them grows factorially.
+#[test]
+fn unions_that_refer_to_each_other_are_generated_in_bounded_time() {
+    let names: Vec<String> = (0..24).map(|index| format!("Union{index}")).collect();
+    let schemas: serde_json::Map<String, Value> = names
+        .iter()
+        .map(|name| {
+            let others = names.iter().filter(|other| *other != name);
+            let mut variants = vec![json!({ "type": "string" }), json!({ "type": "integer" })];
+            variants.extend(others.map(|other| json!({ "$ref": format!("#/components/schemas/{other}") })));
+            (name.clone(), json!({ "anyOf": variants }))
+        })
+        .collect();
+    let source = document(&json!({}), &Value::Object(schemas));
+    for backend in Backend::ALL {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains("Union23"), "{backend:?}");
+    }
+}
+
+#[test]
+fn the_routes_answer_with_the_documented_status() {
+    let source = document(
+        &json!({ "/notes": {
+            "get": { "operationId": "listNotes", "responses": { "200": { "description": "OK" } } },
+            "post": { "operationId": "addNote", "responses": { "201": { "description": "Created" } } }
+        } }),
+        &json!({}),
+    );
+    for (backend, with_status, without) in [
+        (
+            Backend::Python(PythonModels::Msgspec),
+            "return _answer(201, await api_handlers.add_note())",
+            "return await api_handlers.list_notes()",
+        ),
+        (
+            Backend::Python(PythonModels::Dataclass),
+            "return _answer(201, await api_handlers.add_note())",
+            "return await api_handlers.list_notes()",
+        ),
+        (
+            Backend::Ruby,
+            "      answer(201, api_handlers.add_note)\n",
+            "      answer(200, api_handlers.list_notes)\n",
+        ),
+    ] {
+        let project = project(backend, &source);
+        let routes = &project
+            .files
+            .iter()
+            .find(|file| file.name == "routes")
+            .expect("the routes")
+            .code;
+        for call in [with_status, without] {
+            assert!(routes.contains(call), "`{call}` is not in\n{routes}");
+        }
+    }
+}
+
 #[test]
 fn a_construct_without_code_is_an_error_in_strict_mode() {
     let source = document(

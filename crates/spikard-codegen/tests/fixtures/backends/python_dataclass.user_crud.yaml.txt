@@ -10,6 +10,7 @@ from typing import (
     Any,
     Literal,
     TypeAlias,
+    TypeVar,
 )
 from uuid import UUID
 
@@ -179,6 +180,23 @@ class Security:
 
     # How to verify the tokens of `BearerAuth`.
     bearer_auth: JwtAuthConfig
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
 
 
 def _required(variable: str) -> str:

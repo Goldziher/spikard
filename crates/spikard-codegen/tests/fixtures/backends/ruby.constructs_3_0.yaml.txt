@@ -56,9 +56,22 @@ module Handlers
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.post("/payments", body: Payment) do |body|
-  Handlers.create_payment(body)
+  Answers.answer(201, Handlers.create_payment(body))
 end
 APP.get("/payments/{payment_id}") do |payment_id:|
   Handlers.get_payment(payment_id: payment_id)

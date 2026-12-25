@@ -61,6 +61,6 @@ pub(super) const PROFILE: Profile = Profile {
     any_union: true,
     literal: |value| !(value.is_array() || value.is_object()),
     pattern: pattern::portable,
-    // The schemas of the parameters are attached to the route, which does not enforce them yet.
+    // The template writes a schema with these types for the route.
     inputs: Inputs::Request { validated: false },
 };

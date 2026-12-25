@@ -40,6 +40,7 @@ pub(super) const PROFILE: Profile = Profile {
     // Besides the names of the generated code, the constants of the libraries it loads: a model with one of
     // these would reopen it.
     reserved_types: &[
+        "Answers",
         "ApiClient",
         "App",
         "ArgumentError",

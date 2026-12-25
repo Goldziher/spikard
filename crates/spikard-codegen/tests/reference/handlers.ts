@@ -22,10 +22,10 @@ export const handlers: Handlers = {
     return { statusCode: 201, content: user(NIL, request.body.name) };
   },
   async getUserById(request) {
-    return { content: user(request.params.userId ?? NIL) };
+    return { content: user(request.params.userId) };
   },
   async updateUser(request) {
-    return { content: user(request.params.userId ?? NIL, request.body.name) };
+    return { content: user(request.params.userId, request.body.name) };
   },
   async deleteUser(_request) {
     return { statusCode: 204 };

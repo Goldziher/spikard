@@ -221,7 +221,7 @@ export const ListUsersQuerySchema = z.object({
  * Retrieve a paginated list of all users with optional filtering
  */
 export async function listUsers(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, z.infer<typeof ListUsersQuerySchema>>,
 ): Promise<TypedResponse<ListUsersResponse200>> {
   throw new NotImplementedError("listUsers");
 }
@@ -246,7 +246,7 @@ export const GetUserByIdParamsSchema = z.object({
 // The documented status is 200.
 /** Get user by ID */
 export async function getUserById(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserByIdParamsSchema>>,
 ): Promise<TypedResponse<User>> {
   throw new NotImplementedError("getUserById");
 }
@@ -259,7 +259,7 @@ export const UpdateUserParamsSchema = z.object({
 // The documented status is 200.
 /** Update user details */
 export async function updateUser(
-  _request: TypedRequest<UpdateUserInput>,
+  _request: TypedRequest<UpdateUserInput, TypedRequest["query"], z.infer<typeof UpdateUserParamsSchema>>,
 ): Promise<TypedResponse<User>> {
   throw new NotImplementedError("updateUser");
 }
@@ -272,7 +272,7 @@ export const DeleteUserParamsSchema = z.object({
 // The documented status is 204.
 /** Delete user */
 export async function deleteUser(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof DeleteUserParamsSchema>>,
 ): Promise<TypedResponse> {
   throw new NotImplementedError("deleteUser");
 }
@@ -285,7 +285,7 @@ export const GetUserProfileParamsSchema = z.object({
 // The documented status is 200.
 /** Get user profile */
 export async function getUserProfile(
-  _request: TypedRequest,
+  _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserProfileParamsSchema>>,
 ): Promise<TypedResponse<UserProfile>> {
   throw new NotImplementedError("getUserProfile");
 }
@@ -298,7 +298,7 @@ export const UpdateUserProfileParamsSchema = z.object({
 // The documented status is 200.
 /** Update user profile */
 export async function updateUserProfile(
-  _request: TypedRequest<UpdateProfileInput>,
+  _request: TypedRequest<UpdateProfileInput, TypedRequest["query"], z.infer<typeof UpdateUserProfileParamsSchema>>,
 ): Promise<TypedResponse<UserProfile>> {
   throw new NotImplementedError("updateUserProfile");
 }
