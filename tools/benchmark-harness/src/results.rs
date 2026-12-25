@@ -237,6 +237,17 @@ impl WorkloadResult {
         }
     }
 
+    /// The workload and its load, for messages.
+    #[must_use]
+    pub fn description(&self) -> String {
+        format!("{} with {} connections", self.workload, self.load.concurrency())
+    }
+
+    /// Whether both are of the same workload, load and language.
+    fn is_counterpart_of(&self, other: &Self) -> bool {
+        self.workload == other.workload && self.load == other.load && self.app.language == other.app.language
+    }
+
     /// Compare with the result of the Rust app for the same workload and load, from the same run.
     pub fn compare_with(&mut self, baseline: &Self, noise_floor: Option<&NoiseFloor>) {
         self.overhead = self
@@ -295,6 +306,30 @@ impl ResultFile {
         })
     }
 
+    /// Remove the results that have no summary in this file or in `other` from both, so that the noise floor can
+    /// be measured from the rest. Returns what was removed.
+    ///
+    /// # Errors
+    /// If no result is left in one of the files.
+    pub fn remove_incomplete(&mut self, other: &mut Self) -> Result<Vec<String>, Error> {
+        let mut incomplete: Vec<WorkloadResult> = Vec::new();
+        for result in self.results.iter().chain(&other.results) {
+            if result.summary.is_none() && !incomplete.iter().any(|known| known.is_counterpart_of(result)) {
+                incomplete.push(result.clone());
+            }
+        }
+        let is_complete = |result: &WorkloadResult| !incomplete.iter().any(|removed| removed.is_counterpart_of(result));
+        self.results.retain(is_complete);
+        other.results.retain(is_complete);
+        if self.results.is_empty() || other.results.is_empty() {
+            return Err(Error::NoiseFloor("an app has no result that is complete in both files"));
+        }
+        Ok(incomplete
+            .iter()
+            .map(|result| format!("{}: {}", result.app.language, result.description()))
+            .collect())
+    }
+
     /// Measure the noise floor from pairs of files that were written by two runs of the same apps on one
     /// host, with nothing changed in between.
     ///
@@ -313,11 +348,7 @@ impl ResultFile {
                 return Err(Error::NoiseFloor("two files of a pair have different results"));
             }
             for result in &first.results {
-                let counterpart = second.results.iter().find(|other| {
-                    other.workload == result.workload
-                        && other.load == result.load
-                        && other.app.language == result.app.language
-                });
+                let counterpart = second.results.iter().find(|other| other.is_counterpart_of(result));
                 let counterpart = counterpart.ok_or(Error::NoiseFloor("two files of a pair have different results"))?;
                 let pair = result.summary.clone().zip(counterpart.summary.clone());
                 summaries.push(pair.ok_or(Error::NoiseFloor("a result has no summary"))?);

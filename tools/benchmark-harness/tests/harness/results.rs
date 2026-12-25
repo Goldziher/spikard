@@ -284,6 +284,46 @@ fn should_measure_the_noise_floor_from_two_runs() {
 }
 
 #[test]
+fn should_measure_the_noise_floor_without_incomplete_results_only_when_they_are_removed() {
+    let run = |requests_per_second, unexpected: &[(&str, u64)]| {
+        file(vec![
+            result(
+                Category::Raw,
+                Load::ClosedLoop { concurrency: 64 },
+                vec![sample(requests_per_second, &[]); 5],
+            ),
+            result(
+                Category::Raw,
+                Load::ClosedLoop { concurrency: 4_096 },
+                vec![sample(1_000, unexpected); 5],
+            ),
+        ])
+    };
+    let failed: &[(&str, u64)] = &[("timeout", 1)];
+    let removed = ["python: plain-text with 4096 connections"];
+    // Incomplete in the second run, in the first one, and in both.
+    for (first, second) in [(&[][..], failed), (failed, &[][..]), (failed, failed)] {
+        let (mut first, mut second) = (run(1_000, first), run(1_250, second));
+        assert!(matches!(
+            ResultFile::noise_floor(&[(first.clone(), second.clone())]),
+            Err(Error::NoiseFloor("a result has no summary"))
+        ));
+        assert_eq!(first.remove_incomplete(&mut second).expect("one is left"), removed);
+        let floor = ResultFile::noise_floor(&[(first, second)]).expect("one pair");
+        assert_eq!(floor.pairs, 1);
+        assert!((floor.requests_per_second - 0.25).abs() < 1e-9);
+    }
+
+    let (mut first, mut second) = (run(1_000, &[]), run(1_000, failed));
+    first.results.remove(0);
+    second.results.remove(0);
+    assert!(matches!(
+        first.remove_incomplete(&mut second),
+        Err(Error::NoiseFloor(_))
+    ));
+}
+
+#[test]
 fn should_compare_with_the_rust_app_of_the_same_run() {
     let load = Load::ClosedLoop { concurrency: 64 };
     let baseline = result(Category::Raw, load, vec![sample(1_000, &[]); 5]);
