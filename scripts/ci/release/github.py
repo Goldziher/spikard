@@ -7,7 +7,7 @@ usage: github.py ref refs/tags/packages/go/v1.2.3 COMMIT
 `ref` creates a git ref. A ref that exists must point at the same commit; it is never moved.
 `release` creates the release of TAG with every file of the directory. Its text is the section of the version in
 CHANGELOG.md. It stays a draft until every file is attached and GitHub returns that text.
-`swift-bundle` downloads the workflow artifact of publish-prepare.yaml and verifies its attestation.
+`swift-bundle` downloads the workflow artifact of publish-prepare.yaml and verifies the attestation of its files.
 
 Every command can be run again after a failure. Environment: GH_TOKEN and GH_REPO; `release` also reads TAG,
 PRERELEASE (true or false).
@@ -26,6 +26,7 @@ from pathlib import Path
 import changelog
 import platforms
 import release_manifest
+import swift_bundle
 
 
 class GitHubError(Exception):
@@ -105,10 +106,11 @@ def fetch_swift_bundle(name: str, directory: Path) -> str:
     directory.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(archive)) as content:
         content.extractall(directory)
-    bundle = str(directory / release_manifest.SWIFT_BUNDLE)
     workflow = f"{repository}/.github/workflows/publish-prepare.yaml"
-    gh("attestation", "verify", bundle, "--repo", repository, "--signer-workflow", workflow)
-    return f"downloaded and verified {bundle}"
+    files = [str(directory / name) for name in (release_manifest.SWIFT_BUNDLE, swift_bundle.RECORD)]
+    for file in files:
+        gh("attestation", "verify", file, "--repo", repository, "--signer-workflow", workflow)
+    return f"downloaded and verified {' and '.join(files)}"
 
 
 def main(argv: list[str]) -> int:

@@ -545,9 +545,11 @@ class SwiftBundleTests(unittest.TestCase):
         self.manifest = text.replace(f"/v{found['version']}/", f"/v{VERSION}/").replace(
             f'"{found["checksum"]}"', f'"{swift_bundle.PLACEHOLDER}"'
         )
-        source = commit(self.root, {swift_bundle.MANIFEST: self.manifest, "crates/lib.rs": "fn a() {}\n"})
+        sources = {name if "." in name[1:] else f"{name}/lib.rs": "fn a() {}\n" for name in swift_bundle.SOURCES}
+        commit(self.root, {swift_bundle.MANIFEST: self.manifest, **sources})
         (self.bundle / swift_bundle.SWIFT_BUNDLE).write_bytes(b"bundle")
-        (self.bundle / swift_bundle.RECEIPT).write_text(json.dumps({"source": source}), encoding="utf-8")
+        recorded = self.run_script("record", "--bundle", str(self.bundle))
+        assert (recorded.returncode, recorded.stderr) == (0, "")
 
     def run_script(self, command: str, *arguments: str, version: str = VERSION) -> subprocess.CompletedProcess[str]:
         """Run one command on the repository."""
@@ -594,7 +596,37 @@ class SwiftBundleTests(unittest.TestCase):
         commit(self.root, {"docs/page.md": "text\n"})
         assert self.run_script("verify", "--bundle", str(self.bundle)).returncode == 0
         commit(self.root, {"crates/lib.rs": "fn b() {}\n"})
-        assert "first crates/lib.rs" in self.run_script("verify", "--bundle", str(self.bundle)).stderr
+        refused = self.run_script("verify", "--bundle", str(self.bundle))
+        assert refused.returncode == 1
+        assert "changed since the bundle was built: crates;" in refused.stderr
+
+    def test_a_squash_merge_keeps_the_bundle(self) -> None:
+        """The tag run clones one commit of main, and the commit that built the bundle is on no branch."""
+        source = git(self.root, "rev-parse", "HEAD")
+        self.pin()
+        git(self.root, "checkout", "--quiet", "--orphan", "squashed")
+        git(self.root, "commit", "--quiet", "--no-verify", "--message", "squash")
+        clone = self.root.parent / "clone"
+        git(self.root, "clone", "--quiet", "--depth=1", "--branch=squashed", self.root.as_uri(), str(clone))
+        known = subprocess.run(["git", "-C", str(clone), "cat-file", "-e", source], capture_output=True, check=False)
+        assert known.returncode, "the clone still has the source commit"
+        self.root = clone
+        verified = self.run_script("verify", "--bundle", str(self.bundle))
+        assert (verified.returncode, verified.stderr) == (0, "")
+
+    def test_an_incomplete_record_is_refused(self) -> None:
+        """A source the record does not name was not compared; a commit without a source cannot be recorded."""
+        self.pin()
+        record = self.bundle / swift_bundle.RECORD
+        objects = json.loads(record.read_text(encoding="utf-8"))
+        assert objects.keys() == set(swift_bundle.SOURCES)
+        del objects["Cargo.lock"]
+        record.write_text(json.dumps(objects), encoding="utf-8")
+        refused = self.run_script("verify", "--bundle", str(self.bundle))
+        assert "changed since the bundle was built: Cargo.lock;" in refused.stderr
+        git(self.root, "rm", "--quiet", "Cargo.lock")
+        git(self.root, "commit", "--quiet", "--no-verify", "--message", "remove")
+        assert "has no Cargo.lock" in self.run_script("record", "--bundle", str(self.bundle)).stderr
 
     def test_a_malformed_checksum_is_refused(self) -> None:
         """Nothing is written."""
@@ -684,7 +716,7 @@ class GitHubTests(unittest.TestCase):
             assert self.run_with({}, "release", directory)[:2] == (1, [])
 
     def test_the_swift_bundle_is_the_newest_and_its_attestation_is_verified(self) -> None:
-        """Only a bundle that publish-prepare.yaml signed is accepted; an expired one is reported."""
+        """Only files that publish-prepare.yaml signed are accepted; an expired artifact is reported."""
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as content:
             content.writestr(swift_bundle.SWIFT_BUNDLE, "bundle")
@@ -694,9 +726,10 @@ class GitHubTests(unittest.TestCase):
             code, calls, _ = self.run_with(answers, "swift-bundle", "swift-bundle-x", directory)
             assert (Path(directory) / swift_bundle.SWIFT_BUNDLE).read_text(encoding="utf-8") == "bundle"
         assert code == 0
-        (verified,) = calls
-        assert verified[:2] == ("attestation", "verify")
-        assert verified[-1] == "a/b/.github/workflows/publish-prepare.yaml"
+        assert [Path(call[2]).name for call in calls] == [swift_bundle.SWIFT_BUNDLE, swift_bundle.RECORD]
+        for verified in calls:
+            assert verified[:2] == ("attestation", "verify")
+            assert verified[-1] == "a/b/.github/workflows/publish-prepare.yaml"
         code, _, errors = self.run_with({"artifacts?": {"artifacts": artifacts[1:2]}}, "swift-bundle", "x", "unused")
         assert code == 1
         assert "or it expired" in errors
