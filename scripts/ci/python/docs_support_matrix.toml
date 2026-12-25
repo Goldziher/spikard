@@ -156,7 +156,7 @@ suite = "ruby"
 
 [bindings.php]
 page = "api-php.md"
-app = ["packages/php/src/App.php|packages/php/spikard/App.php"]
+app = ["packages/php/src/App.php"]
 suite = "php"
 
 [bindings.elixir]
