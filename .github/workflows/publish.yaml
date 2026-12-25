@@ -45,6 +45,9 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       npm_tag: ${{ steps.plan.outputs.npm_tag }}
+      npm_tag_wasm: ${{ steps.plan.outputs.npm_tag_wasm }}
+      # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
+      versions: ${{ steps.plan.outputs.versions }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -397,6 +400,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write wasm
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -743,6 +748,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write elixir
       - uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
@@ -1035,6 +1042,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write java
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java
@@ -1063,6 +1072,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -1079,7 +1090,7 @@ jobs:
         uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           working-directory: packages/kotlin
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin }}
           dry-run: "true"
 
   package-android:
@@ -1091,6 +1102,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin_android
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java
@@ -1107,7 +1120,7 @@ jobs:
         uses: xberg-io/actions/publish-maven-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
           dry-run: "true"
 
   package-nuget:
@@ -1118,9 +1131,11 @@ jobs:
     permissions:
       contents: read
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
+      VERSION: ${{ fromJSON(needs.prepare.outputs.versions).csharp }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write csharp
       # ~keep dotnet is a mise lock gap; setup-dotnet stays.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -1161,6 +1176,8 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write zig
       - name: Download per-target C FFI artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1280,6 +1297,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write dart
       - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           toolchain: "1.99.1"
@@ -1631,8 +1650,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
           packages-dir: dist/wasm
-          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
-          expected-version: ${{ needs.prepare.outputs.version }}
+          npm-tag: ${{ needs.prepare.outputs.npm_tag_wasm }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).wasm }}
 
   publish-rubygems:
     name: Publish RubyGems
@@ -1680,6 +1699,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write java
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java
@@ -1704,7 +1725,7 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           pom-file: packages/java/pom.xml
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).java }}
 
   publish-kotlin:
     name: Publish Maven (Kotlin)
@@ -1717,6 +1738,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin
       - uses: xberg-io/actions/setup-gradle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           java-version: "25"
@@ -1730,7 +1753,7 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           working-directory: packages/kotlin
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin }}
 
   publish-android:
     name: Publish Maven (Android)
@@ -1743,6 +1766,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write kotlin_android
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           tools: java
@@ -1762,7 +1787,7 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           working-directory: packages/kotlin-android/src/main/kotlin/dev/spikard/android
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
 
   publish-nuget:
     name: Publish NuGet
@@ -1788,7 +1813,7 @@ jobs:
         with:
           packages-dir: dist/nuget
           nuget-user: nhirschfeld
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).csharp }}
 
   trigger-pubdev:
     name: Start the pub.dev workflow
@@ -1848,6 +1873,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the version the package publishes
+        run: python3 scripts/ci/release/tier_versions.py write elixir
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-hex
@@ -1864,9 +1891,9 @@ jobs:
         env:
           HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
         with:
-          tarball-path: dist/hex/spikard-${{ needs.prepare.outputs.version }}.tar
+          tarball-path: dist/hex/spikard-${{ fromJSON(needs.prepare.outputs.versions).elixir }}.tar
           expected-package: spikard
-          expected-version: ${{ needs.prepare.outputs.version }}
+          expected-version: ${{ fromJSON(needs.prepare.outputs.versions).elixir }}
           canonical-root: packages/elixir
           required-notice-files: README.md
           replace: "false"
@@ -1924,8 +1951,8 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: python3 scripts/ci/release/github.py ref "refs/tags/packages/go/$TAG" "$GITHUB_SHA"
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).go }}
+        run: python3 scripts/ci/release/github.py ref "refs/tags/packages/go/v$VERSION" "$GITHUB_SHA"
 
   verify-release-dependent:
     name: Verify the other registries

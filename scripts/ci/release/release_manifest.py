@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import platforms
+import tier_versions
 
 CHECKSUMS = "SHA256SUMS"
 SWIFT_BUNDLE = "Spikard-rs.artifactbundle.zip"
@@ -43,10 +44,15 @@ def library(name: str, target: platforms.Target) -> str:
 
 
 def npm_names(matrix: platforms.Matrix) -> list[str]:
-    """Every npm package, main packages and platform packages."""
+    """The npm packages of the Node binding, the main package and the platform packages."""
     main = matrix.registries["npm"].packages[0]
     platform_packages = [f"{main}-{target.names['node']}" for target in matrix.bindings["node"].targets]
-    return [main, *platform_packages, *matrix.registries["npm-wasm"].packages]
+    return [main, *platform_packages]
+
+
+def npm_file(package: str, version: str) -> str:
+    """The name `npm pack` gives an archive."""
+    return f"{package.removeprefix('@').replace('/', '-')}-{version}.tgz"
 
 
 def package_files(matrix: platforms.Matrix, version: str) -> list[str]:
@@ -54,16 +60,19 @@ def package_files(matrix: platforms.Matrix, version: str) -> list[str]:
     bindings, registries = matrix.bindings, matrix.registries
     pypi, gem = platforms.pypi_version(version), platforms.gem_version(version)
     nuget = registries["nuget"].packages[0]
+    published = tier_versions.published_versions(version)
+    csharp = published["csharp"]
     return [
         f"spikard-{pypi}.tar.gz",
         *(f"spikard-{pypi}-*-{target.names['wheel']}.whl" for target in bindings["python"].targets),
-        *(f"{name.removeprefix('@').replace('/', '-')}-{version}.tgz" for name in npm_names(matrix)),
+        *(npm_file(name, version) for name in npm_names(matrix)),
+        *(npm_file(name, published["wasm"]) for name in registries["npm-wasm"].packages),
         f"spikard-{gem}.gem",
         *(f"spikard-{gem}-{target.names['gem']}.gem" for target in bindings["ruby"].targets),
         *(f"{crate}-{version}.crate" for crate in registries["crates"].packages),
-        f"{registries['hex'].packages[0]}-{version}.tar",
-        f"{nuget}.{version}.nupkg",
-        *(f"{nuget}.runtime.{target.names['nuget']}.{version}.nupkg" for target in bindings["csharp"].targets),
+        f"{registries['hex'].packages[0]}-{published['elixir']}.tar",
+        f"{nuget}.{csharp}.nupkg",
+        *(f"{nuget}.runtime.{target.names['nuget']}.{csharp}.nupkg" for target in bindings["csharp"].targets),
         *(f"{t.names['native']}/{library('spikard_ffi', t)}" for t in bindings["java"].targets),
         *(f"{abi}/libspikard_jni.so" for abi in ANDROID_ABIS),
         f"{DART_ARTIFACT}pubspec.yaml",

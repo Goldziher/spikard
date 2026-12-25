@@ -65,6 +65,8 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       registries: ${{ steps.plan.outputs.registries }}
+      # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
+      versions: ${{ steps.plan.outputs.versions }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,7 +339,7 @@ jobs:
       - name: Update mix.exs dependency version
         working-directory: test_apps/elixir
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).elixir }}
         run: |
           sed -i "s/@version \".*\"/@version \"$VERSION\"/" mix.exs
 
@@ -371,7 +373,7 @@ jobs:
       - name: Update go.mod dependency version
         working-directory: test_apps/go
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).go }}
         run: |
           go get "github.com/Goldziher/spikard/packages/go@v$VERSION"
           go mod tidy
@@ -409,7 +411,7 @@ jobs:
         working-directory: test_apps/wasm
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).wasm }}
         run: |
           jq ".devDependencies[\"@spikard/node-wasm\"] = \"$VERSION\"" package.json > package.json.tmp
           mv package.json.tmp package.json
@@ -485,7 +487,7 @@ jobs:
       - name: Update pom.xml dependency version
         working-directory: test_apps/java
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).java }}
         run: |
           perl -0777 -pi -e "s/(<groupId>dev\.spikard<\/groupId>\s*<artifactId>spikard<\/artifactId>\s*<version>)[^<]+(<\/version>)/\$1$VERSION\$2/" pom.xml
 
@@ -527,7 +529,7 @@ jobs:
         working-directory: test_apps/csharp
         shell: bash
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).csharp }}
         run: |
           sed -i.bak "s#<PackageReference Include=\"Spikard\" Version=\"[^\"]*\" />#<PackageReference Include=\"Spikard\" Version=\"$VERSION\" />#" Spikard.E2eTests.csproj
           rm -f Spikard.E2eTests.csproj.bak
@@ -569,7 +571,7 @@ jobs:
       - name: Update build.gradle.kts dependency version
         working-directory: test_apps/kotlin
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin }}
         run: |
           sed -i "s#dev\.spikard:spikard-kotlin:[^\"]*#dev.spikard:spikard-kotlin:$VERSION#" build.gradle.kts
 
@@ -609,7 +611,7 @@ jobs:
       - name: Update build.gradle.kts dependency version
         working-directory: test_apps/kotlin_android
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).kotlin_android }}
         run: |
           sed -i "s#dev\.spikard:spikard-android:[^\"]*#dev.spikard:spikard-android:$VERSION#g" build.gradle.kts
 
@@ -651,7 +653,7 @@ jobs:
       - name: Update pubspec.yaml dependency version
         working-directory: test_apps/dart
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ fromJSON(needs.prepare.outputs.versions).dart }}
         run: |
           sed -i "s/spikard: \^.*/spikard: ^$VERSION/" pubspec.yaml
 

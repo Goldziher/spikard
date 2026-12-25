@@ -31,6 +31,7 @@ import platforms  # noqa: E402
 import release_manifest  # noqa: E402
 import release_plan  # noqa: E402
 import swift_bundle  # noqa: E402
+import tier_versions  # noqa: E402
 
 VERSION = "1.2.3-rc.4"
 CHECKSUM = hashlib.sha256(b"bundle").hexdigest()
@@ -296,7 +297,11 @@ class ReleasePlanTests(unittest.TestCase):
 
             code, output, errors = self.plan(root, GITHUB_REF=tag, **push)
             assert (code, errors) == (0, "")
-            assert output == f"version={VERSION}\ntag=v{VERSION}\nnpm_tag=next\nprerelease=true\n"
+            lines = dict(line.split("=", 1) for line in output.splitlines())
+            versions = json.loads(lines.pop("versions"))
+            tags = {"npm_tag": "next", "npm_tag_wasm": "next"}
+            assert lines == {"version": VERSION, "tag": f"v{VERSION}", **tags, "prerelease": "true"}
+            assert versions == dict.fromkeys(tier_versions.LANGUAGES, VERSION)
 
     def test_a_rehearsal_needs_no_tag(self) -> None:
         """It runs on any branch, with the version in Cargo.toml."""
@@ -304,9 +309,14 @@ class ReleasePlanTests(unittest.TestCase):
             root = Path(directory)
             (root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n', encoding="utf-8")
             (root / "CHANGELOG.md").write_text(NOTES.replace(VERSION, "1.2.3"), encoding="utf-8")
+            table = dict.fromkeys(tier_versions.LANGUAGES, 1) | {"go": 2, "wasm": 3}
+            tiers = (f"[crates.readme.languages.{key}]\ntier = {tier}\n" for key, tier in table.items())
+            (root / "alef.toml").write_text("".join(tiers), encoding="utf-8")
             code, output, _ = self.plan(root, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/x")
             assert code == 0
-            assert "npm_tag=latest\nprerelease=false\n" in output
+            assert "npm_tag=latest\nnpm_tag_wasm=next\nprerelease=false\n" in output
+            assert '"go": "1.2.3-rc.100"' in output
+            assert '"python": "1.2.3"' in output
 
     def test_an_empty_changelog_section_stops_the_plan(self) -> None:
         """Every build job needs the prepare job, so a release without notes builds nothing."""

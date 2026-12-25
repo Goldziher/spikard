@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       version:
-        description: "Version being released; the package must carry it"
+        description: "Version being released, without the marker of the binding's tier"
         required: true
         type: string
 
@@ -58,7 +58,14 @@ jobs:
           path: packages/dart
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
+      - name: Read the version the package publishes
+        id: package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="$(python3 source/scripts/ci/release/tier_versions.py version dart --version "$VERSION")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: xberg-io/actions/publish-pub@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           package-dir: packages/dart
-          expected-version: ${{ inputs.version }}
+          expected-version: ${{ steps.package.outputs.version }}
