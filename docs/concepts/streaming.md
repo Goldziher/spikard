@@ -4,28 +4,21 @@ The Rust core serves HTTP, WebSocket and SSE from one server.
 
 ## Capabilities
 
-- **WebSockets**: bidirectional handlers with typed messages and backpressure-aware send/receive loops.
-- **Server-Sent Events**: push event streams with graceful client disconnect handling.
-- **Chunked responses**: stream files or long-running computations without buffering everything in memory.
+- **WebSocket**: a handler gets each text message as JSON and can answer it with one JSON message. It cannot send a
+  message on its own ([#148](https://github.com/Goldziher/spikard/issues/148)).
+- **Server-Sent Events**: a producer returns one event after another. All clients of a route share the producer. The
+  server sends a keep-alive comment every 15 seconds.
+- **Streamed response bodies**: a Rust `Handler` can build its body from a stream of byte chunks.
 
-## Concurrency Model
+## Validation
 
-- Built on Tokio with cooperative scheduling
-- Binding bridges expose async primitives that map to the language runtime (e.g., Python event loop thread, Node async iterators)
-- Cancellation and shutdown signals propagate through middleware and handlers
-
-## Validation for Streaming
-
-- Envelope/message schemas validated per message when configured
-- Connection-level auth and capability checks enforced in middleware before the handler executes
-
-## Streaming Response
-
-Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
+`websocket_with_schemas` and `sse_with_schema` take JSON Schemas. A message that does not match does not reach the
+handler, and an answer that does not match is not sent. In the place of an event that does not match, the client gets the
+data `validation_error`.
 
 ## Server-Sent Events and WebSocket
 
 The Rust `App` registers both. See [Streaming & Real-Time](../playbooks/streaming.md) for examples. The
 Python, TypeScript, Ruby and PHP `App` classes have no method for either.
 
-More details and decisions live in [ADR 0006](../adr/0006-streaming-and-async-protocols.md).
+[ADR 0037](../adr/0037-scope-the-streaming-and-rpc-protocols-for-v1-0-0.md) sets what 1.0.0 will guarantee for these protocols.

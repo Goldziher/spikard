@@ -15,13 +15,13 @@ members = [
     "crates/spikard-node",
     "crates/spikard-py",
     "crates/spikard-wasm",
+    "examples/rust",
     "packages/swift/rust",
     "tools/benchmark-harness",
 ]
 exclude = [
     "crates/spikard-php",
     "e2e/*",
-    "examples/*",
     "packages/dart/rust",
     "packages/elixir/native/spikard_nif",
     "packages/ruby/ext/spikard_rb/native",

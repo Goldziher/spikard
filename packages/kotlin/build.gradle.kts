@@ -10,7 +10,7 @@ buildscript {
 
 plugins {
     `java-library`
-    kotlin("jvm") version "2.4.10"
+    kotlin("jvm") version "2.5.0"
     id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
@@ -25,15 +25,15 @@ dependencies {
     api("net.java.dev.jna:jna:5.19.1")
     // Jackson is on the public surface because the alef-emitted Java records
     // include `@JsonProperty` annotations for serialization round-tripping.
-    api("com.fasterxml.jackson.core:jackson-annotations:2.22")
-    api("com.fasterxml.jackson.core:jackson-databind:2.22.1")
-    api("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.22.1")
+    api("com.fasterxml.jackson.core:jackson-annotations:2.23")
+    api("com.fasterxml.jackson.core:jackson-databind:2.23.1")
+    api("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.23.1")
     // jspecify ships the `@Nullable` / `@NonNull` annotations referenced by the
     // alef-emitted Java facade; it must be on the api configuration so Kotlin
     // consumers see the annotations on cross-language types.
     api("org.jspecify:jspecify:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    testImplementation("org.jetbrains.kotlin:kotlin-test:2.4.10")
+    testImplementation("org.jetbrains.kotlin:kotlin-test:2.5.0")
     testImplementation("junit:junit:4.13.2")
 }
 
@@ -54,6 +54,7 @@ sourceSets {
             // Java backend writes to `packages/java/` (package-root layout), not
             // the Maven `src/main/java/` convention.
             srcDir("../java")
+            exclude("src/test/**")
         }
     }
 }

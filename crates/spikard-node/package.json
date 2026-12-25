@@ -59,7 +59,7 @@
     ]
   },
   "scripts": {
-    "build": "pnpm exec napi build --no-js --platform --release",
+    "build": "pnpm exec napi build --no-js --dts index.native.d.ts --platform --release",
     "artifacts": "pnpm exec napi artifacts",
     "prepublishOnly": "pnpm exec napi prepublish -t npm --skip-optional-publish"
   },
@@ -70,7 +70,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.10.8"
+    "@napi-rs/cli": "^3.13.0"
   },
   "packageManager": "pnpm@12.30.1"
 }

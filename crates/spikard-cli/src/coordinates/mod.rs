@@ -119,6 +119,8 @@ mod tests {
             .expect("README languages")
             .keys()
             .map(String::as_str)
+            // The Android package has its own README, but it is a second package of the Kotlin binding.
+            .filter(|language| *language != "kotlin_android")
             .collect();
         let covered: BTreeSet<&str> = BINDINGS.iter().chain([&RUST]).map(|entry| entry.id).collect();
         assert_eq!(covered, documented);

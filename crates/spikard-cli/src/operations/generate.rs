@@ -552,7 +552,8 @@ pub fn generate_graphql(
 ///
 /// # Errors
 ///
-/// Returns an error if the schema or an import cannot be parsed or the output cannot be written.
+/// Returns an error if an include directory does not exist, the schema or an import cannot be parsed or the
+/// output cannot be written.
 pub fn generate_protobuf(
     workspace: &Workspace,
     request: &GenerateProtobufRequest,
@@ -565,7 +566,7 @@ pub fn generate_protobuf(
             language: request.language.into(),
             output: workspace.resolve(&request.output)?,
             target: request.target.as_str().to_string(),
-            include_paths: resolve_all(workspace, &request.include)?,
+            include_paths: inputs(workspace, &request.include)?,
         },
         dto: None,
     };
@@ -760,10 +761,6 @@ fn output_or_default(
 
 fn inputs(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
     paths.iter().map(|path| input(workspace, path)).collect()
-}
-
-fn resolve_all(workspace: &Workspace, paths: &[ProjectPath]) -> Result<Vec<PathBuf>, OperationError> {
-    paths.iter().map(|path| Ok(workspace.resolve(path)?)).collect()
 }
 
 fn dto_config(language: Language, dto: Option<DtoStyle>) -> Result<DtoConfig, OperationError> {
@@ -985,6 +982,26 @@ mod tests {
 
         assert_eq!(error.code(), ErrorCode::PathOutsideRoot);
         assert!(!root.join("api.py").exists());
+    }
+
+    /// An import that is not found is skipped, so a misspelled directory would leave types out.
+    #[test]
+    fn a_missing_include_directory_is_an_error() {
+        let directory = tempdir().expect("temp dir");
+        std::fs::write(
+            directory.path().join("api.proto"),
+            "syntax = \"proto3\";\nmessage Note {\n  string id = 1;\n}\n",
+        )
+        .expect("write schema");
+        let workspace = Workspace::at(directory.path()).expect("root");
+        let request = serde_json::from_value(json!({ "schema": "api.proto", "output": "api.py", "include": ["prto"] }))
+            .expect("request");
+
+        let error = generate_protobuf(&workspace, &request).expect_err("the directory is missing");
+
+        assert_eq!(error.code(), ErrorCode::InputNotFound);
+        assert!(error.to_string().contains("prto"), "{error}");
+        assert!(!directory.path().join("api.py").exists());
     }
 
     #[test]

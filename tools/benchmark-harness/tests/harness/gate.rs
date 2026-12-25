@@ -116,8 +116,9 @@ async fn should_run_load_when_the_assertions_pass() {
     assert_eq!(samples.len(), 2);
     // The first of the three runs warms the app up.
     assert_eq!(generator.runs.load(Ordering::Relaxed), 3);
-    // Three requests before the load, and ten and one more in each of the two earlier runs.
-    assert_eq!(generator.last_first_sequence.load(Ordering::Relaxed), 25);
+    // Three requests before the load. Each of the two earlier runs could choose from 10,000 numbers, although
+    // it sent ten requests, and had one more after it.
+    assert_eq!(generator.last_first_sequence.load(Ordering::Relaxed), 20_005);
 }
 
 #[tokio::test]
@@ -144,11 +145,11 @@ async fn should_invalidate_a_run_after_which_the_body_is_wrong() {
         .expect("an app that is correct at first");
     assert_eq!(samples.len(), 1);
     assert!(!samples[0].valid);
-    // The warm-up run took 3 to 13, so that the measured one starts at 14.
+    // The warm-up run took 3 to 10,003, so that the measured one starts at 10,004.
     assert_eq!(
         samples[0].unexpected,
         BTreeMap::from([(
-            "after the run: body is \"Bye, 24\", expected \"Hello, 24\"".to_string(),
+            "after the run: body is \"Bye, 20004\", expected \"Hello, 20004\"".to_string(),
             1
         )])
     );

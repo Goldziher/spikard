@@ -37,10 +37,6 @@ Generate Types/DTOs
     ↓
 Generate Handlers/Resolvers
     ↓
-Format Code (language-specific)
-    ↓
-Validate Quality (pyrefly/tsc/steep/phpstan/clippy)
-    ↓
 Output Files
 ```
 
@@ -65,7 +61,7 @@ All generators support these six target languages:
 
 ## Generated code that does not run
 
-The generators below import names that the published packages do not export, so their output fails to load or to run. The checks that run during generation do not catch this, because they never load the real packages.
+The generators below import names that the published packages do not export, so their output fails to load or to run. Generation runs no language toolchain, so it does not report this.
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -90,10 +86,10 @@ Generate type-safe REST API handlers from OpenAPI 3.0 specifications.
 
 ```bash
 # Generate Python handlers
-spikard generate openapi openapi.yaml --lang python --output ./generated
+spikard generate openapi openapi.yaml --lang python --output ./generated/handlers.py
 
-# Generate TypeScript with custom target
-spikard generate openapi openapi.json --lang typescript --output ./src/generated
+# Generate TypeScript handlers
+spikard generate openapi openapi.json --lang typescript --output ./src/generated/handlers.ts
 ```
 
 ### Example Schema
@@ -584,7 +580,7 @@ src/generated/
 
 ## Quality Validation
 
-During generation, Spikard runs quality tools on the generated code, but does not load the real Spikard packages. Run the tools again in your project, where the packages are installed:
+Generation does not run quality tools on the generated code. [`spikard doctor`](../cli/usage.md#doctor) runs the tools that a project has. You can also run them yourself:
 
 ### Python
 
@@ -699,8 +695,12 @@ python3 -m py_compile ./generated/handlers.py
 spikard generate <protocol> <schema> [OPTIONS]
 
 Options:
-  --lang <language>          Target language (python|typescript|ruby|php|rust)
-  --output <path>            Output file path
+  --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
+  --output <path>            File to write. Without it, openapi prints the code, jsonrpc writes
+                             handlers.<ext> and graphql writes generated.<ext> in the project root;
+                             asyncapi and protobuf require it
+  --dry-run                  Print the plan and write nothing
+  --force                    Replace files that Spikard did not generate, and existing handler skeletons
   --help                     Show help message
 ```
 
@@ -721,7 +721,7 @@ Additional Options:
 spikard generate graphql <schema> [OPTIONS]
 
 Additional Options:
-  --target <types|resolvers|schema|all>   What to generate (default: all)
+  --target <types|resolvers|schema|rbs|all>   What to generate (default: all); rbs is for Ruby only
 ```
 
 #### Protobuf
@@ -730,6 +730,7 @@ Additional Options:
 spikard generate protobuf <proto-file> [OPTIONS]
 
 Additional Options:
+  --target <target>          What to generate (default: all)
   --include <path>           Add import path for dependencies
 ```
 
@@ -929,10 +930,10 @@ Error: Permission denied: ./generated/handlers.py
 
 ### Getting Help
 
-- **Documentation**: <https://github.com/Goldziher/spikard/docs>
+- **Documentation**: <https://goldziher.github.io/spikard/>
 - **Examples**: See `testing_data/schemas/` directory
 - **Issues**: <https://github.com/Goldziher/spikard/issues>
-- **ADRs**: `docs/adr/0004-code-generation.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`
+- **ADRs**: `docs/adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`
 
 ## Best Practices
 
@@ -1000,7 +1001,7 @@ Spikard's code generator transforms schemas into typed models and handler skelet
 
 For more details, see:
 
-- [ADR 0004: Code Generation Architecture](../adr/0004-code-generation.md)
+- [ADR 0032: Code generation design for 1.0.0](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)
 - [ADR 0010: Protobuf/gRPC Code Generation](../adr/0010-protobuf-grpc-code-generation.md)
 - [Configuration Guide](configuration.md)
 - [Testing Guide](testing.md)

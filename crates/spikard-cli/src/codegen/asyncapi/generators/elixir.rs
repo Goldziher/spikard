@@ -133,7 +133,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
                     let suffix = if index + 1 == channels.len() { "" } else { "," };
                     code.push_str(&format!(
                         "      %{{path: \"{}\", handler: {}}}{}\n",
-                        channel.path,
+                        escape_string(&channel.path),
                         handler_module_name(channel, protocol),
                         suffix
                     ));
@@ -149,7 +149,7 @@ impl AsyncApiGenerator for ElixirAsyncApiGenerator {
                     let suffix = if index + 1 == channels.len() { "" } else { "," };
                     code.push_str(&format!(
                         "      %{{path: \"{}\", producer: {}}}{}\n",
-                        channel.path,
+                        escape_string(&channel.path),
                         handler_module_name(channel, protocol),
                         suffix
                     ));
@@ -862,5 +862,9 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
 }
 
 fn escape_string(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace("#{", "\\#{")
+        .replace('\n', "\\n")
 }

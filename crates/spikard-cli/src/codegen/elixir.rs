@@ -79,7 +79,11 @@ impl ElixirGenerator {
     }
 
     fn escape_string(&self, value: &str) -> String {
-        value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
+        value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace("#{", "\\#{")
+            .replace('\n', "\\n")
     }
 
     fn render_elixir_value(&self, value: &Value, indent_level: usize) -> String {
@@ -368,7 +372,10 @@ impl ElixirGenerator {
         };
 
         let variable = format!("_{}", parameter_data.name.to_snake_case());
-        let access = format!("Spikard.Request.{getter}(request, \"{}\")", parameter_data.name);
+        let access = format!(
+            "Spikard.Request.{getter}(request, \"{}\")",
+            self.escape_string(&parameter_data.name)
+        );
         let expression = self.parameter_coercion_expr(parameter_data, &access);
         let binding = format!("    {variable} = {expression}");
         if binding.chars().count() > MAX_LINE_LENGTH {
@@ -381,7 +388,7 @@ impl ElixirGenerator {
     fn parameter_coercion_expr(&self, parameter_data: &ParameterData, access: &str) -> String {
         match &parameter_data.format {
             ParameterSchemaOrContent::Schema(schema_ref) => {
-                self.schema_param_coercion_expr(schema_ref, access, &parameter_data.name)
+                self.schema_param_coercion_expr(schema_ref, access, &self.escape_string(&parameter_data.name))
             }
             ParameterSchemaOrContent::Content(_) => access.to_string(),
         }
@@ -714,7 +721,7 @@ impl OpenApiGenerator for ElixirGenerator {
                 router.push_str(&prelude);
             }
 
-            let route = self.route_path(path);
+            let route = self.escape_string(&self.route_path(path));
             let handler_ref = format!("&Handlers.{operation_id}/1");
             if options.is_empty() {
                 router.push_str(&format!("  {method} \"{route}\", {handler_ref}"));
@@ -770,6 +777,15 @@ mod tests {
         );
 
         assert_eq!(generator.root_module_name(), "ExampleServiceApi");
+    }
+
+    #[test]
+    fn string_literals_do_not_interpolate() {
+        let generator = ElixirGenerator::new(OpenAPI::default(), ElixirDtoStyle::Typespecs);
+        assert_eq!(
+            generator.escape_string("a \"b\" #{c} \\ #d\n"),
+            "a \\\"b\\\" \\#{c} \\\\ #d\\n"
+        );
     }
 
     #[test]

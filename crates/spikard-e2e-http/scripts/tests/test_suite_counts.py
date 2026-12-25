@@ -269,6 +269,17 @@ def test_stale_reports_are_deleted_before_the_run(root: Path) -> None:
     assert not (reports / "old.xml").exists()
 
 
+def test_run_is_kept_for_the_support_matrix(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    monkeypatch.setenv("E2E_REPORTS", str(root / "kept"))
+    script = "import pathlib, sys; pathlib.Path(sys.argv[1], 'a.xml').write_text('<a/>'); print('--- FAIL: TestA (0s)')"
+    suite_counts.run_suite("go", [sys.executable, "-c", script, "@REPORTS@"], None, root)
+    result = json.loads((root / "kept/go/run.json").read_text(encoding="utf-8"))
+    assert result["status"] == 0
+    assert any("collected 1 test(s)" in problem for problem in result["problems"])
+    assert "--- FAIL: TestA" in (root / "kept/go/output.log").read_text(encoding="utf-8")
+    assert (root / "kept/go/reports/a.xml").is_file()
+
+
 def test_repository_skip_list_is_consistent() -> None:
     assert SkipList.load(REPO_ROOT / "fixtures").problems == []
 

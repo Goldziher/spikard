@@ -30,7 +30,7 @@ impl AsyncApiGenerator for RustAsyncApiGenerator {
         code.push_str("        .unwrap_or_else(|_| \"ws://localhost:8000");
 
         if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
+            code.push_str(&escape_rust_string(&first_channel.path));
         }
 
         code.push_str("\".to_string());\n\n");
@@ -236,7 +236,10 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_rust_type(type_name, field_name, field_schema, is_required);
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!(
+                    "    #[serde(rename = \"{}\")]\n",
+                    escape_rust_string(field_name)
+                ));
             }
             if !is_required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");

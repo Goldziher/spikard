@@ -9,7 +9,7 @@ use super::service_api::SERVICE_FILE;
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 
 /// The library root of the extension crate.
@@ -25,7 +25,7 @@ const MODULE_BUILD_WITH_SERVICE: &str =
 /// The declaration of the service module, which alef does not write for PHP.
 const SERVICE_MODULE: &str = "\n#[path = \"service_configured.rs\"]\nmod service;\n";
 
-/// The head of the `config.m4` body as alef 1.0.3 renders it.
+/// The head of the `config.m4` body as alef renders it.
 ///
 /// `PHP_ARG_ENABLE` sets `PHP_SPIKARD_PHP`, never `PHP_SPIKARD_PHP_ENABLED`, so the block and the
 /// cargo build in it are always skipped.
@@ -46,6 +46,72 @@ const CONFIG_M4_FIXED_HEAD: &str = r#"if test "$PHP_SPIKARD_PHP" != "no"; then
   PHP_ADD_BUILD_DIR([.])
 "#;
 
+/// The cargo command as alef renders it.
+///
+/// The whole of `crates/spikard-php/src/lib.rs` is gated on the `extension-module` feature, which is not a default
+/// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it.
+const CONFIG_M4_STOCK_BUILD: &str = "cargo build --release)";
+
+/// The working replacement for [`CONFIG_M4_STOCK_BUILD`].
+const CONFIG_M4_FIXED_BUILD: &str = "cargo build --release --features extension-module)";
+
+/// The root manifest, which PIE and Packagist read.
+const ROOT_MANIFEST: &str = "composer.json";
+
+/// The manifest of the Composer library that holds `App`.
+const PACKAGE_MANIFEST: &str = "packages/php/composer.json";
+
+/// The PSR-4 entry of the root manifest as alef renders it. The target holds the Rust sources
+/// and class stubs that only throw, so nothing may autoload from it.
+const STOCK_AUTOLOAD: &str = r#""Spikard\\Php\\": "crates/spikard-php/src/""#;
+
+/// The replacement for [`STOCK_AUTOLOAD`]. The extension defines every `Spikard\Php` class.
+const FIXED_AUTOLOAD: &str = r#""Spikard\\": "packages/php/src/""#;
+
+/// Point the root `composer.json` at `App.php` and add the manifest of the PHP library.
+///
+/// Composer never installs a package of type `php-ext`, which PIE requires of the root manifest, so
+/// `App` needs a manifest of type `library`. Its metadata comes from the root manifest.
+///
+/// # Errors
+///
+/// Returns an error if the root manifest is missing or has another form than alef gives it.
+pub fn wire_composer_manifests(files: &mut Vec<GeneratedFile>) -> Result<()> {
+    let root = Path::new(ROOT_MANIFEST);
+    replace_exactly(files, root, STOCK_AUTOLOAD, FIXED_AUTOLOAD, 1)?;
+    let manifest = files
+        .iter()
+        .find(|file| file.path == root)
+        .map(|file| file.content.as_str())
+        .unwrap_or_default();
+
+    let mut content = include_str!("../templates/php/composer.json.jinja").to_owned();
+    for (placeholder, key) in [
+        ("{{ description }}", "description"),
+        ("{{ php }}", "php"),
+        ("{{ phpunit }}", "phpunit/phpunit"),
+        ("{{ keywords }}", "keywords"),
+    ] {
+        content = content.replace(placeholder, manifest_value(manifest, key)?);
+    }
+    files.push(GeneratedFile {
+        path: PathBuf::from(PACKAGE_MANIFEST),
+        content,
+        generated_header: false,
+    });
+    Ok(())
+}
+
+/// The JSON text of `key`, which alef writes on one line.
+fn manifest_value<'a>(manifest: &'a str, key: &str) -> Result<&'a str> {
+    let prefix = format!("\"{key}\": ");
+    manifest
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix(&prefix))
+        .map(|value| value.trim_end().trim_end_matches(','))
+        .with_context(|| format!("{ROOT_MANIFEST}: no `{key}`; check whether an alef template changed"))
+}
+
 /// Repair the `config.m4` alef renders so a PIE source build runs cargo and keeps its library.
 ///
 /// The committed `config.m4` carries no alef marker, so alef never overwrites it. This rewrite
@@ -55,12 +121,17 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
         if file.path.file_name().and_then(|n| n.to_str()) != Some("config.m4") {
             continue;
         }
-        if file.content.contains(CONFIG_M4_STOCK_HEAD) {
-            file.content = file.content.replacen(CONFIG_M4_STOCK_HEAD, CONFIG_M4_FIXED_HEAD, 1);
-        } else if !file.content.contains(CONFIG_M4_FIXED_HEAD) {
-            tracing::warn!(
-                "config.m4 no longer matches the alef template this extension repairs; review wire_config_m4"
-            );
+        for (stock, fixed) in [
+            (CONFIG_M4_STOCK_HEAD, CONFIG_M4_FIXED_HEAD),
+            (CONFIG_M4_STOCK_BUILD, CONFIG_M4_FIXED_BUILD),
+        ] {
+            if file.content.contains(stock) {
+                file.content = file.content.replacen(stock, fixed, 1);
+            } else if !file.content.contains(fixed) {
+                tracing::warn!(
+                    "config.m4 no longer matches the alef template this extension repairs; review wire_config_m4"
+                );
+            }
         }
     }
 }
@@ -72,7 +143,7 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
 ///
 /// # Errors
 ///
-/// Returns an error if `lib.rs` does not build its module entry as alef 1.0.3 does.
+/// Returns an error if `lib.rs` does not build its module entry as alef does.
 pub fn transform(files: &mut Vec<GeneratedFile>) -> Result<()> {
     wire_config_m4(files);
     wire_service(files)
@@ -103,7 +174,7 @@ fn wire_service(files: &mut Vec<GeneratedFile>) -> Result<()> {
 /// Never fails; always returns `Ok(...)`.
 pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let files = vec![GeneratedFile {
-        path: PathBuf::from("packages/php/spikard/App.php"),
+        path: PathBuf::from("packages/php/src/App.php"),
         content: include_str!("../templates/php/app.php.jinja").to_owned(),
         generated_header: true,
     }];
@@ -137,13 +208,16 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 
 #[cfg(test)]
 mod tests {
-    use super::{emit, transform, wire_config_m4};
+    use super::{
+        CONFIG_M4_FIXED_BUILD, PACKAGE_MANIFEST, ROOT_MANIFEST, emit, transform, wire_composer_manifests,
+        wire_config_m4,
+    };
     use crate::config::HttpExtensionConfig;
     use alef::core::backend::GeneratedFile;
     use alef::core::ir::ApiSurface;
     use std::path::{Path, PathBuf};
 
-    /// `config.m4` as alef 1.0.3 renders it for this repository.
+    /// `config.m4` as alef renders it for this repository.
     const STOCK_CONFIG_M4: &str = r#"dnl Configuration for Rust-based PHP extension via ext-php-rs.
 dnl Allows phpize to recognize this extension during source compilation (PIE fallback).
 
@@ -204,12 +278,105 @@ fi
         assert_eq!(wire("config.m4", COMMITTED_CONFIG_M4), COMMITTED_CONFIG_M4);
     }
 
+    /// `composer.json` as alef renders it for this repository, without the parts not read here.
+    const STOCK_MANIFEST: &str = r#"{
+  "name": "goldziher/spikard",
+  "description": "Codegen-first polyglot web toolkit with a Rust core and bindings for 14 languages",
+  "license": "MIT",
+  "type": "php-ext",
+  "require": {
+    "php": ">=8.3"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5 || ^12.0 || ^13.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "Spikard\\Php\\": "crates/spikard-php/src/"
+    }
+  },
+  "keywords": ["framework", "http", "polyglot", "rust", "web"],
+  "extra": {}
+}
+"#;
+
+    const COMMITTED_ROOT_MANIFEST: &str = include_str!("../../../../composer.json");
+    const COMMITTED_PACKAGE_MANIFEST: &str = include_str!("../../../../packages/php/composer.json");
+
+    fn manifests(root: &str) -> anyhow::Result<Vec<GeneratedFile>> {
+        let mut files = vec![GeneratedFile {
+            path: PathBuf::from(ROOT_MANIFEST),
+            content: root.to_owned(),
+            generated_header: false,
+        }];
+        wire_composer_manifests(&mut files).map(|()| files)
+    }
+
+    /// The formatter breaks lists over several lines, so compare without white space.
+    fn compact(json: &str) -> String {
+        json.split_whitespace().collect()
+    }
+
+    #[test]
+    fn both_composer_manifests_autoload_the_directory_of_app_php() {
+        let files = manifests(STOCK_MANIFEST).unwrap();
+        let app = &emit(&ApiSurface::default(), &HttpExtensionConfig::default()).unwrap()[0];
+
+        assert_eq!(app.path, Path::new("packages/php/src/App.php"));
+        assert!(app.content.contains("\nnamespace Spikard;\n"));
+        assert!(files[0].content.contains(r#""Spikard\\": "packages/php/src/""#));
+        assert_eq!(files[1].path, Path::new(PACKAGE_MANIFEST));
+        assert!(files[1].content.contains(r#""Spikard\\": "src/""#));
+        for file in &files {
+            assert!(
+                !file.content.contains("crates/spikard-php/src"),
+                "{}",
+                file.path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn the_package_manifest_is_a_library_with_the_metadata_of_the_root_manifest() {
+        let files = manifests(STOCK_MANIFEST).unwrap();
+
+        assert!(files[1].content.contains(r#""type": "library""#));
+        assert_eq!(compact(&files[1].content), compact(COMMITTED_PACKAGE_MANIFEST));
+    }
+
+    #[test]
+    fn the_committed_root_manifest_has_the_rewritten_autoload_entry() {
+        assert!(COMMITTED_ROOT_MANIFEST.contains(r#""Spikard\\": "packages/php/src/""#));
+        assert!(!COMMITTED_ROOT_MANIFEST.contains("crates/spikard-php/src"));
+    }
+
+    #[test]
+    fn a_root_manifest_in_another_form_is_an_error() {
+        let moved = STOCK_MANIFEST.replace("crates/spikard-php/src/", "src/");
+        assert!(manifests(&moved).is_err());
+
+        let undescribed = STOCK_MANIFEST.replace("\"description\"", "\"summary\"");
+        assert_eq!(
+            manifests(&undescribed).unwrap_err().to_string(),
+            "composer.json: no `description`; check whether an alef template changed"
+        );
+    }
+
+    #[test]
+    fn config_m4_builds_the_feature_the_extension_is_gated_on() {
+        let manifest = include_str!("../../../spikard-php/Cargo.toml");
+        let library = include_str!("../../../spikard-php/src/lib.rs");
+        assert!(manifest.contains("\nextension-module = []\n"));
+        assert!(library.contains("#![cfg(feature = \"extension-module\")]"));
+        assert_eq!(COMMITTED_CONFIG_M4.matches(CONFIG_M4_FIXED_BUILD).count(), 1);
+    }
+
     #[test]
     fn other_files_are_left_unchanged() {
         assert_eq!(wire("other.m4", STOCK_CONFIG_M4), STOCK_CONFIG_M4);
     }
 
-    /// The part of `get_module` this extension changes, shortened from what alef 1.0.3 renders.
+    /// The part of `get_module` this extension changes, shortened from what alef renders.
     const STOCK_LIB_RS: &str = r"        let builder = builder
             .class::<RouteBuilder>()
         ;

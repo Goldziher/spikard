@@ -18,7 +18,7 @@ Compression (gzip, brotli), rate limiting (`RateLimitLayer`, built on governor),
 
 ## Request pipeline
 
-ADR 0028 (proposed) fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
+ADR 0028 fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
 
 The server does not match that order yet: `pre_validation` and `pre_handler` both run before validation. State which order you mean, and move code towards the ADR.
 

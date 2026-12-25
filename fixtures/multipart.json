@@ -670,7 +670,7 @@
   },
   {
     "id": "file_size_validation_too_large",
-    "description": "Tests file upload exceeding max size limit",
+    "description": "Tests that an upload over the body limit of the route is rejected",
     "category": "multipart",
     "docs": {
       "topic": "multipart",
@@ -696,6 +696,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "middleware": {
+          "body_limit": {
+            "max_bytes": 64
+          }
         }
       },
       "request": {
@@ -709,11 +714,11 @@
       "expected_response": {
         "status_code": 413,
         "body": {
-          "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
-          "title": "Multipart Part Too Large",
+          "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
+          "title": "Payload Too Large",
           "status": 413,
-          "detail": "File too large. Maximum size is 1MB",
-          "code": "multipart_part_too_large"
+          "detail": "The request body exceeds the limit of 64 bytes",
+          "code": "payload_too_large"
         }
       }
     }

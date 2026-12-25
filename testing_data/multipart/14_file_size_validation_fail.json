@@ -1,6 +1,6 @@
 {
   "name": "File size validation - too large",
-  "description": "Tests file upload exceeding max size limit",
+  "description": "Tests that an upload over the body limit of the route is rejected",
   "source": {
     "framework": "fastapi",
     "test_file": "tests/test_tutorial/test_request_files/test_tutorial003.py",
@@ -18,6 +18,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "middleware": {
+      "body_limit": {
+        "max_bytes": 64
+      }
     }
   },
   "request": {
@@ -27,7 +32,7 @@
       {
         "field_name": "file",
         "filename": "large.txt",
-        "content": "x",
+        "content": "placeholder content",
         "content_type": "text/plain"
       }
     ]
@@ -35,12 +40,12 @@
   "expected_response": {
     "status_code": 413,
     "body": {
-      "type": "https://goldziher.github.io/spikard/errors/multipart-part-too-large",
-      "title": "Multipart Part Too Large",
+      "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
+      "title": "Payload Too Large",
       "status": 413,
-      "detail": "File too large. Maximum size is 1MB",
-      "code": "multipart_part_too_large"
+      "detail": "The request body exceeds the limit of 64 bytes",
+      "code": "payload_too_large"
     }
   },
-  "notes": "File size validation (simulated as 1 byte but represents >1MB)"
+  "notes": "The multipart encoding of the file is longer than the 64 bytes that the route accepts"
 }

@@ -2,9 +2,9 @@
 
 Attach JWT or API key checks to a route, and let the Rust core reject the request.
 
-## Token check middleware
+## Token checks
 
-Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
+See [Authenticate a request](../guides/examples.md#authenticate-a-request) for programs with a JWT, a role and an API key.
 
 ## API keys
 

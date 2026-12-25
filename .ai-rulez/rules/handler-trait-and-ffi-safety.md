@@ -10,7 +10,7 @@ x-ai-rulez:
 
 # Handler Trait and FFI Safety
 
-`Handler` in `crates/spikard-http/src/handler_trait.rs` is the boundary every server binding implements as `Arc<dyn Handler>`. `RequestData` shares its maps through `Arc`, so cloning is cheap; prefer `raw_body` over the parsed `body` in a binding. ADR 0029 (proposed) defines the v1.0.0 handler contract; read it before you change the trait, `RequestData` or a bridge.
+`Handler` in `crates/spikard-http/src/handler_trait.rs` is the boundary every server binding implements as `Arc<dyn Handler>`. `RequestData` shares its maps through `Arc`, so cloning is cheap; prefer `raw_body` over the parsed `body` in a binding. ADR 0029 defines the v1.0.0 handler contract; read it before you change the trait, `RequestData` or a bridge.
 
 ## FFI Boundary Rules
 

@@ -1,0 +1,5 @@
+# `.rubocop.yml` leaves formatting to rubyfmt, which also writes the alef-generated sources here. Without this
+# key poly formats every file a RuboCop config governs with rbcop instead. alef writes the root poly.toml and has
+# no rbcop setting, so the key lives here.
+[engines.rbcop]
+formatter = "rubyfmt"

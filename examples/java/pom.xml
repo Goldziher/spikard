@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project
+  xmlns="http://maven.apache.org/POM/4.0.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+>
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>dev.spikard</groupId>
+  <artifactId>spikard-examples</artifactId>
+  <version>0.0.0</version>
+
+  <properties>
+    <maven.compiler.release>25</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <spikard.version>0.18.0</spikard.version>
+    <native.directory>${project.basedir}/../../target/release</native.directory>
+    <reports.directory>${project.build.directory}/surefire-reports</reports.directory>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.spikard</groupId>
+      <artifactId>spikard</artifactId>
+      <version>${spikard.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>6.1.3</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <version>3.27.7</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>${project.basedir}</sourceDirectory>
+    <testSourceDirectory>${project.basedir}</testSourceDirectory>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration>
+          <includes>
+            <include>*/*.java</include>
+          </includes>
+          <excludes>
+            <exclude>support/**</exclude>
+          </excludes>
+          <testIncludes>
+            <testInclude>*/test/*.java</testInclude>
+            <testInclude>support/*.java</testInclude>
+          </testIncludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.7.0</version>
+        <configuration>
+          <argLine>--enable-native-access=ALL-UNNAMED -Djava.library.path=${native.directory}</argLine>
+          <failIfNoTests>true</failIfNoTests>
+          <reportsDirectory>${reports.directory}</reportsDirectory>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.8.0</version>
+        <configuration>
+          <executable>java</executable>
+          <arguments>
+            <argument>--enable-native-access=ALL-UNNAMED</argument>
+            <argument>-Djava.library.path=${native.directory}</argument>
+            <argument>-classpath</argument>
+            <classpath />
+            <argument>${example}</argument>
+          </arguments>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

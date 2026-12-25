@@ -271,41 +271,7 @@ When multiple fields fail, error response includes an `errors` array:
 
 ## Integration with Tests
 
-Use these fixtures in Spikard test suites:
-
-### Python (packages/python/tests/test_all_fixtures.py)
-
-```python
-import json
-import pytest
-
-@pytest.fixture
-def validation_fixtures():
-    with open("testing_data/jsonrpc/validation/schema_validation.json") as f:
-        return json.load(f)
-
-@pytest.mark.parametrize("test_case", validation_fixtures, ids=lambda t: t["name"])
-def test_schema_validation(client, test_case):
-    response = client.jsonrpc_call(test_case["method"], test_case["params"])
-    if test_case["expectedSuccess"]:
-        assert response["result"] is not None
-    else:
-        assert response["error"]["code"] == "-32602"
-        assert test_case["expectedError"] in response["error"]["data"]
-```
-
-### Rust (crates/spikard-http/tests/)
-
-```rust
-#[test]
-fn test_schema_validation_from_fixtures() {
-    let fixtures = load_fixtures("testing_data/jsonrpc/validation/schema_validation.json");
-    for test_case in fixtures {
-        let result = validate_params(&test_case.params, &test_case.schema);
-        assert_eq!(result.is_ok(), test_case.expected_success);
-    }
-}
-```
+No test suite reads this directory. The suites under `e2e/<lang>/` are generated from `fixtures/jsonrpc.json`.
 
 ## File Sizes
 

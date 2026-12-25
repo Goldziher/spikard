@@ -16,7 +16,7 @@ pnpm add {{ package_name }}
 go get {{ package_name }}
 ```
 
-Build with the FFI static library — see [FFI build instructions](https://github.com/Goldziher/spikard#ffi-setup).
+Build with the FFI static library — see [Static linking]({{ repository }}/tree/main/packages/go#static-linking).
 
 {% elif pm == "maven" %}
 **Maven:**
@@ -84,12 +84,10 @@ gleam add {{ package_name }}
 ```
 
 {% elif pm == "zig" %}
-Add to `build.zig.zon`:
+`zig fetch` downloads the release and writes its URL and hash to `build.zig.zon`:
 
-```zig title="build.zig.zon"
-.dependencies = .{
-    .spikard = .{ .url = "<tarball-url>" },
-};
+```bash
+zig fetch --save=spikard https://github.com/Goldziher/spikard/releases/download/v{{ version }}/spikard-zig-v{{ version }}.tar.gz
 ```
 
 {% endif %}

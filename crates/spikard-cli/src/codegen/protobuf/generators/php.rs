@@ -5,7 +5,8 @@
 //! with the google/protobuf library.
 
 use super::ProtobufGenerator;
-use super::base::{escape_string, map_proto_type_to_language, sanitize_identifier, to_camel_case};
+use super::base::{map_proto_type_to_language, sanitize_identifier, to_camel_case};
+use crate::codegen::common::comment_text;
 use crate::codegen::protobuf::spec_parser::{FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 
@@ -143,7 +144,7 @@ impl PhpProtobufGenerator {
         code.push_str("{\n");
 
         if let Some(desc) = &message.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    /**\n     * {}\n     */\n", comment_text(desc)));
         } else {
             code.push_str("    /**\n     * Generated protocol buffer message.\n     */\n");
         }
@@ -153,7 +154,7 @@ impl PhpProtobufGenerator {
         } else {
             for field in &message.fields {
                 if let Some(desc) = &field.description {
-                    code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    /**\n     * {}\n     */\n", comment_text(desc)));
                 }
 
                 let field_name = sanitize_identifier(&field.name, "php");
@@ -198,7 +199,7 @@ impl PhpProtobufGenerator {
         code.push_str("{\n");
 
         if let Some(desc) = &enum_def.description {
-            code.push_str(&format!("    /**\n     * {}\n     */\n", escape_string(desc, "php")));
+            code.push_str(&format!("    /**\n     * {}\n     */\n", comment_text(desc)));
         } else {
             code.push_str("    /**\n     * Protobuf enum type.\n     */\n");
         }
@@ -208,7 +209,7 @@ impl PhpProtobufGenerator {
         } else {
             for value in &enum_def.values {
                 if let Some(desc) = &value.description {
-                    code.push_str(&format!("    /** {} */\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    /** {} */\n", comment_text(desc)));
                 }
                 code.push_str(&format!(
                     "    const {} = {};\n",
@@ -234,7 +235,7 @@ impl PhpProtobufGenerator {
             code.push_str(&format!(
                 "    /**\n     * Server handler interface for {}.\n     * {}\n     */\n",
                 service.name,
-                escape_string(desc, "php")
+                comment_text(desc)
             ));
         } else {
             code.push_str(&format!(
@@ -250,7 +251,7 @@ impl PhpProtobufGenerator {
                 code.push('\n');
 
                 if let Some(desc) = &method.description {
-                    code.push_str(&format!("    /**\n     * {}\n", escape_string(desc, "php")));
+                    code.push_str(&format!("    /**\n     * {}\n", comment_text(desc)));
                 } else {
                     code.push_str("    /**\n");
                 }
@@ -307,8 +308,8 @@ mod tests {
                     description: Some("User's full name".to_string()),
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -333,8 +334,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -356,8 +357,8 @@ mod tests {
                 default_value: None,
                 description: None,
             }],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -397,8 +398,8 @@ mod tests {
                     description: None,
                 },
             ],
-            nested_messages: std::collections::HashMap::new(),
-            nested_enums: std::collections::HashMap::new(),
+            nested_messages: std::collections::BTreeMap::new(),
+            nested_enums: std::collections::BTreeMap::new(),
             description: None,
         };
 
@@ -451,15 +452,15 @@ mod tests {
                         default_value: None,
                         description: None,
                     }],
-                    nested_messages: std::collections::HashMap::new(),
-                    nested_enums: std::collections::HashMap::new(),
+                    nested_messages: std::collections::BTreeMap::new(),
+                    nested_enums: std::collections::BTreeMap::new(),
                     description: None,
                 },
             )]
             .into_iter()
             .collect(),
-            services: std::collections::HashMap::new(),
-            enums: std::collections::HashMap::new(),
+            services: std::collections::BTreeMap::new(),
+            enums: std::collections::BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,
@@ -480,7 +481,7 @@ mod tests {
     fn test_generate_services_with_namespace() {
         let schema = ProtobufSchema {
             package: Some("Example\\Service".to_string()),
-            messages: std::collections::HashMap::new(),
+            messages: std::collections::BTreeMap::new(),
             services: vec![(
                 "UserService".to_string(),
                 ServiceDef {
@@ -491,7 +492,7 @@ mod tests {
             )]
             .into_iter()
             .collect(),
-            enums: std::collections::HashMap::new(),
+            enums: std::collections::BTreeMap::new(),
             imports: vec![],
             syntax: "proto3".to_string(),
             description: None,

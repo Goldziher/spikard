@@ -1,0 +1,14 @@
+# Runs NamespacedDeclarationRule alone, so it can cover generated stubs and tests that phpstan.neon does not analyse.
+parameters:
+  customRulesetUsed: true
+  paths:
+    - ../phpstan
+    - ../src
+    - ../tests
+    - ../../../crates/spikard-php/src
+    - ../../../crates/spikard-php/stubs
+
+services:
+  - class: Spikard\PHPStan\NamespacedDeclarationRule
+    tags:
+      - phpstan.rules.rule

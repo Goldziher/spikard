@@ -15,6 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/release"
 sys.path.insert(0, str(SCRIPTS))
@@ -131,7 +133,7 @@ class CheckPlatformsTests(unittest.TestCase):
 
     def test_a_nightly_toolchain_fails(self) -> None:
         """No publish workflow may name nightly."""
-        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.99.1"', "toolchain: nightly"))
+        nightly = in_job("build-php", lambda job: job.replace('toolchain: "1.101.0"', "toolchain: nightly"))
         self.assert_rejects(check_platforms.PUBLISH, nightly, "a nightly toolchain is used on line")
 
     def test_package_metadata_that_misses_a_target_fails(self) -> None:
@@ -240,7 +242,8 @@ class PinTestAppTests(unittest.TestCase):
                 assert all(VERSION in line for line in changed), changed
                 assert len(text.splitlines()) == len(before)
         assert "pytest>=7.4" in self.pin("python", VERSION)[2]
-        assert tomllib.loads(self.pin("rust", VERSION)[2])["dependencies"]["spikard"]["version"] == f"={VERSION}"
+        pinned = tomllib.loads(self.pin("rust", VERSION)[2])["dependencies"]["spikard"]
+        assert (pinned["version"] if isinstance(pinned, dict) else pinned) == f"={VERSION}"
 
     def test_an_app_without_the_pin_fails(self) -> None:
         """A replacement that matches nothing would test the version of the committed app."""
@@ -251,6 +254,42 @@ class PinTestAppTests(unittest.TestCase):
                 )
                 assert code == 1
                 assert "found 0" in errors
+
+    def test_a_rust_pin_is_found_in_both_forms_of_a_dependency(self) -> None:
+        """alef writes a table when the crate needs a feature, and a string when it does not."""
+        for before, after in (
+            ('spikard = "0.1.2"\n', 'spikard = "=1.2.3"\n'),
+            (
+                'spikard = { version = "0.1.2", features = ["di"] }\n',
+                'spikard = { version = "=1.2.3", features = ["di"] }\n',
+            ),
+        ):
+            with self.subTest(before=before):
+                assert pin_test_app.pin(before, "rust", "1.2.3") == after
+
+    def test_the_go_app_installs_the_library_where_the_module_is_imported(self) -> None:
+        """Go links a program with the flags in its packages, so cmd/setup must write them into the right one."""
+        module, app = "github.com/Goldziher/spikard/packages/go", ROOT / "test_apps/go"
+        users = {path.parent for path in app.rglob("*.go") if f'"{module}"' in path.read_text(encoding="utf-8")}
+        steps = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["test-apps:go"]["run"]
+        setup = [step for step in steps if "/cmd/setup" in step]
+        assert len(setup) == 1
+        assert setup[0].startswith(f"go run {module}/cmd/setup -dir ")
+        assert users == {app / setup[0].split()[-1]}
+        assert steps.index(setup[0]) < next(index for index, step in enumerate(steps) if step.startswith("go build"))
+        rehearsal = (ROOT / ".github/workflows/release-rehearsal.yaml").read_text(encoding="utf-8")
+        assert "-print-env" not in rehearsal
+        for workflow in (rehearsal, (ROOT / check_platforms.VERIFY).read_text(encoding="utf-8")):
+            assert "mise run test-apps:go" in workflow
+
+    def test_the_php_job_installs_the_extension_before_the_suite(self) -> None:
+        """run_tests.php ends with an error when the extension is missing, and Composer cannot install it."""
+        jobs = yaml.safe_load((ROOT / check_platforms.VERIFY).read_text(encoding="utf-8"))["jobs"]
+        steps = [step.get("run", step.get("uses", "")) for step in jobs["test-php"]["steps"]]
+        order = ("setup-php@", "setup-rust@", "test_apps/php/install.sh", "composer update", "mise run test-apps:php")
+        found = [index for part in order for index, step in enumerate(steps) if part in step]
+        assert len(found) == len(order)
+        assert found == sorted(found)
 
     def test_the_workflow_pins_every_app(self) -> None:
         """No other substitution is left in the workflow."""
@@ -475,7 +514,7 @@ class VersionPinTests(unittest.TestCase):
         """Check a copy of the files after the edits. Returns the exit code, the output and the files."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            files = (*version_pins.PROSE, version_pins.GRADLE, "Cargo.toml", "CHANGELOG.md")
+            files = (*version_pins.PATTERNS, "Cargo.toml", "CHANGELOG.md")
             for file in files:
                 (root / file).parent.mkdir(parents=True, exist_ok=True)
                 before = (ROOT / file).read_text(encoding="utf-8")
@@ -490,15 +529,14 @@ class VersionPinTests(unittest.TestCase):
         """The committed files pass, and every file has a pin."""
         code, output, _ = self.check({})
         assert code == 0, output
-        compared = re.search(r"compared (\d+) version pins in 5 files", output)
+        compared = re.search(r"compared (\d+) version pins in 3 files", output)
         assert compared
-        assert int(compared[1]) >= len(version_pins.PROSE) + 1
+        assert int(compared[1]) >= len(version_pins.PATTERNS)
 
     def test_a_stale_pin_in_any_file_fails(self) -> None:
         """Each pin of each file is changed on its own."""
         changed = 0
-        for file in (*version_pins.PROSE, version_pins.GRADLE):
-            pattern = version_pins.GRADLE_PIN if file == version_pins.GRADLE else version_pins.PIN
+        for file, pattern in version_pins.PATTERNS.items():
             for pin in pattern.finditer((ROOT / file).read_text(encoding="utf-8")):
                 start, end = pin.span("version")
                 old = "0.1.0" if pin["version"].count(".") > 1 else "0.1"
@@ -507,7 +545,7 @@ class VersionPinTests(unittest.TestCase):
                 assert f"{file}:" in output
                 assert f"{old} must be" in output
                 changed += 1
-        assert changed > len(version_pins.PROSE)
+        assert changed >= len(version_pins.PATTERNS)
 
     def test_an_older_release_in_an_unknown_form_fails(self) -> None:
         """A pin the patterns do not know is found by its number; `--write` leaves it alone."""
@@ -534,7 +572,7 @@ class VersionPinTests(unittest.TestCase):
         assert code == 0, output
         assert '{:spikard, "~> 9.8"}' in files["README.md"]
         assert 'version = "9.8.0-rc.7"' in files[version_pins.GRADLE]
-        for file in (*version_pins.PROSE, version_pins.GRADLE):
+        for file in version_pins.PATTERNS:
             before = (ROOT / file).read_text(encoding="utf-8").splitlines()
             changed = [line for line in files[file].splitlines() if line not in before]
             assert changed

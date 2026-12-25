@@ -19,6 +19,7 @@ pub use spec_parser::{
     detect_primary_protocol, extract_message_schemas, parse_asyncapi_schema, resolve_message_from_ref,
 };
 
+use self::spec_parser::sorted;
 use super::rendered::RenderedFile;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
@@ -99,14 +100,13 @@ pub fn extract_channel_info(spec: &AsyncApiV3Spec) -> Result<Vec<ChannelInfo>> {
     let message_schemas = extract_message_schemas(spec)?;
     let (_message_channels, alias_map) = collect_message_channels(spec);
 
-    for (channel_path, channel_ref_or) in &spec.channels {
+    for (channel_path, channel_ref_or) in sorted(&spec.channels) {
         match channel_ref_or {
             Either::Right(channel) => {
-                let messages: Vec<String> = channel.messages.keys().cloned().collect();
+                let messages: Vec<String> = sorted(&channel.messages).into_keys().cloned().collect();
                 let slug = channel_path.trim_start_matches('/').replace('/', "_");
-                let message_definitions = channel
-                    .messages
-                    .iter()
+                let message_definitions = sorted(&channel.messages)
+                    .into_iter()
                     .map(|(message_name, message_ref_or)| {
                         let inline_key = format!("{slug}_{message_name}");
                         let schema_name = match message_ref_or {
@@ -370,6 +370,35 @@ mod tests {
         assert_eq!(Protocol::from_protocol_string("https"), Protocol::Http);
         assert_eq!(Protocol::from_protocol_string("kafka"), Protocol::Kafka);
         assert_eq!(Protocol::from_protocol_string("unknown"), Protocol::Other);
+    }
+
+    /// Every map of the parsed spec has a random order, so one lucky run out of many proves nothing.
+    #[test]
+    fn output_follows_the_names_in_the_spec() {
+        let names: Vec<String> = (0..12).map(|index| format!("item{index:02}")).collect();
+        let message = serde_json::json!({"payload": {"type": "object", "properties": {"id": {"type": "string"}}}});
+        let messages: serde_json::Map<_, _> = names.iter().map(|name| (name.clone(), message.clone())).collect();
+        let channels: serde_json::Map<_, _> = names
+            .iter()
+            .map(|name| (name.clone(), serde_json::json!({"address": name, "messages": messages})))
+            .collect();
+        let spec_value = serde_json::json!({
+            "asyncapi": "3.0.0",
+            "info": { "title": "Order", "version": "1.0.0" },
+            "channels": channels
+        });
+        let AsyncApiSpec::V3_0_0(spec) =
+            serde_json::from_value::<AsyncApiSpec>(spec_value).expect("valid asyncapi spec");
+
+        let channels = extract_channel_info(&spec).expect("channel extraction should succeed");
+        let found: Vec<_> = channels.iter().map(|channel| channel.name.clone()).collect();
+        assert_eq!(found, names);
+        assert_eq!(channels[0].messages, names);
+
+        let fixtures = render_fixtures(&spec, Path::new("out"), Protocol::WebSocket).expect("fixtures render");
+        let paths: Vec<_> = fixtures.iter().map(|fixture| fixture.path.clone()).collect();
+        assert_eq!(paths.len(), 144);
+        assert!(paths.is_sorted());
     }
 
     #[test]

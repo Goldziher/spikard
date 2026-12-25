@@ -3,6 +3,7 @@
 use anyhow::Result;
 use serde_json::Value;
 
+use crate::codegen::common::{EscapeContext, comment_text, escape_quotes};
 use crate::codegen::openrpc::spec_parser::OpenRpcSpec;
 
 use super::OpenRpcGenerator;
@@ -20,9 +21,9 @@ impl OpenRpcGenerator for PhpOpenRpcGenerator {
         code.push_str(" * JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
         code.push_str(" *\n");
         code.push_str(" * Generated from: ");
-        code.push_str(&spec.info.title);
+        code.push_str(&comment_text(&spec.info.title));
         code.push_str(" v");
-        code.push_str(&spec.info.version);
+        code.push_str(&comment_text(&spec.info.version));
         code.push('\n');
         code.push_str(" */\n\n");
 
@@ -59,8 +60,9 @@ impl OpenRpcGenerator for PhpOpenRpcGenerator {
         for method in &spec.methods {
             let handler_class = format!("Handle{}", pascal_case(&method.name));
             code.push_str(&format!(
-                "        self::$handlers[\"{}\"] = new {}();\n",
-                method.name, handler_class
+                "        self::$handlers['{}'] = new {}();\n",
+                escape_quotes(&method.name, EscapeContext::Php),
+                handler_class
             ));
         }
         code.push_str("    }\n\n");
@@ -161,10 +163,10 @@ fn generate_php_handler(code: &mut String, method: &crate::codegen::openrpc::spe
     code.push_str(&format!("final class {handler_name} implements JsonRpcHandler {{\n"));
     code.push_str("    /**\n");
     if let Some(summary) = &method.summary {
-        code.push_str(&format!("     * {summary}\n"));
+        code.push_str(&format!("     * {}\n", comment_text(summary)));
     }
     if let Some(desc) = &method.description {
-        code.push_str(&format!("     *\n     * {desc}\n"));
+        code.push_str(&format!("     *\n     * {}\n", comment_text(desc)));
     }
     code.push_str(&format!("     *\n     * @param {params_doc_type} $params\n"));
     code.push_str(&format!("     * @return {result_doc_type}\n"));
@@ -190,11 +192,11 @@ fn generate_php_handler(code: &mut String, method: &crate::codegen::openrpc::spe
             if param.required {
                 code.push_str(&format!(
                     "        if (!array_key_exists('{}', $params)) {{\n",
-                    param.name
+                    escape_quotes(&param.name, EscapeContext::Php)
                 ));
                 code.push_str(&format!(
                     "            throw new \\InvalidArgumentException('Missing required parameter: {}');\n",
-                    param.name
+                    escape_quotes(&param.name, EscapeContext::Php)
                 ));
                 code.push_str("        }\n");
             }

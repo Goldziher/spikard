@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check the quick examples in README.md and its twin, templates/readme/root.md.
+"""Check the quick examples in README.md.
 
-The two files are edited by hand in tandem, so their example sections must be identical. The Python
-and TypeScript examples must use only symbols the packages export (see `doc_symbols.py`). With the
-packages built, `--import-python` also imports the Python example, and `--tsc PROJECT` type-checks
+`docs_build.py` renders README.md from templates/readme/root.md and compares the two. This check reads the
+result: the Python and TypeScript examples must use only symbols the packages export (see `doc_symbols.py`).
+With the packages built, `--import-python` also imports the Python example, and `--tsc PROJECT` type-checks
 the TypeScript example inside a directory that has `@spikard/node` and `typescript` installed.
 
 Usage:
@@ -24,7 +24,6 @@ from doc_symbols import LANGUAGES, Block, code_blocks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 README = "README.md"
-TWIN = "templates/readme/root.md"
 SECTION = "## Quick example\n"
 EXPECTED = ("python", "typescript")
 EXIT_MISSING = 2
@@ -73,8 +72,6 @@ def main() -> int:
     root = args.root.resolve()
     section = example_section(root, README)
     problems = []
-    if section != example_section(root, TWIN):
-        problems.append(f"the example sections of {README} and {TWIN} differ")
     blocks = {block.lang: block for block in code_blocks(section)}
     missing = [lang for lang in EXPECTED if lang not in blocks]
     if missing:

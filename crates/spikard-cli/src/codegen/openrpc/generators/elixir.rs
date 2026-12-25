@@ -89,7 +89,8 @@ impl OpenRpcGenerator for ElixirOpenRpcGenerator {
   defp dispatch(method_name, params, request_id) do
     case method_name do
 "#,
-            spec.info.title, spec.info.version
+            escape_string(&spec.info.title),
+            escape_string(&spec.info.version)
         ));
 
         for method in &spec.methods {
@@ -467,5 +468,9 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
 }
 
 fn escape_string(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace("#{", "\\#{")
+        .replace('\n', "\\n")
 }
