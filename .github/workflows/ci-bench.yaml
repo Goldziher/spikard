@@ -271,11 +271,11 @@ jobs:
       - name: Build the apps
         run: mise run bench:apps:build
 
-      # ~keep A warm-up and a run of 15 seconds each make 30 seconds of load for each app.
+      # ~keep 30 seconds of load for each app, after a warm-up of the same length whose responses are not judged.
       - name: Run the smoke test on four apps
         shell: bash
         run: |
-          mise run bench:smoke -- --duration 15 | tee "$RUNNER_TEMP/smoke.txt"
+          mise run bench:smoke -- --duration 30 | tee "$RUNNER_TEMP/smoke.txt"
           grep -qx '4 apps passed the smoke test' "$RUNNER_TEMP/smoke.txt"
 
       - name: Require the smoke test to reject a wrong response
