@@ -1080,7 +1080,7 @@ name = "Spikard"
 package_name = "github.com/Goldziher/spikard/packages/go"
 badge_url = "https://img.shields.io/github/v/tag/Goldziher/spikard?label=Go&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings with CGO static linking."
+description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Go bindings over cgo."
 package_manager = ["go get"]
 snippets = { quickstart = "hello-world/app.md" }
 
