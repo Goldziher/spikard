@@ -122,11 +122,12 @@ path and its tag scheme.
 
 ## Supported versions
 
-Before 1.0.0, only the latest release receives fixes. From 1.0.0:
+Before 1.0.0, only the latest 0.x minor receives fixes, as a new patch release. From 1.0.0:
 
 - The latest 1.x minor receives fixes.
 - The previous minor receives security fixes for six months.
 - 0.x is unsupported.
 
-There is no fixed release cadence. See the
-[security policy](https://github.com/Goldziher/spikard/blob/main/SECURITY.md) to report a vulnerability.
+There is no fixed release cadence. The
+[security policy](https://github.com/Goldziher/spikard/blob/main/SECURITY.md) says how to report a vulnerability and
+what happens after a report.
