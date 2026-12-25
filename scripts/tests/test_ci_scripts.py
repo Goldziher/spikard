@@ -411,7 +411,7 @@ class CargoDenyTests(unittest.TestCase):
         assert git is not None
         command = [git, "ls-files", "*Cargo.lock"]
         listing = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout.split()
-        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "test_apps/"))}
+        shipped = {path for path in listing if not path.startswith(("e2e/", "examples/", "fuzz/", "test_apps/"))}
         checked = {path.removesuffix("toml") + "lock" for path in cargo_deny.manifests(ROOT)}
         assert len(shipped) > 1
         assert checked == shipped
