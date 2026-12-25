@@ -38,17 +38,17 @@ def test_a_valid_token_reaches_the_handler(server, jwt_secret):
 def test_a_missing_or_forged_token_is_unauthorized(server):
     missing = server.request("GET", "/account")
     assert missing.status == 401
-    assert missing.json()["title"] == "Missing or invalid Authorization header"
+    assert missing.json()["title"] == "Unauthorized"
 
     forged = server.request("GET", "/account", headers=bearer(secrets.token_hex(32), "admin"))
     assert forged.status == 401
-    assert forged.json()["title"] == "JWT validation failed"
+    assert forged.json()["title"] == "Unauthorized"
 
 
 def test_the_admin_route_needs_the_admin_role(server, jwt_secret):
     denied = server.request("GET", "/admin", headers=bearer(jwt_secret, "member"))
     assert denied.status == 403
-    assert denied.json()["title"] == "Insufficient permissions"
+    assert denied.json()["title"] == "Forbidden"
 
     allowed = server.request("GET", "/admin", headers=bearer(jwt_secret, "admin"))
     assert allowed.status == 200
@@ -58,11 +58,11 @@ def test_the_admin_route_needs_the_admin_role(server, jwt_secret):
 def test_the_report_route_needs_the_api_key(server, api_key):
     missing = server.request("GET", "/report")
     assert missing.status == 401
-    assert missing.json()["title"] == "Missing API key"
+    assert missing.json()["title"] == "Unauthorized"
 
     wrong = server.request("GET", "/report", headers={"x-api-key": "wrong"})
     assert wrong.status == 401
-    assert wrong.json()["title"] == "Invalid API key"
+    assert wrong.json()["title"] == "Unauthorized"
 
     reply = server.request("GET", "/report", headers={"x-api-key": api_key})
     assert reply.status == 200

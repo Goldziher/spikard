@@ -21,11 +21,11 @@ defmodule SpikardExamples.AuthTest do
 
     missing = request(port, :get, "/account")
     assert missing.status == 401
-    assert json(missing)["title"] == "Missing or invalid Authorization header"
+    assert json(missing)["title"] == "Unauthorized"
 
     forged = request(port, :get, "/account", headers: bearer(secret(), ["admin"]))
     assert forged.status == 401
-    assert json(forged)["title"] == "JWT validation failed"
+    assert json(forged)["title"] == "Unauthorized"
   end
 
   test "the admin route requires the admin role", context do
@@ -33,7 +33,7 @@ defmodule SpikardExamples.AuthTest do
 
     denied = request(port, :get, "/admin", headers: bearer(context.jwt_secret, ["member"]))
     assert denied.status == 403
-    assert json(denied)["title"] == "Insufficient permissions"
+    assert json(denied)["title"] == "Forbidden"
 
     allowed = request(port, :get, "/admin", headers: bearer(context.jwt_secret, ["admin"]))
     assert allowed.status == 200
@@ -45,11 +45,11 @@ defmodule SpikardExamples.AuthTest do
 
     missing = request(port, :get, "/report")
     assert missing.status == 401
-    assert json(missing)["title"] == "Missing API key"
+    assert json(missing)["title"] == "Unauthorized"
 
     wrong = request(port, :get, "/report", headers: [{"x-api-key", "wrong"}])
     assert wrong.status == 401
-    assert json(wrong)["title"] == "Invalid API key"
+    assert json(wrong)["title"] == "Unauthorized"
 
     response = request(port, :get, "/report", headers: [{"x-api-key", context.api_key}])
     assert response.status == 200

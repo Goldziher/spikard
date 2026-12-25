@@ -1,10 +1,9 @@
 //! Failures answered as RFC 9457 problem details.
 
 // region: app
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Json, Response};
+use axum::http::StatusCode;
 use serde_json::json;
-use spikard::{App, ProblemDetails, RequestContext, delete, get};
+use spikard::{App, HandlerError, HttpResponse, ProblemDetails, RequestContext, delete, get};
 
 struct Order {
     id: &'static str,
@@ -27,25 +26,20 @@ fn find_order(ctx: &RequestContext) -> Option<&'static Order> {
     ORDERS.iter().find(|order| order.id == id)
 }
 
-fn problem_response(problem: &ProblemDetails) -> Response {
-    let headers = [(header::CONTENT_TYPE, "application/problem+json")];
-    (problem.status_code(), headers, Json(problem)).into_response()
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
     app.route(get("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {
-            return Ok(problem_response(&ProblemDetails::not_found("There is no such order")));
+            return Err(HandlerError::from(ProblemDetails::not_found("There is no such order")));
         };
-        Ok(Json(json!({ "status": order.status })).into_response())
+        Ok(HttpResponse::json(json!({ "status": order.status })))
     })?;
 
     app.route(delete("/orders/{id}"), |ctx: RequestContext| async move {
         let Some(order) = find_order(&ctx) else {
-            return Ok(problem_response(&ProblemDetails::not_found("There is no such order")));
+            return Err(HandlerError::from(ProblemDetails::not_found("There is no such order")));
         };
         if order.status == "shipped" {
             let problem = ProblemDetails::new(
@@ -56,9 +50,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_detail("A shipped order cannot be cancelled")
             .with_extension("code", json!("order_shipped"))
             .with_extension("order_id", json!(order.id));
-            return Ok(problem_response(&problem));
+            return Err(HandlerError::from(problem));
         }
-        Ok(Json(json!({ "status": "cancelled" })).into_response())
+        Ok(HttpResponse::json(json!({ "status": "cancelled" })))
     })?;
 
     app.run().await?;

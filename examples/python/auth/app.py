@@ -4,7 +4,7 @@
 import os
 import sys
 
-from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, JwtAuthConfig
+from spikard import ApiKeyConfig, App, AuthorizationConfig, JwtConfig, JwtKeySource
 
 
 def required_env(name: str) -> str:
@@ -15,8 +15,9 @@ def required_env(name: str) -> str:
     return value
 
 
-jwt = JwtAuthConfig(enabled=True, algorithm="HS256", leeway=0, secret=required_env("JWT_SECRET"))
-api_key = ApiKeyAuthConfig(enabled=True, keys=[required_env("API_KEY")], header_name="x-api-key")
+# The secret needs at least 32 bytes.
+jwt = JwtConfig(key=JwtKeySource.secret(required_env("JWT_SECRET")))
+api_key = ApiKeyConfig(keys=[required_env("API_KEY")], header_name="x-api-key")
 admins = AuthorizationConfig(required_roles=["admin"])
 
 app = App()
@@ -42,4 +43,5 @@ async def report() -> dict[str, int]:
 
 if __name__ == "__main__":
     app.run()
+
 # endregion

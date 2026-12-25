@@ -75,94 +75,30 @@ A registered code always has the same status, title and type. Some codes are reg
 
 ## Send a problem from a handler
 
-A Rust handler fails with a `ProblemDetails`. A handler in Python, TypeScript or Ruby returns the document as a response and sets the status and the content type itself; there is no exception class for problems yet.
+A Rust handler fails with a `ProblemDetails`. A handler in another language returns the document as a response and sets the status and the content type itself; there is no exception class for problems yet.
 
 === "Python"
 
-    ```python
-    import json
-
-    from spikard import App, Response
-
-    app = App()
-
-
-    @app.get("/orders/{order_id}")
-    async def get_order(order_id: str) -> Response:
-        problem = {
-            "type": "https://goldziher.github.io/spikard/errors/not-found",
-            "title": "Resource Not Found",
-            "status": 404,
-            "detail": f"No order has the ID {order_id}",
-            "code": "not_found",
-        }
-        return Response(
-            content=json.dumps(problem),
-            status_code=404,
-            headers={"content-type": "application/problem+json"},
-        )
-    ```
+    --8<-- "snippets/python/error-handling/app.md"
 
 === "TypeScript"
 
-    ```typescript
-    import { App } from "@spikard/node";
-
-    const app = new App();
-
-    app.get("/orders/latest", {}, async () => {
-      return {
-        statusCode: 404,
-        headers: { "content-type": "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/not-found",
-          title: "Resource Not Found",
-          status: 404,
-          detail: "There are no orders",
-          code: "not_found",
-        },
-      };
-    });
-    ```
+    --8<-- "snippets/typescript/error-handling/app.md"
 
 === "Ruby"
 
-    ```ruby
-    require "spikard"
+    --8<-- "snippets/ruby/error-handling/app.md"
 
-    app = Spikard::App.new
+=== "PHP"
 
-    app.get("/orders/latest") do
-      {
-        status_code: 404,
-        headers: { "content-type" => "application/problem+json" },
-        content: {
-          type: "https://goldziher.github.io/spikard/errors/not-found",
-          title: "Resource Not Found",
-          status: 404,
-          detail: "There are no orders",
-          code: "not_found"
-        }
-      }
-    end
-    ```
+    --8<-- "snippets/php/error-handling/app.md"
+
+=== "Elixir"
+
+    --8<-- "snippets/elixir/error-handling/app.md"
 
 === "Rust"
 
-    ```rust
-    use spikard::{App, HandlerError, ProblemDetails, RequestContext, get};
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let mut app = App::new();
-
-        app.route(get("/orders/latest"), |_ctx: RequestContext| async {
-            Err(HandlerError::from(ProblemDetails::not_found("There are no orders")))
-        })?;
-
-        app.run().await?;
-        Ok(())
-    }
-    ```
+    --8<-- "snippets/rust/error-handling/app.md"
 
 An application can define its own kinds of problem: use a `type` URI that you control and a `code` that is not in the list. Do not reuse a registered `code` with another status.

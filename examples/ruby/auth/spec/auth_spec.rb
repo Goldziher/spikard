@@ -30,17 +30,17 @@ RSpec.describe "auth" do
   it "rejects a missing or forged token" do
     missing = server.request("GET", "/account")
     expect(missing.code).to(eq("401"))
-    expect(title(missing)).to(eq("Missing or invalid Authorization header"))
+    expect(title(missing)).to(eq("Unauthorized"))
 
     forged = server.request("GET", "/account", headers: bearer(SecureRandom.hex(32), "admin"))
     expect(forged.code).to(eq("401"))
-    expect(title(forged)).to(eq("JWT validation failed"))
+    expect(title(forged)).to(eq("Unauthorized"))
   end
 
   it "requires the admin role on the admin route" do
     denied = server.request("GET", "/admin", headers: bearer(jwt_secret, "member"))
     expect(denied.code).to(eq("403"))
-    expect(title(denied)).to(eq("Insufficient permissions"))
+    expect(title(denied)).to(eq("Forbidden"))
 
     allowed = server.request("GET", "/admin", headers: bearer(jwt_secret, "admin"))
     expect(allowed.code).to(eq("200"))
@@ -50,11 +50,11 @@ RSpec.describe "auth" do
   it "requires the API key on the report route" do
     missing = server.request("GET", "/report")
     expect(missing.code).to(eq("401"))
-    expect(title(missing)).to(eq("Missing API key"))
+    expect(title(missing)).to(eq("Unauthorized"))
 
     wrong = server.request("GET", "/report", headers: {"x-api-key" => "wrong"})
     expect(wrong.code).to(eq("401"))
-    expect(title(wrong)).to(eq("Invalid API key"))
+    expect(title(wrong)).to(eq("Unauthorized"))
 
     response = server.request("GET", "/report", headers: {"x-api-key" => api_key})
     expect(response.code).to(eq("200"))

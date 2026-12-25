@@ -51,12 +51,12 @@ fn a_missing_or_forged_token_is_unauthorized() -> TestResult {
 
     let missing = fixture.server.get("/account", &[])?;
     assert_eq!(missing.status, 401);
-    assert_eq!(missing.json()?["title"], "Missing or invalid Authorization header");
+    assert_eq!(missing.json()?["title"], "Unauthorized");
 
     let forged = bearer(&format!("not-{}", fixture.jwt_secret), &["admin"])?;
     let reply = fixture.server.get("/account", &[("authorization", &forged)])?;
     assert_eq!(reply.status, 401);
-    assert_eq!(reply.json()?["title"], "JWT validation failed");
+    assert_eq!(reply.json()?["title"], "Unauthorized");
     Ok(())
 }
 
@@ -67,7 +67,7 @@ fn the_admin_route_needs_the_admin_role() -> TestResult {
     let member = bearer(&fixture.jwt_secret, &["member"])?;
     let denied = fixture.server.get("/admin", &[("authorization", &member)])?;
     assert_eq!(denied.status, 403);
-    assert_eq!(denied.json()?["title"], "Insufficient permissions");
+    assert_eq!(denied.json()?["title"], "Forbidden");
 
     let admin = bearer(&fixture.jwt_secret, &["admin"])?;
     let allowed = fixture.server.get("/admin", &[("authorization", &admin)])?;
@@ -82,11 +82,11 @@ fn the_report_route_needs_the_api_key() -> TestResult {
 
     let missing = fixture.server.get("/report", &[])?;
     assert_eq!(missing.status, 401);
-    assert_eq!(missing.json()?["title"], "Missing API key");
+    assert_eq!(missing.json()?["title"], "Unauthorized");
 
     let wrong = fixture.server.get("/report", &[("x-api-key", "wrong")])?;
     assert_eq!(wrong.status, 401);
-    assert_eq!(wrong.json()?["title"], "Invalid API key");
+    assert_eq!(wrong.json()?["title"], "Unauthorized");
 
     let reply = fixture.server.get("/report", &[("x-api-key", &fixture.api_key)])?;
     assert_eq!(reply.status, 200);

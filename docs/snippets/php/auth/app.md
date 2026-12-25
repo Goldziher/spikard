@@ -19,10 +19,10 @@ function required_env(string $name): string
 }
 
 // The secret needs at least 32 bytes.
-$jwt = JwtConfig::from_json(json_encode(
-    ['key' => ['type' => 'secret', 'secret' => required_env('JWT_SECRET')]],
-    JSON_THROW_ON_ERROR,
-));
+$jwt = JwtConfig::from_json(json_encode(['key' => [
+    'type' => 'secret',
+    'secret' => required_env('JWT_SECRET'),
+]], JSON_THROW_ON_ERROR));
 $apiKey = new ApiKeyConfig(keys: [required_env('API_KEY')], headerName: 'x-api-key');
 $admins = new AuthorizationConfig(
     requiredRoles: ['admin'],

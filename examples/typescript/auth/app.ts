@@ -12,8 +12,9 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-const jwtAuth = { enabled: true, algorithm: "HS256", leeway: 0, secret: requiredEnv("JWT_SECRET") };
-const apiKeyAuth = { enabled: true, keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
+// The secret needs at least 32 bytes.
+const jwtAuth = { key: { type: "secret", secret: requiredEnv("JWT_SECRET") } };
+const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
