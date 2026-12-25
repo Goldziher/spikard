@@ -100,9 +100,8 @@ pub fn single_message_stream(message: Bytes) -> MessageStream {
 ///
 /// When `limit` is `None` the original stream is returned unchanged.
 /// When `limit` is `Some(n)`, each successful item's byte length is added to an
-/// internal counter. If the counter exceeds `n` **after** adding the item, the
-/// current item is still yielded (matching the "after" semantics), and the next
-/// `poll_next` returns `Err(Status::resource_exhausted(...))` followed by `None`.
+/// internal counter. The item with which the counter exceeds `n` is replaced by
+/// `Err(Status::resource_exhausted(...))`, and the stream ends.
 pub fn limit_message_stream(inner: MessageStream, limit: Option<usize>) -> MessageStream {
     match limit {
         None => inner,

@@ -135,7 +135,22 @@
           "jsonrpc": "2.0",
           "error": {
             "code": -32602,
-            "message": "Invalid params"
+            "message": "Invalid params",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/validation-error",
+              "title": "Request Validation Failed",
+              "status": 422,
+              "detail": "1 validation error in request",
+              "code": "validation_error",
+              "errors": [
+                {
+                  "type": "int_parsing",
+                  "loc": ["body", "factor"],
+                  "msg": "Input should be a valid integer, unable to parse string as an integer",
+                  "input": "not_a_number"
+                }
+              ]
+            }
           },
           "id": 2
         }
@@ -224,7 +239,24 @@
           "jsonrpc": "2.0",
           "error": {
             "code": -32602,
-            "message": "Invalid params"
+            "message": "Invalid params",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/validation-error",
+              "title": "Request Validation Failed",
+              "status": 422,
+              "detail": "1 validation error in request",
+              "code": "validation_error",
+              "errors": [
+                {
+                  "type": "missing",
+                  "loc": ["body", "email"],
+                  "msg": "Field required",
+                  "input": {
+                    "name": "Alice"
+                  }
+                }
+              ]
+            }
           },
           "id": 3
         }
@@ -420,7 +452,21 @@
         "status_code": 200,
         "body": [
           { "jsonrpc": "2.0", "result": 10, "id": 1 },
-          { "jsonrpc": "2.0", "error": { "code": -32601, "message": "Method not found" }, "id": 2 }
+          {
+            "jsonrpc": "2.0",
+            "error": {
+              "code": -32601,
+              "message": "Method not found",
+              "data": {
+                "type": "https://goldziher.github.io/spikard/errors/jsonrpc-method-not-found",
+                "title": "JSON-RPC Method Not Found",
+                "status": 404,
+                "detail": "No method has the name 'nonexistent'",
+                "code": "jsonrpc_method_not_found"
+              }
+            },
+            "id": 2
+          }
         ]
       }
     },
@@ -602,7 +648,7 @@
   },
   {
     "id": "openrpc_error_mapping_per_spec",
-    "description": "Tests that application errors are mapped to the error codes defined in the OpenRPC spec errors array",
+    "description": "Tests that the status of an application error decides its error code, which the OpenRPC spec lists in its errors array",
     "category": "openrpc",
     "docs": {
       "topic": "openrpc",
@@ -611,7 +657,7 @@
     "features": ["openrpc"],
     "behaviour": {
       "kind": "fixed",
-      "status": 200,
+      "status": 404,
       "body": {
         "handler": "reached"
       }
@@ -644,7 +690,7 @@
                     "name": "resource",
                     "schema": { "type": "object" }
                   },
-                  "errors": [{ "code": -32000, "message": "Resource not found" }]
+                  "errors": [{ "code": -32004, "message": "Not found" }]
                 }
               ]
             }
@@ -666,7 +712,17 @@
         "status_code": 200,
         "body": {
           "jsonrpc": "2.0",
-          "error": { "code": -32000, "message": "Resource not found" },
+          "error": {
+            "code": -32004,
+            "message": "Not found",
+            "data": {
+              "type": "https://goldziher.github.io/spikard/errors/not-found",
+              "title": "Resource Not Found",
+              "status": 404,
+              "code": "not_found",
+              "body": { "handler": "reached" }
+            }
+          },
           "id": 7
         }
       }

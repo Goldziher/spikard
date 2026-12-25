@@ -48,11 +48,8 @@ def post(payload: dict) -> tuple[int, str, str | None]:
 def main() -> int:
     log_path = os.path.join(HERE, ".server.log")
     log = open(log_path, "w")  # noqa: SIM115 (kept open for the child's lifetime)
-    # SPIKARD_SERVER_PORT would override the configured port.
-    env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
     proc = subprocess.Popen(
         [sys.executable, os.path.join(HERE, "server.py"), str(PORT)],
-        env=env,
         stdout=log,
         stderr=subprocess.STDOUT,
     )

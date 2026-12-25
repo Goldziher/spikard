@@ -90,4 +90,4 @@ The binding has no API for lifecycle hooks, dependency injection, WebSocket or S
 ## Related documentation
 
 - [ADR 0003: Validation and Fixtures](../adr/0003-validation-and-fixtures.md)
-- [ADR 0028: Request pipeline order](../adr/0028-define-the-request-pipeline-order.md), the design for 1.0.0
+- [ADR 0028: Request pipeline order](../adr/0028-define-the-request-pipeline-order.md)

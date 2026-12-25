@@ -11,9 +11,12 @@ The package is `@spikard/node`. A program is an ES module. Node.js 22.18 or late
 <!-- example: typescript/hello-world/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.get("/hello/{name}", async (request) => {
   return { content: { message: `Hello, ${request.params.name}!` } };
@@ -32,7 +35,7 @@ await app.run();
 <!-- example: typescript/validation/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 import { z } from "zod";
 
 const Order = z.object({
@@ -41,6 +44,9 @@ const Order = z.object({
 });
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 // An invalid body gets a 422 response and never reaches the handler.
 app.post("/orders", { body: Order }, async (request) => {
@@ -58,7 +64,7 @@ Only `body` is validated. The options `query` and `params` of a route have no ef
 <!-- example: typescript/auth/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -75,6 +81,9 @@ const apiKeyAuth = { keys: [requiredEnv("API_KEY")], headerName: "x-api-key" };
 const authorization = { requiredRoles: ["admin"] };
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.get("/account", { jwtAuth }, () => ({ content: { plan: "free" } }));
 
@@ -98,7 +107,7 @@ The configuration of a route also takes `cors`, `compression`, `bodyLimit`, `req
 <!-- example: typescript/error-handling/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 
 const orders = new Map([
   ["1", "open"],
@@ -118,6 +127,9 @@ function notFound() {
 }
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 // A handler that answers with bodies of different shapes needs the explicit response type `unknown`.
 app.get<unknown>("/orders/{order_id}", async (request) => {
@@ -168,10 +180,13 @@ The program registers them:
 <!-- example: typescript/testing/app -->
 
 ```typescript
-import { App } from "@spikard/node";
+import { App, serverConfigDefault } from "@spikard/node";
 import { add, Numbers } from "./handlers.ts";
 
 const app = new App();
+const config = serverConfigDefault();
+config.port = Number(process.env.PORT ?? 8000);
+app.config(config);
 
 app.post("/sum", { body: Numbers }, add);
 
@@ -210,7 +225,7 @@ async function freePort(): Promise<number> {
 async function startApp(): Promise<string> {
   const port = await freePort();
   const app = spawn(process.execPath, [join(import.meta.dirname, "app.ts")], {
-    env: { ...process.env, SPIKARD_SERVER_PORT: String(port) },
+    env: { ...process.env, PORT: String(port) },
     stdio: "inherit",
   });
   const exited = once(app, "exit");

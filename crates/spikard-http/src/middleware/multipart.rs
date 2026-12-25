@@ -1,5 +1,6 @@
 //! Multipart form-data parsing
 
+use super::urlencoded::FormValues;
 use crate::error::Error;
 use bytes::{Bytes, BytesMut};
 use serde_json::json;
@@ -210,14 +211,17 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 /// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
 /// - Multiple values with same field name → aggregated into arrays
 ///
+/// With [`FormValues::Typed`] a text field that holds a JSON object or array becomes that value.
+///
 /// # Errors
 ///
 /// Returns [`Error::MalformedBody`] when the body or its boundary is malformed, and
 /// [`Error::PayloadTooLarge`] or [`Error::Rejected`] when the body exceeds one of the limits.
-pub(crate) async fn parse_multipart_to_json(
+pub(crate) async fn parse_multipart(
     body: Bytes,
     content_type: &str,
     limits: &MultipartLimits,
+    values: FormValues,
 ) -> Result<serde_json::Value, Error> {
     use rustc_hash::FxHashMap;
 
@@ -234,7 +238,9 @@ pub(crate) async fn parse_multipart_to_json(
         } else {
             let value = decode_text(&part);
 
-            if (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}')) {
+            let is_json_like =
+                (value.starts_with('[') && value.ends_with(']')) || (value.starts_with('{') && value.ends_with('}'));
+            if values == FormValues::Typed && is_json_like {
                 if let Ok(parsed_json) = serde_json::from_str::<serde_json::Value>(&value) {
                     parsed_json
                 } else {
@@ -273,7 +279,7 @@ mod tests {
         let (head, body) = request.into_parts();
         let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
         let content_type = head.headers["content-type"].to_str().unwrap();
-        parse_multipart_to_json(body, content_type, &MultipartLimits::default()).await
+        parse_multipart(body, content_type, &MultipartLimits::default(), FormValues::Typed).await
     }
 
     /// Helper function to create a multipart boundary string

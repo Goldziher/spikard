@@ -117,12 +117,7 @@ pub fn build_dynamic_schema(
         let TypeSystemDefinition::Type(positioned_type) = definition else {
             continue;
         };
-        builder = register_type(
-            builder,
-            &positioned_type.node,
-            roots.subscription.as_deref(),
-            &field_errors,
-        )?;
+        builder = register_type(builder, &positioned_type.node, &roots, &field_errors)?;
     }
 
     if !config.introspection_enabled {
@@ -207,11 +202,11 @@ fn index_field_errors(specs: &[FieldErrorSpec]) -> HashMap<String, String> {
 fn register_type(
     builder: async_graphql::dynamic::SchemaBuilder,
     type_def: &TypeDefinition,
-    subscription_root_name: Option<&str>,
+    roots: &SchemaRoots,
     field_errors: &HashMap<String, String>,
 ) -> Result<async_graphql::dynamic::SchemaBuilder, GraphQLError> {
     let type_name = type_def.name.node.to_string();
-    let is_subscription_root = subscription_root_name == Some(type_name.as_str());
+    let is_subscription_root = roots.subscription.as_deref() == Some(type_name.as_str());
 
     match &type_def.kind {
         TypeKind::Object(object_type) if is_subscription_root => {
@@ -224,7 +219,7 @@ fn register_type(
         TypeKind::Object(object_type) => {
             let mut object = Object::new(&type_name);
             for field in &object_type.fields {
-                object = object.field(build_field(&type_name, &field.node, field_errors));
+                object = object.field(build_field(&type_name, &field.node, roots, field_errors));
             }
             Ok(builder.register(object))
         }
@@ -285,11 +280,12 @@ fn build_subscription_field(
 fn build_field(
     parent_type: &str,
     field_def: &async_graphql_parser::types::FieldDefinition,
+    roots: &SchemaRoots,
     field_errors: &HashMap<String, String>,
 ) -> Field {
     let field_name = field_def.name.node.to_string();
     let type_ref = ast_type_to_type_ref(&field_def.ty.node);
-    let is_root = matches!(parent_type, "Query" | "Mutation" | "Subscription");
+    let is_root = parent_type == roots.query || roots.mutation.as_deref() == Some(parent_type);
     let field_errors = field_errors.clone();
 
     let mut field = Field::new(field_name.clone(), type_ref, move |ctx| {
@@ -511,6 +507,17 @@ mod tests {
     async fn test_simple_query_resolves_from_response_data() {
         let schema = build_dynamic_schema("type Query { hello: String! }", json!({"hello": "world"}), &config())
             .expect("schema should build");
+
+        let result = execute_dynamic(&schema, "{ hello }", None, None)
+            .await
+            .expect("execute");
+        assert_eq!(result, json!({"data": {"hello": "world"}}));
+    }
+
+    #[tokio::test]
+    async fn test_a_root_type_can_have_another_name() {
+        let sdl = "schema { query: RootQuery } type RootQuery { hello: String! }";
+        let schema = build_dynamic_schema(sdl, json!({"hello": "world"}), &config()).expect("schema should build");
 
         let result = execute_dynamic(&schema, "{ hello }", None, None)
             .await

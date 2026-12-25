@@ -7,10 +7,10 @@ error-handling = 3
 hello-world = 2
 lifecycle-hooks = 3
 openapi = 4
-sse = 1
+sse = 2
 testing = 2
 validation = 3
-websocket = 1
+websocket = 2
 
 [python]
 auth = 5

@@ -12,7 +12,10 @@
 //!   issuer from the URL in [`JwtKeySource::Jwks`]. Without it, a JWKS key source is an error when
 //!   the router is built.
 //!
-//! The feature does not add or remove an item of this crate.
+//! - `unstable-grpc`, off by default: adds the module `grpc` and `App::grpc_service`, which serve gRPC
+//!   services. This is a preview: it can change in any release.
+//!
+//! `jwks` does not add or remove an item of this crate.
 
 pub mod upload;
 pub mod validation;
@@ -26,7 +29,6 @@ use axum::Router as AxumRouter;
 pub use axum::body::Body;
 pub use axum::http::Request;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
-use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use spikard_core::{RouteTool, ToolError, di, tool_definitions};
@@ -35,33 +37,42 @@ pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
 };
+use spikard_http::SchemaRegistry;
+#[cfg(feature = "unstable-grpc")]
+pub use spikard_http::grpc;
 #[cfg(not(target_arch = "wasm32"))]
-use spikard_http::server::{Server, build_router_with_attached_routers};
+use spikard_http::server::Server;
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
-    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
-    JwtConfig, JwtKeySource, LifecycleHook, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder,
-    LifecycleHooksConfig, Method, MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig,
-    Response, Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, JsonRpcConfig, JwtAlgorithm, JwtConfig,
+    JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
+    MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, ResponseValidationMode,
+    Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
-    lifecycle::{HookResult, request_hook, response_hook},
-    sse::SseEventProducer,
-    websocket::WebSocketHandler,
+    lifecycle::{
+        ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, RequestHook, ResponseHook, error_hook,
+        request_hook, response_hook,
+    },
+};
+#[cfg(not(target_arch = "wasm32"))]
+use spikard_http::{AppService, RouterBuilder, ServerError};
+pub use spikard_http::{
+    AsyncApiError, Cancellation, ChannelSchemas, CloseFrame, CloseReason, ConnectionId, InvalidCloseFrame,
+    MessageFormat, SseConfig, SseContext, SseEventProducer, SseProducerFactory, SseRoute, WebSocketConfig,
+    WebSocketContext, WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSendError,
+    WebSocketSender,
 };
 pub use spikard_http::{
     BodyError, ByteSender, ByteStream, Claims, ConnectionClosed, EventSender, EventStream, HandlerCapabilities,
     HandlerCapabilitiesBuilder, HttpResponse, InvalidCookie, InvalidSseField, RequestDataBuilder, ResponseBody,
-    SameSite, SetCookie, StreamError, TrySendError,
+    SameSite, SetCookie, StreamError, TraceContext, TrySendError,
 };
 pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::{HealthConfig, ReadinessCheck, ServerHandle, ServerState};
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
-use spikard_http::{
-    SchemaRegistry,
-    sse::{SseState, sse_handler},
-    websocket::{WebSocketState, websocket_handler},
-};
 
 pub use upload::UploadFile;
 
@@ -124,13 +135,22 @@ pub use testing::{
     GraphQLSubscriptionSnapshot, ResponseSnapshot, SnapshotError, TestClient, WebSocketConnection, WebSocketMessage,
 };
 
+/// Adds one SSE or WebSocket route or one readiness check to the builder. The factory or the check has a type of its
+/// own, so it stays in here.
+type Registration = Box<dyn FnOnce(&mut RouterBuilder) + Send + Sync>;
+
 /// Spikard application builder.
 pub struct App {
     config: ServerConfig,
     registry: SchemaRegistry,
     routes: Vec<(Route, Arc<dyn Handler>)>,
     metadata: Vec<RouteMetadata>,
+    connections: Vec<Registration>,
+    readiness_checks: Vec<(String, Registration)>,
     attached_routers: Vec<AxumRouter>,
+    #[cfg(feature = "unstable-grpc")]
+    grpc_services: Vec<(grpc::GrpcService, grpc::GrpcConfig)>,
+    hooks: LifecycleHooks,
 }
 
 impl App {
@@ -142,75 +162,58 @@ impl App {
             registry: SchemaRegistry::new(),
             routes: Vec::new(),
             metadata: Vec::new(),
+            connections: Vec::new(),
+            readiness_checks: Vec::new(),
             attached_routers: Vec::new(),
+            #[cfg(feature = "unstable-grpc")]
+            grpc_services: Vec::new(),
+            hooks: LifecycleHooks::new(),
         }
     }
 
     /// Set the server configuration.
+    ///
+    /// The hooks registered on the application stay. They run after those of [`ServerConfig::lifecycle_hooks`].
     #[must_use]
     pub fn config(mut self, config: ServerConfig) -> Self {
         self.config = config;
         self
     }
 
-    /// Register an `on_request` lifecycle hook (runs before validation and handler dispatch).
-    pub fn on_request(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
-        self.ensure_lifecycle_hooks().add_on_request(hook);
+    /// Register an `on_request` hook, which runs before authentication.
+    ///
+    /// Like every hook of the application, it runs on each route, in the order of registration. The body has not been
+    /// read yet.
+    pub fn on_request(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
+        self.hooks.add_on_request(hook);
         self
     }
 
-    /// Register a `pre_validation` lifecycle hook (runs after `on_request`, before validation).
-    pub fn pre_validation(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
-        self.ensure_lifecycle_hooks().add_pre_validation(hook);
+    /// Register a `pre_validation` hook, which runs after the body has been read and before validation.
+    pub fn pre_validation(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
+        self.hooks.add_pre_validation(hook);
         self
     }
 
-    /// Register a `pre_handler` lifecycle hook (runs after validation, before the handler).
-    pub fn pre_handler(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
-        self.ensure_lifecycle_hooks().add_pre_handler(hook);
+    /// Register a `pre_handler` hook, which runs after validation and before the handler.
+    pub fn pre_handler(&mut self, hook: Arc<dyn RequestHook>) -> &mut Self {
+        self.hooks.add_pre_handler(hook);
         self
     }
 
-    /// Register an `on_response` lifecycle hook (runs after a successful handler response).
-    pub fn on_response(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
-        self.ensure_lifecycle_hooks().add_on_response(hook);
+    /// Register an `on_response` hook, which runs after the handler or a hook that answered.
+    ///
+    /// It also runs for a response without a handler, such as a static file or one of an attached router. The body is
+    /// a stream there, and may be compressed.
+    pub fn on_response(&mut self, hook: Arc<dyn ResponseHook>) -> &mut Self {
+        self.hooks.add_on_response(hook);
         self
     }
 
-    /// Register an `on_error` lifecycle hook (runs when the handler returns an error).
-    pub fn on_error(
-        &mut self,
-        hook: Arc<dyn LifecycleHook<axum::http::Request<Body>, axum::http::Response<Body>>>,
-    ) -> &mut Self {
-        self.ensure_lifecycle_hooks().add_on_error(hook);
+    /// Register an `on_error` hook, which runs when a request or a JSON-RPC call fails.
+    pub fn on_error(&mut self, hook: Arc<dyn ErrorHook>) -> &mut Self {
+        self.hooks.add_on_error(hook);
         self
-    }
-
-    /// Retrieve a mutable reference to the `LifecycleHooks`, creating it if absent.
-    /// Registration always happens before `run()`, so the Arc is never shared here.
-    fn ensure_lifecycle_hooks(&mut self) -> &mut LifecycleHooks {
-        if self.config.lifecycle_hooks.is_none() {
-            self.config.lifecycle_hooks = Some(Arc::new(LifecycleHooks::new()));
-        }
-        if Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).is_some() {
-            return Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).unwrap();
-        }
-        let hooks = Arc::try_unwrap(self.config.lifecycle_hooks.take().unwrap())
-            .unwrap_or_else(|_| panic!("lifecycle_hooks Arc is shared during App construction"));
-        self.config.lifecycle_hooks = Some(Arc::new(hooks));
-        Arc::get_mut(self.config.lifecycle_hooks.as_mut().unwrap()).unwrap()
     }
 
     /// Register a route using the provided builder and handler function.
@@ -237,98 +240,205 @@ impl App {
         Ok(self)
     }
 
-    /// Register a WebSocket handler for the specified path.
-    pub fn websocket<H>(&mut self, path: impl Into<String>, handler: H) -> &mut Self
-    where
-        H: WebSocketHandler + Send + Sync + 'static,
-    {
-        let _ = self.websocket_with_schemas(path, handler, None, None);
-        self
-    }
-
-    /// Register a WebSocket handler with optional message/response schemas.
+    /// Register a WebSocket route with the settings of [`ServerConfig::websocket`].
+    ///
+    /// The factory creates one handler for each connection, so two clients never share the state of a handler.
+    /// [`websocket_route`](Self::websocket_route) registers a route with settings or schemas of its own.
     ///
     /// # Errors
     ///
-    /// Returns an error if the WebSocket state construction fails.
-    pub fn websocket_with_schemas<H>(
-        &mut self,
-        path: impl Into<String>,
-        handler: H,
-        message_schema: Option<serde_json::Value>,
-        response_schema: Option<serde_json::Value>,
-    ) -> std::result::Result<&mut Self, AppError>
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, HandlerError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender};
+    ///
+    /// struct Counter {
+    ///     received: u32,
+    /// }
+    ///
+    /// impl WebSocketHandler for Counter {
+    ///     async fn on_message(
+    ///         &mut self,
+    ///         socket: &WebSocketSender,
+    ///         _message: WebSocketPayload,
+    ///     ) -> Result<(), HandlerError> {
+    ///         self.received += 1;
+    ///         socket.send_json(&self.received).await.map_err(HandlerError::internal)
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new();
+    /// app.websocket("/count", |_: WebSocketContext| async { Ok(Counter { received: 0 }) })?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn websocket<F>(&mut self, path: impl Into<String>, factory: F) -> std::result::Result<&mut Self, AppError>
     where
-        H: WebSocketHandler + Send + Sync + 'static,
+        F: WebSocketHandlerFactory,
     {
-        let state = if message_schema.is_some() || response_schema.is_some() {
-            WebSocketState::with_schemas(handler, message_schema, response_schema).map_err(AppError::Route)?
-        } else {
-            WebSocketState::new(handler)
-        };
-
-        Ok(self.register_stateful_ws_route(path, state))
+        self.websocket_route(WebSocketRoute::new(path, factory))
     }
 
-    /// Register an SSE producer for the specified path.
-    pub fn sse<P>(&mut self, path: impl Into<String>, producer: P) -> &mut Self
-    where
-        P: SseEventProducer + Send + Sync + 'static,
-    {
-        let _ = self.sse_with_schema(path, producer, None);
-        self
-    }
-
-    /// Register an SSE producer with optional JSON schema.
+    /// Register a WebSocket route that has settings, a CORS policy, a message format or schemas of its own.
     ///
     /// # Errors
     ///
-    /// Returns an error if the SSE state construction fails.
-    pub fn sse_with_schema<P>(
-        &mut self,
-        path: impl Into<String>,
-        producer: P,
-        event_schema: Option<serde_json::Value>,
-    ) -> std::result::Result<&mut Self, AppError>
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    pub fn websocket_route<F>(&mut self, route: WebSocketRoute<F>) -> std::result::Result<&mut Self, AppError>
     where
-        P: SseEventProducer + Send + Sync + 'static,
+        F: WebSocketHandlerFactory,
     {
-        let state = if let Some(schema) = event_schema {
-            SseState::with_schema(producer, Some(schema)).map_err(AppError::Route)?
-        } else {
-            SseState::new(producer)
-        };
-
-        Ok(self.register_stateful_sse_route(path, state))
+        self.connections.push(Box::new(move |builder: &mut RouterBuilder| {
+            builder.websocket(route);
+        }));
+        Ok(self)
     }
 
-    /// Internal helper: register a WebSocket state with route normalization.
-    fn register_stateful_ws_route<H: WebSocketHandler + Send + Sync + 'static>(
-        &mut self,
-        path: impl Into<String>,
-        state: WebSocketState<H>,
-    ) -> &mut Self {
-        let path = normalize_path(path.into());
-        let router = AxumRouter::new().route(&path, axum_get(websocket_handler::<H>).with_state(state));
-        self.attached_routers.push(router);
-        self
+    /// Register a route that sends server-sent events, with the settings of [`ServerConfig::sse`].
+    ///
+    /// The factory creates one producer for each connection, so every client gets all events. It can read the ID of the
+    /// last event that a returning client got from [`SseContext::last_event_id`]. [`sse_route`](Self::sse_route)
+    /// registers a route with settings or schemas of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, SseContext, SseEvent, SseEventProducer};
+    /// use serde_json::json;
+    ///
+    /// struct Countdown(u32);
+    ///
+    /// impl SseEventProducer for Countdown {
+    ///     async fn next_event(&mut self) -> Option<SseEvent> {
+    ///         self.0 = self.0.checked_sub(1)?;
+    ///         Some(SseEvent::new(json!({"left": self.0})))
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new();
+    /// app.sse("/countdown", |_: SseContext| async { Ok(Countdown(3)) })?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn sse<F>(&mut self, path: impl Into<String>, factory: F) -> std::result::Result<&mut Self, AppError>
+    where
+        F: SseProducerFactory,
+    {
+        self.sse_route(SseRoute::new(path, factory))
     }
 
-    /// Internal helper: register an SSE state with route normalization.
-    fn register_stateful_sse_route<P: SseEventProducer + Send + Sync + 'static>(
+    /// Register a route that sends server-sent events and has settings or schemas of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the route cannot be registered. The path and the settings are checked when the application
+    /// is built, for example by [`into_router`](Self::into_router).
+    pub fn sse_route<F>(&mut self, route: SseRoute<F>) -> std::result::Result<&mut Self, AppError>
+    where
+        F: SseProducerFactory,
+    {
+        self.connections.push(Box::new(move |builder: &mut RouterBuilder| {
+            builder.sse(route);
+        }));
+        Ok(self)
+    }
+
+    /// Register a gRPC service. This is a preview, which can change in any release.
+    ///
+    /// The settings and hooks of the server apply to its calls, authentication and rate limits included. The stream
+    /// limit and the keep-alive settings of `config` belong to the connection, so every service needs the same ones.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a service with this name is registered already. The settings are checked when the application
+    /// is built, for example by [`start`](Self::start).
+    #[cfg(feature = "unstable-grpc")]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn grpc_service(
         &mut self,
-        path: impl Into<String>,
-        state: SseState<P>,
-    ) -> &mut Self {
-        let path = normalize_path(path.into());
-        let router = AxumRouter::new().route(&path, axum_get(sse_handler::<P>).with_state(state));
-        self.attached_routers.push(router);
-        self
+        service: grpc::GrpcService,
+        config: grpc::GrpcConfig,
+    ) -> std::result::Result<&mut Self, AppError> {
+        if self
+            .grpc_services
+            .iter()
+            .any(|(known, _)| known.name() == service.name())
+        {
+            return Err(AppError::Route(format!(
+                "the gRPC service {} is registered twice",
+                service.name()
+            )));
+        }
+        self.grpc_services.push((service, config));
+        Ok(self)
+    }
+
+    /// Register a check that the readiness endpoint runs. It answers 503 when a check fails or takes too long.
+    ///
+    /// The endpoint exists only with [`ServerConfig::health`]. The client gets the name of a check that failed, and the
+    /// log gets the error. The checks run at the same time, on every request for the endpoint, so a check has to be
+    /// cheap.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a check with this name is registered already.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, HandlerError, HealthConfig, ServerConfig};
+    ///
+    /// async fn database_answers() -> Result<(), HandlerError> {
+    ///     Ok(())
+    /// }
+    ///
+    /// # fn main() -> Result<(), spikard::AppError> {
+    /// let mut app = App::new().config(ServerConfig {
+    ///     health: Some(HealthConfig::default()),
+    ///     ..ServerConfig::default()
+    /// });
+    /// app.readiness_check("database", database_answers)?;
+    /// # app.into_router()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg_attr(alef, alef(skip))]
+    pub fn readiness_check(
+        &mut self,
+        name: impl Into<String>,
+        check: impl ReadinessCheck,
+    ) -> std::result::Result<&mut Self, AppError> {
+        let name = name.into();
+        if self.readiness_checks.iter().any(|(known, _)| *known == name) {
+            return Err(AppError::Server(format!(
+                "the readiness check {name:?} is registered twice"
+            )));
+        }
+        let registered_name = name.clone();
+        let add_to: Registration = Box::new(move |builder: &mut RouterBuilder| {
+            builder.readiness_check(registered_name, check);
+        });
+        self.readiness_checks.push((name, add_to));
+        Ok(self)
     }
 
     /// Attach an existing Axum router to this application, returning ownership.
     ///
-    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    /// The settings and hooks of the server apply to its routes, authentication and rate limits included. The routes
+    /// cannot be listed in [`ServerConfig::public_routes`], because their paths are not known.
     ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
@@ -341,7 +451,8 @@ impl App {
 
     /// Attach an Axum router using a mutable reference for incremental configuration.
     ///
-    /// The server-wide middleware of [`ServerConfig`], such as authentication and rate limits, applies to its routes.
+    /// The settings and hooks of the server apply to its routes, authentication and rate limits included. The routes
+    /// cannot be listed in [`ServerConfig::public_routes`], because their paths are not known.
     ///
     /// The fallback of `router` is not used: the server answers an unknown path with a 404 problem. To serve
     /// another response there, for example the index of a single-page application, attach a wildcard route such
@@ -370,34 +481,124 @@ impl App {
     ///
     /// Returns an error if router construction fails, or if two routes have the same tool name.
     pub fn into_router_and_config(self) -> std::result::Result<(axum::Router, ServerConfig), AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        check_tools(&config, &routes)?;
-        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
-            .map_err(AppError::Server)?;
-        Ok((router, config))
+        let (service, config) = self.into_service()?;
+        Ok((service.into_router(), config))
     }
 
     /// Run the HTTP server using the configured routes.
     ///
     /// Emits one `info` event, `server started`, with the bound address, the port and
-    /// `route_count`. An attached Axum router counts as one route. The application installs the
-    /// `tracing` subscriber; without one the event is discarded.
+    /// `route_count`. An SSE route, a WebSocket route and an attached Axum router count as one
+    /// route each. The application installs the `tracing` subscriber; without one the event is
+    /// discarded.
+    ///
+    /// SIGINT and SIGTERM stop the server, unless [`ServerConfig::handle_signals`] is off.
     ///
     /// # Errors
     ///
     /// Returns an error if server construction or execution fails, or if two routes have the same tool name.
     pub async fn run(self) -> std::result::Result<(), AppError> {
-        let route_count = self.routes.len() + self.attached_routers.len();
-        let (router, config) = self.into_router_and_config()?;
-        Server::run_with_route_count(router, config, route_count)
-            .await
-            .map_err(|err| AppError::Server(err.to_string()))
+        let (service, _) = self.into_service()?;
+        Server::run(service).await.map_err(|error| server_error(&error))
+    }
+
+    /// Start the server and return its handle once it listens.
+    ///
+    /// The server runs in a task of its own until the handle stops it. It does not react to signals. It logs like
+    /// [`App::run`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if server construction fails, if two routes have the same tool name, or if the server cannot
+    /// listen on the configured address.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard::{App, ServerConfig};
+    ///
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let config = ServerConfig::builder().port(0).build()?;
+    /// let server = App::new().config(config).start().await?;
+    ///
+    /// println!("listening on {}", server.local_addr());
+    /// server.shutdown().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg_attr(alef, alef(skip))]
+    pub async fn start(self) -> std::result::Result<ServerHandle, AppError> {
+        let (service, _) = self.into_service()?;
+        Server::start(service).await.map_err(|error| server_error(&error))
+    }
+
+    /// Hand every route to one builder, so that the whole pipeline applies to each of them.
+    fn into_service(self) -> std::result::Result<(AppService, ServerConfig), AppError> {
+        let Self {
+            mut config,
+            routes,
+            metadata,
+            connections,
+            readiness_checks,
+            attached_routers,
+            #[cfg(feature = "unstable-grpc")]
+            grpc_services,
+            hooks,
+            ..
+        } = self;
+        check_tools(&config, &routes)?;
+        if !hooks.is_empty() {
+            append_hooks(Arc::make_mut(config.lifecycle_hooks.get_or_insert_default()), &hooks);
+        }
+
+        let mut builder = RouterBuilder::new(config.clone());
+        for ((route, handler), metadata) in routes.into_iter().zip(metadata) {
+            builder
+                .route(route, metadata, handler)
+                .map_err(|error| AppError::Server(error.to_string()))?;
+        }
+        for add_to in connections {
+            add_to(&mut builder);
+        }
+        for (_, add_to) in readiness_checks {
+            add_to(&mut builder);
+        }
+        for router in attached_routers {
+            builder.attach(router);
+        }
+        #[cfg(feature = "unstable-grpc")]
+        for (service, config) in grpc_services {
+            builder.grpc(service, config);
+        }
+        let service = builder.build().map_err(|error| AppError::Server(error.to_string()))?;
+        Ok((service, config))
+    }
+}
+
+/// Keep the cause, such as an address that is in use, because [`AppError`] holds text only.
+fn server_error(error: &ServerError) -> AppError {
+    AppError::Server(
+        std::error::Error::source(error).map_or_else(|| error.to_string(), |cause| format!("{error}: {cause}")),
+    )
+}
+
+/// Add the hooks of `added` after those that `hooks` already has.
+fn append_hooks(hooks: &mut LifecycleHooks, added: &LifecycleHooks) {
+    for hook in added.on_request_hooks() {
+        hooks.add_on_request(Arc::clone(hook));
+    }
+    for hook in added.pre_validation_hooks() {
+        hooks.add_pre_validation(Arc::clone(hook));
+    }
+    for hook in added.pre_handler_hooks() {
+        hooks.add_pre_handler(Arc::clone(hook));
+    }
+    for hook in added.on_response_hooks() {
+        hooks.add_on_response(Arc::clone(hook));
+    }
+    for hook in added.on_error_hooks() {
+        hooks.add_on_error(Arc::clone(hook));
     }
 }
 
@@ -464,6 +665,7 @@ pub struct RouteBuilder {
     body_limit: Option<usize>,
     multipart: Option<MultipartConfig>,
     request_timeout_secs: Option<u64>,
+    stream_idle_timeout_ms: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
     jwt_auth: Option<JwtConfig>,
@@ -496,6 +698,7 @@ impl RouteBuilder {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -580,7 +783,7 @@ impl RouteBuilder {
         self
     }
 
-    /// Attach a per-route maximum request body size in bytes, overriding the server-global default.
+    /// Attach a per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off.
     #[must_use]
     pub const fn body_limit(mut self, max_bytes: usize) -> Self {
         self.body_limit = Some(max_bytes);
@@ -595,10 +798,18 @@ impl RouteBuilder {
         self
     }
 
-    /// Attach a per-route request timeout in seconds, overriding the server-global default.
+    /// Attach a per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off.
     #[must_use]
     pub const fn request_timeout(mut self, seconds: u64) -> Self {
         self.request_timeout_secs = Some(seconds);
+        self
+    }
+
+    /// Attach the milliseconds that a response stream of this route may stay silent, overriding the server-global
+    /// default. 0 turns the limit off.
+    #[must_use]
+    pub const fn stream_idle_timeout_ms(mut self, millis: u64) -> Self {
+        self.stream_idle_timeout_ms = Some(millis);
         self
     }
 
@@ -642,7 +853,10 @@ impl RouteBuilder {
         self
     }
 
-    /// Select registered lifecycle hooks to run for this route.
+    /// Name hooks of the server that this route relies on.
+    ///
+    /// The hooks of the server run on every route, in the order of registration, and a hook that is named here still
+    /// runs once. A name that is not registered for its phase is an error when the router is built.
     #[must_use]
     pub fn lifecycle_hooks(mut self, hooks: LifecycleHooksConfig) -> Self {
         self.lifecycle_hooks = Some(hooks);
@@ -705,6 +919,7 @@ impl RouteBuilder {
             body_limit: self.body_limit,
             multipart: self.multipart,
             request_timeout_secs: self.request_timeout_secs,
+            stream_idle_timeout_ms: self.stream_idle_timeout_ms,
             rate_limit: self.rate_limit,
             request_id: self.request_id.map(RequestIdConfig::from),
             jwt_auth: self.jwt_auth,
@@ -795,14 +1010,6 @@ fn schema_for<T: JsonSchema>() -> serde_json::Value {
             tracing::error!(error = %e, "failed to serialize a JSON schema; using null");
             serde_json::Value::Null
         }
-    }
-}
-
-fn normalize_path(path: String) -> String {
-    if path.starts_with('/') {
-        path
-    } else {
-        format!("/{path}")
     }
 }
 
@@ -1013,10 +1220,39 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "unstable-grpc")]
     #[test]
-    fn normalize_path_adds_leading_slash() {
-        assert_eq!(normalize_path("users".to_string()), "/users");
-        assert_eq!(normalize_path("/users".to_string()), "/users");
+    fn a_grpc_service_is_registered_once() {
+        let service = || grpc::GrpcService::new("shop.v1.Orders").expect("a valid name");
+        let mut app = App::new();
+        app.grpc_service(service(), grpc::GrpcConfig::default())
+            .expect("a new service");
+
+        let error = app
+            .grpc_service(service(), grpc::GrpcConfig::default())
+            .err()
+            .expect("the name is taken");
+
+        assert_eq!(
+            error.to_string(),
+            "Failed to register route: the gRPC service shop.v1.Orders is registered twice"
+        );
+    }
+
+    #[cfg(feature = "unstable-grpc")]
+    #[test]
+    fn the_settings_of_a_grpc_service_are_checked_when_the_application_is_built() {
+        let service = grpc::GrpcService::new("shop.v1.Orders").expect("a valid name");
+        let config = grpc::GrpcConfig {
+            max_concurrent_streams: 0,
+            ..grpc::GrpcConfig::default()
+        };
+        let mut app = App::new();
+        app.grpc_service(service, config).expect("a new service");
+
+        let error = app.into_router().err().expect("no call is possible");
+
+        assert!(error.to_string().contains("grpc.max_concurrent_streams"), "{error}");
     }
 
     #[test]
@@ -1211,15 +1447,20 @@ mod tests {
     struct EchoWebSocket;
 
     impl WebSocketHandler for EchoWebSocket {
-        async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-            Some(message)
+        async fn on_message(
+            &mut self,
+            socket: &WebSocketSender,
+            message: WebSocketPayload,
+        ) -> Result<(), HandlerError> {
+            socket.send(message).await.map_err(HandlerError::internal)
         }
     }
 
     #[tokio::test]
     async fn websocket_routes_are_registered() {
         let mut app = App::new();
-        app.websocket("/ws", EchoWebSocket);
+        app.websocket("/ws", |_: WebSocketContext| async { Ok(EchoWebSocket) })
+            .unwrap();
         let router = app.into_router().unwrap();
         let request = Request::builder()
             .uri("http://localhost/ws")
@@ -1238,17 +1479,23 @@ mod tests {
     struct DummyProducer;
 
     impl SseEventProducer for DummyProducer {
-        async fn next_event(&self) -> Option<SseEvent> {
+        async fn next_event(&mut self) -> Option<SseEvent> {
             Some(SseEvent::new(json!({
                 "message": "hello"
             })))
         }
     }
 
+    #[test]
+    fn an_app_can_move_to_another_thread() {
+        const fn sendable<T: Send + Sync>() {}
+        sendable::<App>();
+    }
+
     #[tokio::test]
     async fn sse_routes_are_registered() {
         let mut app = App::new();
-        app.sse("/events", DummyProducer);
+        app.sse("/events", |_: SseContext| async { Ok(DummyProducer) }).unwrap();
         let router = app.into_router().unwrap();
         let request = Request::builder()
             .uri("http://localhost/events")

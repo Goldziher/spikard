@@ -33,8 +33,9 @@ either into a container. The `spikard` CLI has no command that serves an applica
 
 - Read [Bind address](#bind-address), [TLS](#tls) and [Security checklist](#security-checklist) before you expose a
   service.
-- Turn on request tracing with `enable_http_trace` and request IDs with `enable_request_id`.
-- Run health checks against a small endpoint.
+- Turn on request IDs with `enable_request_id`. In Rust, install a `tracing` subscriber to see the span of each request.
+- Set `health` in `ServerConfig` and point the probes of your orchestrator at `/livez` and `/readyz`. See
+  [Server settings](configuration.md#server-settings).
 - Spikard is experimental and pre-1.0, and it is not yet recommended for production. See the
   [roadmap](../roadmap.md).
 
@@ -50,8 +51,6 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 
 - `host` must be an IP address, such as `127.0.0.1`, `0.0.0.0` or `[::]`. A name such as `localhost` fails at startup.
 - `SPIKARD_HOST` and `SPIKARD_PORT` are names from this example. Spikard does not read them itself.
-- Spikard does read `SPIKARD_SERVER_PORT`. In every binding that has a server, a valid port number there overrides the
-  configured port, also in this example, and any other value is ignored. No such variable exists for the host.
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
@@ -171,8 +170,9 @@ The table shows the defaults of this version. The
 | Bind address | `127.0.0.1` | [`host`](../reference/configuration.md#serverconfig) |
 | TLS | None; use a proxy | None |
 | Trusted proxies | None, so `X-Forwarded-For` is ignored | [`trusted_proxies`](../reference/configuration.md#serverconfig) |
-| Request body limit | 10 MiB | [`max_body_size`](../reference/configuration.md#serverconfig) |
-| Request timeout | None | [`request_timeout`](../reference/configuration.md#serverconfig) |
+| Request body limit | 1 MiB, also after decompression | [`max_body_size`](../reference/configuration.md#serverconfig) |
+| Request timeout | 10 s for the request headers, 30 s to the response headers | [`header_read_timeout_ms`, `response_headers_timeout_ms`](../reference/configuration.md#serverconfig) |
+| Stream idle timeout | 60 s without an event, a chunk or a message | [`stream_idle_timeout_ms`](../reference/configuration.md#serverconfig) |
 | Rate limit | Off. When you set it: 100 requests per 1000 ms for each client address | [`rate_limit`](../reference/configuration.md#ratelimitconfig) |
 | API key location | The `X-API-Key` header, never the query string | [`header_name`, `query_parameter`](../reference/configuration.md#apikeyconfig) |
 | CORS | Off | [`cors` on a route](../reference/configuration.md#corsconfig) |
@@ -183,7 +183,7 @@ The table shows the defaults of this version. The
 Before you expose a service:
 
 - [ ] TLS ends at a proxy or load balancer, and clients cannot reach the Spikard port directly.
-- [ ] `request_timeout` is set, and the proxy limits how long a client can take to send its headers and body.
+- [ ] `header_read_timeout_ms` and `response_headers_timeout_ms` are not `0`, and the proxy has limits of its own.
 - [ ] `max_body_size` is no larger than your largest valid request.
 - [ ] The proxy or `rate_limit` sets per-client limits. With `rate_limit` behind a proxy, `trusted_proxies` lists that
       proxy.

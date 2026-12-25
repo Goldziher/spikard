@@ -30,7 +30,7 @@ final class ExampleServer
         $process = proc_open(self::command($app), [1 => STDERR, 2 => STDERR], $pipes, env_vars: [
             ...getenv(),
             ...$env,
-            'SPIKARD_SERVER_PORT' => (string) $this->port,
+            'PORT' => (string) $this->port,
         ]);
         if ($process === false) {
             throw new RuntimeException("cannot start {$app}");

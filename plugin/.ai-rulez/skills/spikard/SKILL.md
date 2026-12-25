@@ -56,7 +56,7 @@ An exception that leaves a handler becomes a 500. Catch the failures you expect,
 
 ## Server settings
 
-- The server listens on `127.0.0.1:8000`. The environment variable `SPIKARD_SERVER_PORT` overrides the port of the configuration.
+- The server listens on `127.0.0.1:8000`. Set `host` and `port` of the server configuration to change it. The server reads no environment variable.
 - The host has to be an IP address. The server does not start with `localhost`.
 - There is no TLS option. Put a reverse proxy in front of the server.
 

@@ -34,9 +34,7 @@ final class AppTest extends TestCase
             __DIR__ . '/server.php',
             (string) self::$port,
         ];
-        // SPIKARD_SERVER_PORT would override the configured port.
-        $environment = array_diff_key(getenv(), ['SPIKARD_SERVER_PORT' => true]);
-        $server = proc_open($command, [1 => STDERR, 2 => STDERR], $pipes, null, $environment);
+        $server = proc_open($command, [1 => STDERR, 2 => STDERR], $pipes);
         self::assertIsResource($server);
         self::$server = $server;
 

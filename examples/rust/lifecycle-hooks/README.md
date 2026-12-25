@@ -1,7 +1,7 @@
 # Lifecycle hooks
 
 An `on_request` hook answers before the handler when a header is missing, and an `on_response` hook adds a header.
-Hooks are registered on the app and run only on the routes that name them.
+Hooks are registered on the app and run on every route.
 
 Run it from the repository root:
 
@@ -31,10 +31,10 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/projects
 400
 ```
 
-`/health` names no hook:
+The hooks run on `/health` too, so it needs the header as well:
 
 ```bash
-curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/health -H 'x-tenant: acme'
 ```
 
 ```json

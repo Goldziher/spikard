@@ -1,18 +1,13 @@
 //! Verification of bearer tokens.
 
-use axum::body::Body;
-use axum::extract::{Request, State};
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
-use axum::middleware::Next;
-use axum::response::Response;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{Validation, decode};
-use std::sync::Arc;
 
 use super::keys::{self, KeyProvider};
 use super::{BEARER_CHALLENGE, Claims, unauthorized};
-use crate::{ConfigError, JwtConfig};
+use crate::{ConfigError, Error, JwtConfig};
 
 /// Why a request has no verified token. The reason is for the log; the client does not receive it.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -133,47 +128,39 @@ impl JwtVerifier {
             .map(|data| data.claims)
             .map_err(|error| JwtRejection::from(error.kind()))
     }
-}
 
-/// Verify the bearer token of a request and put its [`Claims`] in the extensions of the request.
-///
-/// Every rejection gets the same 401 problem, so the response does not tell which check failed or what the server
-/// expects. The reason is logged with the ID of the request.
-pub(crate) async fn jwt_auth_middleware(
-    State(verifier): State<Arc<JwtVerifier>>,
-    mut request: Request<Body>,
-    next: Next,
-) -> Response {
-    let token = bearer_token(request.headers());
-    let verified = match token {
-        Ok(token) => verifier.verify(token).await,
-        Err(rejection) => Err(rejection),
-    };
-    match verified {
-        Ok(claims) => {
-            request.extensions_mut().insert(claims);
-            next.run(request).await
-        }
-        Err(rejection) => reject(request.headers(), &rejection),
+    /// Verify the bearer token in the headers of a request.
+    ///
+    /// The reason of a rejection is logged with the ID of the request.
+    pub(crate) async fn authenticate(&self, headers: &HeaderMap) -> Result<Claims, Error> {
+        let verified = match bearer_token(headers) {
+            Ok(token) => self.verify(token).await,
+            Err(rejection) => Err(rejection),
+        };
+        verified.map_err(|rejection| {
+            tracing::info!(
+                request_id = headers.get("x-request-id").and_then(|id| id.to_str().ok()),
+                reason = %rejection,
+                "JWT authentication failed"
+            );
+            unauthorized(BEARER_CHALLENGE, rejection.to_string())
+        })
     }
 }
 
 fn bearer_token(headers: &HeaderMap) -> Result<&str, JwtRejection> {
-    headers
+    let (scheme, token) = headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .ok_or(JwtRejection::MissingHeader)?
-        .strip_prefix("Bearer ")
-        .ok_or(JwtRejection::NotBearer)
-}
-
-fn reject(headers: &HeaderMap, rejection: &JwtRejection) -> Response {
-    tracing::info!(
-        request_id = headers.get("x-request-id").and_then(|id| id.to_str().ok()),
-        reason = %rejection,
-        "JWT authentication failed"
-    );
-    unauthorized(BEARER_CHALLENGE, rejection.to_string())
+        .split_once(' ')
+        .ok_or(JwtRejection::NotBearer)?;
+    // RFC 9110, section 11.1: the name of a scheme is case-insensitive. ~keep
+    if scheme.eq_ignore_ascii_case("bearer") {
+        Ok(token)
+    } else {
+        Err(JwtRejection::NotBearer)
+    }
 }
 
 #[cfg(test)]
@@ -263,6 +250,21 @@ mod tests {
             verifier.verify(&token).await.expect_err("rejected"),
             JwtRejection::WrongAlgorithm
         );
+    }
+
+    #[test]
+    fn the_name_of_the_scheme_is_case_insensitive() {
+        let token = |value: &'static str| {
+            let headers = HeaderMap::from_iter([(AUTHORIZATION, value.parse().expect("a valid header"))]);
+            bearer_token(&headers).map(str::to_owned)
+        };
+
+        for value in ["Bearer a.b.c", "bearer a.b.c", "BEARER a.b.c"] {
+            assert_eq!(token(value), Ok("a.b.c".to_string()), "{value}");
+        }
+        for value in ["Basic a.b.c", "Bearer", "Bearera.b.c"] {
+            assert_eq!(token(value), Err(JwtRejection::NotBearer), "{value}");
+        }
     }
 
     /// A fixture has a fixed expiry time, so it cannot show that the leeway accepts a token.

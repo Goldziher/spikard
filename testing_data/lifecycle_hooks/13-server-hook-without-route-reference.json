@@ -1,0 +1,20 @@
+{
+  "name": "Server Hook Runs Without Route Reference",
+  "description": "Test that a hook registered on the server runs on a route that names no hooks",
+  "category": "lifecycle_hooks",
+  "handler": {
+    "route": "/api/test-server-hook",
+    "method": "GET"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/test-server-hook"
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "message": "Server hook executed",
+      "request_logged": true
+    }
+  }
+}

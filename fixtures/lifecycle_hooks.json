@@ -681,6 +681,156 @@
     }
   },
   {
+    "id": "server_hook_runs_without_route_reference",
+    "description": "Test that a hook registered on the server runs on a route that names no hooks",
+    "category": "lifecycle_hooks",
+    "docs": {
+      "topic": "lifecycle_hooks",
+      "stem": "server_hook_runs_without_route_reference"
+    },
+    "features": ["lifecycle_hooks"],
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["request_logger"]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/test-server-hook",
+        "method": "GET"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/test-server-hook"
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Server hook executed",
+          "request_logged": true
+        }
+      }
+    }
+  },
+  {
+    "id": "invalid_body_stops_before_pre_handler",
+    "description": "Test that a body that fails validation runs the preValidation hook and not the preHandler hook",
+    "category": "lifecycle_hooks",
+    "docs": {
+      "topic": "lifecycle_hooks",
+      "stem": "invalid_body_stops_before_pre_handler"
+    },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["body_logger", "authorizer"]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/test-invalid-body",
+        "method": "POST",
+        "body_schema": {
+          "type": "object",
+          "properties": {
+            "price": {
+              "type": "number"
+            }
+          },
+          "required": ["price"]
+        },
+        "middleware": {
+          "lifecycle_hooks": {
+            "pre_validation": [
+              {
+                "name": "body_logger",
+                "handler": "log_body"
+              }
+            ],
+            "pre_handler": [
+              {
+                "name": "authorizer",
+                "handler": "reject_every_request"
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/test-invalid-body",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "price": "not_a_float"
+        }
+      },
+      "expected_response": {
+        "status_code": 422,
+        "body": {
+          "type": "https://goldziher.github.io/spikard/errors/validation-error",
+          "code": "validation_error",
+          "title": "Request Validation Failed",
+          "status": 422,
+          "detail": "1 validation error in request",
+          "errors": [
+            {
+              "type": "float_parsing",
+              "loc": ["body", "price"],
+              "msg": "Input should be a valid number, unable to parse string as a number",
+              "input": "not_a_float"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "hook_mutation_reaches_handler",
+    "description": "Test that the handler receives a request header that an onRequest hook replaced",
+    "category": "lifecycle_hooks",
+    "docs": {
+      "topic": "lifecycle_hooks",
+      "stem": "hook_mutation_reaches_handler"
+    },
+    "behaviour": {
+      "kind": "record_hook",
+      "hooks": ["tenant_resolver"]
+    },
+    "http": {
+      "handler": {
+        "route": "/api/test-hook-mutation",
+        "method": "GET",
+        "middleware": {
+          "lifecycle_hooks": {
+            "on_request": [
+              {
+                "name": "tenant_resolver",
+                "handler": "set_tenant_header",
+                "config": {
+                  "header": "x-tenant",
+                  "value": "north"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/test-hook-mutation",
+        "headers": {
+          "x-tenant": "sent-by-the-client"
+        }
+      },
+      "expected_response": {
+        "status_code": 200,
+        "body": {
+          "message": "Hook mutation received",
+          "tenant": "north"
+        }
+      }
+    }
+  },
+  {
     "id": "negative_control_lifecycle_hooks",
     "description": "Negative control for lifecycle_hooks: replaying the expected response would leak the x-replayed-expectation header",
     "category": "lifecycle_hooks",

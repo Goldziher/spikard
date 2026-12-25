@@ -84,11 +84,11 @@ public class HarnessMain {
                 System.exit(1);
             }
 
-            // The Java `App` has no `config` method: alef's Java service generator emits only
-            // registrations and entrypoints, so `effectivePort` cannot reach the server from
-            // here. Until it can, the server binds the port the Rust core reads from
-            // SPIKARD_SERVER_PORT, or the core default; a port taken from SUT_URL is only
-            // printed. ~keep
+            // The server listens on an IP address, so the host name of SUT_URL is only printed. ~keep
+            AppConfigurator.configure(app, ServerConfig.builder()
+                .withHost("{{ host }}")
+                .withPort((short) effectivePort)
+                .build());
 
             // Optionally emit the harness port for debugging, but the test runner
             // does not rely on this message due to Java process-pipe buffering.
@@ -97,7 +97,6 @@ public class HarnessMain {
             System.out.flush();
 
             // Run the app (blocks indefinitely)
-            // The app is expected to listen on the configured default port.
             app.{{ run_method }}();
         } catch (Exception e) {
             e.printStackTrace();

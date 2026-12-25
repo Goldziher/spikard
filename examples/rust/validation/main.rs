@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use spikard::{App, HandlerError, HttpResponse, RequestContext, post};
+use spikard::{App, HandlerError, HttpResponse, RequestContext, ServerConfig, post};
 
 #[derive(Deserialize, JsonSchema, Serialize)]
 struct Order {
@@ -16,7 +16,8 @@ struct Order {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut app = App::new();
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let mut app = App::new().config(ServerConfig::builder().port(port).build()?);
 
     app.route(
         post("/orders").request_body::<Order>(),

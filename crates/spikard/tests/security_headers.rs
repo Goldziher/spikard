@@ -3,24 +3,24 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use spikard::{
-    App, AppError, FrameOptions, HttpResponse, RequestContext, SecurityHeadersConfig, ServerConfig, SseEvent,
-    SseEventProducer,
+    App, AppError, FrameOptions, HandlerError, HttpResponse, RequestContext, SecurityHeadersConfig, ServerConfig,
+    SseContext, SseEvent, SseEventProducer, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketSender,
 };
 use tower::ServiceExt;
 
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         Some(SseEvent::new(serde_json::json!({"message": "hello"})))
     }
 }
 
 struct Echo;
 
-impl spikard::WebSocketHandler for Echo {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        Some(message)
+impl WebSocketHandler for Echo {
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
+        socket.send(message).await.map_err(HandlerError::internal)
     }
 }
 
@@ -33,8 +33,9 @@ fn app(security_headers: SecurityHeadersConfig) -> App {
         Ok(HttpResponse::text("route"))
     })
     .expect("route");
-    app.sse("/events", OneEvent);
-    app.websocket("/ws", Echo);
+    app.sse("/events", |_: SseContext| async { Ok(OneEvent) })
+        .and_then(|app| app.websocket("/ws", |_: WebSocketContext| async { Ok(Echo) }))
+        .expect("valid routes");
     app.merge_axum_router(axum::Router::new().route("/attached", axum::routing::get(|| async { "attached" })))
 }
 

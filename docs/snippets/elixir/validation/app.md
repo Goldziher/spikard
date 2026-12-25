@@ -1,5 +1,5 @@
 ```elixir
-alias Spikard.{App, Method, RouteBuilder}
+alias Spikard.{App, Method, RouteBuilder, ServerConfig}
 
 order_schema = """
 {
@@ -17,8 +17,11 @@ create_order =
   |> RouteBuilder.new("/orders")
   |> RouteBuilder.request_schema_json(order_schema)
 
+port = String.to_integer(System.get_env("PORT", "8000"))
+
 app =
   App.new()
+  |> App.config(%ServerConfig{port: port})
   # An invalid body gets a 422 response and never reaches the handler.
   |> App.route(create_order, fn request -> %{status_code: 200, content: request.body, headers: %{}} end)
 

@@ -22,7 +22,7 @@ final class TestingTest extends TestCase
             [PHP_BINARY, ...$options, __DIR__ . '/../app.php'],
             [1 => STDERR, 2 => STDERR],
             $pipes,
-            env_vars: [...getenv(), 'SPIKARD_SERVER_PORT' => explode(':', $address)[1]],
+            env_vars: [...getenv(), 'PORT' => explode(':', $address)[1]],
         );
 
         try {

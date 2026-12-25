@@ -26,7 +26,7 @@ async function freePort(): Promise<number> {
 async function startApp(): Promise<string> {
   const port = await freePort();
   const app = spawn(process.execPath, [join(import.meta.dirname, "app.ts")], {
-    env: { ...process.env, SPIKARD_SERVER_PORT: String(port) },
+    env: { ...process.env, PORT: String(port) },
     stdio: "inherit",
   });
   const exited = once(app, "exit");

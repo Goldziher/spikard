@@ -12,10 +12,10 @@ use spikard_core::di::{Dependency, DependencyContainer, DependencyError, Resolve
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
-    HandlerResult, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
-    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
-    websocket_handler,
+    HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHooks, LifecycleHooksBuilder, Method,
+    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route, RouterBuilder,
+    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketContext, WebSocketHandler, WebSocketPayload,
+    WebSocketRoute, WebSocketSender, request_hook, response_hook,
 };
 use std::any::Any;
 use std::future::Future;
@@ -25,6 +25,7 @@ use tower::ServiceExt;
 
 /// Text of a failure that must stay on the server.
 const HIDDEN: &str = "hidden-cause";
+const JWT_SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
 /// A request that the server rejects.
 struct Case {
@@ -87,8 +88,8 @@ impl Handler for Hang {
 struct Silent;
 
 impl WebSocketHandler for Silent {
-    async fn handle_message(&self, _message: Value) -> Option<Value> {
-        None
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -364,7 +365,7 @@ fn exceeded_limits() -> Vec<Case> {
         ..get_route()
     };
     let slow_server = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         ..ServerConfig::default()
     };
 
@@ -386,10 +387,21 @@ fn exceeded_limits() -> Vec<Case> {
     ]
 }
 
+/// A request of a caller without a role.
+fn get_with_token() -> Request<Body> {
+    let claims = json!({"sub": "user-1", "exp": jsonwebtoken::get_current_timestamp() + 60});
+    let key = jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()).expect("a usable secret");
+    let token = jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key).expect("the token encodes");
+    let mut request = get();
+    let value = format!("Bearer {token}").parse().expect("a header value");
+    request.headers_mut().insert("authorization", value);
+    request
+}
+
 /// Requests of callers that may not do what they ask for.
 fn denied_requests() -> Vec<Case> {
     let jwt = Route {
-        jwt_auth: Some(JwtConfig::from_secret("a-test-secret-that-has-32-bytes!")),
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         ..get_route()
     };
     let api_key = Route {
@@ -397,6 +409,7 @@ fn denied_requests() -> Vec<Case> {
         ..get_route()
     };
     let authorized = Route {
+        jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
         authorization: Some(AuthorizationConfig {
             required_roles: vec!["admin".to_string()],
             ..AuthorizationConfig::default()
@@ -428,7 +441,7 @@ fn denied_requests() -> Vec<Case> {
         Case::new(
             "missing role",
             accepting(authorized, ServerConfig::default()),
-            get,
+            get_with_token,
             ProblemCode::Forbidden,
         ),
         Case::new(
@@ -447,9 +460,9 @@ fn denied_requests() -> Vec<Case> {
 }
 
 fn websocket_without_handshake() -> Case {
-    let router = Router::new()
-        .route("/ws", axum::routing::get(websocket_handler::<Silent>))
-        .with_state(WebSocketState::new(Silent));
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Silent) }));
+    let router = builder.build().expect("a valid application").into_router();
     Case::new(
         "request for a WebSocket that is not a handshake",
         router,
@@ -535,31 +548,26 @@ fn unrouted_requests() -> Vec<Case> {
     ]
 }
 
-/// A route that runs one hook, which fails with a cause, in the given phase.
-fn failing_hook(phase: fn(&mut LifecycleHooksConfig) -> &mut Vec<LifecycleHookRef>) -> Router {
-    let request = || request_hook("failing", |_request| async { Err(HIDDEN.to_string()) });
-    let hooks = LifecycleHooks::builder()
-        .on_request(request())
-        .pre_validation(request())
-        .pre_handler(request())
-        .on_response(response_hook("failing", |_response| async { Err(HIDDEN.to_string()) }))
-        .build();
-
-    let mut selected = LifecycleHooksConfig::default();
-    phase(&mut selected).push(LifecycleHookRef {
-        name: "failing".to_string(),
-        handler: "failing".to_string(),
-        ..LifecycleHookRef::default()
-    });
-    let route = Route {
-        lifecycle_hooks: Some(selected),
-        ..get_route()
-    };
+/// A server with the given hooks.
+fn with_hooks(hooks: LifecycleHooksBuilder) -> Router {
     let config = ServerConfig {
-        lifecycle_hooks: Some(Arc::new(hooks)),
+        lifecycle_hooks: Some(Arc::new(hooks.build())),
         ..ServerConfig::default()
     };
-    accepting(route, config)
+    accepting(get_route(), config)
+}
+
+/// One server for each phase, with a hook that fails with a cause in that phase only.
+fn failing_hooks() -> [(&'static str, Router); 4] {
+    let request = || request_hook("failing", |_request| async { Err(HookError::new(HIDDEN)) });
+    let response = response_hook("failing", |_response| async { Err(HookError::new(HIDDEN)) });
+    let hooks = LifecycleHooks::builder;
+    [
+        ("on_request hook", with_hooks(hooks().on_request(request()))),
+        ("pre_validation hook", with_hooks(hooks().pre_validation(request()))),
+        ("pre_handler hook", with_hooks(hooks().pre_handler(request()))),
+        ("on_response hook", with_hooks(hooks().on_response(response))),
+    ]
 }
 
 /// Failures of the server. The cause contains [`HIDDEN`] where the application supplies it.
@@ -602,13 +610,7 @@ fn server_failures() -> Vec<Case> {
         ),
     ];
     cases.extend(
-        [
-            ("on_request hook", failing_hook(|hooks| &mut hooks.on_request)),
-            ("pre_validation hook", failing_hook(|hooks| &mut hooks.pre_validation)),
-            ("pre_handler hook", failing_hook(|hooks| &mut hooks.pre_handler)),
-            ("on_response hook", failing_hook(|hooks| &mut hooks.on_response)),
-        ]
-        .map(|(source, router)| Case::new(source, router, get, ProblemCode::InternalServerError)),
+        failing_hooks().map(|(source, router)| Case::new(source, router, get, ProblemCode::InternalServerError)),
     );
     cases
 }

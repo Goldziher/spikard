@@ -16,7 +16,7 @@ defmodule SpikardExamples.ExampleServer do
   @doc "Start an example, wait until it accepts connections, and stop it after the test. Returns its port."
   def start(topic, env \\ []) do
     port = free_port()
-    env = [{"SPIKARD_SERVER_PORT", Integer.to_string(port)} | env]
+    env = [{"PORT", Integer.to_string(port)} | env]
 
     process =
       Port.open({:spawn_executable, System.find_executable("elixir")}, [

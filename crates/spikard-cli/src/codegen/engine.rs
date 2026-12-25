@@ -843,7 +843,7 @@ service UserService {
                     ["mod.rs", "models.rs", "routes.rs", "handlers.rs", "tests.rs"].map(|name| output_path.join(name))
                 );
                 let routes = fs::read_to_string(output_path.join("routes.rs")).unwrap();
-                assert!(routes.contains("app.websocket_with_schemas("));
+                assert!(routes.contains("app.websocket_route("));
                 QualityValidator::new(TargetLanguage::Rust)
                     .check_project(&output_path)
                     .expect("the files fit together");

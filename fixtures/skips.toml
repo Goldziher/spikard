@@ -33,7 +33,7 @@ languages = [
 
 # Number of fixtures per category. Change it together with the fixtures.
 [fixtures]
-asyncapi = 11
+asyncapi = 13
 auth = 34
 background = 3
 background_tasks = 6
@@ -48,10 +48,11 @@ graphql_operations = 17
 graphql_schema = 17
 grpc = 14
 headers = 34
+health = 7
 http_methods = 12
 json_bodies = 51
 jsonrpc = 19
-lifecycle_hooks = 13
+lifecycle_hooks = 16
 multipart = 27
 openapi = 11
 openrpc = 11
@@ -59,18 +60,21 @@ path_params = 38
 problem_details = 9
 query_params = 72
 rate_limit = 6
-request_id = 6
-request_timeout = 3
+request_id = 7
+request_timeout = 4
 response = 11
+response_validation = 5
+secure_defaults = 26
 server_config = 17
-sse = 9
+sse = 14
 static_files = 6
 status_codes = 16
 streaming = 4
+trace_context = 4
 upload = 9
 url_encoded = 23
 validation_errors = 25
-websocket = 14
+websocket = 19
 
 # --- Fixtures without an `http` block ---
 
@@ -120,6 +124,11 @@ fixtures = [
   "ws_subscribe_pattern",
   "ws_invalid_json_error_response",
   "ws_handler_no_response",
+  "ws_server_push_on_open",
+  "ws_binary_transform",
+  "ws_raw_text_reaches_handler",
+  "ws_server_close_4001",
+  "ws_client_close_code",
 ]
 languages = ["rust"]
 how = "empty"
@@ -139,6 +148,11 @@ fixtures = [
   "ws_subscribe_pattern",
   "ws_invalid_json_error_response",
   "ws_handler_no_response",
+  "ws_server_push_on_open",
+  "ws_binary_transform",
+  "ws_raw_text_reaches_handler",
+  "ws_server_close_4001",
+  "ws_client_close_code",
 ]
 languages = [
   "python",
@@ -158,6 +172,148 @@ languages = [
 ]
 how = "omitted"
 reason = "alef does not generate a WebSocket session from the fixture."
+
+# --- Probes of the server that are not one request ---
+
+[[skip]]
+fixtures = [
+  "secure_defaults_bind_address",
+  "secure_defaults_http2_is_refused",
+  "secure_defaults_body_size",
+  "secure_defaults_decompressed_body_size",
+  "secure_defaults_header_read_timeout",
+  "secure_defaults_response_headers_timeout",
+  "secure_defaults_stream_idle_timeout_sse",
+  "secure_defaults_stream_idle_timeout_websocket",
+  "secure_defaults_stream_idle_timeout_response",
+  "secure_defaults_multipart_parts",
+  "secure_defaults_multipart_part_size",
+  "secure_defaults_multipart_field_size",
+  "secure_defaults_websocket_frame_size",
+  "secure_defaults_websocket_message_size",
+  "secure_defaults_websocket_origin",
+  "secure_defaults_rate_limiter_is_off",
+  "secure_defaults_rate_limit_key",
+  "secure_defaults_documentation_is_off",
+  "secure_defaults_static_files",
+  "secure_defaults_secrets_are_redacted",
+]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/secure_defaults.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "secure_defaults_bind_address",
+  "secure_defaults_http2_is_refused",
+  "secure_defaults_body_size",
+  "secure_defaults_decompressed_body_size",
+  "secure_defaults_header_read_timeout",
+  "secure_defaults_response_headers_timeout",
+  "secure_defaults_stream_idle_timeout_sse",
+  "secure_defaults_stream_idle_timeout_websocket",
+  "secure_defaults_stream_idle_timeout_response",
+  "secure_defaults_multipart_parts",
+  "secure_defaults_multipart_part_size",
+  "secure_defaults_multipart_field_size",
+  "secure_defaults_websocket_frame_size",
+  "secure_defaults_websocket_message_size",
+  "secure_defaults_websocket_origin",
+  "secure_defaults_rate_limiter_is_off",
+  "secure_defaults_rate_limit_key",
+  "secure_defaults_documentation_is_off",
+  "secure_defaults_static_files",
+  "secure_defaults_secrets_are_redacted",
+]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/secure_defaults.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "sse_each_connection_has_its_own_events",
+  "sse_resume_after_last_event_id",
+  "sse_client_disconnect_ends_the_producer",
+  "sse_keep_alive_comments",
+  "sse_keep_alive_off",
+]
+languages = ["rust"]
+how = "empty"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
+
+[[skip]]
+fixtures = [
+  "sse_each_connection_has_its_own_events",
+  "sse_resume_after_last_event_id",
+  "sse_client_disconnect_ends_the_producer",
+  "sse_keep_alive_comments",
+  "sse_keep_alive_off",
+]
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+  "wasm",
+]
+how = "omitted"
+reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
+
+[[skip]]
+category = "trace_context"
+languages = ["rust"]
+how = "empty"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef generates no test for them."
+
+[[skip]]
+category = "trace_context"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef generates no test for them. For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "trace_context"
+languages = ["wasm"]
+how = "skipped"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef emits one skipped test per fixture when a whole category is excluded."
 
 # --- Features that no binding has ---
 
@@ -308,6 +464,11 @@ reason = "alef checks the type stubs of the package in test_stub_conformance.py.
 # differences are these placeholders.
 [[extra]]
 language = "zig"
-tests = ["asyncapi skipped for zig", "graphql_operations skipped for zig", "graphql_schema skipped for zig"]
+tests = [
+  "asyncapi skipped for zig",
+  "graphql_operations skipped for zig",
+  "graphql_schema skipped for zig",
+  "trace_context skipped for zig",
+]
 skipped = true
 reason = "alef emits one skipped test for a category in which every fixture is excluded."

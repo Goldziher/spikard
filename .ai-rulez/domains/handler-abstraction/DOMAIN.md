@@ -32,9 +32,9 @@ The trait also has provided methods, such as `prefers_raw_json_body` and `wants_
 
 ## Wrappers
 
-- `ValidatingHandler` (`src/server/handler.rs`) validates parameters and body. A schema failure is a 422 problem response.
 - `DependencyInjectingHandler` (`src/di_handler.rs`) resolves dependencies, attaches them to `RequestData` and cleans up afterwards. It needs the `di` feature.
-- `execute_with_lifecycle_hooks` (`src/server/lifecycle_execution.rs`) runs the hooks around the call.
+
+Validation and the hooks around the call are not wrappers: `execute` in `src/server/pipeline.rs` runs them. A schema failure is a 422 problem response.
 
 ## Bindings
 

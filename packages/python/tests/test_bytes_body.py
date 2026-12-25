@@ -1,7 +1,6 @@
 """A handler that declares its body as bytes receives it as it was sent."""
 
 import json
-import os
 import subprocess
 import sys
 import time
@@ -44,8 +43,7 @@ def _post_when_ready(server: subprocess.Popen[bytes], request: urllib.request.Re
 @pytest.mark.parametrize("payload", [b"\x00\xff{not json\r\n", b'{"a": 1}', b""], ids=["binary", "json-text", "empty"])
 def test_a_bytes_body_is_not_parsed(payload: bytes) -> None:
     port = _free_port()
-    env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
-    server = subprocess.Popen([sys.executable, "-c", SERVER, str(port)], env=env)
+    server = subprocess.Popen([sys.executable, "-c", SERVER, str(port)])
     try:
         request = urllib.request.Request(
             f"http://127.0.0.1:{port}/upload",

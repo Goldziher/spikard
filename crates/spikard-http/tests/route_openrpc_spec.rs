@@ -13,6 +13,7 @@ use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, ServerConfig,
 };
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -43,14 +44,16 @@ fn supplied_spec() -> Value {
     })
 }
 
+/// The route has the method `add`, or for another path the method of that name.
 fn rpc_route(path: &str, openrpc_spec: Option<Value>) -> Route {
+    let name = path.trim_start_matches('/').to_string();
     Route {
         method: Method::Post,
         path: path.to_string(),
-        handler_name: "add".to_string(),
+        handler_name: name.clone(),
         expects_json_body: true,
         jsonrpc_method: Some(JsonRpcMethodInfo {
-            method_name: "add".to_string(),
+            method_name: name,
             description: Some("Adds two integers".to_string()),
             params_schema: None,
             result_schema: None,
@@ -161,4 +164,44 @@ fn conflicting_route_supplied_documents_fail_the_router_build() {
         error.contains("different OpenRPC spec documents"),
         "the build error must name the conflict; got: {error}"
     );
+}
+
+#[tokio::test]
+async fn the_derived_document_has_exactly_the_methods_of_the_routes() {
+    let http_only = Route {
+        path: "/http-only".to_string(),
+        ..Route::default()
+    };
+    let routes = vec![
+        rpc_route("/subtract", None),
+        http_only,
+        rpc_route("/add", None),
+        rpc_route("/multiply", None),
+    ];
+    let registered: BTreeSet<String> = routes
+        .iter()
+        .filter_map(|route| route.jsonrpc_method.as_ref())
+        .map(|method| method.method_name.clone())
+        .collect();
+
+    let document = fetch_openrpc_document(routes).await;
+
+    let methods = document["methods"].as_array().expect("a list of methods");
+    let listed: BTreeSet<String> = methods
+        .iter()
+        .map(|method| method["name"].as_str().expect("a name").to_string())
+        .collect();
+    assert_eq!(listed, registered);
+    assert_eq!(methods.len(), registered.len());
+}
+
+#[test]
+fn a_method_on_two_routes_fails_the_router_build() {
+    let mut second = rpc_route("/add-alias", None);
+    second.jsonrpc_method = rpc_route("/add", None).jsonrpc_method;
+
+    let error = build_router(vec![rpc_route("/add", None), second]).expect_err("the method is not unique");
+
+    assert!(error.contains("POST /add"), "{error}");
+    assert!(error.contains("POST /add-alias"), "{error}");
 }

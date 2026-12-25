@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +22,9 @@ pub struct BackgroundTaskConfig {
     /// have. Defaults to `false` so opting in is explicit, and matches the corpus vocabulary:
     /// `fixtures/background_tasks.json` spells its per-route payloads `{"enabled": true, ...}`. ~keep
     pub enabled: bool,
+    /// Tasks that can wait while `max_concurrent_tasks` others run, at least 1. One more is refused.
     pub max_queue_size: usize,
+    /// Tasks that run at the same time, at least 1
     pub max_concurrent_tasks: usize,
     pub drain_timeout_secs: u64,
 }
@@ -106,7 +108,9 @@ impl std::fmt::Display for BackgroundSpawnError {
 
 impl std::error::Error for BackgroundSpawnError {}
 
-#[derive(Debug)]
+/// Background tasks were still running when their time was over.
+#[derive(Debug, thiserror::Error)]
+#[error("the background tasks did not finish in time")]
 pub struct BackgroundShutdownError;
 
 #[derive(Default, Debug)]
@@ -175,6 +179,8 @@ pub struct BackgroundRuntime {
     handle: BackgroundHandle,
     drain_timeout: Duration,
     shutdown_token: CancellationToken,
+    /// Cancelled when the executor has ended
+    finished: CancellationToken,
     join_handle: tokio::task::JoinHandle<()>,
 }
 
@@ -189,6 +195,10 @@ impl BackgroundRuntime {
     /// call [`BackgroundRuntime::start`] and cannot rely on `tokio::spawn`'s ambient runtime
     /// either. Taking the handle explicitly lets the caller obtain it with
     /// `Handle::try_current()` and turn "no runtime" into an error instead of a panic. ~keep
+    ///
+    /// # Panics
+    ///
+    /// Panics when `max_queue_size` is 0 or more than a tokio channel can hold. `ServerConfig::validate` refuses both.
     pub fn start_on(runtime: &tokio::runtime::Handle, config: BackgroundTaskConfig) -> Self {
         let (tx, rx) = mpsc::channel(config.max_queue_size);
         let metrics = Arc::new(BackgroundMetrics::default());
@@ -197,21 +207,43 @@ impl BackgroundRuntime {
             metrics: metrics.clone(),
         };
         let shutdown_token = CancellationToken::new();
-        let semaphore = Arc::new(Semaphore::new(config.max_concurrent_tasks));
         let driver_token = shutdown_token.clone();
 
-        let join_handle = runtime.spawn(run_executor(rx, semaphore, metrics.clone(), driver_token));
+        let finished = CancellationToken::new();
+        let finish_on_drop = finished.clone().drop_guard();
+        let executor = run_executor(rx, config.max_concurrent_tasks, metrics, driver_token);
+        let join_handle = runtime.spawn(async move {
+            let _finish_on_drop = finish_on_drop;
+            executor.await;
+        });
 
         Self {
             handle,
             drain_timeout: Duration::from_secs(config.drain_timeout_secs),
             shutdown_token,
+            finished,
             join_handle,
         }
     }
 
     pub fn handle(&self) -> BackgroundHandle {
         self.handle.clone()
+    }
+
+    /// Run the queued tasks to their end, within `drain_timeout_secs`. Handles of the runtime can still exist.
+    pub(crate) async fn drain(&self) -> Result<(), BackgroundShutdownError> {
+        self.shutdown_token.cancel();
+        timeout(self.drain_timeout, self.finished.cancelled())
+            .await
+            .map_err(|_| {
+                self.abort();
+                BackgroundShutdownError
+            })
+    }
+
+    /// Stop the executor and every task that it runs.
+    pub(crate) fn abort(&self) {
+        self.join_handle.abort();
     }
 
     pub async fn shutdown(self) -> Result<(), BackgroundShutdownError> {
@@ -224,96 +256,174 @@ impl BackgroundRuntime {
     }
 }
 
+/// Run the jobs of the queue, at most `max_concurrent_tasks` at the same time. The others stay in the queue, so that its
+/// size limits how many wait.
 async fn run_executor(
     mut rx: mpsc::Receiver<BackgroundJob>,
-    semaphore: Arc<Semaphore>,
+    max_concurrent_tasks: usize,
     metrics: Arc<BackgroundMetrics>,
     token: CancellationToken,
 ) {
-    let mut join_set = JoinSet::new();
-    let token_clone = token.clone();
+    // ~keep A finished task stays in the set, and counts, until it is joined.
+    let mut tasks = JoinSet::new();
 
     loop {
         tokio::select! {
-            maybe_job = rx.recv() => {
-                match maybe_job {
-                    Some(job) => {
-                        metrics.dec_queued();
-                        let semaphore = semaphore.clone();
-                        let metrics_clone = metrics.clone();
-                        join_set.spawn(async move {
-                            let BackgroundJob { future, metadata } = job;
-                            match semaphore.acquire_owned().await {
-                                Ok(_permit) => {
-                                    metrics_clone.inc_running();
-                                    if let Err(err) = future.await {
-                                        metrics_clone.inc_failed();
-                                        tracing::error!(target = "spikard::background", task = %metadata.name, error = %err.message, "background task failed");
-                                    }
-                                    metrics_clone.dec_running();
-                                }
-                                Err(_) => {
-                                    metrics_clone.inc_failed();
-                                    tracing::warn!(target = "spikard::background", "failed to acquire semaphore permit for background task");
-                                }
-                            }
-                        });
-                    }
-                    None => break,
-                }
-            }
-            _ = token_clone.cancelled() => {
-                break;
-            }
+            job = rx.recv(), if tasks.len() < max_concurrent_tasks => match job {
+                Some(job) => run_job(&mut tasks, job, &metrics),
+                None => break,
+            },
+            Some(_) = tasks.join_next() => {}
+            () = token.cancelled() => break,
         }
     }
 
-    let mut drain_attempts = 0;
+    // ~keep A running task can queue another one, so the queue closes when no task is left.
+    while !(rx.is_empty() && tasks.is_empty()) {
+        tokio::select! {
+            Some(job) = rx.recv(), if tasks.len() < max_concurrent_tasks => run_job(&mut tasks, job, &metrics),
+            Some(_) = tasks.join_next() => {}
+            else => break,
+        }
+    }
+
+    // ~keep Another thread can queue a job between the last check and `close`.
+    rx.close();
     loop {
-        match rx.try_recv() {
-            Ok(job) => {
-                metrics.dec_queued();
-                let semaphore = semaphore.clone();
-                let metrics_clone = metrics.clone();
-                join_set.spawn(async move {
-                    let BackgroundJob { future, metadata } = job;
-                    match semaphore.acquire_owned().await {
-                        Ok(_permit) => {
-                            metrics_clone.inc_running();
-                            if let Err(err) = future.await {
-                                metrics_clone.inc_failed();
-                                tracing::error!(target = "spikard::background", task = %metadata.name, error = %err.message, "background task failed");
-                            }
-                            metrics_clone.dec_running();
-                        }
-                        Err(_) => {
-                            metrics_clone.inc_failed();
-                            tracing::warn!(target = "spikard::background", "failed to acquire semaphore permit for background task");
-                        }
-                    }
-                });
-                drain_attempts = 0;
-            }
-            Err(mpsc::error::TryRecvError::Empty) => {
-                drain_attempts += 1;
-                if drain_attempts > 100 {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                break;
-            }
+        tokio::select! {
+            Some(job) = rx.recv(), if tasks.len() < max_concurrent_tasks => run_job(&mut tasks, job, &metrics),
+            Some(_) = tasks.join_next() => {}
+            else => break,
         }
     }
+}
 
-    while join_set.join_next().await.is_some() {}
+fn run_job(tasks: &mut JoinSet<()>, job: BackgroundJob, metrics: &Arc<BackgroundMetrics>) {
+    metrics.dec_queued();
+    let metrics = Arc::clone(metrics);
+    tasks.spawn(async move {
+        let BackgroundJob { future, metadata } = job;
+        metrics.inc_running();
+        if let Err(err) = future.await {
+            metrics.inc_failed();
+            tracing::error!(target = "spikard::background", task = %metadata.name, error = %err.message, "background task failed");
+        }
+        metrics.dec_running();
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_runtime_drains_at_once() {
+        let runtime = BackgroundRuntime::start(BackgroundTaskConfig::default()).await;
+        let _handle = runtime.handle();
+        let start = tokio::time::Instant::now();
+
+        runtime.drain().await.expect("nothing to wait for");
+
+        assert_eq!(start.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_drain_runs_a_task_that_a_running_task_queues() {
+        let runtime = BackgroundRuntime::start(BackgroundTaskConfig::default()).await;
+        let handle = runtime.handle();
+        let inner_handle = runtime.handle();
+        let finished = Arc::new(AtomicU64::new(0));
+        let inner_finished = Arc::clone(&finished);
+        handle
+            .spawn(move || async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                inner_handle
+                    .spawn(move || async move {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        inner_finished.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    })
+                    .map_err(|error| BackgroundJobError::from(error.to_string()))
+            })
+            .expect("the queue has room");
+
+        runtime.drain().await.expect("both tasks fit in the timeout");
+
+        assert_eq!(finished.load(Ordering::SeqCst), 1);
+        assert!(handle.spawn(|| async { Ok(()) }).is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tasks_that_wait_for_a_running_one_fill_the_queue() {
+        let runtime = BackgroundRuntime::start(BackgroundTaskConfig {
+            enabled: true,
+            max_queue_size: 1,
+            max_concurrent_tasks: 1,
+            ..BackgroundTaskConfig::default()
+        })
+        .await;
+        let handle = runtime.handle();
+        let release = Arc::new(tokio::sync::Notify::new());
+        let finished = Arc::new(AtomicU64::new(0));
+        let queue = || {
+            let release = Arc::clone(&release);
+            let finished = Arc::clone(&finished);
+            handle.spawn(move || async move {
+                release.notified().await;
+                finished.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+        };
+        // The clock is paused, so this returns when the executor has nothing left to do.
+        let settle = || tokio::time::sleep(Duration::from_millis(1));
+
+        queue().expect("the queue is empty");
+        settle().await;
+        queue().expect("the first task runs, so the queue has a place");
+        settle().await;
+        assert!(matches!(queue(), Err(BackgroundSpawnError::QueueFull)));
+
+        release.notify_one();
+        settle().await;
+        assert_eq!(finished.load(Ordering::SeqCst), 1);
+        queue().expect("the second task runs, so the queue has a place");
+
+        for _ in 0..2 {
+            release.notify_one();
+            settle().await;
+        }
+        runtime.drain().await.expect("every task is released");
+        assert_eq!(finished.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn an_abort_drops_the_running_tasks() {
+        let runtime = BackgroundRuntime::start(BackgroundTaskConfig::default()).await;
+        let owned_by_the_task = Arc::new(());
+        let owned = Arc::clone(&owned_by_the_task);
+        let started = Arc::new(tokio::sync::Notify::new());
+        let start = Arc::clone(&started);
+        runtime
+            .handle()
+            .spawn(move || async move {
+                let _owned = owned;
+                start.notify_one();
+                std::future::pending().await
+            })
+            .expect("the queue has room");
+        started.notified().await;
+
+        runtime.abort();
+
+        timeout(Duration::from_secs(10), async {
+            while Arc::strong_count(&owned_by_the_task) > 1 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the task is gone");
+    }
 
     #[tokio::test]
     async fn test_basic_spawn_and_execution() {

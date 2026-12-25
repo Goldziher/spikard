@@ -43,7 +43,7 @@ async function accepts(port: number): Promise<boolean> {
 export async function start(directory: string, variables: Record<string, string> = {}): Promise<string> {
   const port = await freePort();
   const app = spawn(process.execPath, [join(directory, "app.ts")], {
-    env: { ...process.env, ...variables, SPIKARD_SERVER_PORT: String(port) },
+    env: { ...process.env, ...variables, PORT: String(port) },
     stdio: ["ignore", "inherit", "inherit"],
   });
   const exited = once(app, "exit");

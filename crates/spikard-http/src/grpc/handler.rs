@@ -1,8 +1,6 @@
-//! Core GrpcHandler trait for language-agnostic gRPC request handling
+//! The trait that a Rust application implements to answer gRPC calls, with its request and response types.
 //!
-//! This module defines the handler trait that language bindings implement
-//! to handle gRPC requests. Similar to the HttpHandler pattern but designed
-//! specifically for gRPC's protobuf-based message format.
+//! No language binding has gRPC handlers (ADR 0037).
 
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -12,11 +10,11 @@ use tonic::metadata::MetadataMap;
 
 use super::streaming::MessageStream;
 
-/// RPC mode enum for declaring handler capabilities
+/// Which side of a gRPC method sends a stream of messages.
 ///
-/// Indicates which type of RPC this handler supports. This is used at
-/// handler registration to route requests to the appropriate handler method.
+/// [`GrpcService::method`](super::GrpcService::method) uses it to select the function of the handler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RpcMode {
     /// Unary RPC: single request, single response
     Unary,
@@ -48,8 +46,8 @@ pub struct GrpcRequestData {
 
 /// gRPC response data returned by handlers
 ///
-/// Contains the serialized protobuf response and any metadata to include
-/// in the response headers.
+/// Contains the serialized protobuf response and the metadata for the response headers. The server sets the headers of
+/// the protocol itself, such as `content-type` and `grpc-status`, and ignores them in the metadata.
 #[derive(Debug, Clone)]
 pub struct GrpcResponseData {
     /// Serialized protobuf message bytes
@@ -65,127 +63,55 @@ pub struct GrpcResponseData {
 /// - Err(tonic::Status): A gRPC error status with code and message
 pub type GrpcHandlerResult = Result<GrpcResponseData, tonic::Status>;
 
-/// Handler trait for gRPC requests
+/// Answers the calls of a gRPC method on the serialized messages.
 ///
-/// This is the language-agnostic interface that all gRPC handler implementations
-/// must satisfy. Language bindings (Python, TypeScript, Ruby, PHP) will implement
-/// this trait to bridge their runtime to Spikard's gRPC server.
+/// The [`RpcMode`] that a method is registered with selects the function:
 ///
-/// Handlers declare their RPC mode (unary vs streaming) via the `rpc_mode()` method.
-/// The gRPC server uses this to route requests to either `call()` or `call_server_stream()`.
+/// | Mode | Function |
+/// | --- | --- |
+/// | [`RpcMode::Unary`] | [`call`](Self::call) |
+/// | [`RpcMode::ServerStreaming`] | [`call_server_stream`](Self::call_server_stream) |
+/// | [`RpcMode::ClientStreaming`] | [`call_client_stream`](Self::call_client_stream) |
+/// | [`RpcMode::BidirectionalStreaming`] | [`call_bidi_stream`](Self::call_bidi_stream) |
 ///
-/// # Examples
+/// # Errors of a call
 ///
-/// ## Basic unary handler
+/// The client receives the code, the message, the details and the metadata of a returned [`tonic::Status`], whatever its
+/// code is. Do not put a text into it that the client must not see, such as that of a database error.
 ///
-/// ```ignore
-/// use spikard_http::grpc::{GrpcHandler, RpcMode, GrpcRequestData, GrpcResponseData, GrpcHandlerResult};
-/// use bytes::Bytes;
-/// use std::pin::Pin;
-/// use std::future::Future;
+/// # Example
 ///
-/// struct UnaryHandler;
-///
-/// impl GrpcHandler for UnaryHandler {
-///     fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send>> {
-///         Box::pin(async move {
-///             // Parse request.payload using protobuf deserialization
-///             let user_id = extract_id_from_payload(&request.payload);
-///
-///             // Process business logic
-///             let response_data = lookup_user(user_id).await?;
-///
-///             // Serialize response and return
-///             Ok(GrpcResponseData {
-///                 payload: serialize_user(&response_data),
-///                 metadata: tonic::metadata::MetadataMap::new(),
-///             })
-///         })
-///     }
-///
-///     fn service_name(&self) -> &str {
-///         "users.UserService"
-///     }
-///
-///     // Default rpc_mode() returns RpcMode::Unary
-/// }
 /// ```
-///
-/// ## Server streaming handler
-///
-/// ```ignore
-/// use spikard_http::grpc::{GrpcHandler, RpcMode, GrpcRequestData, MessageStream};
-/// use bytes::Bytes;
-/// use std::pin::Pin;
+/// use spikard_http::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRequestData, MessageStream};
 /// use std::future::Future;
+/// use std::pin::Pin;
+/// use tonic::Status;
 ///
-/// struct StreamingHandler;
+/// /// Sends the message of the request twice.
+/// struct Twice;
 ///
-/// impl GrpcHandler for StreamingHandler {
-///     fn call(&self, _request: GrpcRequestData) -> Pin<Box<dyn Future<Output = Result<GrpcResponseData, tonic::Status>> + Send>> {
-///         // Unary call not used for streaming handlers, but must be implemented
-///         Box::pin(async {
-///             Err(tonic::Status::unimplemented("Use server streaming instead"))
-///         })
+/// impl GrpcHandler for Twice {
+///     fn call(&self, _request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send + '_>> {
+///         Box::pin(async { Err(Status::unimplemented("this method streams its response")) })
 ///     }
 ///
 ///     fn service_name(&self) -> &str {
-///         "events.EventService"
-///     }
-///
-///     fn rpc_mode(&self) -> RpcMode {
-///         RpcMode::ServerStreaming
+///         "demo.Echo"
 ///     }
 ///
 ///     fn call_server_stream(
 ///         &self,
 ///         request: GrpcRequestData,
-///     ) -> Pin<Box<dyn Future<Output = Result<MessageStream, tonic::Status>> + Send>> {
+///     ) -> Pin<Box<dyn Future<Output = Result<MessageStream, Status>> + Send + '_>> {
 ///         Box::pin(async move {
-///             // Parse request to extract stream criteria (e.g., user_id)
-///             let user_id = extract_id_from_payload(&request.payload);
-///
-///             // Generate messages (e.g., fetch events from database)
-///             let events = fetch_user_events(user_id).await?;
-///             let mut messages = Vec::new();
-///
-///             for event in events {
-///                 let serialized = serialize_event(&event);
-///                 messages.push(serialized);
+///             if request.payload.is_empty() {
+///                 return Err(Status::invalid_argument("the message is empty"));
 ///             }
-///
-///             // Convert to stream and return
-///             Ok(Box::pin(futures_util::stream::iter(messages.into_iter().map(Ok))))
+///             let messages = [Ok::<_, Status>(request.payload.clone()), Ok(request.payload)];
+///             let messages: MessageStream = Box::pin(futures_util::stream::iter(messages));
+///             Ok(messages)
 ///         })
 ///     }
-/// }
-/// ```
-///
-/// # Dispatch Behavior
-///
-/// The gRPC server uses `rpc_mode()` to determine which handler method to call:
-///
-/// | RpcMode | Handler Method | Use Case |
-/// |---------|---|---|
-/// | `Unary` | `call()` | Single request, single response |
-/// | `ServerStreaming` | `call_server_stream()` | Single request, multiple responses |
-/// | `ClientStreaming` | `call_client_stream()` | Multiple requests, single response |
-/// | `BidirectionalStreaming` | `call_bidi_stream()` | Multiple requests, multiple responses |
-///
-/// # Error Handling
-///
-/// Both `call()` and `call_server_stream()` return gRPC error status values:
-///
-/// ```ignore
-/// // Return a specific gRPC error
-/// fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send>> {
-///     Box::pin(async {
-///         let Some(id) = parse_id(&request.payload) else {
-///             return Err(tonic::Status::invalid_argument("Missing user ID"));
-///         };
-///
-///         // ... process ...
-///     })
 /// }
 /// ```
 pub trait GrpcHandler: Send + Sync {
@@ -207,8 +133,7 @@ pub trait GrpcHandler: Send + Sync {
 
     /// Get the fully qualified service name this handler serves
     ///
-    /// This is used for routing requests to the appropriate handler.
-    /// Should return the fully qualified service name as defined in the .proto file.
+    /// Calls are routed by the name of the [`GrpcService`](super::GrpcService), not by this one.
     ///
     /// # Example
     ///
@@ -220,16 +145,6 @@ pub trait GrpcHandler: Send + Sync {
     ///
     /// This should return "mypackage.UserService"
     fn service_name(&self) -> &str;
-
-    /// Get the RPC mode this handler supports
-    ///
-    /// Returns the type of RPC this handler implements. Used at handler registration
-    /// to route requests to the appropriate handler method.
-    ///
-    /// Default implementation returns `RpcMode::Unary` for backward compatibility.
-    fn rpc_mode(&self) -> RpcMode {
-        RpcMode::Unary
-    }
 
     /// Handle a server streaming RPC request
     ///

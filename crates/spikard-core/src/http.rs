@@ -191,15 +191,19 @@ pub struct RouteMetadata {
     pub cors: Option<CorsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compression: Option<CompressionConfig>,
-    /// Optional per-route maximum request body size in bytes, overriding the server-global default
+    /// Optional per-route maximum request body size in bytes, overriding the server-global default. 0 turns the limit off
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_limit: Option<usize>,
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multipart: Option<MultipartConfig>,
-    /// Optional per-route request timeout in seconds, overriding the server-global default
+    /// Optional per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_timeout_secs: Option<u64>,
+    /// Optional per-route milliseconds that a response stream may stay silent, overriding the server-global default. 0
+    /// turns the limit off
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_idle_timeout_ms: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_limit: Option<RateLimitConfig>,
@@ -265,6 +269,7 @@ impl Default for RouteMetadata {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -287,10 +292,11 @@ pub struct CompressionConfig {
     /// Minimum response size to compress (bytes)
     #[serde(default = "default_compression_min_size")]
     pub min_size: usize,
-    /// Compression quality (0-11 for brotli, 0-9 for gzip).
+    /// Compression quality, from 0 to 11 for brotli and from 0 to 9 for gzip (default: 6). A higher
+    /// value takes more time and usually makes a smaller response.
     ///
-    /// The server does not read this value yet; it compresses at the default level of each
-    /// encoding.
+    /// With both encodings on, gzip uses 9 for 10 and 11. A value over the maximum is an error when
+    /// the server is built.
     #[serde(default = "default_compression_quality")]
     pub quality: u32,
 }
@@ -559,7 +565,7 @@ pub struct LifecycleHookRef {
 
 /// Per-route selection of registered lifecycle hooks.
 ///
-/// `ServerConfig.lifecycle_hooks` holds `Arc<dyn LifecycleHook>` function pointers and is marked
+/// `ServerConfig.lifecycle_hooks` holds trait objects such as `Arc<dyn RequestHook>` and is marked
 /// `#[serde(skip)]` / `#[alef(skip)]` because closures cannot be serialized or cross the FFI
 /// boundary. A per-route field with that same shape would be invisible to alef, and therefore
 /// invisible to every binding — defeating the purpose of exposing it here. This descriptor
@@ -871,6 +877,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,

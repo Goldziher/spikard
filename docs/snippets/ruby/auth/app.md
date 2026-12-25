@@ -13,7 +13,7 @@ jwt = Spikard::JwtConfig.new(key: Spikard::JwtKeySourceSecret.new(secret: requir
 api_key = Spikard::ApiKeyConfig.new(keys: [required_env("API_KEY")], header_name: "x-api-key")
 admins = Spikard::AuthorizationConfig.new(required_roles: ["admin"])
 
-app = Spikard::App.new
+app = Spikard::App.new({port: Integer(ENV.fetch("PORT", "8000"))})
 
 app.get("/account", middleware: {jwt_auth: jwt}) do
   {plan: "free"}

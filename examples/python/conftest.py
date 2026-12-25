@@ -47,7 +47,7 @@ class ExampleServer:
             self.port: int = probe.getsockname()[1]
         self._process = subprocess.Popen(
             [sys.executable, str(app)],
-            env={**os.environ, **env, "SPIKARD_SERVER_PORT": str(self.port)},
+            env={**os.environ, **env, "PORT": str(self.port)},
         )
 
     def __enter__(self) -> Self:

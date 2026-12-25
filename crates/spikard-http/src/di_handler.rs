@@ -1,7 +1,8 @@
 //! Dependency Injection Handler Wrapper
 //!
 //! This module provides a handler wrapper that integrates the DI system with the HTTP
-//! handler pipeline. It follows the same composition pattern as `ValidatingHandler`.
+//! handler pipeline. A route that names dependencies needs no wrapper: the request pipeline
+//! resolves them in the same way.
 //!
 //! # Architecture
 //!
@@ -19,7 +20,7 @@
 //! - **Zero overhead when no DI**: If no container is provided, DI is skipped entirely
 //! - **Parallel resolution**: Independent dependencies are resolved concurrently
 //! - **Efficient caching**: Singleton and per-request caching minimize redundant work
-//! - **Composable**: Works seamlessly with `ValidatingHandler` and lifecycle hooks
+//! - **Composable**: Runs after validation and the `pre_handler` hooks
 //!
 //! # Examples
 //!
@@ -41,16 +42,16 @@
 //! ```
 
 use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
+use crate::telemetry::names;
 use spikard_core::di::{DependencyContainer, ResolvedDependencies};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use tracing::{Instrument, info_span, instrument};
+use tracing::{Instrument, Span, info_span};
 
 /// Handler wrapper that resolves dependencies before calling the inner handler
 ///
-/// This wrapper follows the composition pattern used by `ValidatingHandler`:
-/// it wraps an existing handler and enriches the request with resolved dependencies.
+/// It wraps an existing handler and enriches the request with resolved dependencies.
 ///
 /// # Thread Safety
 ///
@@ -117,7 +118,7 @@ impl CleanupGuard {
     async fn run(mut self) {
         // ~keep Clone, not take: a cancellation during the cleanup must leave the rest to `drop`.
         if let Some(resolved) = self.0.clone() {
-            resolved.cleanup().instrument(info_span!("cleanup_dependencies")).await;
+            resolved.cleanup().await;
         }
         self.0 = None;
     }
@@ -128,9 +129,51 @@ impl Drop for CleanupGuard {
         if let Some(resolved) = self.0.take()
             && let Ok(runtime) = tokio::runtime::Handle::try_current()
         {
-            runtime.spawn(async move { resolved.cleanup().await }.instrument(info_span!("cleanup_dependencies")));
+            runtime.spawn(async move { resolved.cleanup().await }.in_current_span());
         }
     }
+}
+
+/// The span around the call of a handler. `name` is the one of its route.
+pub(crate) fn handler_span(name: Option<&str>) -> Span {
+    info_span!(names::HANDLER_SPAN.name, { names::CODE_FUNCTION_NAME.name } = name)
+}
+
+/// Resolve `keys`, call the handler with the request that carries them, and clean them up.
+///
+/// A dependency factory sees the whole request; the handler sees what its `capabilities` ask for. The cleanup also
+/// runs when a dependency fails, the handler panics or the request is cancelled. The resolution and the call of the
+/// handler have a span each; `name` is the one for [`handler_span`].
+pub(crate) async fn call_with_dependencies(
+    handler: &dyn Handler,
+    capabilities: &HandlerCapabilities,
+    container: &DependencyContainer,
+    keys: &[String],
+    name: Option<&str>,
+    mut request: RequestData,
+) -> HandlerResult {
+    let mut resolved = ResolvedDependencies::new();
+    let guard = CleanupGuard(Some(resolved.clone()));
+
+    let resolution = container
+        .resolve_into(keys, &request, &mut resolved)
+        .instrument(info_span!(
+            names::DEPENDENCIES_SPAN.name,
+            { names::DEPENDENCY_COUNT.name } = keys.len()
+        ))
+        .await;
+    if let Err(error) = resolution {
+        guard.run().await;
+        return Err(error.into());
+    }
+
+    request.set_dependencies(Arc::new(resolved));
+    capabilities.restrict(&mut request);
+    let result = async move { handler.call(request).await }
+        .instrument(handler_span(name))
+        .await;
+    guard.run().await;
+    result
 }
 
 impl Handler for DependencyInjectingHandler {
@@ -138,30 +181,17 @@ impl Handler for DependencyInjectingHandler {
         self.inner.capabilities()
     }
 
-    #[instrument(skip(self, request), fields(deps = ?self.required_dependencies))]
-    fn call(&self, mut request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let mut resolved = ResolvedDependencies::new();
-            let guard = CleanupGuard(Some(resolved.clone()));
-
-            let resolution = self
-                .container
-                .resolve_into(&self.required_dependencies, &request, &mut resolved)
-                .instrument(info_span!(
-                    "resolve_dependencies",
-                    count = self.required_dependencies.len()
-                ))
-                .await;
-            if let Err(error) = resolution {
-                guard.run().await;
-                return Err(error.into());
-            }
-
-            request.set_dependencies(Arc::new(resolved));
-            self.inner.capabilities().restrict(&mut request);
-            let result = self.inner.call(request).await;
-            guard.run().await;
-            result
+            call_with_dependencies(
+                self.inner.as_ref(),
+                &self.inner.capabilities(),
+                &self.container,
+                &self.required_dependencies,
+                None,
+                request,
+            )
+            .await
         })
     }
 }
@@ -1708,36 +1738,40 @@ mod tests {
         }
     }
 
-    /// The handler as the server wraps it for a route that declares `dependencies`.
-    fn wrapped(inner: Arc<dyn Handler>, dependencies: &[&str]) -> crate::server::handler::ValidatingHandler {
+    /// The route that the server builds for a handler with `dependencies`.
+    fn route_of(inner: Arc<dyn Handler>, dependencies: &[&str]) -> crate::server::pipeline::RouteRuntime {
         let mut container = DependencyContainer::new();
         container
             .register("config".to_string(), Arc::new(ValueDependency::new("config", 1_u8)))
             .unwrap();
-        let dependencies: Vec<String> = dependencies.iter().map(|key| (*key).to_string()).collect();
         let route = crate::Route {
-            handler_dependencies: dependencies.clone(),
+            handler_dependencies: dependencies.iter().map(|key| (*key).to_string()).collect(),
             ..Default::default()
         };
-        let handler: Arc<dyn Handler> = if dependencies.is_empty() {
-            inner
-        } else {
-            Arc::new(DependencyInjectingHandler::new(
-                inner,
-                Arc::new(container),
-                dependencies,
-            ))
-        };
-        crate::server::handler::ValidatingHandler::new(handler, &route)
+        crate::server::pipeline::RouteRuntime::new(
+            route,
+            inner,
+            Arc::new(crate::server::pipeline::testing::policy()),
+            Some(Arc::new(container)),
+            &crate::MultipartConfig::default(),
+            crate::server::layers::StepProbe::default(),
+        )
     }
 
     #[test]
     fn capabilities_survive_wrappers() {
-        for dependencies in [&[] as &[&str], &["config"]] {
-            let capabilities = wrapped(Arc::new(NoHeadersHandler), dependencies).capabilities();
+        let wrapper = DependencyInjectingHandler::new(
+            Arc::new(NoHeadersHandler),
+            Arc::new(DependencyContainer::new()),
+            vec!["config".to_string()],
+        );
 
-            assert!(!capabilities.headers, "{dependencies:?}");
-            assert!(capabilities.cookies, "{dependencies:?}");
+        for capabilities in [
+            wrapper.capabilities(),
+            route_of(Arc::new(NoHeadersHandler), &["config"]).capabilities,
+        ] {
+            assert!(!capabilities.headers);
+            assert!(capabilities.cookies);
         }
     }
 
@@ -1752,10 +1786,8 @@ mod tests {
                 .body(Bytes::new())
                 .build();
 
-            let response = wrapped(Arc::new(NoHeadersHandler), dependencies)
-                .call(request)
-                .await
-                .unwrap();
+            let route = route_of(Arc::new(NoHeadersHandler), dependencies);
+            let response = crate::server::pipeline::execute(&route, request).await.unwrap();
 
             assert!(
                 matches!(response.body(), spikard_core::ResponseBody::Json(body) if *body == serde_json::json!([])),

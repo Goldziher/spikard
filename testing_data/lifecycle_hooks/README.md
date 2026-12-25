@@ -39,6 +39,9 @@ These fixtures test hooks that return early responses, preventing further proces
 
 - **11-multiple-hooks-all-phases.json**: Demonstrates all five hook types working together in a complete request lifecycle
 - **12-hook-execution-order.json**: Verifies that multiple hooks of the same type execute in registration order
+- **13-server-hook-without-route-reference.json**: A hook of the server runs on a route that names no hooks
+- **14-invalid-body-stops-before-pre-handler.json**: A body that fails validation runs the preValidation hook and not the preHandler hook
+- **15-hook-mutation-reaches-handler.json**: The handler receives a header that an onRequest hook replaced
 
 ## Fixture Structure
 

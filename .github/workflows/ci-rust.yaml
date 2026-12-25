@@ -74,6 +74,7 @@ jobs:
               # ~keep The Rust tests read the files below from outside crates/.
               - "alef.toml"
               - "config.m4"
+              - "docs/adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md"
               - "docs/cli/schemas/**"
               - "docs/errors.md"
               - "docs/errors/**"

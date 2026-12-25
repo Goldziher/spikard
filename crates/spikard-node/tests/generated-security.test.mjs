@@ -40,7 +40,9 @@ const answers = {
   },
   authorizeClientCertificate: async () => 500,
 };
-await createApp(answers, security).run();
+const app = createApp(answers, security);
+app.config({ host: "127.0.0.1", port: Number(process.env.PORT) });
+await app.run();
 `;
 
 let project;
@@ -92,7 +94,7 @@ beforeAll(async () => {
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
   const env = {
-    SPIKARD_SERVER_PORT: String(port),
+    PORT: String(port),
     BEARER_AUTH_JWT_SECRET: SECRET,
     API_KEY_KEYS: "report-key,second-key",
   };

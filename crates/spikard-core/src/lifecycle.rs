@@ -1,65 +1,182 @@
-//! Lifecycle hooks for request/response processing
+//! Lifecycle hooks: code that runs at fixed points of a request.
 //!
-//! Transport-agnostic lifecycle system shared across HTTP, WASM, and future runtimes.
-//! Hooks operate on generic request/response carriers so higher-level crates can
-//! plug in their own types without pulling in server frameworks.
+//! | Phase | Trait | Runs |
+//! | --- | --- | --- |
+//! | `on_request` | [`RequestHook`] | before authentication; the body has not been read |
+//! | `pre_validation` | [`RequestHook`] | after the body has been read, before validation |
+//! | `pre_handler` | [`RequestHook`] | after validation, before dependencies and the handler |
+//! | `on_response` | [`ResponseHook`] | after the handler or a hook that answered |
+//! | `on_error` | [`ErrorHook`] | when a request fails |
+//!
+//! The hooks of one phase run in the order of their registration. A hook works on [`RequestData`] and
+//! [`HttpResponse`], so this module depends on no server.
 
-use std::{future::Future, pin::Pin, sync::Arc};
+use crate::problem::ProblemDetails;
+use crate::problem_code::ProblemCode;
+use crate::request_data::RequestData;
+use crate::response::HttpResponse;
+use http::StatusCode;
+use std::error::Error;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
-type RequestHookFutureSend<'a, Req, Resp> =
-    Pin<Box<dyn Future<Output = Result<HookResult<Req, Resp>, String>> + Send + 'a>>;
-type ResponseHookFutureSend<'a, Resp> =
-    Pin<Box<dyn Future<Output = Result<HookResult<Resp, Resp>, String>> + Send + 'a>>;
+type BoxError = Box<dyn Error + Send + Sync>;
 
-type RequestHookFutureLocal<'a, Req, Resp> = Pin<Box<dyn Future<Output = Result<HookResult<Req, Resp>, String>> + 'a>>;
-type ResponseHookFutureLocal<'a, Resp> = Pin<Box<dyn Future<Output = Result<HookResult<Resp, Resp>, String>> + 'a>>;
+/// What a hook returns: a boxed future that borrows from the hook and its arguments
+pub type HookFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, HookError>> + Send + 'a>>;
 
-/// Result of a lifecycle hook execution
+/// What happens after a [`RequestHook`]
+///
+/// There are exactly two outcomes, so a `match` needs no wildcard.
 #[derive(Debug)]
-pub enum HookResult<T, U> {
-    /// Continue to the next phase with the (possibly modified) value
-    Continue(T),
-    /// Short-circuit the request pipeline and return this response immediately
-    ShortCircuit(U),
+#[cfg_attr(alef, alef(skip))]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a request usually continues, so a box would cost every hook call an allocation"
+)]
+pub enum HookOutcome {
+    /// Continue with this request
+    Continue(RequestData),
+    /// Answer with this response. The later request phases and the handler do not run; the `on_response` hooks do.
+    Respond(HttpResponse),
 }
 
-/// Trait for lifecycle hooks on native targets (Send + Sync, Send futures).
-pub trait NativeLifecycleHook<Req, Resp>: Send + Sync {
-    /// Hook name for debugging and error messages
+/// Why a hook failed
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub enum HookError {
+    /// An unexpected failure. The client receives a 500 without this text.
+    #[error("{0}")]
+    Failed(#[source] BoxError),
+    /// The hook rejects the request with this problem, which the client receives.
+    #[error("the hook rejected the request with {}", .0.code)]
+    Problem(Box<ProblemDetails>),
+}
+
+impl HookError {
+    /// Wrap an unexpected failure.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard_core::HookError;
+    ///
+    /// let error = HookError::new("the audit log is full");
+    /// assert_eq!(error.to_string(), "the audit log is full");
+    /// ```
+    #[must_use]
+    pub fn new(error: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+impl From<ProblemDetails> for HookError {
+    fn from(problem: ProblemDetails) -> Self {
+        Self::Problem(Box::new(problem))
+    }
+}
+
+/// A hook of the phases `on_request`, `pre_validation` and `pre_handler`
+///
+/// [`request_hook`] builds one from a closure.
+///
+/// A hook that handles responses does not fit these phases, so a wrong registration does not compile:
+///
+/// ```compile_fail,E0308
+/// use spikard_core::{LifecycleHooks, response_hook};
+///
+/// let mut hooks = LifecycleHooks::new();
+/// hooks.add_on_request(response_hook("late", |response| async move { Ok(response) }));
+/// ```
+#[cfg_attr(alef, alef(skip))]
+pub trait RequestHook: Send + Sync {
+    /// Name of the hook in logs, errors and per-route references
     fn name(&self) -> &str;
 
-    /// Execute hook with a request
-    fn execute_request<'a>(&self, req: Req) -> RequestHookFutureSend<'a, Req, Resp>;
-
-    /// Execute hook with a response
-    fn execute_response<'a>(&self, resp: Resp) -> ResponseHookFutureSend<'a, Resp>;
+    /// Inspect or change the request, or answer it.
+    fn call(&self, request: RequestData) -> HookFuture<'_, HookOutcome>;
 }
 
-/// Trait for lifecycle hooks on local (wasm) targets (no Send requirements).
-pub trait LocalLifecycleHook<Req, Resp> {
-    /// Hook name for debugging and error messages
+/// A hook of the phase `on_response`
+///
+/// [`response_hook`] builds one from a closure.
+#[cfg_attr(alef, alef(skip))]
+pub trait ResponseHook: Send + Sync {
+    /// Name of the hook in logs, errors and per-route references
     fn name(&self) -> &str;
 
-    /// Execute hook with a request
-    fn execute_request<'a>(&self, req: Req) -> RequestHookFutureLocal<'a, Req, Resp>;
-
-    /// Execute hook with a response
-    fn execute_response<'a>(&self, resp: Resp) -> ResponseHookFutureLocal<'a, Resp>;
+    /// Inspect or change the response. `request` is the request as the handler received it.
+    fn call<'a>(&'a self, response: HttpResponse, request: &'a RequestData) -> HookFuture<'a, HttpResponse>;
 }
 
-#[cfg(target_arch = "wasm32")]
-pub use LocalLifecycleHook as LifecycleHook;
-#[cfg(not(target_arch = "wasm32"))]
-pub use NativeLifecycleHook as LifecycleHook;
+/// A hook of the phase `on_error`
+///
+/// [`error_hook`] builds one from a closure.
+#[cfg_attr(alef, alef(skip))]
+pub trait ErrorHook: Send + Sync {
+    /// Name of the hook in logs, errors and per-route references
+    fn name(&self) -> &str;
 
-/// Target-specific hook alias used by the rest of the codebase.
-#[cfg(not(target_arch = "wasm32"))]
-type CoreHook<Req, Resp> = dyn NativeLifecycleHook<Req, Resp>;
-#[cfg(target_arch = "wasm32")]
-type CoreHook<Req, Resp> = dyn LocalLifecycleHook<Req, Resp>;
+    /// Inspect the failure and inspect or change the response that reports it.
+    fn call<'a>(&'a self, error: &'a ErrorContext<'a>, response: HttpResponse) -> HookFuture<'a, HttpResponse>;
+}
 
-/// Target-specific container alias to make downstream imports clearer.
-pub type TargetLifecycleHooks<Req, Resp> = LifecycleHooks<Req, Resp>;
+/// The failure that an [`ErrorHook`] receives
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+#[cfg_attr(alef, alef(skip))]
+pub struct ErrorContext<'a> {
+    code: ProblemCode,
+    status: StatusCode,
+    source: Option<&'a (dyn Error + Send + Sync + 'static)>,
+    request: &'a RequestData,
+}
+
+impl<'a> ErrorContext<'a> {
+    /// Create the context. Only a runtime and the tests of a hook do this.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn new(
+        code: ProblemCode,
+        status: StatusCode,
+        source: Option<&'a (dyn Error + Send + Sync + 'static)>,
+        request: &'a RequestData,
+    ) -> Self {
+        Self {
+            code,
+            status,
+            source,
+            request,
+        }
+    }
+
+    /// The registered code that is closest to the failure
+    #[must_use]
+    pub const fn code(&self) -> ProblemCode {
+        self.code
+    }
+
+    /// The status of the response
+    #[must_use]
+    pub const fn status(&self) -> StatusCode {
+        self.status
+    }
+
+    /// The cause, when one is known. It is for logs: the server never sends it to the client.
+    #[must_use]
+    pub const fn source(&self) -> Option<&'a (dyn Error + Send + Sync + 'static)> {
+        self.source
+    }
+
+    /// The request that failed, as far as the server had processed it
+    #[must_use]
+    pub const fn request(&self) -> &'a RequestData {
+        self.request
+    }
+}
 
 /// The five lifecycle phases a hook can be registered against.
 ///
@@ -76,30 +193,38 @@ pub enum LifecycleHookPhase {
     OnError,
 }
 
-/// Container for all lifecycle hooks
-#[derive(Clone)]
-pub struct LifecycleHooks<Req, Resp> {
-    on_request: Vec<Arc<CoreHook<Req, Resp>>>,
-    pre_validation: Vec<Arc<CoreHook<Req, Resp>>>,
-    pre_handler: Vec<Arc<CoreHook<Req, Resp>>>,
-    on_response: Vec<Arc<CoreHook<Req, Resp>>>,
-    on_error: Vec<Arc<CoreHook<Req, Resp>>>,
+/// The hooks of an application, by phase
+///
+/// A clone shares the hooks with the original.
+///
+/// # Example
+///
+/// ```
+/// use spikard_core::{HookOutcome, HttpResponse, LifecycleHooks, request_hook};
+///
+/// let hooks = LifecycleHooks::builder()
+///     .on_request(request_hook("maintenance", |request| async move {
+///         if request.path() == "/health" {
+///             return Ok(HookOutcome::Continue(request));
+///         }
+///         Ok(HookOutcome::Respond(HttpResponse::text("back soon")))
+///     }))
+///     .build();
+///
+/// assert!(!hooks.is_empty());
+/// ```
+#[derive(Clone, Default)]
+#[non_exhaustive]
+pub struct LifecycleHooks {
+    on_request: Vec<Arc<dyn RequestHook>>,
+    pre_validation: Vec<Arc<dyn RequestHook>>,
+    pre_handler: Vec<Arc<dyn RequestHook>>,
+    on_response: Vec<Arc<dyn ResponseHook>>,
+    on_error: Vec<Arc<dyn ErrorHook>>,
 }
 
-impl<Req, Resp> Default for LifecycleHooks<Req, Resp> {
-    fn default() -> Self {
-        Self {
-            on_request: Vec::new(),
-            pre_validation: Vec::new(),
-            pre_handler: Vec::new(),
-            on_response: Vec::new(),
-            on_error: Vec::new(),
-        }
-    }
-}
-
-impl<Req, Resp> std::fmt::Debug for LifecycleHooks<Req, Resp> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for LifecycleHooks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LifecycleHooks")
             .field("on_request_count", &self.on_request.len())
             .field("pre_validation_count", &self.pre_validation.len())
@@ -110,20 +235,19 @@ impl<Req, Resp> std::fmt::Debug for LifecycleHooks<Req, Resp> {
     }
 }
 
-impl<Req, Resp> LifecycleHooks<Req, Resp> {
-    /// Create a new empty hooks container
+impl LifecycleHooks {
+    /// Create a container without hooks.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Builder constructor for ergonomic hook registration
-    #[must_use]
-    pub fn builder() -> LifecycleHooksBuilder<Req, Resp> {
+    /// Start a container that takes its hooks by value.
+    pub fn builder() -> LifecycleHooksBuilder {
         LifecycleHooksBuilder::new()
     }
 
-    /// Check if any hooks are registered
+    /// Whether no phase has a hook
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.on_request.is_empty()
@@ -133,1174 +257,512 @@ impl<Req, Resp> LifecycleHooks<Req, Resp> {
             && self.on_error.is_empty()
     }
 
-    pub fn add_on_request(&mut self, hook: Arc<CoreHook<Req, Resp>>) {
+    /// Register a hook that runs before authentication.
+    pub fn add_on_request(&mut self, hook: Arc<dyn RequestHook>) {
         self.on_request.push(hook);
     }
 
-    pub fn add_pre_validation(&mut self, hook: Arc<CoreHook<Req, Resp>>) {
+    /// Register a hook that runs after the body has been read, before validation.
+    pub fn add_pre_validation(&mut self, hook: Arc<dyn RequestHook>) {
         self.pre_validation.push(hook);
     }
 
-    pub fn add_pre_handler(&mut self, hook: Arc<CoreHook<Req, Resp>>) {
+    /// Register a hook that runs after validation, before the handler.
+    pub fn add_pre_handler(&mut self, hook: Arc<dyn RequestHook>) {
         self.pre_handler.push(hook);
     }
 
-    pub fn add_on_response(&mut self, hook: Arc<CoreHook<Req, Resp>>) {
+    /// Register a hook that runs on the response.
+    pub fn add_on_response(&mut self, hook: Arc<dyn ResponseHook>) {
         self.on_response.push(hook);
     }
 
-    pub fn add_on_error(&mut self, hook: Arc<CoreHook<Req, Resp>>) {
+    /// Register a hook that runs when a request fails.
+    pub fn add_on_error(&mut self, hook: Arc<dyn ErrorHook>) {
         self.on_error.push(hook);
     }
 
-    /// Look up a registered hook by name within a single phase.
-    ///
-    /// Returns `None` when no hook with that name is registered for `phase`, even if a
-    /// same-named hook exists in a different phase — phase and name together identify a hook,
-    /// not name alone. Returns the trait object via the public `LifecycleHook` alias rather than
-    /// the crate-private `CoreHook` alias so this method itself can be `pub`. ~keep
+    /// The hooks of `on_request`, in the order in which they run
+    #[doc(hidden)]
     #[must_use]
-    pub fn find_in_phase(&self, phase: LifecycleHookPhase, name: &str) -> Option<Arc<dyn LifecycleHook<Req, Resp>>> {
-        let hooks = match phase {
-            LifecycleHookPhase::OnRequest => &self.on_request,
-            LifecycleHookPhase::PreValidation => &self.pre_validation,
-            LifecycleHookPhase::PreHandler => &self.pre_handler,
-            LifecycleHookPhase::OnResponse => &self.on_response,
-            LifecycleHookPhase::OnError => &self.on_error,
-        };
-        hooks.iter().find(|hook| hook.name() == name).cloned()
+    pub fn on_request_hooks(&self) -> &[Arc<dyn RequestHook>] {
+        &self.on_request
     }
 
-    /// # Errors
-    /// Returns an error string if a hook execution fails.
-    pub async fn execute_on_request(&self, mut req: Req) -> Result<HookResult<Req, Resp>, String> {
-        if self.on_request.is_empty() {
-            return Ok(HookResult::Continue(req));
-        }
-
-        for hook in &self.on_request {
-            match hook.execute_request(req).await? {
-                HookResult::Continue(r) => req = r,
-                HookResult::ShortCircuit(response) => return Ok(HookResult::ShortCircuit(response)),
-            }
-        }
-
-        Ok(HookResult::Continue(req))
-    }
-
-    /// # Errors
-    /// Returns an error string if a hook execution fails.
-    pub async fn execute_pre_validation(&self, mut req: Req) -> Result<HookResult<Req, Resp>, String> {
-        if self.pre_validation.is_empty() {
-            return Ok(HookResult::Continue(req));
-        }
-
-        for hook in &self.pre_validation {
-            match hook.execute_request(req).await? {
-                HookResult::Continue(r) => req = r,
-                HookResult::ShortCircuit(response) => return Ok(HookResult::ShortCircuit(response)),
-            }
-        }
-
-        Ok(HookResult::Continue(req))
-    }
-
-    /// # Errors
-    /// Returns an error string if a hook execution fails.
-    pub async fn execute_pre_handler(&self, mut req: Req) -> Result<HookResult<Req, Resp>, String> {
-        if self.pre_handler.is_empty() {
-            return Ok(HookResult::Continue(req));
-        }
-
-        for hook in &self.pre_handler {
-            match hook.execute_request(req).await? {
-                HookResult::Continue(r) => req = r,
-                HookResult::ShortCircuit(response) => return Ok(HookResult::ShortCircuit(response)),
-            }
-        }
-
-        Ok(HookResult::Continue(req))
-    }
-
-    /// # Errors
-    /// Returns an error string if a hook execution fails.
-    pub async fn execute_on_response(&self, mut resp: Resp) -> Result<Resp, String> {
-        if self.on_response.is_empty() {
-            return Ok(resp);
-        }
-
-        for hook in &self.on_response {
-            match hook.execute_response(resp).await? {
-                HookResult::Continue(r) | HookResult::ShortCircuit(r) => resp = r,
-            }
-        }
-
-        Ok(resp)
-    }
-
-    /// # Errors
-    /// Returns an error string if a hook execution fails.
-    pub async fn execute_on_error(&self, mut resp: Resp) -> Result<Resp, String> {
-        if self.on_error.is_empty() {
-            return Ok(resp);
-        }
-
-        for hook in &self.on_error {
-            match hook.execute_response(resp).await? {
-                HookResult::Continue(r) | HookResult::ShortCircuit(r) => resp = r,
-            }
-        }
-
-        Ok(resp)
-    }
-}
-
-/// Helper struct for implementing request hooks from closures
-struct RequestHookFn<F, Req, Resp> {
-    name: String,
-    func: F,
-    _marker: std::marker::PhantomData<fn(Req, Resp)>,
-}
-
-struct ResponseHookFn<F, Req, Resp> {
-    name: String,
-    func: F,
-    _marker: std::marker::PhantomData<fn(Req, Resp)>,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl<F, Fut, Req, Resp> NativeLifecycleHook<Req, Resp> for RequestHookFn<F, Req, Resp>
-where
-    F: Fn(Req) -> Fut + Send + Sync,
-    Fut: Future<Output = Result<HookResult<Req, Resp>, String>> + Send + 'static,
-    Req: Send + 'static,
-    Resp: Send + 'static,
-{
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn execute_request<'a>(&self, req: Req) -> RequestHookFutureSend<'a, Req, Resp> {
-        Box::pin((self.func)(req))
-    }
-
-    fn execute_response<'a>(&self, _resp: Resp) -> ResponseHookFutureSend<'a, Resp> {
-        Box::pin(async move { Err("Request hook called with response - this is a bug".to_string()) })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl<F, Fut, Req, Resp> LocalLifecycleHook<Req, Resp> for RequestHookFn<F, Req, Resp>
-where
-    F: Fn(Req) -> Fut + Send + Sync,
-    Fut: Future<Output = Result<HookResult<Req, Resp>, String>> + 'static,
-    Req: 'static,
-    Resp: 'static,
-{
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn execute_request<'a>(&self, req: Req) -> RequestHookFutureLocal<'a, Req, Resp> {
-        Box::pin((self.func)(req))
-    }
-
-    fn execute_response<'a>(&self, _resp: Resp) -> ResponseHookFutureLocal<'a, Resp> {
-        Box::pin(async move { Err("Request hook called with response - this is a bug".to_string()) })
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl<F, Fut, Req, Resp> NativeLifecycleHook<Req, Resp> for ResponseHookFn<F, Req, Resp>
-where
-    F: Fn(Resp) -> Fut + Send + Sync,
-    Fut: Future<Output = Result<HookResult<Resp, Resp>, String>> + Send + 'static,
-    Req: Send + 'static,
-    Resp: Send + 'static,
-{
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn execute_request<'a>(&self, _req: Req) -> RequestHookFutureSend<'a, Req, Resp> {
-        Box::pin(async move { Err("Response hook called with request - this is a bug".to_string()) })
-    }
-
-    fn execute_response<'a>(&self, resp: Resp) -> ResponseHookFutureSend<'a, Resp> {
-        Box::pin((self.func)(resp))
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl<F, Fut, Req, Resp> LocalLifecycleHook<Req, Resp> for ResponseHookFn<F, Req, Resp>
-where
-    F: Fn(Resp) -> Fut + Send + Sync,
-    Fut: Future<Output = Result<HookResult<Resp, Resp>, String>> + 'static,
-    Req: 'static,
-    Resp: 'static,
-{
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn execute_request<'a>(&self, _req: Req) -> RequestHookFutureLocal<'a, Req, Resp> {
-        Box::pin(async move { Err("Response hook called with request - this is a bug".to_string()) })
-    }
-
-    fn execute_response<'a>(&self, resp: Resp) -> ResponseHookFutureLocal<'a, Resp> {
-        Box::pin((self.func)(resp))
-    }
-}
-
-/// Builder pattern for `LifecycleHooks`
-pub struct LifecycleHooksBuilder<Req, Resp> {
-    hooks: LifecycleHooks<Req, Resp>,
-}
-
-impl<Req, Resp> LifecycleHooksBuilder<Req, Resp> {
-    /// Create a new builder
+    /// The hooks of `pre_validation`, in the order in which they run
+    #[doc(hidden)]
     #[must_use]
+    pub fn pre_validation_hooks(&self) -> &[Arc<dyn RequestHook>] {
+        &self.pre_validation
+    }
+
+    /// The hooks of `pre_handler`, in the order in which they run
+    #[doc(hidden)]
+    #[must_use]
+    pub fn pre_handler_hooks(&self) -> &[Arc<dyn RequestHook>] {
+        &self.pre_handler
+    }
+
+    /// The hooks of `on_response`, in the order in which they run
+    #[doc(hidden)]
+    #[must_use]
+    pub fn on_response_hooks(&self) -> &[Arc<dyn ResponseHook>] {
+        &self.on_response
+    }
+
+    /// The hooks of `on_error`, in the order in which they run
+    #[doc(hidden)]
+    #[must_use]
+    pub fn on_error_hooks(&self) -> &[Arc<dyn ErrorHook>] {
+        &self.on_error
+    }
+}
+
+/// Builds [`LifecycleHooks`]
+#[derive(Debug, Clone, Default)]
+#[must_use = "a builder does nothing until `build` is called"]
+pub struct LifecycleHooksBuilder {
+    hooks: LifecycleHooks,
+}
+
+impl LifecycleHooksBuilder {
+    /// Create a builder without hooks.
     pub fn new() -> Self {
-        Self {
-            hooks: LifecycleHooks::default(),
-        }
+        Self::default()
     }
 
-    /// Add an `on_request` hook
-    #[must_use]
-    pub fn on_request(mut self, hook: Arc<CoreHook<Req, Resp>>) -> Self {
+    /// Add a hook that runs before authentication.
+    pub fn on_request(mut self, hook: Arc<dyn RequestHook>) -> Self {
         self.hooks.add_on_request(hook);
         self
     }
 
-    /// Add a `pre_validation` hook
-    #[must_use]
-    pub fn pre_validation(mut self, hook: Arc<CoreHook<Req, Resp>>) -> Self {
+    /// Add a hook that runs after the body has been read, before validation.
+    pub fn pre_validation(mut self, hook: Arc<dyn RequestHook>) -> Self {
         self.hooks.add_pre_validation(hook);
         self
     }
 
-    /// Add a `pre_handler` hook
-    #[must_use]
-    pub fn pre_handler(mut self, hook: Arc<CoreHook<Req, Resp>>) -> Self {
+    /// Add a hook that runs after validation, before the handler.
+    pub fn pre_handler(mut self, hook: Arc<dyn RequestHook>) -> Self {
         self.hooks.add_pre_handler(hook);
         self
     }
 
-    /// Add an `on_response` hook
-    #[must_use]
-    pub fn on_response(mut self, hook: Arc<CoreHook<Req, Resp>>) -> Self {
+    /// Add a hook that runs on the response.
+    pub fn on_response(mut self, hook: Arc<dyn ResponseHook>) -> Self {
         self.hooks.add_on_response(hook);
         self
     }
 
-    /// Add an `on_error` hook
-    #[must_use]
-    pub fn on_error(mut self, hook: Arc<CoreHook<Req, Resp>>) -> Self {
+    /// Add a hook that runs when a request fails.
+    pub fn on_error(mut self, hook: Arc<dyn ErrorHook>) -> Self {
         self.hooks.add_on_error(hook);
         self
     }
 
-    /// Build the `LifecycleHooks` instance
+    /// Finish the container.
     #[must_use]
-    pub fn build(self) -> LifecycleHooks<Req, Resp> {
+    pub fn build(self) -> LifecycleHooks {
         self.hooks
     }
 }
 
-impl<Req, Resp> Default for LifecycleHooksBuilder<Req, Resp> {
-    fn default() -> Self {
-        Self::new()
+struct HookFn<F> {
+    name: String,
+    func: F,
+}
+
+struct RequestHookFn<F>(HookFn<F>);
+struct ResponseHookFn<F>(HookFn<F>);
+struct ErrorHookFn<F>(HookFn<F>);
+
+impl<F, Fut> RequestHook for RequestHookFn<F>
+where
+    F: Fn(RequestData) -> Fut + Send + Sync,
+    Fut: Future<Output = Result<HookOutcome, HookError>> + Send + 'static,
+{
+    fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    fn call(&self, request: RequestData) -> HookFuture<'_, HookOutcome> {
+        Box::pin((self.0.func)(request))
     }
 }
 
-/// Create a request hook from an async function or closure (native targets).
-#[cfg(not(target_arch = "wasm32"))]
-pub fn request_hook<Req, Resp, F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn LifecycleHook<Req, Resp>>
+impl<F, Fut> ResponseHook for ResponseHookFn<F>
 where
-    F: Fn(Req) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<HookResult<Req, Resp>, String>> + Send + 'static,
-    Req: Send + 'static,
-    Resp: Send + 'static,
+    F: Fn(HttpResponse) -> Fut + Send + Sync,
+    Fut: Future<Output = Result<HttpResponse, HookError>> + Send + 'static,
 {
-    Arc::new(RequestHookFn {
-        name: name.into(),
-        func,
-        _marker: std::marker::PhantomData,
-    })
+    fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    fn call<'a>(&'a self, response: HttpResponse, _request: &'a RequestData) -> HookFuture<'a, HttpResponse> {
+        Box::pin((self.0.func)(response))
+    }
 }
 
-/// Create a request hook from an async function or closure (wasm targets).
-#[cfg(target_arch = "wasm32")]
-pub fn request_hook<Req, Resp, F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn LifecycleHook<Req, Resp>>
+impl<F, Fut> ErrorHook for ErrorHookFn<F>
 where
-    F: Fn(Req) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<HookResult<Req, Resp>, String>> + 'static,
-    Req: 'static,
-    Resp: 'static,
+    F: Fn(ProblemCode, HttpResponse) -> Fut + Send + Sync,
+    Fut: Future<Output = Result<HttpResponse, HookError>> + Send + 'static,
 {
-    Arc::new(RequestHookFn {
-        name: name.into(),
-        func,
-        _marker: std::marker::PhantomData,
-    })
+    fn name(&self) -> &str {
+        &self.0.name
+    }
+
+    fn call<'a>(&'a self, error: &'a ErrorContext<'a>, response: HttpResponse) -> HookFuture<'a, HttpResponse> {
+        Box::pin((self.0.func)(error.code(), response))
+    }
 }
 
-/// Create a response hook from an async function or closure (native targets).
-#[cfg(not(target_arch = "wasm32"))]
-pub fn response_hook<Req, Resp, F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn LifecycleHook<Req, Resp>>
+/// Create a [`RequestHook`] from a closure that returns a future.
+///
+/// # Example
+///
+/// ```
+/// use http::HeaderValue;
+/// use spikard_core::{HookOutcome, request_hook};
+///
+/// let hook = request_hook("tag", |mut request| async move {
+///     request.headers_mut().insert("x-tag", HeaderValue::from_static("1"));
+///     Ok(HookOutcome::Continue(request))
+/// });
+///
+/// assert_eq!(hook.name(), "tag");
+/// ```
+#[cfg_attr(alef, alef(skip))]
+pub fn request_hook<F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn RequestHook>
 where
-    F: Fn(Resp) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<HookResult<Resp, Resp>, String>> + Send + 'static,
-    Req: Send + 'static,
-    Resp: Send + 'static,
+    F: Fn(RequestData) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<HookOutcome, HookError>> + Send + 'static,
 {
-    Arc::new(ResponseHookFn {
+    Arc::new(RequestHookFn(HookFn {
         name: name.into(),
         func,
-        _marker: std::marker::PhantomData,
-    })
+    }))
 }
 
-/// Create a response hook from an async function or closure (wasm targets).
-#[cfg(target_arch = "wasm32")]
-pub fn response_hook<Req, Resp, F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn LifecycleHook<Req, Resp>>
+/// Create a [`ResponseHook`] from a closure that returns a future.
+///
+/// The closure does not receive the request. Implement [`ResponseHook`] for a hook that needs it.
+///
+/// # Example
+///
+/// ```
+/// use http::HeaderValue;
+/// use spikard_core::response_hook;
+///
+/// let hook = response_hook("frame-options", |mut response| async move {
+///     response.headers_mut().insert("x-frame-options", HeaderValue::from_static("DENY"));
+///     Ok(response)
+/// });
+///
+/// assert_eq!(hook.name(), "frame-options");
+/// ```
+#[cfg_attr(alef, alef(skip))]
+pub fn response_hook<F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn ResponseHook>
 where
-    F: Fn(Resp) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Result<HookResult<Resp, Resp>, String>> + 'static,
-    Req: 'static,
-    Resp: 'static,
+    F: Fn(HttpResponse) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<HttpResponse, HookError>> + Send + 'static,
 {
-    Arc::new(ResponseHookFn {
+    Arc::new(ResponseHookFn(HookFn {
         name: name.into(),
         func,
-        _marker: std::marker::PhantomData,
-    })
+    }))
+}
+
+/// Create an [`ErrorHook`] from a closure that returns a future.
+///
+/// The closure receives the code of the failure. Implement [`ErrorHook`] for a hook that needs the cause or the
+/// request.
+///
+/// # Example
+///
+/// ```
+/// use http::HeaderValue;
+/// use spikard_core::error_hook;
+///
+/// let hook = error_hook("name-the-code", |code, mut response| async move {
+///     response.headers_mut().insert("x-code", HeaderValue::from_static(code.as_str()));
+///     Ok(response)
+/// });
+///
+/// assert_eq!(hook.name(), "name-the-code");
+/// ```
+#[cfg_attr(alef, alef(skip))]
+pub fn error_hook<F, Fut>(name: impl Into<String>, func: F) -> Arc<dyn ErrorHook>
+where
+    F: Fn(ProblemCode, HttpResponse) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<HttpResponse, HookError>> + Send + 'static,
+{
+    Arc::new(ErrorHookFn(HookFn {
+        name: name.into(),
+        func,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use http::{HeaderValue, Method, Uri};
     use tokio_test::block_on;
 
-    #[test]
-    fn test_hook_result_continue_variant() {
-        let result: HookResult<i32, String> = HookResult::Continue(42);
-        assert!(matches!(result, HookResult::Continue(42)));
+    fn request() -> RequestData {
+        RequestData::builder(Method::GET, Uri::from_static("/orders")).build()
     }
 
-    #[test]
-    fn test_hook_result_short_circuit_variant() {
-        let result: HookResult<i32, String> = HookResult::ShortCircuit("response".to_string());
-        assert!(matches!(result, HookResult::ShortCircuit(ref s) if s == "response"));
+    fn passes(name: &str) -> Arc<dyn RequestHook> {
+        request_hook(name, |request| async move { Ok(HookOutcome::Continue(request)) })
     }
 
-    #[test]
-    fn test_hook_result_debug_format() {
-        let continue_result: HookResult<i32, String> = HookResult::Continue(100);
-        let debug_str = format!("{continue_result:?}");
-        assert!(debug_str.contains("Continue"));
-
-        let short_circuit_result: HookResult<i32, String> = HookResult::ShortCircuit("err".to_string());
-        let debug_str = format!("{short_circuit_result:?}");
-        assert!(debug_str.contains("ShortCircuit"));
+    fn names<'a>(hooks: impl Iterator<Item = &'a str>) -> Vec<String> {
+        hooks.map(ToString::to_string).collect()
     }
 
-    #[test]
-    fn test_lifecycle_hooks_default() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
+    /// Reads the request, which the closure form does not receive.
+    struct TagWithPath {
+        name: String,
     }
 
-    #[test]
-    fn test_lifecycle_hooks_new() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_is_empty_true() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_debug_format_empty() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        let debug_str = format!("{hooks:?}");
-        assert!(debug_str.contains("LifecycleHooks"));
-        assert!(debug_str.contains("on_request_count"));
-        assert!(debug_str.contains('0'));
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_clone() {
-        let hooks1: LifecycleHooks<String, String> = LifecycleHooks::default();
-        let hooks2 = hooks1;
-        assert!(hooks2.is_empty());
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_builder_new() {
-        let builder: LifecycleHooksBuilder<String, String> = LifecycleHooksBuilder::new();
-        let hooks = builder.build();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_builder_default() {
-        let builder: LifecycleHooksBuilder<String, String> = LifecycleHooksBuilder::default();
-        let hooks = builder.build();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_lifecycle_hooks_builder_method() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::builder().build();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_add_on_request_hook() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestRequestHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestRequestHookLocal);
-
-        hooks.add_on_request(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn request_hook_errors_if_called_with_response() {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let hook = request_hook::<String, String, _, _>("req", |req| async move { Ok(HookResult::Continue(req)) });
-            let err = block_on(async { hook.execute_response("resp".to_string()).await }).unwrap_err();
-            assert!(err.contains("Request hook called with response"));
-        }
-    }
-
-    #[test]
-    fn response_hook_errors_if_called_with_request() {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let hook =
-                response_hook::<String, String, _, _>("resp", |resp| async move { Ok(HookResult::Continue(resp)) });
-            let err = block_on(async { hook.execute_request("req".to_string()).await }).unwrap_err();
-            assert!(err.contains("Response hook called with request"));
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestRequestHook;
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestRequestHook {
-        fn name(&self) -> &'static str {
-            "test_request_hook"
-        }
-
-        fn execute_request<'a>(&self, req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async move { Ok(HookResult::Continue(req + "_modified")) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestRequestHookLocal;
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestRequestHookLocal {
+    impl ResponseHook for TagWithPath {
         fn name(&self) -> &str {
-            "test_request_hook"
+            &self.name
         }
 
-        fn execute_request<'a>(&self, req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async move { Ok(HookResult::Continue(req + "_modified")) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-    }
-
-    #[test]
-    fn test_add_pre_validation_hook() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestRequestHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestRequestHookLocal);
-
-        hooks.add_pre_validation(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_add_pre_handler_hook() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestRequestHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestRequestHookLocal);
-
-        hooks.add_pre_handler(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestResponseHook;
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestResponseHook {
-        fn name(&self) -> &'static str {
-            "test_response_hook"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async move { Ok(HookResult::Continue(resp + "_processed")) })
+        fn call<'a>(&'a self, mut response: HttpResponse, request: &'a RequestData) -> HookFuture<'a, HttpResponse> {
+            Box::pin(async move {
+                let path = HeaderValue::from_str(request.path()).map_err(HookError::new)?;
+                response.headers_mut().insert("x-path", path);
+                Ok(response)
+            })
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
-    struct TestResponseHookLocal;
+    /// Reports what the context holds in headers of the response.
+    struct ReportContext {
+        name: String,
+    }
 
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestResponseHookLocal {
+    impl ErrorHook for ReportContext {
         fn name(&self) -> &str {
-            "test_response_hook"
+            &self.name
         }
 
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async move { Ok(HookResult::Continue(resp + "_processed")) })
-        }
-    }
-
-    #[test]
-    fn test_add_on_response_hook() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestResponseHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestResponseHookLocal);
-
-        hooks.add_on_response(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_add_on_error_hook() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestResponseHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestResponseHookLocal);
-
-        hooks.add_on_error(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_on_request_no_hooks() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_pre_validation_no_hooks() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_pre_handler_no_hooks() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_on_response_no_hooks() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_on_error_no_hooks() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::default();
-        assert!(hooks.is_empty());
-    }
-
-    #[test]
-    fn test_execute_request_hooks_continue_flow() {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let hooks: LifecycleHooks<String, String> = LifecycleHooks::builder()
-                .on_request(request_hook("req", |req| async move {
-                    Ok(HookResult::Continue(req + "_a"))
-                }))
-                .pre_validation(request_hook("pre", |req| async move {
-                    Ok(HookResult::Continue(req + "_b"))
-                }))
-                .pre_handler(request_hook("handler", |req| async move {
-                    Ok(HookResult::Continue(req + "_c"))
-                }))
-                .build();
-
-            let on_request = block_on(hooks.execute_on_request("start".to_string())).unwrap();
-            assert!(matches!(on_request, HookResult::Continue(ref val) if val == "start_a"));
-
-            let pre_validation = block_on(hooks.execute_pre_validation("start".to_string())).unwrap();
-            assert!(matches!(pre_validation, HookResult::Continue(ref val) if val == "start_b"));
-
-            let pre_handler = block_on(hooks.execute_pre_handler("start".to_string())).unwrap();
-            assert!(matches!(pre_handler, HookResult::Continue(ref val) if val == "start_c"));
+        fn call<'a>(&'a self, error: &'a ErrorContext<'a>, mut response: HttpResponse) -> HookFuture<'a, HttpResponse> {
+            Box::pin(async move {
+                let source = error.source().map(ToString::to_string).unwrap_or_default();
+                let source = HeaderValue::from_str(&source).map_err(HookError::new)?;
+                let path = HeaderValue::from_str(error.request().path()).map_err(HookError::new)?;
+                let headers = response.headers_mut();
+                headers.insert("x-code", HeaderValue::from_static(error.code().as_str()));
+                headers.insert("x-status", HeaderValue::from(error.status().as_u16()));
+                headers.insert("x-source", source);
+                headers.insert("x-path", path);
+                Ok(response)
+            })
         }
     }
 
     #[test]
-    fn test_execute_request_hooks_short_circuit_flow() {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let hooks: LifecycleHooks<String, String> = LifecycleHooks::builder()
-                .on_request(request_hook("req", |_req| async move {
-                    Ok(HookResult::ShortCircuit("stop".to_string()))
-                }))
-                .build();
+    fn a_new_container_has_no_hooks() {
+        assert!(LifecycleHooks::new().is_empty());
+        assert!(LifecycleHooks::default().is_empty());
+        assert!(LifecycleHooks::builder().build().is_empty());
+    }
 
-            let result = block_on(hooks.execute_on_request("start".to_string())).unwrap();
-            assert!(matches!(result, HookResult::ShortCircuit(ref val) if val == "stop"));
+    #[test]
+    fn a_hook_in_any_phase_makes_the_container_not_empty() {
+        let response = || response_hook("hook", |response| async move { Ok(response) });
+        let error = || error_hook("hook", |_code, response| async move { Ok(response) });
+        let containers = [
+            LifecycleHooks::builder().on_request(passes("hook")).build(),
+            LifecycleHooks::builder().pre_validation(passes("hook")).build(),
+            LifecycleHooks::builder().pre_handler(passes("hook")).build(),
+            LifecycleHooks::builder().on_response(response()).build(),
+            LifecycleHooks::builder().on_error(error()).build(),
+        ];
+
+        for hooks in containers {
+            assert!(!hooks.is_empty(), "{hooks:?}");
         }
     }
 
     #[test]
-    fn test_execute_response_hooks_continue_and_short_circuit() {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let hooks: LifecycleHooks<String, String> = LifecycleHooks::builder()
-                .on_response(response_hook("resp", |resp| async move {
-                    Ok(HookResult::Continue(resp + "_ok"))
-                }))
-                .on_error(response_hook("err", |resp| async move {
-                    Ok(HookResult::ShortCircuit(resp + "_err"))
-                }))
-                .build();
-
-            let on_response = block_on(hooks.execute_on_response("start".to_string())).unwrap();
-            assert_eq!(on_response, "start_ok");
-
-            let on_error = block_on(hooks.execute_on_error("start".to_string())).unwrap();
-            assert_eq!(on_error, "start_err");
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestShortCircuitHook;
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestShortCircuitHook {
-        fn name(&self) -> &'static str {
-            "short_circuit"
+    fn every_phase_keeps_its_own_hooks_in_registration_order() {
+        let mut hooks = LifecycleHooks::new();
+        for suffix in ["first", "second"] {
+            hooks.add_on_request(passes(&format!("on-request-{suffix}")));
+            hooks.add_pre_validation(passes(&format!("pre-validation-{suffix}")));
+            hooks.add_pre_handler(passes(&format!("pre-handler-{suffix}")));
+            hooks.add_on_response(response_hook(format!("on-response-{suffix}"), |response| async move {
+                Ok(response)
+            }));
+            hooks.add_on_error(error_hook(format!("on-error-{suffix}"), |_code, response| async move {
+                Ok(response)
+            }));
         }
 
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async { Ok(HookResult::ShortCircuit("short_circuit_response".to_string())) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestShortCircuitHookLocal;
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestShortCircuitHookLocal {
-        fn name(&self) -> &str {
-            "short_circuit"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async { Ok(HookResult::ShortCircuit("short_circuit_response".to_string())) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
+        assert_eq!(
+            names(hooks.on_request_hooks().iter().map(|hook| hook.name())),
+            ["on-request-first", "on-request-second"]
+        );
+        assert_eq!(
+            names(hooks.pre_validation_hooks().iter().map(|hook| hook.name())),
+            ["pre-validation-first", "pre-validation-second"]
+        );
+        assert_eq!(
+            names(hooks.pre_handler_hooks().iter().map(|hook| hook.name())),
+            ["pre-handler-first", "pre-handler-second"]
+        );
+        assert_eq!(
+            names(hooks.on_response_hooks().iter().map(|hook| hook.name())),
+            ["on-response-first", "on-response-second"]
+        );
+        assert_eq!(
+            names(hooks.on_error_hooks().iter().map(|hook| hook.name())),
+            ["on-error-first", "on-error-second"]
+        );
     }
 
     #[test]
-    fn test_on_request_short_circuit() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
+    fn a_clone_shares_the_hooks_and_grows_on_its_own() {
+        let original = LifecycleHooks::builder().on_request(passes("shared")).build();
+        let mut copy = original.clone();
+        copy.add_on_request(passes("extra"));
 
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestShortCircuitHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestShortCircuitHookLocal);
-
-        hooks.add_on_request(hook);
-        assert!(!hooks.is_empty());
+        assert_eq!(original.on_request_hooks().len(), 1);
+        assert_eq!(copy.on_request_hooks().len(), 2);
+        assert!(Arc::ptr_eq(
+            &original.on_request_hooks()[0],
+            &copy.on_request_hooks()[0]
+        ));
     }
 
     #[test]
-    fn test_pre_validation_short_circuit() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestShortCircuitHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestShortCircuitHookLocal);
-
-        hooks.add_pre_validation(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_pre_handler_short_circuit() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestShortCircuitHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestShortCircuitHookLocal);
-
-        hooks.add_pre_handler(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestResponseShortCircuitHook;
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestResponseShortCircuitHook {
-        fn name(&self) -> &'static str {
-            "response_short_circuit"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async move { Ok(HookResult::ShortCircuit("short_circuit_".to_string() + &resp)) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestResponseShortCircuitHookLocal;
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestResponseShortCircuitHookLocal {
-        fn name(&self) -> &str {
-            "response_short_circuit"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async move { Ok(HookResult::ShortCircuit("short_circuit_".to_string() + &resp)) })
-        }
-    }
-
-    #[test]
-    fn test_on_response_short_circuit() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestResponseShortCircuitHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestResponseShortCircuitHookLocal);
-
-        hooks.add_on_response(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_on_error_short_circuit() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestResponseShortCircuitHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestResponseShortCircuitHookLocal);
-
-        hooks.add_on_error(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_multiple_on_request_hooks_in_sequence() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            hooks.add_on_request(Arc::new(TestAppendHook("_first")));
-            hooks.add_on_request(Arc::new(TestAppendHook("_second")));
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            hooks.add_on_request(Arc::new(TestAppendHookLocal("_first")));
-            hooks.add_on_request(Arc::new(TestAppendHookLocal("_second")));
-        }
-
-        assert_eq!(hooks.on_request.len(), 2);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestAppendHook(&'static str);
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestAppendHook {
-        fn name(&self) -> &'static str {
-            "append"
-        }
-
-        fn execute_request<'a>(&self, req: String) -> RequestHookFutureSend<'a, String, String> {
-            let suffix = self.0;
-            Box::pin(async move { Ok(HookResult::Continue(req + suffix)) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestAppendHookLocal(&'static str);
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestAppendHookLocal {
-        fn name(&self) -> &str {
-            "append"
-        }
-
-        fn execute_request<'a>(&self, req: String) -> RequestHookFutureLocal<'a, String, String> {
-            let suffix = self.0;
-            Box::pin(async move { Ok(HookResult::Continue(req + suffix)) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-    }
-
-    #[test]
-    fn test_multiple_response_hooks_in_sequence() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            hooks.add_on_response(Arc::new(TestAppendResponseHook("_first")));
-            hooks.add_on_response(Arc::new(TestAppendResponseHook("_second")));
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            hooks.add_on_response(Arc::new(TestAppendResponseHookLocal("_first")));
-            hooks.add_on_response(Arc::new(TestAppendResponseHookLocal("_second")));
-        }
-
-        assert_eq!(hooks.on_response.len(), 2);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestAppendResponseHook(&'static str);
-
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestAppendResponseHook {
-        fn name(&self) -> &'static str {
-            "append_response"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureSend<'a, String> {
-            let suffix = self.0;
-            Box::pin(async move { Ok(HookResult::Continue(resp + suffix)) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestAppendResponseHookLocal(&'static str);
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestAppendResponseHookLocal {
-        fn name(&self) -> &str {
-            "append_response"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async { Err("not implemented".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, resp: String) -> ResponseHookFutureLocal<'a, String> {
-            let suffix = self.0;
-            Box::pin(async move { Ok(HookResult::Continue(resp + suffix)) })
-        }
-    }
-
-    #[test]
-    fn test_builder_chain_multiple_hooks() {
-        #[cfg(not(target_arch = "wasm32"))]
+    fn debug_shows_the_number_of_hooks_in_each_phase() {
         let hooks = LifecycleHooks::builder()
-            .on_request(Arc::new(TestRequestHook))
-            .pre_validation(Arc::new(TestRequestHook))
-            .pre_handler(Arc::new(TestRequestHook))
-            .on_response(Arc::new(TestResponseHook))
-            .on_error(Arc::new(TestResponseHook))
+            .on_request(passes("a"))
+            .on_request(passes("b"))
+            .pre_handler(passes("c"))
             .build();
 
-        #[cfg(target_arch = "wasm32")]
-        let hooks = LifecycleHooks::builder()
-            .on_request(Arc::new(TestRequestHookLocal))
-            .pre_validation(Arc::new(TestRequestHookLocal))
-            .pre_handler(Arc::new(TestRequestHookLocal))
-            .on_response(Arc::new(TestResponseHookLocal))
-            .on_error(Arc::new(TestResponseHookLocal))
-            .build();
+        let text = format!("{hooks:?}");
 
-        assert!(!hooks.is_empty());
+        assert!(text.contains("on_request_count: 2"), "{text}");
+        assert!(text.contains("pre_validation_count: 0"), "{text}");
+        assert!(text.contains("pre_handler_count: 1"), "{text}");
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    struct TestErrorHook;
+    #[test]
+    fn a_request_hook_changes_the_request() {
+        let hook = request_hook("tag", |mut request: RequestData| async move {
+            request.headers_mut().insert("x-tag", HeaderValue::from_static("set"));
+            Ok(HookOutcome::Continue(request))
+        });
 
-    #[cfg(not(target_arch = "wasm32"))]
-    impl NativeLifecycleHook<String, String> for TestErrorHook {
-        fn name(&self) -> &'static str {
-            "error_hook"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureSend<'a, String, String> {
-            Box::pin(async { Err("hook_error".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureSend<'a, String> {
-            Box::pin(async { Err("hook_error".to_string()) })
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    struct TestErrorHookLocal;
-
-    #[cfg(target_arch = "wasm32")]
-    impl LocalLifecycleHook<String, String> for TestErrorHookLocal {
-        fn name(&self) -> &str {
-            "error_hook"
-        }
-
-        fn execute_request<'a>(&self, _req: String) -> RequestHookFutureLocal<'a, String, String> {
-            Box::pin(async { Err("hook_error".to_string()) })
-        }
-
-        fn execute_response<'a>(&self, _resp: String) -> ResponseHookFutureLocal<'a, String> {
-            Box::pin(async { Err("hook_error".to_string()) })
+        match block_on(hook.call(request())).unwrap() {
+            HookOutcome::Continue(request) => assert_eq!(request.headers()["x-tag"], "set"),
+            HookOutcome::Respond(response) => panic!("the hook answered with {response:?}"),
         }
     }
 
     #[test]
-    fn test_on_request_hook_error_propagates() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
+    fn a_request_hook_answers_the_request() {
+        let hook = request_hook("closed", |_request| async {
+            Ok(HookOutcome::Respond(HttpResponse::new(StatusCode::SERVICE_UNAVAILABLE)))
+        });
 
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestErrorHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestErrorHookLocal);
-
-        hooks.add_on_request(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_pre_validation_hook_error_propagates() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestErrorHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestErrorHookLocal);
-
-        hooks.add_pre_validation(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_pre_handler_hook_error_propagates() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestErrorHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestErrorHookLocal);
-
-        hooks.add_pre_handler(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_on_response_hook_error_propagates() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestErrorHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestErrorHookLocal);
-
-        hooks.add_on_response(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_on_error_hook_error_propagates() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let hook = Arc::new(TestErrorHook);
-        #[cfg(target_arch = "wasm32")]
-        let hook = Arc::new(TestErrorHookLocal);
-
-        hooks.add_on_error(hook);
-        assert!(!hooks.is_empty());
-    }
-
-    #[test]
-    fn test_debug_format_with_hooks() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        hooks.add_on_request(Arc::new(TestRequestHook));
-        #[cfg(target_arch = "wasm32")]
-        hooks.add_on_request(Arc::new(TestRequestHookLocal));
-
-        let debug_str = format!("{hooks:?}");
-        assert!(debug_str.contains("on_request_count"));
-        assert!(debug_str.contains('1'));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn test_request_hook_called_with_response_returns_error() {
-        let hook = TestRequestHook;
-        assert_eq!(hook.name(), "test_request_hook");
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn test_response_hook_called_with_request_returns_error() {
-        let hook = TestResponseHook;
-        assert_eq!(hook.name(), "test_response_hook");
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn test_request_hook_name() {
-        let hook = TestRequestHook;
-        assert_eq!(hook.name(), "test_request_hook");
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn test_response_hook_name() {
-        let hook = TestResponseHook;
-        assert_eq!(hook.name(), "test_response_hook");
-    }
-
-    #[test]
-    fn test_first_hook_short_circuits_subsequent_hooks_not_executed() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            hooks.add_on_request(Arc::new(TestShortCircuitHook));
-            hooks.add_on_request(Arc::new(TestRequestHook));
+        match block_on(hook.call(request())).unwrap() {
+            HookOutcome::Respond(response) => assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE),
+            HookOutcome::Continue(request) => panic!("the hook passed on {request:?}"),
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            hooks.add_on_request(Arc::new(TestShortCircuitHookLocal));
-            hooks.add_on_request(Arc::new(TestRequestHookLocal));
-        }
-
-        assert_eq!(hooks.on_request.len(), 2);
     }
 
     #[test]
-    fn test_hook_count_accessors() {
-        let hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-        assert_eq!(hooks.on_request.len(), 0);
-        assert_eq!(hooks.pre_validation.len(), 0);
-        assert_eq!(hooks.pre_handler.len(), 0);
-        assert_eq!(hooks.on_response.len(), 0);
-        assert_eq!(hooks.on_error.len(), 0);
+    fn a_response_hook_changes_the_response() {
+        let hook = response_hook("tag", |mut response: HttpResponse| async move {
+            response.headers_mut().insert("x-tag", HeaderValue::from_static("set"));
+            Ok(response)
+        });
+
+        let response = block_on(hook.call(HttpResponse::text("ok"), &request())).unwrap();
+
+        assert_eq!(response.headers()["x-tag"], "set");
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]
-    fn test_lifecycle_hooks_clone_with_hooks() {
-        let mut hooks1: LifecycleHooks<String, String> = LifecycleHooks::new();
+    fn a_response_hook_can_read_the_request() {
+        let hook: Arc<dyn ResponseHook> = Arc::new(TagWithPath {
+            name: "path".to_string(),
+        });
 
-        #[cfg(not(target_arch = "wasm32"))]
-        hooks1.add_on_request(Arc::new(TestRequestHook));
-        #[cfg(target_arch = "wasm32")]
-        hooks1.add_on_request(Arc::new(TestRequestHookLocal));
+        let response = block_on(hook.call(HttpResponse::text("ok"), &request())).unwrap();
 
-        let hooks2 = hooks1.clone();
-        assert_eq!(hooks1.on_request.len(), hooks2.on_request.len());
-        assert!(!hooks2.is_empty());
+        assert_eq!(response.headers()["x-path"], "/orders");
     }
 
     #[test]
-    fn test_builder_as_default() {
-        let builder = LifecycleHooksBuilder::<String, String>::default();
-        let hooks = builder.build();
-        assert!(hooks.is_empty());
+    fn an_error_hook_reads_the_whole_context() {
+        let hook: Arc<dyn ErrorHook> = Arc::new(ReportContext {
+            name: "report".to_string(),
+        });
+        let cause = std::io::Error::other("disk full");
+        let request = request();
+        let context = ErrorContext::new(
+            ProblemCode::InternalServerError,
+            StatusCode::BAD_GATEWAY,
+            Some(&cause),
+            &request,
+        );
+
+        let response = block_on(hook.call(&context, HttpResponse::new(StatusCode::BAD_GATEWAY))).unwrap();
+
+        assert_eq!(response.headers()["x-code"], "internal_server_error");
+        assert_eq!(response.headers()["x-status"], "502");
+        assert_eq!(response.headers()["x-source"], "disk full");
+        assert_eq!(response.headers()["x-path"], "/orders");
     }
 
     #[test]
-    fn test_is_empty_before_and_after_adding_hooks() {
-        let mut hooks: LifecycleHooks<String, String> = LifecycleHooks::new();
-        assert!(hooks.is_empty());
+    fn an_error_closure_receives_the_code() {
+        let hook = error_hook("code", |code: ProblemCode, response: HttpResponse| async move {
+            assert_eq!(code, ProblemCode::Unauthorized);
+            Ok(response.with_status(StatusCode::NOT_FOUND))
+        });
+        let request = request();
+        let context = ErrorContext::new(ProblemCode::Unauthorized, StatusCode::UNAUTHORIZED, None, &request);
 
-        #[cfg(not(target_arch = "wasm32"))]
-        hooks.add_on_request(Arc::new(TestRequestHook));
-        #[cfg(target_arch = "wasm32")]
-        hooks.add_on_request(Arc::new(TestRequestHookLocal));
+        let response = block_on(hook.call(&context, HttpResponse::new(StatusCode::UNAUTHORIZED))).unwrap();
 
-        assert!(!hooks.is_empty());
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]
-    fn test_hook_result_enum_value() {
-        let val1: HookResult<String, String> = HookResult::Continue(String::from("test"));
-        let val2: HookResult<String, String> = HookResult::ShortCircuit(String::from("response"));
+    fn a_failure_keeps_its_cause() {
+        let hook = request_hook("broken", |_request| async {
+            Err(HookError::new(std::io::Error::other("disk full")))
+        });
 
-        match val1 {
-            HookResult::Continue(s) => assert_eq!(s, "test"),
-            HookResult::ShortCircuit(_) => panic!("Wrong variant"),
-        }
+        let error = block_on(hook.call(request())).unwrap_err();
 
-        match val2 {
-            HookResult::Continue(_) => panic!("Wrong variant"),
-            HookResult::ShortCircuit(s) => assert_eq!(s, "response"),
+        assert_eq!(error.to_string(), "disk full");
+        assert!(matches!(error, HookError::Failed(_)));
+        assert!(error.source().is_some_and(|cause| cause.is::<std::io::Error>()));
+    }
+
+    #[test]
+    fn a_problem_becomes_a_rejection() {
+        let error = HookError::from(ProblemDetails::from_code(ProblemCode::Forbidden));
+
+        assert_eq!(error.to_string(), "the hook rejected the request with forbidden");
+        match error {
+            HookError::Problem(problem) => assert_eq!(problem.status, 403),
+            HookError::Failed(cause) => panic!("expected a problem, got {cause}"),
         }
     }
 }

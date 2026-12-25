@@ -1,8 +1,7 @@
-//! Per-route lifecycle hooks: `Route.lifecycle_hooks` names hooks by string, resolved against
-//! `ServerConfig.lifecycle_hooks` (the server's registered hook set) by `name()`. This is
-//! opt-in, not a refinement of a server-wide default: a hook registered on the server has no
-//! effect on a route unless that route names it — the old behavior threaded the same registered
-//! hook set into every route unconditionally, which is exactly the bug this covers.
+//! The hooks in `ServerConfig.lifecycle_hooks` run on every route.
+//!
+//! `Route.lifecycle_hooks` names hooks that the route relies on. A name selects nothing: it is checked against the
+//! hooks of the server for the same phase when the router is built, and the hook still runs once.
 
 #[path = "common/problems.rs"]
 mod problems;
@@ -10,8 +9,8 @@ mod problems;
 use axum::http::{HeaderValue, StatusCode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, HookResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    RequestData, Route, ServerConfig, response_hook,
+    Handler, HandlerResult, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig, RequestData, Route,
+    ServerConfig, response_hook,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -30,13 +29,13 @@ const HOOK_NAME: &str = "add-response-header";
 fn registered_hooks() -> Arc<LifecycleHooks> {
     let hook = response_hook(HOOK_NAME, |mut resp| async move {
         resp.headers_mut()
-            .insert("x-response-hook", HeaderValue::from_static("yes"));
-        Ok(HookResult::Continue(resp))
+            .append("x-response-hook", HeaderValue::from_static("yes"));
+        Ok(resp)
     });
     Arc::new(LifecycleHooks::builder().on_response(hook).build())
 }
 
-fn hook_selecting_route() -> Route {
+fn hook_naming_route() -> Route {
     Route {
         method: "GET".parse().unwrap(),
         path: "/with-hook".to_string(),
@@ -62,51 +61,38 @@ fn plain_route() -> Route {
     }
 }
 
-#[tokio::test]
-async fn route_naming_registered_hook_gets_its_effect() {
+fn router() -> axum::Router {
     let config = ServerConfig {
         lifecycle_hooks: Some(registered_hooks()),
         ..ServerConfig::default()
     };
-    let router = build_router_with_handlers_and_config(
-        vec![(hook_selecting_route(), Arc::new(OkHandler) as Arc<dyn Handler>)],
-        config,
-        Vec::new(),
-    )
-    .expect("router");
-
-    let server = problems::server(router);
-    let response = server.get("/with-hook").await;
-
-    assert_eq!(response.status_code(), StatusCode::OK);
-    assert_eq!(response.header("x-response-hook").to_str().unwrap(), "yes");
-}
-
-#[tokio::test]
-async fn route_without_lifecycle_hooks_config_does_not_run_registered_hook() {
-    let config = ServerConfig {
-        lifecycle_hooks: Some(registered_hooks()),
-        ..ServerConfig::default()
-    };
-    let router = build_router_with_handlers_and_config(
+    build_router_with_handlers_and_config(
         vec![
-            (hook_selecting_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
+            (hook_naming_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
             (plain_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
         ],
         config,
         Vec::new(),
     )
-    .expect("router");
+    .expect("router")
+}
 
-    let server = problems::server(router);
-    let response = server.get("/without-hook").await;
+/// How often the hook ran: it appends one header each time.
+async fn runs_of_the_hook(path: &str) -> usize {
+    let response = problems::server(router()).get(path).await;
 
     assert_eq!(response.status_code(), StatusCode::OK);
-    assert!(
-        !response.contains_header("x-response-hook"),
-        "a route with no `lifecycle_hooks` config must not run a hook that is registered on the \
-         server but never named by this route — hooks are opt-in per route, not global"
-    );
+    response.headers().get_all("x-response-hook").iter().count()
+}
+
+#[tokio::test]
+async fn server_hook_runs_on_route_naming_no_hooks() {
+    assert_eq!(runs_of_the_hook("/without-hook").await, 1);
+}
+
+#[tokio::test]
+async fn named_server_hook_runs_once() {
+    assert_eq!(runs_of_the_hook("/with-hook").await, 1);
 }
 
 #[tokio::test]

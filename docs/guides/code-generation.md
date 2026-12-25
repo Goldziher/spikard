@@ -704,8 +704,8 @@ A stream shows up in the signature as follows. Where a stream is missing, the st
 
 ### Integration
 
-No package exports a way to register a gRPC service, so nothing serves the generated service classes yet. See
-[Getting Started with gRPC](grpc-getting-started.md).
+No package serves the generated service classes. A Rust application can serve gRPC methods through the `GrpcHandler` trait, a
+preview in the Rust crates only: see [Getting Started with gRPC](grpc-getting-started.md#4-serve-the-methods-from-rust).
 
 ## Output organization
 

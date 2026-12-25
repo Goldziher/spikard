@@ -2,7 +2,7 @@
 
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
-use spikard_http::server::{build_router_with_handlers, build_router_with_handlers_and_config};
+use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     Error, FrameOptions, Handler, HandlerResult, HstsConfig, HttpResponse, Method, ReferrerPolicy, RequestData, Route,
     SecurityHeadersConfig, Server, ServerConfig,
@@ -172,8 +172,8 @@ async fn nosniff_covers_a_request_that_a_middleware_rejects() {
 }
 
 #[tokio::test]
-async fn router_without_configuration_sends_nosniff() {
-    let router = build_router_with_handlers(routes(), None, None).expect("router");
+async fn the_default_configuration_sends_nosniff() {
+    let router = router(ServerConfig::default());
 
     for path in ["/ok", "/unknown"] {
         let (_, headers) = send(&router, request("GET", path, "")).await;
@@ -248,7 +248,7 @@ async fn running_server_covers_routes_that_were_merged_into_the_router() {
         .port();
     let config = ServerConfig {
         port,
-        graceful_shutdown: false,
+        handle_signals: false,
         security_headers: every_optional_header(),
         ..ServerConfig::default()
     };

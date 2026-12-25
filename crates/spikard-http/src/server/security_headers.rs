@@ -1,15 +1,11 @@
 //! Security response headers.
 
 use crate::error::ConfigError;
-use axum::Router;
 use axum::http::header::{
     CONTENT_SECURITY_POLICY, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use axum::response::Response;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tower::util::MapResponseLayer;
 
 const NOSNIFF: HeaderValue = HeaderValue::from_static("nosniff");
 
@@ -142,15 +138,6 @@ impl SecurityHeaders {
         {
             headers.append(CONTENT_SECURITY_POLICY, value.clone());
         }
-    }
-
-    /// Add the headers to every response of the routes that `router` has now, its fallback included.
-    pub(crate) fn wrap(self, router: Router) -> Router {
-        let headers = Arc::new(self);
-        router.layer(MapResponseLayer::new(move |mut response: Response| {
-            headers.apply(response.headers_mut());
-            response
-        }))
     }
 }
 

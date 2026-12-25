@@ -18,9 +18,8 @@ use criterion::{BenchmarkId, Criterion};
 use flate2::read::GzDecoder;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::{
-    Claims, CompressionConfig, Handler, HandlerResult, HookResult, JwtConfig, LifecycleHookRef, LifecycleHooks,
-    LifecycleHooksConfig, RateLimitConfig, RateLimitKey, RequestData, Route, Server, ServerConfig, request_hook,
-    response_hook,
+    Claims, CompressionConfig, Handler, HandlerResult, HookOutcome, JwtConfig, LifecycleHooks, RateLimitConfig,
+    RateLimitKey, RequestData, Route, Server, ServerConfig, request_hook, response_hook,
 };
 use std::future::{Future, pending};
 use std::io::Read;
@@ -55,7 +54,7 @@ struct Case {
 
 const CASES: [Case; 9] = [
     Case::new("axum", axum_router),
-    Case::new("no_middleware", |reply| server(reply, no_middleware(), None)),
+    Case::new("no_middleware", |reply| server(reply, no_middleware())),
     Case {
         marker: Some(REQUEST_ID_HEADER),
         ..Case::new("request_id", |reply| {
@@ -63,7 +62,7 @@ const CASES: [Case; 9] = [
                 enable_request_id: true,
                 ..no_middleware()
             };
-            server(reply, config, None)
+            server(reply, config)
         })
     },
     Case {
@@ -73,17 +72,17 @@ const CASES: [Case; 9] = [
                 compression: Some(CompressionConfig::default()),
                 ..no_middleware()
             };
-            server(reply, config, None)
+            server(reply, config)
         })
     },
     Case {
         refuses: Some(refuses_a_stalled_handler),
         ..Case::new("timeout", |reply| {
             let config = ServerConfig {
-                request_timeout: Some(1),
+                response_headers_timeout_ms: Some(1_000),
                 ..no_middleware()
             };
-            server(reply, config, None)
+            server(reply, config)
         })
     },
     Case {
@@ -93,16 +92,14 @@ const CASES: [Case; 9] = [
                 jwt_auth: Some(JwtConfig::from_secret(JWT_SECRET)),
                 ..no_middleware()
             };
-            server(reply, config, None)
+            server(reply, config)
         })
     },
     Case {
         refuses: Some(refuses_a_burst),
         ..Case::new("rate_limit", |reply| rate_limited(reply, UNREACHED_BURST))
     },
-    Case::new("hooks_not_registered", |reply| {
-        with_hooks(reply, LifecycleHooks::new(), LifecycleHooksConfig::default())
-    }),
+    Case::new("hooks_not_registered", |reply| with_hooks(reply, LifecycleHooks::new())),
     Case {
         marker: Some(HOOK_HEADER),
         ..Case::new("hooks_registered", hooked)
@@ -162,31 +159,31 @@ fn axum_router(reply: &Bytes) -> Router {
 }
 
 /// Every setting is off here, whatever its default is.
+/// `Some(0)` turns a limit off; `None` would be its default.
 fn no_middleware() -> ServerConfig {
     ServerConfig {
         enable_request_id: false,
-        max_body_size: None,
-        request_timeout: None,
+        max_body_size: Some(0),
+        response_headers_timeout_ms: Some(0),
+        stream_idle_timeout_ms: Some(0),
         compression: None,
         rate_limit: None,
         jwt_auth: None,
         api_key_auth: None,
         lifecycle_hooks: None,
-        enable_http_trace: false,
         ..ServerConfig::default()
     }
 }
 
-fn server(reply: &Bytes, config: ServerConfig, hooks: Option<LifecycleHooksConfig>) -> Router {
-    let route = |path: &str, hooks| Route {
+fn server(reply: &Bytes, config: ServerConfig) -> Router {
+    let route = |path: &str| Route {
         path: path.to_string(),
         handler_name: path.to_string(),
-        lifecycle_hooks: hooks,
         ..Route::default()
     };
     let routes: Vec<(Route, Arc<dyn Handler>)> = vec![
-        (route(PATH, hooks), Arc::new(RecordingHandler::new(reply.clone()))),
-        (route(STALLED_PATH, None), Arc::new(StalledHandler)),
+        (route(PATH), Arc::new(RecordingHandler::new(reply.clone()))),
+        (route(STALLED_PATH), Arc::new(StalledHandler)),
     ];
     Server::with_handlers(config, routes).expect("the benchmark server is valid")
 }
@@ -200,16 +197,16 @@ fn rate_limited(reply: &Bytes, burst: u32) -> Router {
         ),
         ..no_middleware()
     };
-    server(reply, config, None)
+    server(reply, config)
 }
 
-/// A route runs only the registered hooks that it names.
-fn with_hooks(reply: &Bytes, registered: LifecycleHooks, named: LifecycleHooksConfig) -> Router {
+/// The hooks of the server run on every route.
+fn with_hooks(reply: &Bytes, registered: LifecycleHooks) -> Router {
     let config = ServerConfig {
         lifecycle_hooks: Some(Arc::new(registered)),
         ..no_middleware()
     };
-    server(reply, config, Some(named))
+    server(reply, config)
 }
 
 /// The response hook sets its header only if the request hook ran before it, so the header shows both.
@@ -219,7 +216,7 @@ fn hooked(reply: &Bytes) -> Router {
     let registered = LifecycleHooks::builder()
         .on_request(request_hook(HOOK_NAME, move |request| {
             ran.store(true, Ordering::Relaxed);
-            async move { Ok(HookResult::Continue(request)) }
+            async move { Ok(HookOutcome::Continue(request)) }
         }))
         .on_response(response_hook(HOOK_NAME, move |mut response| {
             if request_hook_ran.swap(false, Ordering::Relaxed) {
@@ -227,20 +224,10 @@ fn hooked(reply: &Bytes) -> Router {
                     .headers_mut()
                     .insert(HOOK_HEADER, HeaderValue::from_static("ran"));
             }
-            async move { Ok(HookResult::Continue(response)) }
+            async move { Ok(response) }
         }))
         .build();
-    let hook = LifecycleHookRef {
-        name: HOOK_NAME.to_string(),
-        handler: HOOK_NAME.to_string(),
-        ..LifecycleHookRef::default()
-    };
-    let named = LifecycleHooksConfig {
-        on_request: vec![hook.clone()],
-        on_response: vec![hook],
-        ..LifecycleHooksConfig::default()
-    };
-    with_hooks(reply, registered, named)
+    with_hooks(reply, registered)
 }
 
 fn refuses_a_stalled_handler(runtime: &Runtime, router: &Router, _reply: &Bytes) {

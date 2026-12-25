@@ -8,16 +8,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use axum::extract::{Query, State};
-use axum::response::IntoResponse;
+use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use spikard_http::{
-    Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route, Server,
-    ServerConfig, SseEvent, SseEventProducer, SseState, WebSocketHandler, WebSocketState, sse_handler,
-    websocket_handler,
+    Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, Method, RequestData, Route,
+    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext,
+    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 
 /// The event of a stream that is left out or misplaced. The check before the load does not read that far.
@@ -57,7 +56,7 @@ struct Streams {
 struct Tokens {
     plan: Plan,
     text: String,
-    next: AtomicU64,
+    next: u64,
     streams: Streams,
 }
 
@@ -67,7 +66,7 @@ impl Tokens {
         Self {
             text: "x".repeat(plan.bytes),
             plan,
-            next: AtomicU64::new(0),
+            next: 0,
             streams,
         }
     }
@@ -92,8 +91,9 @@ impl Drop for Tokens {
 }
 
 impl SseEventProducer for Tokens {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let index = self.next.fetch_add(1, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let index = self.next;
+        self.next += 1;
         let sequence = self.sequence(index);
         if sequence >= self.plan.events {
             return None;
@@ -107,9 +107,10 @@ impl SseEventProducer for Tokens {
     }
 }
 
-/// A producer has no name for the connection it serves, so each stream gets its own.
-async fn events(State(streams): State<Streams>, Query(plan): Query<Plan>) -> impl IntoResponse {
-    sse_handler(State(SseState::new(Tokens::new(plan, streams)))).await
+fn plan(request: &RequestData) -> Result<Plan, Error> {
+    serde_json::from_value(request.query().clone()).map_err(|error| Error::BadRequest {
+        detail: error.to_string(),
+    })
 }
 
 async fn open_streams(State(streams): State<Streams>) -> Json<u64> {
@@ -128,8 +129,9 @@ impl Echo {
 }
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(self.answer(message))
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        let answer = self.answer(message.json()?);
+        socket.send_json(&answer).await.map_err(Error::internal)
     }
 }
 
@@ -159,18 +161,29 @@ pub fn router(fault: Fault) -> Router {
         jsonrpc: Some(JsonRpcConfig::default()),
         ..ServerConfig::default()
     };
-    let handler: Arc<dyn Handler> = Arc::new(Echo(fault));
-    let json_rpc = Server::with_handlers(config, vec![(echo, handler)]).expect("a valid route");
-
-    let streams = Router::new()
-        .route("/streams/sse", get(events))
+    // Only the API documents read it, and the app serves none.
+    let metadata = RouteMetadata::default();
+    let streams = Streams {
+        open: Arc::default(),
+        fault,
+    };
+    let open = Router::new()
         .route("/streams/sse/open", get(open_streams))
-        .with_state(Streams {
-            open: Arc::default(),
-            fault,
-        });
-    let websocket = Router::new()
-        .route("/streams/websocket", get(websocket_handler::<Echo>))
-        .with_state(WebSocketState::new(Echo(fault)));
-    json_rpc.merge(streams).merge(websocket)
+        .with_state(streams.clone());
+    let events = move |context: SseContext| {
+        let streams = streams.clone();
+        async move { Ok(Tokens::new(plan(context.request())?, streams)) }
+    };
+
+    let mut builder = RouterBuilder::new(config);
+    builder
+        .route(echo, metadata, Arc::new(Echo(fault)))
+        .expect("a valid route")
+        .sse(SseRoute::new("/streams/sse", events))
+        .websocket(WebSocketRoute::new(
+            "/streams/websocket",
+            move |_: WebSocketContext| async move { Ok(Echo(fault)) },
+        ))
+        .attach(open);
+    builder.build().expect("valid routes").into_router()
 }

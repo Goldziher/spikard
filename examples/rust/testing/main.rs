@@ -2,8 +2,12 @@
 
 mod app;
 
+use spikard::ServerConfig;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    app::build_app()?.run().await?;
+    let port = std::env::var("PORT").map_or(Ok(8000), |port| port.parse::<u16>())?;
+    let config = ServerConfig::builder().port(port).build()?;
+    app::build_app()?.config(config).run().await?;
     Ok(())
 }

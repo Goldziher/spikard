@@ -4,11 +4,14 @@
 mod raw_http;
 
 use axum::Router;
-use axum::routing::get;
 use axum_test::{TestServer, TestServerConfig, TestWebSocket, Transport, WsMessage};
 use raw_http::{Connection, open_until, serve};
-use serde_json::Value;
-use spikard_http::{ConfigError, CorsConfig, WebSocketConfig, WebSocketHandler, WebSocketState, websocket_handler};
+use spikard_http::{
+    BuildError, ConfigError, CorsConfig, Error, RouterBuilder, ServerConfig, WebSocketConfig, WebSocketContext,
+    WebSocketHandler, WebSocketHandlerFactory, WebSocketPayload, WebSocketRoute, WebSocketSender,
+};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tungstenite::protocol::frame::{
     Frame,
     coding::{CloseCode, Data, OpCode},
@@ -18,30 +21,58 @@ const KIB: usize = 1024;
 const FRAME_LIMIT: usize = 64 * KIB;
 const MESSAGE_LIMIT: usize = 1024 * KIB;
 
-struct EchoHandler;
+struct Echo;
 
-impl WebSocketHandler for EchoHandler {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+impl WebSocketHandler for Echo {
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
-fn router(state: WebSocketState<EchoHandler>) -> Router {
-    Router::new()
-        .route("/ws", get(websocket_handler::<EchoHandler>))
-        .with_state(state)
+fn echo(path: &'static str) -> WebSocketRoute<impl WebSocketHandlerFactory> {
+    WebSocketRoute::new(path, |_: WebSocketContext| async { Ok(Echo) })
 }
 
-fn configured(config: &WebSocketConfig, cors: Option<&CorsConfig>) -> Router {
-    router(
-        WebSocketState::new(EchoHandler)
-            .with_config(config, cors)
-            .expect("valid configuration"),
-    )
+fn server_with(websocket: WebSocketConfig) -> ServerConfig {
+    ServerConfig {
+        websocket,
+        ..ServerConfig::default()
+    }
+}
+
+fn build<F: WebSocketHandlerFactory>(config: ServerConfig, route: WebSocketRoute<F>) -> Result<Router, BuildError> {
+    let mut builder = RouterBuilder::new(config);
+    builder.websocket(route);
+    Ok(builder.build()?.into_router())
+}
+
+fn router<F: WebSocketHandlerFactory>(config: ServerConfig, route: WebSocketRoute<F>) -> Router {
+    build(config, route).expect("a valid application")
 }
 
 fn default_router() -> Router {
-    router(WebSocketState::new(EchoHandler))
+    router(ServerConfig::default(), echo("/ws"))
+}
+
+fn allowing(origin: &str) -> WebSocketConfig {
+    WebSocketConfig {
+        allowed_origins: Some(vec![origin.to_string()]),
+        ..WebSocketConfig::default()
+    }
+}
+
+fn cors_for(origin: &str) -> CorsConfig {
+    CorsConfig {
+        allowed_origins: vec![origin.to_string()],
+        ..CorsConfig::default()
+    }
+}
+
+fn at_most(max_connections: u32) -> WebSocketConfig {
+    WebSocketConfig {
+        max_connections: Some(max_connections),
+        ..WebSocketConfig::default()
+    }
 }
 
 async fn connect(router: Router) -> (TestServer, TestWebSocket) {
@@ -77,9 +108,13 @@ async fn assert_closed_as_too_big(socket: &mut TestWebSocket) {
 }
 
 fn handshake(origin: Option<&str>) -> String {
+    handshake_at("/ws", origin)
+}
+
+fn handshake_at(path: &str, origin: Option<&str>) -> String {
     let origin = origin.map_or_else(String::new, |origin| format!("Origin: {origin}\r\n"));
     format!(
-        "GET /ws HTTP/1.1\r\nHost: api.example.com\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+        "GET {path} HTTP/1.1\r\nHost: api.example.com\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
          Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{origin}\r\n"
     )
 }
@@ -118,24 +153,47 @@ async fn a_fragmented_message_over_1_mib_closes_with_1009() {
 }
 
 #[tokio::test]
-async fn configured_sizes_replace_the_defaults() {
-    let config = WebSocketConfig {
-        max_frame_size: Some(16),
+async fn sizes_of_the_server_and_of_the_route_replace_the_defaults() {
+    let sized = |max_frame_size| WebSocketConfig {
+        max_frame_size: Some(max_frame_size),
         ..WebSocketConfig::default()
     };
-    let (_server, mut socket) = connect(configured(&config, None)).await;
-    socket.send_message(WsMessage::Binary(vec![0; 17].into())).await;
-    assert_closed_as_too_big(&mut socket).await;
 
-    let config = WebSocketConfig {
-        max_frame_size: Some(0),
-        ..WebSocketConfig::default()
-    };
-    let (_server, mut socket) = connect(configured(&config, None)).await;
+    for router in [
+        router(server_with(sized(16)), echo("/ws")),
+        router(ServerConfig::default(), echo("/ws").config(sized(16))),
+    ] {
+        let (_server, mut socket) = connect(router).await;
+        socket.send_message(WsMessage::Binary(vec![0; 16].into())).await;
+        assert_eq!(socket.receive_bytes().await.len(), 16);
+        socket.send_message(WsMessage::Binary(vec![0; 17].into())).await;
+        assert_closed_as_too_big(&mut socket).await;
+    }
+
+    let (_server, mut socket) = connect(router(server_with(sized(0)), echo("/ws"))).await;
     socket
         .send_message(WsMessage::Binary(vec![0; FRAME_LIMIT + 1].into()))
         .await;
     assert_eq!(socket.receive_bytes().await.len(), FRAME_LIMIT + 1);
+}
+
+#[tokio::test]
+async fn a_route_with_its_own_settings_uses_none_of_the_server() {
+    let server = server_with(WebSocketConfig {
+        max_frame_size: Some(16),
+        ..allowing("https://app.example.com")
+    });
+    let router = router(server, echo("/ws").config(at_most(5)));
+
+    let (_server, mut socket) = connect(router.clone()).await;
+    socket.send_message(WsMessage::Binary(vec![0; 17].into())).await;
+    assert_eq!(socket.receive_bytes().await.len(), 17);
+
+    let address = serve(router).await;
+    for (origin, status) in [("https://api.example.com", "101"), ("https://app.example.com", "403")] {
+        let connection = Connection::open(address, &handshake(Some(origin))).await;
+        assert_eq!(connection.status(), status, "{origin}");
+    }
 }
 
 #[tokio::test]
@@ -163,67 +221,162 @@ async fn a_handshake_is_refused_for_a_foreign_origin_only() {
 }
 
 #[tokio::test]
-async fn a_handshake_follows_the_configured_origins_and_the_cors_policy() {
-    let own = WebSocketConfig {
-        allowed_origins: Some(vec!["https://app.example.com".to_string()]),
-        ..WebSocketConfig::default()
-    };
-    let cors = CorsConfig {
-        allowed_origins: vec!["https://cors.example.com".to_string()],
-        ..CorsConfig::default()
-    };
-
-    for (config, cors, accepted, refused) in [
-        (&own, Some(&cors), "https://app.example.com", "https://cors.example.com"),
+async fn a_handshake_follows_the_configured_origins_and_then_the_cors_policy() {
+    const SERVER: &str = "https://server.example.com";
+    const ROUTE: &str = "https://route.example.com";
+    const CORS: &str = "https://cors.example.com";
+    let cases = [
         (
-            &WebSocketConfig::default(),
-            Some(&cors),
-            "https://cors.example.com",
-            "https://app.example.com",
+            "the list of the server",
+            router(server_with(allowing(SERVER)), echo("/ws").cors(cors_for(CORS))),
+            SERVER,
         ),
-    ] {
-        let address = serve(configured(config, cors)).await;
-        let connection = Connection::open(address, &handshake(Some(accepted))).await;
-        assert_eq!(connection.status(), "101", "{accepted}");
-        let connection = Connection::open(address, &handshake(Some(refused))).await;
-        assert_eq!(connection.status(), "403", "{refused}");
+        (
+            "the list of the route",
+            router(
+                server_with(allowing(SERVER)),
+                echo("/ws").config(allowing(ROUTE)).cors(cors_for(CORS)),
+            ),
+            ROUTE,
+        ),
+        (
+            "the CORS policy without a list",
+            router(ServerConfig::default(), echo("/ws").cors(cors_for(CORS))),
+            CORS,
+        ),
+        (
+            "the CORS policy when the route replaces the list of the server",
+            router(
+                server_with(allowing(SERVER)),
+                echo("/ws").config(WebSocketConfig::default()).cors(cors_for(CORS)),
+            ),
+            CORS,
+        ),
+    ];
+
+    for (rule, router, accepted) in cases {
+        let address = serve(router).await;
+        for origin in [SERVER, ROUTE, CORS, "https://api.example.com"] {
+            let connection = Connection::open(address, &handshake(Some(origin))).await;
+            let expected = if origin == accepted { "101" } else { "403" };
+            assert_eq!(connection.status(), expected, "{rule}: {origin}");
+        }
+        let connection = Connection::open(address, &handshake(None)).await;
+        assert_eq!(connection.status(), "101", "{rule}: no origin");
     }
 }
 
 #[test]
 fn an_invalid_origin_is_a_configuration_error() {
-    let config = WebSocketConfig {
-        allowed_origins: Some(vec!["app.example.com".to_string()]),
-        ..WebSocketConfig::default()
+    const INVALID: &str = "app.example.com";
+
+    for (result, expected) in [
+        (
+            build(server_with(allowing(INVALID)), echo("/ws")),
+            "websocket.allowed_origins[0]",
+        ),
+        (
+            build(ServerConfig::default(), echo("/ws").config(allowing(INVALID))),
+            "routes[/ws].websocket.allowed_origins[0]",
+        ),
+        (
+            build(ServerConfig::default(), echo("/ws").cors(cors_for(INVALID))),
+            "cors.allowed_origins[0]",
+        ),
+    ] {
+        let error = result.expect_err("an origin needs a scheme");
+
+        assert!(
+            matches!(&error, BuildError::Config(ConfigError::InvalidValue { field, .. }) if field == expected),
+            "{expected}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_cors_policy_with_any_origin_and_credentials_is_a_configuration_error() {
+    let cors = CorsConfig {
+        allow_credentials: Some(true),
+        ..cors_for("*")
     };
 
-    let error = WebSocketState::new(EchoHandler)
-        .with_config(&config, None)
-        .expect_err("an origin needs a scheme");
+    let error = build(ServerConfig::default(), echo("/ws").cors(cors)).expect_err("the policy is refused");
 
     assert!(
-        matches!(&error, ConfigError::InvalidValue { field, .. } if field == "websocket.allowed_origins[0]"),
+        matches!(&error, BuildError::Config(ConfigError::ForbiddenCorsPolicy { .. })),
         "{error}"
     );
 }
 
 #[tokio::test]
 async fn a_connection_over_the_maximum_gets_503_until_one_ends() {
-    let config = WebSocketConfig {
-        max_connections: Some(1),
-        ..WebSocketConfig::default()
-    };
-    let address = serve(configured(&config, None)).await;
-    let request = handshake(None);
-    let first = Connection::open(address, &request).await;
-    assert_eq!(first.status(), "101");
+    for router in [
+        router(server_with(at_most(1)), echo("/ws")),
+        router(ServerConfig::default(), echo("/ws").config(at_most(1))),
+    ] {
+        let address = serve(router).await;
+        let request = handshake(None);
+        let first = Connection::open(address, &request).await;
+        assert_eq!(first.status(), "101");
 
-    let mut second = Connection::open(address, &request).await;
-    assert_eq!(second.status(), "503");
-    second.read_until("\"code\":\"too_many_connections\"").await;
-    assert!(second.received.to_ascii_lowercase().contains("\r\nretry-after: 5\r\n"));
+        let mut second = Connection::open(address, &request).await;
+        assert_eq!(second.status(), "503");
+        second.read_until("\"code\":\"too_many_connections\"").await;
+        assert!(second.received.to_ascii_lowercase().contains("\r\nretry-after: 5\r\n"));
 
-    drop(first);
+        drop(first);
 
-    open_until(address, &request, "101").await;
+        open_until(address, &request, "101").await;
+    }
+}
+
+#[tokio::test]
+async fn each_route_counts_its_own_connections() {
+    let mut builder = RouterBuilder::new(server_with(at_most(1)));
+    builder.websocket(echo("/first")).websocket(echo("/second"));
+    let address = serve(builder.build().expect("a valid application").into_router()).await;
+
+    let first = Connection::open(address, &handshake_at("/first", None)).await;
+    let refused = Connection::open(address, &handshake_at("/first", None)).await;
+    let second = Connection::open(address, &handshake_at("/second", None)).await;
+
+    assert_eq!(
+        [first.status(), refused.status(), second.status()],
+        ["101", "503", "101"]
+    );
+}
+
+#[tokio::test]
+async fn a_refused_handshake_does_not_reach_the_factory() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&calls);
+    let route = WebSocketRoute::new("/ws", move |_: WebSocketContext| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        async { Ok(Echo) }
+    });
+    let address = serve(router(server_with(at_most(1)), route)).await;
+
+    let foreign = Connection::open(address, &handshake(Some("https://evil.example"))).await;
+    assert_eq!(foreign.status(), "403");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let accepted = Connection::open(address, &handshake(None)).await;
+    let one_too_many = Connection::open(address, &handshake(None)).await;
+    assert_eq!([accepted.status(), one_too_many.status()], ["101", "503"]);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_connection_that_the_factory_refuses_gives_its_place_back() {
+    let route = WebSocketRoute::new("/ws", |_: WebSocketContext| async {
+        Err::<Echo, _>(Error::BadRequest {
+            detail: "no such room".to_string(),
+        })
+    });
+    let address = serve(router(server_with(at_most(1)), route)).await;
+
+    for _ in 0..3 {
+        let refused = Connection::open(address, &handshake(None)).await;
+        assert_eq!(refused.status(), "400", "{}", refused.received);
+    }
 }

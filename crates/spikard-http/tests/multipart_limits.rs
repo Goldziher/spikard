@@ -70,7 +70,7 @@ fn metadata(parser: Parser, multipart: Option<MultipartConfig>) -> RouteMetadata
 async fn send(metadata: RouteMetadata, server: MultipartConfig, request: Request<Body>) -> (StatusCode, Value) {
     let config = ServerConfig {
         multipart: server,
-        max_body_size: None,
+        max_body_size: Some(0),
         ..ServerConfig::default()
     };
     send_to(config, metadata, request).await

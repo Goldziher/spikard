@@ -2,6 +2,7 @@
 require __DIR__ . '/../vendor/autoload.php';
 
 use Spikard\App;
+use Spikard\Php\ServerConfig;
 
 final readonly class Order
 {
@@ -11,7 +12,9 @@ final readonly class Order
     ) {}
 }
 
+$port = (int) (getenv('PORT') ?: 8000);
 $app = new App();
+$app->config(ServerConfig::from_json(json_encode(['port' => $port])));
 
 // An invalid body gets a 422 response and never reaches the handler.
 $app->post('/orders', Order::class, static fn(Order $order): Order => $order);

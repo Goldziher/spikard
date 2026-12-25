@@ -124,7 +124,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = ServerConfig::builder()
         .host("127.0.0.1")
         .port(8000)
-        .enable_http_trace(true)
         .build()?;
 
     let mut app = App::new().config(config);

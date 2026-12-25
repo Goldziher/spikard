@@ -8,7 +8,6 @@
 
 mod claims;
 pub mod di;
-pub mod errors;
 mod host_exception;
 pub mod http;
 pub mod lifecycle;
@@ -23,6 +22,7 @@ pub mod secret;
 pub mod security;
 mod sse_event;
 pub mod tool;
+mod trace_context;
 pub mod type_hints;
 pub mod validation;
 
@@ -35,7 +35,8 @@ pub use di::{
 pub use host_exception::HostException;
 pub use http::{CompressionConfig, CorsConfig, Method, MultipartConfig, RateLimitConfig, RateLimitKey, RouteMetadata};
 pub use lifecycle::{
-    HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
+    ErrorContext, ErrorHook, HookError, HookFuture, HookOutcome, LifecycleHookPhase, LifecycleHooks,
+    LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,
 };
 pub use parameters::ParameterValidator;
 pub use problem::{ProblemDetails, ProblemFieldError};
@@ -51,4 +52,5 @@ pub use secret::SecretString;
 pub use security::{ApiKeyConfig, JwtAlgorithm, JwtConfig, JwtKeySource};
 pub use sse_event::{InvalidSseField, SseEvent};
 pub use tool::{RouteTool, ToolAnnotations, ToolDefinition, ToolError, ToolInfo, ToolRequest, tool_definitions};
+pub use trace_context::TraceContext;
 pub use validation::{SchemaValidator, ValidationError, ValidationErrorDetail};

@@ -28,8 +28,12 @@ serde_json.workspace = true
 thiserror = { workspace = true }
 tokio = { version = "1", default-features = false, features = ["rt", "macros", "sync", "time"] }
 tracing.workspace = true
-uuid = "1.30"
+uuid = { version = "1.30", features = ["v4"] }
 zeroize = "1.9"
+
+# The browser is the source of randomness on wasm32-unknown-unknown
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { version = "1.30", features = ["js"] }
 
 [dev-dependencies]
 criterion.workspace = true

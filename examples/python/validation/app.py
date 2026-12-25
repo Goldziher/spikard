@@ -1,12 +1,13 @@
 """A request body checked against the schema of a Python type."""
 
 # region: app
+import os
 from typing import Annotated
 
 from msgspec import Meta, Struct
-from spikard import App, Body
+from spikard import App, Body, ServerConfig
 
-app = App()
+app = App(ServerConfig(port=int(os.environ.get("PORT", "8000"))))
 
 
 class Order(Struct):

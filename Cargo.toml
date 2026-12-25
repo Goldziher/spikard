@@ -71,15 +71,17 @@ tokio = { version = "1", features = ["full"] }
 # gRPC dependencies
 tower = "0.5"
 tower-http = { version = "0.7.1", features = [
-    "trace",
     "request-id",
     "compression-gzip",
     "compression-br",
+    "decompression-gzip",
+    "decompression-br",
     "timeout",
     "limit",
     "fs",
     "set-header",
     "sensitive-headers",
+    "catch-panic",
 ] }
 
 # Middleware and auth

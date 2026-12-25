@@ -16,8 +16,7 @@ RSpec.describe Spikard::App do
     server.addr[1].tap { server.close }
   end
 
-  # `App#run` blocks until the server stops, so the server runs in its own process. The core lets
-  # SPIKARD_SERVER_PORT override the configured port, so the variable is removed there.
+  # `App#run` blocks until the server stops, so the server runs in its own process.
   def ping(config_source)
     script = <<~RUBY
       require "spikard"
@@ -25,7 +24,7 @@ RSpec.describe Spikard::App do
       app.get("/ping") { { ok: true } }
       app.run
     RUBY
-    pid = Process.spawn({"SPIKARD_SERVER_PORT" => nil}, RbConfig.ruby, "-I", lib_dir, "-e", script)
+    pid = Process.spawn(RbConfig.ruby, "-I", lib_dir, "-e", script)
     first_response
   ensure
     if pid

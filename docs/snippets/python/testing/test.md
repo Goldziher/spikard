@@ -30,7 +30,7 @@ def port(app_path):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         free_port = probe.getsockname()[1]
-    process = subprocess.Popen([sys.executable, app_path], env={**os.environ, "SPIKARD_SERVER_PORT": str(free_port)})
+    process = subprocess.Popen([sys.executable, app_path], env={**os.environ, "PORT": str(free_port)})
     try:
         for _ in range(300):
             assert process.poll() is None, "the app exited before it was ready"

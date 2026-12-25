@@ -1,6 +1,6 @@
 //! Per-route authorization: `Route.authorization` enforces role/scope/permission requirements
-//! against the `Claims` populated by JWT auth. Authorization is layered to run *after* JWT auth
-//! (see `server/mod.rs`'s per-route middleware ordering), so these tests combine both.
+//! against the `Claims` populated by JWT auth. Step 8 of the pipeline (ADR 0028)
+//! authenticates first and then authorizes, so these tests combine both.
 
 #[path = "common/problems.rs"]
 mod problems;
@@ -59,9 +59,7 @@ fn jwt_only_route() -> Route {
     }
 }
 
-/// `authorization` with no `jwt_auth` at all: nothing upstream ever populates the `Claims`
-/// extension `authorization_middleware` reads, so every request must fail closed with 403 from
-/// the authorization layer itself — not 401 from a JWT layer that isn't even present.
+/// `authorization` without a `jwt_auth` of its own, so it needs the one of the server.
 fn authz_only_route() -> Route {
     Route {
         method: "GET".parse().unwrap(),
@@ -81,7 +79,6 @@ fn build_router() -> axum::Router {
         vec![
             (admin_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
             (jwt_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
-            (authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>),
         ],
         config,
         Vec::new(),
@@ -126,16 +123,15 @@ async fn route_with_required_role_accepts_caller_with_it() {
     assert_eq!(response.status_code(), StatusCode::OK);
 }
 
-#[tokio::test]
-async fn route_with_authorization_but_no_claims_fails_closed() {
-    let server = problems::server(build_router());
-    let response = server.get("/authz-only").await;
-    assert_eq!(
-        response.status_code(),
-        StatusCode::FORBIDDEN,
-        "authorization with no upstream JWT auth has no Claims to check and must fail closed \
-         with 403, not silently allow the request through"
-    );
+/// Without any `jwt_auth` no request ever has `Claims`, so the server does not start.
+#[test]
+fn route_with_authorization_but_no_jwt_auth_is_rejected_at_startup() {
+    let routes = vec![(authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>)];
+
+    let error = build_router_with_handlers_and_config(routes, ServerConfig::default(), Vec::new())
+        .expect_err("nothing can authorize a request");
+
+    assert!(error.contains("jwt_auth"), "{error}");
 }
 
 #[tokio::test]
@@ -152,4 +148,32 @@ async fn route_without_authorization_config_ignores_roles() {
          caller regardless of roles — otherwise authorization would be leaking onto routes that \
          never asked for it"
     );
+}
+
+/// `public_routes` turns off the authentication of the server, but the rule needs the claims of its token.
+#[tokio::test]
+async fn a_public_route_with_authorization_reads_the_token_of_the_server() {
+    let config = ServerConfig {
+        jwt_auth: Some(jwt_config()),
+        public_routes: vec!["/authz-only".to_string()],
+        ..ServerConfig::default()
+    };
+    let router = build_router_with_handlers_and_config(
+        vec![(authz_only_route(), Arc::new(OkHandler) as Arc<dyn Handler>)],
+        config,
+        Vec::new(),
+    )
+    .expect("router");
+    let server = problems::server(router);
+
+    let anonymous = server.get("/authz-only").await;
+    assert_eq!(anonymous.status_code(), StatusCode::UNAUTHORIZED);
+    for (role, status) in [("user", StatusCode::FORBIDDEN), ("admin", StatusCode::OK)] {
+        let token = token_with_roles(vec![role.to_string()]);
+        let response = server
+            .get("/authz-only")
+            .add_header("authorization", format!("Bearer {token}"))
+            .await;
+        assert_eq!(response.status_code(), status, "{role}");
+    }
 }

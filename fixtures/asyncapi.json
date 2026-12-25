@@ -533,5 +533,307 @@
       }
     },
     "tags": ["asyncapi", "validate", "summary"]
+  },
+  {
+    "id": "asyncapi_runtime_ws_reject",
+    "description": "Tests that a WebSocket route built from a channel answers an invalid message with a problem document, does not call the handler, and goes on",
+    "category": "asyncapi",
+    "docs": {
+      "topic": "asyncapi",
+      "stem": "asyncapi_runtime_ws_reject"
+    },
+    "asyncapi": {
+      "spec": {
+        "asyncapi": "3.0.0",
+        "info": {
+          "title": "Chat API",
+          "version": "1.0.0"
+        },
+        "channels": {
+          "chat/room": {
+            "address": "/chat",
+            "messages": {
+              "ChatMessage": {
+                "$ref": "#/components/messages/ChatMessage"
+              },
+              "Echo": {
+                "$ref": "#/components/messages/Echo"
+              }
+            }
+          }
+        },
+        "operations": {
+          "receiveChat": {
+            "action": "receive",
+            "channel": {
+              "$ref": "#/channels/chat~1room"
+            },
+            "messages": [
+              {
+                "$ref": "#/channels/chat~1room/messages/ChatMessage"
+              }
+            ]
+          },
+          "sendEcho": {
+            "action": "send",
+            "channel": {
+              "$ref": "#/channels/chat~1room"
+            },
+            "messages": [
+              {
+                "$ref": "#/channels/chat~1room/messages/Echo"
+              }
+            ]
+          }
+        },
+        "components": {
+          "schemas": {
+            "Author": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "messages": {
+            "ChatMessage": {
+              "payload": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "author": {
+                    "$ref": "#/components/schemas/Author"
+                  }
+                },
+                "required": [
+                  "text",
+                  "author"
+                ]
+              }
+            },
+            "Echo": {
+              "payload": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "handled": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "text",
+                  "handled"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "runtime": {
+        "protocol": "websocket",
+        "channel": "chat/room",
+        "exchanges": [
+          {
+            "send": {
+              "text": "no author"
+            },
+            "problem": {
+              "status": 422,
+              "code": "validation_error",
+              "locations": [
+                [
+                  "body",
+                  "author"
+                ]
+              ]
+            }
+          },
+          {
+            "send": {
+              "text": "wrong author",
+              "author": {
+                "name": 7
+              }
+            },
+            "problem": {
+              "status": 422,
+              "code": "validation_error",
+              "locations": [
+                [
+                  "body",
+                  "author",
+                  "name"
+                ]
+              ]
+            }
+          },
+          {
+            "send": {
+              "text": "hello",
+              "author": {
+                "name": "Ada"
+              }
+            },
+            "reply": {
+              "text": "hello",
+              "handled": 1
+            }
+          }
+        ]
+      },
+      "expected": {
+        "handled": 1
+      }
+    },
+    "tags": [
+      "asyncapi",
+      "runtime",
+      "websocket",
+      "validation"
+    ]
+  },
+  {
+    "id": "asyncapi_runtime_sse_drop",
+    "description": "Tests that an event stream built from a channel leaves out an event that does not match its schema, sends no event in its place, and goes on",
+    "category": "asyncapi",
+    "docs": {
+      "topic": "asyncapi",
+      "stem": "asyncapi_runtime_sse_drop"
+    },
+    "asyncapi": {
+      "spec": {
+        "asyncapi": "3.0.0",
+        "info": {
+          "title": "Orders API",
+          "version": "1.0.0"
+        },
+        "channels": {
+          "orders": {
+            "address": "/orders",
+            "messages": {
+              "Shipped": {
+                "name": "shipped",
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "carrier": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "carrier"
+                  ]
+                }
+              },
+              "Cancelled": {
+                "name": "cancelled",
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "operations": {
+          "sendOrder": {
+            "action": "send",
+            "channel": {
+              "$ref": "#/channels/orders"
+            }
+          }
+        },
+        "components": {}
+      },
+      "runtime": {
+        "protocol": "sse",
+        "channel": "orders",
+        "events": [
+          {
+            "event": "shipped",
+            "data": {
+              "id": 1,
+              "carrier": "post"
+            }
+          },
+          {
+            "event": "shipped",
+            "data": {
+              "id": 2
+            }
+          },
+          {
+            "event": "cancelled",
+            "data": {
+              "id": 3
+            }
+          },
+          {
+            "event": "cancelled",
+            "data": {
+              "id": "four"
+            }
+          },
+          {
+            "event": "shipped",
+            "data": {
+              "id": 5,
+              "carrier": "rail"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "delivered": [
+          {
+            "event": "shipped",
+            "data": {
+              "id": 1,
+              "carrier": "post"
+            }
+          },
+          {
+            "event": "cancelled",
+            "data": {
+              "id": 3
+            }
+          },
+          {
+            "event": "shipped",
+            "data": {
+              "id": 5,
+              "carrier": "rail"
+            }
+          }
+        ]
+      }
+    },
+    "tags": [
+      "asyncapi",
+      "runtime",
+      "sse",
+      "validation"
+    ]
   }
 ]

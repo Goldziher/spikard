@@ -32,8 +32,11 @@ SECRET = "a-test-secret-of-at-least-32-bytes"
 KEY = {"X-Reports-Key": "report-key"}
 
 SERVER = """
+import sys
+
 from api import handlers, models
 from api.routes import create_app
+from spikard import ServerConfig
 
 
 async def answer(self, *args, **kwargs) -> models.Reply:
@@ -65,7 +68,8 @@ Answers = type(
         "authorize_client_certificate": authorize_client_certificate,
     },
 )
-create_app(Answers(), handlers.security).run()
+app = create_app(Answers(), handlers.security)
+app.config(ServerConfig(port=int(sys.argv[1]))).run()
 """
 
 
@@ -113,11 +117,10 @@ def url(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
     (project / "server.py").write_text(SERVER, encoding="utf-8")
     port = _free_port()
     env = os.environ | {
-        "SPIKARD_SERVER_PORT": str(port),
         "BEARER_AUTH_JWT_SECRET": SECRET,
         "API_KEY_KEYS": "report-key,second-key",
     }
-    server = subprocess.Popen([sys.executable, "server.py"], cwd=project, env=env)
+    server = subprocess.Popen([sys.executable, "server.py", str(port)], cwd=project, env=env)
     try:
         address = f"http://127.0.0.1:{port}"
         for _ in range(STARTUP_ATTEMPTS):

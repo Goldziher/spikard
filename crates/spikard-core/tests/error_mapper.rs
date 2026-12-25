@@ -4,7 +4,7 @@
 //! RFC 9457 Problem Details structure generation.
 
 use http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 use spikard_core::ProblemCode;
 use spikard_core::problem::ProblemDetails;
 use spikard_core::validation::SchemaValidator;
@@ -807,6 +807,34 @@ fn test_loc_names_each_property_as_the_data_does() {
         )
     });
     assert_eq!(failures, expected);
+}
+
+/// The number of entries of `validate` and of `failures`.
+fn listed(schema: Value, data: &Value) -> [usize; 2] {
+    let validator = SchemaValidator::new(schema).unwrap();
+    [
+        validator.validate(data).unwrap_err().errors.len(),
+        validator.failures(data).len(),
+    ]
+}
+
+#[test]
+fn test_only_the_first_failures_are_listed() {
+    let strings = json!({"type": "array", "items": {"type": "string"}});
+
+    assert_eq!(listed(strings.clone(), &Value::from(vec![1; 100])), [100, 100]);
+    assert_eq!(listed(strings.clone(), &Value::from(vec![1; 10_000])), [100, 100]);
+
+    // `validate` has one entry for all unexpected properties of an object. ~keep
+    let unexpected: serde_json::Map<String, Value> = (0..1_000).map(|name| (name.to_string(), json!(1))).collect();
+    let closed = json!({"additionalProperties": false});
+    assert_eq!(listed(closed, &Value::Object(unexpected)), [1, 100]);
+
+    // The location of each item repeats the name of the property, which is cut. ~keep
+    let mut long_name = serde_json::Map::new();
+    long_name.insert("n".repeat(40_000), Value::from(vec![1; 50]));
+    let lists = json!({"additionalProperties": strings});
+    assert_eq!(listed(lists, &Value::Object(long_name)), [50, 50]);
 }
 
 #[test]

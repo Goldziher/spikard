@@ -16,8 +16,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TASKS = Path(__file__).with_name("tasks.toml")
 EXAMPLES = "examples"
 START = (
-    "Start the server with the default configuration of Spikard, and set no host or port in the code. The test chooses "
-    "the port with the environment variable `SPIKARD_SERVER_PORT`, which Spikard reads itself."
+    "Take the port of the server from the environment variable `PORT`, with 8000 as the default, and set it in the "
+    "configuration of Spikard, which does not read the variable itself. Keep the default host."
 )
 LANGUAGES = ("python", "ruby", "typescript")
 

@@ -82,6 +82,22 @@
         "channel": {
           "$ref": "#/$defs/channel"
         },
+        "probe": {
+          "$ref": "#/$defs/probe"
+        },
+        "row": {
+          "description": "The row of the table of secure defaults in ADR 0030 that the case covers.",
+          "type": "string",
+          "minLength": 1
+        },
+        "defaults": {
+          "description": "Settings of a default server configuration, compared with the real ones. Read by a Rust test only.",
+          "type": "object"
+        },
+        "server_config": {
+          "description": "Server settings that the case needs. Read by a Rust test only; the harness serves every case from one app.",
+          "type": "object"
+        },
         "behaviour": {
           "$ref": "#/$defs/behaviour"
         },
@@ -126,6 +142,9 @@
                   "$ref": "#/$defs/middleware"
                 },
                 "body_schema": {},
+                "response_schema": {
+                  "description": "The response schema of the route. Read by a Rust test only."
+                },
                 "parameters": {
                   "type": ["object", "null"],
                   "properties": {
@@ -252,6 +271,9 @@
         },
         {
           "required": ["channel"]
+        },
+        {
+          "required": ["probe"]
         }
       ]
     },
@@ -344,6 +366,17 @@
         "examples": {
           "type": "array",
           "minItems": 1
+        }
+      }
+    },
+    "probe": {
+      "description": "A check of the server that is not one request and its response, such as a silent connection. A test in crates/spikard-http/tests/ runs it, and alef generates no test for it.",
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

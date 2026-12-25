@@ -3,8 +3,7 @@
 This page lists common problems by category, each with its error message, cause and fix.
 
 !!! warning "Rust-only preview"
-    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them, and no package can
-    serve a gRPC method yet.
+    GraphQL and gRPC are previews in the Rust crates only. No language binding has handlers for them.
 
 ## Table of Contents
 
@@ -943,26 +942,26 @@ create shared objects at module level there.
 
 ---
 
-### Problem 19: Server-Sent Events Stop or Contain `validation_error`
+### Problem 19: Server-Sent Events Stop or Are Missing
 
 **Symptom:**
 
-The stream ends, or the client gets an event with the data `validation_error`.
+The stream ends, or the client does not get some of the events.
 
 **Root Cause:**
-The stream ends when `next_event` of the producer returns `None`. The data `validation_error` takes the place of an event
-that does not match the schema given to `sse_with_schema`.
+The stream ends when `next_event` of the producer returns `None`, or after 60 seconds without an event. An event that does
+not match the schemas of the `SseRoute` is not sent, and the server logs its failure.
 
 **Solution:**
 
-Return `None` only when the stream is over, and make each event match the schema. Server-Sent Events are available in
-Rust only; see [Streaming](concepts/streaming.md).
+Return `None` only when the stream is over, and make each event match the schema. If the events are further apart than 60
+seconds, raise `stream_idle_timeout_ms` in `ServerConfig`. Server-Sent Events are available in Rust only; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
-- Do not add a heartbeat of your own: the server sends a keep-alive comment every 15 seconds
+- The server sends a keep-alive comment every 15 seconds for proxies. It does not count for the idle timeout
 - Set the read timeout of a proxy above 15 seconds
-- All clients of a route share one producer, so do not keep the state of one client in it
+- Read `SseContext::last_event_id` in the factory, so that a client that connects again gets the events it missed
 
 ---
 
@@ -973,14 +972,16 @@ Rust only; see [Streaming](concepts/streaming.md).
 The memory of the process grows with the number of clients and does not go down.
 
 **Root Cause:**
-Clients that lose their network do not close the connection. The server sends no pings and has no idle timeout for
-WebSocket. It accepts 10,000 open connections on each route by default, and answers `503` above that.
+Clients that lose their network do not close the connection. The server closes a connection without a message for 60
+seconds, unless `stream_idle_timeout_ms` is `0`; pings do not count. It accepts 10,000 open connections on each route by
+default, and answers `503` above that.
 
 **Solution:**
 
-- Lower `max_connections` in `WebSocketConfig`, and set an idle timeout in the reverse proxy
-- Let the client send a ping or a message at an interval shorter than that timeout; the server answers a ping
-- Free the state of a client in `on_disconnect`, which runs when its connection ends
+- Lower `max_connections` in `WebSocketConfig`, or `stream_idle_timeout_ms` in `ServerConfig`
+- Let a client that stays connected send a message at an interval shorter than that timeout
+- Keep the state of a client in its handler, which is dropped with the connection, and stop your own tasks with
+  `WebSocketContext::cancellation`
 
 WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
 
@@ -992,8 +993,8 @@ WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
 
 ## gRPC-Specific Issues
 
-These apply to gRPC clients and servers built with other libraries. Spikard cannot serve gRPC methods yet; see
-[Getting Started with gRPC](guides/grpc-getting-started.md).
+These apply to gRPC clients and servers built with other libraries. Spikard serves gRPC methods in the Rust crates only:
+see [Getting Started with gRPC](guides/grpc-getting-started.md).
 
 ### Problem 21: Protobuf Serialization Error
 
@@ -1314,8 +1315,9 @@ message FileChunk {
 
 ### Enable Debug Logging
 
-In Rust, turn on request traces with `ServerConfig::builder().enable_http_trace(true)`, install a `tracing`
-subscriber, and set `RUST_LOG=debug`.
+In Rust, install a `tracing` subscriber that reads `RUST_LOG`, and set `RUST_LOG=debug`. The server opens the span
+`http.server.request` for every request; the log lines of a request are inside it, with the ID of the request in the
+field `http.request.id`.
 
 ### Validate Schemas
 

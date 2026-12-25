@@ -4,8 +4,8 @@
 
 use crate::error::Error;
 use axum::body::Body;
-use axum::http::StatusCode;
 use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{Extensions, StatusCode};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response as AxumResponse};
 use futures::TryStreamExt;
@@ -129,6 +129,7 @@ impl Default for Response {
 /// that nobody reads it.
 pub(crate) fn into_axum(response: HttpResponse) -> AxumResponse {
     let (status, mut headers, body) = response.into_parts();
+    let mut extensions = Extensions::new();
 
     let body = if has_content(status) {
         match body {
@@ -140,7 +141,7 @@ pub(crate) fn into_axum(response: HttpResponse) -> AxumResponse {
             ResponseBody::Bytes(bytes) => Body::from(bytes),
             ResponseBody::Text(text) => Body::from(text),
             ResponseBody::Stream(stream) => Body::from_stream(stream.into_boxed().inspect_err(log_stream_error)),
-            ResponseBody::Events(events) => event_stream_body(events),
+            ResponseBody::Events(events) => event_stream_body(events, &mut extensions),
             _ => return Error::internal("the server cannot send this kind of response body").into_axum(),
         }
     } else {
@@ -155,6 +156,7 @@ pub(crate) fn into_axum(response: HttpResponse) -> AxumResponse {
     let mut response = AxumResponse::new(body);
     *response.status_mut() = status;
     *response.headers_mut() = headers;
+    *response.extensions_mut() = extensions;
     response
 }
 
@@ -174,9 +176,21 @@ fn log_stream_error(error: &StreamError) {
     );
 }
 
-fn event_stream_body(events: EventStream) -> Body {
+/// The body of an event stream. Its [`IdleLimit`](crate::server::idle::IdleLimit) goes to `extensions`.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(unused_variables, reason = "the wasm build has no server that limits the silence")
+)]
+fn event_stream_body(events: EventStream, extensions: &mut Extensions) -> Body {
+    let events = events.into_boxed();
+    // ~keep The keep-alive comments are added below, so they do not count as activity.
+    #[cfg(not(target_arch = "wasm32"))]
+    let events = {
+        let limit = crate::server::idle::IdleLimit::default();
+        extensions.insert(limit.clone());
+        crate::server::idle::end_when_silent(events, limit)
+    };
     let events = events
-        .into_boxed()
         .inspect_err(log_stream_error)
         .map_ok(|event| sse_event_into_axum(&event));
     let events = Sse::new(events);

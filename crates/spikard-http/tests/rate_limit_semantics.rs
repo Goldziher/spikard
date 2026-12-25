@@ -240,7 +240,10 @@ fn an_unusable_configuration_does_not_build() {
     assert!(error.starts_with("rate_limit.requests: "), "{error}");
 
     let error = build(Some(zero), ServerConfig::default()).expect_err("route limit of zero");
-    assert!(error.starts_with("route '/limited': rate_limit.requests: "), "{error}");
+    assert!(
+        error.starts_with("routes[GET /limited].rate_limit.requests: "),
+        "{error}"
+    );
 
     let proxies = ServerConfig {
         trusted_proxies: vec!["proxy.internal".to_string()],

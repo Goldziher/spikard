@@ -220,32 +220,14 @@ pub fn parse_query_pairs_to_json(pairs: &[(String, String)], parse_numbers: bool
         .collect::<Value>()
 }
 
-/// Parse a query string into a JSON Value.
-///
-/// This function:
-/// - Handles multiple values for the same key (creates arrays)
-/// - Auto-converts types (numbers, booleans, null, objects, arrays)
-/// - Collapses single-item arrays into single values
-///
-/// # Arguments
-/// * `qs` - The query string bytes
-/// * `parse_numbers` - Whether to parse numeric strings into numbers
-///
-/// # Example
-/// ```ignore
-/// let result = parse_query_string_to_json(b"foo=1&foo=2&bar=test&active=true", true);
-/// // {"foo": [1, 2], "bar": "test", "active": true}
-/// ```
-#[inline]
-pub fn parse_query_string_to_json(qs: &[u8], parse_numbers: bool) -> Value {
-    let pairs = parse_query_string(qs, '&');
-    parse_query_pairs_to_json(&pairs, parse_numbers)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::{json, to_string};
+
+    fn parse_query_string_to_json(qs: &[u8], parse_numbers: bool) -> Value {
+        parse_query_pairs_to_json(&parse_query_string(qs, '&'), parse_numbers)
+    }
 
     fn eq_str(value: Value, string: &str) {
         assert_eq!(&to_string(&value).unwrap_or_default(), string)

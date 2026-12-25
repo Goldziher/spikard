@@ -352,6 +352,13 @@
         "route": "/admin/config",
         "method": "GET",
         "middleware": {
+          "jwt_auth": {
+            "algorithm": "HS256",
+            "key": {
+              "type": "secret",
+              "secret": "test-secret-key-do-not-use-in-production"
+            }
+          },
           "authorization": {
             "required_role": "admin"
           }
@@ -359,7 +366,10 @@
       },
       "request": {
         "method": "GET",
-        "path": "/admin/config"
+        "path": "/admin/config",
+        "headers": {
+          "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjoyNjI2NzgzOTQ2LCJpYXQiOjE3NjI3ODM5NDZ9.kdon5HrgSikvINdLRn4q2htdyUa3IC-IWf-T-QO5Z20"
+        }
       },
       "expected_response": {
         "status_code": 403,
@@ -367,7 +377,7 @@
           "type": "https://goldziher.github.io/spikard/errors/forbidden",
           "title": "Forbidden",
           "status": 403,
-          "detail": "Authorization requires an authenticated caller; no JWT claims were found on this request",
+          "detail": "The authenticated caller does not satisfy this route's authorization requirement",
           "code": "forbidden"
         },
         "headers": {

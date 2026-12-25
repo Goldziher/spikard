@@ -64,6 +64,7 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "graphql_schema": [],
     "grpc": [],  # no testing_data counterpart at all
     "headers": ["headers"],
+    "health": [],  # crates/spikard-http/tests/health.rs runs it
     "http_methods": ["http_methods"],
     "json_bodies": ["json_bodies"],
     "jsonrpc": [],  # testing_data/jsonrpc holds an RPC method schema catalogue, not http fixtures
@@ -78,11 +79,14 @@ CATEGORY_MAP: dict[str, list[str]] = {
     "request_id": ["request_id"],
     "request_timeout": ["request_timeout"],
     "response": [],  # no testing_data counterpart at all
+    "response_validation": [],  # crates/spikard-http/tests/response_validation.rs runs it
+    "secure_defaults": [],  # crates/spikard-http/tests/secure_defaults.rs runs it
     "server_config": [],  # no testing_data counterpart at all
     "sse": [],  # testing_data/sse holds AsyncAPI channel/message defs, not http fixtures
     "static_files": ["static_files"],
     "status_codes": ["status_codes"],
     "streaming": ["streaming"],
+    "trace_context": [],  # crates/spikard-http/tests/trace_context.rs runs it
     "upload": [],  # no testing_data counterpart at all
     "url_encoded": ["url_encoded"],
     "validation_errors": ["validation_errors"],

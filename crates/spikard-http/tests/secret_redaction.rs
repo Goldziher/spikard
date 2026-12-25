@@ -1,7 +1,7 @@
 //! Debug output and serialized configuration never contain a JWT secret or an API key.
 
 use serde_json::{Value, json};
-use spikard_http::{ApiKeyConfig, JwtConfig, RouteMetadata, SecretString, ServerConfig};
+use spikard_http::{ApiKeyConfig, JwtConfig, Route, RouteMetadata, SecretString, ServerConfig};
 
 const JWT_SECRET: &str = "jwt-secret-do-not-print";
 const API_KEYS: [&str; 2] = ["first-key-do-not-print", "second-key-do-not-print"];
@@ -48,6 +48,20 @@ fn debug_output_of_a_server_config_contains_no_secret() {
 #[test]
 fn debug_output_of_route_metadata_contains_no_secret() {
     assert_redacted(&format!("{:?}", route_metadata()));
+}
+
+#[test]
+fn debug_output_of_a_route_contains_no_secret() {
+    let RouteMetadata {
+        jwt_auth, api_key_auth, ..
+    } = route_metadata();
+    let route = Route {
+        jwt_auth,
+        api_key_auth,
+        ..Route::default()
+    };
+
+    assert_redacted(&format!("{route:?}"));
 }
 
 #[test]

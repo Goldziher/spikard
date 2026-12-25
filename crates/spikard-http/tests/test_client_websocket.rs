@@ -1,88 +1,46 @@
+#[path = "common/websocket.rs"]
+mod websocket;
+
 use axum::routing::get;
-use serde_json::Value;
+use axum_test::TestServer;
 use spikard_http::testing::{WebSocketMessage, connect_websocket};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::time::{Duration, timeout};
+use spikard_http::{CloseFrame as ReceivedClose, CloseReason, ServerConfig, WebSocketRoute};
+use tokio::sync::mpsc::UnboundedReceiver;
+use websocket::{Echo, reported, server, within};
 
-/// Simple echo handler that also tracks disconnect.
-struct EchoHandler {
-    disconnected: Arc<AtomicBool>,
-}
-
-impl spikard_http::WebSocketHandler for EchoHandler {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
-    }
-
-    fn on_disconnect(&self) -> impl std::future::Future<Output = ()> + Send {
-        let flag = Arc::clone(&self.disconnected);
-        async move {
-            flag.store(true, Ordering::SeqCst);
-        }
-    }
-}
-
-/// Build a test server with a basic echo WebSocket handler at "/ws".
-fn echo_server(disconnected: Arc<AtomicBool>) -> axum_test::TestServer {
-    let state = spikard_http::WebSocketState::new(EchoHandler { disconnected });
-    let app = axum::Router::new()
-        .route("/ws", get(spikard_http::websocket_handler::<EchoHandler>))
-        .with_state(state);
-
-    axum_test::TestServer::new_with_config(
-        app,
-        axum_test::TestServerConfig {
-            transport: Some(axum_test::Transport::HttpRandomPort),
-            ..axum_test::TestServerConfig::default()
-        },
+/// Build a test server with an echo WebSocket handler at "/ws" that reports how each connection ended.
+fn echo_server() -> (TestServer, UnboundedReceiver<CloseReason>) {
+    let (factory, reasons) = reported(|| Echo);
+    (
+        server(ServerConfig::default(), WebSocketRoute::new("/ws", factory)),
+        reasons,
     )
 }
 
-/// Test: `close_with(1001, Some("going away"))` triggers `on_disconnect`.
+/// Test: `close_with(1001, Some("going away"))` reaches `on_close` with its code and reason.
 #[tokio::test]
-async fn close_with_going_away_triggers_on_disconnect() {
-    let disconnected = Arc::new(AtomicBool::new(false));
-    let server = echo_server(Arc::clone(&disconnected));
+async fn close_with_going_away_triggers_on_close() {
+    let (server, mut reasons) = echo_server();
 
     let conn = connect_websocket(&server, "/ws").await;
     conn.close_with(1001, Some("going away".to_string()))
         .await
         .expect("close_with should not fail");
 
-    let result = timeout(Duration::from_secs(2), async {
-        loop {
-            if disconnected.load(Ordering::SeqCst) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-
-    assert!(result.is_ok(), "on_disconnect was not called after close_with(1001)");
+    let frame = ReceivedClose::new(1001, "going away").expect("a valid frame");
+    assert_eq!(within(reasons.recv()).await, Some(CloseReason::Client(Some(frame))));
 }
 
-/// Test: default `close()` sends code 1000 (Normal Closure) and triggers disconnect.
+/// Test: default `close()` sends code 1000 (Normal Closure).
 #[tokio::test]
-async fn close_default_triggers_on_disconnect() {
-    let disconnected = Arc::new(AtomicBool::new(false));
-    let server = echo_server(Arc::clone(&disconnected));
+async fn close_default_triggers_on_close() {
+    let (server, mut reasons) = echo_server();
 
     let conn = connect_websocket(&server, "/ws").await;
     conn.close().await.expect("close should not fail");
 
-    let result = timeout(Duration::from_secs(2), async {
-        loop {
-            if disconnected.load(Ordering::SeqCst) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-
-    assert!(result.is_ok(), "on_disconnect was not called after close()");
+    let frame = ReceivedClose::new(ReceivedClose::NORMAL, "").expect("a valid frame");
+    assert_eq!(within(reasons.recv()).await, Some(CloseReason::Client(Some(frame))));
 }
 
 /// Test: `Message::Close(None)` from server maps to client-side `Close { code: 1005, reason: None }`.

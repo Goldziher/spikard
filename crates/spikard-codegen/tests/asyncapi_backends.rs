@@ -92,10 +92,10 @@ fn every_channel_has_a_member_a_route_and_a_test() {
             let (member, route, test) = match (backend, is_socket) {
                 (Backend::Rust, true) => (
                     "(&self, message: Value) -> impl Future",
-                    "app.websocket_with_schemas(",
+                    "WebSocketRoute::new(",
                     "#[tokio::test]",
                 ),
-                (Backend::Rust, false) => ("(&self) -> impl Future", "app.sse_with_schema(", "#[tokio::test]"),
+                (Backend::Rust, false) => ("(&self) -> impl Future", "SseRoute::new(", "#[tokio::test]"),
                 (Backend::Python(_), true) => ("(self, socket: WebSocket)", "app.websocket(", "\ndef test_"),
                 (Backend::Python(_), false) => ("(self, stream: SseContext)", "app.sse(", "\ndef test_"),
                 (Backend::TypeScript, true) => ("(socket: WebSocketConnection)", "app.websocket(", "\ntest("),

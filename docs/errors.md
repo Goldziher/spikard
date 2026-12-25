@@ -23,7 +23,7 @@ Spikard describes an error with a problem document ([RFC 9457](https://www.rfc-e
 
 A client must ignore members that it does not know. When Spikard answers with a `500`, the document does not say why the server failed: the cause is in the log of the server.
 
-GraphQL and JSON-RPC calls report the errors of an operation in the format of their protocol, not in a problem document.
+GraphQL and JSON-RPC calls report the errors of an operation in the format of their protocol. The `data` of a JSON-RPC error object is the problem document of the failure.
 
 ## Syntax or schema
 

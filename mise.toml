@@ -405,7 +405,7 @@ run = [
   """\
   python3 scripts/ci/python/rust_tests.py --workspace {{vars.alef_excludes}} --exclude spikard --exclude spikard-cli \
     --exclude spikard-codegen --exclude spikard-core --exclude spikard-graphql --exclude spikard-http""",
-  "cargo test --locked --no-fail-fast --doc --workspace {{vars.alef_excludes}}",
+  "cargo test --locked --no-fail-fast --doc --workspace {{vars.alef_excludes}} --features spikard/unstable-grpc",
 ]
 
 [tasks."rust:check:msrv"]
@@ -415,6 +415,10 @@ description = "Check the published crates build on the declared rust-version (1.
 run = """\
   cargo +1.99 check --locked --all-features -p spikard -p spikard-cli -p spikard-codegen \
   -p spikard-core -p spikard-ffi -p spikard-graphql -p spikard-http"""
+
+[tasks."rust:test:grpc"]
+description = "Run the tests of the preview feature unstable-grpc, which rust:test does not build"
+run = "cargo test --locked --package spikard --package spikard-http --features spikard/unstable-grpc"
 
 [tasks."rust:test:quick"]
 description = "Run fast Rust tests (unit tests only)"
