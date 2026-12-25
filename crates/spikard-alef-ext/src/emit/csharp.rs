@@ -8,8 +8,10 @@
 //!
 //! The templates rely on the C ABI that [`crate::emit::go_server`] describes, and on
 //! `spikard_server_wait(server, timeout_ms)`, which blocks until the server has ended. A
-//! `timeout_ms` of `UINT64_MAX` has no limit. `spikard_server_stop` may return 6 for a server that has
-//! stopped before.
+//! `timeout_ms` of `UINT64_MAX` has no limit. Both `spikard_server_wait` and `spikard_server_stop`
+//! return 0 for a clean end and 6 for a server that has stopped but aborted requests at the shutdown
+//! timeout, which is an error. `spikard_server_stop` returns 8 for a server that was stopped before,
+//! which is not.
 
 use crate::config::HttpExtensionConfig;
 use crate::emit::{app_routes, problem};
@@ -200,6 +202,19 @@ mod tests {
         for (at, call) in app.match_indices("NativeMethods.spikard_") {
             let name = app[at + "NativeMethods.".len()..].split('(').next().expect(call);
             assert!(native.contains(&format!(" {name}(")), "{name} has no declaration");
+        }
+    }
+
+    #[test]
+    fn aborted_requests_are_an_error_and_a_second_stop_is_not() {
+        let app = rendered("AppService.cs");
+        for expected in [
+            "const int DrainTimeout = 6;",
+            "const int AlreadyStopped = 8;",
+            "DrainTimeout => new SpikardException(code, ",
+            "return code == AlreadyStopped ? null : EndError(code);",
+        ] {
+            assert!(app.contains(expected), "{expected}");
         }
     }
 

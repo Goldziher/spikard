@@ -27,7 +27,9 @@ public sealed class App : IAsyncDisposable
     };
 
     // Codes and values of the C ABI.
-    private const int AlreadyStopped = 6;
+    private const int Ok = 0;
+    private const int DrainTimeout = 6;
+    private const int AlreadyStopped = 8;
     private const ulong ConfiguredTimeout = 0;
     private const ulong NoTimeout = ulong.MaxValue;
 
@@ -132,8 +134,9 @@ public sealed class App : IAsyncDisposable
     /// server accepts connections, or with the error of the bind.
     /// </summary>
     /// <remarks>
-    /// An app starts once, also if the start fails. The token has no effect once the bind has begun:
-    /// call <see cref="StopAsync"/> to stop the server.
+    /// A token that is already cancelled leaves the app unchanged. Otherwise an app starts once, also
+    /// if the start fails, and the token has no effect once the bind has begun: call
+    /// <see cref="StopAsync"/> to stop the server.
     /// </remarks>
     /// <exception cref="SpikardException">The server cannot start, for example because the port is taken.</exception>
     public Task StartAsync(CancellationToken cancellationToken = default)
@@ -157,7 +160,10 @@ public sealed class App : IAsyncDisposable
     /// fails. It starts the server unless <see cref="StartAsync"/> did, and stops it before it returns.
     /// </summary>
     /// <remarks>To cancel the token is the normal way to end a running server, so it is not an exception.</remarks>
-    /// <exception cref="SpikardException">The server cannot start, or failed.</exception>
+    /// <exception cref="SpikardException">
+    /// The server cannot start, failed, or stopped with requests still in flight at
+    /// <see cref="ServerConfig.ShutdownTimeout"/>.
+    /// </exception>
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         Task? start;
@@ -287,9 +293,9 @@ public sealed class App : IAsyncDisposable
 
     private void Wait()
     {
-        if (NativeMethods.spikard_server_wait(_server, NoTimeout) is not (0 or AlreadyStopped))
+        if (EndError(NativeMethods.spikard_server_wait(_server, NoTimeout)) is { } error)
         {
-            throw SpikardException.FromLastError("The server failed");
+            throw error;
         }
     }
 
@@ -313,9 +319,17 @@ public sealed class App : IAsyncDisposable
         }
     }
 
-    // The library keeps the last error per thread, so it is read on the thread of the call.
-    private Exception? Stop() =>
-        NativeMethods.spikard_server_stop(_server, ConfiguredTimeout) is 0 or AlreadyStopped
-            ? null
-            : SpikardException.FromLastError("The server did not stop in time");
+    private Exception? Stop()
+    {
+        var code = NativeMethods.spikard_server_stop(_server, ConfiguredTimeout);
+        return code == AlreadyStopped ? null : EndError(code);
+    }
+
+    // The library keeps the last error per thread, so call this on the thread of the native call.
+    private static Exception? EndError(int code) => code switch
+    {
+        Ok => null,
+        DrainTimeout => new SpikardException(code, "The server stopped with requests still in flight"),
+        _ => SpikardException.FromLastError("The server failed"),
+    };
 }
