@@ -55,13 +55,18 @@ jobs:
             dist/go/*.tar.gz
             dist/go/*.tar.gz.sha256
 
-  upload-release-assets:
-    steps:
-      - uses: xberg-io/actions/upload-release-assets@v1
-        with:
-          assets: |
-            spikard-*-ffi-*.tar.gz
-            spikard-*-ffi-*.tar.gz.sha256
+  build-c-ffi:
+    steps: []
+"""
+PLATFORMS = """\
+[targets.x86_64-unknown-linux-gnu.names]
+native = "linux-x86_64"
+
+[targets.aarch64-apple-darwin.names]
+native = "macos-arm64"
+
+[bindings.go]
+assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-{native}.tar.gz.sha256"]
 """
 
 
@@ -209,6 +214,7 @@ class NativeAssetsTests(CheckCase):
             module.INSTALLER: INSTALLER,
             module.BINDING: BINDING,
             module.WORKFLOW: WORKFLOW,
+            module.PLATFORMS: PLATFORMS,
         }
         for path, content in self.files.items():
             self.write(path, content)
@@ -233,12 +239,8 @@ class NativeAssetsTests(CheckCase):
             (".github/workflows/publish.yaml", "spikard-go-ffi-", "spikard-go-v", "archive name"),
             (".github/workflows/publish.yaml", "            dist/go/*.tar.gz.sha256\n", "", "uploads dist/go/"),
             (".github/workflows/publish.yaml", ' > "$archive.sha256"', "", "writes a .sha256 file"),
-            (
-                ".github/workflows/publish.yaml",
-                "            spikard-*-ffi-*.tar.gz.sha256\n",
-                "",
-                "macos-arm64.tar.gz.sha256",
-            ),
+            ("platforms.toml", ', "spikard-go-ffi-{version}-{native}.tar.gz.sha256"', "", "assets"),
+            ("platforms.toml", "macos-arm64", "macos-aarch64", "native names"),
             (".github/workflows/publish.yaml", "build-go-ffi:", "build-go:", "matrix"),
         ):
             with self.subTest(path=path, new=new, expected=expected):
@@ -280,7 +282,7 @@ class NativeAssetsTests(CheckCase):
         """A checksum file created after the upload step is not in the artifact."""
         start = WORKFLOW.index("      - name: Write checksums\n")
         upload = WORKFLOW.index("      - uses: actions/upload-artifact@v7\n")
-        end = WORKFLOW.index("\n  upload-release-assets:")
+        end = WORKFLOW.index("\n  build-c-ffi:")
         reordered = WORKFLOW[:start] + WORKFLOW[upload:end] + WORKFLOW[start:upload] + WORKFLOW[end:]
         self.write(".github/workflows/publish.yaml", reordered)
 

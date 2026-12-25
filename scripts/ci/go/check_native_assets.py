@@ -2,7 +2,8 @@
 """Compare every place that names the Go native library archives with [go_native].
 
 `[go_native]` in spikard-http.toml lists the archive name and the targets. The generated installer
-and link flags, and the release workflow that builds and uploads the archives, must match it.
+and link flags, the release workflow that builds the archives, and platforms.toml, whose assets are the
+files of the GitHub release, must match it.
 """
 
 from __future__ import annotations
@@ -17,8 +18,8 @@ CONFIG = "spikard-http.toml"
 INSTALLER = "packages/go/cmd/setup/native_assets.go"
 BINDING = "packages/go/binding.go"
 WORKFLOW = ".github/workflows/publish.yaml"
+PLATFORMS = "platforms.toml"
 BUILD_JOB = "build-go-ffi"
-UPLOAD_JOB = "upload-release-assets"
 CHECKSUM_SUFFIX = ".sha256"
 BUILD_OUTPUT = "dist/go"
 EXAMPLE_VERSION = "1.2.3"
@@ -114,9 +115,8 @@ def check_binding(source: str, platforms: list[str]) -> list[str]:
 
 
 def check_workflow(source: str, asset_name: str, targets: list[str]) -> list[str]:
-    """Check the build matrix, the archive name and the upload of archives and checksums."""
+    """Check the build matrix, the archive name and the files the build job uploads."""
     build = workflow_job(source, BUILD_JOB)
-    upload = workflow_job(source, UPLOAD_JOB)
     matrix = sorted(re.findall(r"platform: ([\w-]+), target: ([\w-]+)", build))
     name = re.search(r"archive-name: (.+)", build)
     template = name[1].strip() if name else ""
@@ -128,16 +128,27 @@ def check_workflow(source: str, asset_name: str, targets: list[str]) -> list[str
     ]
     written, artifacts = build_artifacts(job_steps(build))
     errors += compare(f"{WORKFLOW} {BUILD_JOB} writes a {CHECKSUM_SUFFIX} file before upload", written, expected=True)
-    assets = [
-        line for step in job_steps(upload) if "/upload-release-assets@" in step for line in step_lines(step, "assets")
-    ]
     for target in targets:
         archive = asset_name.format(version=EXAMPLE_VERSION, platform=platform_label(target))
         for file in (archive, archive + CHECKSUM_SUFFIX):
             built = f"{BUILD_OUTPUT}/{file}"
             errors += compare(f"{WORKFLOW} {BUILD_JOB} uploads {built}", matches(built, artifacts), expected=True)
-            errors += compare(f"{WORKFLOW} {UPLOAD_JOB} uploads {file}", matches(file, assets), expected=True)
     return errors
+
+
+def check_platforms(source: str, asset_name: str, targets: list[str]) -> list[str]:
+    """Check the archives and checksum files a release must hold, and the platform names in them."""
+    data = tomllib.loads(source)
+    archive = asset_name.replace("{platform}", "{native}")
+    names = {target: data.get("targets", {}).get(target, {}).get("names", {}).get("native") for target in targets}
+    return [
+        *compare(
+            f"{PLATFORMS} assets",
+            sorted(data.get("bindings", {}).get("go", {}).get("assets", [])),
+            [archive, archive + CHECKSUM_SUFFIX],
+        ),
+        *compare(f"{PLATFORMS} native names", names, {target: platform_label(target) for target in targets}),
+    ]
 
 
 def check(root: Path) -> list[str]:
@@ -153,6 +164,7 @@ def check(root: Path) -> list[str]:
         INSTALLER: lambda source: check_installer(source, asset_name, platforms),
         BINDING: lambda source: check_binding(source, platforms),
         WORKFLOW: lambda source: check_workflow(source, asset_name, targets),
+        PLATFORMS: lambda source: check_platforms(source, asset_name, targets),
     }
     errors: list[str] = []
     for path, check_source in checks.items():

@@ -184,7 +184,8 @@ matrix_names = { platform = "native" }
 runtimes = ["1.27"]
 published_test = { job = "test-go", tool = "go" }
 glibc = "2.28"
-assets = ["spikard-go-ffi-{version}-{native}.tar.gz"]
+# ~keep cmd/setup refuses an archive without its .sha256 file.
+assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-{native}.tar.gz.sha256"]
 
 [bindings.java]
 label = "Java"
