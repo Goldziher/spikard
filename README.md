@@ -295,7 +295,10 @@ See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the fu
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+The Spikard plugin gives a coding agent the `skills/spikard` skill, which shows how to build, test and generate a service, and a connection to the MCP server of the installed `spikard` command.
+
+- Install it in Claude Code, OpenCode, Pi and Hermes. The [installation guide](docs/guides/agent-plugins.md) has the commands, and says which of them are tested. Pi gets the skill only.
+- Only manifests, without an install command: Codex, Cursor, Gemini, Kimi, Factory, Copilot and Agent Plugins.
 
 ## SQL to HTTP
 
