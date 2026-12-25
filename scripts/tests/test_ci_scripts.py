@@ -25,6 +25,18 @@ import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
 
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+CODEQL_LANGUAGES = {
+    "c-ffi": "c-cpp",
+    "cli": "rust",
+    "csharp": "csharp",
+    "go": "go",
+    "java": "java-kotlin",
+    "kotlin": "java-kotlin",
+    "node": "javascript-typescript",
+    "python": "python",
+    "ruby": "ruby",
+    "swift": "swift",
+}
 PINNED = f"actions/checkout@{SHA} # v7.0.1"
 
 
@@ -303,6 +315,17 @@ class RepositoryWorkflowTests(unittest.TestCase):
         legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
         assert languages
         assert sorted(leg["language"] for leg in legs) == languages
+
+    def test_codeql_analyzes_every_published_language_and_the_workflows(self) -> None:
+        """No language is analyzed twice: the second upload would replace the first."""
+        bindings = set(tomllib.loads((ROOT / "platforms.toml").read_text(encoding="utf-8"))["bindings"])
+        # ~keep Swift, Kotlin and Rust have no entry in platforms.toml. CodeQL supports neither PHP, Elixir, Dart nor Zig.
+        published = (bindings | {"swift", "kotlin", "cli"}) - {"php", "elixir", "dart", "zig"}
+        jobs = self.read("codeql.yml")["jobs"]
+        legs = [leg for job in jobs.values() for leg in job["strategy"]["matrix"]["include"]]
+        analyzed = [language for leg in legs for language in leg["languages"].split(",")]
+        assert sorted(analyzed) == sorted({CODEQL_LANGUAGES[name] for name in published} | {"actions"})
+        assert len({leg["name"] for leg in legs}) == len(legs)
 
 
 if __name__ == "__main__":
