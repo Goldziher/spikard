@@ -8,7 +8,6 @@
 
 mod claims;
 pub mod di;
-pub mod errors;
 mod host_exception;
 pub mod http;
 pub mod lifecycle;

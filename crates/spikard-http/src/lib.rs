@@ -86,7 +86,6 @@ pub use server::Server;
 pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
 #[cfg(not(target_arch = "wasm32"))]
 pub use service::AppService;
-pub use spikard_core::errors::StructuredError;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;

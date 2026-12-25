@@ -382,7 +382,6 @@ impl From<BodyError> for Error {
 ///
 /// Outer layers read it to record the failure without looking at the body.
 #[derive(Debug, Clone)]
-#[allow(dead_code, reason = "the layers that read it do not exist yet")]
 pub(crate) struct FailureInfo(pub(crate) Arc<Error>);
 
 /// The whole seconds of a `Retry-After` header: rounded up, and never 0, which would invite an immediate retry.
