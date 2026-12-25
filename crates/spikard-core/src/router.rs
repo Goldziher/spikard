@@ -77,7 +77,7 @@ pub struct JsonRpcMethodInfo {
 ///
 /// The `jsonrpc_method` field is optional and has zero overhead when None,
 /// enabling routes to optionally expose themselves as JSON-RPC methods.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Route {
     pub method: Method,
     pub path: String,

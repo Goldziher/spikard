@@ -157,7 +157,7 @@ impl RouteTable {
         if !self.attached.is_empty() {
             for entry in &self.entries {
                 let route = placeholder(&entry.template, entry.method.as_ref(), &entry.endpoint);
-                merge(attached.clone(), route).map_err(|reason| BuildError::InvalidRoute {
+                let _merged = merge(attached.clone(), route).map_err(|reason| BuildError::InvalidRoute {
                     method: method_label(entry.method.as_ref()),
                     path: entry.template.to_string(),
                     reason: format!("it conflicts with an attached router: {reason}"),

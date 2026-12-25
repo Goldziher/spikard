@@ -40,7 +40,7 @@ struct HandlerRoute {
 /// A route whose connections stay open.
 enum ConnectionRoute {
     Sse(ErasedSseRoute),
-    WebSocket(ErasedWebSocketRoute),
+    WebSocket(Box<ErasedWebSocketRoute>),
 }
 
 /// Collects the routes of an application, from every source, and builds one [`AppService`] from them.
@@ -106,7 +106,8 @@ impl RouterBuilder {
 
     /// Add a route that accepts WebSocket connections. [`build`](Self::build) checks the path and the settings.
     pub fn websocket<F: WebSocketHandlerFactory>(&mut self, route: WebSocketRoute<F>) -> &mut Self {
-        self.connections.push(ConnectionRoute::WebSocket(route.erase()));
+        self.connections
+            .push(ConnectionRoute::WebSocket(Box::new(route.erase())));
         self
     }
 
