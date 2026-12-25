@@ -163,6 +163,57 @@ async fn accepted_credentials_reach_the_handler() {
     }
 }
 
+/// The request of the accepted fixture with another `Authorization` header.
+fn valid_request_with(authorization: &str) -> Value {
+    let mut fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
+    fixture["request"]["headers"]["Authorization"] = json!(authorization);
+    fixture
+}
+
+/// The two tokens differ only in `nbf`, so no other check can explain the rejection.
+#[tokio::test]
+async fn a_token_is_rejected_until_its_not_before_time() {
+    let fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
+    let jwt = &fixture["handler"]["middleware"]["jwt_auth"];
+    let secret = jwt["secret"].as_str().expect("a secret");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs();
+
+    for (not_before, status) in [(now - 3600, StatusCode::OK), (now + 3600, StatusCode::UNAUTHORIZED)] {
+        let token = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &json!({
+                "sub": "user123",
+                "exp": now + 7200,
+                "nbf": not_before,
+                "aud": jwt["audience"],
+                "iss": jwt["issuer"],
+            }),
+            &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()).expect("non-empty secret"),
+        )
+        .expect("encode token");
+
+        let response = send(&valid_request_with(&format!("Bearer {token}"))).await;
+
+        assert_eq!(response.status_code(), status, "nbf {not_before}, now {now}");
+    }
+}
+
+/// The token is valid, so only the missing scheme can explain the rejection.
+#[tokio::test]
+async fn a_valid_token_without_the_bearer_prefix_is_rejected() {
+    let fixture = load_fixture("testing_data/auth/01_jwt_valid_token.json").expect("Failed to load fixture");
+    let authorization = fixture["request"]["headers"]["Authorization"]
+        .as_str()
+        .expect("Authorization header not in fixture");
+    let token = authorization.strip_prefix("Bearer ").expect("a bearer token");
+
+    let accepted = send(&valid_request_with(authorization)).await;
+    let rejected = send(&valid_request_with(token)).await;
+
+    assert_eq!(accepted.status_code(), StatusCode::OK);
+    assert_eq!(rejected.status_code(), StatusCode::UNAUTHORIZED);
+}
+
 /// Behavioral test: jwt_auth_middleware rejects mismatched issuer
 #[tokio::test]
 async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
