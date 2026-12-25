@@ -215,8 +215,8 @@ fn php_generator_creates_controllers_from_paths() {
     let output = generator.generate().expect("generate");
 
     assert!(output.contains("class ProductsController"));
-    assert!(output.contains("#[Route('/products'"));
-    assert!(output.contains("#[Route('/products/{id}'"));
+    assert!(output.contains("#[Route(\"/products\""));
+    assert!(output.contains("#[Route(\"/products/{id}\""));
 }
 
 #[test]
@@ -615,8 +615,8 @@ fn php_generator_uses_semantic_types_for_string_formats_and_enums() {
 
     assert!(output.contains("readonly class UuidValue"));
     assert!(output.contains("enum EventStatus: string"));
-    assert!(output.contains("case Scheduled = 'scheduled';"));
-    assert!(output.contains("case Cancelled = 'cancelled';"));
+    assert!(output.contains("case Scheduled = \"scheduled\";"));
+    assert!(output.contains("case Cancelled = \"cancelled\";"));
     assert!(output.contains("public UuidValue $id"));
     assert!(output.contains("public \\DateTimeImmutable $startsAt"));
     assert!(output.contains("public \\DateTimeImmutable $eventDate"));

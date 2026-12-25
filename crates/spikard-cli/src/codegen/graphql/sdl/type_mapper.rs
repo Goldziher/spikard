@@ -34,7 +34,9 @@
 //! - **PHP**: `array` (no type generics in all versions)
 //! - **Rust**: `Vec<T>` with nullable items as `Vec<Option<T>>`
 
+use crate::codegen::graphql::generators::base::type_identifier;
 use crate::codegen::graphql::spec_parser::GraphQLSchema;
+use spikard_codegen::escape::Language;
 
 /// Target programming language for type mapping
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -131,7 +133,7 @@ impl<'a> TypeMapper<'a> {
                     {
                         return "str".to_string();
                     }
-                    custom.to_string()
+                    type_identifier(Language::Python, custom)
                 }
             },
             TargetLanguage::TypeScript => match base_type {
@@ -147,7 +149,7 @@ impl<'a> TypeMapper<'a> {
                     {
                         return "string".to_string();
                     }
-                    custom.to_string()
+                    type_identifier(Language::TypeScript, custom)
                 }
             },
             TargetLanguage::Ruby => match base_type {
@@ -163,7 +165,7 @@ impl<'a> TypeMapper<'a> {
                     {
                         return "String".to_string();
                     }
-                    custom.to_string()
+                    type_identifier(Language::Ruby, custom)
                 }
             },
             TargetLanguage::Php => match base_type {
@@ -179,7 +181,7 @@ impl<'a> TypeMapper<'a> {
                     {
                         return "string".to_string();
                     }
-                    custom.to_string()
+                    type_identifier(Language::Php, custom)
                 }
             },
             TargetLanguage::Rust => match base_type {
@@ -188,16 +190,7 @@ impl<'a> TypeMapper<'a> {
                 "Float" => "f64".to_string(),
                 "Boolean" => "bool".to_string(),
                 "ID" => "String".to_string(),
-                custom => custom
-                    .split('_')
-                    .map(|part| {
-                        let mut chars = part.chars();
-                        match chars.next() {
-                            None => String::new(),
-                            Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                        }
-                    })
-                    .collect::<String>(),
+                custom => type_identifier(Language::Rust, custom),
             },
         }
     }

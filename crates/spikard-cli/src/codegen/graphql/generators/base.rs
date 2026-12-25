@@ -1,6 +1,6 @@
 //! Shared utilities and helpers for GraphQL code generators.
 
-use std::collections::HashMap;
+use spikard_codegen::escape::{Escaped, IdentifierKind, Language, Scope};
 
 #[allow(dead_code)]
 #[must_use]
@@ -52,42 +52,6 @@ pub fn generate_field_docs(field_description: &str, comment_style: &str) -> Stri
 
 #[allow(dead_code)]
 #[must_use]
-pub fn to_camel_case(s: &str) -> String {
-    let parts: Vec<&str> = s.split('_').collect();
-    if parts.is_empty() {
-        return String::new();
-    }
-    let mut result = parts[0].to_string();
-    for part in &parts[1..] {
-        if !part.is_empty() {
-            result.push_str(&part[0..1].to_uppercase());
-            if part.len() > 1 {
-                result.push_str(&part[1..]);
-            }
-        }
-    }
-    result
-}
-
-#[allow(dead_code)]
-#[must_use]
-pub fn to_pascal_case(s: &str) -> String {
-    let parts: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).collect();
-    parts
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect()
-}
-
-#[allow(dead_code)]
-#[must_use]
 pub fn indent(code: &str, spaces: usize) -> String {
     let indent_str = " ".repeat(spaces);
     code.lines()
@@ -102,48 +66,39 @@ pub fn indent(code: &str, spaces: usize) -> String {
         .join("\n")
 }
 
-#[must_use]
-pub fn sanitize_identifier(name: &str) -> String {
-    let mut ident: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    ident = ident.trim_matches('_').to_string();
-    while ident.contains("__") {
-        ident = ident.replace("__", "_");
-    }
-    if ident.is_empty() {
-        "field".to_string()
-    } else if ident.starts_with(|c: char| c.is_ascii_digit()) {
-        format!("_{ident}")
-    } else {
-        ident
-    }
+/// A type of the schema as an identifier. It keeps its spelling, because the GraphQL libraries name
+/// a type after its class, unless the language does not allow that spelling.
+pub(crate) fn type_identifier(language: Language, name: &str) -> String {
+    // Ruby types live in `module Types`, where a core class is no conflict, but a constant has to
+    // start with a capital.
+    let kind = match language {
+        Language::Ruby if name.starts_with(|first: char| first.is_ascii_uppercase()) => IdentifierKind::Constant,
+        Language::Ruby => return language.identifier(name, IdentifierKind::Type).to_string(),
+        _ => IdentifierKind::Type,
+    };
+    spelled(language, name, kind)
 }
 
-#[must_use]
-pub fn sanitize_typescript_identifier(name: &str) -> String {
-    let identifier = sanitize_identifier(name);
-    let parts: Vec<&str> = identifier.split('_').collect();
-    if parts.is_empty() {
-        return "field".to_string();
-    }
-    let mut result = parts[0].to_string();
-    for part in &parts[1..] {
-        if !part.is_empty() {
-            result.push_str(&part[0..1].to_uppercase());
-            if part.len() > 1 {
-                result.push_str(&part[1..]);
-            }
-        }
-    }
-    result
+/// A field, argument or enum value as an identifier. It keeps its spelling, because the GraphQL
+/// libraries look it up by its name in the schema, unless it is a reserved word.
+pub(crate) fn member_identifier(language: Language, name: &str) -> String {
+    spelled(language, name, IdentifierKind::Variable)
+}
+
+fn spelled(language: Language, name: &str, kind: IdentifierKind) -> String {
+    Scope::new(language)
+        .claim_exact(name, kind)
+        .unwrap_or_else(|| language.identifier(name, kind))
+        .to_string()
+}
+
+/// The escaped text of a string literal without its quotes, for a line of a multi-line literal.
+pub(crate) fn literal_content(literal: &Escaped) -> &str {
+    literal
+        .as_str()
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or_default()
 }
 
 #[allow(dead_code)]
@@ -169,50 +124,40 @@ pub fn format_description(description: &str, max_width: usize) -> String {
     lines.join("\n")
 }
 
-#[allow(dead_code)]
-#[must_use]
-pub fn escape_string(s: &str, for_language: &str) -> String {
-    match for_language {
-        "php" => s
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-            .replace('\r', "\\r"),
-        _ => s
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-            .replace('\r', "\\r"),
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::{literal_content, member_identifier, type_identifier};
+    use spikard_codegen::escape::{Language, python};
 
-#[allow(dead_code)]
-pub struct TypeNameCache {
-    cache: HashMap<String, String>,
-}
-
-impl TypeNameCache {
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn new() -> Self {
-        Self { cache: HashMap::new() }
-    }
-
-    #[allow(dead_code)]
-    pub fn get_or_create(&mut self, graphql_name: &str, _language: &str) -> String {
-        if let Some(cached) = self.cache.get(graphql_name) {
-            return cached.clone();
+    #[test]
+    fn a_name_keeps_its_spelling_unless_it_is_reserved() {
+        for (language, name, expected) in [
+            (Language::Python, "firstName", "firstName"),
+            (Language::Python, "class", "class_"),
+            (Language::Ruby, "end", "end_"),
+            (Language::Rust, "type", "r#type"),
+        ] {
+            assert_eq!(member_identifier(language, name), expected, "{language:?} {name}");
         }
-        let converted = to_pascal_case(graphql_name);
-        self.cache.insert(graphql_name.to_string(), converted.clone());
-        converted
     }
-}
 
-impl Default for TypeNameCache {
-    fn default() -> Self {
-        Self::new()
+    #[test]
+    fn a_type_keeps_its_spelling_unless_the_language_uses_it() {
+        for (language, name, expected) in [
+            (Language::Python, "HTTPError", "HTTPError"),
+            (Language::Python, "Enum", "Enum_"),
+            (Language::TypeScript, "Error", "Error_"),
+            (Language::Rust, "Option", "Option_"),
+            (Language::Ruby, "Set", "Set"),
+            (Language::Ruby, "END", "END_"),
+            (Language::Ruby, "user", "User"),
+        ] {
+            assert_eq!(type_identifier(language, name), expected, "{language:?} {name}");
+        }
+    }
+
+    #[test]
+    fn literal_content_has_no_quotes_around_it() {
+        assert_eq!(literal_content(&python::string_literal(r#"say "hi""#)), r#"say \"hi\""#);
     }
 }
