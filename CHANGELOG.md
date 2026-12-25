@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Rust):** `RequestContext::json` follows the declared content type: JSON sent as `text/plain` to a route without a request schema answers 400.
 - The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
 - A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
+- A path placeholder without a type, such as `{id}` or `{*rest}`, is a required string parameter of its route. `validated_params` contains it. `/openapi.json` lists every placeholder as a path parameter, typed ones included.
 
 ### Added
 
@@ -67,6 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `HttpResponse`, with JSON, text, bytes, byte streams and Server-Sent Events as bodies.
 - `RequestContext::claims` returns the claims of a verified token.
 - JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
+- Rust: `RouteBuilder::tool` marks a route as a tool for agents, with a `ToolInfo`: name, description, title and hints about the effect of a call. `App::route` refuses metadata that is not valid. No endpoint lists or calls the tools yet.
+  - `RouteTool` derives the input and output schema from the validators of the route. The input has one property for each part (`path`, `query`, `headers`, `body`), or all members side by side with `flatten_input`. Cookies, `Authorization`, configured API keys and transport headers such as `Host` are never in it. A response schema that is not of an object is put under `result`.
+  - `RouteTool::map_arguments` turns the arguments of a call into the path, query, headers and body of a request. It refuses only what HTTP cannot express; the validators of the route check the rest.
+  - A route is refused as a tool if its schemas have no tool form, for example a parameter of type `["integer", "null"]`, an array outside the query string, `$id` or `$anchor` in the body, or, with `flatten_input`, a name that is both a parameter and a body member.
 
 ### Fixed
 
@@ -88,6 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A JWT whose `aud` is a single string is accepted.
 - API keys are compared as SHA-256 digests in constant time, and are hashed once instead of per request.
 - Every configured API key header is marked as sensitive, on the server and on single routes, so a trace that records headers does not show the key.
+- **Breaking:** the parameter schema of a route whose path has a typed placeholder, such as `{id:int}`, keeps its root keywords. `$defs`, `allOf` and every other keyword beside `type`, `properties` and `required` were dropped, so their rules were not enforced.
+- An optional query, header or cookie parameter with the same name as a typed placeholder is no longer required.
 
 ### Removed
 
