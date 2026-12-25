@@ -27,6 +27,7 @@ pub mod harness;
 #[allow(dead_code)]
 pub mod lang;
 pub mod middleware;
+pub mod request;
 #[allow(dead_code)]
 pub mod streaming;
 
@@ -62,7 +63,7 @@ impl Extension for E2eHttpExtension {
             "java" => lang::java::emit(groups, e2e_config, config),
             "node" => emit_node(groups, e2e_config),
             "python" => emit_python(groups, e2e_config),
-            "php" => lang::php::emit(groups, e2e_config, config),
+            "php" => lang::php::emit(groups, e2e_config),
             "ruby" => lang::ruby::emit(groups, e2e_config, config),
             "elixir" => lang::elixir::emit(groups, e2e_config, config),
             "swift" => lang::swift::emit(groups, e2e_config, config),
