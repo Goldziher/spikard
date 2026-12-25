@@ -109,6 +109,12 @@ pub(super) fn views(
         api,
         profile,
         models,
+        refused_routes: api
+            .streams
+            .iter()
+            .filter(|stream| cannot_check_security(profile, stream))
+            .map(|stream| route(&stream.address))
+            .collect(),
         routes: HashSet::new(),
         diagnostics,
     };
@@ -122,6 +128,9 @@ struct Builder<'a, 'd> {
     api: &'a Api,
     profile: &'a Profile,
     models: &'a HashMap<&'a str, Escaped>,
+    /// The addresses of the channels whose security requirements a handler cannot check, in the form
+    /// of [`route`].
+    refused_routes: HashSet<String>,
     /// The addresses that have code, without the names of their parameters.
     routes: HashSet<String>,
     diagnostics: &'d mut Diagnostics,
@@ -177,18 +186,22 @@ impl Builder<'_, '_> {
     }
 
     /// Whether code is generated for the channel. An unchecked requirement would open a channel that
-    /// the document protects, so a handler that cannot check it gets no channel.
+    /// the document protects, so a handler that cannot check it gets no channel, and neither does any
+    /// other channel with the same address.
     fn has_code(&mut self, stream: &Stream, received: &[&StreamMessage], sent: &[&StreamMessage]) -> bool {
         let is_socket = stream.transport == StreamTransport::WebSocket;
+        let route = route(&stream.address);
         let reason = if received.is_empty() && sent.is_empty() {
             "it has no message that the application sends or receives"
         } else if !is_socket && sent.is_empty() {
             "the application sends no event on it"
         } else if is_socket && received.is_empty() && !self.profile.streams.has_push {
             "a handler can only answer a message, and the application receives none"
-        } else if is_secured(stream) && !self.profile.streams.has_request {
+        } else if cannot_check_security(self.profile, stream) {
             "a handler cannot check its security requirements"
-        } else if !self.routes.insert(route(&stream.address)) {
+        } else if self.refused_routes.contains(&route) {
+            "a handler cannot check the security requirements of another channel with the same address"
+        } else if !self.routes.insert(route) {
             "another channel has the same address"
         } else {
             return true;
@@ -308,6 +321,11 @@ fn route(address: &str) -> String {
         in_name |= character == '{';
     }
     route
+}
+
+/// Whether the document protects the channel and a handler does not see the request that opens it.
+fn cannot_check_security(profile: &Profile, stream: &Stream) -> bool {
+    !profile.streams.has_request && is_secured(stream)
 }
 
 /// Whether an anonymous client cannot use the whole channel.

@@ -411,6 +411,41 @@ fn channels_with_one_route_are_registered_once() {
 }
 
 #[test]
+fn channels_with_one_route_are_refused_together() {
+    const OWN: &str = "no code is generated for this channel: a handler cannot check its security requirements";
+    const OTHER: &str = "no code is generated for this channel: a handler cannot check the security requirements \
+                         of another channel with the same address";
+    let payload = json!({ "type": "string" });
+    let mut open = document(
+        "ws",
+        &json!({
+            "a": channel("/rooms/{id}", &payload),
+            "b": channel("/rooms/{name}", &payload),
+            "c": channel("/lobby", &payload)
+        }),
+    );
+    open["operations"] = json!({
+        "onA": { "action": "receive", "channel": { "$ref": "#/channels/a" } },
+        "onB": { "action": "receive", "channel": { "$ref": "#/channels/b" } },
+        "onC": { "action": "receive", "channel": { "$ref": "#/channels/c" } }
+    });
+    // The result does not depend on which of the channels comes first.
+    for (secured, expected) in [("onA", [OWN, OTHER]), ("onB", [OTHER, OWN])] {
+        let mut source = open.clone();
+        source["operations"][secured]["security"] = json!([{ "type": "http", "scheme": "bearer" }]);
+        let rust = project(Backend::Rust, &source.to_string());
+        let routes = file(&rust, "routes");
+        assert!(!routes.contains("\"/rooms/"), "{secured}\n{routes}");
+        assert!(routes.contains("\"/lobby\""), "{secured}\n{routes}");
+        let refusals: Vec<_> = messages(&rust)
+            .into_iter()
+            .filter(|message| message.starts_with("no code is generated"))
+            .collect();
+        assert_eq!(refusals, expected, "{secured}");
+    }
+}
+
+#[test]
 fn a_channel_without_a_sample_has_no_test() {
     let source = document(
         "ws",

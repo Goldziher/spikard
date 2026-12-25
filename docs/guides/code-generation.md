@@ -375,8 +375,8 @@ fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Se
 ```
 
 The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
-address nor the request. No code is generated for a channel that has security requirements or on which the application
-only sends over WebSocket; a warning says so.
+address nor the request. No code is generated for a channel that has security requirements, for any other channel with
+the same address, or for a WebSocket channel on which the application only sends; a warning says so.
 
 ### Server-Sent Events Example
 
