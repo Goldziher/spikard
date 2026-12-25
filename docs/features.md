@@ -20,7 +20,7 @@ Rust is the core. 14 language bindings share its runtime:
 - **PHP** via ext-php-rs with native OOP API and async support
 - **Elixir** via Rustler with OTP process integration
 - **Go** via cgo
-- **Java** via JNI and Panama FFM
+- **Java** through the foreign function and memory API (Panama), JDK 25 or later
 - **C#** via P/Invoke with .NET async/await support
 - **Kotlin** through coroutine extensions of the Java artifact, plus an Android package with codecs, validation and
   configuration but no server
