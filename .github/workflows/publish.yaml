@@ -1676,7 +1676,7 @@ jobs:
       # ~keep No checkout here, so no mise.toml: the version is mise.toml's Ruby, spelled out.
       - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          tools: ruby=3.4.12
+          tools: ruby=4.0.10
       # ~keep Trusted publishing (OIDC) needs a recent RubyGems; the runner's bundled
       # ~keep version can be too old for configure-rubygems-credentials.
       - name: Update RubyGems for OIDC trusted publishing
