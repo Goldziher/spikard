@@ -93,10 +93,9 @@ impl Response {
     }
 }
 
-/// Percent-encode what a part of a `set-cookie` header cannot contain, and the bytes in `also`.
+/// Percent-encode the characters that a part of a `set-cookie` header cannot contain, and the bytes in `also`.
 ///
-/// A semicolon would end the part, and the rest of it would be read as attributes. `%` stays as it is, because the
-/// caller can have encoded the part. ~keep
+/// `%` stays as it is, because the caller can have encoded the part. ~keep
 fn encode_cookie_part(part: &str, also: &[u8]) -> String {
     let mut encoded = String::with_capacity(part.len());
     for byte in part.bytes() {
@@ -621,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn response_cookie_parts_cannot_add_attributes() {
+    fn response_encodes_the_characters_a_cookie_part_cannot_contain() {
         let mut response = Response::new(None);
         response.set_cookie(
             "na=me; Path=/".to_string(),
