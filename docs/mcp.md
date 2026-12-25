@@ -27,17 +27,31 @@ cargo binstall spikard-cli
 | Transport | Availability | Command |
 |---|---|---|
 | stdio | default | `spikard mcp` |
-| streamable HTTP | requires the `mcp-http` feature | `spikard mcp --transport http --host 127.0.0.1 --port 3001` |
+| streamable HTTP | default, through the `mcp-http` feature | `spikard mcp --transport http --host 127.0.0.1 --port 3001` |
 
-`--transport` defaults to `stdio`. `--host` defaults to `127.0.0.1` and `--port` to `3001`. Building
-with `--features all` enables both `mcp` and `mcp-http`.
+`--transport` defaults to `stdio`, `--host` to `127.0.0.1` and `--port` to `3001`. A build with
+`--no-default-features --features mcp` serves stdio only.
+
+### Project root
+
+The server reads and writes files below one directory, the project root. It uses the first of these:
+
+1. `--root <directory>`.
+2. The closest directory with a `spikard.toml`, from the working directory upwards. An empty file is enough.
+3. With stdio, the first root that the client names through MCP roots and that exists on this machine.
+
+The server stops with the error code `no_project_root` when none of them applies. It never falls back to
+the working directory, which belongs to whatever started the server.
+
+Relative paths in a tool call start at the root. A path that leaves the root, also through `..`, a
+symbolic link or an import in a schema, fails with `path_outside_root`.
 
 ### Client configuration
 
 #### Claude Code
 
 ```bash
-claude mcp add spikard -- spikard mcp
+claude mcp add spikard -- spikard mcp --root /path/to/project
 ```
 
 #### Cursor, Claude Desktop, and other JSON-configured clients
@@ -47,25 +61,57 @@ claude mcp add spikard -- spikard mcp
   "mcpServers": {
     "spikard": {
       "command": "spikard",
-      "args": ["mcp"]
+      "args": ["mcp", "--root", "/path/to/project"]
     }
   }
 }
 ```
 
-For the HTTP transport, start the server separately and point the client at
-`http://127.0.0.1:3001`.
+You can leave out `--root` for a client that supports MCP roots, or when the client starts the server in a
+project with a `spikard.toml`.
+
+### HTTP transport
+
+Start the server yourself and point the client at `http://127.0.0.1:3001/mcp`:
+
+```bash
+export SPIKARD_MCP_TOKEN="$(openssl rand -hex 32)"
+spikard mcp --transport http --root /path/to/project
+```
+
+- **Token**: every request needs `Authorization: Bearer <token>`; any other request answers 401. The token
+  comes from `SPIKARD_MCP_TOKEN`. It needs at least 32 characters, which may be letters, digits and
+  `-._~+/=`. Without the variable, the server generates a token for the run and prints it once to stderr.
+- **Address**: the server listens on loopback addresses only. `--host` takes an IP address or `localhost`,
+  and an address that other machines can reach also needs `--allow-non-loopback`. The traffic, including the
+  token, is not encrypted, so put a TLS proxy in front of such a server.
+- **Browsers**: a request with the `Origin` header of another website is refused.
+- **Project root**: HTTP does not ask the client for its roots, so pass `--root` or add a `spikard.toml`.
+
+```json
+{
+  "mcpServers": {
+    "spikard": {
+      "url": "http://127.0.0.1:3001/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+The names of these keys differ between clients.
 
 ### Tools
 
-Thirteen tools are exposed. Descriptions below are the ones the server actually advertises.
+The server exposes fourteen tools.
 
 #### Project setup
 
 | Tool | Read-only | What it does |
 |---|---|---|
 | `init_project` | no | Initialize a new Spikard project in the requested language and return the created files and next steps. |
-| `get_features` | yes | Return the current Spikard feature summary and binding installation hints. |
+| `get_features` | yes | Return the languages, packages, support tiers and generators of this Spikard version. |
+| `doctor` | no | Find the language tools of a project, run its type checks, linters and builds, and report which tools are missing and which checks failed. |
 
 #### Specification codegen
 
@@ -92,6 +138,53 @@ Thirteen tools are exposed. Descriptions below are the ones the server actually 
 | `generate_asyncapi_test_app` | no | Generate a language-specific AsyncAPI test application. |
 | `generate_asyncapi_bundle` | no | Generate AsyncAPI fixtures and test apps for all supported languages. |
 | `generate_php_dto` | no | Generate the PHP DTO classes used for Spikard integrations. |
+
+`doctor` is the only tool that runs programs. The generators need no language toolchain.
+
+### Writing files
+
+A tool that writes files plans every file first and returns the plan with one action for each file:
+
+| Action | Meaning |
+|---|---|
+| `create` | Nothing is there yet. |
+| `overwrite-generated` | Spikard generated the file and replaces it. |
+| `skip-user-owned` | Spikard created the file for you to edit, so it stays as it is. |
+| `conflict` | Spikard did not generate the file. The run stops before the first write. |
+| `overwrite-forced` | `force` replaces a file that would be skipped or be a conflict. |
+
+`dry_run` returns the plan and writes nothing. `force` replaces files that are not Spikard's. A generator
+without an output path returns the code in `inline_code`, and `warnings` lists what needs a look although
+the run succeeded.
+
+### Errors
+
+A failed tool call has `isError: true`, and its structured content is one document:
+
+```json
+{
+  "error": {
+    "code": "path_outside_root",
+    "message": "'../api.yaml' is outside the project root '/path/to/project'",
+    "causes": [],
+    "location": { "path": "../api.yaml", "line": null, "column": null },
+    "hint": "..."
+  }
+}
+```
+
+`code` is stable within a release and is the field to branch on. `causes` runs from the direct cause to the
+root cause. `location` and `hint` can be `null`, and the line and column of a location
+are set only when the parser reports them. The CLI prints the same document with `--format json`.
+
+### Changes from 0.17
+
+- The server needs a project root: add `--root`, or a `spikard.toml`.
+- Paths outside the project root are refused.
+- Existing files that Spikard did not generate are no longer replaced without `force`.
+- The HTTP endpoint is `/mcp`, needs a bearer token and refuses non-loopback addresses by default.
+- Errors are structured documents instead of text.
+- Generation no longer runs language toolchains. Call `doctor` for the checks.
 
 ### A worked agent flow
 

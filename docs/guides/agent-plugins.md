@@ -7,7 +7,7 @@ cargo install spikard-cli --version 0.17.2 --locked
 spikard mcp --help
 ```
 
-The default `mcp` Cargo feature provides stdio. HTTP transport requires `mcp-http`; plugins use stdio. The installed server exposes 13 tools including SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key or HTTP authentication is needed to run the local server.
+Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. The tools include SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key is needed, and stdio needs no authentication.
 
 ## Install from Git or a checkout
 
