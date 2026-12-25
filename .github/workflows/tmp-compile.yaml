@@ -1,0 +1,123 @@
+name: Temporary compile check
+on:
+  push:
+    branches: [claude/int-compile]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-compile-int
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      EXCLUDES: --exclude spikard-py --exclude spikard-node --exclude spikard-ffi --exclude spikard-swift --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python --exclude spikard-jni
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: tmp-compile
+          use-sccache: "true"
+      # Lints only warn here, so that one crate does not hide the errors of the next.
+      - name: Clippy, all crates
+        env:
+          CARGO_BUILD_WARNINGS: warn
+        run: cargo clippy --locked --workspace --all-features --all-targets --keep-going $EXCLUDES -- --cap-lints warn
+      - name: Tests build
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_WARNINGS: warn
+        run: cargo check --locked --workspace --tests --keep-going $EXCLUDES
+      - name: No default features
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_WARNINGS: warn
+        run: cargo check --locked -p spikard --no-default-features
+      - name: Strict lint
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked --workspace --all-features --keep-going $EXCLUDES -- -D warnings
+      - name: Published crates on 1.99
+        if: ${{ !cancelled() }}
+        run: |
+          rustup toolchain install 1.99 --profile minimal --no-self-update
+          cargo +1.99 check --locked --all-features -p spikard -p spikard-cli -p spikard-codegen -p spikard-core -p spikard-graphql -p spikard-http
+  test:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ~keep mise.toml pins poly, so the quality gates of spikard-cli lint with the release that runs locally.
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: ruby github:polylint/polylint
+
+      - name: Setup Python
+        uses: xberg-io/actions/setup-python-env@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.101.0"
+          cache-key-prefix: rust-test-ubuntu-latest
+          use-sccache: "true"
+
+      # ~keep The tests of spikard-cli check generated code with the toolchain of its language.
+      - name: Setup Node workspace
+        if: ${{ !cancelled() }}
+        uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Setup PHP
+        if: ${{ !cancelled() }}
+        uses: xberg-io/actions/setup-php@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          php-version: "8.4"
+          tools: phpstan
+
+      - name: Setup Elixir
+        if: ${{ !cancelled() }}
+        uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+
+      - name: Install Ruby binding dependencies
+        if: ${{ !cancelled() }}
+        working-directory: packages/ruby
+        # ~keep The quality gates of spikard-cli load generated Ruby models, which need dry-struct. alef writes the
+        # ~keep Gemfile, so the gem is installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
+
+      - name: Install the graphql gem
+        if: ${{ !cancelled() }}
+        run: gem install graphql --version '~> 2.6' --no-document
+      - name: Write snapshots and push them
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_WARNINGS: warn
+        run: |
+          mise run codegen:snapshots || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crates/spikard-codegen/tests crates/spikard-cli/tests docs
+          git status --short | head -400
+          git commit -q -m "test(codegen): write the snapshots of the generated code" || true
+          git push --force origin HEAD:refs/heads/claude/generated-snapshots-int
+      - name: Run Rust tests
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_BUILD_WARNINGS: warn
+        run: |
+          export PYO3_PYTHON="$(command -v python3)"
+          mise run rust:nextest:install
+          rc=0
+          cargo nextest run --locked --no-fail-fast --workspace --exclude spikard-py --exclude spikard-node --exclude spikard-ffi --exclude spikard-swift --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python --exclude spikard-jni || rc=1
+          cargo test --locked --no-fail-fast --doc --workspace --exclude spikard-py --exclude spikard-node --exclude spikard-ffi --exclude spikard-swift --exclude spikard-wasm --exclude binding-conversion-node --exclude binding-conversion-python --exclude spikard-jni || rc=1
+          exit $rc
