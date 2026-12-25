@@ -1053,7 +1053,7 @@ run = ["bundle install", "bundle exec rspec"]
 [tasks."test-apps:php"]
 description = "Run PHP published package test app"
 dir = "test_apps/php"
-run = ["cd ../rust && cargo build --release --bin mock-server", "composer install --no-interaction", "composer test"]
+run = ["composer install --no-interaction", "composer test"]
 
 [tasks."test-apps:rust"]
 description = "Run Rust published package test app"

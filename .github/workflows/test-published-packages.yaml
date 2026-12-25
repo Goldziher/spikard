@@ -207,7 +207,7 @@ jobs:
         run: python3 scripts/ci/release/published_suite.py ruby "$VERSION"
 
   test-php:
-    name: Contract test of the PHP package (${{ matrix.os }}, PHP ${{ matrix.php-version }})
+    name: Real-binding test of the PHP package (${{ matrix.os }}, PHP ${{ matrix.php-version }})
     needs: [prepare, verify]
     if: ${{ !cancelled() && needs.verify.outputs.packagist == 'true' }}
     strategy:
