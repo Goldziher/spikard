@@ -343,6 +343,19 @@ fn a_tool_count_is_found_as_a_word_and_as_a_number() {
     );
 }
 
+/// The Hermes plugin accepts only the tools that it lists, so its list has to follow the server.
+#[test]
+fn the_hermes_bridge_knows_every_tool() {
+    let path = crate_path("../../plugin/.ai-rulez/hermes/index.py");
+    let bridge = std::fs::read_to_string(path).expect("read the bridge");
+    let (_, list) = bridge.split_once("TOOL_NAMES = [").expect("the bridge lists its tools");
+    let (list, _) = list.split_once(']').expect("the list ends");
+    let listed: BTreeSet<&str> = list.split('"').skip(1).step_by(2).collect();
+    let tools = tools();
+    let served: BTreeSet<&str> = tools.iter().map(|tool| text(tool, "name")).collect();
+    assert_eq!(listed, served);
+}
+
 /// Text for a cell of a Markdown table.
 fn cell(text: &str) -> String {
     text.split_whitespace()
