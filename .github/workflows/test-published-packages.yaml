@@ -1,21 +1,47 @@
 name: Test Published Packages
 
 on:
-  workflow_run:
-    # NOTE: no `branches:` filter — a release-triggered "Publish Release" run has
-    # head_branch = the tag (e.g. v0.17.0-rc.9), not `main`, so `branches: [main]`
-    # silently prevented this gate from ever firing on an rc publish.
-    workflows: ["Publish Release"]
-    types: [completed]
+  # ~keep publish.yaml calls this workflow as its last job, so a registry that does not serve the version fails the
+  # ~keep release run itself.
+  workflow_call:
+    inputs:
+      version:
+        description: "Package version to test (e.g., 0.6.0)"
+        required: true
+        type: string
+      wait_minutes:
+        description: "Minutes to wait for each registry to serve the version"
+        required: false
+        type: number
+        default: 30
+      create_issue:
+        description: "Open an issue when a job does not succeed"
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
         description: "Package version to test (e.g., 0.6.0)"
         required: true
         type: string
+      wait_minutes:
+        description: "Minutes to wait for each registry to serve the version"
+        required: false
+        type: number
+        default: 0
+      create_issue:
+        description: "Open an issue when a job does not succeed"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.version || github.run_id }}
+  # ~keep A literal name: `github.workflow` is the caller's name in a called workflow, and sharing its group deadlocks.
+  group: test-published-packages-${{ inputs.version }}
   cancel-in-progress: false
 
 env:
@@ -23,197 +49,69 @@ env:
 
 jobs:
   prepare:
-    name: Prepare test matrix
+    name: Validate version
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      registries_ready: ${{ steps.validate.outputs.ready }}
-      release_ready: ${{ steps.validate.outputs.release_ready }}
+      version: ${{ steps.plan.outputs.version }}
+      registries: ${{ steps.plan.outputs.registries }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Extract version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            VERSION=$(grep '^version = ' Cargo.toml | head -1 | sed -E 's/version = "(.*)"/\1/')
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Testing published packages for version: $VERSION"
+      - name: Validate the version and list the registries
+        id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/ci/release/verify_registries.py --version "$VERSION" --plan
 
-      - name: Wait for registry indexing
-        run: |
-          echo "Waiting 5 minutes for package registries to index new version..."
-          sleep 300
+  verify:
+    name: Verify ${{ matrix.registry }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: ${{ fromJSON(needs.prepare.outputs.registries) }}
+    # ~keep Each leg sets only the output named after its own registry, and sets it when the version resolves. A leg
+    # ~keep that then fails on a missing platform artifact still lets the tests of its registry run.
+    outputs:
+      pypi: ${{ steps.check.outputs.pypi }}
+      npm: ${{ steps.check.outputs.npm }}
+      npm-wasm: ${{ steps.check.outputs.npm-wasm }}
+      rubygems: ${{ steps.check.outputs.rubygems }}
+      packagist: ${{ steps.check.outputs.packagist }}
+      crates: ${{ steps.check.outputs.crates }}
+      hex: ${{ steps.check.outputs.hex }}
+      go: ${{ steps.check.outputs.go }}
+      maven-java: ${{ steps.check.outputs.maven-java }}
+      maven-kotlin: ${{ steps.check.outputs.maven-kotlin }}
+      maven-android: ${{ steps.check.outputs.maven-android }}
+      nuget: ${{ steps.check.outputs.nuget }}
+      pub: ${{ steps.check.outputs.pub }}
+      github-release: ${{ steps.check.outputs.github-release }}
+      swift: ${{ steps.check.outputs.swift }}
+      homebrew: ${{ steps.check.outputs.homebrew }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Validate registry availability
-        id: validate
+      - name: Check the version and its platform artifacts
+        id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          MISSING=()
-
-          echo "Checking package registries for version $VERSION..."
-
-          # PyPI
-          if curl -s "https://pypi.org/pypi/spikard/$VERSION/json" | jq -e '.info.version' > /dev/null 2>&1; then
-            echo "✓ PyPI: spikard $VERSION found"
-          else
-            echo "✗ PyPI: spikard $VERSION not found"
-            MISSING+=("PyPI")
-          fi
-
-          # npm (@spikard/node)
-          if curl -s "https://registry.npmjs.org/@spikard/node/$VERSION" | jq -e '.version' > /dev/null 2>&1; then
-            echo "✓ npm: @spikard/node $VERSION found"
-          else
-            echo "✗ npm: @spikard/node $VERSION not found"
-            MISSING+=("npm:@spikard/node")
-          fi
-
-          # RubyGems
-          if curl -s "https://rubygems.org/api/v1/versions/spikard.json" | jq -e ".[] | select(.number == \"$VERSION\")" > /dev/null 2>&1; then
-            echo "✓ RubyGems: spikard $VERSION found"
-          else
-            echo "✗ RubyGems: spikard $VERSION not found"
-            MISSING+=("RubyGems")
-          fi
-
-          # Packagist (package is goldziher/spikard; p2 metadata is an array of versions)
-          if curl -s "https://repo.packagist.org/p2/goldziher/spikard.json" | jq -e --arg v "$VERSION" '.packages["goldziher/spikard"][] | select((.version | ltrimstr("v")) == $v)' > /dev/null 2>&1; then
-            echo "✓ Packagist: goldziher/spikard $VERSION found"
-          else
-            echo "✗ Packagist: goldziher/spikard $VERSION not found"
-            MISSING+=("Packagist")
-          fi
-
-          # crates.io (API rejects requests without a User-Agent)
-          if curl -s -H "User-Agent: spikard-ci (https://github.com/Goldziher/spikard)" "https://crates.io/api/v1/crates/spikard/$VERSION" | jq -e '.version.num' > /dev/null 2>&1; then
-            echo "✓ crates.io: spikard $VERSION found"
-          else
-            echo "✗ crates.io: spikard $VERSION not found"
-            MISSING+=("crates.io")
-          fi
-
-          # Hex.pm
-          HEX_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://hex.pm/api/packages/spikard/releases/$VERSION")
-          if [ "$HEX_CODE" = "200" ]; then
-            echo "✓ Hex.pm: spikard $VERSION found"
-          else
-            echo "✗ Hex.pm: spikard $VERSION not found (HTTP $HEX_CODE)"
-            MISSING+=("Hex.pm")
-          fi
-
-          # Go module proxy (module path github.com/Goldziher/spikard; the proxy
-          # accepts a lowercased path for the case-insensitive lookup)
-          if curl -s "https://proxy.golang.org/github.com/goldziher/spikard/@v/v$VERSION.info" | jq -e '.Version' > /dev/null 2>&1; then
-            echo "✓ Go proxy: github.com/Goldziher/spikard v$VERSION found"
-          else
-            echo "✗ Go proxy: github.com/Goldziher/spikard v$VERSION not found"
-            MISSING+=("GoProxy")
-          fi
-
-          # npm (@spikard/node-wasm)
-          if curl -s "https://registry.npmjs.org/@spikard/node-wasm/$VERSION" | jq -e '.version' > /dev/null 2>&1; then
-            echo "✓ npm: @spikard/node-wasm $VERSION found"
-          else
-            echo "✗ npm: @spikard/node-wasm $VERSION not found"
-            MISSING+=("npm:@spikard/node-wasm")
-          fi
-
-          # Maven Central (java: dev.spikard:spikard, kotlin: dev.spikard:spikard-kotlin)
-          if curl -s "https://search.maven.org/solrsearch/select?q=g:%22dev.spikard%22+AND+a:%22spikard%22+AND+v:%22$VERSION%22&core=gav&wt=json" | jq -e '.response.numFound > 0' > /dev/null 2>&1; then
-            echo "✓ Maven Central: dev.spikard:spikard $VERSION found"
-          else
-            echo "✗ Maven Central: dev.spikard:spikard $VERSION not found"
-            MISSING+=("Maven:java")
-          fi
-
-          if curl -s "https://search.maven.org/solrsearch/select?q=g:%22dev.spikard%22+AND+a:%22spikard-kotlin%22+AND+v:%22$VERSION%22&core=gav&wt=json" | jq -e '.response.numFound > 0' > /dev/null 2>&1; then
-            echo "✓ Maven Central: dev.spikard:spikard-kotlin $VERSION found"
-          else
-            echo "✗ Maven Central: dev.spikard:spikard-kotlin $VERSION not found"
-            MISSING+=("Maven:kotlin")
-          fi
-
-          # NuGet (package id: Spikard)
-          NUGET_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://api.nuget.org/v3-flatcontainer/spikard/$VERSION/spikard.$VERSION.nupkg")
-          if [ "$NUGET_CODE" = "200" ]; then
-            echo "✓ NuGet: Spikard $VERSION found"
-          else
-            echo "✗ NuGet: Spikard $VERSION not found (HTTP $NUGET_CODE)"
-            MISSING+=("NuGet")
-          fi
-
-          # pub.dev (dart)
-          if curl -s "https://pub.dev/api/packages/spikard" | jq -e --arg v "$VERSION" '.versions[] | select(.version == $v)' > /dev/null 2>&1; then
-            echo "✓ pub.dev: spikard $VERSION found"
-          else
-            echo "✗ pub.dev: spikard $VERSION not found"
-            MISSING+=("pub.dev")
-          fi
-
-          if [ "${#MISSING[@]}" -eq 0 ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "All registries have version $VERSION available"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Missing from registries: ${MISSING[*]}"
-            echo "::warning::Not all registries have version $VERSION yet. Tests may fail."
-          fi
-
-          # zig, swift, and kotlin_android ship as GitHub release assets/refs rather
-          # than through a package registry, so they are gated separately below on
-          # `release_ready` instead of being folded into the all-or-nothing
-          # `registries_ready` gate above. That keeps a slow package-registry index
-          # from blocking release-asset-based jobs (and vice versa).
-          RELEASE_MISSING=()
-
-          if gh release view "v$VERSION" --repo Goldziher/spikard > /dev/null 2>&1; then
-            echo "✓ GitHub release v$VERSION exists"
-          else
-            echo "✗ GitHub release v$VERSION not found"
-            RELEASE_MISSING+=("GitHubRelease")
-          fi
-
-          # zig: published as a release asset (spikard-zig-v$VERSION.tar.gz)
-          if gh release view "v$VERSION" --repo Goldziher/spikard --json assets \
-            --jq '.assets[].name' 2>/dev/null | grep -qx "spikard-zig-v$VERSION.tar.gz"; then
-            echo "✓ GitHub release asset: spikard-zig-v$VERSION.tar.gz found"
-          else
-            echo "✗ GitHub release asset: spikard-zig-v$VERSION.tar.gz not found"
-            RELEASE_MISSING+=("GitHubRelease:zig")
-          fi
-
-          # swift: consumed directly from the release/swift/$VERSION branch, not a
-          # release asset
-          if gh api "repos/Goldziher/spikard/branches/release%2Fswift%2F$VERSION" > /dev/null 2>&1; then
-            echo "✓ GitHub branch release/swift/$VERSION found"
-          else
-            echo "✗ GitHub branch release/swift/$VERSION not found"
-            RELEASE_MISSING+=("GitHubBranch:swift")
-          fi
-
-          # kotlin_android: no dedicated release artifact exists yet; fall back to
-          # the release tag itself as the readiness signal
-          if [ "${#RELEASE_MISSING[@]}" -eq 0 ]; then
-            echo "release_ready=true" >> "$GITHUB_OUTPUT"
-            echo "GitHub release-based artifacts are ready for $VERSION"
-          else
-            echo "release_ready=false" >> "$GITHUB_OUTPUT"
-            echo "Missing GitHub release artifacts: ${RELEASE_MISSING[*]}"
-            echo "::warning::Not all GitHub release artifacts have version $VERSION yet. zig/swift/kotlin_android tests may fail."
-          fi
+          REGISTRY: ${{ matrix.registry }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+        run: >-
+          python3 scripts/ci/release/verify_registries.py
+          --version "$VERSION" --wait-minutes "$WAIT_MINUTES" "$REGISTRY"
 
   test-python:
     name: Test Python package (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.pypi == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -239,8 +137,9 @@ jobs:
       - name: Update pyproject.toml version
         working-directory: test_apps/python
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i.bak "s/spikard==.*/spikard==$VERSION\",/" pyproject.toml
           rm -f pyproject.toml.bak
 
@@ -254,8 +153,8 @@ jobs:
 
   test-node:
     name: Test Node package (${{ matrix.os }}, Node ${{ matrix.node-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.npm == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -275,8 +174,9 @@ jobs:
       - name: Update package.json version
         working-directory: test_apps/node
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           jq ".dependencies[\"@spikard/node\"] = \"$VERSION\"" package.json > package.json.tmp
           mv package.json.tmp package.json
 
@@ -290,13 +190,13 @@ jobs:
 
   test-ruby:
     name: Test Ruby gem (${{ matrix.os }}, Ruby ${{ matrix.ruby-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.rubygems == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-26]
-        ruby-version: ["3.3", "3.4"]
+        ruby-version: ["3.3", "3.4", "4.0"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -313,8 +213,9 @@ jobs:
 
       - name: Update Gemfile version
         working-directory: test_apps/ruby
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i.bak "s/gem 'spikard', '.*/gem 'spikard', '$VERSION'/" Gemfile
           rm -f Gemfile.bak
 
@@ -328,8 +229,8 @@ jobs:
 
   test-php:
     name: Test PHP package (${{ matrix.os }}, PHP ${{ matrix.php-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.packagist == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -349,8 +250,9 @@ jobs:
 
       - name: Update composer.json version
         working-directory: test_apps/php
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           jq ".require[\"goldziher/spikard\"] = \"$VERSION\"" composer.json > composer.json.tmp
           mv composer.json.tmp composer.json
 
@@ -368,8 +270,8 @@ jobs:
 
   test-rust:
     name: Test Rust crate (${{ matrix.os }}, Rust ${{ matrix.rust-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.crates == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -390,8 +292,9 @@ jobs:
       - name: Update Cargo.toml version
         working-directory: test_apps/rust
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i.bak "s/spikard = \".*\"/spikard = \"$VERSION\"/" Cargo.toml
           rm -f Cargo.toml.bak
 
@@ -405,8 +308,8 @@ jobs:
 
   test-elixir:
     name: Test Elixir package (Ubuntu, Elixir 1.18 / OTP 27)
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.hex == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -422,8 +325,9 @@ jobs:
 
       - name: Update mix.exs dependency version
         working-directory: test_apps/elixir
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i "s/@version \".*\"/@version \"$VERSION\"/" mix.exs
 
       - name: Install Hex and Rebar
@@ -442,8 +346,8 @@ jobs:
 
   test-go:
     name: Test Go module (${{ matrix.os }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.go == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -461,9 +365,10 @@ jobs:
 
       - name: Update go.mod dependency version
         working-directory: test_apps/go
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
-          go get "github.com/Goldziher/spikard@v$VERSION"
+          go get "github.com/Goldziher/spikard/packages/go@v$VERSION"
           go mod tidy
 
       - name: Run tests
@@ -471,8 +376,8 @@ jobs:
 
   test-wasm:
     name: Test WASM package (${{ matrix.os }}, Node ${{ matrix.node-version }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.npm-wasm == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -498,8 +403,9 @@ jobs:
       - name: Update package.json version
         working-directory: test_apps/wasm
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           jq ".devDependencies[\"@spikard/node-wasm\"] = \"$VERSION\"" package.json > package.json.tmp
           mv package.json.tmp package.json
 
@@ -508,8 +414,8 @@ jobs:
 
   test-zig:
     name: Test Zig package (Ubuntu, Zig 0.17)
-    needs: prepare
-    if: needs.prepare.outputs.release_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.github-release == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -532,8 +438,9 @@ jobs:
 
       - name: Update build.zig.zon dependency version
         working-directory: test_apps/zig
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           NEW_URL="https://github.com/Goldziher/spikard/releases/download/v$VERSION/spikard-zig-v$VERSION.tar.gz"
           sed -i "s#\.url = \"[^\"]*\"#.url = \"$NEW_URL\"#" build.zig.zon
           # The placeholder hash is recomputed and injected by `mise run test-apps:zig`
@@ -547,8 +454,8 @@ jobs:
 
   test-java:
     name: Test Java package (${{ matrix.os }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.maven-java == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -572,8 +479,9 @@ jobs:
 
       - name: Update pom.xml dependency version
         working-directory: test_apps/java
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           perl -0777 -pi -e "s/(<groupId>dev\.spikard<\/groupId>\s*<artifactId>spikard<\/artifactId>\s*<version>)[^<]+(<\/version>)/\$1$VERSION\$2/" pom.xml
 
       - name: Run tests
@@ -581,8 +489,8 @@ jobs:
 
   test-csharp:
     name: Test C# package (${{ matrix.os }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.nuget == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -613,8 +521,9 @@ jobs:
       - name: Update csproj dependency version
         working-directory: test_apps/csharp
         shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i.bak "s#<PackageReference Include=\"Spikard\" Version=\"[^\"]*\" />#<PackageReference Include=\"Spikard\" Version=\"$VERSION\" />#" Spikard.E2eTests.csproj
           rm -f Spikard.E2eTests.csproj.bak
 
@@ -623,8 +532,8 @@ jobs:
 
   test-kotlin:
     name: Test Kotlin package (${{ matrix.os }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.maven-kotlin == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -654,8 +563,9 @@ jobs:
 
       - name: Update build.gradle.kts dependency version
         working-directory: test_apps/kotlin
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i "s#dev\.spikard:spikard-kotlin:[^\"]*#dev.spikard:spikard-kotlin:$VERSION#" build.gradle.kts
 
       - name: Build mock server
@@ -666,8 +576,8 @@ jobs:
 
   test-kotlin-android:
     name: Test Kotlin Android package (Ubuntu)
-    needs: prepare
-    if: needs.prepare.outputs.release_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.maven-android == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -693,8 +603,9 @@ jobs:
 
       - name: Update build.gradle.kts dependency version
         working-directory: test_apps/kotlin_android
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i "s#dev\.spikard:spikard-android:[^\"]*#dev.spikard:spikard-android:$VERSION#g" build.gradle.kts
 
       - name: Build mock server
@@ -705,8 +616,8 @@ jobs:
 
   test-dart:
     name: Test Dart package (${{ matrix.os }})
-    needs: prepare
-    if: needs.prepare.outputs.registries_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.pub == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -734,8 +645,9 @@ jobs:
 
       - name: Update pubspec.yaml dependency version
         working-directory: test_apps/dart
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i "s/spikard: \^.*/spikard: ^$VERSION/" pubspec.yaml
 
       - name: Run tests
@@ -743,8 +655,8 @@ jobs:
 
   test-swift:
     name: Test Swift package (macOS)
-    needs: prepare
-    if: needs.prepare.outputs.release_ready == 'true'
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.swift == 'true' }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -764,8 +676,9 @@ jobs:
 
       - name: Update Package.swift dependency version
         working-directory: test_apps/swift_e2e
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
           sed -i.bak "s#branch: \"release/swift/[^\"]*\"#branch: \"release/swift/$VERSION\"#" Package.swift
           rm -f Package.swift.bak
 
@@ -780,6 +693,7 @@ jobs:
     needs:
       [
         prepare,
+        verify,
         test-python,
         test-node,
         test-ruby,
@@ -800,115 +714,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       issues: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check test results and create issue on failure
+      # ~keep A skipped job is a failure: a test is skipped when its registry does not serve the version.
+      - name: Check that every job succeeded
+        id: check
         env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/release/release_report.py
+
+      - name: Open an issue
+        if: ${{ failure() && inputs.create_issue }}
+        env:
+          FAILED: ${{ steps.check.outputs.failed }}
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION="${{ needs.prepare.outputs.version }}"
+          gh issue create \
+            --title "fix(release): published packages of v$VERSION are incomplete" \
+            --label "type: fix,priority: p0,area: ci-release" \
+            --body "These jobs did not succeed for version $VERSION: $FAILED
 
-          # If neither gate was ready, every test job was skipped - that's not a failure.
-          # registries_ready gates the package-registry-backed languages; release_ready
-          # gates zig/swift/kotlin_android, which ship as GitHub release assets/refs
-          # instead of through a package registry (see the `prepare` job).
-          if [ "${{ needs.prepare.outputs.registries_ready }}" != "true" ] && [ "${{ needs.prepare.outputs.release_ready }}" != "true" ]; then
-            echo "Neither registries nor GitHub release artifacts were ready for version $VERSION - test jobs were skipped (not a failure)"
-            exit 0
-          fi
-
-          FAILED=()
-
-          if [ "${{ needs.test-python.result }}" == "failure" ]; then
-            FAILED+=("Python")
-          fi
-          if [ "${{ needs.test-node.result }}" == "failure" ]; then
-            FAILED+=("Node.js")
-          fi
-          if [ "${{ needs.test-ruby.result }}" == "failure" ]; then
-            FAILED+=("Ruby")
-          fi
-          if [ "${{ needs.test-php.result }}" == "failure" ]; then
-            FAILED+=("PHP")
-          fi
-          if [ "${{ needs.test-rust.result }}" == "failure" ]; then
-            FAILED+=("Rust")
-          fi
-          if [ "${{ needs.test-elixir.result }}" == "failure" ]; then
-            FAILED+=("Elixir")
-          fi
-          if [ "${{ needs.test-go.result }}" == "failure" ]; then
-            FAILED+=("Go")
-          fi
-          if [ "${{ needs.test-wasm.result }}" == "failure" ]; then
-            FAILED+=("WASM")
-          fi
-          if [ "${{ needs.test-zig.result }}" == "failure" ]; then
-            FAILED+=("Zig")
-          fi
-          if [ "${{ needs.test-java.result }}" == "failure" ]; then
-            FAILED+=("Java")
-          fi
-          if [ "${{ needs.test-csharp.result }}" == "failure" ]; then
-            FAILED+=("C#")
-          fi
-          if [ "${{ needs.test-kotlin.result }}" == "failure" ]; then
-            FAILED+=("Kotlin")
-          fi
-          if [ "${{ needs.test-kotlin-android.result }}" == "failure" ]; then
-            FAILED+=("Kotlin Android")
-          fi
-          if [ "${{ needs.test-dart.result }}" == "failure" ]; then
-            FAILED+=("Dart")
-          fi
-          if [ "${{ needs.test-swift.result }}" == "failure" ]; then
-            FAILED+=("Swift")
-          fi
-
-          if [ ${#FAILED[@]} -gt 0 ]; then
-            echo "Tests failed for: ${FAILED[*]}"
-
-            # Create GitHub issue
-            TITLE="fix(release): published package tests failed for v$VERSION"
-            BODY="## Published Package Test Failures
-
-          **Version:** $VERSION
-          **Workflow Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-          **Failed packages:**
-          $(for pkg in "${FAILED[@]}"; do echo "- $pkg"; done)
-
-          ### Next Steps
-          1. Review the workflow logs for detailed error messages
-          2. Check if the packages were published correctly to their respective registries
-          3. Verify platform-specific binary compatibility issues
-          4. Consider yanking and republishing if critical issues are found
-
-          ### Related Links
-          - [PyPI: spikard](https://pypi.org/project/spikard/$VERSION/)
-          - [npm: @spikard/node](https://www.npmjs.com/package/@spikard/node/v/$VERSION)
-          - [RubyGems: spikard](https://rubygems.org/gems/spikard/versions/$VERSION)
-          - [Packagist: goldziher/spikard](https://packagist.org/packages/goldziher/spikard#$VERSION)
-          - [crates.io: spikard](https://crates.io/crates/spikard/$VERSION)
-          - [Hex.pm: spikard](https://hex.pm/packages/spikard)
-          - [Go proxy: github.com/Goldziher/spikard](https://pkg.go.dev/github.com/Goldziher/spikard@v$VERSION)
-          - [npm: @spikard/node-wasm](https://www.npmjs.com/package/@spikard/node-wasm/v/$VERSION)
-          - [Maven Central: dev.spikard:spikard](https://central.sonatype.com/artifact/dev.spikard/spikard/$VERSION)
-          - [Maven Central: dev.spikard:spikard-kotlin](https://central.sonatype.com/artifact/dev.spikard/spikard-kotlin/$VERSION)
-          - [NuGet: Spikard](https://www.nuget.org/packages/Spikard/$VERSION)
-          - [pub.dev: spikard](https://pub.dev/packages/spikard/versions/$VERSION)
-          - [GitHub Release: v$VERSION](https://github.com/Goldziher/spikard/releases/tag/v$VERSION)
-          "
-
-            gh issue create \
-              --title "$TITLE" \
-              --body "$BODY" \
-              --label "type: fix,priority: p0,area: ci-release"
-
-            exit 1
-          else
-            echo "All published package tests passed for version $VERSION"
-          fi
+          The \`Verify\` jobs of the run name each missing package: $RUN_URL"
