@@ -65,15 +65,17 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 ## Server Settings
 
 - `host` / `port` – network binding for the HTTP server. `host` must be an IP address: with `localhost` the server
-  does not start.
+  does not start. With port `0` the system chooses a free port; in Rust, the handle of `App::start` has it
 - `max_body_size` – limit for a request body in bytes. A larger one answers 413
 - `header_read_timeout_ms` – how long a client may take to send the headers of a request. Then the connection closes
 - `response_headers_timeout_ms` – how long a request may take until its response starts. Then it answers 408
 - `max_connections` – how many connections may be open at the same time. Further ones wait
-- `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them
+- `shutdown_timeout_ms` – how long a stop waits for open requests and background tasks. Then it aborts them. See
+  [Stopping a server](../concepts/runtime.md#stopping-a-server)
 - `stop_accept_window_ms` – how long the server accepts connections after it was told to stop. Use it behind a load
   balancer that takes time to notice
-- `handle_signals` – whether SIGINT and SIGTERM stop the server (default: on). A second signal aborts the open requests
+- `handle_signals` – whether SIGINT and SIGTERM stop the server (default: on). A second signal aborts the open requests.
+  A server started with `App::start` in Rust ignores this setting: stop it with its handle
 - `expose_error_details` – whether a 5xx answer says what failed (default: off). Turn it on only for development
 
 A limit that you do not set has its default, and `0` turns it off:
