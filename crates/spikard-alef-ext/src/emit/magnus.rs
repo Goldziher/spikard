@@ -208,7 +208,7 @@ const VERBS: &[(&str, bool)] = &[
 fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExtensionConfig) -> Vec<GeneratedFile> {
     let verbs: Vec<_> = VERBS
         .iter()
-        .map(|(name, body)| context! { name => name, body => body })
+        .map(|(name, body)| context! { name => *name, body => *body })
         .collect();
     let mut signatures = vec![
         ("app", render(env, "app.rbs.jinja", context! { verbs => verbs })),
@@ -216,7 +216,7 @@ fn emit_signatures(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExten
         ("introspection", render(env, "introspection.rbs.jinja", context! {})),
     ];
     if !cfg.error_types.is_empty() {
-        let names: Vec<&str> = cfg.error_types.iter().map(|error| error.name.as_str()).collect();
+        let names: Vec<String> = cfg.error_types.iter().map(|error| error.name.clone()).collect();
         let module = api.crate_name.to_upper_camel_case();
         signatures.push((
             "errors",

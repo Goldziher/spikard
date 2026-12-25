@@ -214,7 +214,10 @@ pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<Generat
         .map(|(name, content)| file(name, (*content).to_owned()))
         .collect();
     for (name, template) in ENTRY_FILES {
-        let content = env.render_str(template, context! { values => VALUE_EXPORTS, types => TYPE_EXPORTS })?;
+        let content = env.render_str(
+            template,
+            context! { values => VALUE_EXPORTS.to_vec(), types => TYPE_EXPORTS.to_vec() },
+        )?;
         files.push(file(name, content));
     }
     Ok(files)

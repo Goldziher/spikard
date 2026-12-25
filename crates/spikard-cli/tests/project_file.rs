@@ -81,6 +81,16 @@ fn failure(work: &Path, exit: i32) -> Value {
     document(&output)["error"].clone()
 }
 
+/// A run for several targets names the schema at the start of each warning.
+fn without_schema_names(mut report: Value) -> Value {
+    for warning in report["warnings"].as_array_mut().into_iter().flatten() {
+        let text = warning.as_str().expect("a warning is a string");
+        let (_, message) = text.split_once("': ").expect("a warning names its schema");
+        *warning = Value::from(message);
+    }
+    report
+}
+
 #[test]
 fn a_target_writes_the_same_files_as_the_equivalent_command() {
     let cases: Vec<_> = generation_cases()
@@ -107,7 +117,12 @@ fn a_target_writes_the_same_files_as_the_equivalent_command() {
         assert_success(&configured);
 
         assert!(tree(&work) == explicit_tree, "{}: the files differ", case.tool);
-        assert_eq!(document(&configured), document(&explicit), "{}", case.tool);
+        assert_eq!(
+            without_schema_names(document(&configured)),
+            document(&explicit),
+            "{}",
+            case.tool
+        );
     }
 }
 

@@ -57,7 +57,7 @@ pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<Gener
             (
                 group,
                 sent(LANGUAGE, group)
-                    .map(|(fixture, _)| fixture.id.as_str())
+                    .map(|(fixture, _)| fixture.id.clone())
                     .collect::<Vec<_>>(),
             )
         })

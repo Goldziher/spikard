@@ -152,7 +152,7 @@ fn emit_app() -> Result<Vec<GeneratedFile>> {
         let content = env
             .render_str(
                 template,
-                context! { verbs => VERBS, verbs_with_body => VERBS_WITH_BODY },
+                context! { verbs => VERBS.to_vec(), verbs_with_body => VERBS_WITH_BODY.to_vec() },
             )
             .with_context(|| format!("failed to render {path}"))?;
         Ok(GeneratedFile {
