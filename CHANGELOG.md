@@ -79,13 +79,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A setting on a route replaces the one of the server: timeout, body limit, rate limit, compression, request ID and credentials. `request_id` with `enabled: false`, and `compression` with both encodings off, turn off the setting of the server for the route.
   - The rate limit counts a request before its credentials are checked, and every rejection by a later step has the CORS headers of its route.
   - An unknown path, and a method that a path does not accept, get the settings of the server. With `jwt_auth` or `api_key_auth` there, a request without credentials gets 401 instead of 404 or 405.
-  - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. The failures are `-32602` for invalid parameters, `-32001` and `-32003` for a request that is not authenticated or not permitted, `-32029` for the rate limit, and `-32603` for the rest.
-- **Breaking:** the hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build.
-- **Breaking:** validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client.
-- **Breaking:** `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns.
+  - A JSON-RPC call runs the rate limit, credentials, hooks and schemas of the route that its method belongs to, also for each item of a batch. The failures are `-32602` for invalid parameters, `-32001` and `-32003` for a request that is not authenticated or not permitted, `-32029` for the rate limit, and `-32603` for the rest. A single call takes one token of the rate limit of the server.
+- **Breaking:** a JSON-RPC call whose handler or hook answers with a 4xx or 5xx status gets an error object instead of a `result`. `error.data.details` has the body of a 4xx.
+- **Breaking:** the hooks of `ServerConfig` and `App` run on every route, in the order of registration. `lifecycle_hooks` on a route only names hooks that the route relies on, and a name that is not registered for its phase stops the build. The `on_response` hooks also run for static files, documents, SSE and WebSocket routes, attached routers, gRPC calls and unknown paths.
+- **Breaking:** validation runs between the `pre_validation` and the `pre_handler` hooks. Both receive the body, and what they change reaches the handler. `pre_handler` no longer runs for an invalid request. An `on_request` hook runs before the body is read; a body that it sets replaces the one of the client on every route.
+- **Breaking:** `on_error` hooks run for every failure from the `on_request` hooks on: a failed hook, 401, 403, a rejected body, a missing dependency, an error of the handler, a panic, and any 5xx response. They do not run for an unknown route or method, the rate limit, a declared `Content-Length` over the limit, or a 4xx response that the handler returns. They run for each JSON-RPC call that fails.
 - **Breaking:** the declared `Content-Type` alone decides how a body is parsed. A form field that occurs more than once is an array, and without a request schema every form value stays text. The body and the content type of a form reach the handler unchanged; its fields are in `RequestData::json`. A multipart body without a boundary answers 400.
 - An empty body on a route with a request schema answers 400 instead of 422.
-- **Breaking:** two routes with the same method and path, and paths that conflict, are an error when the router is built.
+- **Breaking:** two routes with the same method and path, and paths that conflict, are an error when the router is built, also with the routes of an attached router. An attached route at the path of a handler route with a trailing slash answers there.
 - **Breaking (Rust):** `RouterBuilder` replaces `server::build_router_with_handlers` and `server::build_router_with_attached_routers`.
 - A panic anywhere in the request pipeline is a 500 problem with the request ID. A panic in a WebSocket handler closes the connection with code 1011, and a panic in an SSE producer ends that stream. The server logs each of them.
 - `content_length_mismatch` stands for a body that does not have its declared length, also when the client closes the connection early.
@@ -94,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build.
+- `ServerConfig::public_routes` lists the routes that need no credentials of the server. A pattern that matches no route stops the build. A listed route with `authorization` still needs the token of the server.
 - Request bodies with the `Content-Encoding` gzip or brotli are decompressed. The body limit applies to the decompressed size too, and another encoding answers 415.
 
 - `ProblemCode`: the registry of problem codes with status, title and type URI. `ProblemDetails` carries `code` and `errors`.

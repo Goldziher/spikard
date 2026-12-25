@@ -183,12 +183,15 @@ impl App {
     }
 
     /// Register an `on_response` hook, which runs after the handler or a hook that answered.
+    ///
+    /// It also runs for a response without a handler, such as a static file or one of an attached router. The body is
+    /// a stream there, and may be compressed.
     pub fn on_response(&mut self, hook: Arc<dyn ResponseHook>) -> &mut Self {
         self.hooks.add_on_response(hook);
         self
     }
 
-    /// Register an `on_error` hook, which runs when a request fails.
+    /// Register an `on_error` hook, which runs when a request or a JSON-RPC call fails.
     pub fn on_error(&mut self, hook: Arc<dyn ErrorHook>) -> &mut Self {
         self.hooks.add_on_error(hook);
         self

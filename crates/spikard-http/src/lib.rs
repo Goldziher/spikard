@@ -158,6 +158,10 @@ impl Default for StaticFilesConfig {
 }
 
 /// Server configuration
+///
+/// Every request passes the same steps in the same order, whatever route it is for; see
+/// [the request pipeline](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline). A setting of a
+/// route replaces the one of the server at the same step.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerConfig {
@@ -198,7 +202,8 @@ pub struct ServerConfig {
     /// itself. An entry that matches no route is an error when the server is built. The routes of an
     /// attached Axum router are not known by path, so they cannot be listed.
     ///
-    /// A route that has its own `jwt_auth`, `api_key_auth` or `authorization` still requires it.
+    /// A route that has its own `jwt_auth`, `api_key_auth` or `authorization` still requires it. A route with
+    /// `authorization` and no `jwt_auth` of its own reads the claims of the token that `jwt_auth` above checks.
     pub public_routes: Vec<String>,
     /// Static file serving configuration
     pub static_files: Vec<StaticFilesConfig>,

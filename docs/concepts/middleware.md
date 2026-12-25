@@ -18,9 +18,11 @@ Each request passes through the same steps in the same order. The source of the 
 10. **Body read**. The content type decides how the body is parsed.
 11. **Validation**. The `pre_validation` hooks run first, then the validation of the body and the parameters, then the `pre_handler` hooks.
 12. **Handler**. Its dependencies are resolved first.
-13. **Response**. The response is validated, then the `on_response` hooks run.
+13. **Response**. The `on_response` hooks run. The response is not checked against the response schema of the route yet.
 
 A step that rejects a request ends it: the later steps do not run. The `on_error` hooks run when a step from 7 on fails.
+
+Each call of a JSON-RPC request also passes steps 6, 8 and 11 to 13 with the settings of the route that its method belongs to. A single call takes one token of the rate limit of the server, and a batch takes one for each call.
 
 An unknown path passes through the steps too. When the server requires credentials, a request without them gets `401`, not `404`.
 
@@ -50,7 +52,11 @@ When `ServerConfig` has `jwt_auth` or `api_key_auth`, every route requires those
 - `/health` or `/orders/{id}` is one route, written as you registered it.
 - `/docs/*` is every route below `/docs/`, but not `/docs` itself.
 
-A route that has authentication or authorization of its own still requires it. An entry that matches no route is an error when the server is built. The routes of an attached Axum router cannot be listed.
+A route that has authentication or authorization of its own still requires it. A listed route with `authorization` and no `jwt_auth` of its own still needs the token of the server's `jwt_auth`, because the authorization reads its claims. An entry that matches no route is an error when the server is built. The routes of an attached Axum router cannot be listed.
+
+### Attached routers
+
+A route of an attached router that conflicts with another route is an error when the server is built. A handler route also answers at its path with a trailing slash; an attached route at that path takes its place, with the settings of the server.
 
 ## Lifecycle hooks in Rust
 
@@ -60,6 +66,10 @@ Register a hook on `App` with `on_request`, `pre_validation`, `pre_handler`, `on
 - The `lifecycle_hooks` option of a route does not select hooks. It names hooks that the route relies on, and a name that is not registered for its phase is an error when the server is built.
 - A request hook can change the request, and the handler sees the change. It can also answer the request itself: the later request phases and the handler do not run, and the `on_response` hooks do.
 - An `on_request` hook runs before the body is read, so `RequestData::json` returns an error there. Use `pre_validation` to look at the body.
+- An `on_request` hook can set the body. It replaces the one of the client on every route, attached routers and the JSON-RPC endpoint included.
+- The `on_response` hooks run on every route, also for an unknown path. They do not run when a step rejects the request or fails; the `on_error` hooks do. Both run for a 5xx response that a handler returns.
+- A response that does not come from a handler, such as a static file or a page of an attached router, reaches the `on_response` hooks as a stream and may be compressed already. A hook can change its headers or replace its body. One that changes the data of the stream has to remove `Content-Length`.
+- For JSON-RPC, the `on_response` and `on_error` hooks run for each call, and the `on_response` hooks run once more for the HTTP response that carries the results. The response that an `on_error` hook returns for a call is not used, because the client gets an error object.
 - A body that fails validation runs the `pre_validation` hooks and not the `pre_handler` hooks.
 
 ## Custom Tower layers in Rust
