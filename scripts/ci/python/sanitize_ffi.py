@@ -229,16 +229,12 @@ def check_c_abi() -> None:
     report(f"ASan and LSan: {smoke} C smoke test checks passed without a report")
 
 
-def compile_handles(files: dict[str, list[Path]]) -> Path:
-    """Compile the library that creates native handles, against the `spikard` build inside libspikard_jni."""
-    library = TARGET_DIR / "libspikard_jni_handles.so"
+def compile_plant() -> Path:
+    """Compile the library that leaks on purpose."""
+    library = TARGET_DIR / "libspikard_jni_plant.so"
     command: list[str | Path] = ["rustc", TOOLCHAIN, "--edition", "2024", "--crate-type", "cdylib"]
-    command += ["--crate-name", "spikard_jni_handles", "--target", TARGET, *RUST_FLAGS]
-    command += [JNI_TESTS / "handles.rs", "-o", library, "--extern", f"spikard={file_of(files, 'spikard', '.rlib')}"]
-    # The build's own list of files, not a guessed deps/ directory: cargo does not promise its layout. ~keep
-    for directory in sorted({path.parent for paths in files.values() for path in paths}):
-        command += ["-L", f"dependency={directory}"]
-    must_run(command)
+    command += ["--crate-name", "spikard_jni_plant", "--target", TARGET, *RUST_FLAGS]
+    must_run([*command, JNI_TESTS / "plant.rs", "-o", library])
     return library
 
 
@@ -257,7 +253,7 @@ def run_jvm(classes: Path, libraries: tuple[Path, Path], runtime: Path, *argumen
     for old in TARGET_DIR.glob(f"{log.name}.*"):
         old.unlink()
     environment = {"LD_PRELOAD": str(runtime), "ASAN_OPTIONS": f"{JVM_ASAN_OPTIONS}:log_path={log}"}
-    command: list[str | Path] = ["java", "-cp", classes, "dev.spikard.HandleLifecycleTest", *libraries, *arguments]
+    command: list[str | Path] = ["java", "-cp", classes, "dev.spikard.JsonBridgeTest", *libraries, *arguments]
     code, output = run(command, environment, cwd=TARGET_DIR)
     text = "".join(
         path.read_text(encoding="utf-8", errors="replace") for path in sorted(TARGET_DIR.glob(f"{log.name}.*"))
@@ -270,11 +266,10 @@ def run_jvm(classes: Path, libraries: tuple[Path, Path], runtime: Path, *argumen
 
 
 def check_jni() -> None:
-    """Create, use and free every kind of handle through an instrumented libspikard_jni."""
-    files = build_library("spikard-jni")
-    library = file_of(files, "spikard_jni", ".so")
-    handles = compile_handles(files)
-    for built in (library, handles):
+    """Call every method of an instrumented libspikard_jni."""
+    library = file_of(build_library("spikard-jni"), "spikard_jni", ".so")
+    plant = compile_plant()
+    for built in (library, plant):
         require_symbol(built, "__asan_", "it was built without AddressSanitizer")
     if not JNI_EXPORT.search(symbols(library, "-D", "--defined-only")):
         raise CheckError(f"{library.name} exports no SpikardBridge method")
@@ -283,12 +278,12 @@ def check_jni() -> None:
     must_run(["javac", "-Xlint:all", "-d", classes, *sorted(JNI_TESTS.glob("dev/spikard/*.java"))])
     runtime = sanitizer_runtime()
 
-    _, leaks = run_jvm(classes, (library, handles), runtime, "leak")
+    _, leaks = run_jvm(classes, (library, plant), runtime, "leak")
     if not leaks:
         raise CheckError("the planted JNI leak was not detected")
     report("ASan and LSan: found the planted JNI leak")
 
-    output, leaks = run_jvm(classes, (library, handles), runtime)
+    output, leaks = run_jvm(classes, (library, plant), runtime)
     count = checks_run(output)
     if leaks:
         raise CheckError(f"{len(leaks)} leaks in the JNI library:\n" + "\n".join(leaks))
