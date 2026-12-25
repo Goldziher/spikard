@@ -22,6 +22,7 @@ ignored = ["base64", "serde_qs", "tracing", "url"]
 anyhow = "1.0"
 base64 = "0.23"
 bytes = "1.12"
+futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
 http.workspace = true
 indexmap = "2.15"
 jiff = "1.1"

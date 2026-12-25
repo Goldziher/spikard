@@ -6,6 +6,7 @@
 //! This crate declares no Cargo features. Every item, dependency injection included, is always
 //! compiled.
 
+mod claims;
 pub mod di;
 pub mod errors;
 mod host_exception;
@@ -15,11 +16,14 @@ pub mod parameters;
 pub mod problem;
 pub mod problem_code;
 pub mod request_data;
+pub mod response;
 pub mod router;
 pub mod schema_registry;
+mod sse_event;
 pub mod type_hints;
 pub mod validation;
 
+pub use claims::Claims;
 pub use di::{
     Dependency, DependencyContainer, DependencyError, FactoryDependency, FactoryDependencyBuilder,
     ResolvedDependencies, ValueDependency,
@@ -34,6 +38,11 @@ pub use parameters::ParameterValidator;
 pub use problem::{ProblemDetails, ProblemFieldError};
 pub use problem_code::ProblemCode;
 pub use request_data::RequestData;
+pub use response::{
+    ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie, ResponseBody,
+    SameSite, SetCookie, StreamError, TrySendError,
+};
 pub use router::{JsonRpcMethodInfo, Route};
 pub use schema_registry::SchemaRegistry;
+pub use sse_event::{InvalidSseField, SseEvent};
 pub use validation::{SchemaValidator, ValidationError, ValidationErrorDetail};
