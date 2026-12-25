@@ -26,7 +26,6 @@ use super::{DtoConfig, TargetLanguage, detect_primary_protocol, generate_from_op
 use crate::workspace::Workspace;
 use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::AsyncApiV3Spec;
-use heck::ToKebabCase;
 use scythe_core::dialect::SqlDialect;
 use spikard_codegen::backend::{Owner, ProjectFile};
 use spikard_codegen::frontend::Diagnostic;
@@ -396,7 +395,7 @@ impl CodegenEngine {
         assets.extend(render_fixtures(spec, &fixtures_dir, protocol)?);
 
         let app_dir = output.join("apps");
-        let app_name = format!("{}-asyncapi", spec.info.title.to_kebab_case());
+        let app_name = format!("{} asyncapi", spec.info.title.to_lowercase());
         for (language, extension) in [
             (TargetLanguage::Python, "py"),
             (TargetLanguage::TypeScript, "ts"),

@@ -1,11 +1,23 @@
 //! PHP `AsyncAPI` code generation.
 
+use std::path::Path;
+
 use anyhow::{Result, bail};
-use heck::ToSnakeCase;
 use serde_json::Value;
-use spikard_codegen::escape::{IdentifierKind, php};
+use spikard_codegen::escape::{Escaped, IdentifierKind, php};
+use spikard_codegen::paths::output_path;
 
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
+
+/// The file of the first message of `channel`, without its extension, as `render_fixtures` names it.
+fn fixture_name(channel: &ChannelInfo) -> Escaped {
+    let message = channel
+        .message_definitions
+        .first()
+        .map_or(&channel.name, |message| &message.schema_name);
+    let file = output_path(Path::new(""), message, "json");
+    php::string_literal(&file.file_stem().unwrap_or_default().to_string_lossy())
+}
 
 /// PHP `AsyncAPI` code generator
 pub struct PhpAsyncApiGenerator;
@@ -29,7 +41,14 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
         code.push_str(" */\n");
         code.push_str("function loadFixture(string $name): array\n");
         code.push_str("{\n");
-        code.push_str("    $path = __DIR__ . \"/../fixtures/{$name}.json\";\n");
+        let directory = match protocol {
+            "websocket" | "ws" => "websockets",
+            "sse" => "sse",
+            _ => "asyncapi",
+        };
+        code.push_str(&format!(
+            "    $path = __DIR__ . \"/../testing_data/{directory}/{{$name}}.json\";\n"
+        ));
         code.push_str("    if (!file_exists($path)) {\n");
         code.push_str("        throw new RuntimeException(\"Fixture not found: {$path}\");\n");
         code.push_str("    }\n");
@@ -50,7 +69,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                 code.push_str("echo \"Testing WebSocket endpoints...\\n\";\n\n");
 
                 for channel in channels {
-                    let fixture_name = php::string_literal(&channel.name.to_snake_case());
+                    let fixture_name = fixture_name(channel);
                     code.push_str(&format!(
                         "{}\n",
                         php::comment(&format!("Test channel: {}", channel.path), 0)
@@ -84,7 +103,7 @@ impl AsyncApiGenerator for PhpAsyncApiGenerator {
                 code.push_str("echo \"Testing SSE endpoints...\\n\";\n\n");
 
                 for channel in channels {
-                    let fixture_name = php::string_literal(&channel.name.to_snake_case());
+                    let fixture_name = fixture_name(channel);
                     code.push_str(&format!(
                         "{}\n",
                         php::comment(&format!("Test channel: {}", channel.path), 0)

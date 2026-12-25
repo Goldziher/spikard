@@ -7,6 +7,7 @@ use super::schema_index::reference_name;
 use crate::codegen::SchemaRegistry;
 use anyhow::Result;
 use openapiv3::{OpenAPI, Operation, ReferenceOr, Schema};
+use spikard_codegen::escape::{IdentifierKind, elixir};
 
 /// Base trait for `OpenAPI` code generators to eliminate duplication across languages.
 ///
@@ -154,9 +155,9 @@ pub trait OpenApiGenerator {
         }
     }
 
-    /// Format a type name according to language conventions (`PascalCase` by default)
+    /// Format a type name according to language conventions (those of Elixir by default)
     fn format_type_name(&self, name: &str) -> String {
-        heck::ToPascalCase::to_pascal_case(name)
+        elixir::identifier(name, IdentifierKind::Type).to_string()
     }
 
     /// Return the language's default response type (e.g., "dict[str, Any]", "Record<string, unknown>")
