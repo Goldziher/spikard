@@ -332,9 +332,9 @@ impl JsonRpcRouter {
 
 /// Builds the request data for one JSON-RPC call.
 ///
-/// The body is the call's `params` value, an array or an object as sent, and `null` when the call
-/// has none. `raw_body` holds the same value serialized as JSON. Everything else comes from the
-/// HTTP request that carried the call.
+/// The body is the call's `params` value as sent (its shape is not checked here), and `null` when
+/// the call has none. `raw_body` holds the same value serialized as JSON. Everything else comes
+/// from the HTTP request that carried the call.
 fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> RequestData {
     let params = params.unwrap_or(Value::Null);
     RequestData {
