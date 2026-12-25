@@ -5,6 +5,11 @@
 //!
 //! Pure Rust HTTP server with language-agnostic handler trait.
 //! Language bindings (Python, Node, WASM) implement the Handler trait.
+//!
+//! # Cargo features
+//!
+//! This crate declares no Cargo features. The server, gRPC, SSE, WebSocket, background task and
+//! testing modules are left out only when the target is `wasm32`.
 
 pub mod asyncapi;
 pub mod auth;
@@ -12,7 +17,6 @@ pub mod auth;
 pub mod background;
 pub mod bindings;
 pub mod cors;
-#[cfg(feature = "di")]
 pub mod di_handler;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod grpc;
@@ -47,7 +51,6 @@ pub use asyncapi::{
 pub use auth::{Claims, api_key_auth_middleware, authorization_middleware, jwt_auth_middleware};
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
-#[cfg(feature = "di")]
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use grpc::GrpcConfig;
@@ -180,8 +183,7 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
-    /// Dependency injection container (requires 'di' feature)
-    #[cfg(feature = "di")]
+    /// Dependency injection container
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
     pub di_container: Option<std::sync::Arc<spikard_core::di::DependencyContainer>>,
@@ -213,7 +215,6 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
-            #[cfg(feature = "di")]
             di_container: None,
         }
     }
@@ -246,8 +247,6 @@ impl ServerConfig {
 /// The builder provides methods to register dependencies that will be injected into handlers:
 ///
 /// ```ignorerust
-/// # #[cfg(feature = "di")]
-/// # {
 /// use spikard_http::ServerConfig;
 /// use std::sync::Arc;
 ///
@@ -256,21 +255,17 @@ impl ServerConfig {
 ///     .provide_value("app_name", "MyApp".to_string())
 ///     .provide_value("max_connections", 100)
 ///     .build();
-/// # }
 /// ```
 ///
 /// For factory dependencies that create values on-demand:
 ///
 /// ```ignorerust
-/// # #[cfg(feature = "di")]
-/// # {
 /// use spikard_http::ServerConfig;
 ///
 /// let config = ServerConfig::builder()
 ///     .port(3000)
 ///     .provide_value("db_url", "postgresql://localhost/mydb".to_string())
 ///     .build();
-/// # }
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct ServerConfigBuilder {
@@ -425,8 +420,6 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     ///
     /// let config = ServerConfig::builder()
@@ -434,9 +427,7 @@ impl ServerConfigBuilder {
     ///     .provide_value("version", "1.0.0".to_string())
     ///     .provide_value("max_connections", 100)
     ///     .build();
-    /// # }
     /// ```
-    #[cfg(feature = "di")]
     pub fn provide_value<T: Clone + Send + Sync + 'static>(mut self, key: impl Into<String>, value: T) -> Self {
         use spikard_core::di::{DependencyContainer, ValueDependency};
         use std::sync::Arc;
@@ -480,8 +471,6 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     /// use std::sync::Arc;
     ///
@@ -493,9 +482,7 @@ impl ServerConfigBuilder {
     ///         Ok(format!("Pool: {}", url))
     ///     })
     ///     .build();
-    /// # }
     /// ```
-    #[cfg(feature = "di")]
     pub fn provide_factory<F, Fut, T>(mut self, key: impl Into<String>, factory: F) -> Self
     where
         F: Fn(&spikard_core::di::ResolvedDependencies) -> Fut + Send + Sync + Clone + 'static,
@@ -554,8 +541,6 @@ impl ServerConfigBuilder {
     /// # Example
     ///
     /// ```ignorerust
-    /// # #[cfg(feature = "di")]
-    /// # {
     /// use spikard_http::ServerConfig;
     /// use spikard_core::di::ValueDependency;
     /// use std::sync::Arc;
@@ -565,9 +550,7 @@ impl ServerConfigBuilder {
     /// let config = ServerConfig::builder()
     ///     .provide(Arc::new(dep))
     ///     .build();
-    /// # }
     /// ```
-    #[cfg(feature = "di")]
     pub fn provide(mut self, dependency: std::sync::Arc<dyn spikard_core::di::Dependency>) -> Self {
         use spikard_core::di::DependencyContainer;
         use std::sync::Arc;

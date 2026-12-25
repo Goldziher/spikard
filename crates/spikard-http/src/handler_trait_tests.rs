@@ -108,7 +108,6 @@ mod tests {
             cookies: Arc::new(HashMap::new()),
             method: "POST".to_string(),
             path: "/items/123".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -141,7 +140,6 @@ mod tests {
             method: "GET".to_string(),
             path: "/error".to_string(),
 
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -179,7 +177,6 @@ mod tests {
             cookies: Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/api/data".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -204,7 +201,6 @@ mod tests {
             method: "GET".to_string(),
             path: "/api/data".to_string(),
 
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -241,7 +237,6 @@ mod tests {
             cookies: Arc::new(HashMap::new()),
             method: "PUT".to_string(),
             path: "/users/42".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 
@@ -268,7 +263,6 @@ mod tests {
             method: "GET".to_string(),
             path: "/".to_string(),
 
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 

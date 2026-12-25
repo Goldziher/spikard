@@ -166,7 +166,6 @@ impl Handler for DependencyInjectingHandler {
                 cookies: Arc::clone(&request_data.cookies),
                 method: request_data.method.clone(),
                 path: request_data.path.clone(),
-                #[cfg(feature = "di")]
                 dependencies: None,
             };
 
@@ -359,7 +358,6 @@ mod tests {
             cookies: Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }
@@ -1615,7 +1613,6 @@ mod tests {
             cookies: Arc::new(cookies.clone()),
             method: "POST".to_string(),
             path: "/api/users/123".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         };
 

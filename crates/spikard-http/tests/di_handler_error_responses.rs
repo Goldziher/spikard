@@ -1,5 +1,3 @@
-#![cfg(feature = "di")]
-
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
@@ -35,7 +33,6 @@ fn minimal_request_data() -> RequestData {
         cookies: Arc::new(HashMap::new()),
         method: "GET".to_string(),
         path: "/".to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     }
 }

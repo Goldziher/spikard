@@ -7,14 +7,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
-#[cfg(feature = "di")]
 fn build_app(routes: Vec<(Route, Arc<dyn Handler>)>) -> axum::Router {
     build_router_with_handlers(routes, None, None).unwrap()
-}
-
-#[cfg(not(feature = "di"))]
-fn build_app(routes: Vec<(Route, Arc<dyn Handler>)>) -> axum::Router {
-    build_router_with_handlers(routes, None).unwrap()
 }
 
 struct CaptureHandler {

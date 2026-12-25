@@ -8,9 +8,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-#[cfg(feature = "di")]
 use crate::di::ResolvedDependencies;
-#[cfg(feature = "di")]
 use bytes::Bytes;
 
 /// Request data extracted from HTTP request
@@ -36,10 +34,7 @@ pub struct RequestData {
     /// Parsed request body as JSON
     pub body: Value,
     /// Raw request body bytes (optional, for zero-copy access)
-    #[cfg(feature = "di")]
     pub raw_body: Option<Bytes>,
-    #[cfg(not(feature = "di"))]
-    pub raw_body: Option<Vec<u8>>,
     /// Request headers
     pub headers: Arc<HashMap<String, String>>,
     /// Request cookies
@@ -49,7 +44,6 @@ pub struct RequestData {
     /// Request path
     pub path: String,
     /// Resolved dependencies for this request (populated by DI handlers)
-    #[cfg(feature = "di")]
     pub dependencies: Option<Arc<ResolvedDependencies>>,
 }
 
@@ -66,7 +60,6 @@ impl Default for RequestData {
             cookies: Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }
@@ -84,10 +77,7 @@ impl Serialize for RequestData {
         state.serialize_field("validated_params", &self.validated_params)?;
         state.serialize_field("raw_query_params", &*self.raw_query_params)?;
         state.serialize_field("body", &self.body)?;
-        #[cfg(feature = "di")]
         state.serialize_field("raw_body", &self.raw_body.as_ref().map(AsRef::as_ref))?;
-        #[cfg(not(feature = "di"))]
-        state.serialize_field("raw_body", &self.raw_body)?;
         state.serialize_field("headers", &*self.headers)?;
         state.serialize_field("cookies", &*self.cookies)?;
         state.serialize_field("method", &self.method)?;
@@ -160,14 +150,7 @@ impl<'de> Deserialize<'de> for RequestData {
                         }
                         Field::RawBody => {
                             let bytes_vec: Option<Vec<u8>> = map.next_value()?;
-                            #[cfg(feature = "di")]
-                            {
-                                raw_body = bytes_vec.map(Bytes::from);
-                            }
-                            #[cfg(not(feature = "di"))]
-                            {
-                                raw_body = bytes_vec;
-                            }
+                            raw_body = bytes_vec.map(Bytes::from);
                         }
                         Field::Headers => {
                             headers = Some(Arc::new(map.next_value()?));
@@ -196,7 +179,6 @@ impl<'de> Deserialize<'de> for RequestData {
                     cookies: cookies.ok_or_else(|| serde::de::Error::missing_field("cookies"))?,
                     method: method.ok_or_else(|| serde::de::Error::missing_field("method"))?,
                     path: path.ok_or_else(|| serde::de::Error::missing_field("path"))?,
-                    #[cfg(feature = "di")]
                     dependencies: None,
                 })
             }
@@ -249,7 +231,6 @@ mod tests {
             cookies: Arc::new(collections.cookies),
             method: method.to_string(),
             path: path.to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }
@@ -504,10 +485,9 @@ mod tests {
         assert!(data.raw_body.is_none());
     }
 
-    #[cfg(not(feature = "di"))]
     #[test]
     fn test_request_data_raw_body_some() {
-        let raw_body_bytes = vec![1, 2, 3, 4, 5];
+        let raw_body_bytes = Bytes::from_static(&[1, 2, 3, 4, 5]);
         let mut data = create_request_data(
             "/api/test",
             "POST",
@@ -520,7 +500,6 @@ mod tests {
         assert_eq!(data.raw_body, Some(raw_body_bytes));
     }
 
-    #[cfg(not(feature = "di"))]
     #[test]
     fn request_data_serializes_and_deserializes() {
         let mut headers = HashMap::new();
@@ -547,7 +526,7 @@ mod tests {
                 path_params,
             },
         );
-        data.raw_body = Some(vec![9, 8, 7]);
+        data.raw_body = Some(Bytes::from_static(&[9, 8, 7]));
 
         let encoded = serde_json::to_string(&data).expect("serialize RequestData");
         let decoded: RequestData = serde_json::from_str(&encoded).expect("deserialize RequestData");
@@ -563,7 +542,7 @@ mod tests {
         assert_eq!(decoded.headers.get("content-type").unwrap(), "application/json");
         assert_eq!(decoded.cookies.get("session").unwrap(), "abc");
         assert_eq!(decoded.path_params.get("id").unwrap(), "123");
-        assert_eq!(decoded.raw_body, Some(vec![9, 8, 7]));
+        assert_eq!(decoded.raw_body, Some(Bytes::from_static(&[9, 8, 7])));
     }
 
     #[test]

@@ -3,7 +3,6 @@
 
 mod common;
 
-#[cfg(feature = "di")]
 mod di_builder_tests {
     use spikard_core::di::ValueDependency;
     use spikard_http::ServerConfig;
@@ -217,19 +216,6 @@ mod di_builder_tests {
     }
 }
 
-#[cfg(not(feature = "di"))]
-mod no_di_tests {
-    use spikard_http::ServerConfig;
-
-    #[test]
-    fn test_builder_without_di_feature() {
-        let config = ServerConfig::builder().port(3000).host("localhost").build();
-
-        assert_eq!(config.port, 3000);
-        assert_eq!(config.host, "localhost");
-    }
-}
-
 /// Integration tests for common test handlers
 ///
 /// These tests verify that the mock handlers in common module work correctly
@@ -255,7 +241,6 @@ mod common_handler_tests {
             cookies: Arc::new(HashMap::new()),
             method: "GET".to_string(),
             path: "/test".to_string(),
-            #[cfg(feature = "di")]
             dependencies: None,
         }
     }

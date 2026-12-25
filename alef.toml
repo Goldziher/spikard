@@ -237,7 +237,6 @@ core_import = "spikard"
 sources = []
 version_from = "Cargo.toml"
 workspace_root = "."
-features = ["di"]
 auto_path_mappings = false
 path_mappings = { "spikard_core::http" = "spikard" }
 suppress_validation_codes = [
@@ -296,7 +295,6 @@ spikard-graphql = { path = "../spikard-graphql" }
 module_name = "_spikard"
 pip_name = "spikard"
 release_gil = true
-features = ["di"]
 # ~keep Runtime PyPI dependencies rendered into the published wheel's
 # [project].dependencies. msgspec is imported unconditionally by the generated
 # package (converters/schema/datastructures); without it the wheel shipped an
@@ -312,7 +310,6 @@ axum = { version = "0.8", default-features = false }
 
 [crates.node]
 package_name = "@spikard/node"
-features = ["di"]
 exclude_platforms = ["darwin-x64"]
 
 [crates.node.extra_dependencies]
@@ -321,7 +318,6 @@ axum = { version = "0.8", default-features = false }
 
 [crates.ruby]
 gem_name = "spikard"
-features = ["di"]
 exclude_types = ["HandlerResult", "Request", "RequestData"]
 
 [crates.ruby.extra_dependencies]
@@ -335,7 +331,6 @@ output = "packages/ruby/sig/"
 [crates.php]
 extension_name = "spikard_php"
 feature_gate = "extension-module"
-features = ["di"]
 exclude_types = ["TestClient"]
 # ~keep PHP route handlers are registered as request-bound Zend callables, which alef refuses
 # to bridge into `Send + Sync` Rust trait objects by default. spikard's generated bridge stores
@@ -349,7 +344,6 @@ axum = { version = "0.8", default-features = false }
 
 [crates.elixir]
 app_name = "spikard"
-features = ["di"]
 nif_targets = [
   "aarch64-apple-darwin",
   "aarch64-unknown-linux-gnu",
@@ -367,7 +361,6 @@ spikard-http = { path = "../../../../crates/spikard-http" }
 package_name = "@spikard/node-wasm"
 core_crate_override = "spikard-http"
 exclude_extra_dependencies = ["spikard-core", "spikard-http", "spikard-graphql"]
-features = ["di", "wasm"]
 source_crate_remaps = ["spikard-core", "spikard"]
 custom_rust_modules = ["dispatch"]
 exclude_types = [

@@ -18,15 +18,11 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*"]
 [package.metadata.cargo-machete]
 ignored = ["base64", "serde_qs", "tracing", "url"]
 
-[features]
-default = []
-di = ["dep:tokio", "dep:bytes"]
-
 [dependencies]
 anyhow = "1.0"
 base64 = "0.23"
 brotli = "9.1"
-bytes = { version = "1.12", optional = true }
+bytes = "1.12"
 flate2.workspace = true
 http.workspace = true
 indexmap = "2.15"
@@ -37,7 +33,7 @@ serde.workspace = true
 serde_json.workspace = true
 serde_qs = "1.1"
 thiserror = { workspace = true }
-tokio = { version = "1", optional = true, default-features = false, features = ["rt", "macros", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "sync", "time"] }
 tracing.workspace = true
 url = "2.5"
 uuid = "1.30"

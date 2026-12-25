@@ -14,10 +14,7 @@ fn make_request_data() -> RequestData {
             ("filter".to_string(), vec!["active".to_string()]),
         ])),
         body: json!({"name": "spikard", "active": true}),
-        #[cfg(feature = "di")]
         raw_body: Some(bytes::Bytes::from_static(b"{\"name\":\"spikard\",\"active\":true}")),
-        #[cfg(not(feature = "di"))]
-        raw_body: Some(b"{\"name\":\"spikard\",\"active\":true}".to_vec()),
         headers: Arc::new(HashMap::from([
             ("content-type".to_string(), "application/json".to_string()),
             ("x-request-id".to_string(), "req-123".to_string()),
@@ -25,7 +22,6 @@ fn make_request_data() -> RequestData {
         cookies: Arc::new(HashMap::from([("session".to_string(), "abc123".to_string())])),
         method: "POST".to_string(),
         path: "/widgets/42".to_string(),
-        #[cfg(feature = "di")]
         dependencies: None,
     }
 }
