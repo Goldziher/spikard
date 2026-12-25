@@ -1,8 +1,6 @@
-//! Core GrpcHandler trait for language-agnostic gRPC request handling
+//! The trait that a Rust application implements to answer gRPC calls, with its request and response types.
 //!
-//! This module defines the handler trait that language bindings implement
-//! to handle gRPC requests. Similar to the HttpHandler pattern but designed
-//! specifically for gRPC's protobuf-based message format.
+//! No language binding has gRPC handlers (ADR 0037).
 
 use bytes::Bytes;
 use futures_util::StreamExt;
