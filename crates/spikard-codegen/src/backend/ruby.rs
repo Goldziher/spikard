@@ -26,7 +26,9 @@ pub(super) const PROFILE: Profile = Profile {
         HttpMethod::Options,
         HttpMethod::Trace,
     ],
-    reserved_types: &["App", "Dry", "Handlers", "Routes", "Spikard", "Types"],
+    reserved_types: &[
+        "App", "Dry", "Handlers", "Refusals", "Routes", "Security", "Spikard", "Types",
+    ],
     reserved_functions: &[],
     reserved_fields: &[],
     fields: FieldNames::Convention,

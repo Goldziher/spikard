@@ -7,9 +7,11 @@
 use super::{DtoConfig, ElixirGenerator, OpenApiGenerator, PhpGenerator, PythonDtoStyle, TargetLanguage};
 use anyhow::{Context, Result};
 use openapiv3::{OpenAPI, ReferenceOr};
+use serde_json::Value;
 use spikard_codegen::backend::{Backend, Generated, Project, PythonModels};
 use spikard_codegen::frontend::{Diagnostic, DiagnosticKind, Parsed, Support, openapi};
 use spikard_codegen::ir::{Api, HttpMethod, MediaKind, Shape};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 /// What the PHP and Elixir generators read.
@@ -72,6 +74,7 @@ impl Generator {
             let spec = parse_document(&text).with_context(|| parse_failure(schema_path))?;
             let Parsed { api, mut diagnostics } = parsed.supported_by(&PREVIEW_SUPPORT);
             diagnostics.extend(untyped_unions(&api));
+            diagnostics.extend(unchecked_credentials(&api));
             for diagnostic in skipped_path_items(&spec) {
                 // The front end has already reported a reference that leaves the document.
                 if !diagnostics.iter().any(|known| known.pointer == diagnostic.pointer) {
@@ -122,7 +125,25 @@ fn parse_failure(path: &Path) -> String {
 }
 
 fn parse_document(text: &str) -> Result<OpenAPI> {
-    serde_json::from_str(text).or_else(|_| serde_saphyr::from_str(text).context("Failed to parse as JSON or YAML"))
+    serde_json::from_str(text)
+        .or_else(|_| serde_saphyr::from_str(text))
+        .or_else(|error| without_mutual_tls(text).ok_or(error))
+        .context("Failed to parse as JSON or YAML")
+}
+
+/// The document without its mutual TLS schemes, which `openapiv3` rejects because `OpenAPI` 3.0 has none.
+/// `None` if they are not the reason that the document does not parse.
+fn without_mutual_tls(text: &str) -> Option<OpenAPI> {
+    let mut document: Value = serde_json::from_str(text)
+        .or_else(|_| serde_saphyr::from_str(text))
+        .ok()?;
+    let schemes = document.pointer_mut("/components/securitySchemes")?.as_object_mut()?;
+    let declared = schemes.len();
+    schemes.retain(|_, scheme| scheme["type"] != "mutualTLS");
+    if schemes.len() == declared {
+        return None;
+    }
+    serde_json::from_value(document).ok()
 }
 
 /// The preview generators have no type for a union.
@@ -135,6 +156,26 @@ fn untyped_unions(api: &Api) -> impl Iterator<Item = Diagnostic> {
             pointer: definition.pointer.clone(),
             message: format!("the union `{}` accepts any value", definition.name),
         })
+}
+
+/// The preview generators write no authentication.
+fn unchecked_credentials(api: &Api) -> impl Iterator<Item = Diagnostic> {
+    api.operations.iter().filter_map(|operation| {
+        let schemes: BTreeSet<_> = operation
+            .security
+            .iter()
+            .flat_map(|requirement| &requirement.schemes)
+            .map(|scheme| format!("`{}`", scheme.scheme))
+            .collect();
+        (!schemes.is_empty()).then(|| Diagnostic {
+            kind: DiagnosticKind::Unsupported,
+            pointer: operation.pointer.clone(),
+            message: format!(
+                "the generated code does not check credentials: {}",
+                schemes.into_iter().collect::<Vec<_>>().join(", ")
+            ),
+        })
+    })
 }
 
 /// The preview generators do not follow a `$ref` in the place of a path item.

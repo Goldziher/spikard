@@ -9,7 +9,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::order::Order;
-use super::{FieldNames, Inputs, Limits, Part, Profile, schema, union};
+use super::security::{Argument, Checks, Credential, Hook, Security};
+use super::{ARGUMENT_NAMES, FieldNames, Inputs, Limits, Part, Profile, schema, union};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
@@ -26,6 +27,10 @@ pub(super) struct View {
     /// Dependencies first, as far as cycles allow.
     types: Vec<TypeView>,
     operations: Vec<OperationView>,
+    /// What the runtime needs from the application to check credentials.
+    credentials: Vec<Credential>,
+    /// The functions of the user that check credentials.
+    hooks: Vec<Hook>,
     /// Whether the models decode a union that the validation library cannot.
     decodes: bool,
     /// The part of the output to write.
@@ -147,6 +152,7 @@ struct OperationView {
     body: Option<BodyView>,
     response: Option<Expression>,
     status: u16,
+    security: Checks,
 }
 
 #[derive(Serialize)]
@@ -197,8 +203,10 @@ impl View {
             .map(|definition| builder.definition(definition))
             .collect();
         let type_uses = std::mem::take(&mut builder.uses);
-        let operations = builder.operations(&mut type_names);
+        let mut security = Security::new(api, profile);
+        let operations = builder.operations(&mut type_names, &mut security);
         let operation_uses = builder.uses;
+        let (credentials, hooks) = security.into_parts();
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
@@ -206,6 +214,8 @@ impl View {
             decodes: type_uses.contains("decoded"),
             types,
             operations,
+            credentials,
+            hooks,
             part: Part::Sketch,
             uses: type_uses.union(&operation_uses).copied().collect(),
             type_uses,
@@ -708,7 +718,7 @@ impl<'a> Builder<'a, '_> {
         );
     }
 
-    fn operations(&mut self, type_names: &mut Scope) -> Vec<OperationView> {
+    fn operations(&mut self, type_names: &mut Scope, security: &mut Security<'a>) -> Vec<OperationView> {
         let mut functions = Scope::new(self.profile.language);
         for name in self.profile.reserved_functions {
             functions.reserve(name);
@@ -718,7 +728,7 @@ impl<'a> Builder<'a, '_> {
             .iter()
             .filter_map(|operation| match &operation.binding {
                 OperationBinding::Http { method, path } if self.profile.support.methods.contains(method) => {
-                    Some(self.operation(operation, *method, path, &mut functions, type_names))
+                    Some(self.operation(operation, *method, path, &mut functions, type_names, security))
                 }
                 _ => None,
             })
@@ -732,12 +742,25 @@ impl<'a> Builder<'a, '_> {
         path: &str,
         functions: &mut Scope,
         type_names: &mut Scope,
+        security: &mut Security<'a>,
     ) -> OperationView {
         let mut path = path.to_owned();
         let (parameters, parameter_schema) = self.parameters(operation, &mut path);
         let response = success(&operation.responses);
+        let name = functions.claim(&operation.id, IdentifierKind::Function);
+        let arguments: Vec<_> = parameters
+            .iter()
+            .map(|parameter| Argument {
+                name: parameter.name.clone(),
+                wire: parameter.wire.clone(),
+                location: parameter.location,
+            })
+            .collect();
+        let security = security.checks(operation, &arguments, functions, self.diagnostics);
+        self.uses.extend(security.uses());
         OperationView {
-            name: functions.claim(&operation.id, IdentifierKind::Function),
+            name,
+            security,
             id: operation.id.clone(),
             method: match self.profile.language {
                 Language::Rust => Some(Language::Rust.identifier(method.as_str(), IdentifierKind::Variant)),
@@ -790,9 +813,7 @@ impl<'a> Builder<'a, '_> {
     /// `path` to the names of the arguments.
     fn parameters(&mut self, operation: &'a Operation, path: &mut String) -> (Vec<ParameterView>, Option<String>) {
         let mut names = Scope::new(self.profile.language);
-        // An argument of its own, names that the Python runtime gives a meaning, and names in the
-        // code around the arguments.
-        for name in ["body", "request", "req", "self", "api_handlers"] {
+        for name in ARGUMENT_NAMES {
             names.reserve(name);
         }
         let validated = matches!(self.profile.inputs, Inputs::Request { validated: true });

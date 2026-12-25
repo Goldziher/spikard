@@ -2,9 +2,9 @@
 
 use axum::body::Body;
 use axum::http::{Response, StatusCode};
-use spikard::{HandlerResult, RequestContext};
+use spikard::{AppError, HandlerResult, RequestContext};
 
-use super::routes::Handlers;
+use super::routes::{Credentials, Handlers, Security};
 
 /// Implement the operations here.
 pub struct ApiHandlers;
@@ -25,6 +25,36 @@ impl Handlers for ApiHandlers {
     async fn upload_label(&self, _context: RequestContext) -> HandlerResult {
         not_implemented()
     }
+
+    async fn authorize_api_key_auth(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+}
+
+/// What the runtime needs to check credentials, from the environment.
+///
+/// # Errors
+///
+/// Fails when a variable is not set.
+pub fn security() -> Result<Security, AppError> {
+    Ok(Security {
+        bearer_auth: spikard::JwtAuthConfig {
+            enabled: true,
+            secret: Some(required("BEARER_AUTH_JWT_SECRET")?),
+            public_key: None,
+            algorithm: "HS256".to_owned(),
+            audience: None,
+            issuer: None,
+            leeway: 0,
+        },
+    })
+}
+
+fn required(variable: &str) -> Result<String, AppError> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
 }
 
 fn not_implemented() -> HandlerResult {
