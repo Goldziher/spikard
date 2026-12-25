@@ -1,0 +1,75 @@
+# Support matrix
+
+This page shows what each language binding exports, which fixtures its test suite passes, and where to install it.
+The docs build writes every table. {{ support.source }}
+
+Spikard is experimental. The tiers describe the plan for 1.0.0 in
+[ADR 0026](../adr/0026-tier-the-language-bindings-for-v1-0-0.md), and most bindings do not meet their tier yet.
+[Promote a binding](../contributing/promote-a-binding.md) lists what each tier needs.
+
+## Bindings
+
+From 1.0.0, a Tier 1 package has the version of the workspace. A Tier 2 or Tier 3 package is a pre-release of that
+version. All 0.x releases are experimental, whatever the tier.
+
+{{ support.bindings }}
+
+"Oldest runtime" is the minimum that the package manifest sets. "Code generation" is what the CLI is planned to
+guarantee for the language at 1.0.0 ([ADR 0032](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)).
+[Platform support](platform-support.md) lists the CPU, C library and language versions of every prebuilt package.
+
+## Exported features
+
+"yes" means that the binding exports every member the feature needs, and "2 of 3" that one is missing. An exported
+member can still be broken. The test results below show whether it works.
+
+### Tier 1 exports
+
+{{ support.exports.1 }}
+
+### Tier 2 exports
+
+{{ support.exports.2 }}
+
+### Tier 3 exports
+
+{{ support.exports.3 }}
+
+## Test results
+
+Each row is a fixture category and links to its fixtures. The first row of a table names the kind of each suite and
+links to it. A **real binding** suite starts the server of the binding and sends it requests. A **contract** suite sends
+them to a mock server that is written in Rust, so its result does not show that the binding can serve a request
+([ADR 0034](../adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md)). Only real binding suites count towards
+a tier.
+
+- **pass**: every test of the category passed. "pass (4 of 6)" means that the suite cannot run two of the fixtures.
+- **3 failed**: three tests of the category failed.
+- **not tested**: the suite can run none of the fixtures.
+- **no result**: the suite did not run, or did not run every fixture it should.
+- **no suite**: the binding has no generated suite.
+
+### Tier 1 tests
+
+{{ support.tests.1 }}
+
+### Tier 2 tests
+
+{{ support.tests.2 }}
+
+### Tier 3 tests
+
+{{ support.tests.3 }}
+
+## Missing capabilities
+
+The fixtures in these categories need something that the public API of the binding does not have. Their tests run and
+fail.
+
+{{ support.gaps }}
+
+## Skipped fixtures
+
+These fixtures are not tested, for a reason other than a missing capability.
+
+{{ support.skips }}

@@ -47,14 +47,117 @@ REGISTRIES = {
     "nuget": ["Spikard"],
     "pub": ["spikard"],
 }
-PLATFORMS = '[bindings.python]\ntier = 1\nruntimes = ["3.11", "3.12"]\n\n' + "\n".join(
-    f"[registries.{name}]\npackages = {json.dumps(packages)}\n" for name, packages in REGISTRIES.items()
+KINDS = {"npm-wasm": "npm", "maven-java": "maven", "maven-kotlin": "maven", "maven-android": "maven"}
+PLATFORMS = """
+[targets.linux]
+label = "Linux"
+support = "required"
+primary = true
+
+[targets.musl]
+label = "Linux (musl)"
+support = "required"
+primary = false
+
+[bindings.python]
+tier = 1
+runtimes = ["3.11", "3.12"]
+
+[bindings.c-ffi]
+tier = 2
+runtimes = []
+
+[languages.python]
+runtime = "Python"
+natives = "python"
+registry = "pypi"
+codegen = "guaranteed"
+
+[languages.typescript]
+tier = 1
+runtime = "Node"
+platforms = ["any"]
+registry = "npm"
+codegen = "guaranteed"
+
+[languages.ffi]
+runtime = "none"
+natives = "c-ffi"
+registry = "crates"
+codegen = "none"
+
+""" + "\n".join(
+    f"[registries.{name}]\nkind = {json.dumps(KINDS.get(name, name))}\npackages = {json.dumps(packages)}\n"
+    for name, packages in REGISTRIES.items()
 )
+SUPPORT_PAGE = "docs/reference/support-matrix.md"
+REFERENCE = "#### RouteBuilder\n\n###### cors()\n\n#### ServerConfig\n\n| `port?` | `int` |\n"
+SUPPORT = {
+    "scripts/ci/python/docs_support_matrix.toml": """
+[[features]]
+name = "Routing"
+tiers = [1, 2]
+exports = ["App.get|App.route", "App.post"]
+categories = ["http_methods"]
+
+[[features]]
+name = "CORS"
+tiers = [1]
+exports = ["RouteBuilder.cors", "ServerConfig.port"]
+categories = ["cors"]
+
+[[features]]
+name = "Hooks"
+tiers = []
+exports = ["App.on_request"]
+categories = ["hooks"]
+
+[bindings.python]
+page = "api-python.md"
+app = ["packages/python/spikard/old_app.py|packages/python/spikard/app.py"]
+suite = "python"
+
+[bindings.typescript]
+page = "api-typescript.md"
+app = ["crates/spikard-node/app.d.ts"]
+suite = "node"
+
+[bindings.ffi]
+page = "api-c.md"
+app = ["crates/spikard-ffi/include/spikard.h"]
+""",
+    "docs/reference/api-python.md": REFERENCE,
+    "docs/reference/api-typescript.md": REFERENCE,
+    "docs/reference/api-c.md": "#### SPIKARDRouteBuilder\n\n###### spikard_route_builder_cors()\n",
+    "packages/python/spikard/app.py": "class App:\n    def get(self): ...\n\n    def post(self): ...\n",
+    "crates/spikard-node/app.d.ts": "export class App {\n  get<T>(path: string): void;\n  post(path: string): void;\n}\n",
+    "crates/spikard-ffi/include/spikard.h": "int32_t spikard_app_get(Handle owner);\nvoid spikard_free(void);\n",
+    "crates/spikard/src/lib.rs": "impl App { pub fn on_request(&mut self) {} }\n",
+    "crates/spikard-wasm/package.json": '{"engines": {"node": ">= 22"}}\n',
+    "crates/spikard-e2e-http/binding-gaps.json": json.dumps(
+        {
+            "contract_suites": {"node": "Runs against the mock server."},
+            "gaps": [
+                {"capability": "hooks", "categories": ["hooks"], "bindings": ["python"], "reason": "No API | yet."}
+            ],
+        }
+    ),
+    "fixtures/skips.toml": '[[skip]]\nfixtures = ["cors_null"]\nlanguages = ["python"]\nreason = "Not possible."\n\n'
+    '[[skip]]\ncategory = "hooks"\nlanguages = ["python"]\nreason = "No API."\n',
+    "fixtures/http_methods.json": '[{"id": "01_get_works"}, {"id": "02_post_works"}]',
+    "fixtures/cors.json": '[{"id": "cors_max_age", "category": "cors"}, {"id": "cors_null", "category": "cors"}]',
+    "fixtures/hooks.json": '[{"id": "hook_runs", "category": "hooks"}]',
+    "fixtures/schema.json": "{}",
+    SUPPORT_PAGE: "# Support matrix\n\n{{ support.source }}\n\n{{ support.bindings }}\n\n{{ support.exports.1 }}\n\n"
+    "{{ support.exports.2 }}\n\n{{ support.tests.1 }}\n\n{{ support.tests.2 }}\n\n{{ support.gaps }}\n\n"
+    "{{ support.skips }}\n",
+}
 STUB = """#!{python}
 import pathlib, sys
-site = pathlib.Path("site/getting-started/installation")
-site.mkdir(parents=True)
-(site / "index.html").write_text(pathlib.Path("docs/getting-started/installation.md").read_text())
+for page in ("getting-started/installation", "reference/support-matrix"):
+    site = pathlib.Path("site") / page
+    site.mkdir(parents=True)
+    (site / "index.html").write_text(pathlib.Path("docs", page + ".md").read_text())
 print("stub", *sys.argv[1:])
 """
 
@@ -64,8 +167,8 @@ def cargo(version: str) -> str:
     return f'[workspace.package]\nversion = "{version}"\nrust-version = "1.99"\n'
 
 
-class DocsBuildTests(unittest.TestCase):
-    """Build a small tree that passes, then break one source per case."""
+class DocsTree(unittest.TestCase):
+    """A small tree that passes every check."""
 
     def setUp(self) -> None:
         """Write an example, the pages that use it, and the files that hold the facts."""
@@ -76,7 +179,7 @@ class DocsBuildTests(unittest.TestCase):
         self.write("CHANGELOG.md", "# Changelog\n\n## [0.18.0]\n\n## [0.17.2]\n")
         self.write("platforms.toml", PLATFORMS)
         self.write("zensical.toml", '[project]\nsite_name = "Test"\n')
-        for name, text in MANIFESTS.items():
+        for name, text in (MANIFESTS | SUPPORT).items():
             self.write(name, text)
         self.write(
             "alef.toml",
@@ -146,12 +249,16 @@ class DocsBuildTests(unittest.TestCase):
         assert message in output, output
         assert "\n1 problems\n" in output, output
 
+
+class DocsBuildTests(DocsTree):
+    """Break one source of the tree per case."""
+
     def test_sourced_tree_passes_and_prints_its_counts(self) -> None:
         """The check passes, and says how much it looked at."""
         status, output = self.run_docs("check")
         assert status == 0, output
         assert "regions  1 extracted from 1 example files" in output
-        assert "pages    6 checked" in output
+        assert "pages    7 checked" in output
         assert "1 from a region, 2 shell, configuration or output" in output
 
     def test_region_is_extracted_without_its_indentation(self) -> None:
@@ -308,7 +415,12 @@ class DocsBuildTests(unittest.TestCase):
         """The release tables, the manifests, the tier notice and alef.toml state the same values."""
         cases = (
             ("platforms.toml", 'runtimes = ["3.11", ', "runtimes = [", "python starts at 3.12"),
-            ("platforms.toml", "tier = 1", "tier = 2", "python is tier 1, but platforms.toml says 2"),
+            (
+                "platforms.toml",
+                "[bindings.python]\ntier = 1",
+                "[bindings.python]\ntier = 2",
+                "python is tier 1, but platforms.toml says 2",
+            ),
             ("alef.toml", 'package_name = "spikard"', 'package_name = "other"', "README names other, not spikard"),
             ("README.md", "<badge>", "<other>", "README.md: out of date"),
             (FACTS, "3.11", "3.10", f"{FACTS}: out of date"),
@@ -351,6 +463,8 @@ class DocsBuildTests(unittest.TestCase):
                 assert self.read("target/docs-site/docs/llms.txt") == f"dev.spikard:spikard-kotlin:{version}\n"
                 assert self.read("target/docs-site/CHANGELOG.md") == self.read("CHANGELOG.md")
         assert self.read(INSTALL) == page
+        moved = self.read("site/reference/feature-parity/index.html")
+        assert 'content="0; url=../../reference/support-matrix/"' in moved
 
     def test_build_stops_when_the_check_fails(self) -> None:
         """No site is built from an unsourced page."""

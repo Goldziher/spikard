@@ -12,7 +12,8 @@ Usage:
 - a region that no page or README includes, an include that no snippet resolves, and a snippet that differs from its
   region;
 - a version of Spikard typed into a page or a README template, and a variable that docs_facts.py does not define;
-- a value that two files state differently, and a README.md or facts partial that is out of date.
+- a value that two files state differently, and a README.md or facts partial that is out of date;
+- a table row typed into the support matrix page, whose tables docs_support_matrix.py generates.
 
 `render` writes the snippets, the facts partial and README.md, and removes finished entries from the list. `build` runs
 the check, then builds the site into site/ from a copy of docs/ in which every variable has its value. `serve` does the
@@ -35,6 +36,7 @@ from pathlib import Path
 
 import docs_facts
 import docs_regions
+import docs_support_matrix
 from docs_snippet_check import check_includes
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -44,8 +46,11 @@ SITE = "site"
 CONFIG = "zensical.toml"
 CHANGELOG = "CHANGELOG.md"
 LLMS = "docs/llms.txt"
+SUPPORT_PAGE = "docs/reference/support-matrix.md"
 POLL_SECONDS = 1.0
 EXIT_NOTHING_CHECKED = 2
+# Pages that moved, from the old address to the new one. ~keep
+REDIRECTS = {"reference/feature-parity": "reference/support-matrix"}
 
 # Decision records quote other designs, and alef generates these reference pages from the Rust API. ~keep
 GENERATED = (
@@ -72,6 +77,11 @@ CONSTRAINT = r"(?:~>\s*|\^|@|:|/v|<version>|from: \"|--version[ =])"
 
 INCLUDE_RE = re.compile(r'^[ \t]*--8<--[ \t]+"([^"]+)"', re.MULTILINE)
 RELEASED_RE = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
+
+
+def load_facts(root: Path) -> dict[str, str]:
+    """The value of every variable a page can name."""
+    return docs_facts.load(root) | docs_support_matrix.variables(root)
 
 
 def sources(root: Path) -> list[Path]:
@@ -173,6 +183,14 @@ def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
         if name.startswith("docs/"):
             used.update(docs_facts.VARIABLE_RE.findall(text))
             problems += [f"{name}: unknown variable {left}" for left in docs_facts.render(text, facts)[1]]
+    support = (root / SUPPORT_PAGE).read_text(encoding="utf-8") if (root / SUPPORT_PAGE).is_file() else ""
+    if re.search(r"^\s*\|", support, re.MULTILINE):
+        problems.append(f"{SUPPORT_PAGE}: holds a typed table row; docs_support_matrix.py generates the tables")
+    problems += [
+        f"{SUPPORT_PAGE}: does not show {name}"
+        for name in facts
+        if name.startswith("support.") and name not in docs_facts.VARIABLE_RE.findall(support)
+    ]
     readme, left = docs_facts.render_readme(root, facts)
     problems += [f"{docs_facts.README_TEMPLATE}: unknown variable {expression}" for expression in left]
     for name, expected in ((docs_facts.README, readme), (docs_facts.FACTS_PARTIAL, docs_facts.facts_partial(facts))):
@@ -193,7 +211,7 @@ def check(root: Path) -> int:
     problems += check_includes(root, [page for page in pages if page.is_relative_to(root / "docs")])
     blocks, found = check_blocks(root, regions)
     problems += found
-    uses, found = check_facts(root, docs_facts.load(root))
+    uses, found = check_facts(root, load_facts(root))
     problems += found
     for problem in dict.fromkeys(problems):
         print(problem)
@@ -246,7 +264,7 @@ def render(root: Path) -> int:
 
 def stage(root: Path) -> Path:
     """Copy the site sources, with every variable replaced, and return the directory of the copy."""
-    facts = docs_facts.load(root)
+    facts = load_facts(root)
     target = root / STAGE
     rendered = {page for page in (*sources(root), root / LLMS) if page.is_relative_to(root / "docs")}
     files = [root / CONFIG, *(path for path in (root / "docs").rglob("*") if path.is_file())]
@@ -269,6 +287,21 @@ def stage(root: Path) -> Path:
     return target
 
 
+def write_redirects(site: Path) -> None:
+    """Send the readers of a page that moved to its new address."""
+    for old, new in REDIRECTS.items():
+        if not (site / new / "index.html").is_file():
+            raise docs_facts.FactError(f"the redirect from {old} leads to {new}, which the site does not have")
+        target = f"{'../' * (old.count('/') + 1)}{new}/"
+        page = (
+            '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Page moved</title>\n'
+            f'<link rel="canonical" href="{target}">\n<meta name="robots" content="noindex">\n'
+            f'<meta http-equiv="refresh" content="0; url={target}">\n</head>\n'
+            f'<body><a href="{target}">This page moved.</a></body>\n</html>\n'
+        )
+        write(site / old / "index.html", page.encode())
+
+
 def build(root: Path, options: list[str]) -> int:
     """Check, then build the site."""
     if status := check(root):
@@ -282,6 +315,7 @@ def build(root: Path, options: list[str]) -> int:
     if not pages:
         print(f"error: zensical wrote no page to {STAGE}/{SITE}", file=sys.stderr)
         return EXIT_NOTHING_CHECKED
+    write_redirects(target / SITE)
     shutil.rmtree(root / SITE, ignore_errors=True)
     shutil.move(target / SITE, root / SITE)
     print(f"built    {pages} pages in {SITE}/")
@@ -290,7 +324,7 @@ def build(root: Path, options: list[str]) -> int:
 
 def modified(root: Path) -> dict[Path, int]:
     """The modification time of every file that a page can depend on."""
-    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS)
+    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS, docs_support_matrix.RESULTS)
     files = [root / name for name in names] + [path for path in (root / "docs").rglob("*") if path.is_file()]
     return {path: path.stat().st_mtime_ns for path in files if path.is_file()}
 

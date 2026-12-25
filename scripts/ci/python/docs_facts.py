@@ -70,6 +70,7 @@ MINIMUMS = {
     "swift": ("Package.swift", r"^// swift-tools-version:\s*([\d.]+)"),
     "macos": ("Package.swift", r"\.macOS\(\.v(\d+)"),
     "zig": ("packages/zig/build.zig.zon", r'\.minimum_zig_version = "([\d.]+)"'),
+    "wasm": ("crates/spikard-wasm/package.json", r'"node": ">=\s*([\d.]+)"'),
     "rust": (CARGO, r'^rust-version = "([\d.]+)"'),
 }
 # What the pages call the languages of the tier partial. ~keep
@@ -156,7 +157,8 @@ def load(root: Path) -> dict[str, str]:
 def problems(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
     """Compare the facts with the other files that state them. Returns the number compared and the differences."""
     compared, found = 0, []
-    bindings = tomllib.loads(read(root, PLATFORMS))["bindings"]
+    platforms = tomllib.loads(read(root, PLATFORMS))
+    bindings = platforms["bindings"]
     for name, binding in bindings.items():
         minimum = facts.get(f"minimum.{name}")
         if minimum is not None and binding["runtimes"]:
@@ -165,7 +167,7 @@ def problems(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
                 manifest = MINIMUMS[name][0]
                 found.append(f"{PLATFORMS}: {name} starts at {binding['runtimes'][0]}, but {manifest} says {minimum}")
     for language, tier in language_tiers(root).items():
-        binding = bindings.get(TIER_BINDINGS.get(language, language))
+        binding = bindings.get(TIER_BINDINGS.get(language, language), platforms["languages"].get(language))
         if binding is not None:
             compared += 1
             if binding["tier"] != tier:

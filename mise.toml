@@ -639,9 +639,15 @@ run = "python3 scripts/ci/python/docs_build.py render"
 description = "Check that every code block, version and coordinate in the docs comes from its source"
 run = [
   "python3 scripts/tests/test_docs_build.py",
+  "python3 scripts/tests/test_docs_support_matrix.py",
   "python3 scripts/ci/python/docs_snippet_check.py",
   "python3 scripts/ci/python/docs_build.py check",
 ]
+
+[tasks."docs:support:check"]
+description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
+# Needs target/support-results.json, which `docs_support_matrix.py collect` writes from the e2e reports of CI. ~keep
+run = "python3 scripts/ci/python/docs_support_matrix.py check"
 
 [tasks."docs:build"]
 description = "Check the documentation sources and build the site"
