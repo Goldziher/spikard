@@ -119,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Elixir OpenAPI routes and handlers use the same path parameter name.
 - PHP OpenAPI controllers are written in a stable order.
 - The PHP AsyncAPI test app loads the fixture files that Spikard generates.
-- GraphQL Python output no longer moves description lines that start with `from ` or `import ` into the import block.
+- GraphQL Python output no longer moves description lines that start with `from` or `import` into the import block.
 
 ### Removed
 
