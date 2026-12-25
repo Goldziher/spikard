@@ -1,5 +1,6 @@
 """Show that the docs claims check passes on the committed pages and fails on each false claim."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ci/python/docs_claims_check.py"
 BLOB = "https://github.com/Goldziher/spikard/blob/main"
 PINNED = f"https://github.com/tokio-rs/axum/blob/{'a' * 40}/README.md"
+TIER = "partials/tier.md.jinja"
+# Lower bounds, a little under the committed counts, so a pattern that stops matching fails the test. ~keep
+MINIMUM_COUNTS = {
+    "cited paths": 14,
+    "features": 40,
+    "roadmap rows": 45,
+    "sourced statements": 20,
+    "crates outside the stable set": 5,
+    "generated binding READMEs": 15,
+}
 ISSUE = "[#1](https://github.com/Goldziher/spikard/issues/1)"
 
 
@@ -43,6 +54,11 @@ class DocsClaimsTests(unittest.TestCase):
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write("templates/readme/root.md", "# Title\n{% include 'partials/badges.html.jinja' %}\nText\n")
         self.write("README.md", "# Title\n<badge>\nText\n")
+        self.write("crates/spikard-codegen/Cargo.toml", '[package]\nname = "spikard-codegen"\n')
+        self.write("crates/spikard-codegen/README.md", "> [!IMPORTANT]\n> **Internal crate.** No promise.\n")
+        self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\n')
+        self.write("templates/readme/python.md", f"{{% include '{TIER}' %}}\n")
+        self.write(f"templates/readme/{TIER}", '{% if language in ["python"] %}\n> Tier 1\n{% endif %}\n')
 
     def write(self, name: str, text: str) -> None:
         """Write one file of the fixture tree."""
@@ -69,10 +85,15 @@ class DocsClaimsTests(unittest.TestCase):
         assert "\n1 problems\n" in output
 
     def test_committed_pages_pass(self) -> None:
-        """The real pages hold, and the check examined a plausible number of claims."""
+        """The real pages hold, and the check examined at least the claims it is known to find."""
         code, output = self.check(ROOT)
         assert code == 0, output
         assert "\n0 problems\n" in output
+        for noun, minimum in MINIMUM_COUNTS.items():
+            with self.subTest(noun=noun):
+                count = re.search(rf"\b(\d+) {noun}\b", output)
+                assert count, output
+                assert int(count.group(1)) >= minimum, output
 
     def test_valid_tree_passes(self) -> None:
         """The fixture tree is valid before a case breaks it."""
@@ -83,6 +104,23 @@ class DocsClaimsTests(unittest.TestCase):
         """The manifest path the old versioning page cited is reported."""
         self.append("docs/concepts/versioning.md", "- `packages/typescript/package.json`\n")
         self.assert_reported("cited path does not exist: packages/typescript/package.json")
+
+    def test_missing_cited_path_without_an_existing_directory_fails(self) -> None:
+        """A path is reported when even its top-level directory, or a root file, does not exist."""
+        page = (self.root / "docs/concepts/versioning.md").read_text(encoding="utf-8")
+        for path in ("bindings/node/package.json", "crate/spikard/Cargo.toml", "Cargoo.toml", "crates/nope", "gone/"):
+            with self.subTest(path=path):
+                self.write("docs/concepts/versioning.md", f"{page}\nSee `{path}`.\n")
+                self.assert_reported(f"cited path does not exist: {path}")
+
+    def test_code_that_is_not_a_path_is_ignored(self) -> None:
+        """Commands, identifiers and the generated-project file are not repository paths."""
+        self.append(
+            "docs/concepts/versioning.md",
+            "`mise run docs:check`, `spikard.toml`, `#[non_exhaustive]`, `unstable-*`, `https://semver.org/x`\n",
+        )
+        code, output = self.check(self.root)
+        assert code == 0, output
 
     def test_missing_link_target_fails(self) -> None:
         """A dead relative link is reported."""
@@ -152,6 +190,29 @@ class DocsClaimsTests(unittest.TestCase):
         """An edit to only one of the two files is reported with its line."""
         self.write("README.md", "# Title\n<badge>\nOther text\n")
         self.assert_reported("README.md: differs from templates/readme/root.md at line 3")
+
+    def test_crate_readme_without_notice_fails(self) -> None:
+        """A crate outside the stable set that does not say so is reported."""
+        self.write("crates/spikard-codegen/README.md", "# spikard-codegen\n")
+        self.assert_reported("crates/spikard-codegen/README.md: no preview or internal notice")
+
+    def test_crate_without_readme_fails(self) -> None:
+        """A crate outside the stable set needs a README, unless its manifest declares that it has none."""
+        self.write("crates/spikard-new/Cargo.toml", '[package]\nname = "spikard-new"\n')
+        self.assert_reported("crates/spikard-new: no README with a preview or internal notice")
+        self.write("crates/spikard-new/Cargo.toml", '[package]\nname = "spikard-new"\nreadme = false\n')
+        code, output = self.check(self.root)
+        assert code == 0, output
+
+    def test_readme_template_without_tier_fails(self) -> None:
+        """A binding README template that leaves the tier notice out is reported."""
+        self.write("templates/readme/python.md", "# Python\n")
+        self.assert_reported("templates/readme/python.md: does not include partials/tier.md.jinja, needed for python")
+
+    def test_language_without_tier_fails(self) -> None:
+        """A binding that the tier notice does not name is reported."""
+        self.append("alef.toml", '[crates.readme.languages.ruby]\ntemplate = "python.md"\n')
+        self.assert_reported("templates/readme/partials/tier.md.jinja: names no tier for ruby")
 
     def test_production_claim_fails(self) -> None:
         """A page that calls the project ready for production is reported."""
