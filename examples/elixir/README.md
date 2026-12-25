@@ -36,5 +36,5 @@ Test all examples with `mise run examples:elixir`, which does these steps itself
 | Dependency injection | A Tier 1 feature, and dependencies can be registered only in Rust | [#236](https://github.com/Goldziher/spikard/issues/236) |
 | SSE | A Tier 1 feature, and event producers can be written only in Rust | [#237](https://github.com/Goldziher/spikard/issues/237) |
 | WebSocket | A Tier 1 feature, and handlers can be written only in Rust | [#238](https://github.com/Goldziher/spikard/issues/238) |
-| Schema from a type | `RouteBuilder.request_schema_json/2` takes JSON text only | None |
+| Schema from a type | The `body` option of a route takes a JSON Schema, as a map or as JSON text | None |
 | Agent tool server | A Tier 1 feature that no package has yet | [#361](https://github.com/Goldziher/spikard/issues/361), [#372](https://github.com/Goldziher/spikard/issues/372) |

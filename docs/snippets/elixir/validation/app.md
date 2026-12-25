@@ -1,5 +1,5 @@
 ```elixir
-alias Spikard.{App, Method, RouteBuilder}
+alias Spikard.App
 
 order_schema = """
 {
@@ -12,15 +12,10 @@ order_schema = """
 }
 """
 
-create_order =
-  Method.post()
-  |> RouteBuilder.new("/orders")
-  |> RouteBuilder.request_schema_json(order_schema)
-
 app =
   App.new()
   # An invalid body gets a 422 response and never reaches the handler.
-  |> App.route(create_order, fn request -> %{status_code: 200, content: request.body, headers: %{}} end)
+  |> App.post("/orders", fn request -> %{status_code: 200, content: request.body, headers: %{}} end, body: order_schema)
 
 # `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
 :ok = App.run(app)

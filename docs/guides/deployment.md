@@ -55,9 +55,8 @@ Set the address in `ServerConfig`. This Rust program keeps the safe default and 
 - `0.0.0.0` means every network interface. Use it only where something else limits who can connect: a private container
   network, a firewall or a reverse proxy.
 
-The bindings take the address from their `ServerConfig` too. Only the low-level Python class `spikard.service.App` ignores
-it; use `spikard.App`. Up to and including 0.18, `run()` in Python, Ruby and Elixir ignores `ServerConfig` and always
-listens on `127.0.0.1`.
+The bindings take the address from their `ServerConfig` too. Up to and including 0.18, `run()` in Python, Ruby and Elixir
+ignores `ServerConfig` and always listens on `127.0.0.1`.
 
 ### Container image
 

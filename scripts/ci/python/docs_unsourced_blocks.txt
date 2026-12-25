@@ -31,7 +31,7 @@ docs/snippets/grpc/common/type_mapping_table.md bf0c2e8d177c
 docs/snippets/grpc/common/type_mapping_table.md eaaa8c293b5f
 docs/snippets/grpc/common/type_mapping_table.md f121ff841f46
 docs/snippets/php/middleware_basic.md c60f7fab53aa
-docs/snippets/php/response_basic.md fba7dfcf1831
+docs/snippets/php/response_basic.md b4fb37c72955
 docs/snippets/php/routing_basic.md 0a32b0ec9e93
 docs/snippets/python/background_error_recovery.md 613c3dd14422
 docs/snippets/python/background_testing.md 9159b70f8f92

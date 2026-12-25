@@ -18,8 +18,8 @@ dependency injection, streams, SSE or WebSocket, which the table shows as "none"
 | Concept | Python | Node | Ruby | PHP | Elixir | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | GET route | `@app.get(path)` | `app.get(path, options?, handler)` | `app.get(path) { }` | `$app->get($path, $handler)` | `App.get(app, path, handler)` | available |
-| Declared body | parameter annotation or `Body` | `{ body: schema }` | `body: Type` | `body: Type::class` | `body: schema` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Any method | `@app.route(method, path)` | `app.route(method, path, options, handler)` | `app.route(method, path) { }` | `$app->route($method, $path, $handler)` | `App.route(app, method, path, handler)` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| Declared body | parameter annotation or `Body` | `{ body: schema }` | `body: Type` | `body: Type::class` | `body: schema` | available |
+| Any method | `@app.route(method, path)` | `app.route(method, path, options, handler)` | `app.route(method, path) { }` | `$app->route($method, $path, $handler)` | `App.route(app, method, path, handler)` | available |
 | Route middleware | `middleware={...}` | `{ middleware: { ... } }` | `middleware: { ... }` | `middleware: [...]` | `middleware: [...]` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
 | Server configuration | `App(config)` | `new App({ config })` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
 | Request object | parameter annotated `Request` | the argument | the last positional argument | parameter typed `Request` | the argument, a `Spikard.Request` | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
@@ -44,18 +44,18 @@ option.
 
 | Concept | Python | Node | Ruby | PHP | Elixir | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Declared parameters | handler parameters | `query: schema`, `params: schema` | keywords of the block | none | `params: schema` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| Declared parameters | handler parameters | `query: schema`, `params: schema` | keywords of the block | none | `params: schema` | available |
 | Dependencies | handler parameters | `dependencies: [name]` | `dependencies: [name]` | none | none | planned ([#236](https://github.com/Goldziher/spikard/issues/236)) |
-| CORS | `cors` | `cors` | `cors` | `cors` | `cors` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Compression | `compression` | `compression` | `compression` | `compression` | `compression` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Largest body, in bytes | `body_limit` | `bodyLimit` | `body_limit` | `bodyLimit` | `body_limit` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Timeout, in seconds | `request_timeout` | `requestTimeout` | `request_timeout` | `requestTimeout` | `request_timeout` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Rate limit | `rate_limit` | `rateLimit` | `rate_limit` | `rateLimit` | `rate_limit` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Request IDs | `request_id` | `requestId` | `request_id` | `requestId` | `request_id` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| JWT authentication | `jwt_auth` | `jwtAuth` | `jwt_auth` | `jwtAuth` | `jwt_auth` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| API key authentication | `api_key_auth` | `apiKeyAuth` | `api_key_auth` | `apiKeyAuth` | `api_key_auth` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Authorization | `authorization` | `authorization` | `authorization` | `authorization` | `authorization` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| OpenRPC document | `openrpc_spec` | `openrpcSpec` | `openrpc_spec` | `openrpcSpec` | `openrpc_spec` | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| CORS | `cors` | `cors` | `cors` | `cors` | `cors` | available |
+| Compression | `compression` | `compression` | `compression` | `compression` | `compression` | available |
+| Largest body, in bytes | `body_limit` | `bodyLimit` | `body_limit` | `bodyLimit` | `body_limit` | available |
+| Timeout, in seconds | `request_timeout` | `requestTimeout` | `request_timeout` | `requestTimeout` | `request_timeout` | available |
+| Rate limit | `rate_limit` | `rateLimit` | `rate_limit` | `rateLimit` | `rate_limit` | available |
+| Request IDs | `request_id` | `requestId` | `request_id` | `requestId` | `request_id` | available |
+| JWT authentication | `jwt_auth` | `jwtAuth` | `jwt_auth` | `jwtAuth` | `jwt_auth` | available |
+| API key authentication | `api_key_auth` | `apiKeyAuth` | `api_key_auth` | `apiKeyAuth` | `api_key_auth` | available |
+| Authorization | `authorization` | `authorization` | `authorization` | `authorization` | `authorization` | available |
+| OpenRPC document | `openrpc_spec` | `openrpcSpec` | `openrpc_spec` | `openrpcSpec` | `openrpc_spec` | available |
 
 ### Request
 
@@ -98,11 +98,9 @@ The bindings use these names for the planned rows above that have a counterpart 
 
 | Concept | Python | Node | Ruby | PHP | Elixir |
 | --- | --- | --- | --- | --- | --- |
-| Declared body | parameter annotation or `Body` | `{ body: schema }` | `body: Type` | `$app->post($path, Type::class, $handler)` | `RouteBuilder.request_schema_json(builder, json)` |
-| Any method | `@app.route(path, method)` | `app.registerRoute(method, path, options, handler)` | `app.route(path, method: method) { }` | `$app->route($builder, $dtoClass, $handler)` | `App.route(app, builder, handler)` |
-| Route middleware | `middleware={...}` | one route option for each setting, such as `{ cors }` | `middleware: { ... }` | `$options`, the last argument | setters of `RouteBuilder` |
-| Server configuration | `App(config)` | `app.config(config)` | `App.new(config)` | `$app->config($config)` | `App.config(app, config)` |
-| Request object | none | the argument | a Hash, with `register_route(builder, handler)` | an array, with `registerRoute($builder, $handler)` | the argument, a `Spikard.Request` |
+| Route middleware | `middleware={...}` | one route option for each setting, such as `{ cors }` | `middleware: { ... }` | `middleware: [...]` | `middleware: [...]` |
+| Server configuration | `App(config)` | `app.config(config)` | `App.new(config: config)` | `new App($config)` | `App.new(config: config)` |
+| Request object | none | the argument | a Hash, the last positional argument | an array, with `registerRoute($builder, $handler)` | the argument, a `Spikard.Request` |
 | Path and query | one parameter for each value | `params`, `query` | one keyword for each value | `path_params` and `query_params` of the array | `path_params`, `query_params` |
 | Headers and cookies | `Header()` and `Cookie()` parameters | `headers`, `cookies` | `headers` and `cookies` of the Hash | `headers` and `cookies` of the array | `headers`, `cookies` |
 | Parsed body | the parameter that declares it | `request.body` | the first positional argument | the argument, an object of the DTO class | `request.body` |
@@ -115,9 +113,8 @@ value of its name. A PHP handler that a verb method registers receives the decla
 
 In Python, a parameter named `request` or `req` receives nothing. A handler that requires one fails with a 500.
 
-The middleware options already have the specified names in Python, Node, Ruby and PHP. In Elixir they are the names of
-the `RouteBuilder` setters. Every binding also accepts the names of lifecycle hooks there, as `lifecycle_hooks` or
-`lifecycleHooks`, but none can register the hooks yet
+Every binding uses the specified names of the middleware options. Python, Node, Ruby and PHP also accept the names of
+lifecycle hooks there, as `lifecycle_hooks` or `lifecycleHooks`, but none can register the hooks yet
 ([#235](https://github.com/Goldziher/spikard/issues/235)).
 
 The request of Node and Elixir has `method` and `path`, and that of Node `contentType`. The Hash of Ruby and the array of
@@ -129,7 +126,7 @@ table yet.
 | Rule | Status |
 | --- | --- |
 | The package root exports one `App`. A second, low-level `App` is not public. | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| Registration takes the path, then the options, then the handler. PHP and Elixir take the handler before the options. | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| Registration takes the path, then the options, then the handler. PHP and Elixir take the handler before the options. | available |
 | Request header names are lower case. | available |
 | The raw body is readable for every method, also where a declared body is an error. | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
 | The request object owns its data and stays valid after the handler returns. | planned ([#232](https://github.com/Goldziher/spikard/issues/232)) |
@@ -148,13 +145,12 @@ table yet.
 | Methods | Declared body | Status |
 | --- | --- | --- |
 | POST, PUT, PATCH | accepted | available |
-| DELETE | accepted | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
-| GET, HEAD, OPTIONS, TRACE, CONNECT | registration error | planned ([#231](https://github.com/Goldziher/spikard/issues/231)) |
+| DELETE | accepted | available |
+| GET, HEAD, OPTIONS, TRACE, CONNECT | registration error | available |
 
-The server does not read the body of a DELETE request yet, so no binding passes one to the handler. Node accepts
-`body` for every method, and Ruby for DELETE, but the server then checks an empty body: a schema for an object rejects
-every request with a 422. Python reads a parameter with a class as its annotation from the query on every method but
-POST, PUT and PATCH.
+The registration error is a `ValueError` in Python, a `TypeError` in Node, an `ArgumentError` in Ruby and Elixir, and an
+`InvalidArgumentException` in PHP. In Python, a parameter with a class as its annotation declares a body. Mark it with
+`Query()` to read it from the query.
 
 ### Return values today
 
