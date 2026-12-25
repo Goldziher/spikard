@@ -77,3 +77,14 @@ fn test_rust_quality_validator_accepts_valid_code() {
         .validate_types("pub fn add(a: i32, b: i32) -> i32 { a + b }")
         .expect("rust type validation should pass");
 }
+
+#[test]
+fn test_rust_quality_validator_rejects_a_warning() {
+    let error = QualityValidator::new(TargetLanguage::Rust)
+        .validate_lint("fn unused() {}")
+        .expect_err("dead code is a warning");
+    assert!(
+        matches!(&error, QualityError::ValidationFailed(message) if message.contains("function `unused` is never used")),
+        "{error}"
+    );
+}

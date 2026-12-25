@@ -1713,6 +1713,10 @@ tokio = {{ version = "1", features = ["full"] }}
 tonic = "0.14"
 uuid = {{ version = "1", features = ["serde", "v4"] }}
 "#,
+
+# The manifest serves every kind of generated code, and none of them uses all the dependencies.
+[lints.cargo]
+unused_dependencies = "allow"
         spikard_path.display()
     )
 }
