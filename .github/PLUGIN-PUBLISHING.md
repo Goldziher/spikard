@@ -6,10 +6,10 @@ Three distribution jobs must succeed: GitHub archives, npm OpenCode/Pi, and a He
 
 | Distribution | Package | Required GitHub trusted-publisher claims |
 | --- | --- | --- |
-| npm | `@goldziher/opencode-spikard` | Owner `Goldziher`, repository `spikard`, workflow `plugin-artifacts.yaml`, environment unset |
-| PyPI | `spikard-hermes-plugin` | Owner `Goldziher`, repository `spikard`, workflow `plugin-artifacts.yaml`, environment `pypi` |
+| npm | `@goldziher/opencode-spikard` | Owner `Goldziher`, repository `spikard`, workflow `plugin-artifacts.yaml`, environment `release` |
+| PyPI | `spikard-hermes-plugin` | Owner `Goldziher`, repository `spikard`, workflow `plugin-artifacts.yaml`, environment `release` |
 
-Both registry jobs use GitHub-hosted runners and `id-token: write`; credentials are obtained through OIDC. Configure the `pypi` GitHub environment and the registry-side trust records before dispatching publication. The workflow verifies actual npm tarball resources and builds the wheel with the normalized PEP 440 version derived from the release tag.
+Both registry jobs use GitHub-hosted runners and `id-token: write`; credentials are obtained through OIDC. Configure the `release` GitHub environment and the registry-side trust records before dispatching publication. The environment must let the ref that starts the workflow deploy: `main` for a `plugins-only` run, which is refused from any other ref. [Protect the publish jobs](../docs/contributing/releasing.md#protect-the-publish-jobs) has the settings. The workflow verifies actual npm tarball resources and builds the wheel with the normalized PEP 440 version derived from the release tag.
 
 The registry APIs returned HTTP 404 for both package names on 2026-10-14. This means the packages are not currently available from those public endpoints; it does not prove their names are reserved for this account. Use the verified local generated packages until registry enrollment and the first publication are complete.
 
