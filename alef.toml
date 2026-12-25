@@ -1058,6 +1058,9 @@ template_dir = "templates/readme"
 snippets_dir = "docs/snippets"
 output_pattern = "packages/{language}/README.md"
 
+# ~keep `tier` is the assignment of ADR 0026; templates/readme/partials/tier.md.jinja states it. The templates
+# ~keep list hooks, WebSocket and SSE only for a language that sets `lifecycle_hooks` or `websocket_sse`, and list
+# ~keep server features unless `server = false`.
 [crates.readme.languages.python]
 tier = 1
 template = "python.md"
@@ -1172,6 +1175,8 @@ snippets = {}
 
 [crates.readme.languages.kotlin_android]
 tier = 3
+server = false
+server = false
 template = "kotlin_android.md"
 output_path = "packages/kotlin-android/README.md"
 name = "Spikard for Android"
@@ -1188,19 +1193,20 @@ name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/pub/v/spikard?label=Dart&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Dart bindings via flutter_rust_bridge with isolate-safe Future/Stream APIs."
+description = "Experimental Dart bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with flutter_rust_bridge, with Future and Stream APIs."
 package_manager = ["pub"]
 snippets = {}
 
 [crates.readme.languages.wasm]
 tier = 3
+server = false
 template = "language_package.md"
 output_path = "crates/spikard-wasm/README.md"
 name = "Spikard WASM"
 package_name = "@spikard/node-wasm"
 badge_url = "https://img.shields.io/npm/v/@spikard/node-wasm?label=WASM&color=007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. WebAssembly bindings for browsers, Deno, and Cloudflare Workers."
+description = "Experimental WebAssembly package of Spikard for browsers, Node.js, and Deno. It provides types, validation and configuration from the Rust core, not a server."
 package_manager = ["pnpm"]
 snippets = {}
 
@@ -1211,7 +1217,7 @@ name = "Spikard"
 package_name = "Spikard"
 badge_url = "https://img.shields.io/badge/Swift-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Swift bindings via swift-bridge for macOS and Linux."
+description = "Experimental Swift bindings for Spikard, a codegen-first web toolkit with a Rust core. Built with swift-bridge for macOS and Linux."
 package_manager = ["spm"]
 snippets = {}
 
@@ -1222,11 +1228,13 @@ name = "Spikard"
 package_name = "spikard"
 badge_url = "https://img.shields.io/badge/Zig-spikard-007ec6"
 docs_url = "https://goldziher.github.io/spikard"
-description = "Codegen-first polyglot web toolkit on a Rust core: OpenAPI/AsyncAPI/GraphQL/JSON-RPC/gRPC codegen, SQL-to-HTTP, tower-http middleware, and an MCP server. Experimental, pre-1.0. Zig bindings via C FFI with comptime-safe wrapper."
+description = "Experimental Zig bindings for Spikard, a codegen-first web toolkit with a Rust core. A Zig wrapper over the C FFI."
 package_manager = ["zig"]
 snippets = {}
 
 [crates.readme.languages.rust]
+lifecycle_hooks = true
+websocket_sse = true
 template = "language_package.md"
 output_path = "crates/spikard/README.md"
 name = "Spikard"

@@ -2,14 +2,14 @@
 
 {{ description }}
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 > [!IMPORTANT]
-> **spikard is experimental and pre-1.0.** APIs change between releases and not every binding is at the
-> same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
-> this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
-> awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
+> **This package is experimental.** Its API changes between releases, without a migration path. Feedback is
+> wanted: [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong, awkward, or
+> missing.
 
 ## What this package provides
 

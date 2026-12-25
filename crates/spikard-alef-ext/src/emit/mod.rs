@@ -23,6 +23,7 @@ pub mod rewrite;
 pub mod rustler;
 pub mod service_api;
 pub mod swift;
+pub mod tier;
 pub mod zig;
 
 use crate::config::HttpExtensionConfig;

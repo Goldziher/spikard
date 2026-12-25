@@ -7,6 +7,8 @@
 
 {{ description }}
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 [Install](#installation) · [Quick example](#quick-example) · [Features](#features) · [Docs]({{ docs_url }})
@@ -15,13 +17,20 @@
 
 ---
 
+{% if tier is defined and tier == 3 %}
+> [!IMPORTANT]
+> **This package is experimental.** Its API changes between releases, without a migration path. Feedback is
+> wanted: [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong, awkward, or
+> missing.
+
+{% else %}
 > [!IMPORTANT]
 > **spikard is experimental and pre-1.0.** APIs change between releases and not every binding is at the
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
 
+{% endif %}
 ## What this package provides
 
 {% if language == "typescript" %}
@@ -47,7 +56,7 @@
 {% elif language == "dart" %}
 - **Flutter-compatible FFI** — Future and Stream APIs
 {% elif language == "wasm" %}
-- **Browser and server WASM** — wasm-bindgen for browsers, Node.js and Deno
+- **WebAssembly module** — wasm-bindgen classes for browsers, Node.js and Deno
 {% elif language == "swift" %}
 - **SwiftPM package** — swift-bridge over the shared HTTP core
 {% elif language == "zig" %}
@@ -56,11 +65,21 @@
 - **{{ name }}** — compiled from the shared Rust HTTP core via alef-generated bindings
 {% endif %}
 
+{% if server is defined and not server %}
+- **Configuration types** — server, CORS, compression, rate limit, authentication, and OpenAPI settings
+- **Validation** — the CORS origin and method checks of the Rust core
+- **Problem details** — build and serialize RFC 9457 errors
+
+There is no server in this package: it has no application, route, or handler API.
+{% else %}
 - **Type-safe routing** — HTTP definitions with path, query, body, and header validation across all bindings
 - **Spec-driven codegen** — OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, and JSON-RPC 2.0 support
 - **Shared fixtures** — the [support matrix](https://goldziher.github.io/spikard/reference/support-matrix/) shows what each binding exports and which fixtures its suite passes
 - **Tower middleware** — compression, rate limiting, timeouts, auth (JWT/API key), static files
+{% if lifecycle_hooks is defined and lifecycle_hooks %}
 - **Lifecycle hooks** — `onRequest`, `preValidation`, `preHandler`, `onResponse`, `onError`
+{% endif %}
+{% endif %}
 
 ## Installation
 
@@ -80,6 +99,9 @@ disconnects.
 {% elif snippets.hello_route %}
 {{ snippets.hello_route | include_snippet(language) }}
 
+{% elif server is defined and not server %}
+See the [API reference]({{ docs_url }}/reference/api-{{ language | replace("_", "-") }}/).
+
 {% else %}
 This package has no tested example yet. The [support matrix]({{ docs_url }}/reference/support-matrix/) shows what it
 exports and which tests it passes.
@@ -88,14 +110,26 @@ exports and which tests it passes.
 
 ## Features
 
+{% if server is defined and not server %}
+| Feature | Support |
+|---|---|
+| **Configuration types** | Server, CORS, compression, rate limit, authentication, and OpenAPI settings |
+| **Validation** | CORS origin and method checks |
+| **Problem details** | RFC 9457 errors, serialized to JSON |
+
+{% else %}
 | Feature | Support |
 |---|---|
 | **Type-safe routing** | Path, query, body, and header parameter validation |
 | **Request extraction** | Typed structs for JSON, form data, multipart, and raw bodies |
 | **Spec support** | OpenAPI 3.0 · AsyncAPI 3.0 · GraphQL SDL · JSON-RPC 2.0 |
 | **Middleware** | Compression, rate limiting, timeouts, authentication, static files |
+{% if lifecycle_hooks is defined and lifecycle_hooks %}
 | **Lifecycle hooks** | Request, pre-validation, pre-handler, response, and error hooks |
+{% endif %}
+{% if websocket_sse is defined and websocket_sse %}
 | **WebSocket & SSE** | Bidirectional streams and server-sent events |
+{% endif %}
 | **Error handling** | Consistent error responses across all bindings via ProblemDetails |
 | **Fixture testing** | Shared JSON fixtures for behavioral consistency across languages |
 
@@ -132,6 +166,7 @@ See the [middleware guide]({{ docs_url }}/guides/middleware/).
 
 </details>
 
+{% endif %}
 ## Resources
 
 - **[Repository]({{ repository }})** — source code, examples, and issues

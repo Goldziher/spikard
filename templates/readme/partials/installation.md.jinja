@@ -33,6 +33,11 @@ Build with the FFI static library — see [FFI build instructions](https://githu
 implementation '{{ package_name }}:{{ version }}'
 ```
 
+{% elif pm == "gradle" %}
+```kotlin
+implementation("{{ package_name }}:{{ version }}")
+```
+
 {% elif pm == "rubygems" %}
 ```bash
 gem install {{ package_name }}

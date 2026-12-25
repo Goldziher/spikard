@@ -8,6 +8,8 @@
 
 Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cgo.
 
+{% include 'partials/tier.md.jinja' %}
+
 {% include 'partials/badges.html.jinja' %}
 
 [Install](#installation) · [Quick example](#quick-example) · [Native library](#native-library) · [Docs]({{ docs_url }})
@@ -21,7 +23,6 @@ Go bindings for the spikard polyglot web toolkit. Backed by the Rust core via cg
 > same level of maturity, so it is not yet recommended for production. Feedback is genuinely wanted at
 > this stage — [open an issue](https://github.com/Goldziher/spikard/issues) if something is wrong,
 > awkward, or missing.
-{% include 'partials/tier.md.jinja' %}
 
 ## What you get
 

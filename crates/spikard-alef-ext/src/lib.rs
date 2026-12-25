@@ -125,7 +125,8 @@ impl Extension for HttpExtension {
     /// # Errors
     ///
     /// Returns an error if the scaffolded gemspec, Node entry files, `composer.json`, Elixir `mix.exs`, Java
-    /// `pom.xml` or the manifest of the C ABI crate has a form the rewrite does not recognize.
+    /// `pom.xml`, the manifest of the C ABI crate or that of a Tier 3 package has a form the rewrite does not
+    /// recognize.
     fn transform_scaffold_files(
         &self,
         _api: &ApiSurface,
@@ -149,6 +150,9 @@ impl Extension for HttpExtension {
                 emit::rustler::wire_nif_source_lint_scope(files);
                 emit::rustler::rewrite_mix_project(files)?;
             }
+            Language::Wasm | Language::Dart | Language::Swift | Language::Zig => {
+                emit::tier::state_in_scaffold(files, language)?;
+            }
             _ => {}
         }
         Ok(())
@@ -158,7 +162,7 @@ impl Extension for HttpExtension {
     /// artifact, see [`emit::kotlin`].
     ///
     /// For Kotlin Android, make the value-method mappers write bytes the way Rust reads them; see
-    /// [`emit::kotlin::share_value_method_mapper`].
+    /// [`emit::kotlin::share_value_method_mapper`]. Also state its tier in the POM; see [`emit::tier`].
     ///
     /// For Go, add the standard alef header to this extension's `app.go`, so that golangci-lint skips
     /// it as a generated file; see [`emit::go::add_generated_headers`].
@@ -214,7 +218,10 @@ impl Extension for HttpExtension {
             }
             Language::Java => emit::java::accept_int_port(files)?,
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
-            Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
+            Language::KotlinAndroid => {
+                emit::kotlin::share_value_method_mapper(files)?;
+                emit::tier::state_in_android_build(files)?;
+            }
             Language::Go => {
                 emit::go::add_generated_headers(files);
                 emit::go::drop_orphaned_handle_decoders(files);
