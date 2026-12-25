@@ -12,9 +12,10 @@ compiled in; no Cargo feature is needed. The language bindings have no dependenc
 ## How It Works
 
 1. Register values and factories on `ServerConfig::builder()` with `provide_value` and `provide_factory`
-2. Pass the config to `App::new().config(config)`
-3. On each route, declare dependencies via `handler_dependencies(["key1", "key2", ...])`
-4. At request-time, the container resolves them, and the handler reads them from `ctx.dependencies()`
+2. Call `build()?`; it returns an error if a key was registered twice
+3. Pass the config to `App::new().config(config)`
+4. On each route, declare dependencies via `handler_dependencies(["key1", "key2", ...])`
+5. At request-time, the container resolves them, and the handler reads them from `ctx.dependencies()`
 
 ## Example (Rust)
 
