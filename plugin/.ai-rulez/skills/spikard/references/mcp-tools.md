@@ -19,7 +19,7 @@ Params:
 
 - `schema`
 - `language`: optional
-- `output`: optional; without it the result contains the code
+- `output`: optional directory; without it the result contains the code
 - `dto`: optional
 
 Supported DTO values:
@@ -37,8 +37,8 @@ Elixir has no DTO option.
 Params:
 
 - `schema`
-- `language`
-- `output`
+- `language`: `python`, `typescript`, `rust` or `ruby`
+- `output`: a directory
 - `dto`: optional, same language-specific rules as OpenAPI
 
 ## `generate_jsonrpc`
@@ -81,21 +81,6 @@ Params:
 - `schema`
 - `output`: optional, default `testing_data`
 
-## `generate_asyncapi_test_app`
-
-Params:
-
-- `schema`
-- `language`
-- `output`
-
-## `generate_asyncapi_bundle`
-
-Params:
-
-- `schema`
-- `output`: optional, default `.`
-
 ## `validate_asyncapi`
 
 Params:
@@ -111,6 +96,15 @@ Generate route metadata and an OpenAPI 3.1 document from annotated SQL. It write
 Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `lang` (nonempty array of target languages).
 Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `output` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.
 Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `string-pattern` decimals.
+
+## `doctor`
+
+Runs the type checks, linters and builds of a project and reports the tools that are missing.
+
+Params:
+
+- `directory`: optional, default `.`
+- `languages`: optional list; default every language with a manifest in the project
 
 ## `get_features`
 

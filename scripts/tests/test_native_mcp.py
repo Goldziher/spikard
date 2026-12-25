@@ -34,11 +34,11 @@ class NativeMcpTests(unittest.IsolatedAsyncioTestCase):
         if "--root" in usage.stdout:
             self.adapter.SERVER_ARGUMENTS = ["mcp", "--root", str(self.project)]
 
-    async def test_should_expose_all_thirteen_actual_tool_schemas(self) -> None:
+    async def test_should_expose_all_twelve_actual_tool_schemas(self) -> None:
         """Require exact names, count and SQL request fields from the live server."""
         result = await self.adapter.call_tool({"tool": "list_tools"})
         assert sorted(tool["name"] for tool in result.get("tools", [])) == sorted(self.adapter.TOOL_NAMES), result
-        assert len(result["tools"]) == 13
+        assert len(result["tools"]) == 12
         sql = next(tool for tool in result["tools"] if tool["name"] == "generate_sql")
         assert sorted(sql["inputSchema"]["required"]) == ["lang", "queries", "schema"]
 

@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Spikard
-description: Scaffold Spikard projects and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas using the Spikard CLI or its MCP server. Use when building or updating Spikard-based apps, fixtures, test apps, or agent workflows that should prefer code generation over handwritten boilerplate.
+description: Scaffold Spikard projects and generate code from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas using the Spikard CLI or its MCP server. Use when building or updating Spikard-based apps, fixtures, or agent workflows that should prefer code generation over handwritten boilerplate.
 x-ai-rulez:
   kind: skill
   id: spikard
@@ -20,7 +20,7 @@ Use this skill when the task involves:
 
 - Scaffolding a new Spikard project
 - Generating handlers or types from API schemas
-- Building AsyncAPI fixtures or language-specific test apps
+- Building AsyncAPI fixtures
 - Validating AsyncAPI schemas before generation
 - Driving Spikard from an agent through MCP instead of shelling out repeatedly
 
@@ -46,9 +46,8 @@ Use the MCP tools for:
 - `generate_php_dto`
 - `generate_sql`
 - `generate_asyncapi_fixtures`
-- `generate_asyncapi_test_app`
-- `generate_asyncapi_bundle`
 - `validate_asyncapi`
+- `doctor`
 - `get_features`
 
 Read [references/mcp-tools.md](references/mcp-tools.md) when you need parameter details or defaults.
@@ -57,9 +56,9 @@ Read [references/mcp-tools.md](references/mcp-tools.md) when you need parameter 
 
 If MCP is unavailable, use the CLI directly. Both call the same code. The DTO names differ: the CLI spells them `dry-schema` and `readonly-class`, MCP `dry_schema` and `readonly_class`.
 
-## Toolchain Requirement
+## Toolchains
 
-The `generate` commands and tools, except SQL and PHP DTO, check their output with the target language's own tools before they write it. A missing tool fails the call and writes nothing. For Python, Ruby, PHP and Rust the check also reads files of the Spikard source checkout that the binary was built from, so a binary installed from a registry or release archive can fail there. Read the reported error; do not retry unchanged. [references/codegen-workflows.md](references/codegen-workflows.md) lists the tools.
+The `generate` commands and tools run no language toolchain. Run `spikard doctor`, or the `doctor` tool, to type-check, lint and build a project and to see which tools are missing.
 
 Read:
 
@@ -71,14 +70,13 @@ Read:
 
 - Prefer generated scaffolding over handwritten boilerplate.
 - Validate schemas before broad generation when the source spec may be invalid.
-- For AsyncAPI work, keep fixtures and generated test apps in sync.
-- Regeneration overwrites the output file. Keep handler code you wrote in another file.
+- `generate openapi` and `generate asyncapi` keep the handler file on later runs and replace the other files. Edit only the handler file.
 
 ## References
 
 - [references/mcp-tools.md](references/mcp-tools.md): MCP tool names, parameters, and defaults
 - [references/cli-reference.md](references/cli-reference.md): CLI commands and examples
 - [references/codegen-workflows.md](references/codegen-workflows.md): Generation flows by schema type
-- [references/testing-and-fixtures.md](references/testing-and-fixtures.md): AsyncAPI fixtures, test apps, and validation
+- [references/testing-and-fixtures.md](references/testing-and-fixtures.md): AsyncAPI fixtures and validation
 - [references/language-bindings.md](references/language-bindings.md): Binding expectations and install hints
 - [references/project-scaffolding.md](references/project-scaffolding.md): Project initialization rules and outputs
