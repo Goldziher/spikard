@@ -302,7 +302,7 @@ mod tests {
     const COMMITTED_FORMATTER: &str = include_str!("../../../../packages/elixir/.formatter.exs");
     const COMMITTED_CREDO: &str = include_str!("../../../../packages/elixir/.credo.exs");
 
-    /// `.formatter.exs` as alef 1.0.3 scaffolds it.
+    /// `.formatter.exs` as alef scaffolds it.
     const STOCK_FORMATTER: &str = r#"[
   import_deps: [:rustler],
   inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"],

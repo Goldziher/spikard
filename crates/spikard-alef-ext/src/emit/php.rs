@@ -25,7 +25,7 @@ const MODULE_BUILD_WITH_SERVICE: &str =
 /// The declaration of the service module, which alef does not write for PHP.
 const SERVICE_MODULE: &str = "\n#[path = \"service_configured.rs\"]\nmod service;\n";
 
-/// The head of the `config.m4` body as alef 1.0.3 renders it.
+/// The head of the `config.m4` body as alef renders it.
 ///
 /// `PHP_ARG_ENABLE` sets `PHP_SPIKARD_PHP`, never `PHP_SPIKARD_PHP_ENABLED`, so the block and the
 /// cargo build in it are always skipped.
@@ -86,7 +86,7 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
 ///
 /// # Errors
 ///
-/// Returns an error if `lib.rs` does not build its module entry as alef 1.0.3 does.
+/// Returns an error if `lib.rs` does not build its module entry as alef does.
 pub fn transform(files: &mut Vec<GeneratedFile>) -> Result<()> {
     wire_config_m4(files);
     wire_service(files)
@@ -157,7 +157,7 @@ mod tests {
     use alef::core::ir::ApiSurface;
     use std::path::{Path, PathBuf};
 
-    /// `config.m4` as alef 1.0.3 renders it for this repository.
+    /// `config.m4` as alef renders it for this repository.
     const STOCK_CONFIG_M4: &str = r#"dnl Configuration for Rust-based PHP extension via ext-php-rs.
 dnl Allows phpize to recognize this extension during source compilation (PIE fallback).
 
@@ -232,7 +232,7 @@ fi
         assert_eq!(wire("other.m4", STOCK_CONFIG_M4), STOCK_CONFIG_M4);
     }
 
-    /// The part of `get_module` this extension changes, shortened from what alef 1.0.3 renders.
+    /// The part of `get_module` this extension changes, shortened from what alef renders.
     const STOCK_LIB_RS: &str = r"        let builder = builder
             .class::<RouteBuilder>()
         ;
