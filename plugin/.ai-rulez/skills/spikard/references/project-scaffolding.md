@@ -19,13 +19,11 @@ Supported languages:
 
 Behavior:
 
-- The project directory is `DIR/NAME`.
+- The project directory is `DIR/NAME`. The command fails if it already exists.
 - The response includes the created files and next steps.
-- Naming rules are enforced by language-specific scaffolders, so invalid project names should be fixed at the source instead of patched after generation.
+- Each language has its own naming rules. If a name is rejected, choose another name.
 
 Use scaffolding first when:
 
 - starting a new service
-- creating language-specific examples
-- building a generator regression fixture
-- preparing an agent workspace that should stay close to Spikard defaults
+- creating a language-specific example

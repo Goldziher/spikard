@@ -1,7 +1,8 @@
 {
   "name": "spikard",
+  "displayName": "Spikard",
   "description": "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server.",
-  "version": "0.17.2",
+  "version": "0.18.0",
   "author": {
     "name": "Goldziher"
   },

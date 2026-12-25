@@ -10,22 +10,26 @@ x-ai-rulez:
 
 # Code Generation and Serialization
 
-## Specification Support
+`spikard generate` lives in `crates/spikard-cli/src/codegen/`; `crates/spikard-codegen` holds the OpenAPI document model and the SQL-to-HTTP pipeline.
 
-- OpenAPI 3.0: Route definitions to specs, parameter validators, Swagger/ReDoc UI
-- GraphQL: SDL schema parsing, query execution, introspection, Handler trait integration
-- AsyncAPI 3.0: Channel/operation extraction, message validators, WebSocket integration
-- OpenRPC: JSON-RPC 2.0 method handlers, parameter validation, batch requests
+## Inputs today
 
-## Generated Code Requirements
+- OpenAPI: a document parsed with an OpenAPI 3.0 model. The documents Spikard itself emits are 3.1.0.
+- AsyncAPI 3.0 with WebSocket or SSE channels.
+- OpenRPC 1.3.x for JSON-RPC 2.0 handlers.
+- GraphQL SDL or introspection JSON, Protobuf, and SQL queries annotated with `@http`.
+- Output languages: Python, TypeScript, Rust, Ruby, PHP and Elixir.
 
-- Consistent error responses per spec format (ProblemDetails, GraphQL errors array, JSON-RPC error object)
-- Schema validators enforce types, formats, patterns, min/max constraints
-- Configuration is per-binding, not global
+ADR 0032 (proposed) rebuilds this on one intermediate representation. Its 1.0 guarantee covers OpenAPI, AsyncAPI and OpenRPC for Rust, Python, TypeScript and Ruby; PHP, Elixir, GraphQL, Protobuf and SQL stay previews.
 
-## Serialization Performance
+## Generated code requirements
 
-- Zero-copy JSON to Python: direct PyO3 type construction (PyDict, PyList, PyString) instead of json.loads
-- Use raw_body for bindings to avoid double JSON parsing
-- serde-ready Rust structs for binding reuse
-- Release mode (`mise run build:rust`) for benchmarking, never debug builds
+- Emit the error shape of the protocol: RFC 9457 problem details over HTTP, the `errors` array for GraphQL, the error object for JSON-RPC.
+- Enforce the types, formats, patterns and limits the schema states.
+- Never write a spec string into generated code without the target language's escaping.
+- Output is deterministic: no unsorted map iteration.
+
+## Serialization
+
+- Do not describe conversion as zero-copy. The binding bridges pass requests and responses as JSON today; ADR 0029 (proposed) replaces that with bytes plus a content type.
+- Measure performance on release builds (`mise run rust:build:release`), never debug builds.

@@ -11,10 +11,9 @@ x-ai-rulez:
 
 # Spikard Release Workflow
 
-Ground truth: spikard is a Rust workspace (core library + `spikard-cli` +
-polyglot bindings). It has **no `set-version` task** — the equivalent is
-`mise run version:set` (a mise task in `mise.toml`). `Cargo.toml` is the single source
-of truth; `version:set` syncs it to every binding manifest.
+Spikard is a Rust workspace (core library, `spikard-cli` and generated
+bindings). `Cargo.toml` is the single source of truth for the version;
+`mise run version:set` writes it there and into every binding manifest.
 
 ## 1. Set the version
 
@@ -22,19 +21,27 @@ of truth; `version:set` syncs it to every binding manifest.
 mise run version:set X.Y.Z        # e.g. mise run version:set 0.7.0-rc.1
 ```
 
-`version:set` takes the version as a `--` positional argument (CLI_ARGS). It runs
-`alef sync-versions --set <version>` then the full `sync` (regenerate READMEs,
-docs, bindings, scaffold, stubs, e2e, and precise `cargo update` for the core
-crate across dependent manifests). Bump variants also exist:
+The task runs `alef sync-versions --set <version>` and then `mise run version:sync`,
+which regenerates every alef output, builds the C header and the Dart bridge, and
+updates the lockfiles that depend on the core crate. Bump variants also exist:
 `mise run version:bump:patch`, `mise run version:bump:minor`, `mise run version:bump:major`.
-`mise run version:show` prints the current version.
+
+`version:sync` does not touch the agent plugin. Regenerate it, or the
+AI-Rulez validation workflow fails on version drift:
+
+```bash
+mise run plugin:generate
+```
 
 Verify:
 
 ```bash
 mise run version:show
-grep -m1 '^version' Cargo.toml
+mise run version:check
+mise run plugin:verify
 ```
+
+Then update the versions typed in prose: the `docs-and-project-metadata` rule lists the files.
 
 ## 2. Update the CHANGELOG
 
@@ -47,16 +54,15 @@ Re-create an empty `[Unreleased]`. Never tag an empty section.
 Never release a dirty or failing tree.
 
 ```bash
-poly fmt --check .    # formatting clean (mise run format:check)
-poly lint .           # lint clean (mise run lint)
-mise run test             # Rust core tests pass (rust:test)
+mise run format:check      # formatting clean
+mise run lint              # lint clean
+mise run test              # Rust core tests pass
+mise run alef:verify       # generated output is current
 ```
 
-Use `poly fmt --fix .` (or `mise run format`) to apply formatting, then re-stage.
-For a full cross-binding gate before a release, run `mise run test:all`
-(`mise run test` + `alef test`). Optionally validate manifests with
-`mise run publish:validate` (`alef publish validate`). Fix any failure — do not
-release past it.
+Use `mise run format` to apply formatting, then re-stage. For the cross-binding
+gate, run `mise run test:all`. Validate the manifests with
+`mise run publish:validate`. Fix any failure — do not release past it.
 
 ## 4. Commit, tag, and publish the GitHub release
 
@@ -71,18 +77,21 @@ gh release create vX.Y.Z --title "vX.Y.Z" --generate-notes
 
 Add `--prerelease` for RC/beta tags. Use `--notes-file` from the new CHANGELOG
 section instead of `--generate-notes` when the changelog entry is richer. A bare
-`git tag` is not a release — always run `gh release create`. Tag-based releases
-trigger the multi-platform / multi-registry publish workflows.
+`git tag` is not a release — always run `gh release create`. Publishing the release
+starts `.github/workflows/publish.yaml`, which builds every platform and publishes to
+the registries. A `workflow_dispatch` run with `dry_run` builds without publishing.
+
+ADR 0036 (proposed) moves verification of every artifact ahead of the first publish.
+Until that ships, check the publish run and each registry by hand.
 
 ## 5. Install the released CLI locally
 
 ```bash
-cargo install --path crates/spikard-cli --force
+mise run rust:cli:install
 ```
 
-Installs the `spikard` CLI binary from the workspace. (If a change is only in the
-core crate, `mise run build:release` builds `spikard` core; `mise run build:cli` builds
-the CLI binary to `target/release/spikard`.) Confirm `which spikard` and
+Installs the `spikard` binary from the workspace. `mise run rust:cli:build` only
+builds it, to `target/release/spikard`. Confirm that `which spikard` and
 `spikard --version` reflect X.Y.Z.
 
 ## 6. Clean up build artifacts
@@ -96,7 +105,7 @@ mise run clean        # cargo clean + alef clean + rm -rf dist/ .alef/ caches
 
 ## Anti-patterns
 
-- Reaching for a `set-version` task — spikard uses `mise run version:set X.Y.Z`.
+- Setting the version without running `mise run plugin:generate` afterwards.
 - Hand-editing `version` in `Cargo.toml` or any binding manifest instead of
   `mise run version:set`.
 - Releasing a dirty or lint/test-failing tree.

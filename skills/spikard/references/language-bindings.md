@@ -1,31 +1,29 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:d94a1e52eca0b07cb5af132d5b7fba85a8bf8939cb327556266b59b29c0f1481
-Source-Hash: blake3:6ce2fb06ea35e1723d9c4b97abfb515db05b7e9052ba746196665eeef918c097
+Content-Hash: blake3:75f797e2eacb6111d8975cef0137eecb32fdd7ef58562bd0294a3c44e6c83e26
+Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
 Schema-Version: v1
 -->
 
 # Language Bindings
 
-Spikard exposes a Rust core with thin bindings.
+The bindings wrap one Rust core. Spikard is pre-1.0. The project plans to guarantee the full feature set at 1.0.0 for Python, TypeScript/Node and Ruby first, so prefer those for new work.
 
-Current binding summary:
+| Language | Install |
+| --- | --- |
+| Python | `pip install spikard` |
+| TypeScript | `pnpm add @spikard/node` |
+| Ruby | `gem install spikard` |
+| PHP | `composer require goldziher/spikard` |
+| Elixir | Add `spikard` from Hex to `mix.exs`, then run `mix deps.get` |
+| Rust | `cargo add spikard` |
 
-- Python: `pip install spikard`
-- TypeScript: `pnpm add @spikard/node`
-- Ruby: `gem install spikard`
-- PHP: `composer require goldziher/spikard`
-- Elixir: add `{:spikard, "~> 0.17.2"}` to `mix.exs`, then run `mix deps.get`
+These are the languages the code generators target. Installing a binding does not install the `spikard` command.
 
-Working rules:
+DTO styles, as spelled by `--dto`:
 
-- Keep framework logic in Rust and `spikard-http`.
-- Treat generated language code as scaffolding or adapter code, not a second implementation of the runtime.
-- Use language-appropriate DTO styles:
-  - Python: `dataclass` or `msgspec`
-  - TypeScript: `zod`
-  - Ruby: `dry_schema`
-  - Rust: `serde`
-  - PHP: `readonly_class`
-
-If a task is primarily about project scaffolding or schema-driven generation, use the CLI or MCP server rather than editing generated outputs manually first.
+- Python: `dataclass` or `msgspec`
+- TypeScript: `zod`
+- Ruby: `dry-schema`
+- Rust: `serde`
+- PHP: `readonly-class`

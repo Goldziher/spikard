@@ -1,6 +1,6 @@
 version = "5.0"
 name = 'spikard'
-description = 'Codegen-first polyglot web toolkit: a Rust core plus 14 language bindings (Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, C FFI, WebAssembly), providing core library, CLI, MCP server, and tower-http runtime. Spec-driven codegen (OpenAPI, AsyncAPI, GraphQL, JSON-RPC, gRPC, SQL-to-HTTP) with fixture-driven testing across all platforms. Experimental, pre-1.0.'
+description = 'Codegen-first polyglot web toolkit: a Rust core plus 14 language bindings (Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, C FFI, WebAssembly), providing core library, CLI, MCP server, and tower-http runtime. Spec-driven codegen (OpenAPI, AsyncAPI, GraphQL, JSON-RPC, gRPC, SQL-to-HTTP) with fixture-driven testing across all platforms. Python, TypeScript/Node and Ruby are the planned Tier 1 bindings for 1.0.0. Experimental, pre-1.0.'
 gitignore = true
 default_layers = ["plugins"]
 gitignore_exclude = [".ai-rulez/.generated-manifest.json"]

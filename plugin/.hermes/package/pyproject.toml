@@ -4,7 +4,7 @@ build-backend = 'hatchling.build'
 
 [project]
 name = 'spikard-hermes-plugin'
-version = '0.17.2'
+version = '0.18.0'
 description = "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server."
 license = 'MIT'
 requires-python = '>=3.11'

@@ -1,22 +1,22 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:1a430263e98109668e184b2939f9e4bba30a970a0ea24d023a3f125872b22654
-Source-Hash: blake3:6ce2fb06ea35e1723d9c4b97abfb515db05b7e9052ba746196665eeef918c097
+Content-Hash: blake3:615714282081b014060fe789f6e3859202411567da00d815160007bc56a4afa7
+Source-Hash: blake3:794c727549a5d50094a9288d5f57bee13bc4662978cba98f1d5680930162a4c8
 Schema-Version: v1
 -->
 
 # Spikard MCP Tools
 
-Tool surface exposed by `spikard mcp`:
+Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and defaults to `python` where it is optional. The installed server's `tools/list` answer is authoritative.
 
 ## `init_project`
 
 Params:
 
 - `name`: project name
-- `language`: `python`, `typescript`, `rust`, `ruby`, `php`, or `elixir`
+- `language`: optional
 - `directory`: optional base directory, default `.` before appending `name`
-- `schema_path`: optional schema path to seed the project
+- `schema_path`: optional; must exist, but the scaffold does not use its content. Call a `generate_*` tool with it afterwards.
 
 Returns created files and next steps.
 
@@ -25,8 +25,8 @@ Returns created files and next steps.
 Params:
 
 - `schema`
-- `language`
-- `output`: optional
+- `language`: optional
+- `output`: optional; without it the result contains the code
 - `dto`: optional
 
 Supported DTO values:
@@ -36,6 +36,8 @@ Supported DTO values:
 - Ruby: `dry_schema`
 - Rust: `serde`
 - PHP: `readonly_class`
+
+Elixir has no DTO option.
 
 ## `generate_asyncapi_handlers`
 
@@ -51,28 +53,26 @@ Params:
 Params:
 
 - `schema`
-- `language`
-- `output`: optional
-
-If `output` is omitted, the current implementation uses the CLI default path behavior rather than printing a structured in-memory file list.
+- `language`: optional
+- `output`: optional, default `handlers.<ext>` in the server's working directory
 
 ## `generate_graphql`
 
 Params:
 
 - `schema`
-- `language`
-- `output`: optional
-- `target`: optional, default `all`
+- `language`: optional
+- `output`: optional, default `generated.<ext>` in the server's working directory
+- `target`: optional, `all` (default), `types`, `resolvers` or `schema`
 
 ## `generate_protobuf`
 
 Params:
 
 - `schema`
-- `language`
+- `language`: optional
 - `output`
-- `target`: optional, default `all`
+- `target`: optional, `all` (default), `messages` or `services`
 - `include`: optional list of import directories
 
 ## `generate_php_dto`
@@ -113,11 +113,11 @@ Returns a structured summary with title, version, primary protocol, and channel 
 
 ## `generate_sql`
 
-Generate SQL-to-HTTP routing, language sidecars and an OpenAPI 3.1 spec.
+Generate route metadata and an OpenAPI 3.1 document from annotated SQL. It writes no handler code.
 
 Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `lang` (nonempty array of target languages).
 Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `output` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.
-Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `string-pattern` decimals. Call `list_tools` to inspect the installed server's exact input schema before submitting requests.
+Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `string-pattern` decimals.
 
 ## `get_features`
 

@@ -10,26 +10,29 @@ x-ai-rulez:
 
 # Tower Middleware and Lifecycle Hooks
 
-All middleware is implemented in Rust via tower-http. Bindings only expose typed configuration APIs.
+All middleware is Rust, built on tower-http. Bindings expose typed configuration only.
 
-## Middleware Stack
+## Middleware
 
-Compression (gzip/brotli), rate limiting (governor), timeouts, request IDs, authentication (JWT/API key), static files. Configuration via ServerConfig structs (CompressionConfig, RateLimitConfig, StaticFilesConfig).
+Compression (gzip, brotli), rate limiting (tower_governor), timeouts, request IDs, JWT and API key authentication, CORS, body limits and static files. `ServerConfig` holds the server-wide settings; a route can carry its own.
 
-## Lifecycle Hooks
+## Request pipeline
 
-Execute in order: onRequest, preValidation, preHandler, onResponse, onError. Use `Option<Arc<dyn Fn>>` for zero-cost when not registered (<1ns overhead). HookResult enum with Continue/ShortCircuit variants.
+ADR 0028 (proposed) fixes one order for v1.0.0, applied once after every route is registered: panic shield, request ID, CORS, timeout, body limit, rate limit, `on_request`, authentication and authorization, compression, body read, `pre_validation`, validation, `pre_handler`, dependency resolution, handler, response validation, `on_response`.
 
-## Async Hook Support
+The server does not match that order yet: `pre_validation` and `pre_handler` both run before validation. State which order you mean, and move code towards the ADR.
 
-- Python: pyo3_async_runtimes for asyncio integration
-- TypeScript: ThreadsafeFunction for async callbacks
-- Hook errors are logged and included in response metadata, never prevent response transmission
+## Lifecycle hooks
+
+- `on_request`, `pre_validation` and `pre_handler` run in that order before the handler, `on_response` after it. `on_error` runs only on a failure.
+- A hook returns `HookResult::Continue` or `HookResult::ShortCircuit`.
+- No registered hooks means no hook work on the request path.
+- Hooks are a Rust API; no binding exposes them yet.
 
 ## Security
 
-- JWT validation: check algorithm, audience, issuer, expiration
-- Auth is per-route via route metadata, not global
-- Auth failures return 401 with ProblemDetails
-- Validate all request surface data (headers, query, path, cookies) before reaching handlers
-- CORS via testing_data/cors/ fixtures
+- JWT validation checks algorithm, audience, issuer and expiration.
+- Authentication is configured server-wide or per route; authorization is per route.
+- Missing or invalid credentials answer 401, insufficient permissions 403, both as problem details.
+- Headers, query, path and cookies are validated before the handler runs.
+- CORS behaviour is covered by `fixtures/cors.json` and `testing_data/cors/`.

@@ -1,109 +1,191 @@
 # Contributing to Spikard
 
-Thanks for your interest in contributing to Spikard! This guide covers how to set up your environment, run tests, and submit changes.
+Thanks for your interest in contributing to Spikard. This guide covers how to set up your environment, which files to edit, and how to test and submit a change.
 
-For full documentation, visit [the documentation site](https://goldziher.github.io/spikard).
+For full documentation, visit [the documentation site](https://goldziher.github.io/spikard/).
 
 ## Where to start
 
 Spikard is experimental and pre-1.0, which means contributions land quickly and genuinely shape the design.
 
-- **[Good first issues](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** — scoped to be finishable in an evening. Most are self-contained documentation snippets for a single binding: no architecture knowledge needed, and a good way to learn one binding's surface.
-- **[Help wanted](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)** — larger subsystems from the [roadmap](https://goldziher.github.io/spikard/roadmap/), each backed by an ADR describing the intended design. Worth commenting on the issue before starting so effort is not duplicated.
+- **[Good first issues](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** are scoped to be finishable in an evening.
+- **[Help wanted](https://github.com/Goldziher/spikard/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)** lists larger work, each item backed by an ADR that describes the intended design. Comment on the issue before you start so effort is not duplicated.
 - **Found something wrong?** Opening an issue is a contribution. Rough edges in the API, confusing errors, and docs that do not match reality are all worth reporting.
 
-Before opening a PR, run `mise run check` (formatting, linting, and docs consistency).
+## Documentation-only changes
+
+You need no language toolchain for these.
+
+1. Edit the Markdown under `docs/`, except `docs/reference/`, which is partly generated: check the file header first. To change the root `README.md`, edit `templates/readme/root.md` and make the same edit in `README.md`.
+2. Preview the site if you want to. This needs only [uv](https://docs.astral.sh/uv/):
+
+   ```bash
+   uv run --frozen --only-group docs zensical serve
+   ```
+
+3. Open a pull request with a `docs: ...` title. CI lints the prose.
+
+Run every example you add. If you cannot run it, say so in the pull request.
 
 ## Prerequisites
 
-- Rust 1.99+ (edition 2024)
-- Node.js 22+ and pnpm 12.11.2
-- Python 3.11+
-- Ruby 3.3+
-- PHP 8.3+ (optional)
-- Elixir 1.17+ with OTP 27+ (optional)
-- [mise](https://mise.jdx.dev/) (toolchain and task runner)
+[mise](https://mise.jdx.dev/) installs the tools pinned in `mise.toml`: Python, uv, Node.js, pnpm, Go, Java, Maven, Gradle, Ruby, Zig, poly and the linters. Rust comes from [rustup](https://rustup.rs/) and `rust-toolchain.toml`.
+
+Those are enough to build the Rust core and test its crates. The full `mise run test` needs more, because the `spikard-cli` tests check generated code with the tools of each target language:
+
+- PHP with Composer, and PHPStan on your `PATH`
+- Elixir
+- the Ruby gems of `packages/ruby`: run `bundle install` there
+- the pnpm workspace: run `pnpm install` in the repository root
+
+To build a binding you also need its toolchain. These are the minimum supported versions:
+
+| Binding | Requirement | Installed by mise |
+| --- | --- | --- |
+| Rust core | Rust 1.99, edition 2024 | No, by rustup |
+| Python | Python 3.11 | Yes |
+| TypeScript/Node, WebAssembly | Node.js 22 and pnpm | Yes |
+| Ruby | Ruby 3.3 | Yes |
+| PHP | PHP 8.3 and Composer | No |
+| Elixir | Elixir 1.17 | No |
+| Go | Go 1.27 | Yes |
+| Java | JDK 25 and Maven | Yes |
+| Kotlin | JDK and Gradle; the Android SDK for the Android package | Yes, except the Android SDK |
+| C# | .NET 10 | No |
+| Dart | Dart 3.13 | No |
+| Swift | Swift 6.2 | No |
+| Zig | Zig 0.17 | Yes |
+
+`mise run setup` and the tasks that build or test bindings call the [alef](https://github.com/xberg-io/alef) command. Install the version that `alef_version` in `alef.toml` names:
+
+```bash
+cargo install alef --version "$(sed -n 's/^alef_version = "\(.*\)"/\1/p' alef.toml)" --locked
+```
 
 ## Setup
 
 ```bash
-git clone https://github.com/goldziher/spikard.git
+git clone https://github.com/Goldziher/spikard.git
 cd spikard
+mise install
+```
+
+That is enough to build the Rust core and test its crates. To install the dependencies of every binding as well, run:
+
+```bash
 mise run setup
 ```
 
-This installs all language dependencies and pre-commit hooks.
+Install the git hooks with `poly hooks install`.
 
-## Development Workflow
+## Development workflow
+
+`mise tasks ls` lists every task.
 
 ### Building
 
 ```bash
-mise run build              # Build everything
-mise run build:rust         # Rust core only
-mise run build:python       # Python bindings
-mise run build:node         # Node.js bindings
-mise run build:ruby         # Ruby bindings
-mise run build:php          # PHP bindings
-mise run build:elixir       # Elixir bindings
+mise run build              # Rust core, debug
+mise run alef:build         # Language bindings
+mise run build:all          # Both
+mise run rust:build:release # Rust core, release
+mise run rust:cli:build     # The spikard binary
 ```
 
 ### Testing
 
 ```bash
-mise run test               # Run all test suites
-mise run test:rust          # Rust tests
-mise run test:python        # Python tests
-mise run test:js            # TypeScript tests
-mise run test:elixir        # Elixir tests
+mise run test               # Rust workspace, including the spikard-cli code generation tests
+mise run rust:test:quick    # Rust unit tests only
+mise run test:bindings      # Package tests of the bindings
+mise run test:all           # Rust core and bindings
 ```
 
-### Linting & Formatting
+The first two need the PHP, Elixir, Ruby and Node.js tools listed under [Prerequisites](#prerequisites). To test the core crates with only Rust installed, run:
 
 ```bash
-mise run lint               # Check all code quality
-mise run format             # Apply formatting
+cargo test --locked -p spikard -p spikard-core -p spikard-http -p spikard-graphql -p spikard-codegen
 ```
 
-Run these before opening a PR. The CI pipeline enforces them.
+CI runs the full suite on every pull request that changes a crate.
 
-## Code Quality Standards
+The end-to-end suites under `e2e/<lang>/` are generated from `fixtures/`:
 
-| Language   | Linter / Type Checker        | Coverage Threshold |
-| ---------- | ---------------------------- | ------------------ |
-| Rust       | `clippy -D warnings`         | 95%+               |
-| Python     | `pyrefly check`, `ruff`      | 80%+               |
-| TypeScript | Strict mode, `biome`         | 80%+               |
-| Ruby       | `rubocop`, `steep`           | 80%+               |
-| PHP        | `phpstan` level max          | 80%+               |
-| Elixir     | `credo --strict`, `dialyzer` | 80%+               |
+```bash
+mise run e2e:generate       # Regenerate the suites
+mise run e2e:build          # Build the bindings they use
+mise run python:e2e         # Run one suite; also node:e2e, ruby:e2e and so on
+mise run e2e:test           # Run all of them
+```
+
+### Linting and formatting
+
+```bash
+mise run lint               # All linters
+mise run format             # Apply formatting
+mise run check              # Format check, lint and version check, no changes
+```
+
+[poly](https://github.com/polylint/polylint) runs the linters. To check only the files you changed, run `poly lint <paths>` and `poly fmt <paths>`; add `--fix` to write the changes.
+
+| Language | Checks |
+| --- | --- |
+| Rust | `cargo fmt`, `clippy -D warnings`, `cargo deny` |
+| Python | `ruff`, `pyrefly check` |
+| TypeScript | poly |
+| Ruby | `rubocop`, `steep` (`mise run ruby:lint`) |
+| PHP | `mago`, through poly |
+| Elixir | `credo --strict`, `dialyzer` (`mise run elixir:typecheck`) |
+| Go | `golangci-lint` (`mise run go:lint`) |
+| C#, Dart, Swift, Kotlin/Android | `mise run csharp:lint`, `mise run dart:lint`, `mise run swift:lint`, `mise run kotlin-android:lint` |
+
+## Generated and hand-written files
+
+Most of the files in this repository are generated. An edit to one is lost at the next regeneration, so find the source first. The file header says "generated by alef — DO NOT EDIT"; `.alef-ownership.toml` lists the generated files that cannot carry a header.
+
+| Do not edit | Edit instead | Regenerate with |
+| --- | --- | --- |
+| Binding crates such as `crates/spikard-py`, `crates/spikard-node`, `crates/spikard-php`, `crates/spikard-wasm`, `crates/spikard-ffi`, `crates/spikard-jni` | The Rust API in `crates/spikard*`, `alef.toml`, or the emitters in `crates/spikard-alef-ext` | `mise run alef:generate` |
+| Generated sources in `packages/<lang>/` | The same | `mise run alef:generate` |
+| `e2e/<lang>/` | `fixtures/`, or the emitters in `crates/spikard-e2e-http` | `mise run e2e:generate` |
+| `docs/reference/api-*.md` | Rust doc comments and `alef.toml` | `mise run alef:docs` |
+| Package READMEs and the root `README.md` | `templates/readme/` and `alef.toml` | `mise run readme:generate` |
+| Versions in package manifests | `Cargo.toml`, through `mise run version:set <version>` | `mise run version:sync` |
+| `skills/`, and `plugin/` except its `README.md` | `plugin/.ai-rulez/` | `mise run plugin:generate` |
+| `AGENTS.md`, `CLAUDE.md` (not committed) | `.ai-rulez/` | `npx -y ai-rulez@latest generate` |
+
+`mise run alef:generate` runs `alef all --clean`, which also formats the output, and then builds the Dart bridge crate. It warns about a formatter that is not installed and skips it; after you install that formatter, run `mise run alef:format`. Commit the source and the regenerated output together. `mise run alef:verify` tells you whether the output is current.
+
+If the fix belongs in alef's own templates, change it in [alef](https://github.com/xberg-io/alef) first. Spikard adopts it with the next `alef_version`.
+
+Hand-written: the core crates (`spikard`, `spikard-core`, `spikard-http`, `spikard-graphql`, `spikard-codegen`, `spikard-cli`), the alef extension crates, `fixtures/`, `testing_data/`, `docs/` outside the generated reference, and tests such as `packages/python/tests/test_client_surface.py`.
 
 ## Architecture
 
-Spikard follows a **thin binding pattern**: all business logic lives in the Rust core (`crates/spikard` and `crates/spikard-http`). Language bindings are thin wrappers that handle type conversion and expose idiomatic APIs. Never duplicate logic across bindings.
+All business logic lives in the Rust core. Bindings convert types and errors, and integrate with the host runtime. Never duplicate logic across bindings.
 
-Spikard supports code generation from OpenAPI, GraphQL, gRPC/Protobuf, AsyncAPI, and JSON-RPC specifications.
+The 14 bindings do not carry the same guarantee. [ADR 0026](docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md) proposes three tiers for 1.0.0: Python, TypeScript/Node and Ruby first; PHP, Elixir, Go, Java, Kotlin, C# and the C FFI as previews; Swift, Dart, Zig, WebAssembly and Kotlin-Android as experimental.
 
-See [Architecture Decision Records](docs/adr/) for design rationale.
+See the [Architecture Decision Records](docs/adr/) for the design rationale. ADR 0025 to 0039 are proposals for 1.0.0, not a description of current behaviour.
 
-## Adding Features
+## Adding a feature
 
-1. Implement the feature in the Rust core first
-2. Expose it through the binding crates (spikard-py, spikard-node, spikard-rb, spikard-php, spikard-elixir)
-3. Add fixture-driven tests under `testing_data/` and corresponding test cases
-4. Update examples if applicable
+1. Implement it in the Rust core, with tests.
+2. Add a fixture under `fixtures/`, and under `testing_data/` when a Rust test reads it.
+3. Expose it to the bindings through the public API of `crates/spikard` and `alef.toml`, then regenerate.
+4. Update the documentation.
 
-## Submitting a Pull Request
+## Submitting a pull request
 
-1. Fork the repo and create a feature branch from `main`
-2. Make your changes
-3. Run `mise run lint` and `mise run test` — both must pass
-4. Update `CHANGELOG.md` if applicable
-5. Submit a PR with a clear description of the change
+1. Fork the repository and create a feature branch from `main`.
+2. Make your changes. Keep one pull request to one topic.
+3. Run `mise run check` and `mise run test`. Both must pass. If you change only a core crate and lack the extra tools, run the [Rust-only command](#testing) instead and let CI run the rest. A change to `spikard-cli` needs the full suite.
+4. Add an entry under `[Unreleased]` in `CHANGELOG.md` if users will notice the change.
+5. Submit the pull request with a [conventional commit](https://www.conventionalcommits.org/) title, for example `fix(python): return 422 for an invalid query parameter`.
 
-## Reporting Issues
+## Reporting issues
 
-Open an issue at [github.com/goldziher/spikard/issues](https://github.com/goldziher/spikard/issues).
+Open an issue at [github.com/Goldziher/spikard/issues](https://github.com/Goldziher/spikard/issues). Report a security problem as [SECURITY.md](SECURITY.md) describes, not in a public issue.
 
 ## License
 

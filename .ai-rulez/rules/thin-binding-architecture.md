@@ -10,27 +10,41 @@ x-ai-rulez:
 
 # Thin Binding Architecture
 
-All business logic, validation, middleware, and routing lives in Rust core (`crates/spikard`, `crates/spikard-http`, `crates/spikard-codegen`). Language bindings are thin wrappers that convert types and forward calls.
+All business logic, validation, middleware and routing lives in the Rust crates. alef generates the bindings from the Rust API and `alef.toml`; they convert types and forward calls.
 
-## Binding Crate Responsibilities (ONLY)
+## Binding tiers
 
-- Convert Rust types to/from host language types
-- Convert Rust errors to host language exceptions
-- Expose language-idiomatic configuration APIs (ServerConfig builders)
-- Integrate with host language async runtime
+The 14 bindings are not equals. ADR 0026 (proposed, `docs/adr/0026-tier-the-language-bindings-for-v1-0-0.md`) sets their v1.0.0 guarantee:
 
-## Bindings Must NOT
+| Tier | Bindings | Guarantee at 1.0.0 |
+| --- | --- | --- |
+| 1, stable | Python, TypeScript/Node, Ruby | Full feature set, semver |
+| 2, preview | PHP, Elixir, Go, Java, Kotlin, C#, C FFI | Core feature set, may break in any release |
+| 3, experimental | Swift, Dart, Zig, WebAssembly | What the generator emits, no guarantee |
 
-- Duplicate validation logic
-- Re-implement middleware
-- Contain routing logic
-- Include business rules
+The Kotlin-Android package is Tier 3. WebAssembly and Kotlin-Android provide codecs, validation and configuration, not a server.
 
-## Workspace Layering
+Today every server binding registers HTTP routes with a JSON handler and per-route configuration. `alef.toml` excludes the lifecycle hook, dependency injection, SSE producer and WebSocket handler types from the bindings, so do not describe those features as available outside Rust.
 
-- `crates/spikard-core/` - Shared types (Route, Router, Method, SchemaValidator)
-- `crates/spikard/` - Re-export facade
-- `crates/spikard-http/` - Server, middleware, Handler trait, auth
-- `crates/spikard-codegen/` - Code generation pipelines
-- `crates/spikard-{py,node,rb,php,elixir}/` - Thin binding wrappers
-- `packages/` - Language-specific package wrappers and tests
+## Bindings do
+
+- Convert Rust types and errors to host types and exceptions.
+- Expose idiomatic configuration.
+- Integrate with the host's async runtime.
+
+## Bindings must not
+
+- Duplicate validation, routing or business rules.
+- Re-implement middleware.
+
+## Workspace layering
+
+- `crates/spikard-core/`: shared types, validation, problem details, dependency injection.
+- `crates/spikard-http/`: server, middleware, handler trait, auth.
+- `crates/spikard-graphql/`: GraphQL schema, executor and routes.
+- `crates/spikard-codegen/`, `crates/spikard-cli/`: code generation, CLI and development MCP server.
+- `crates/spikard/`: public facade crate.
+- `crates/spikard-{py,node,php,wasm,ffi,jni}/`: generated binding crates.
+- `packages/ruby/ext/spikard_rb/`, `packages/elixir/native/spikard_nif/`, `packages/dart/rust/`, `packages/swift/rust/`: native crates that live inside their package.
+- `packages/`: language packages and their tests.
+- `crates/spikard-alef/`, `crates/spikard-alef-ext/`, `crates/spikard-e2e-http/`: the alef runner and the Spikard extensions to it.
