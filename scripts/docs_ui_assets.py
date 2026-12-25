@@ -7,11 +7,12 @@ registry.npmjs.org, after the tarball itself is checked against the hash that th
 Commands:
 
   check      download the pinned versions and compare the integrity hashes
-  outdated   fail when a newer release exists in the pinned major version
+  outdated   fail when the pinned major version has a newer release, or a newer major version is not reviewed
   update     pin the newest release in the pinned major version, or the one --pin PACKAGE=VERSION names
 
-`outdated` and `update` skip prereleases, deprecated releases and releases younger than MINIMUM_AGE. A new major
-version is only reported: it can change how the page loads the asset, so pin it with --pin and look at the page.
+`outdated` and `update` skip prereleases, deprecated releases and releases younger than MINIMUM_AGE. `update` never
+moves to a new major version, which can change how the page loads the asset: pin it with --pin and look at the page,
+or record in REVIEWED_MAJORS that the pin stays.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ SOURCE = Path(__file__).resolve().parents[1] / "crates/spikard-http/src/server/d
 REGISTRY = "https://registry.npmjs.org"
 MINIMUM_AGE = timedelta(days=7)
 TIMEOUT_SECONDS = 60
+# The newest major version of a package that was reviewed and not pinned. `outdated` fails on a later one. ~keep
+REVIEWED_MAJORS = {
+    # Version 3 also loads icons from cdn.redocly.com. Both versions load a logo from cdn.redoc.ly. ~keep
+    "redoc": 3,
+}
 ASSET = re.compile(
     r'(?P<head>Asset \{\s*package: "(?P<package>[^"]+)",\s*version: ")(?P<version>[^"]*)'
     r'(?P<middle>",\s*file: "(?P<file>[^"]+)",\s*integrity: ")(?P<integrity>[^"]*)(?P<tail>",\s*\})'
@@ -120,6 +126,11 @@ def version_key(version: str) -> tuple[int, ...] | None:
     return tuple(map(int, match.groups())) if match else None
 
 
+def major(version: str) -> int:
+    """The major version of a release."""
+    return int(version.partition(".")[0])
+
+
 def newest_releases(metadata: dict[str, Any], current: str, now: datetime) -> tuple[str, str]:
     """The newest eligible release in the major version of `current`, and the newest of all.
 
@@ -164,12 +175,16 @@ def check(source: str) -> int:
 
 
 def outdated(source: str, now: datetime) -> int:
-    """Report newer releases; fail when one is in the pinned major version."""
+    """Report newer releases; fail when one is in the pinned major version or in an unreviewed one."""
     packages, stale = pinned_packages(read_pins(source)), 0
     for package, version in packages.items():
         same_major, newest = newest_releases(fetch_metadata(package), version, now)
-        stale += same_major != version
+        reviewed = max(major(version), REVIEWED_MAJORS.get(package, 0))
+        unreviewed = major(newest) > reviewed
+        stale += same_major != version or unreviewed
         print(f"{package}: pinned {version}, newest in this major version {same_major}, newest {newest}")
+        if unreviewed:
+            print(f"{package}: major version {major(newest)} is not reviewed; pin it or add it to REVIEWED_MAJORS")
     print(f"{len(packages)} packages checked, {stale} outdated")
     return int(stale > 0)
 

@@ -124,14 +124,31 @@ class DocsUiAssetsTest(unittest.TestCase):
         self.publish("1.3.0", RECENT)
         self.publish("1.4.0", OLD, deprecated="broken")
         self.publish("1.5.0-rc.1", OLD)
-        self.publish("2.0.0", OLD)
+        self.publish("2.0.0", RECENT)
         assert assets.outdated(SOURCE, NOW) == 0
-        assert "newest 2.0.0" in self.output.getvalue()
+        assert "newest 1.2.0" in self.output.getvalue()
 
         self.publish("1.10.0", OLD)
         self.publish("1.9.0", OLD)
         assert assets.outdated(SOURCE, NOW) == 1
         assert "newest in this major version 1.10.0" in self.output.getvalue()
+
+    def test_outdated_fails_on_a_major_version_that_is_not_reviewed(self) -> None:
+        """Outdated fails on a major version that is not reviewed."""
+        self.publish("2.0.0", OLD)
+        assert assets.outdated(SOURCE, NOW) == 1
+        assert "ui: major version 2 is not reviewed" in self.output.getvalue()
+
+        with mock.patch.dict(assets.REVIEWED_MAJORS, {"ui": 2}):
+            assert assets.outdated(SOURCE, NOW) == 0
+            self.publish("3.0.0", OLD)
+            assert assets.outdated(SOURCE, NOW) == 1
+            assert "ui: major version 3 is not reviewed" in self.output.getvalue()
+
+    def test_update_stays_in_the_pinned_major_version(self) -> None:
+        """Update stays in the pinned major version."""
+        self.publish("2.0.0", OLD)
+        assert 'version: "1.2.0"' in assets.update(SOURCE, NOW, {})
 
     def test_update_writes_the_version_and_the_hash_and_nothing_else(self) -> None:
         """Update writes the version and the hash and nothing else."""
