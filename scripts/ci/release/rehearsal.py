@@ -16,7 +16,7 @@ and writes its `run_id`, `version` and `versions` to GITHUB_OUTPUT.
 same for a local Maven repository.
 `attestations` verifies that publish.yaml built every file of the directory from the commit.
 `crates` unpacks the .crate files into the directory that holds them, and prints a Cargo configuration that uses them
-instead of crates.io.
+instead of crates.io. The directory must be outside every Cargo workspace.
 `swift` makes Package.swift use the unpacked bundle in this checkout, and the Swift test app use this checkout.
 `report` reads the results of the other jobs from NEEDS and fails unless each of them succeeded.
 
@@ -189,7 +189,8 @@ def verify_attestations(version: str, commit: str, directory: Path) -> None:
     pairs, errors = release_manifest.compare(expected, directory)
     if errors:
         raise RehearsalError("; ".join(errors))
-    # publish-prepare.yaml attests the Swift bundle; github.py swift-bundle verifies that one. ~keep
+    # publish-prepare.yaml attests a pinned Swift bundle, and github.py swift-bundle verifies it. A bundle that the
+    # rehearsal built itself has no attestation. ~keep
     files = [path for path in pairs.values() if path.name != release_manifest.SWIFT_BUNDLE]
     signer = f"{repository}/{github.PUBLISH_WORKFLOW}"
     options = ["--repo", repository, "--signer-workflow", signer, "--source-digest", commit]
@@ -200,6 +201,9 @@ def verify_attestations(version: str, commit: str, directory: Path) -> None:
 
 def unpack_crates(directory: Path) -> str:
     """Unpack every crate and return the Cargo configuration that uses them."""
+    # Cargo reads the manifests of all parent directories and refuses a package its workspace does not list. ~keep
+    if above := [path for path in directory.resolve().parents if (path / "Cargo.toml").exists()]:
+        raise RehearsalError(f"{directory} is below {above[0] / 'Cargo.toml'}; unpack the crates outside the checkout")
     wanted = platforms.load().registries["crates"].packages
     lines = ["[patch.crates-io]"]
     for crate in wanted:

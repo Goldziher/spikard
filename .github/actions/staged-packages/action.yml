@@ -40,19 +40,20 @@ runs:
       if: inputs.crates == 'true'
       with:
         toolchain: "1.99.1"
+    # ~keep Outside the checkout: Cargo refuses a package below a workspace that does not list it.
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: inputs.crates == 'true'
       with:
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
         name: release-crates
-        path: dist/crates
+        path: ${{ runner.temp }}/crates
     # ~keep The mock server of the test apps depends on the released crate, which crates.io does not serve yet.
     - name: Use the staged crates in place of crates.io
       if: inputs.crates == 'true'
       shell: bash
       run: |
-        python3 scripts/ci/release/rehearsal.py crates dist/crates >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+        python3 scripts/ci/release/rehearsal.py crates "$RUNNER_TEMP/crates" >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
         version="$(python3 -c 'import sys; sys.path.insert(0, "scripts/ci/release")
         import changelog, platforms; print(changelog.workspace_version(platforms.ROOT))')"
         python3 scripts/ci/release/pin_test_app.py rust "$version"

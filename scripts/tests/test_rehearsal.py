@@ -184,6 +184,36 @@ class RehearsalTests(unittest.TestCase):
         assert code == 1
         assert f"holds 0 archives of {crates[0]}" in output
 
+    def test_crates_below_a_cargo_workspace_are_refused(self) -> None:
+        """`cargo install --path` fails there, so the workflow unpacks and installs outside the checkout."""
+        crates = self.root / "dist/crates"
+        crates.mkdir(parents=True)
+        (self.root / "Cargo.toml").write_text("[workspace]\n", encoding="utf-8")
+        code, output = self.run_script("crates", str(crates))
+        assert code == 1
+        assert "unpack the crates outside the checkout" in output
+        action = (ROOT / ".github/actions/staged-packages/action.yml").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/release-rehearsal.yaml").read_text(encoding="utf-8")
+        assert "path: ${{ runner.temp }}/crates\n" in action
+        assert 'rehearsal.py crates "$RUNNER_TEMP/crates"' in action
+        assert 'cargo install --path "$RUNNER_TEMP/crates/spikard-cli-$VERSION"' in workflow
+        assert 'grep --fixed-strings "$RUNNER_TEMP/crates"' in workflow
+        assert "dist/crates" not in action + workflow
+
+    def test_the_pnpm_settings_of_the_test_apps_apply(self) -> None:
+        """--ignore-workspace skips pnpm-workspace.yaml, which exempts our packages from the minimum release age."""
+        for app in ("node", "wasm"):
+            settings = (ROOT / f"test_apps/{app}/pnpm-workspace.yaml").read_text(encoding="utf-8")
+            assert "minimumReleaseAgeExclude:" in settings
+        for name, expected in (
+            (".github/workflows/release-rehearsal.yaml", 2),
+            (".github/workflows/test-published-packages.yaml", 1),
+            ("mise.toml", 2),
+        ):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            assert text.count("pnpm install --no-frozen-lockfile") == expected, name
+            assert "pnpm install --ignore-workspace" not in text, name
+
     def test_the_swift_manifests_use_local_files(self) -> None:
         """Neither manifest keeps a URL, and a second run fails."""
         checkout = self.root / "spikard"

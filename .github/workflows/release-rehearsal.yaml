@@ -179,12 +179,12 @@ jobs:
       - name: Test the Node package
         working-directory: test_apps/node
         run: |
-          pnpm install --ignore-workspace --no-frozen-lockfile
+          pnpm install --no-frozen-lockfile
           pnpm test
       - name: Test the WebAssembly package
         working-directory: test_apps/wasm
         run: |
-          pnpm install --ignore-workspace --no-frozen-lockfile
+          pnpm install --no-frozen-lockfile
           cargo build --release --manifest-path ../rust/Cargo.toml --bin mock-server
           pnpm test
 
@@ -275,12 +275,12 @@ jobs:
         run: |
           cargo update --manifest-path test_apps/rust/Cargo.toml
           # ~keep Cargo only warns when a patch is not used.
-          cargo tree --manifest-path test_apps/rust/Cargo.toml --package spikard --depth 0 | grep --fixed-strings "$PWD/dist/crates"
+          cargo tree --manifest-path test_apps/rust/Cargo.toml --package spikard --depth 0 | grep --fixed-strings "$RUNNER_TEMP/crates"
           cargo test --manifest-path test_apps/rust/Cargo.toml
       - name: Install the CLI
         run: |
           # ~keep Not --locked: the lock file in the archive names the crates on crates.io.
-          cargo install --path "dist/crates/spikard-cli-$VERSION" --root "$RUNNER_TEMP/cli"
+          cargo install --path "$RUNNER_TEMP/crates/spikard-cli-$VERSION" --root "$RUNNER_TEMP/cli"
           "$RUNNER_TEMP/cli/bin/spikard" --version | grep --fixed-strings "$VERSION"
 
   install-elixir:
