@@ -9,6 +9,7 @@ pub mod php;
 pub mod python;
 pub mod ruby;
 pub mod rust;
+mod rust_layout;
 pub mod typescript;
 
 pub use rust::RustGenerator;

@@ -2660,7 +2660,7 @@ fn test_rust_scalar_description_stays_inside_its_comment() -> Result<()> {
     let result = generate_rust_graphql(schema, "types")?;
 
     assert!(
-        result.contains("/// Custom scalar type: An amount of money\n/// in cents\npub type Money = String;"),
+        result.contains("/// Custom scalar type: An amount of money\n/// in cents\n#[derive("),
         "description leaves the comment:\n{result}"
     );
     Ok(())
@@ -2894,4 +2894,101 @@ fn php_documentation_of_a_recursive_type_ends() -> Result<()> {
 fn php_refuses_a_type_that_the_schema_does_not_declare() {
     let result = generate_php_graphql("type Query { user: Missing }", "types");
     assert!(result.is_err_and(|error| error.to_string().contains("Missing")));
+}
+
+/// Every construct whose Rust code once gave another schema. Each line is a line of the SDL that
+/// async-graphql writes.
+const RUST_ROUND_TRIP_SCHEMA: &str = r#"
+scalar DateTime
+enum Role {
+    ADMIN
+    GUEST @deprecated(reason: "Use ADMIN")
+}
+interface Node {
+    id: ID!
+    parent: Node
+}
+interface Author {
+    articles(after_id: ID): [String!]!
+}
+type Employee implements Node {
+    id: ID!
+    parent: Node
+    user_name: String!
+    myURL: String
+    tags: [String!]!
+    notes: [String]
+    manager: Employee
+    role: Role!
+    hired: DateTime
+    posts(first: Int!, after_id: ID): [HTTPError!]!
+}
+type Guest implements Author {
+    articles(after_id: ID): [String!]!
+}
+type HTTPError {
+    code: Int! @deprecated(reason: "Say \"why\"")
+    query: Query
+}
+input user_filter {
+    user_name: String
+    not: user_filter
+    ids: [ID!]
+}
+union Result = Employee | HTTPError
+type Query {
+    employee(id: ID!, filter: user_filter): Employee
+    node(id: ID!): Node
+    search: [Result!]!
+}
+type Mutation {
+    rename(user_name: String!): Employee!
+}
+type Subscription {
+    changes(roles: [Role!]): [Employee!]
+}
+"#;
+
+fn run_generated_rust(code: &str) -> Result<()> {
+    let _guard = RUST_CARGO_VALIDATION_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let validator = QualityValidator::new(TargetLanguage::Rust);
+    let report = validator.validate_all(code)?;
+    assert!(report.is_valid(), "the code should validate cleanly: {report}\n{code}");
+    validator.run_rust_tests(code)?;
+    Ok(())
+}
+
+#[test]
+fn test_rust_schema_has_the_sdl_of_its_source() -> Result<()> {
+    let code = generate_rust_graphql(RUST_ROUND_TRIP_SCHEMA, "all")?;
+    let test = format!(
+        r##"
+#[cfg(test)]
+mod round_trip {{
+    const SOURCE: &str = r#"{RUST_ROUND_TRIP_SCHEMA}"#;
+
+    #[test]
+    fn every_line_of_the_source_is_in_the_schema() {{
+        let sdl = super::build_schema().sdl();
+        let lines: Vec<&str> = sdl.lines().map(str::trim).collect();
+        for line in SOURCE.lines().map(str::trim) {{
+            assert!(lines.contains(&line), "{{line:?}} is missing:\n{{sdl}}");
+        }}
+    }}
+}}
+"##
+    );
+    run_generated_rust(&(code + &test))
+}
+
+#[test]
+fn test_rust_partial_outputs_compile_as_sibling_modules() -> Result<()> {
+    let mut code = String::new();
+    for module in ["types", "resolvers", "schema"] {
+        let part = generate_rust_graphql(RUST_ROUND_TRIP_SCHEMA, module)?;
+        code.push_str(&format!("pub mod {module} {{\n{part}}}\n"));
+    }
+    run_generated_rust(&code)
 }
