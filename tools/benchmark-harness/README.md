@@ -8,11 +8,15 @@ not published. It runs on Linux.
 mise run bench:overhead                                         # every workload, all four apps
 mise run bench:overhead -- --workload plain-text --duration 5
 mise run bench:profile -- --lang python --workload json-echo-1kb
+cargo run --release --package benchmark-harness -- smoke        # check the apps, record nothing
 mise run bench:test                                             # the tests of the harness
 ```
 
 `bench:overhead` writes a result file for each app to `benchmark-results/overhead/<run id>/` and prints the
 ratios. It takes about an hour and a half with the default settings.
+
+`smoke` checks every response of every app, puts load on each app with one workload, and fails for one wrong
+or missing response. It prints how many apps passed. It measures nothing, so it needs no cgroup.
 
 ## Requirements
 
@@ -26,7 +30,41 @@ ratios. It takes about an hour and a half with the default settings.
 
 ## Apps
 
-The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The generator of the apps lists them:
+The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. `alef e2e generate` writes them to
+`e2e/bench/` together with the Rust e2e suite, and lists them in `e2e/bench/apps.json`. Do not edit them: the
+generator is `crates/spikard-e2e-http/src/bench.rs`, with its templates in `templates/bench/`. alef does not
+notice a change of the workload file or the templates, so clear its cache first:
+
+```sh
+cargo run -p spikard-alef --release -- cache clear
+mise run e2e:generate
+```
+
+Every route becomes a handler as a user would write it, with the JSON Schemas of the workload file. Then build
+the apps against the bindings of this checkout:
+
+```sh
+# The lock file of the workspace gives the Rust app the dependencies the bindings are built with.
+cp Cargo.lock e2e/bench/rust/Cargo.lock
+cargo build --release --manifest-path e2e/bench/rust/Cargo.toml
+uv sync --project e2e/bench/python --reinstall-package spikard
+pnpm install && pnpm --filter @spikard/node run build
+pnpm --dir e2e/bench/typescript install --ignore-workspace
+(cd packages/ruby && bundle install && bundle exec rake compile)
+(cd e2e/bench/ruby && bundle install)
+```
+
+What to know when you compare them:
+
+- Every app has one server process with the default Tokio runtime of its binding.
+- The Python app cannot read a query parameter it does not declare, so its `raw` routes with a query declare one
+  string. The other apps validate nothing there.
+- The Ruby binding runs handlers one at a time, so a wait in a handler holds up all other requests. Expect
+  the runs of `wait-5ms` and `wait-50ms` with many connections to be slow, or invalid because requests time
+  out.
+- `package` of the TypeScript app is the directory of the binding in this checkout, which has its source as well.
+
+An entry of `apps.json` looks like this:
 
 ```json
 {
@@ -47,7 +85,7 @@ The harness runs exactly four apps: Rust, Python, TypeScript and Ruby. The gener
 - `directory` is relative to the file. Commands run in it, and `package` is relative to it.
 - `command` starts the app on `127.0.0.1` at the port in the environment variable `PORT`. It must become the
   app. A wrapper such as `uv run` or `pnpm` stays the parent process, and a profiler would attach to it.
-- All apps must have the same number of `workers`.
+- All apps must have the same number of `workers`, which are server processes.
 - A handler takes `${query.NAME}` from the parsed `query_params`. The server leaves `raw_query_params` empty
   on a route without parameters to validate.
 - `cold_import` prints how many milliseconds it took to import spikard in a new process. It is `null` for

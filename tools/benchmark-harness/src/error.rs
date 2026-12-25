@@ -53,6 +53,9 @@ pub enum Error {
     #[error("not supported: {0}")]
     NotSupported(&'static str),
 
+    #[error("the apps did not answer every request of the load as expected:\n{}", .0.join("\n"))]
+    LoadFailed(Vec<String>),
+
     #[error("there is no workload '{0}'")]
     UnknownWorkload(String),
 

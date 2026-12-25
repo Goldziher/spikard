@@ -111,7 +111,7 @@ fn app(language: Language, command: &[&str]) -> Value {
 }
 
 /// The four apps. The one of `wrong` answers one workload wrongly.
-fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
+pub fn apps(directory: &Path, wrong: Option<Language>) -> AppSet {
     let program = reference_app();
     let program = program.to_str().expect("a path in UTF-8");
     let apps = Language::ALL.map(|language| {

@@ -19,6 +19,7 @@ pub mod profile;
 pub mod results;
 pub mod run;
 mod schema;
+pub mod smoke;
 pub mod statistics;
 pub mod stream;
 pub mod template;

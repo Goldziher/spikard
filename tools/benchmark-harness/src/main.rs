@@ -1,4 +1,4 @@
-//! `mise run bench:overhead` and `mise run bench:profile`, and the stream workloads.
+//! `mise run bench:overhead`, `mise run bench:profile`, the stream workloads and the smoke test of the apps.
 
 #![expect(
     clippy::print_stdout,
@@ -11,12 +11,12 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use benchmark_harness::apps::{AppSet, Language};
-use benchmark_harness::cgroup::DelegatedCgroup;
+use benchmark_harness::cgroup::{DelegatedCgroup, Unmeasured};
 use benchmark_harness::cores::Cores;
 use benchmark_harness::host::HostInfo;
 use benchmark_harness::results::{ResultFile, Run};
 use benchmark_harness::workload::WorkloadSuite;
-use benchmark_harness::{Error, overhead, process, profile, stream};
+use benchmark_harness::{Error, overhead, process, profile, smoke, stream};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -34,6 +34,8 @@ enum Command {
     Streams(StreamArguments),
     /// Record a flamegraph of one app during a workload
     Profile(ProfileArguments),
+    /// Check every response of every app and put load on each, without recording numbers
+    Smoke(SmokeArguments),
     /// Print the noise floor from the result files of two runs of the same apps
     NoiseFloor {
         /// Pairs of files: the first and the second run of an app, then those of the next
@@ -104,6 +106,17 @@ struct ProfileArguments {
     output: PathBuf,
 }
 
+#[derive(Args)]
+struct SmokeArguments {
+    #[command(flatten)]
+    common: CommonArguments,
+    /// The workload to put load on; the warm-up and the run take `--duration` each
+    #[arg(long, default_value = "json-echo-1kb")]
+    workload: String,
+    #[arg(long, default_value = "benchmark-results/smoke")]
+    output: PathBuf,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum LanguageArgument {
     Rust,
@@ -130,6 +143,7 @@ async fn main() -> ExitCode {
         Command::Overhead(arguments) => compare(arguments).await,
         Command::Streams(arguments) => run_streams(arguments).await,
         Command::Profile(arguments) => record(arguments).await,
+        Command::Smoke(arguments) => check(arguments).await,
         Command::NoiseFloor { files } => print_noise_floor(&files),
     };
     match result {
@@ -231,6 +245,22 @@ async fn record(arguments: ProfileArguments) -> Result<ExitCode, Error> {
 
     let image = profile::run(app, case, &options, &groups).await?;
     println!("Flamegraph: {}", image.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn check(arguments: SmokeArguments) -> Result<ExitCode, Error> {
+    let apps = AppSet::read(&arguments.common.apps)?;
+    let suite = WorkloadSuite::bundled()?;
+    let options = smoke::Options {
+        workload: arguments.workload,
+        duration: Duration::from_secs(arguments.common.duration),
+        oha: arguments.common.oha,
+        output: create(&arguments.output)?,
+    };
+    process::raise_open_file_limit()?;
+
+    let passed = smoke::run(&apps, &suite, &options, &Unmeasured::new()?).await?;
+    println!("{passed} apps passed the smoke test");
     Ok(ExitCode::SUCCESS)
 }
 

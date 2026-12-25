@@ -8,6 +8,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use tempfile::TempDir;
+
 use crate::Error;
 
 const MOUNT: &str = "/sys/fs/cgroup";
@@ -129,6 +131,54 @@ impl Group for AppCgroup {
                 Err(error) => return Err(cannot("remove", &self.path, &error)),
             }
         }
+    }
+}
+
+/// Groups without accounting, for runs that record no CPU time and memory. They need no cgroup.
+///
+/// The apps are still stopped with all their processes, because each has a process group of its own.
+#[derive(Debug)]
+pub struct Unmeasured {
+    directory: TempDir,
+}
+
+impl Unmeasured {
+    /// Make a directory for the files the apps write their process numbers to.
+    ///
+    /// # Errors
+    /// If there is no temporary directory.
+    pub fn new() -> Result<Self, Error> {
+        let directory = tempfile::tempdir().map_err(|error| Error::Host(format!("no temporary directory: {error}")))?;
+        Ok(Self { directory })
+    }
+}
+
+impl Groups for Unmeasured {
+    fn create(&self, name: &str) -> Result<Box<dyn Group>, Error> {
+        let path = self.directory.path().join(name);
+        Ok(Box::new(UnmeasuredGroup { path }))
+    }
+}
+
+struct UnmeasuredGroup {
+    path: PathBuf,
+}
+
+impl Group for UnmeasuredGroup {
+    fn processes_file(&self) -> PathBuf {
+        self.path.clone()
+    }
+
+    fn usage(&self) -> Result<Usage, Error> {
+        Ok(Usage {
+            cpu_time: Duration::ZERO,
+            peak_memory_bytes: 0,
+            memory_bytes: 0,
+        })
+    }
+
+    fn remove(&self) -> Result<(), Error> {
+        Ok(())
     }
 }
 

@@ -184,7 +184,7 @@ fn select<'suite>(suite: &'suite WorkloadSuite, ids: &[String]) -> Result<Vec<Ca
 }
 
 /// Check the responses of every app and report all that are wrong, before the first load.
-async fn check(apps: &AppSet, cases: &[Case<'_>], groups: &dyn Groups, logs: &Path) -> Result<(), Error> {
+pub(crate) async fn check(apps: &AppSet, cases: &[Case<'_>], groups: &dyn Groups, logs: &Path) -> Result<(), Error> {
     let Some(first) = cases.first() else { return Ok(()) };
     let mut failures = Vec::new();
     for app in apps.iter() {
