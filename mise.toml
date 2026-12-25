@@ -647,6 +647,10 @@ run = ["alef docs", "uv run --frozen --only-group docs zensical build --clean --
 description = "Check links in docs and READMEs with lychee"
 run = "lychee --config .lychee.toml docs/ README.md crates/*/README.md packages/*/README.md"
 
+[tasks."docs:claims:check"]
+description = "Check that cited paths, feature links, tiers and comparison sources in the hand-written docs hold"
+run = ["python3 scripts/tests/test_docs_claims.py", "python3 scripts/ci/python/docs_claims_check.py"]
+
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
 run = ["alef readme", { task = "readme:root" }]
