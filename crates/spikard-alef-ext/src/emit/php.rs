@@ -46,7 +46,7 @@ const CONFIG_M4_FIXED_HEAD: &str = r#"if test "$PHP_SPIKARD_PHP" != "no"; then
   PHP_ADD_BUILD_DIR([.])
 "#;
 
-/// The cargo command as alef 1.0.3 renders it.
+/// The cargo command as alef renders it.
 ///
 /// The whole of `crates/spikard-php/src/lib.rs` is gated on the `extension-module` feature, which is not a default
 /// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it.
