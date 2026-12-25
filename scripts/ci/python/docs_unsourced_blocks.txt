@@ -75,8 +75,6 @@ docs/snippets/typescript/request_data.md 8157778aaadd
 docs/snippets/typescript/response_basic.md 540e4e00ae35
 docs/snippets/typescript/routing_basic.md 12bcaddbada4
 docs/snippets/typescript/validation_basic.md cb2df145bead
-docs/testing/grpc-fixtures.md 2a37a397b08c
-docs/testing/grpc-fixtures.md 2bbd1988fc71
 docs/troubleshooting.md 0144a6523bae
 docs/troubleshooting.md 04da1f126b93
 docs/troubleshooting.md 0a46bc740cd4

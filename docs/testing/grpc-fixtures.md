@@ -1,7 +1,9 @@
 # gRPC tests and fixtures
 
-gRPC is a preview for Rust applications, behind the Cargo feature `unstable-grpc`. No language binding can register a
-gRPC service, so no binding has a gRPC server test.
+!!! warning "Rust-only preview"
+    gRPC is a preview in the Rust crates only, behind the Cargo feature `unstable-grpc`, and the
+    [stability policy](../concepts/versioning.md#exemptions) does not cover it. No language binding has gRPC handlers, so
+    none has a gRPC server test.
 
 ## Tests of the server
 
