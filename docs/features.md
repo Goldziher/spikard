@@ -20,6 +20,7 @@ These features are in the Rust crates. A binding has them only where
 - Dependency injection with values and factories: [injection test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/di_integration.rs), [guide](guides/dependency-injection.md)
 - Lifecycle hooks that run on every route: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
 - Background tasks that run after the response: [background test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_background_tasks.rs)
+- Liveness and readiness endpoints for an orchestrator, off by default. `ServerConfig::health` turns them on at `/livez` and `/readyz`, or at paths of your choice, and a client needs no credentials for them. Readiness answers 503 after the server was told to stop, and when a check that you registered with `App::readiness_check` fails: [health test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/health.rs)
 - OpenAPI document with Swagger UI and ReDoc pages: [document test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_openapi_jsonrpc_static.rs)
 - In-process test client: [test client test](https://github.com/Goldziher/spikard/blob/main/crates/spikard/tests/test_client_from_app.rs), [guide](guides/testing.md)
 
