@@ -1,0 +1,35 @@
+# frozen_string_literal: true
+
+# Reference API 1.2.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every operation. The handlers have to define all of them.
+  OPERATIONS = [:list_shipments, :create_shipment, :head_shipments_shipment_id_label, :upload_label].freeze
+
+  module_function
+
+  # The application with a route for every operation. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.get("/shipments") do
+      api_handlers.list_shipments
+    end
+    app.post("/shipments", body: NewShipment) do |body|
+      api_handlers.create_shipment(body)
+    end
+    app.head("/shipments/{shipment_id}/label") do |shipment_id:|
+      api_handlers.head_shipments_shipment_id_label(shipment_id: shipment_id)
+    end
+    app.put("/shipments/{shipment_id}/label") do |shipment_id:|
+      api_handlers.upload_label(shipment_id: shipment_id)
+    end
+    app
+  end
+end

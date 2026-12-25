@@ -16,6 +16,7 @@ mod view;
 
 use minijinja::Value;
 use minijinja::syntax::SyntaxConfig;
+use serde::Serialize;
 
 use self::view::View;
 use crate::error::{CodegenError, Result};
@@ -53,6 +54,32 @@ pub struct Generated {
     pub code: String,
     /// The diagnostics of the front end, then those of the back end.
     pub diagnostics: Vec<Diagnostic>,
+}
+
+/// A tree of source files, and what the document contains that they do not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Project {
+    pub files: Vec<ProjectFile>,
+    /// The diagnostics of the front end, then those of the back end.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// A file of a [`Project`]. Its name depends on the language only, never on the document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFile {
+    pub name: &'static str,
+    pub extension: &'static str,
+    pub owner: Owner,
+    pub code: String,
+}
+
+/// Who changes a file after it was created.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// The generator, on every run.
+    Generator,
+    /// The user. A later run must not touch the file.
+    User,
 }
 
 impl Generated {
@@ -93,17 +120,36 @@ impl Backend {
     /// diagnostic, not an error.
     pub fn generate(self, parsed: Parsed) -> Result<Generated> {
         let profile = self.profile();
-        let Parsed { api, diagnostics } = parsed.supported_by(&profile.support);
-        let mut diagnostics = Diagnostics::from(diagnostics);
-        let view = View::new(&api, profile, &mut diagnostics);
-        let code = render_template(profile, &view).map_err(|source| CodegenError::Render {
-            language: profile.language.as_str(),
-            source,
-        })?;
-        Ok(Generated {
-            code,
-            diagnostics: diagnostics.into_vec(),
-        })
+        let (view, diagnostics) = profile.view(parsed);
+        let code = profile.render(&view)?;
+        Ok(Generated { code, diagnostics })
+    }
+
+    /// Generate the types and routes of `parsed` apart from the handlers, which the user completes.
+    ///
+    /// The routes state an interface with one member for every operation. Handlers that lack a member
+    /// fail the type check, or in Ruby the start of the application.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`generate`](Self::generate).
+    pub fn project(self, parsed: Parsed) -> Result<Project> {
+        let profile = self.profile();
+        let (mut view, diagnostics) = profile.view(parsed);
+        let files = profile
+            .files
+            .iter()
+            .map(|file| {
+                view.show(file.part);
+                Ok(ProjectFile {
+                    name: file.name,
+                    extension: profile.extension,
+                    owner: file.part.owner(),
+                    code: profile.render(&view)?,
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(Project { files, diagnostics })
     }
 
     const fn profile(self) -> &'static Profile {
@@ -114,6 +160,57 @@ impl Backend {
             Self::TypeScript => &typescript::PROFILE,
             Self::Ruby => &ruby::PROFILE,
         }
+    }
+}
+
+/// The part of the output that a template writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Part {
+    /// Everything, in one file.
+    Sketch,
+    /// The file that makes the directory a module.
+    Module,
+    Models,
+    /// The interface of the handlers, and the application that calls them.
+    Routes,
+    Handlers,
+}
+
+impl Part {
+    const fn owner(self) -> Owner {
+        match self {
+            Self::Handlers => Owner::User,
+            Self::Sketch | Self::Module | Self::Models | Self::Routes => Owner::Generator,
+        }
+    }
+}
+
+/// A file of a project and the part it holds.
+struct File {
+    name: &'static str,
+    part: Part,
+}
+
+impl File {
+    const fn new(name: &'static str, part: Part) -> Self {
+        Self { name, part }
+    }
+}
+
+impl Profile {
+    fn view(&self, parsed: Parsed) -> (View, Vec<Diagnostic>) {
+        let Parsed { api, diagnostics } = parsed.supported_by(&self.support);
+        let mut diagnostics = Diagnostics::from(diagnostics);
+        let view = View::new(&api, self, &mut diagnostics);
+        (view, diagnostics.into_vec())
+    }
+
+    fn render(&self, view: &View) -> Result<String> {
+        render_template(self, view).map_err(|source| CodegenError::Render {
+            language: self.language.as_str(),
+            source,
+        })
     }
 }
 
@@ -135,6 +232,9 @@ fn render_template(profile: &Profile, view: &View) -> std::result::Result<String
 struct Profile {
     language: Language,
     template: &'static str,
+    extension: &'static str,
+    /// The files of a project.
+    files: &'static [File],
     /// A variant of the template, such as the kind of models.
     style: &'static str,
     support: Support,

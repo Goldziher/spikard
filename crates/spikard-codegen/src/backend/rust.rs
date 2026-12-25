@@ -1,6 +1,6 @@
 //! The Rust back end.
 
-use super::{FieldNames, Inputs, Limits, Profile};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile};
 use crate::escape::Language;
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind};
@@ -8,6 +8,13 @@ use crate::ir::{HttpMethod, MediaKind};
 pub(super) const PROFILE: Profile = Profile {
     language: Language::Rust,
     template: include_str!("templates/rust.jinja"),
+    extension: "rs",
+    files: &[
+        File::new("mod", Part::Module),
+        File::new("models", Part::Models),
+        File::new("routes", Part::Routes),
+        File::new("handlers", Part::Handlers),
+    ],
     style: "serde",
     support: Support {
         methods: &HttpMethod::ALL,

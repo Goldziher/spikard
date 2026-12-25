@@ -1,0 +1,108 @@
+# Reference API 1.2.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from typing import (
+    Annotated,
+    Protocol,
+)
+from uuid import UUID
+
+import msgspec
+from spikard import App, Cookie, Header
+
+from . import models
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def list_shipments(
+        self,
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None,
+    ) -> list[models.Shipment]:
+        """Shipment collection"""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_shipment(
+        self,
+        body: models.NewShipment,
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None,
+    ) -> models.Shipment:
+        """Shipment collection"""
+        # The documented status is 201.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def head_shipments_shipment_id_label(
+        self,
+        *,
+        shipment_id: UUID,
+    ) -> None:
+        """Whether a label exists"""
+        # The documented status is 204.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def upload_label(
+        self,
+        *,
+        shipment_id: UUID,
+        session: str | None,
+    ) -> None:
+        """Deprecated."""
+        # The documented status is 204.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.get("/shipments")
+    async def list_shipments(
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
+    ) -> list[models.Shipment]:
+        return await api_handlers.list_shipments(
+            x_trace_id=x_trace_id,
+        )
+
+    @app.post("/shipments")
+    async def create_shipment(
+        body: models.NewShipment,
+        *,
+        x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
+    ) -> models.Shipment:
+        return await api_handlers.create_shipment(
+            body,
+            x_trace_id=x_trace_id,
+        )
+
+    @app.head("/shipments/{shipment_id}/label")
+    async def head_shipments_shipment_id_label(
+        *,
+        shipment_id: UUID,
+    ) -> None:
+        return await api_handlers.head_shipments_shipment_id_label(
+            shipment_id=shipment_id,
+        )
+
+    @app.put("/shipments/{shipment_id}/label")
+    async def upload_label(
+        *,
+        shipment_id: UUID,
+        session: str | None = Cookie(default=None),  # type: ignore[assignment]
+    ) -> None:
+        return await api_handlers.upload_label(
+            shipment_id=shipment_id,
+            session=session,
+        )
+
+    return app

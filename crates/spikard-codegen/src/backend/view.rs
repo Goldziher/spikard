@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::order::Order;
-use super::{FieldNames, Inputs, Limits, Profile, schema};
+use super::{FieldNames, Inputs, Limits, Part, Profile, schema};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
@@ -26,9 +26,15 @@ pub(super) struct View {
     /// Dependencies first, as far as cycles allow.
     types: Vec<TypeView>,
     operations: Vec<OperationView>,
-    /// The kinds of expressions in the file, and `struct`, `limits` and `extra_properties`, for the
+    /// The part of the output to write.
+    part: Part,
+    /// The kinds of expressions in this part, and `struct`, `limits` and `extra_properties`, for the
     /// imports.
     uses: BTreeSet<&'static str>,
+    #[serde(skip)]
+    type_uses: BTreeSet<&'static str>,
+    #[serde(skip)]
+    operation_uses: BTreeSet<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -171,15 +177,31 @@ impl View {
             .into_iter()
             .map(|definition| builder.definition(definition))
             .collect();
+        let type_uses = std::mem::take(&mut builder.uses);
         let operations = builder.operations(&mut type_names);
+        let operation_uses = builder.uses;
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
             style: profile.style,
             types,
             operations,
-            uses: builder.uses,
+            part: Part::Sketch,
+            uses: type_uses.union(&operation_uses).copied().collect(),
+            type_uses,
+            operation_uses,
         }
+    }
+
+    /// Select the part that the template writes next.
+    pub(super) fn show(&mut self, part: Part) {
+        self.part = part;
+        self.uses = match part {
+            Part::Module => BTreeSet::new(),
+            Part::Models => self.type_uses.clone(),
+            Part::Routes | Part::Handlers => self.operation_uses.clone(),
+            Part::Sketch => self.type_uses.union(&self.operation_uses).copied().collect(),
+        };
     }
 }
 
@@ -752,8 +774,9 @@ impl<'a> Builder<'a, '_> {
     /// `path` to the names of the arguments.
     fn parameters(&mut self, operation: &'a Operation, path: &mut String) -> (Vec<ParameterView>, Option<String>) {
         let mut names = Scope::new(self.profile.language);
-        // An argument of its own, and names that the Python runtime gives a meaning.
-        for name in ["body", "request", "req"] {
+        // An argument of its own, names that the Python runtime gives a meaning, and names in the
+        // code around the arguments.
+        for name in ["body", "request", "req", "self", "api_handlers"] {
             names.reserve(name);
         }
         let validated = matches!(self.profile.inputs, Inputs::Request { validated: true });

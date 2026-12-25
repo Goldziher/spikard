@@ -1,0 +1,33 @@
+// Reference API 1.2.0
+
+import { createApp, type Handlers } from "./routes.js";
+
+/** Implement the operations here. */
+export const handlers: Handlers = {
+  // Reads the header X-Trace-Id.
+  // The documented status is 200.
+  /** Shipment collection */
+  async listShipments(_request) {
+    throw new Error("Not implemented");
+  },
+  // Reads the header X-Trace-Id.
+  // The documented status is 201.
+  /** Shipment collection */
+  async createShipment(_request) {
+    throw new Error("Not implemented");
+  },
+  // The documented status is 204.
+  /** Whether a label exists */
+  async headShipmentsShipmentIdLabel(_request) {
+    throw new Error("Not implemented");
+  },
+  // Reads the cookie session.
+  // The documented status is 204.
+  /** Deprecated. */
+  async uploadLabel(_request) {
+    throw new Error("Not implemented");
+  },
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);

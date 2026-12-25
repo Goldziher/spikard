@@ -1,0 +1,115 @@
+// Reference API 1.2.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+/// What the application needs: one method for every operation.
+pub trait Handlers: Send + Sync + 'static {
+    /// Shipment collection
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `X-Trace-Id`, from the header
+    /// - `page-size`, from the query
+    ///
+    /// The documented status is 200.
+    fn list_shipments(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Shipment collection
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `X-Trace-Id`, from the header
+    ///
+    /// The documented status is 201.
+    fn create_shipment(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Whether a label exists
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `shipmentId`, from the path
+    ///
+    /// The documented status is 204.
+    fn head_shipments_shipment_id_label(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Deprecated.
+    ///
+    /// The runtime validates these parameters before the call:
+    ///
+    /// - `shipmentId`, from the path
+    /// - `session`, from the cookie
+    ///
+    /// The documented status is 204.
+    fn upload_label(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+}
+
+fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every operation.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Get, "/shipments")
+            .handler_name("listShipments")
+            .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"},\"page-size\":{\"enum\":[10,50,100],\"source\":\"query\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}")?)
+            .response_body::<Vec<models::Shipment>>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::list_shipments(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Post, "/shipments")
+            .handler_name("createShipment")
+            .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
+            .request_body::<models::NewShipment>()
+            .response_body::<models::Shipment>(),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::create_shipment(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Head, "/shipments/{shipmentId}/label")
+            .handler_name("HeadShipmentsShipmentIdLabel")
+            .params_schema_json(parameter_schema("{\"properties\":{\"shipmentId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"shipmentId\"],\"type\":\"object\"}")?),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::head_shipments_shipment_id_label(&*handlers, context).await }
+            }
+        },
+    )?;
+    app.route(
+        RouteBuilder::new(Method::Put, "/shipments/{shipmentId}/label")
+            .handler_name("uploadLabel")
+            .params_schema_json(parameter_schema("{\"properties\":{\"session\":{\"source\":\"cookie\",\"type\":\"string\"},\"shipmentId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"shipmentId\"],\"type\":\"object\"}")?),
+        {
+            let handlers = Arc::clone(&handlers);
+            move |context: RequestContext| {
+                let handlers = Arc::clone(&handlers);
+                async move { Handlers::upload_label(&*handlers, context).await }
+            }
+        },
+    )?;
+    Ok(app)
+}

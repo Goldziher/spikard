@@ -1,6 +1,6 @@
 //! The Python back end.
 
-use super::{FieldNames, Inputs, Limits, Profile, pattern};
+use super::{FieldNames, File, Inputs, Limits, Part, Profile, pattern};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
@@ -15,6 +15,13 @@ pub(super) const DATACLASS: Profile = Profile {
 pub(super) const MSGSPEC: Profile = Profile {
     language: Language::Python,
     template: include_str!("templates/python.jinja"),
+    extension: "py",
+    files: &[
+        File::new("__init__", Part::Module),
+        File::new("models", Part::Models),
+        File::new("routes", Part::Routes),
+        File::new("handlers", Part::Handlers),
+    ],
     style: "msgspec",
     support: Support {
         methods: &HttpMethod::ALL,
@@ -42,6 +49,8 @@ pub(super) const MSGSPEC: Profile = Profile {
         "UUID",
     ],
     reserved_functions: &[
+        "abstractmethod",
+        "api_handlers",
         "app",
         "bool",
         "bytes",
