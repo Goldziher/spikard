@@ -6,11 +6,15 @@ declare(strict_types=1);
  * The application that AppTest starts and sends requests to. The argument is the port.
  */
 
+namespace Spikard\Tests;
+
 require __DIR__ . '/../vendor/autoload.php';
 
+use DomainException;
 use Spikard\App;
 use Spikard\Php\RouteBuilder;
 use Spikard\Php\ServerConfig;
+use stdClass;
 
 final readonly class Order
 {
