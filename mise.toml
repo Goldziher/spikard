@@ -126,6 +126,13 @@ run = "cargo run --package spikard-cli --"
 description = "Run the HTTP server"
 run = "cargo run --package spikard-http"
 
+[tasks."scaffold:registry:check"]
+description = "Check that the registries serve the spikard dependency of every scaffolded project (needs network)"
+run = [
+  "cargo build --locked --package spikard-cli",
+  "python3 crates/spikard-cli/scripts/check_scaffold_registry.py target/debug/spikard",
+]
+
 [tasks."fixtures:parity"]
 description = "Check fixtures/ and testing_data/ fixture trees for drift (not yet part of `mise run check`)"
 run = "python3 scripts/ci/python/fixture_parity_check.py"
