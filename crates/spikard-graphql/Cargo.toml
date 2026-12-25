@@ -19,12 +19,14 @@ async-graphql = "7"
 async-graphql-parser = "7"
 axum = { version = "0.8" }
 futures = "0.3"
-http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 spikard-http = { workspace = true }
 thiserror.workspace = true
-tokio.workspace = true
+
+[dev-dependencies]
+# Not inherited: the workspace entry turns on "full", and a member cannot turn a feature off. ~keep
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true

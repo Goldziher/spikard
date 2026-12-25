@@ -72,7 +72,6 @@ http-body-util = "0.1"
 jsonschema.workspace = true
 jsonwebtoken.workspace = true
 lru = "0.19"
-mime = "0.3"
 multer.workspace = true
 regex = "1"
 rustc-hash = "2.1"
@@ -80,7 +79,6 @@ serde.workspace = true
 serde_json.workspace = true
 serde_qs = "1.1"
 spikard-core.workspace = true
-tower.workspace = true
 tracing.workspace = true
 url = "2.5"
 urlencoding = "2.1"
@@ -93,7 +91,9 @@ criterion = { workspace = true, features = ["async_tokio"] }
 doc-comment = "0.3"
 # The version axum pins, so that the instruction-count gate measures the lookup that serves requests. ~keep
 matchit = "=0.8.4"
+mime = "0.3"
 tempfile = "3.27"
+tower = { workspace = true, features = ["util"] }
 tracing-subscriber.workspace = true
 
 [[bench]]
