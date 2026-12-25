@@ -9,7 +9,9 @@
 
 // First, because `index.js` can require it back: the other order would give it an unfinished module.
 require("./service.cjs");
-const native = require("./index.js");
+// `index.js` is alef's or, after a `napi build` without `--no-js`, napi's. Only alef's moves the error
+// properties of `index.d.ts` onto the thrown errors, so do it here. A second time changes nothing.
+const native = require("./binding.cjs")(require("./index.js"));
 const { App } = require("./app.cjs");
 
 module.exports = {

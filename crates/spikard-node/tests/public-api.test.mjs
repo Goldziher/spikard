@@ -84,10 +84,19 @@ test("the package root exports one App", () => {
   const others = [lowLevel.constructor, lowLevel._app.constructor];
   assert.equal(new Set([typed, ...others]).size, 3);
 
-  const apps = Object.keys(root).filter((name) => name.endsWith("App") || others.includes(root[name]));
+  // `binding.cjs` puts a proxy around a class, so compare the prototypes.
+  const prototypes = others.map(({ prototype }) => prototype);
+  const apps = Object.keys(root).filter((name) => name.endsWith("App") || prototypes.includes(root[name]?.prototype));
   assert.deepEqual(apps, ["App"]);
   const declared = exportedNames(declarations("entry.d.ts")).filter(({ name, type }) => !type && name.endsWith("App"));
   assert.deepEqual(declared, [{ name: "App", type: false }]);
+});
+
+test("an error of the native module has the properties of its payload", async () => {
+  const { App, schemaFull } = require("@spikard/node");
+  const expected = { message: "refused", kind: "Server", errorCode: 2 };
+  assert.throws(() => schemaFull(), expected);
+  await assert.rejects(new App().config({ host: "invalid" }).run(), expected);
 });
 
 test("app.d.ts has the signatures of the snapshot", () => {

@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { z } from "zod";
 
-const { App } = createRequire(import.meta.url)("../app.cjs");
+const { App } = createRequire(import.meta.url)("../entry.cjs");
 
 const Order = z.object({ sku: z.string(), quantity: z.number().int(), note: z.string().default("none") });
 
