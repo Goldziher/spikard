@@ -908,9 +908,11 @@ mod tests {
             ] {
                 let mut registry = GrpcRegistry::new();
                 registry.register_service("test.EchoService", Arc::new(EchoHandler), rpc_mode);
-                let mut config = GrpcConfig::default();
-                config.max_message_size = LIMIT;
-                config.enable_compression = true;
+                let config = GrpcConfig {
+                    max_message_size: LIMIT,
+                    enable_compression: true,
+                    ..GrpcConfig::default()
+                };
                 let request = Request::builder()
                     .uri("/test.EchoService/Echo")
                     .header("content-type", "application/grpc")
