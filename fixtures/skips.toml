@@ -48,6 +48,7 @@ graphql_operations = 17
 graphql_schema = 17
 grpc = 14
 headers = 34
+health = 7
 http_methods = 12
 json_bodies = 51
 jsonrpc = 19
@@ -69,6 +70,7 @@ sse = 14
 static_files = 6
 status_codes = 16
 streaming = 4
+trace_context = 4
 upload = 9
 url_encoded = 23
 validation_errors = 23
@@ -281,6 +283,38 @@ languages = [
 how = "omitted"
 reason = "The fixture has a `probe`, which crates/spikard-http/tests/sse_connections.rs runs. alef generates no test for it."
 
+[[skip]]
+category = "trace_context"
+languages = ["rust"]
+how = "empty"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef generates no test for them."
+
+[[skip]]
+category = "trace_context"
+languages = [
+  "python",
+  "node",
+  "ruby",
+  "php",
+  "elixir",
+  "go",
+  "java",
+  "csharp",
+  "kotlin",
+  "kotlin_android",
+  "dart",
+  "swift",
+  "zig",
+]
+how = "omitted"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef generates no test for them. For zig, one placeholder test stands for the category; see `[[extra]]`."
+
+[[skip]]
+category = "trace_context"
+languages = ["wasm"]
+how = "skipped"
+reason = "The fixtures have a `probe`, which crates/spikard-http/tests/trace_context.rs runs. alef emits one skipped test per fixture when a whole category is excluded."
+
 # --- Features that no binding has ---
 
 [[skip]]
@@ -418,6 +452,11 @@ reason = "alef checks the type stubs of the package in test_stub_conformance.py.
 # differences are these placeholders.
 [[extra]]
 language = "zig"
-tests = ["asyncapi skipped for zig", "graphql_operations skipped for zig", "graphql_schema skipped for zig"]
+tests = [
+  "asyncapi skipped for zig",
+  "graphql_operations skipped for zig",
+  "graphql_schema skipped for zig",
+  "trace_context skipped for zig",
+]
 skipped = true
 reason = "alef emits one skipped test for a category in which every fixture is excluded."

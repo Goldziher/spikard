@@ -147,6 +147,7 @@
         "edge_cases",
         "grpc",
         "headers",
+        "health",
         "http_methods",
         "json_bodies",
         "jsonrpc",
@@ -177,7 +178,7 @@
     },
     {
       "capability": "server_config",
-      "categories": ["response_validation", "server_config"],
+      "categories": ["health", "response_validation", "server_config"],
       "bindings": ["dart", "elixir", "go", "java", "node", "php", "python", "ruby", "swift"],
       "reason": "The fixture describes server-wide settings; the harness serves every fixture from one app."
     },
