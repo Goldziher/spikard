@@ -150,7 +150,6 @@ impl RequestMetrics {
 
 /// What kind of stream an [`ActiveStream`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(dead_code, reason = "no stream opens an `ActiveStream` yet")]
 pub(crate) enum StreamKind {
     /// Server-sent events
     Sse,
@@ -183,7 +182,6 @@ impl StreamKind {
 
 /// Counts one stream as open for as long as it lives. The task of the stream owns it.
 #[derive(Debug)]
-#[allow(dead_code, reason = "no stream opens an `ActiveStream` yet")]
 pub(crate) struct ActiveStream {
     _gauge: ActiveGauge,
 }
@@ -192,7 +190,6 @@ impl ActiveStream {
     /// `extensions` are those of the request that opened the stream, and `route` is the template of its route.
     ///
     /// Call it before the response is returned, so that the body of the response is not counted as another stream.
-    #[allow(dead_code, reason = "no stream opens an `ActiveStream` yet")]
     pub(crate) fn open(extensions: &Extensions, route: &str, kind: StreamKind) -> Self {
         if let Some(RequestMetrics(Some(exchange))) = extensions.get::<RequestMetrics>() {
             exchange.has_stream.store(true, Ordering::Relaxed);

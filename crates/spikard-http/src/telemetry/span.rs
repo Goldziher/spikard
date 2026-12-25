@@ -62,11 +62,13 @@ impl RequestSpan {
         self.span.record(names::HTTP_RESPONSE_STATUS_CODE.name, status.as_u16());
         self.span
             .record(names::REQUEST_DURATION_MS.name, duration.as_secs_f64() * 1000.0);
+        let failure = response.extensions().get::<FailureInfo>();
+        if let Some(FailureInfo(error)) = failure {
+            error.record_on(&self.span);
+        }
         if status.is_server_error() {
-            match response.extensions().get::<FailureInfo>() {
-                Some(FailureInfo(error)) => self.span.record(names::ERROR_TYPE.name, error.error_type()),
-                None => self.span.record(names::ERROR_TYPE.name, status.as_str()),
-            };
+            let error_type = failure.map_or_else(|| status.as_str(), |FailureInfo(error)| error.error_type());
+            self.span.record(names::ERROR_TYPE.name, error_type);
         }
         self.metrics.finish(status, duration);
     }

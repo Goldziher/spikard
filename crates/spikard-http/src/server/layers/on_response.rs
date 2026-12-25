@@ -5,8 +5,9 @@
 
 use super::hooks::is_failure;
 use crate::error::FailureInfo;
-use crate::lifecycle::{ResponseHook, run_response_hooks};
+use crate::lifecycle::ResponseHook;
 use crate::response::into_axum;
+use crate::server::pipeline::run_on_response;
 use crate::{ByteStream, HttpResponse, RequestData, ResponseBody, StreamError};
 use axum::body::{Body, HttpBody};
 use axum::http::HeaderMap;
@@ -59,7 +60,7 @@ pub(super) async fn run(hooks: &[Arc<dyn ResponseHook>], mut response: Response,
     let mut received = HttpResponse::new(parts.status).with_body(body);
     *received.headers_mut() = parts.headers;
 
-    let mut answered = match run_response_hooks(hooks, received, request).await {
+    let mut answered = match run_on_response(hooks, received, request).await {
         Ok(answered) => answered,
         Err(error) => return error.into_axum(),
     };

@@ -5,10 +5,11 @@ use super::shield::catch_panic_for_hooks;
 use super::{LayerState, RequestIdCell, Step, on_response};
 use crate::error::{Error, FailureInfo};
 use crate::lifecycle::{
-    ErrorHook, HookOutcome, LifecycleHooks, run_error_hooks, run_request_hooks, run_response_hooks,
+    ErrorHook, HookOutcome, LifecycleHookPhase, LifecycleHooks, run_error_hooks, run_request_hooks,
 };
 use crate::query_parser::{parse_query_pairs_to_json, parse_query_string};
 use crate::response::into_axum;
+use crate::server::pipeline::{hook_span, run_on_response};
 use crate::server::request_extraction::extract_cookies;
 use crate::{ByteStream, HttpResponse, RequestData, ResponseBody, StreamError, TraceContext};
 use axum::body::{Body, HttpBody, to_bytes};
@@ -23,6 +24,7 @@ use futures::{StreamExt, TryStreamExt};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tracing::Instrument;
 
 /// Run the `on_request` hooks before the later steps, and the `on_error` hooks when one of them fails.
 ///
@@ -94,9 +96,13 @@ async fn run_on_request(
     request: RequestData,
     received: &RequestData,
 ) -> Result<HookOutcome, Error> {
-    match run_request_hooks(hooks.on_request_hooks(), request).await? {
+    if hooks.on_request_hooks().is_empty() {
+        return Ok(HookOutcome::Continue(request));
+    }
+    let run = run_request_hooks(hooks.on_request_hooks(), request);
+    match run.instrument(hook_span(LifecycleHookPhase::OnRequest)).await? {
         HookOutcome::Continue(request) => Ok(HookOutcome::Continue(request)),
-        HookOutcome::Respond(response) => run_response_hooks(hooks.on_response_hooks(), response, received)
+        HookOutcome::Respond(response) => run_on_response(hooks.on_response_hooks(), response, received)
             .await
             .map(HookOutcome::Respond),
     }
@@ -215,7 +221,8 @@ async fn run_on_error(hooks: &[Arc<dyn ErrorHook>], response: Response, request:
             tracing::error!(error = %cause, "the body of a failed response could not be read");
             error.to_response()
         });
-    let mut response = into_axum(run_error_hooks(hooks, &error, response, request).await);
+    let run = run_error_hooks(hooks, &error, response, request);
+    let mut response = into_axum(run.instrument(hook_span(LifecycleHookPhase::OnError)).await);
     // ~keep The outer layers read `FailureInfo` from here.
     response.extensions_mut().extend(parts.extensions);
     response

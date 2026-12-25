@@ -51,6 +51,11 @@ mod service;
 pub mod sse;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod telemetry;
+/// The names alone: the handler wrapper of `di_handler` opens spans on `wasm32` too.
+#[cfg(target_arch = "wasm32")]
+mod telemetry {
+    pub mod names;
+}
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
 #[cfg(not(target_arch = "wasm32"))]

@@ -100,7 +100,7 @@ macro_rules! metrics {
 /// The target of the request span, for the filter of a subscriber.
 pub const REQUEST_TARGET: &str = "spikard_http::request";
 
-/// The value of a method label or field for a method that HTTP does not define.
+/// The value of a method label or field for a method that HTTP does not define, or that no route or service has.
 pub const OTHER_METHOD: &str = "_OTHER";
 
 /// The route label of a request that no route matches.
