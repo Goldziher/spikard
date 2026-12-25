@@ -866,10 +866,7 @@ run = "python3 scripts/ci/python/docs_reference.py render"
 
 [tasks."docs:reference:check"]
 description = "Check that each API reference documents the App of its package and the navigation lists every ADR"
-run = [
-  "python3 scripts/tests/test_docs_reference.py",
-  "python3 scripts/ci/python/docs_reference.py check",
-]
+run = ["python3 scripts/tests/test_docs_reference.py", "python3 scripts/ci/python/docs_reference.py check"]
 
 [tasks."docs:support:check"]
 description = "Fail when a Tier 1 or Tier 2 binding lacks an export or a green real-binding result that its tier needs"
