@@ -140,7 +140,7 @@ The generated routes check the `security` of each operation, or that of the docu
 
 A request without the credentials gets the status 401, and one without the roles gets 403.
 
-For TypeScript this needs a version of `@spikard/node` whose `App` accepts the route options `jwtAuth`, `apiKeyAuth` and `authorization`. An older version ignores them and leaves the routes open. The generated code does not pass the type check against such a version, so run `tsc` before you deploy.
+For TypeScript this needs a version of `@spikard/node` whose `App` accepts the route options `jwtAuth`, `apiKeyAuth` and `authorization`. An older version does not support them and checks no credentials. The generated code does not pass the type check against such a version, so run `tsc` before you deploy.
 
 Your handlers file reads the secrets from environment variables, named after the scheme. The application does not start when one is not set. For the schemes `bearerAuth` and `apiKey` they are:
 
