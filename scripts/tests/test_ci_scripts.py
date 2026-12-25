@@ -472,6 +472,10 @@ class RepositoryWorkflowTests(unittest.TestCase):
         folders = ("scripts/", "crates/", "tools/", "mise-tasks/", "examples/tests/")
         scripts = [Path(path) for path in tracked_files() if path.startswith(folders) and name.match(Path(path).name)]
         assert Path("scripts/tests/test_ci_scripts.py") in scripts
+        # ~keep package_tests.py runs all of crates/spikard-node with vitest and fails when a leg runs no test.
+        legs = self.read("ci-bindings.yaml")["jobs"]["bindings"]["strategy"]["matrix"]["include"]
+        if any(leg["language"] == "node" and leg.get("package-tests") for leg in legs):
+            scripts = [path for path in scripts if Path("crates/spikard-node/tests") not in path.parents]
         # ~keep pytest takes a directory, unittest and node a file.
         run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
         assert [str(path) for path in scripts if path not in run] == []
