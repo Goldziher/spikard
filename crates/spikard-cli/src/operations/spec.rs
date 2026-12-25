@@ -1,6 +1,7 @@
 //! What a schema document says about itself, read without the parser of its kind.
 
 use super::error::OperationError;
+use super::locate::SpecLocation;
 use super::options::SpecInput;
 use anyhow::Context;
 use serde_json::Value;
@@ -11,7 +12,7 @@ pub(super) fn read(path: &Path) -> Result<String, OperationError> {
     std::fs::read_to_string(path)
         .context("Failed to read the schema")
         .map_err(|error| OperationError::InvalidInput {
-            path: path.to_path_buf(),
+            location: SpecLocation::of_file(path),
             error,
         })
 }

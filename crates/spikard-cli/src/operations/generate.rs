@@ -1,6 +1,7 @@
 //! Code generation operations.
 
 use super::error::OperationError;
+use super::locate::locate;
 use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SpecInput, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use super::project_file::{ProjectFile, Target};
@@ -686,7 +687,7 @@ pub(super) fn render(
     let rendered = CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
-            path: request.schema_path.clone(),
+            location: locate(workspace, request, &error),
             error,
         })?;
     match rendered {

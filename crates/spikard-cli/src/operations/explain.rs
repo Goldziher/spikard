@@ -103,8 +103,8 @@ const fn entry(code: ErrorCode) -> (&'static str, &'static [&'static str]) {
         ),
         ErrorCode::InvalidInput => (
             "A schema or spikard.toml was read, and it is not valid or uses something that no code can be generated \
-             from. No file was written. The causes run from the generator to the parser. The location has a line and \
-             a column if the parser reported them.",
+             from. No file was written. The causes run from the generator to the parser. The location has a line \
+             and a column, or a JSON Pointer to the value.",
             &[
                 "Correct the file at the location of the report. The last cause is the most specific one.",
                 "Run `spikard validate <kind> <spec>` (`validate` in MCP) to get the diagnostics without generating.",

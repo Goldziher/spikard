@@ -4,9 +4,9 @@
 //! the closest place that can be told from either, at worst the start of the document.
 
 use super::error::{line_and_column, position};
-use super::generate::SpecSource;
 use super::options::SpecInput;
 use super::spec;
+use crate::codegen::{CodegenRequest, CodegenTargetKind, SchemaKind};
 use crate::workspace::Workspace;
 use asyncapiv3::spec::channel::Channels;
 use asyncapiv3::spec::component::Components;
@@ -44,6 +44,16 @@ pub struct SpecLocation {
 }
 
 impl SpecLocation {
+    /// A file without a place in it, for a file that cannot be read.
+    pub(super) fn of_file(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            line: None,
+            column: None,
+            pointer: None,
+        }
+    }
+
     pub(super) fn at_pointer(path: &Path, pointer: String) -> Self {
         Self {
             path: path.to_path_buf(),
@@ -65,18 +75,31 @@ impl SpecLocation {
 
 const START: (u64, u64) = (1, 1);
 
-/// Find the place that `error` is about, which a generator returned for the schema `text` at `path`.
-pub(super) fn locate(
-    workspace: &Workspace,
-    kind: SpecInput,
-    source: &SpecSource,
-    path: &Path,
-    text: &str,
-    error: &anyhow::Error,
-) -> SpecLocation {
-    if kind == SpecInput::Sql {
-        return in_sql(workspace, source, path);
+/// Find the place that `error` is about, which a generator returned for `request`.
+pub(super) fn locate(workspace: &Workspace, request: &CodegenRequest, error: &anyhow::Error) -> SpecLocation {
+    let path = &request.schema_path;
+    if let CodegenTargetKind::SqlHandlers {
+        schema_paths, dialect, ..
+    } = &request.target
+    {
+        return in_sql(workspace, path, schema_paths, *dialect);
     }
+    let kind = match request.schema_kind {
+        SchemaKind::OpenApi => SpecInput::Openapi,
+        SchemaKind::AsyncApi => SpecInput::Asyncapi,
+        SchemaKind::OpenRpc => SpecInput::Openrpc,
+        SchemaKind::GraphQL => SpecInput::Graphql,
+        SchemaKind::Protobuf => SpecInput::Protobuf,
+        SchemaKind::Sql => SpecInput::Sql,
+    };
+    std::fs::read_to_string(path).map_or_else(
+        |_| SpecLocation::of_file(path),
+        |text| in_document(kind, path, &text, error),
+    )
+}
+
+/// Find the place that `error` is about in the schema `text` at `path`, which is one file.
+pub(super) fn in_document(kind: SpecInput, path: &Path, text: &str, error: &anyhow::Error) -> SpecLocation {
     if kind == SpecInput::Protobuf {
         return in_proto(path, text, error);
     }
@@ -191,25 +214,26 @@ fn duplicate_definition(sdl: &str, error: &anyhow::Error) -> Option<(u64, u64)> 
 /// The proto parser quotes the line that it does not understand, and names the file in the causes.
 fn in_proto(path: &Path, text: &str, error: &anyhow::Error) -> SpecLocation {
     let messages: Vec<String> = error.chain().map(ToString::to_string).collect();
-    let file = messages
+    let refused = messages
         .iter()
-        .rev()
-        .find_map(|message| message.strip_prefix("Failed to parse proto schema from "))
+        .find_map(|message| message.strip_prefix("Refused the import \"")?.split_once("\" of "));
+    let file = refused
+        .map(|(_, file)| file)
+        .or_else(|| {
+            messages
+                .iter()
+                .rev()
+                .find_map(|message| message.strip_prefix("Failed to parse proto schema from "))
+        })
         .map_or_else(|| path.to_path_buf(), PathBuf::from);
     let text = if file == path {
         text.to_string()
     } else {
         std::fs::read_to_string(&file).unwrap_or_default()
     };
-    let quoted = messages.iter().find_map(|message| {
-        if message.starts_with("Only proto3 syntax is supported") {
-            return Some("syntax");
-        }
-        ["in line: ", "declaration: ", "resolving imports: "]
-            .iter()
-            .find_map(|marker| message.split_once(marker))
-            .map(|(_, quoted)| quoted.trim())
-    });
+    let quoted = refused
+        .map(|(import, _)| import)
+        .or_else(|| messages.iter().find_map(|message| quoted_proto(message)));
     let position = quoted.and_then(|quoted| {
         text.lines()
             .enumerate()
@@ -219,26 +243,35 @@ fn in_proto(path: &Path, text: &str, error: &anyhow::Error) -> SpecLocation {
     SpecLocation::at_line(&file, position.unwrap_or(START))
 }
 
+/// Part of a .proto file that a message of its parser quotes.
+fn quoted_proto(message: &str) -> Option<&str> {
+    if message.starts_with("Only proto3 syntax is supported") {
+        return Some("syntax");
+    }
+    ["in line: ", "declaration: ", "resolving imports: "]
+        .iter()
+        .find_map(|marker| message.split_once(marker))
+        .map(|(_, quoted)| quoted.trim())
+}
+
 /// The errors about SQL name neither the query nor the line, so run each step again on one file and one query
 /// at a time.
-fn in_sql(workspace: &Workspace, source: &SpecSource, queries: &Path) -> SpecLocation {
-    let dialect: SqlDialect = source.dialect.into();
+fn in_sql(workspace: &Workspace, queries: &Path, schemas: &[PathBuf], dialect: SqlDialect) -> SpecLocation {
     let mut tables: Vec<(PathBuf, String)> = Vec::new();
-    for path in &source.tables {
-        let Ok(path) = workspace.resolve(path) else { continue };
-        for file in sql_files(workspace, &path) {
+    for path in schemas {
+        for file in sql_files(workspace, path) {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             tables.push((file, text));
         }
     }
     let ddl: Vec<&str> = tables.iter().map(|(_, text)| text.as_str()).collect();
     let Ok(catalog) = Catalog::from_ddl_with_dialect(&ddl, &dialect) else {
-        return in_ddl(&tables, &ddl, &dialect).unwrap_or_else(|| SpecLocation::at_line(queries, START));
+        return in_ddl(&tables, &ddl, dialect).unwrap_or_else(|| SpecLocation::at_line(queries, START));
     };
     for file in sql_files(workspace, queries) {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         for (first_line, query) in queries_of(&text) {
-            if let Some(line) = wrong_line(query, &dialect, &catalog) {
+            if let Some(line) = wrong_line(query, dialect, &catalog) {
                 return SpecLocation::at_line(&file, (first_line + line - 1, 1));
             }
         }
@@ -247,17 +280,17 @@ fn in_sql(workspace: &Workspace, source: &SpecSource, queries: &Path) -> SpecLoc
 }
 
 /// Place of the first error in the DDL. Adding one file at a time tells which one has it.
-fn in_ddl(tables: &[(PathBuf, String)], ddl: &[&str], dialect: &SqlDialect) -> Option<SpecLocation> {
+fn in_ddl(tables: &[(PathBuf, String)], ddl: &[&str], dialect: SqlDialect) -> Option<SpecLocation> {
     tables.iter().enumerate().find_map(|(index, (file, text))| {
-        let error = Catalog::from_ddl_with_dialect(&ddl[..=index], dialect).err()?;
+        let error = Catalog::from_ddl_with_dialect(&ddl[..=index], &dialect).err()?;
         let position = sql_position(&error.to_string(), text).unwrap_or(START);
         Some(SpecLocation::at_line(file, position))
     })
 }
 
 /// Line in `query` that is wrong, if any is.
-fn wrong_line(query: &str, dialect: &SqlDialect, catalog: &Catalog) -> Option<u64> {
-    let Ok(parsed) = parse_query_with_dialect(query, dialect) else {
+fn wrong_line(query: &str, dialect: SqlDialect, catalog: &Catalog) -> Option<u64> {
+    let Ok(parsed) = parse_query_with_dialect(query, &dialect) else {
         return Some(1);
     };
     let Ok(analyzed) = analyze(catalog, &parsed) else {
@@ -356,6 +389,14 @@ mod tests {
         let sdl = "type Query {\n  user: User\n}\ntype User {\n  id: ID\n}\n  enum User {\n  A\n}\n";
         let error = anyhow!("Duplicate type definition: 'User' is defined more than once in the schema");
         assert_eq!(duplicate_definition(sdl, &error), Some((7, 3)));
+    }
+
+    #[test]
+    fn a_refused_import_is_located_at_its_line() {
+        let text = "syntax = \"proto3\";\n\nimport \"../a.proto\";\n";
+        let error = anyhow!("outside").context("Refused the import \"../a.proto\" of api.proto");
+        let path = Path::new("api.proto");
+        assert_eq!(in_proto(path, text, &error), SpecLocation::at_line(path, (3, 1)));
     }
 
     #[test]
