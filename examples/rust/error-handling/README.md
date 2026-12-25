@@ -37,5 +37,5 @@ curl -X DELETE http://127.0.0.1:8000/orders/2
 ```
 
 ```json
-{"type":"https://example.com/problems/order-shipped","title":"Order Already Shipped","status":409,"detail":"A shipped order cannot be cancelled","order_id":"2"}
+{"type":"https://example.com/problems/order-shipped","title":"Order Already Shipped","status":409,"detail":"A shipped order cannot be cancelled","code":"order_shipped","order_id":"2"}
 ```

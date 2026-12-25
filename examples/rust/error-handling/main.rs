@@ -54,6 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 StatusCode::CONFLICT,
             )
             .with_detail("A shipped order cannot be cancelled")
+            .with_extension("code", json!("order_shipped"))
             .with_extension("order_id", json!(order.id));
             return Ok(problem_response(&problem));
         }
