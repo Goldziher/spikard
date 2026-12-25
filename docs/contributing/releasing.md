@@ -19,6 +19,9 @@ reasons.
 A Tier 1 binding builds every target with `support = "required"`. The check rejects an exception for it. A Tier 2 or
 Tier 3 binding can list a target under `unsupported`, with the reason.
 
+The check also compares each version in `runtimes` with the versions that **Test Published Packages** installs on, and
+`glibc` with the runner, container or option that the Linux build uses.
+
 ## How a release runs
 
 `publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
@@ -30,7 +33,9 @@ succeeded.
 2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
    installed on its own platform and called.
 3. **Gate.** The saved files must be exactly the files that `platforms.toml` expects. A missing, empty, duplicate or
-   unexpected file stops the release. The gate then signs a build provenance attestation for every file.
+   unexpected file stops the release. The gate then signs a build provenance attestation for the files it lists. Two
+   things are outside it: **Prepare Swift Bundle** attests the Swift bundle, and the Dart package as a whole has no
+   attestation. Of its files, only the native libraries and `pubspec.yaml` are attested.
 4. **Publish.** crates.io, PyPI, npm, RubyGems, Maven Central, NuGet and pub.dev get the saved files. Two registries
    build again from the tagged commit: `cargo publish` packages the crates itself, and Maven Central needs signatures.
 5. **Verify.** Every registry must serve the version with every platform artifact, and the package must install and run.
@@ -69,19 +74,29 @@ Run **Publish Release** by hand on any branch. It builds everything, runs the ga
    python3 scripts/ci/release/swift_bundle.py pin --version VERSION --checksum CHECKSUM
    ```
 
-4. Commit `Package.swift`. Run the workflow again if a Rust source or `Cargo.lock` changes afterwards: the release
-   refuses a bundle built from other sources. GitHub keeps the bundle for 90 days. `alef generate` can put the
+4. Commit `Package.swift`. Run the workflow again if a Rust source or `Cargo.lock` changes afterwards, also when a merge
+   brings the change: the release refuses a bundle built from other sources. It compares the contents, so a squash merge
+   is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
 5. Rehearse on the branch, then merge it.
-6. Tag the merged commit and push the tag:
+6. Check that the four `ci-ok` checks of the merged commit are green. The CI workflows cancel a run on `main` when the next
+   push arrives, and the release refuses a cancelled check. Re-run the cancelled workflows of that commit while no newer
+   run is in progress on `main`, because the two runs would cancel each other:
+
+   ```bash
+   gh run list --commit COMMIT
+   gh run rerun RUN_ID
+   ```
+
+7. Tag the merged commit and push the tag:
 
    ```bash
    git tag vVERSION COMMIT
    git push origin vVERSION
    ```
 
-7. Approve the `release` environment when GitHub asks. It asks once for each publish stage, and once in the separate
-   **Publish pub.dev** run.
+8. Approve the `release` environment when GitHub asks. It asks for each publish stage, for the GitHub release, for the
+   Swift branch and each Homebrew step after it, and in the separate **Publish pub.dev** run.
 
 ## Release candidates
 
@@ -94,6 +109,8 @@ Before you tag it:
 - [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
 - [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
 - [ ] `Package.swift` has the checksum of a bundle built from this branch.
+- [ ] A trusted publisher exists at crates.io, PyPI, RubyGems and pub.dev for every package in
+  [Set up trusted publishing](#set-up-trusted-publishing). These four have no stored token to fall back on.
 - [ ] The stored tokens in [Tokens that stay](#tokens-that-stay) are valid, and an owner of each one can be reached.
 - [ ] For the first release after a pipeline change: a maintainer who did not write this page has followed it in the
   rehearsal, and the page has their corrections.
@@ -132,7 +149,8 @@ version back. The pipeline does not use this for a final version:
   skip what a registry already serves. GitHub allows this for 30 days, and the artifacts are kept as long.
 - **When a registry holds a broken version**, that version is burned. Fix the cause and release the next patch version, also
   when only one registry is affected. Then withdraw the broken version as described below.
-- When **Publish pub.dev** failed, re-run that run first, then the failed jobs of the release.
+- When **Publish pub.dev** failed, re-run that run first, then the failed jobs of the release. It publishes only from the
+  run of the release tag, and only when the gate of that run passed.
 
 There is no input that publishes a version again. The inputs `republish`, which moved the tag, and
 `force_republish` are gone: a new build under an old number has other contents than the first one. **Re-run failed jobs** is the only retry.
@@ -196,13 +214,18 @@ npm pack @spikard/node@VERSION
 gh attestation verify spikard-node-VERSION.tgz --repo Goldziher/spikard
 ```
 
-The Swift bundle and the Homebrew bottles have an attestation too. The crates and the Maven packages on their registries
+The Swift bundle and the Homebrew bottles have an attestation too. The Dart package has none. The crates and the Maven packages on their registries
 are built again when they are published, so the attestation of the saved copy does not cover them.
 
 ## Set up the repository
 
-These steps need a maintainer, and this page does not claim that they are done. Until then releases work with the stored
-tokens, but nobody is asked for approval and nothing stops a moved tag.
+These steps need a maintainer, and this page does not claim that they are done.
+
+**Before the first tag**, register the trusted publishers at crates.io, PyPI, RubyGems and pub.dev. The workflow has no
+token for them, so the release fails there while the other registries already serve the version. npm and NuGet still
+accept the stored token, and the registries under [Tokens that stay](#tokens-that-stay) need theirs.
+
+Until the environment and the tag ruleset exist, nobody is asked for approval and nothing stops a moved tag.
 
 ### Protect the tags
 
@@ -247,8 +270,7 @@ Each registry gets the owner `Goldziher`, the repository `spikard` and the envir
 crates.io and npm accept a trusted publisher only for a package that exists. Publish the first version of a new one, such
 as the npm packages for musl, with a token.
 
-crates.io, PyPI, RubyGems and pub.dev have no token in the workflow: a release fails there until the publisher is set
-up. npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
+npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
 `NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
 
 ### Tokens that stay

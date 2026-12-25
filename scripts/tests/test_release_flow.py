@@ -244,6 +244,8 @@ class ReleasePlanTests(unittest.TestCase):
         for state in ("failure", "cancelled", "skipped", "missing", "pending"):
             with self.subTest(state=state):
                 assert "ci-ok (rust)" in self.refusal(lambda state=state: self.runs(rust=state))
+        assert "re-run it on this commit" in self.refusal(lambda: self.runs(rust="cancelled"))
+        assert "re-run" not in self.refusal(lambda: self.runs(rust="failure"))
         with mock.patch.object(release_plan.time, "sleep") as sleep:
             assert self.refusal(lambda: self.runs(rust="failure"), 3600)
         sleep.assert_not_called()
