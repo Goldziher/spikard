@@ -1,0 +1,286 @@
+//! The source code each back end generates.
+//!
+//! The snapshots are in `tests/fixtures/backends`. After an intended change, rewrite them with
+//! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_backends` and review the
+//! diff. The `corpus_*` documents have no snapshot: `escape_corpus` parses the code for them.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use spikard_codegen::backend::{Backend, Generated, PythonModels};
+use spikard_codegen::error::CodegenError;
+use spikard_codegen::frontend::openapi;
+
+const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
+const SPECS: [&str; 6] = [
+    "complex_nested.json",
+    "constructs_3_0.yaml",
+    "constructs_3_1.yaml",
+    "petstore_simple.json",
+    "reference_3_1.yaml",
+    "user_crud.yaml",
+];
+
+/// The name of the back end in the snapshots.
+const fn label(backend: Backend) -> &'static str {
+    match backend {
+        Backend::Rust => "rust",
+        Backend::Python(PythonModels::Dataclass) => "python_dataclass",
+        Backend::Python(PythonModels::Msgspec) => "python_msgspec",
+        Backend::TypeScript => "typescript",
+        Backend::Ruby => "ruby",
+    }
+}
+
+fn package_file(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+        .replace("\r\n", "\n")
+}
+
+fn generate(backend: Backend, document: &str) -> Generated {
+    let parsed = openapi::parse(document).expect("a valid document");
+    backend
+        .generate(parsed)
+        .unwrap_or_else(|error| panic!("{}: {error}", label(backend)))
+}
+
+/// The messages of the diagnostics.
+fn messages(generated: &Generated) -> Vec<&str> {
+    generated
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect()
+}
+
+/// A document with these paths and component schemas.
+fn document(paths: &Value, schemas: &Value) -> String {
+    json!({
+        "openapi": "3.1.0",
+        "info": { "title": "Test", "version": "1" },
+        "paths": paths,
+        "components": { "schemas": schemas }
+    })
+    .to_string()
+}
+
+#[test]
+fn every_spec_matches_its_snapshot() {
+    let mut stale = Vec::new();
+    let mut expected_files = BTreeSet::new();
+    for backend in Backend::ALL {
+        for spec in SPECS {
+            let source = read(&package_file(&format!("../../testing_data/openapi_schemas/{spec}")));
+            let actual = generate(backend, &source).code;
+            let name = format!("{}.{spec}.txt", label(backend));
+            let path = package_file("tests/fixtures/backends").join(&name);
+            if std::env::var_os(UPDATE_VARIABLE).is_some() {
+                fs::write(&path, &actual).expect("write snapshot");
+            } else if !path.exists() {
+                stale.push(format!("{name}: no snapshot"));
+            } else if read(&path) != actual {
+                let expected = read(&path);
+                let line = expected
+                    .lines()
+                    .zip(actual.lines())
+                    .position(|(expected, found)| expected != found);
+                stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
+            }
+            expected_files.insert(name);
+        }
+    }
+    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
+    let files: BTreeSet<String> = fs::read_dir(package_file("tests/fixtures/backends"))
+        .expect("the snapshots")
+        .map(|entry| entry.expect("an entry").file_name().into_string().expect("UTF-8"))
+        .collect();
+    assert_eq!(files, expected_files);
+}
+
+#[test]
+fn output_does_not_depend_on_the_run() {
+    let source = read(&package_file("../../testing_data/openapi_schemas/reference_3_1.yaml"));
+    for backend in Backend::ALL {
+        assert_eq!(generate(backend, &source), generate(backend, &source), "{backend:?}");
+    }
+}
+
+#[test]
+fn an_empty_document_has_an_application_without_routes() {
+    let source = document(&json!({}), &json!({}));
+    for (backend, application) in [
+        (Backend::Rust, "let app = App::new();"),
+        (Backend::Python(PythonModels::Dataclass), "app = App()"),
+        (Backend::TypeScript, "const app = new App();"),
+        (Backend::Ruby, "APP = Spikard::App.new"),
+    ] {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains(application), "{}", generated.code);
+        assert_eq!(messages(&generated), Vec::<&str>::new());
+    }
+}
+
+#[test]
+fn reserved_words_keep_their_name_on_the_wire() {
+    let source = document(
+        &json!({}),
+        &json!({ "class": { "type": "object", "required": ["class", "end"], "properties": {
+            "class": { "type": "string" },
+            "end": { "type": "string" },
+            "page-size": { "type": "integer" }
+        } } }),
+    );
+    for (backend, lines) in [
+        (
+            Backend::Rust,
+            [
+                "pub struct Class {",
+                "pub class: String,",
+                "#[serde(rename = \"page-size\", default,",
+            ],
+        ),
+        (
+            Backend::Python(PythonModels::Msgspec),
+            [
+                "class Class(msgspec.Struct,",
+                "class_: str = msgspec.field(name=\"class\")",
+                "page_size: int | None = msgspec.field(default=None, name=\"page-size\")",
+            ],
+        ),
+        (
+            Backend::TypeScript,
+            [
+                "export const ClassSchema = z.object({",
+                "  class: z.string(),",
+                "  \"page-size\": z.number().int().optional(),",
+            ],
+        ),
+        (
+            Backend::Ruby,
+            [
+                // `Class` would reopen the class of all classes.
+                "class Class_ < Dry::Struct",
+                "attribute :end, Types::String",
+                "attribute? :\"page-size\", Types::Integer",
+            ],
+        ),
+    ] {
+        let code = generate(backend, &source).code;
+        for line in lines {
+            assert!(code.contains(line), "`{line}` is not in\n{code}");
+        }
+    }
+}
+
+#[test]
+fn a_dataclass_reports_the_names_it_cannot_keep() {
+    let source = document(
+        &json!({}),
+        &json!({ "Page": { "type": "object", "properties": { "page-size": { "type": "integer" } } } }),
+    );
+    let dataclass = generate(Backend::Python(PythonModels::Dataclass), &source);
+    assert!(dataclass.code.contains("page_size: int | None = None"));
+    assert_eq!(dataclass.diagnostics.len(), 1);
+    assert_eq!(dataclass.diagnostics[0].pointer, "/components/schemas/Page");
+    assert!(dataclass.diagnostics[0].message.contains("`page-size` was renamed"));
+    let msgspec = generate(Backend::Python(PythonModels::Msgspec), &source);
+    assert_eq!(messages(&msgspec), Vec::<&str>::new());
+}
+
+#[test]
+fn limits_are_enforced_or_reported() {
+    let source = document(
+        &json!({}),
+        &json!({ "Item": { "type": "object", "required": ["code"], "properties": {
+            "code": { "type": "string", "minLength": 2, "pattern": "^\\p{L}+$" }
+        } } }),
+    );
+    let lost_pattern = vec!["not enforced: `pattern`"];
+    for (backend, line, expected) in [
+        (
+            Backend::Rust,
+            "#[schemars(extend(\"minLength\" = 2, \"pattern\" = \"^\\\\p{L}+$\"))]",
+            vec![],
+        ),
+        (
+            Backend::Python(PythonModels::Dataclass),
+            "    code: str\n",
+            vec!["dataclass models do not enforce limits such as `minLength`"],
+        ),
+        (
+            Backend::Python(PythonModels::Msgspec),
+            "code: Annotated[str, msgspec.Meta(min_length=2)]",
+            lost_pattern.clone(),
+        ),
+        (Backend::TypeScript, "code: z.string().min(2),", lost_pattern.clone()),
+        (
+            Backend::Ruby,
+            "attribute :code, Types::String.constrained(min_size: 2)",
+            lost_pattern,
+        ),
+    ] {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains(line), "`{line}` is not in\n{}", generated.code);
+        assert_eq!(messages(&generated), expected, "{backend:?}");
+    }
+}
+
+#[test]
+fn recursive_types_are_declared_in_a_valid_order() {
+    let source = document(
+        &json!({}),
+        &json!({
+            "Node": { "type": "object", "required": ["child"], "properties": {
+                "child": { "$ref": "#/components/schemas/Child" }
+            } },
+            "Child": { "oneOf": [{ "$ref": "#/components/schemas/Node" }, { "type": "string" }] }
+        }),
+    );
+    for (backend, line) in [
+        (Backend::Rust, "pub child: Box<Child>,"),
+        (Backend::Python(PythonModels::Msgspec), "Child: TypeAlias = Node | str"),
+        (
+            Backend::TypeScript,
+            "export const ChildSchema: z.ZodType<Child> = z.union([z.lazy(() => NodeSchema), z.string()]);",
+        ),
+        (Backend::Ruby, "Node = Class.new(Dry::Struct)"),
+    ] {
+        let code = generate(backend, &source).code;
+        assert!(code.contains(line), "`{line}` is not in\n{code}");
+    }
+}
+
+#[test]
+fn a_construct_without_code_is_an_error_in_strict_mode() {
+    let source = document(
+        &json!({ "/files": {
+            "trace": { "operationId": "traceFiles", "responses": { "200": { "description": "OK" } } },
+            "get": {
+                "operationId": "getFiles",
+                "requestBody": { "content": { "application/json": { "schema": { "type": "string" } } } },
+                "responses": { "200": { "description": "OK" } }
+            }
+        } }),
+        &json!({}),
+    );
+    let typescript = generate(Backend::TypeScript, &source);
+    assert!(!typescript.code.contains("traceFiles"));
+    assert_eq!(messages(&typescript).len(), 1);
+    let python = generate(Backend::Python(PythonModels::Dataclass), &source);
+    assert!(python.code.contains("async def trace_files()"));
+    assert_eq!(
+        messages(&python),
+        ["the runtime does not pass the body of a `GET` request to the handler"]
+    );
+
+    let error = python.strict().expect_err("a diagnostic is an error");
+    assert!(matches!(error, CodegenError::UnsupportedConstructs(found) if found.len() == 1));
+    assert!(generate(Backend::Rust, &source).strict().is_ok());
+}

@@ -20,7 +20,7 @@ pub use support::Support;
 
 use serde::Serialize;
 
-use self::diagnostic::Diagnostics;
+pub(crate) use self::diagnostic::Diagnostics;
 use crate::error::{CodegenError, Result};
 use crate::ir::Api;
 

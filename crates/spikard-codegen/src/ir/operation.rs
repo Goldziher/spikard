@@ -78,6 +78,17 @@ pub enum HttpMethod {
 }
 
 impl HttpMethod {
+    pub const ALL: [Self; 8] = [
+        Self::Get,
+        Self::Put,
+        Self::Post,
+        Self::Delete,
+        Self::Options,
+        Self::Head,
+        Self::Patch,
+        Self::Trace,
+    ];
+
     /// Parse the lower-case key of an `OpenAPI` path item.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {

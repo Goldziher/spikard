@@ -38,6 +38,14 @@ pub enum CodegenError {
     #[error("The spec uses constructs that are not fully supported:{}", describe(.0))]
     UnsupportedConstructs(Vec<Diagnostic>),
 
+    /// A template of a back end is wrong. No document should be able to cause this.
+    #[error("Failed to render the {language} code: {source}")]
+    Render {
+        language: &'static str,
+        #[source]
+        source: minijinja::Error,
+    },
+
     #[error("Invalid SQL annotation at line {line}: {message}")]
     InvalidSqlAnnotation { line: usize, message: String },
 
