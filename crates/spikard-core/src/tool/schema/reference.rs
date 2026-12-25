@@ -158,8 +158,7 @@ fn subschemas_mut<'a>(keyword: &str, value: &'a mut Value) -> Vec<&'a mut Value>
     if is_group && value.is_object() {
         return value
             .as_object_mut()
-            .map(|schemas| schemas.values_mut().collect())
-            .unwrap_or_default();
+            .map_or_default(|schemas| schemas.values_mut().collect());
     }
     match value {
         Value::Array(schemas) => schemas.iter_mut().collect(),
