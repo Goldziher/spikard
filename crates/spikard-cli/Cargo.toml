@@ -19,7 +19,6 @@ include = [
   "/Cargo.lock",
   "/LICENSE*",
   "/README*",
-  "!/src/codegen/openrpc/generators/tests.rs",
 ]
 
 [package.metadata.cargo-machete]
