@@ -264,6 +264,10 @@ fn rejected_bodies() -> Vec<Case> {
         file_params: Some(json!({"file": {}})),
         ..post_route()
     };
+    let with_schema = Route {
+        request_validator: Some(body_validator()),
+        ..json_route()
+    };
     let json_app = || accepting(json_route(), ServerConfig::default());
 
     vec![
@@ -277,6 +281,12 @@ fn rejected_bodies() -> Vec<Case> {
             "body that breaks off in the request extraction",
             accepting(post_route(), ServerConfig::default()),
             || post("application/octet-stream", broken_body()),
+            ProblemCode::BadRequest,
+        ),
+        Case::new(
+            "empty body on a route with a request schema",
+            accepting(with_schema, ServerConfig::default()),
+            || post("application/json", Body::empty()),
             ProblemCode::BadRequest,
         ),
         Case::new(
@@ -667,7 +677,7 @@ async fn the_cause_of_a_server_failure_is_not_in_the_response() {
         assert!(!body.contains(HIDDEN), "{}: {body}", case.source);
     }
 
-    assert_eq!(cases.len(), 8);
+    assert_eq!(cases.len(), 7);
 }
 
 /// The default key of the rate limiter is the address of the client, which this transport does not have.

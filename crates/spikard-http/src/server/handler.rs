@@ -103,18 +103,21 @@ async fn parse_form(request: &RequestData, limits: &MultipartLimits) -> Result<O
 
 /// Parse a JSON body, so that [`RequestData::json`] returns it.
 fn parse_json(request: &mut RequestData) -> Result<(), Error> {
-    let invalid = || Error::MalformedBody {
-        detail: "Invalid JSON in request body".to_string(),
-    };
     match request.json() {
         Ok(_) => return Ok(()),
         // ~keep A request schema applies to the body whatever content type the client declares.
         Err(BodyError::NotJson { .. }) => {}
-        Err(_) => return Err(invalid()),
+        Err(_) => return Err(invalid_json()),
     }
-    let value = serde_json::from_slice(request.body()).map_err(|_| invalid())?;
+    let value = serde_json::from_slice(request.body()).map_err(|_| invalid_json())?;
     request.set_parsed_body(value);
     Ok(())
+}
+
+fn invalid_json() -> Error {
+    Error::MalformedBody {
+        detail: "Invalid JSON in request body".to_string(),
+    }
 }
 
 /// Wrapper that runs request/parameter validation before calling the user handler.
@@ -173,7 +176,12 @@ impl Handler for ValidatingHandler {
             if let Some(validator) = &self.request_validator
                 && !is_grpc
             {
-                validator.validate(request.json()?)?;
+                let body = request.json()?;
+                // ~keep An empty body is `null` for a handler, but it is not the JSON that a schema describes.
+                if body.is_null() && request.body().is_empty() {
+                    return Err(invalid_json());
+                }
+                validator.validate(body)?;
             }
 
             if let Some(validator) = &self.parameter_validator
