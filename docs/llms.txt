@@ -50,7 +50,7 @@
 - **Python**: `pip install spikard` (Python ≥ 3.11)
 - **TypeScript**: `pnpm add @spikard/node` (Node ≥ 22)
 - **Ruby**: `gem install spikard` (Ruby ≥ 3.3)
-- **PHP**: `composer require goldziher/spikard` (PHP ≥ 8.3)
+- **PHP**: `pie install goldziher/spikard` for the extension (PHP ≥ 8.3), and `packages/php` as a Composer path repository for `Spikard\App`
 - **Elixir**: `{:spikard, "~> 0.18"}` in mix.exs (Elixir ≥ 1.17)
 - **Go**: `go get github.com/Goldziher/spikard`
 - **Java**: Maven artifact `dev.spikard:spikard:0.18.0` (Java ≥ 25)

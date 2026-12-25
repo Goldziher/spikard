@@ -18,7 +18,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 === "PHP"
 
-    Save as `app.php`, next to the `App.php` file from [Run it](#run-it):
+    Save as `app.php`:
 
     --8<-- "snippets/php/quickstart_routes.md"
 
@@ -58,10 +58,7 @@ Build the same minimal service in each binding. Choose a tab, copy the snippet, 
 
 === "PHP"
 
-    Install the `spikard_php` extension (see [Installation](installation.md)). The extension does not include the `App`
-    class, and Composer does not autoload it. Copy
-    [`packages/php/spikard/App.php`](https://github.com/Goldziher/spikard/blob/main/packages/php/spikard/App.php) from
-    the repository, at the release tag of your extension, into the directory of `app.php`. Then run:
+    Install the `spikard_php` extension and the PHP package (see [Installation](installation.md)). Then run:
 
     ```bash
     php -d extension=spikard_php app.php

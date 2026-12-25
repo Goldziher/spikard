@@ -30,15 +30,20 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
 === "PHP"
 
+    Requires PHP ≥ 8.3. Install the `spikard_php` extension with [PIE](https://github.com/php/pie):
+
     ```bash
-    composer require goldziher/spikard
+    pie install goldziher/spikard
     ```
 
-    Requires PHP ≥ 8.3. For CI or non-interactive Composer runs:
+    The `Spikard\App` class is a PHP library in `packages/php`. Composer does not install it from Packagist, because
+    the package there is the extension. Clone the repository at the release tag of your extension and add the
+    directory as a path repository:
 
     ```bash
-    composer config allow-plugins.goldziher/spikard true
-    composer require goldziher/spikard
+    git clone --depth 1 --branch <release-tag> https://github.com/Goldziher/spikard.git vendor-src/spikard
+    composer config repositories.spikard path vendor-src/spikard/packages/php
+    composer require goldziher/spikard:@dev
     ```
 
 === "Elixir"
