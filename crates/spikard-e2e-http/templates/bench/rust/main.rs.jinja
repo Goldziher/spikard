@@ -1,0 +1,124 @@
+//! The Rust benchmark app. The other apps are compared with it.
+
+use std::error::Error;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{Request, Response, StatusCode};
+use serde_json::{Value, json};
+use spikard::{
+    App, CompressionConfig, Handler, HandlerResult, JwtAuthConfig, Method, RequestContext, RequestData, RouteBuilder,
+    ServerConfig,
+};
+
+type HandlerFuture<'a> = Pin<Box<dyn Future<Output = HandlerResult> + Send + 'a>>;
+
+/// A handler for what `RequestContext` does not have: the validated parameters and the raw body.
+struct WithRequestData<F>(F);
+
+impl<F, Fut> Handler for WithRequestData<F>
+where
+    F: Fn(RequestData) -> Fut + Send + Sync,
+    Fut: Future<Output = HandlerResult> + Send + 'static,
+{
+    fn call(&self, _request: Request<Body>, data: RequestData) -> HandlerFuture<'_> {
+        Box::pin((self.0)(data))
+    }
+}
+
+fn with_request_data<F, Fut>(handler: F) -> Arc<dyn Handler>
+where
+    F: Fn(RequestData) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = HandlerResult> + Send + 'static,
+{
+    Arc::new(WithRequestData(handler))
+}
+
+fn respond(content_type: &'static str, body: impl Into<Body>) -> HandlerResult {
+    Response::builder()
+        .header(CONTENT_TYPE, content_type)
+        .body(body.into())
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+fn text(body: impl Into<Body>) -> HandlerResult {
+    respond("text/plain; charset=utf-8", body)
+}
+
+fn json(value: &Value) -> HandlerResult {
+    let body =
+        serde_json::to_vec(value).map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    respond("application/json", body)
+}
+
+fn params(data: &RequestData) -> &Value {
+    data.validated_params.as_deref().unwrap_or(&Value::Null)
+}
+
+/// A value of the request as text. The server parses `7` in a query string to a number.
+fn plain(value: &Value) -> String {
+    value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned)
+}
+
+fn app() -> Result<App, Box<dyn Error>> {
+    let mut app = App::new();
+{% for route in routes %}
+
+    app.route(
+        RouteBuilder::new(Method::{{ route.method }}, {{ route.path }})
+{% if route.params_schema %}
+            .params_schema_json({{ route.params_schema }})
+{% endif %}
+{% if route.request_schema %}
+            .request_schema_json({{ route.request_schema }})
+{% endif %}
+{% if route.request_id %}
+            .request_id(true)
+{% endif %}
+{% if route.jwt_auth %}
+            .jwt_auth(JwtAuthConfig {
+                enabled: true,
+                secret: Some({{ route.jwt_auth.secret }}.to_owned()),
+                public_key: None,
+                algorithm: {{ route.jwt_auth.algorithm }}.to_owned(),
+                audience: None,
+                issuer: None,
+                leeway: 0,
+            })
+{% endif %}
+{% if route.compression %}
+            .compression(CompressionConfig {
+                gzip: {{ route.compression.gzip }},
+                brotli: {{ route.compression.brotli }},
+                min_size: {{ route.compression.min_size }},
+                quality: {{ route.compression.quality }},
+            })
+{% endif %}
+        ,
+        {% if route.whole_request %}with_request_data(|data: RequestData| async move {{ "{" }}{% else %}|ctx: RequestContext| async move {{ "{" }}{% endif %}
+
+{% if route.wait_ms %}
+            tokio::time::sleep(Duration::from_millis({{ route.wait_ms }})).await;
+{% endif %}
+            {% if route.is_text %}text{% else %}json{% endif %}({{ route.body }})
+        {% if route.whole_request %}}){% else %}}{% endif %}
+
+    )?;
+{% endfor %}
+
+    Ok(app)
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let port: u16 = std::env::var("PORT")?.parse()?;
+    let config = ServerConfig::builder().host("{{ host }}").port(port).build()?;
+    let app = app()?.config(config);
+    println!("Benchmark app ready on {{ host }}:{port}");
+    app.run().await?;
+    Ok(())
+}

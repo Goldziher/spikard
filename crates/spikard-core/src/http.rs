@@ -458,7 +458,7 @@ impl From<bool> for RequestIdConfig {
 /// The server checks it against the `roles`, `scopes` and `permissions` claims of a token that
 /// passed JWT authentication, so a route also needs `jwt_auth`, its own or the server's.
 ///
-/// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
+/// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
 /// `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
 /// as an unrecognized field — a config that parses to "no constraint" from real authorization

@@ -21,6 +21,18 @@ pub struct HttpExtensionConfig {
     pub sse_routes: Vec<SseRouteDef>,
     #[serde(default, rename = "error_types")]
     pub error_types: Vec<ErrorTypeDef>,
+    #[serde(default)]
+    pub go_native: Option<GoNativeConfig>,
+}
+
+/// Native library archives a release publishes for the Go binding.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoNativeConfig {
+    /// Archive file name with `{version}` and `{platform}` placeholders.
+    pub asset_name: String,
+    /// Rust target triples an archive is built for.
+    pub targets: Vec<String>,
 }
 
 impl HttpExtensionConfig {
@@ -36,6 +48,16 @@ impl HttpExtensionConfig {
             .context("failed to parse spikard-http.toml config")
     }
 
+    /// Parse the text of `spikard-http.toml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the text is not TOML or does not match [`HttpExtensionConfig`].
+    pub fn parse(raw: &str) -> Result<Self> {
+        let doc: toml::Value = toml::from_str(raw).context("failed to parse spikard-http.toml")?;
+        Self::from_toml(&doc)
+    }
+
     /// Load from `spikard-http.toml` in the current working directory.
     ///
     /// Returns `Ok(Default::default())` if the file does not exist.
@@ -49,7 +71,6 @@ impl HttpExtensionConfig {
             return Ok(Self::default());
         }
         let raw = std::fs::read_to_string(path).context("failed to read spikard-http.toml")?;
-        let doc: toml::Value = toml::from_str(&raw).context("failed to parse spikard-http.toml")?;
-        Self::from_toml(&doc)
+        Self::parse(&raw)
     }
 }

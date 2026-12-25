@@ -569,7 +569,7 @@ impl RouteBuilder {
     /// Takes a plain `bool` rather than [`RequestIdConfig`] directly: the wire/metadata type had
     /// to become a struct to represent `{"enabled": false}` (see `RequestIdConfig`'s docs), but
     /// this builder is the ergonomic call site (`.request_id(true)`), so it keeps accepting a bool
-    /// and wraps it into `RequestIdConfig` internally in [`Self::into_metadata`].
+    /// and wraps it into `RequestIdConfig` internally in `into_metadata`.
     #[must_use]
     pub const fn request_id(mut self, enabled: bool) -> Self {
         self.request_id = Some(enabled);

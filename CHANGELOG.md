@@ -89,6 +89,9 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - JWT verification with the RS, PS and ES algorithms and EdDSA, from a PEM public key or a JWKS URL. Keys from a JWKS are cached, and are fetched again for an unknown `kid` with a lower bound on the time between fetches. The JWKS source needs the Cargo feature `jwks`: on by default in `spikard`, off by default in `spikard-http`.
 - `ServerConfig::security_headers` sets `Strict-Transport-Security`, `X-Frame-Options`, `Referrer-Policy` and the `frame-ancestors` directive of `Content-Security-Policy`. All are off by default, and an invalid value stops the server from being built.
 - `ServerConfig.trusted_proxies` lists the reverse proxies whose `X-Forwarded-For` header names the client for rate limiting. It is empty by default, and then the header is ignored.
+- Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
+- The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
+- Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
 
 ### Changed
 
@@ -99,12 +102,12 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The docs site serves an `llms.txt` generated from its navigation, and an `llms-full.txt` with the guides and one tested program each for Python, TypeScript and Ruby.
 - Package READMEs and the quick start show the tested example of their language. A README links the support matrix when there is none. The new page Examples shows the other tested programs.
 - `spikard init` writes current tool versions for Python, TypeScript, Ruby and PHP.
+- Schema validation no longer copies a request body, unless the schema has a binary field and the body holds an uploaded file. Errors are the same as before.
 - Upgraded the Rust dependencies, including `cookie` 0.18.4.
 - The size of a GraphQL request body is limited by `ServerConfig::max_body_size` instead of a fixed 1 MiB; `None` means no limit.
 - GraphQL depth, complexity and introspection rejections carry `extensions.code`: `GRAPHQL_DEPTH_LIMIT_EXCEEDED`, `GRAPHQL_COMPLEXITY_LIMIT_EXCEEDED` and `GRAPHQL_INTROSPECTION_DISABLED`. SDL schemas report disabled introspection as an unknown field, without a code.
 - The JSON form of a request that a binding receives has `headers_multi`, `claims` and `request_id`. A body without a content type reaches the handler as parsed JSON instead of `null`.
 - A response without a content type gets the one of its body: `text/plain; charset=utf-8` or `application/json`.
-- Request bodies are validated without being copied, unless they hold an uploaded file.
 - `StaticFilesConfig` implements `Default` in Rust, so its constructor arguments are optional in the bindings, `directory` and `route_prefix` included. The server refuses to start until both are set.
 - The Swagger UI and ReDoc pages load exact asset versions with integrity hashes, both from `unpkg.com`; ReDoc no longer comes from `cdn.redoc.ly`. If a Content-Security-Policy applies to the pages, allow scripts and styles from `unpkg.com`. The ReDoc page also requests a logo image from `cdn.redoc.ly` and works when that request is blocked.
 - Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
@@ -143,6 +146,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Multipart uploads that are not valid UTF-8 reach handlers intact: `content` is base64 and `content_encoding` is `"base64"`. Before, depending on the route, `content` was lossy text, a `<binary data, N bytes>` marker, or base64 without the flag.
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
+- The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
 
 ### Internal
 
@@ -154,6 +158,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
   - Generation fails when a binding has no API for a fixture and `crates/spikard-e2e-http/binding-gaps.json` does not record the gap. It also fails when a fixture left out for a recorded gap would pass on the 404 of an unknown path.
   - A generated harness exits with the list of failures if a route it is expected to register is refused.
 - Every e2e suite now fails when it collects or skips a different number of tests than `fixtures/skips.toml` expects, or when its toolchain is missing. That file holds every skip with its reason, and the number of fixtures per category: change it together with the fixtures.
+- Removed the leftover `packages/go/v5` module, which contained no Go files.
 - The changelog has the headings Breaking, Added, Changed, Fixed and Internal, and each breaking change links its migration section. A check enforces both.
 - Upgraded alef to 1.1.0 (from 1.0.3).
 

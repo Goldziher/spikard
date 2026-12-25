@@ -1,5 +1,6 @@
 //! In-process requests against a router whose handler reports what it was given.
 
+use crate::counting;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
@@ -72,13 +73,16 @@ pub fn single_route(route: Route) -> (Router, Arc<RecordingHandler>) {
     (build_router(vec![(route, Arc::clone(&handler))]), handler)
 }
 
+/// Reads the whole response, because the server compresses a body only while it is read.
+async fn exchange(router: Router, request: Request<Body>) -> (Parts, Bytes) {
+    let response = router.oneshot(request).await.expect("the router is infallible");
+    let (parts, body) = response.into_parts();
+    let body = to_bytes(body, usize::MAX).await.expect("the response body is buffered");
+    (parts, body)
+}
+
 pub fn send(runtime: &Runtime, router: &Router, request: Request<Body>) -> (Parts, Bytes) {
-    runtime.block_on(async {
-        let response = router.clone().oneshot(request).await.expect("the router is infallible");
-        let (parts, body) = response.into_parts();
-        let body = to_bytes(body, usize::MAX).await.expect("the response body is buffered");
-        (parts, body)
-    })
+    runtime.block_on(exchange(router.clone(), request))
 }
 
 /// Times one request. `make_request` gets a number that never repeats within the benchmark; sequence 0
@@ -92,14 +96,25 @@ pub fn bench_requests(
 ) {
     let mut sequence = 0;
     group.bench_function(id, |bencher| {
-        bencher.to_async(runtime).iter_batched(
-            || {
-                sequence += 1;
-                (router.clone(), make_request(sequence))
-            },
-            |(router, request)| async move { router.oneshot(request).await },
-            BatchSize::SmallInput,
-        );
+        let next_request = || {
+            sequence += 1;
+            (router.clone(), make_request(sequence))
+        };
+        if counting::enabled() {
+            counting::count(bencher, next_request, |inputs| {
+                runtime.block_on(async {
+                    for (router, request) in inputs {
+                        black_box(exchange(router, request).await);
+                    }
+                });
+            });
+        } else {
+            bencher.to_async(runtime).iter_batched(
+                next_request,
+                |(router, request)| exchange(router, request),
+                BatchSize::SmallInput,
+            );
+        }
     });
 }
 

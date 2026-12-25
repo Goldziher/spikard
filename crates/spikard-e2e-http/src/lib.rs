@@ -19,6 +19,7 @@ use alef::{E2eConfig, EnumDef, Extension, FixtureGroup, GeneratedFile, ResolvedC
 use anyhow::Result;
 
 pub mod behaviour;
+pub mod bench;
 pub mod capability;
 #[allow(dead_code)]
 pub mod driver;
@@ -29,6 +30,7 @@ pub mod harness;
 #[allow(dead_code)]
 pub mod lang;
 pub mod middleware;
+pub mod mutation;
 #[allow(dead_code)]
 pub mod streaming;
 
@@ -68,6 +70,7 @@ impl Extension for E2eHttpExtension {
             "ruby" => lang::ruby::emit(groups, e2e_config, config),
             "elixir" => lang::elixir::emit(groups, e2e_config, config),
             "swift" => lang::swift::emit(groups, e2e_config, config),
+            bench::EMITTED_WITH => Ok(bench::emit(e2e_config)?),
             other if capability::Gaps::load()?.is_contract_suite(other) => Ok(vec![]),
             other => Err(error::HarnessError::UnknownLanguage(other.to_owned()).into()),
         }

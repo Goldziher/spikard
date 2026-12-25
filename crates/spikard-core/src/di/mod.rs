@@ -21,7 +21,7 @@
 //! - [`Dependency`] trait: The core abstraction that all dependencies implement
 //! - [`DependencyContainer`]: Manages registration and resolution
 //! - [`ResolvedDependencies`]: Stores resolved dependencies with type-safe access
-//! - [`DependencyGraph`]: Handles topological sorting and cycle detection
+//! - `DependencyGraph`: Handles topological sorting and cycle detection
 //! - [`ValueDependency<T>`]: Simple static value dependencies
 //! - [`FactoryDependency`]: Dynamic factory-based dependencies
 //!
