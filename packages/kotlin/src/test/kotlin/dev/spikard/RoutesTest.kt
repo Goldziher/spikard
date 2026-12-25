@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.net.ConnectException
+import java.net.ServerSocket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest.BodyPublishers
@@ -27,14 +28,15 @@ class RoutesTest {
         val quantity: Int,
     )
 
-    private val base = "http://127.0.0.1:${System.getenv("SPIKARD_SERVER_PORT")}"
+    private val port = ServerSocket(0).use { it.localPort }
+    private val base = "http://127.0.0.1:$port"
     private val client = HttpClient.newHttpClient()
     private val serverFailure = AtomicReference<Throwable>()
 
     @BeforeAll
     fun startServer() {
         val app =
-            App().routes {
+            App().config(ServerConfig.builder().withHost("127.0.0.1").withPort(port).build()).routes {
                 get("/users/{id}") { request ->
                     delay(SUSPENSION_MILLIS)
                     respond(mapOf("id" to request.pathParam<Long>("id"), "thread" to Thread.currentThread().name))
@@ -45,7 +47,7 @@ class RoutesTest {
                 }
                 get("/broken") { error("secret detail") }
             }
-        // The native server has no stop function, so it runs until the test JVM exits.
+        // Nothing ends serve(), so the server runs until the test JVM exits.
         thread(isDaemon = true, name = "spikard-server") {
             runCatching { runBlocking { app.serve() } }.onFailure(serverFailure::set)
         }
