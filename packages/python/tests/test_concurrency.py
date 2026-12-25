@@ -1,0 +1,183 @@
+"""Async handlers run on the event loop of the application, sync handlers on a bounded number of threads."""
+
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from spikard import App, _spikard
+
+SERVER = Path(__file__).with_name("concurrency_server.py")
+STARTUP_ATTEMPTS = 60
+STARTUP_DELAY_SECONDS = 0.25
+CONCURRENT_REQUESTS = 100
+# One request after the other takes 10 seconds.
+CONCURRENT_LIMIT_SECONDS = 5
+# One thread for each waiting request would be 100. The runtime itself has one worker thread for each CPU.
+THREAD_LIMIT_BESIDES_CPUS = 60
+
+Fetch = Callable[[str], tuple[int, Any]]
+
+
+@pytest.fixture(scope="module")
+def fetch() -> Iterator[Fetch]:
+    """Start the application, and return a function that sends a GET request to it."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {name: value for name, value in os.environ.items() if name != "SPIKARD_SERVER_PORT"}
+    server = subprocess.Popen([sys.executable, str(SERVER), str(port)], env=env)
+
+    def send(path: str) -> tuple[int, Any]:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as response:
+                return response.status, json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, None
+
+    try:
+        for _ in range(STARTUP_ATTEMPTS):
+            assert server.poll() is None, "the server exited before it accepted a connection"
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                time.sleep(STARTUP_DELAY_SECONDS)
+        else:
+            pytest.fail(f"no server on port {port}")
+        yield send
+    finally:
+        server.kill()
+        server.wait()
+
+
+def test_a_handler_uses_a_queue_that_a_startup_callback_bound_to_its_loop(fetch: Fetch) -> None:
+    assert fetch("/double/21") == (200, {"result": 42})
+
+
+def test_an_async_handler_runs_on_the_loop_the_app_exposes(fetch: Fetch) -> None:
+    assert fetch("/where") == (200, {"thread": "spikard-loop", "on_app_loop": True})
+
+
+def test_waiting_async_handlers_run_together_without_a_thread_each(fetch: Fetch) -> None:
+    cpus = fetch("/cpus")[1]["cpus"]
+    with ThreadPoolExecutor(CONCURRENT_REQUESTS) as clients:
+        started = time.monotonic()
+        replies = list(clients.map(fetch, ["/wait"] * CONCURRENT_REQUESTS))
+        elapsed = time.monotonic() - started
+
+    assert [status for status, _ in replies] == [200] * CONCURRENT_REQUESTS
+    assert elapsed < CONCURRENT_LIMIT_SECONDS
+    if sys.platform == "linux":
+        assert max(body["threads"] for _, body in replies) < cpus + THREAD_LIMIT_BESIDES_CPUS
+
+
+def test_sync_handlers_are_bounded_and_do_not_delay_async_ones(fetch: Fetch) -> None:
+    with ThreadPoolExecutor(6) as clients:
+        blocked = [clients.submit(fetch, "/block") for _ in range(6)]
+        time.sleep(0.2)
+        assert fetch("/where")[0] == 200
+        assert not all(reply.done() for reply in blocked), "the async request waited for the sync ones"
+        replies = [reply.result() for reply in blocked]
+
+    assert [status for status, _ in replies] == [200] * 6
+    assert max(body["peak"] for _, body in replies) == 2
+
+
+def test_a_timeout_cancels_the_task_of_the_handler(fetch: Fetch) -> None:
+    assert fetch("/forever")[0] == 408
+    for _ in range(20):
+        if fetch("/cancelled") == (200, {"cancelled": ["forever"]}):
+            return
+        time.sleep(0.1)
+    pytest.fail("the handler still runs")
+
+
+def test_sys_exit_in_a_handler_fails_its_request_only(fetch: Fetch) -> None:
+    assert fetch("/exit")[0] == 500
+    assert fetch("/where")[0] == 200
+
+
+def test_startup_callbacks_run_in_order_on_the_loop_before_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = App()
+    seen: list[tuple[str, bool, str]] = []
+
+    def record(name: str) -> None:
+        seen.append((name, asyncio.get_running_loop() is app.loop, threading.current_thread().name))
+
+    @app.on_startup
+    async def first() -> None:
+        await asyncio.sleep(0)
+        record("first")
+
+    @app.on_startup
+    def second() -> None:
+        record("second")
+
+    def serve(_registrations: object, _config_json: object, runtime: Any) -> None:
+        seen.append(("serve", runtime.loop is app.loop and app.loop.is_running(), threading.current_thread().name))
+
+    monkeypatch.setattr(_spikard, "app_run", serve)
+    app.run()
+
+    assert seen == [
+        ("first", True, "spikard-loop"),
+        ("second", True, "spikard-loop"),
+        ("serve", True, threading.current_thread().name),
+    ]
+
+
+def test_an_exception_in_a_startup_callback_leaves_run_and_the_server_does_not_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    app = App()
+
+    @app.on_startup
+    async def connect() -> None:
+        raise ConnectionError("no database")
+
+    @app.on_startup
+    def later() -> None:
+        calls.append("later")
+
+    monkeypatch.setattr(_spikard, "app_run", lambda *_arguments: calls.append("server"))
+    with pytest.raises(ConnectionError, match=r"^no database$"):
+        app.run()
+    assert calls == []
+    assert "spikard-loop" not in [thread.name for thread in threading.enumerate()]
+
+
+def test_the_loop_exists_only_while_the_app_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    loops: list[asyncio.AbstractEventLoop] = []
+    app = App()
+    monkeypatch.setattr(_spikard, "app_run", lambda *_arguments: loops.append(app.loop))
+
+    with pytest.raises(RuntimeError, match=r"it is not running$"):
+        _ = app.loop
+    app.run()
+    app.run()
+
+    with pytest.raises(RuntimeError, match=r"it is not running$"):
+        _ = app.loop
+    assert len(loops) == 2
+    assert loops[0] is not loops[1]
+    assert all(loop.is_closed() for loop in loops)
+
+
+def test_the_number_of_sync_workers_must_be_positive() -> None:
+    with pytest.raises(ValueError, match=r"^sync_workers must be at least 1, got 0$"):
+        App(sync_workers=0)
