@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import (
@@ -14,7 +15,7 @@ from typing import (
 from uuid import UUID
 
 import msgspec
-from spikard import App, Cookie, Header, register_decoder
+from spikard import App, Cookie, Header, JwtAuthConfig, Query, register_decoder
 
 
 class _Union(type):
@@ -154,12 +155,58 @@ Labels: TypeAlias = dict[str, str]
 Tag: TypeAlias = ShipmentState
 PageSize: TypeAlias = Literal[10, 50, 100]
 
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+    # How to verify the tokens of `BearerAuth`.
+    bearer_auth: JwtAuthConfig
+
+
+@dataclass(kw_only=True)
+class _Refusal:
+    status_code: int
+    content: dict[str, object]
+    headers: dict[str, str]
+
+
+def _refusal(status: int) -> _Refusal | None:
+    """The answer to a request that an `authorize` function refuses. Only 200 lets a request in."""
+    if status == 200:
+        return None
+    code, title = (403, "Forbidden") if status == 403 else (401, "Unauthorized")
+    return _Refusal(
+        status_code=code,
+        content={"type": "about:blank", "title": title, "status": code},
+        headers={"content-type": "application/problem+json"},
+    )
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
+    ),
+)
+
 register_decoder(decode_union)
 
 app = App()
 
 
-@app.get("/shipments")
+async def authorize_api_key_auth(credential: str | None, scopes: list[str]) -> int:
+    """Whether the credential of `ApiKeyAuth` (an API key in the query) allows a request: 200, 401 or 403."""
+    return 401
+
+
+@app.get("/shipments", middleware={"jwt_auth": security.bearer_auth})
 async def list_shipments(
     *,
     # The marker is replaced by the value of the header.
@@ -170,14 +217,17 @@ async def list_shipments(
     raise NotImplementedError
 
 
-@app.post("/shipments")
+@app.post("/shipments", middleware={"jwt_auth": security.bearer_auth})
 async def create_shipment(
     body: NewShipment,
     *,
     # The marker is replaced by the value of the header.
     x_trace_id: str | None = Header(default=None),  # type: ignore[assignment]
+    api_key: Query[str | None] = Query(default=None),
 ) -> Shipment:
     """Shipment collection"""
+    if (refusal := _refusal(await authorize_api_key_auth(api_key, []))) is not None:  # type: ignore[arg-type]
+        return refusal  # type: ignore[return-value]
     # The documented status is 201.
     raise NotImplementedError
 

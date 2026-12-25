@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from dataclasses import dataclass
 from typing import (
     Annotated,
     Protocol,
@@ -10,9 +11,36 @@ from typing import (
 from uuid import UUID
 
 import msgspec
-from spikard import App, Cookie, Header, register_decoder
+from spikard import App, Cookie, Header, JwtAuthConfig, Query, register_decoder
 
 from . import models
+
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+    # How to verify the tokens of `BearerAuth`.
+    bearer_auth: JwtAuthConfig
+
+
+@dataclass(kw_only=True)
+class _Refusal:
+    status_code: int
+    content: dict[str, object]
+    headers: dict[str, str]
+
+
+def _refusal(status: int) -> _Refusal | None:
+    """The answer to a request that an `authorize` function refuses. Only 200 lets a request in."""
+    if status == 200:
+        return None
+    code, title = (403, "Forbidden") if status == 403 else (401, "Unauthorized")
+    return _Refusal(
+        status_code=code,
+        content={"type": "about:blank", "title": title, "status": code},
+        headers={"content-type": "application/problem+json"},
+    )
 
 register_decoder(models.decode_union)
 
@@ -62,12 +90,17 @@ class Handlers(Protocol):
         # The documented status is 204.
         raise NotImplementedError
 
+    @abstractmethod
+    async def authorize_api_key_auth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `ApiKeyAuth` (an API key in the query) allows a request: 200, 401 or 403."""
+        raise NotImplementedError
 
-def create_app(api_handlers: Handlers) -> App:
+
+def create_app(api_handlers: Handlers, security: Security) -> App:
     """The application with a route for every operation."""
     app = App()
 
-    @app.get("/shipments")
+    @app.get("/shipments", middleware={"jwt_auth": security.bearer_auth})
     async def list_shipments(
         *,
         x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
@@ -76,12 +109,15 @@ def create_app(api_handlers: Handlers) -> App:
             x_trace_id=x_trace_id,
         )
 
-    @app.post("/shipments")
+    @app.post("/shipments", middleware={"jwt_auth": security.bearer_auth})
     async def create_shipment(
         body: models.NewShipment,
         *,
         x_trace_id: Annotated[str, msgspec.Meta(max_length=64)] | None = Header(default=None),  # type: ignore[assignment]
+        api_key: Query[str | None] = Query(default=None),
     ) -> models.Shipment:
+        if (refusal := _refusal(await api_handlers.authorize_api_key_auth(api_key, []))) is not None:  # type: ignore[arg-type]
+            return refusal  # type: ignore[return-value]
         return await api_handlers.create_shipment(
             body,
             x_trace_id=x_trace_id,

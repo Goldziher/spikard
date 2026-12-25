@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
+from dataclasses import dataclass
 from typing import (
     Annotated,
     Any,
@@ -13,7 +15,7 @@ from typing import (
 from uuid import UUID
 
 import msgspec
-from spikard import App, Query
+from spikard import App, JwtAuthConfig, Query
 
 
 class User(msgspec.Struct, kw_only=True, omit_defaults=True):
@@ -158,10 +160,32 @@ ListUsersRole: TypeAlias = Literal["admin", "moderator", "user"]
 ListUsersStatus: TypeAlias = Literal["active", "inactive", "suspended"]
 ListUsersSortBy: TypeAlias = Literal["createdAt", "name", "email"]
 
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+    # How to verify the tokens of `BearerAuth`.
+    bearer_auth: JwtAuthConfig
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
+    ),
+)
+
 app = App()
 
 
-@app.get("/users")
+@app.get("/users", middleware={"jwt_auth": security.bearer_auth})
 async def list_users(
     *,
     page: Query[Annotated[int, msgspec.Meta(ge=1)] | None] = Query(default=None),
@@ -178,7 +202,7 @@ async def list_users(
     raise NotImplementedError
 
 
-@app.post("/users")
+@app.post("/users", middleware={"jwt_auth": security.bearer_auth})
 async def create_user(
     body: CreateUserInput,
 ) -> User:
@@ -190,7 +214,7 @@ async def create_user(
     raise NotImplementedError
 
 
-@app.get("/users/{user_id}")
+@app.get("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
 async def get_user_by_id(
     *,
     user_id: UUID,
@@ -200,7 +224,7 @@ async def get_user_by_id(
     raise NotImplementedError
 
 
-@app.put("/users/{user_id}")
+@app.put("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
 async def update_user(
     body: UpdateUserInput,
     *,
@@ -211,7 +235,7 @@ async def update_user(
     raise NotImplementedError
 
 
-@app.delete("/users/{user_id}")
+@app.delete("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
 async def delete_user(
     *,
     user_id: UUID,
@@ -221,7 +245,7 @@ async def delete_user(
     raise NotImplementedError
 
 
-@app.get("/users/{user_id}/profile")
+@app.get("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
 async def get_user_profile(
     *,
     user_id: UUID,
@@ -231,7 +255,7 @@ async def get_user_profile(
     raise NotImplementedError
 
 
-@app.patch("/users/{user_id}/profile")
+@app.patch("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
 async def update_user_profile(
     body: UpdateProfileInput,
     *,
@@ -251,7 +275,7 @@ async def login(
     raise NotImplementedError
 
 
-@app.post("/auth/logout")
+@app.post("/auth/logout", middleware={"jwt_auth": security.bearer_auth})
 async def logout() -> None:
     """User logout"""
     # The documented status is 204.

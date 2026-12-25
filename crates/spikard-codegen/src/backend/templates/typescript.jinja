@@ -46,6 +46,32 @@ z.object({
 {% macro definition(type_) %}
 {% if type_.kind == "struct" %}{{ object(type_) }}{% elif type_.kind == "enum" %}{% if not type_.values %}z.unknown(){% elif type_.base == "string" %}z.enum([{% for value in type_.values %}{{ value.value | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]){% elif type_.values | length == 1 %}z.literal({{ literal(type_.values[0].value) }}){% else %}z.union([{% for value in type_.values %}z.literal({{ literal(value.value) }}){% if not loop.last %}, {% endif %}{% endfor %}]){% endif %}{% elif type_.kind == "union" %}{{ union(type_) }}{% else %}{{ schema(type_.target) }}{% endif %}
 {%- endmacro %}
+{% macro authorize(hook) %}
+{{ hook.name }}(request, [{% for scope in hook.scopes %}{{ scope | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}])
+{%- endmacro %}
+{# The credentials of the application. #}
+{% macro from_environment() %}
+
+function required(variable: string): string {
+  const value = process.env[variable];
+  if (!value) {
+    throw new Error(`set the environment variable ${variable}`);
+  }
+  return value;
+}
+
+/** What the runtime needs to check credentials, from the environment. */
+export const security: Security = {
+{% for credential in credentials %}
+{% if credential.kind == "jwt" %}
+  {{ credential.name }}: { enabled: true, algorithm: "HS256", leeway: 0, secret: required("{{ credential.variable }}") },
+{% else %}
+  // Separated by commas.
+  {{ credential.name }}: required("{{ credential.variable }}").split(",").filter((key) => key !== ""),
+{% endif %}
+{% endfor %}
+};
+{%- endmacro %}
 {% macro parameters(operation, location) %}
 z.object({
 {% for parameter in operation.parameters if parameter.location == location %}
@@ -68,7 +94,7 @@ Promise<TypedResponse{% if operation.response is not none %}<{{ type(operation.r
 {{ (title ~ " " ~ version) | comment }}
 
 {% if part in ["sketch", "routes"] %}
-import { App{% if operations %}, type TypedRequest, type TypedResponse{% endif %} } from "@spikard/node";
+import { App{% if credentials | selectattr("kind", "eq", "jwt") %}, type JwtAuthConfig{% endif %}{% if operations %}, type TypedRequest, type TypedResponse{% endif %} } from "@spikard/node";
 {% endif %}
 {% if part == "models" and types or part in ["sketch", "routes"] and (part == "sketch" and types or uses | select("in", ["body", "path", "query"])) %}
 import { z } from "zod";
@@ -77,7 +103,7 @@ import { z } from "zod";
 import {% if not uses | select("in", ["body", "path", "query"]) %}type {% endif %}* as models from "./models.js";
 {% endif %}
 {% if part == "handlers" %}
-import { createApp, type Handlers } from "./routes.js";
+import { createApp, type Handlers{% if credentials %}, type Security{% endif %} } from "./routes.js";
 {% endif %}
 {% if part in ["sketch", "models"] %}
 {% for type_ in types %}
@@ -135,6 +161,54 @@ export async function {{ operation.name }}(
 }
 {% endif %}
 {% endfor %}
+{% for credential in credentials %}
+{% if loop.first %}
+
+/** What the runtime needs to check credentials. */
+export interface Security {
+{% endif %}
+{% if credential.kind == "jwt" %}
+  {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | docstring(2) }}
+  {{ credential.name }}: JwtAuthConfig;
+{% else %}
+  {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | docstring(2) }}
+  {{ credential.name }}: string[];
+{% endif %}
+{% if loop.last %}
+}
+{% endif %}
+{% endfor %}
+{% if hooks %}
+
+/** What a request can carry to prove who sends it. */
+export type Credentials = Pick<TypedRequest, "headers" | "cookies"> & { query: Record<string, unknown> };
+
+/** The answer to a request that an `authorize` function refuses. Only 200 lets a request in. */
+function refusal(status: number): TypedResponse<never> | undefined {
+  if (status === 200) {
+    return undefined;
+  }
+  const statusCode = status === 403 ? 403 : 401;
+  const title = status === 403 ? "Forbidden" : "Unauthorized";
+  return {
+    statusCode,
+    headers: { "content-type": "application/problem+json" },
+    content: { type: "about:blank", title, status: statusCode } as never,
+  };
+}
+{% endif %}
+{% if part == "sketch" %}
+{% for hook in hooks %}
+
+{{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring }}
+export async function {{ hook.name }}(_credentials: Credentials, _scopes: string[]): Promise<200 | 401 | 403> {
+  return 401;
+}
+{% endfor %}
+{% if credentials %}
+{{ from_environment() }}
+{% endif %}
+{% endif %}
 {% if part == "routes" %}
 
 /** What the application needs: one method for every operation. */
@@ -145,11 +219,15 @@ export interface Handlers {
 {% endif %}
   {{ operation.name }}(request: {{ request(operation) }}): {{ response(operation) }};
 {% endfor %}
+{% for hook in hooks %}
+  {{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring(2) }}
+  {{ hook.name }}(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
+{% endfor %}
 }
 {% endif %}
 
 /** The application with a route for every operation. */
-export function createApp({% if part == "routes" %}{% if not operations %}_{% endif %}handlers: Handlers{% endif %}): App {
+export function createApp({% if part == "routes" %}{% if not operations %}_{% endif %}handlers: Handlers{% if credentials %}, security: Security{% endif %}{% endif %}): App {
   const app = new App();
 {% for operation in operations %}
   app.{{ operation.method }}(
@@ -164,8 +242,27 @@ export function createApp({% if part == "routes" %}{% if not operations %}_{% en
 {% if operation.parameters | selectattr("location", "eq", "query") %}
       query: {{ operation.query_name }}Schema,
 {% endif %}
+{% if operation.security.jwt %}
+      jwtAuth: security.{{ operation.security.jwt }},
+{% endif %}
+{% if operation.security.roles %}
+      authorization: { requiredRoles: [{% for role in operation.security.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], requireAll: true },
+{% endif %}
+{% if operation.security.api_key %}
+      apiKeyAuth: { enabled: true, keys: security.{{ operation.security.api_key.name }}, headerName: {{ operation.security.api_key.header | string_literal }} },
+{% endif %}
     },
+{% if operation.security.hooks %}
+    async (request) =>
+{% for hook in operation.security.hooks %}
+      refusal(await {% if part == "routes" %}handlers.{% endif %}{{ authorize(hook) }}) ??
+{% endfor %}
 {% if part == "routes" %}
+      handlers.{{ operation.name }}(request),
+{% else %}
+      {{ operation.name }}(request),
+{% endif %}
+{% elif part == "routes" %}
     (request) => handlers.{{ operation.name }}(request),
 {% else %}
     {{ operation.name }},
@@ -191,8 +288,17 @@ export const handlers: Handlers = {
     throw new Error("Not implemented");
   },
 {% endfor %}
+{% for hook in hooks %}
+  {{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring(2) }}
+  async {{ hook.name }}(_credentials, _scopes) {
+    return 401;
+  },
+{% endfor %}
 };
+{% if credentials %}
+{{ from_environment() }}
+{% endif %}
 
 /** The application. Start it with `app.run()`. */
-export const app = createApp(handlers);
+export const app = createApp(handlers{% if credentials %}, security{% endif %});
 {% endif %}

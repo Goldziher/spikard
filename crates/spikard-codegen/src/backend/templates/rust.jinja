@@ -5,6 +5,9 @@
 {% macro bare(ty) %}
 {% if ty.kind == "null" %}(){% elif ty.kind == "boolean" %}bool{% elif ty.kind == "integer" %}{% if ty.format == "int32" %}i32{% else %}i64{% endif %}{% elif ty.kind == "number" %}{% if ty.format == "float" %}f32{% else %}f64{% endif %}{% elif ty.kind in ["string", "bytes"] %}String{% elif ty.kind == "uuid" %}uuid::Uuid{% elif ty.kind == "date" %}chrono::NaiveDate{% elif ty.kind == "date_time" %}chrono::DateTime<chrono::Utc>{% elif ty.kind == "literal" and ty.value is string %}String{% elif ty.kind == "array" %}Vec<{{ type(ty.item) }}>{% elif ty.kind == "map" %}std::collections::BTreeMap<String, {{ type(ty.item) }}>{% elif ty.kind == "named" %}{% if ty.infinite %}Box<{{ ty.name }}>{% else %}{% if part == "routes" %}models::{% endif %}{{ ty.name }}{% endif %}{% else %}serde_json::Value{% endif %}
 {%- endmacro %}
+{% macro scopes(hook) %}
+&[{% for scope in hook.scopes %}{{ scope | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]
+{%- endmacro %}
 {% macro type(ty) %}
 {% if ty.nullable %}Option<{{ bare(ty) }}>{% else %}{{ bare(ty) }}{% endif %}
 {%- endmacro %}
@@ -22,7 +25,7 @@ pub mod handlers;
 pub mod models;
 pub mod routes;
 
-pub use routes::{Handlers, build_app};
+pub use routes::{% raw %}{{% endraw %}{% if hooks %}Credentials, {% endif %}Handlers, {% if credentials %}Security, {% endif %}build_app};
 {% elif part == "models" %}
 {% if types %}
 use schemars::JsonSchema;
@@ -34,6 +37,10 @@ use std::future::Future;
 use std::sync::Arc;
 
 {% endif %}
+{% if hooks %}
+use axum::body::Body;
+use axum::http::{Response, StatusCode};
+{% endif %}
 use spikard::{App, AppError{% if operations %}, HandlerResult, Method, RequestContext, RouteBuilder{% endif %}};
 {% if "named" in uses %}
 
@@ -43,10 +50,10 @@ use super::models;
 {% if operations %}
 use axum::body::Body;
 use axum::http::{Response, StatusCode};
-use spikard::{HandlerResult, RequestContext};
+use spikard::{% raw %}{{% endraw %}{% if credentials %}AppError, {% endif %}HandlerResult, RequestContext};
 
 {% endif %}
-use super::routes::Handlers;
+use super::routes::{% if credentials or hooks %}{% raw %}{{% endraw %}{% if hooks %}Credentials, {% endif %}Handlers{% if credentials %}, Security{% endif %}}{% else %}Handlers{% endif %};
 {% else %}
 {% if operations %}
 use axum::body::Body;
@@ -190,6 +197,13 @@ pub async fn {{ operation.name }}(_context: RequestContext) -> HandlerResult {
     not_implemented()
 }
 {% endfor %}
+{% for hook in hooks %}
+
+{{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring }}
+pub async fn {{ hook.name }}(_credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+    StatusCode::UNAUTHORIZED
+}
+{% endfor %}
 {% elif part == "routes" %}
 
 /// What the application needs: one method for every operation.
@@ -215,6 +229,11 @@ pub trait Handlers: Send + Sync + 'static {
     /// The documented status is {{ operation.status }}.
     fn {{ operation.name }}(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
 {% endfor %}
+{% for hook in hooks %}
+
+    {{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring(4) }}
+    fn {{ hook.name }}(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+{% endfor %}
 }
 {% elif part == "handlers" %}
 
@@ -230,6 +249,118 @@ impl Handlers for ApiHandlers {
         not_implemented()
     }
 {% endfor %}
+{% for hook in hooks %}
+
+    async fn {{ hook.name }}(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+{% endfor %}
+}
+{% endif %}
+{% if part in ["sketch", "routes"] %}
+{% for credential in credentials %}
+{% if loop.first %}
+
+/// What the runtime needs to check credentials.
+pub struct Security {
+{% endif %}
+{% if credential.kind == "jwt" %}
+    {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | docstring(4) }}
+    pub {{ credential.name }}: spikard::JwtAuthConfig,
+{% else %}
+    {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | docstring(4) }}
+    pub {{ credential.name }}: Vec<String>,
+{% endif %}
+{% if loop.last %}
+}
+{% endif %}
+{% endfor %}
+{% if credentials | selectattr("kind", "eq", "api_key") %}
+
+fn api_key(header_name: &str, keys: &[String]) -> Result<spikard::ApiKeyAuthConfig, AppError> {
+    serde_json::from_value(serde_json::json!({ "header_name": header_name, "keys": keys }))
+        .map_err(|error| AppError::Route(error.to_string()))
+}
+{% endif %}
+{% if hooks %}
+
+/// What a request can carry to prove who sends it.
+pub struct Credentials {
+    pub headers: std::collections::HashMap<String, String>,
+    pub cookies: std::collections::HashMap<String, String>,
+    pub query: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Credentials {
+    fn of(context: &RequestContext) -> Self {
+        Self {
+            headers: context.headers_map().clone(),
+            cookies: context.cookies_map().clone(),
+            query: context.raw_query_params().clone(),
+        }
+    }
+}
+
+/// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
+fn refusal(status: StatusCode) -> Option<HandlerResult> {
+    let (status, problem) = match status {
+        StatusCode::OK => return None,
+        StatusCode::FORBIDDEN => (
+            StatusCode::FORBIDDEN,
+            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
+        ),
+        _ => (
+            StatusCode::UNAUTHORIZED,
+            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
+        ),
+    };
+    Some(
+        Response::builder()
+            .status(status)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
+    )
+}
+{% endif %}
+{% endif %}
+{% if credentials and part in ["sketch", "handlers"] %}
+
+/// What the runtime needs to check credentials, from the environment.
+///
+/// # Errors
+///
+/// Fails when a variable is not set.
+pub fn security() -> Result<Security, AppError> {
+    Ok(Security {
+{% for credential in credentials %}
+{% if credential.kind == "jwt" %}
+        {{ credential.name }}: spikard::JwtAuthConfig {
+            enabled: true,
+            secret: Some(required("{{ credential.variable }}")?),
+            public_key: None,
+            algorithm: "HS256".to_owned(),
+            audience: None,
+            issuer: None,
+            leeway: 0,
+        },
+{% else %}
+        // Separated by commas.
+        {{ credential.name }}: required("{{ credential.variable }}")?
+            .split(',')
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .collect(),
+{% endif %}
+{% endfor %}
+    })
+}
+
+fn required(variable: &str) -> Result<String, AppError> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
 }
 {% endif %}
 {% if operations and part in ["sketch", "handlers"] %}
@@ -257,7 +388,10 @@ fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
 /// # Errors
 ///
 /// Fails when a route cannot be registered.
-pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}handlers: impl Handlers{% endif %}) -> Result<App, AppError> {
+pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}handlers: impl Handlers{% if credentials %}, security: &Security{% endif %}{% endif %}) -> Result<App, AppError> {
+{% if part == "sketch" and credentials %}
+    let security = security()?;
+{% endif %}
 {% if part == "routes" and operations %}
     let handlers = Arc::new(handlers);
 {% endif %}
@@ -271,14 +405,47 @@ pub fn build_app({% if part == "routes" %}{% if not operations %}_{% endif %}han
 
             .request_body::<{{ type(operation.body.ty) }}>(){% endif %}{% if operation.response is not none %}
 
-            .response_body::<{{ type(operation.response) }}>(){% endif %},
+            .response_body::<{{ type(operation.response) }}>(){% endif %}{% if operation.security.jwt %}
+
+            .jwt_auth(security.{{ operation.security.jwt }}.clone()){% endif %}{% if operation.security.roles %}
+
+            .authorization(spikard::AuthorizationConfig {
+                required_roles: vec![{% for role in operation.security.roles %}{{ role | string_literal }}.to_owned(){% if not loop.last %}, {% endif %}{% endfor %}],
+                require_all: true,
+                ..spikard::AuthorizationConfig::default()
+            }){% endif %}{% if operation.security.api_key %}
+
+            .api_key_auth(api_key({{ operation.security.api_key.header | string_literal }}, &security.{{ operation.security.api_key.name }})?){% endif %},
 {% if part == "routes" %}
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
                 let handlers = Arc::clone(&handlers);
+{% if operation.security.hooks %}
+                async move {
+{% for hook in operation.security.hooks %}
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::{{ hook.name }}(&*handlers, credentials, {{ scopes(hook) }}).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+{% endfor %}
+                    Handlers::{{ operation.name }}(&*handlers, context).await
+                }
+{% else %}
                 async move { Handlers::{{ operation.name }}(&*handlers, context).await }
+{% endif %}
             }
+        },
+{% elif operation.security.hooks %}
+        |context: RequestContext| async move {
+{% for hook in operation.security.hooks %}
+            let credentials = Credentials::of(&context);
+            if let Some(refusal) = refusal({{ hook.name }}(credentials, {{ scopes(hook) }}).await) {
+                return refusal;
+            }
+{% endfor %}
+            {{ operation.name }}(context).await
         },
 {% else %}
         {{ operation.name }},

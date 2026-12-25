@@ -1,6 +1,6 @@
 // Reference API 1.2.0
 
-import { App, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { App, type JwtAuthConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
 import { z } from "zod";
 import * as models from "./models.js";
 
@@ -21,6 +21,29 @@ export const UploadLabelParamsSchema = z.object({
   shipmentId: z.string().uuid(),
 });
 
+/** What the runtime needs to check credentials. */
+export interface Security {
+  /** How to verify the tokens of `BearerAuth`. */
+  bearerAuth: JwtAuthConfig;
+}
+
+/** What a request can carry to prove who sends it. */
+export type Credentials = Pick<TypedRequest, "headers" | "cookies"> & { query: Record<string, unknown> };
+
+/** The answer to a request that an `authorize` function refuses. Only 200 lets a request in. */
+function refusal(status: number): TypedResponse<never> | undefined {
+  if (status === 200) {
+    return undefined;
+  }
+  const statusCode = status === 403 ? 403 : 401;
+  const title = status === 403 ? "Forbidden" : "Unauthorized";
+  return {
+    statusCode,
+    headers: { "content-type": "application/problem+json" },
+    content: { type: "about:blank", title, status: statusCode } as never,
+  };
+}
+
 /** What the application needs: one method for every operation. */
 export interface Handlers {
   /** Shipment collection */
@@ -31,15 +54,18 @@ export interface Handlers {
   headShipmentsShipmentIdLabel(request: TypedRequest): Promise<TypedResponse>;
   /** Deprecated. */
   uploadLabel(request: TypedRequest): Promise<TypedResponse>;
+  /** Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403. */
+  authorizeApiKeyAuth(credentials: Credentials, scopes: string[]): Promise<200 | 401 | 403>;
 }
 
 /** The application with a route for every operation. */
-export function createApp(handlers: Handlers): App {
+export function createApp(handlers: Handlers, security: Security): App {
   const app = new App();
   app.get(
     "/shipments",
     {
       query: ListShipmentsQuerySchema,
+      jwtAuth: security.bearerAuth,
     },
     (request) => handlers.listShipments(request),
   );
@@ -47,8 +73,11 @@ export function createApp(handlers: Handlers): App {
     "/shipments",
     {
       body: models.NewShipmentSchema,
+      jwtAuth: security.bearerAuth,
     },
-    (request) => handlers.createShipment(request),
+    async (request) =>
+      refusal(await handlers.authorizeApiKeyAuth(request, [])) ??
+      handlers.createShipment(request),
   );
   app.head(
     "/shipments/{shipmentId}/label",

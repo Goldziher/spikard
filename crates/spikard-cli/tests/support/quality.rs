@@ -588,10 +588,12 @@ impl QualityValidator {
                 fs::write(workdir.path().join("dry-struct.rb"), "")?;
                 fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
                 let libraries = workdir.path().to_string_lossy();
-                self.run_tool_in_dir(
+                self.run_tool_in_dir_with_env(
                     "ruby",
                     &["-I", &libraries, "-r", "./handlers.rb", "-e", ""],
                     directory,
+                    // `todo-api.openapi.yaml` has this scheme.
+                    &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
                     "",
                 )
             }
@@ -613,6 +615,21 @@ impl QualityValidator {
     /// Runs the tests of a crate in Rust that has `code` as its library.
     pub fn run_rust_tests(&self, code: &str) -> Result<(), QualityError> {
         let project = self.write_temp_rust_project(code)?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &["test", "--lib", "--manifest-path", &manifest],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
+    /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
+    pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
         let manifest = project.manifest_path.to_string_lossy();
         let _guard = cargo_lock_guard();
         self.run_tool_in_dir(
@@ -746,7 +763,9 @@ impl QualityValidator {
         .map_err(|e| QualityError::IoError(e.to_string()))?;
         fs::write(
             &spikard_stub_path,
-            r#"declare module "spikard" {
+            r#"declare const process: { env: Record<string, string | undefined> };
+
+declare module "spikard" {
   export type RouteMetadata = {
     method: string;
     path: string;
@@ -1306,6 +1325,16 @@ end
 ";
 
 const RUBY_SPIKARD_STUB: &str = r"module Spikard
+  class JwtAuthConfig
+    def initialize(**) = nil
+  end
+
+  class ApiKeyAuthConfig < JwtAuthConfig
+  end
+
+  class AuthorizationConfig < JwtAuthConfig
+  end
+
   class App
     %i[get post put patch delete head options trace].each do |name|
       define_method(name) { |*, **| nil }
@@ -1418,10 +1447,19 @@ class Cookie:
 
 class Request: ...
 
+class JwtAuthConfig:
+    def __init__(self, enabled: bool, algorithm: str, leeway: int, secret: str | None = None) -> None: ...
+
+class ApiKeyAuthConfig:
+    def __init__(self, enabled: bool, keys: list[str], header_name: str) -> None: ...
+
+class AuthorizationConfig:
+    def __init__(self, required_roles: list[str], *, require_all: bool = True) -> None: ...
+
 def register_decoder(_decoder: Callable[[type, object], object]) -> None: ...
 
 class App:
-    def _route(self, _path: str) -> Callable[[F], F]:
+    def _route(self, _path: str, *, middleware: dict[str, object] | None = None) -> Callable[[F], F]:
         def decorator(fn: F) -> F:
             return fn
         return decorator

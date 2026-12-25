@@ -22,12 +22,63 @@
 {%- endmacro %}
 # frozen_string_literal: true
 
+{# The options of a route that make the runtime check credentials. #}
+{% macro middleware(operation) %}
+{% set checks = operation.security %}
+{% if checks.jwt or checks.api_key %}, middleware: { {% if checks.jwt %}jwt_auth: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.jwt }}{% if checks.roles %}, authorization: Spikard::AuthorizationConfig.new(required_roles: [{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all: true){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: {% if part == "sketch" %}SECURITY{% else %}security{% endif %}.{{ checks.api_key.name }}, header_name: {{ checks.api_key.header | string_literal }}){% endif %} }{% endif %}
+{%- endmacro %}
+{% macro authorize(hook) %}
+{{ hook.name }}(request, [{% for scope in hook.scopes %}{{ scope | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}])
+{%- endmacro %}
+{# The answer to a request that a hook refuses. #}
+{% macro refusal() %}
+  # The answer to a request that an +authorize+ method refuses. Only 200 lets a request in.
+  def refusal(status)
+    return if status == 200
+
+    code, title = status == 403 ? [403, "Forbidden"] : [401, "Unauthorized"]
+    {
+      status_code: code,
+      content: { type: "about:blank", title: title, status: code },
+      headers: { "content-type" => "application/problem+json" }
+    }
+  end
+{%- endmacro %}
+{# The credentials of the application. #}
+{% macro from_environment() %}
+
+required = lambda do |variable|
+  value = ENV.fetch(variable, "")
+  raise KeyError, "set the environment variable #{variable}" if value.empty?
+
+  value
+end
+
+# What the runtime needs to check credentials, from the environment.
+SECURITY = {% if part == "handlers" %}Routes::{% endif %}Security.new(
+{% for credential in credentials %}
+{% if credential.kind == "jwt" %}
+  {{ credential.name }}: Spikard::JwtAuthConfig.new(
+    enabled: true,
+    algorithm: "HS256",
+    leeway: 0,
+    secret: required.call("{{ credential.variable }}")
+  ){% if not loop.last %},{% endif %}
+
+{% else %}
+  # Separated by commas.
+  {{ credential.name }}: required.call("{{ credential.variable }}").split(",").reject(&:empty?){% if not loop.last %},{% endif %}
+
+{% endif %}
+{% endfor %}
+)
+{%- endmacro %}
 {# The parameters of the block of a route and of the method that handles it. #}
 {% macro signature(operation, body) %}
 {% if operation.body is not none %}{% if body == "_body" %}_{% endif %}body{% if operation.parameters %}, {% endif %}{% endif %}{% for parameter in operation.parameters %}{{ parameter.name }}:{% if not loop.last %}, {% endif %}{% endfor %}
 {%- endmacro %}
 {% macro route(operation) %}
-{{ operation.method }}({{ operation.path | string_literal }}{% if operation.body is not none %}, body: {{ type(operation.body.ty) }}{% endif %}) do{% if operation.body is not none or operation.parameters %} |{{ signature(operation, "body") }}|{% endif %}
+{{ operation.method }}({{ operation.path | string_literal }}{% if operation.body is not none %}, body: {{ type(operation.body.ty) }}{% endif %}{{ middleware(operation) }}) do{% if operation.security.hooks %} |{% if operation.body is not none %}body, {% endif %}request{% for parameter in operation.parameters %}, {{ parameter.name }}:{% endfor %}|{% elif operation.body is not none or operation.parameters %} |{{ signature(operation, "body") }}|{% endif %}
 {%- endmacro %}
 {% macro call(operation) %}
 {{ operation.name }}{% if operation.body is not none or operation.parameters %}({% if operation.body is not none %}body{% if operation.parameters %}, {% endif %}{% endif %}{% for parameter in operation.parameters %}{{ parameter.name }}: {{ parameter.name }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}
@@ -113,13 +164,47 @@ module Handlers
     raise NotImplementedError
   end
 {% endfor %}
+{% for hook in hooks %}
+
+  {{ ("Whether the credentials of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allow a request: 200, 401 or 403.") | docstring(2) }}
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def {{ hook.name }}(_request, _scopes)
+    401
+  end
+{% endfor %}
 end
 {% endif %}
 {% if part == "sketch" %}
+{% if credentials %}
+
+# What the runtime needs to check credentials: how to verify tokens, and the keys that are accepted.
+Security = Struct.new({% for credential in credentials %}:{{ credential.name }}, {% endfor %}keyword_init: true) do
+  # Keeps the secrets out of logs.
+  def inspect
+    "#<Security>"
+  end
+  alias_method :to_s, :inspect
+end
+{{ from_environment() }}
+{% endif %}
+{% if hooks %}
+
+# The answers to requests without the right credentials.
+module Refusals
+  module_function
+
+{{ refusal() }}
+end
+{% endif %}
 
 APP = Spikard::App.new
 {% for operation in operations %}
 APP.{{ route(operation) }}
+{% for hook in operation.security.hooks %}
+  refusal = Refusals.refusal(Handlers.{{ authorize(hook) }})
+  next refusal if refusal
+
+{% endfor %}
   Handlers.{{ call(operation) }}
 end
 {% endfor %}
@@ -131,17 +216,41 @@ APP.run if $PROGRAM_NAME == __FILE__
 module Routes
   # One method for every operation. The handlers have to define all of them.
   OPERATIONS = [{% for operation in operations %}:{{ operation.name }}{% if not loop.last %}, {% endif %}{% endfor %}].freeze
+{% if hooks %}
+  # The methods that check credentials. The handlers have to define these too.
+  HOOKS = [{% for hook in hooks %}:{{ hook.name }}{% if not loop.last %}, {% endif %}{% endfor %}].freeze
+{% endif %}
+{% if credentials %}
+
+  # What the runtime needs to check credentials: how to verify tokens, and the keys that are accepted.
+  Security = Struct.new({% for credential in credentials %}:{{ credential.name }}, {% endfor %}keyword_init: true) do
+    # Keeps the secrets out of logs.
+    def inspect
+      "#<Security>"
+    end
+    alias_method :to_s, :inspect
+  end
+{% endif %}
 
   module_function
+{% if hooks %}
+
+{{ refusal() }}
+{% endif %}
 
   # The application with a route for every operation. Fails when a handler is missing.
-  def create_app(api_handlers)
-    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+  def create_app(api_handlers{% if credentials %}, security{% endif %})
+    missing = {% if hooks %}(OPERATIONS + HOOKS){% else %}OPERATIONS{% endif %}.reject { |operation| api_handlers.respond_to?(operation) }
     raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
 
     app = Spikard::App.new
 {% for operation in operations %}
     app.{{ route(operation) }}
+{% for hook in operation.security.hooks %}
+      refusal = refusal(api_handlers.{{ authorize(hook) }})
+      next refusal if refusal
+
+{% endfor %}
       api_handlers.{{ call(operation) }}
     end
 {% endfor %}
@@ -149,8 +258,11 @@ module Routes
   end
 end
 {% elif part == "handlers" %}
+{% if credentials %}
+{{ from_environment() }}
+{% endif %}
 
-APP = Routes.create_app(Handlers)
+APP = Routes.create_app(Handlers{% if credentials %}, SECURITY{% endif %})
 
 APP.run if $PROGRAM_NAME == __FILE__
 {% endif %}

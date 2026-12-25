@@ -18,12 +18,54 @@
 {% macro alias(type_) %}
 {% if type_.kind == "enum" %}{% if type_.values %}Literal[{% for value in type_.values %}{{ literal(value.value) }}{% if not loop.last %}, {% endif %}{% endfor %}]{% elif type_.base == "boolean" %}bool{% elif type_.base == "number" %}float{% else %}Any{% endif %}{% elif type_.kind == "union" %}{% for variant in type_.variants %}{{ type(variant.ty) }}{% if not loop.last %} | {% endif %}{% endfor %}{% else %}{{ type(type_.target) }}{% endif %}
 {%- endmacro %}
+{# The options of the decorator of a route. #}
+{% macro middleware(operation) %}
+{% set checks = operation.security %}
+{% if checks.jwt or checks.api_key %}, middleware={% raw %}{{% endraw %}{% if checks.jwt %}"jwt_auth": security.{{ checks.jwt }}{% if checks.roles %}, "authorization": AuthorizationConfig(required_roles=[{% for role in checks.roles %}{{ role | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}], require_all=True){% endif %}{% if checks.api_key %}, {% endif %}{% endif %}{% if checks.api_key %}"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.{{ checks.api_key.name }}, header_name={{ checks.api_key.header | string_literal }}){% endif %}}{% endif %}
+{%- endmacro %}
+{# An argument that a route needs only for a hook. #}
+{% macro credential(argument) %}
+{{ argument.name }}: {% if argument.location == "query" %}Query[str | None] = Query(default=None){% else %}str | None = {% if argument.location == "header" %}Header{% else %}Cookie{% endif %}(default=None){% endif %},{% if argument.location != "query" %}  # type: ignore[assignment]{% endif %}
+
+{%- endmacro %}
+{% macro authorize(hook) %}
+{{ hook.name }}({% if hook.credential is none %}None{% else %}{{ hook.credential }}{% endif %}, [{% for scope in hook.scopes %}{{ scope | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}])
+{%- endmacro %}
+{# The method of a class that checks what the runtime cannot. #}
+{% macro hook_method(hook) %}
+    async def {{ hook.name }}(self, credential: str | None, scopes: list[str]) -> int:
+        {{ ("Whether the credential of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allows a request: 200, 401 or 403.") | docstring(8) }}
+{%- endmacro %}
 {# The type a handler receives for a parameter. #}
 {% macro value(parameter) %}
 {{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}
 {%- endmacro %}
 {% macro result(operation) %}
 {% if operation.response is none %}None{% else %}{{ type(operation.response) }}{% endif %}
+{%- endmacro %}
+{# The credentials of the application. #}
+{% macro from_environment() %}
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+{% for credential in credentials %}
+{% if credential.kind == "jwt" %}
+    {{ credential.name }}=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("{{ credential.variable }}")
+    ),
+{% else %}
+    # Separated by commas.
+    {{ credential.name }}=[key for key in _required("{{ credential.variable }}").split(",") if key],
+{% endif %}
+{% endfor %}
+)
 {%- endmacro %}
 {# The method of a class that implements an operation. #}
 {% macro method(operation) %}
@@ -56,13 +98,16 @@ from __future__ import annotations
 {% if "date" in uses or "date_time" in uses %}
 import datetime as dt
 {% endif %}
+{% if credentials and part in ["sketch", "handlers"] %}
+import os
+{% endif %}
 {% if part == "routes" and operations %}
 from abc import abstractmethod
 {% endif %}
 {% if part in ["sketch", "models"] and "decoded" in uses %}
 from contextlib import suppress
 {% endif %}
-{% if style == "dataclass" and "struct" in uses %}
+{% if style == "dataclass" and "struct" in uses or (credentials or hooks) and part in ["sketch", "routes"] %}
 from dataclasses import dataclass
 {% endif %}
 {% set aliases = "enum" in uses or "union" in uses or "alias" in uses %}
@@ -97,8 +142,11 @@ from uuid import UUID
 import msgspec
 {% endif %}
 {% if part in ["sketch", "routes"] %}
-from spikard import App{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if "query" in uses %}, Query{% endif %}{% if decodes %}, register_decoder{% endif %}
+from spikard import {% if "api_key" in uses %}ApiKeyAuthConfig, {% endif %}App{% if "roles" in uses %}, AuthorizationConfig{% endif %}{% if "other_body" in uses %}, Body{% endif %}{% if "cookie" in uses %}, Cookie{% endif %}{% if "header" in uses %}, Header{% endif %}{% if credentials | selectattr("kind", "eq", "jwt") %}, JwtAuthConfig{% endif %}{% if "query" in uses %}, Query{% endif %}{% if decodes %}, register_decoder{% endif %}
 
+{% endif %}
+{% if part == "handlers" and credentials | selectattr("kind", "eq", "jwt") %}
+from spikard import JwtAuthConfig
 {% endif %}
 {% if part in ["routes", "handlers"] %}
 
@@ -106,7 +154,7 @@ from spikard import App{% if "other_body" in uses %}, Body{% endif %}{% if "cook
 from . import models
 {% endif %}
 {% if part == "handlers" %}
-from .routes import Handlers, create_app
+from .routes import Handlers, {% if credentials %}Security, {% endif %}create_app
 {% endif %}
 {% endif %}
 {% if part in ["sketch", "models"] %}
@@ -196,6 +244,49 @@ else:
 {% endif %}
 {% endfor %}
 {% endif %}
+{% if part in ["sketch", "routes"] %}
+{% for credential in credentials %}
+{% if loop.first %}
+
+
+@dataclass(kw_only=True, repr=False)
+class Security:
+    """What the runtime needs to check credentials."""
+
+{% endif %}
+{% if credential.kind == "jwt" %}
+    {{ ("How to verify the tokens of `" ~ credential.scheme ~ "`.") | comment(4) }}
+    {{ credential.name }}: JwtAuthConfig
+{% else %}
+    {{ ("The keys that `" ~ credential.scheme ~ "` accepts.") | comment(4) }}
+    {{ credential.name }}: list[str]
+{% endif %}
+{% endfor %}
+{% if hooks %}
+
+
+@dataclass(kw_only=True)
+class _Refusal:
+    status_code: int
+    content: dict[str, object]
+    headers: dict[str, str]
+
+
+def _refusal(status: int) -> _Refusal | None:
+    """The answer to a request that an `authorize` function refuses. Only 200 lets a request in."""
+    if status == 200:
+        return None
+    code, title = (403, "Forbidden") if status == 403 else (401, "Unauthorized")
+    return _Refusal(
+        status_code=code,
+        content={"type": "about:blank", "title": title, "status": code},
+        headers={"content-type": "application/problem+json"},
+    )
+{% endif %}
+{% endif %}
+{% if credentials and part == "sketch" %}
+{{ from_environment() }}
+{% endif %}
 {% if decodes and part in ["sketch", "routes"] %}
 
 register_decoder({% if part == "routes" %}models.{% endif %}decode_union)
@@ -203,11 +294,18 @@ register_decoder({% if part == "routes" %}models.{% endif %}decode_union)
 {% if part == "sketch" %}
 
 app = App()
+{% for hook in hooks %}
+
+
+async def {{ hook.name }}(credential: str | None, scopes: list[str]) -> int:
+    {{ ("Whether the credential of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allows a request: 200, 401 or 403.") | docstring(4) }}
+    return 401
+{% endfor %}
 {% for operation in operations %}
 
 
-@app.{{ operation.method }}({{ operation.path | string_literal }})
-async def {{ operation.name }}({% if operation.body is not none or operation.parameters %}
+@app.{{ operation.method }}({{ operation.path | string_literal }}{{ middleware(operation) }})
+async def {{ operation.name }}({% if operation.body is not none or operation.parameters or operation.security.arguments %}
 
 {% if operation.body is not none %}
 {% set body = operation.body.ty %}
@@ -232,10 +330,21 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
     {{ parameter.name }}: {{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
 {% endif %}
 {% endfor %}
+{% for argument in operation.security.arguments %}
+{% if loop.first and not operation.parameters %}
+    *,
+{% endif %}
+    {{ credential(argument) }}
+{% endfor %}
 {% endif %}) -> {{ result(operation) }}:
 {% if operation.docs is not none %}
     {{ operation.docs | docstring(4) }}
 {% endif %}
+{% for hook in operation.security.hooks %}
+    if (refusal := _refusal(await {{ authorize(hook) }})) is not None:{% if hook.marked %}  # type: ignore[arg-type]{% endif %}
+
+        return refusal  # type: ignore[return-value]
+{% endfor %}
     # The documented status is {{ operation.status }}.
     raise NotImplementedError
 {% endfor %}
@@ -254,15 +363,21 @@ class Handlers(Protocol):
 {{ method(operation) }}
         raise NotImplementedError
 {% endfor %}
+{% for hook in hooks %}
+
+    @abstractmethod
+{{ hook_method(hook) }}
+        raise NotImplementedError
+{% endfor %}
 
 
-def create_app(api_handlers: Handlers) -> App:
+def create_app(api_handlers: Handlers{% if credentials %}, security: Security{% endif %}) -> App:
     """The application with a route for every operation."""
     app = App()
 {% for operation in operations %}
 
-    @app.{{ operation.method }}({{ operation.path | string_literal }})
-    async def {{ operation.name }}({% if operation.body is not none or operation.parameters %}
+    @app.{{ operation.method }}({{ operation.path | string_literal }}{{ middleware(operation) }})
+    async def {{ operation.name }}({% if operation.body is not none or operation.parameters or operation.security.arguments %}
 
 {% if operation.body is not none %}
 {% set body = operation.body.ty %}
@@ -286,7 +401,18 @@ def create_app(api_handlers: Handlers) -> App:
         {{ parameter.name }}: {{ value(parameter) }} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
 {% endif %}
 {% endfor %}
+{% for argument in operation.security.arguments %}
+{% if loop.first and not operation.parameters %}
+        *,
+{% endif %}
+        {{ credential(argument) }}
+{% endfor %}
     ){% else %}){% endif %} -> {{ result(operation) }}:
+{% for hook in operation.security.hooks %}
+        if (refusal := _refusal(await api_handlers.{{ authorize(hook) }})) is not None:{% if hook.marked %}  # type: ignore[arg-type]{% endif %}
+
+            return refusal  # type: ignore[return-value]
+{% endfor %}
 {% if "query" in operation.parameters | map(attribute="location") or operation.body is not none and not operation.body.is_struct %}
         # The runtime passes the values, not the markers of the annotations.
 {% endif %}
@@ -315,9 +441,17 @@ class ApiHandlers(Handlers):
 {{ method(operation) }}
         raise NotImplementedError
 {% endfor %}
+{% for hook in hooks %}
+
+{{ hook_method(hook) }}
+        return 401
+{% endfor %}
+{% if credentials %}
+{{ from_environment() }}
+{% endif %}
 
 
-app = create_app(ApiHandlers())
+app = create_app(ApiHandlers(){% if credentials %}, security{% endif %})
 
 if __name__ == "__main__":
     app.run()

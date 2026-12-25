@@ -11,6 +11,7 @@ mod python;
 mod ruby;
 mod rust;
 mod schema;
+mod security;
 mod typescript;
 mod union;
 mod view;
@@ -228,6 +229,10 @@ fn render_template(profile: &Profile, view: &View) -> std::result::Result<String
         .template_from_named_str(profile.language.as_str(), profile.template)?
         .render(Value::from_serialize(view))
 }
+
+/// Names that a parameter cannot have: an argument of its own, names that the Python runtime gives a
+/// meaning, and names in the code around the arguments.
+const ARGUMENT_NAMES: [&str; 6] = ["body", "request", "req", "self", "api_handlers", "refusal"];
 
 /// What a language can express, and the names its template uses.
 struct Profile {
