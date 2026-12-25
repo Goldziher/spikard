@@ -11,7 +11,7 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 
 {% include 'partials/badges.html.jinja' %}
 
-[Install](#installation) · [Why spikard](#why-spikard) · [Comparison](https://goldziher.github.io/spikard/comparison/) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://goldziher.github.io/spikard)
+[First example](#from-a-specification-to-a-handler) · [Install](#installation) · [Why spikard](#why-spikard) · [Comparison](https://goldziher.github.io/spikard/comparison/) · [Quick example](#quick-example) · [MCP server](#mcp-server) · [Docs](https://goldziher.github.io/spikard)
 
 </div>
 
@@ -38,6 +38,27 @@ Spikard is a codegen-first web toolkit: one Rust core, and 14 language bindings 
 | 3: experimental | {{ tier.3 }} | None |
 
 No tier is in force before 1.0.0. See [Versioning and stability](https://goldziher.github.io/spikard/concepts/versioning/#binding-tiers).
+
+## From a specification to a handler
+
+An OpenAPI document describes the service:
+
+{{ 'openapi/spec.md' | include_snippet('python') }}
+
+One command turns it into models, routes, a client, tests and a file for your handlers:
+
+```bash
+spikard generate openapi openapi.yaml --lang python --dto msgspec --output api
+```
+
+`api/handlers.py` is yours. The generator writes it once and never overwrites it:
+
+{{ 'openapi/handlers.md' | include_snippet('python') }}
+
+Write the body of `create_order`, then start the service with `python -m api.handlers`. A request that does not match the
+document gets a `422` response before your handler runs. The finished project, with its tests, is in
+[examples/python/openapi](examples/python/openapi); the other examples hold the same service in
+[TypeScript](examples/typescript/openapi), [Ruby](examples/ruby/openapi) and [Rust](examples/rust/openapi).
 
 ## Why spikard
 
