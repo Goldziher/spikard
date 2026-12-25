@@ -49,6 +49,10 @@ One route needs a JWT, one a JWT with a role, and one an API key. The programs r
 
     --8<-- "snippets/python/auth/app.md"
 
+=== "TypeScript"
+
+    --8<-- "snippets/typescript/auth/app.md"
+
 === "Ruby"
 
     --8<-- "snippets/ruby/auth/app.md"

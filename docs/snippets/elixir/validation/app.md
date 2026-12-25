@@ -17,8 +17,11 @@ create_order =
   |> RouteBuilder.new("/orders")
   |> RouteBuilder.request_schema_json(order_schema)
 
-App.new()
-# An invalid body gets a 422 response and never reaches the handler.
-|> App.route(create_order, fn request -> %{status_code: 200, content: request.body, headers: %{}} end)
-|> App.run()
+app =
+  App.new()
+  # An invalid body gets a 422 response and never reaches the handler.
+  |> App.route(create_order, fn request -> %{status_code: 200, content: request.body, headers: %{}} end)
+
+# `run/1` returns when the server stops, and another value than `:ok` when it cannot start.
+:ok = App.run(app)
 ```

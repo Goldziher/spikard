@@ -651,8 +651,8 @@ run = "zig build test"
 # ---- Docs and READMEs --------------------------------------------------------------------------
 
 [tasks."docs:check"]
-description = "Check that every language manifest and the version pins in prose match the Cargo.toml workspace version"
-run = ["{{vars.alef}} validate versions", "python3 scripts/ci/release/version_pins.py"]
+description = "Check that every language manifest, README.md and the build files alef skips match the Cargo.toml workspace version"
+run = ["{{vars.alef}} validate versions --exit-code", "python3 scripts/ci/release/version_pins.py"]
 
 [tasks."adr:check"]
 description = "Lint the ADR log and check that no locked decision changed"
@@ -725,6 +725,77 @@ run = [{ task = "docs:render" }, "alef readme"]
 [tasks."readme:validate"]
 description = "Validate that generated READMEs are up to date"
 run = [{ task = "docs:render" }, "alef readme", "git diff --exit-code"]
+
+# ---- Examples ----------------------------------------------------------------------------------
+
+[tasks."examples:rust"]
+description = "Build and test the Rust examples and check the number of tests of each"
+run = "python3 examples/run_tests.py rust"
+
+[tasks."examples:python"]
+description = "Build the Python package, test the Python examples and check the number of tests of each"
+run = "python3 examples/run_tests.py python"
+
+# ~keep `--dts` keeps napi from overwriting the committed index.d.ts.
+[tasks."examples:typescript"]
+description = "Build the Node package, type-check and test the TypeScript examples and check the number of tests of each"
+run = [
+  "pnpm install --frozen-lockfile",
+  "pnpm --filter @spikard/node exec napi build --platform --release --dts index.native.d.ts",
+  "pnpm --dir examples/typescript run typecheck",
+  "python3 examples/run_tests.py typescript",
+]
+
+[tasks."examples:ruby"]
+description = "Compile the Ruby extension, test the Ruby examples and check the number of tests of each"
+run = [
+  "cd packages/ruby && bundle install --quiet && bundle exec rake compile",
+  "cd examples/ruby && bundle install --quiet",
+  "python3 examples/run_tests.py ruby",
+]
+
+[tasks."examples:php"]
+description = "Build the PHP extension, test the PHP examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --manifest-path crates/spikard-php/Cargo.toml --target-dir crates/spikard-php/target --features extension-module
+composer --working-dir=examples/php install --no-interaction --no-progress
+case "$(uname -s)" in
+  Darwin) library=libspikard_php.dylib ;;
+  *) library=libspikard_php.so ;;
+esac
+SPIKARD_PHP_EXTENSION="$PWD/crates/spikard-php/target/release/$library" python3 examples/run_tests.py php
+'''
+
+# ~keep SPIKARD_BUILD compiles the native library. Without it the package downloads one that this version may not have.
+[tasks."examples:elixir"]
+description = "Build the Elixir package, test the Elixir examples and check the number of tests of each"
+env = { SPIKARD_BUILD = "1" }
+run = ["cd examples/elixir && mix deps.get", "python3 examples/run_tests.py elixir"]
+
+[tasks."examples:go"]
+description = "Build the C library, test the Go examples and check the number of tests of each"
+run = '''
+set -eu
+cargo build --release --package spikard-ffi
+CGO_LDFLAGS="-L$PWD/target/release -Wl,-rpath,$PWD/target/release" python3 examples/run_tests.py go
+'''
+
+[tasks."examples:java"]
+description = "Build the C library and the Java package, test the Java examples and check the number of tests of each"
+run = [
+  "cargo build --release --package spikard-ffi",
+  "mvn -B -f packages/java/pom.xml -DskipTests install",
+  "python3 examples/run_tests.py java",
+]
+
+[tasks."examples:csharp"]
+description = "Build the C library, test the C# examples and check the number of tests of each"
+run = ["cargo build --release --package spikard-ffi", "python3 examples/run_tests.py csharp"]
+
+[tasks."examples:check"]
+description = "Test the script that runs and counts the example tests"
+run = "uv run --no-project --with pytest==9.0.3 pytest examples/tests"
 
 # ---- OpenAPI code generation -------------------------------------------------------------------
 

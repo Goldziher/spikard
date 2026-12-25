@@ -12,7 +12,7 @@ x-ai-rulez:
 
 # code-reviewer
 
-Check the change against `docs/adr/`. ADR 0025 to 0039 are proposed: use them as the v1.0.0 direction, not as a description of today's behaviour.
+Check the change against `docs/adr/`. ADR 0025 to 0039 are accepted but not implemented yet: use them as the v1.0.0 direction, not as a description of today's behaviour.
 
 ## Generated files
 

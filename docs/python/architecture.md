@@ -87,6 +87,5 @@ API.
 
 ## Related documentation
 
-- [ADR 0002: Runtime and Middleware](../adr/0002-runtime-and-middleware.md)
 - [ADR 0003: Validation and Fixtures](../adr/0003-validation-and-fixtures.md)
-- [ADR 0005: Lifecycle Hooks](../adr/0005-lifecycle-hooks.md)
+- [ADR 0028: Request pipeline order](../adr/0028-define-the-request-pipeline-order.md), the design for 1.0.0

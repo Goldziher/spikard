@@ -7,6 +7,7 @@ alef=(cargo run -p spikard-alef --release --)
 "${alef[@]}" sync-versions
 # ~keep Before `all`, which reads the README templates.
 python3 scripts/ci/release/version_pins.py --write
+python3 scripts/ci/python/docs_build.py render
 # ~keep `alef all --clean` regenerates every Alef-managed output (readme, docs, bindings,
 # scaffold, stubs, e2e, test-apps) in the correct internal order. Do NOT re-expand this into
 # individual sub-commands: hand-ordering `docs` before `generate --clean` lets the clean wipe

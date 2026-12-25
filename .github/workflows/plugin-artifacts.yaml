@@ -13,8 +13,7 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: plugin-artifacts-${{ inputs.tag }}
@@ -22,6 +21,8 @@ concurrency:
 
 jobs:
   package:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

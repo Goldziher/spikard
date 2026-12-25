@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Release Workflow
-description: Release/publish the spikard Rust core crate and CLI end-to-end. Load when releasing or publishing spikard — cutting a new version, tagging, running `gh release create`, and installing the released build locally. Covers version set via mise, CHANGELOG roll, the clean-tree precondition, GitHub release, local install, and artifact cleanup.
+description: Release/publish the spikard Rust core crate and CLI end-to-end. Load when releasing or publishing spikard — cutting a new version, pushing the tag, and installing the released build locally. Covers version set via mise, CHANGELOG roll, the clean-tree precondition, GitHub release, local install, and artifact cleanup.
 x-ai-rulez:
   kind: skill
   id: release-workflow
@@ -41,7 +41,8 @@ mise run version:check
 mise run plugin:verify
 ```
 
-Then update the versions typed in prose: the `docs-and-project-metadata` rule lists the files.
+The docs pages take the version from `Cargo.toml`, so no version in prose needs an edit. `mise run docs:check` compares
+`README.md`, the Kotlin build file and `examples/java/pom.xml` with it.
 
 ## 2. Update the CHANGELOG
 
@@ -67,22 +68,16 @@ gate, run `mise run test:all`. Validate the manifests with
 ## 4. Commit, tag, and publish the GitHub release
 
 ```bash
-git add -A
-git commit -m "chore(release): X.Y.Z"
-git tag -a vX.Y.Z -m "vX.Y.Z"
-git push origin main
+git tag vX.Y.Z COMMIT
 git push origin vX.Y.Z
-gh release create vX.Y.Z --title "vX.Y.Z" --generate-notes
 ```
 
-Add `--prerelease` for RC/beta tags. Use `--notes-file` from the new CHANGELOG
-section instead of `--generate-notes` when the changelog entry is richer. A bare
-`git tag` is not a release — always run `gh release create`. Publishing the release
-starts `.github/workflows/publish.yaml`, which builds every platform and publishes to
-the registries. A `workflow_dispatch` run with `dry_run` builds without publishing.
+`COMMIT` is the merged release commit on `main`, with its three `ci-ok` checks green. The pushed tag starts
+`.github/workflows/publish.yaml`. It builds and checks every package before it publishes any, and it creates the GitHub
+release with the CHANGELOG section as its text. Do not run `gh release create`, and never move a tag. To rehearse, start
+the workflow by hand: such a run publishes nothing.
 
-ADR 0036 (proposed) moves verification of every artifact ahead of the first publish.
-Until that ships, check the publish run and each registry by hand.
+Follow `docs/contributing/releasing.md` for the release branch, the Swift bundle checksum and the approvals.
 
 ## 5. Install the released CLI locally
 
@@ -109,5 +104,5 @@ mise run clean        # cargo clean + alef clean + rm -rf dist/ .alef/ caches
 - Hand-editing `version` in `Cargo.toml` or any binding manifest instead of
   `mise run version:set`.
 - Releasing a dirty or lint/test-failing tree.
-- Tagging without `gh release create`.
+- Running `gh release create` by hand; the publish workflow creates the release.
 - AI attribution in commit/tag/release text.

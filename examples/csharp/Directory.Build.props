@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <NativeDirectory>$(MSBuildThisFileDirectory)../../target/release/</NativeDirectory>
+  </PropertyGroup>
+
+  <!-- The library that `cargo build` wrote for this machine. A published package brings its own. -->
+  <ItemGroup>
+    <None Include="$(NativeDirectory)libspikard_ffi.so" Condition="Exists('$(NativeDirectory)libspikard_ffi.so')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="$(NativeDirectory)libspikard_ffi.dylib" Condition="Exists('$(NativeDirectory)libspikard_ffi.dylib')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="$(NativeDirectory)spikard_ffi.dll" Condition="Exists('$(NativeDirectory)spikard_ffi.dll')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

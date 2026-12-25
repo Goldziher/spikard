@@ -240,7 +240,8 @@ class PinTestAppTests(unittest.TestCase):
                 assert all(VERSION in line for line in changed), changed
                 assert len(text.splitlines()) == len(before)
         assert "pytest>=7.4" in self.pin("python", VERSION)[2]
-        assert tomllib.loads(self.pin("rust", VERSION)[2])["dependencies"]["spikard"]["version"] == f"={VERSION}"
+        pinned = tomllib.loads(self.pin("rust", VERSION)[2])["dependencies"]["spikard"]
+        assert (pinned["version"] if isinstance(pinned, dict) else pinned) == f"={VERSION}"
 
     def test_an_app_without_the_pin_fails(self) -> None:
         """A replacement that matches nothing would test the version of the committed app."""
@@ -475,7 +476,7 @@ class VersionPinTests(unittest.TestCase):
         """Check a copy of the files after the edits. Returns the exit code, the output and the files."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            files = (*version_pins.PROSE, version_pins.GRADLE, "Cargo.toml", "CHANGELOG.md")
+            files = (*version_pins.PATTERNS, "Cargo.toml", "CHANGELOG.md")
             for file in files:
                 (root / file).parent.mkdir(parents=True, exist_ok=True)
                 before = (ROOT / file).read_text(encoding="utf-8")
@@ -490,15 +491,14 @@ class VersionPinTests(unittest.TestCase):
         """The committed files pass, and every file has a pin."""
         code, output, _ = self.check({})
         assert code == 0, output
-        compared = re.search(r"compared (\d+) version pins in 5 files", output)
+        compared = re.search(r"compared (\d+) version pins in 3 files", output)
         assert compared
-        assert int(compared[1]) >= len(version_pins.PROSE) + 1
+        assert int(compared[1]) >= len(version_pins.PATTERNS)
 
     def test_a_stale_pin_in_any_file_fails(self) -> None:
         """Each pin of each file is changed on its own."""
         changed = 0
-        for file in (*version_pins.PROSE, version_pins.GRADLE):
-            pattern = version_pins.GRADLE_PIN if file == version_pins.GRADLE else version_pins.PIN
+        for file, pattern in version_pins.PATTERNS.items():
             for pin in pattern.finditer((ROOT / file).read_text(encoding="utf-8")):
                 start, end = pin.span("version")
                 old = "0.1.0" if pin["version"].count(".") > 1 else "0.1"
@@ -507,7 +507,7 @@ class VersionPinTests(unittest.TestCase):
                 assert f"{file}:" in output
                 assert f"{old} must be" in output
                 changed += 1
-        assert changed > len(version_pins.PROSE)
+        assert changed >= len(version_pins.PATTERNS)
 
     def test_an_older_release_in_an_unknown_form_fails(self) -> None:
         """A pin the patterns do not know is found by its number; `--write` leaves it alone."""
@@ -534,7 +534,7 @@ class VersionPinTests(unittest.TestCase):
         assert code == 0, output
         assert '{:spikard, "~> 9.8"}' in files["README.md"]
         assert 'version = "9.8.0-rc.7"' in files[version_pins.GRADLE]
-        for file in (*version_pins.PROSE, version_pins.GRADLE):
+        for file in version_pins.PATTERNS:
             before = (ROOT / file).read_text(encoding="utf-8").splitlines()
             changed = [line for line in files[file].splitlines() if line not in before]
             assert changed

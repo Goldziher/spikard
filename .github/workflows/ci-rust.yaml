@@ -7,8 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# ~keep A push to a pull request cancels its older run. Each commit on main has a group of its own, because a release
+# ~keep refuses a commit whose checks were cancelled.
 concurrency:
-  group: ci-rust-${{ github.event.pull_request.number || github.ref }}
+  group: ci-rust-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -41,6 +43,7 @@ jobs:
     outputs:
       lint: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.deny == 'true' }}
       test: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust }}
+      examples: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.examples }}
       api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
       semver: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api }}
     steps:
@@ -54,6 +57,7 @@ jobs:
           filters: |
             rust:
               - "crates/**"
+              - "examples/rust/**"
               - "tools/**"
               - "Cargo.toml"
               - "Cargo.lock"
@@ -67,6 +71,21 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
               - ".codecov.yml"
+              - ".github/workflows/ci-rust.yaml"
+            examples:
+              - "crates/spikard/**"
+              - "crates/spikard-core/**"
+              - "crates/spikard-graphql/**"
+              - "crates/spikard-http/**"
+              - "examples/rust/**"
+              - "examples/run_tests.py"
+              - "examples/test-counts.toml"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             deny:
               - "**/Cargo.toml"
@@ -310,12 +329,37 @@ jobs:
             mise run rust:semver
           fi
 
+  examples:
+    name: Rust examples
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+
+      - name: Setup Rust
+        uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+          cache-key-prefix: rust-examples
+          use-sccache: "true"
+
+      # ~keep The task fails unless every example passed the number of tests in examples/test-counts.toml.
+      - name: Build and test the examples
+        run: mise run examples:rust
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (rust)
     if: always()
-    needs: [changes, lint, test, api, semver]
+    needs: [changes, lint, test, examples, api, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
