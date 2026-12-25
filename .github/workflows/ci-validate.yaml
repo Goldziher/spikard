@@ -202,10 +202,6 @@ jobs:
       - name: Check action pins, job timeouts and ci-ok aggregates
         run: mise run ci:workflows:check
 
-      - name: Test the agent evaluation without a model
-        if: ${{ !cancelled() }}
-        run: mise run evals:check
-
       - name: Lint the ADR log and check its lock
         if: ${{ !cancelled() }}
         run: mise run adr:check

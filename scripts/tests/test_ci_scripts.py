@@ -304,6 +304,25 @@ def tracked_files() -> list[str]:
     ).stdout.splitlines()
 
 
+def run_commands(commands: str, tasks: dict[str, dict]) -> str:
+    """The commands, followed by those of every task they start, directly or through another task."""
+    started: set[str] = set()
+    while True:
+        # ~keep A list entry `{ task = "name" }` is a dictionary, and str() shows it as {'task': 'name'}.
+        new = {
+            name
+            for name in tasks.keys() - started
+            if re.search(rf"(?:mise run |'task': '){re.escape(name)}(?![\w:-])", commands)
+        }
+        if not new:
+            return commands
+        started |= new
+        for name in sorted(new):
+            depends = tasks[name].get("depends", [])
+            entries = [{"task": other} for other in ([depends] if isinstance(depends, str) else depends)]
+            commands += f"\n{entries}{tasks[name].get('run', '')}"
+
+
 class RepositoryWorkflowTests(unittest.TestCase):
     """Check what one workflow of this repository relies on in another."""
 
@@ -416,10 +435,9 @@ class RepositoryWorkflowTests(unittest.TestCase):
 
     def test_a_job_runs_every_test_script(self) -> None:
         """A test file that no job names passes for ever."""
-        workflows = "".join(path.read_text(encoding="utf-8") for path in check_workflows.workflow_files(ROOT))
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
-        started = {name for name in tasks if re.search(rf"mise run {re.escape(name)}(?![\w:-])", workflows)}
-        commands = workflows + "".join(str(tasks[name]["run"]) for name in started)
+        workflows = "".join(path.read_text(encoding="utf-8") for path in check_workflows.workflow_files(ROOT))
+        commands = run_commands(re.sub(r"^\s*#.*$", "", workflows, flags=re.MULTILINE), tasks)
         name = re.compile(r"(?:test_.+\.py|.+\.test\.mjs|.+\.bats)$")
         folders = ("scripts/", "crates/", "tools/", "mise-tasks/", "examples/tests/")
         scripts = [Path(path) for path in tracked_files() if path.startswith(folders) and name.match(Path(path).name)]
@@ -427,6 +445,23 @@ class RepositoryWorkflowTests(unittest.TestCase):
         # ~keep pytest takes a directory, unittest and node a file.
         run = [path for path in scripts if f"{path}" in commands or f"pytest {path.parent}" in commands]
         assert [str(path) for path in scripts if path not in run] == []
+
+    def test_the_commands_of_a_job_include_those_of_nested_tasks(self) -> None:
+        """A task starts another one by an entry, by its shell or as a dependency. A longer name is another task."""
+        tasks = {
+            "a": {"run": ["one", {"task": "b"}]},
+            "b": {"run": "two && mise run c:d", "depends": ["e"]},
+            "c:d": {"run": "three"},
+            "c": {"run": "not started"},
+            "e": {"depends": "a", "run": "four"},
+        }
+        commands = run_commands("mise run a", tasks)
+        assert [word for word in ("one", "two", "three", "four", "not started") if word in commands] == [
+            "one",
+            "two",
+            "three",
+            "four",
+        ]
 
     def test_no_task_hides_a_failure(self) -> None:
         """`|| true` makes a check pass whatever it found. Only a removal may find nothing to do."""
