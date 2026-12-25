@@ -14,6 +14,7 @@ mod document;
 mod json_schema;
 mod naming;
 pub mod openapi;
+pub mod openrpc;
 mod support;
 
 pub use diagnostic::{Diagnostic, DiagnosticKind};
