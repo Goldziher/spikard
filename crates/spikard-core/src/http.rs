@@ -425,7 +425,7 @@ fn default_api_key_header() -> String {
 /// `Claims` (or an equivalent claims-decoding path) to populate them before enforcement is
 /// possible. ~keep
 ///
-/// Deserialization goes through [`AuthorizationConfigRepr`] rather than a derive so the fixture's
+/// Deserialization goes through `AuthorizationConfigRepr` rather than a derive so the fixture's
 /// singular `{"required_role": "admin"}` shape (`fixtures/problem_details.json`'s
 /// `problem_details_403_forbidden`) populates `required_roles` instead of being silently dropped
 /// as an unrecognized field — a config that parses to "no constraint" from real authorization

@@ -86,8 +86,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # OpenAPI
 utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
-utoipa-redoc = { version = "7", features = ["axum"] }
-utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "allow", check-cfg = ['cfg(tarpaulin_include)'] }
