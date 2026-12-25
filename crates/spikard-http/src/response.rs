@@ -2,7 +2,15 @@
 //!
 //! Response types for returning custom responses with status codes, headers, and content
 
+use crate::error::Error;
+use axum::body::Body;
+use axum::http::StatusCode;
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::response::sse::{Event, Sse};
+use axum::response::{IntoResponse, Response as AxumResponse};
+use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
+use spikard_core::{EventStream, HttpResponse, ResponseBody, SseEvent, StreamError};
 use std::collections::HashMap;
 
 /// HTTP Response with custom status code, headers, and content
@@ -92,10 +100,247 @@ impl Default for Response {
     }
 }
 
+/// Render the response of a handler.
+///
+/// A stream is sent as it arrives. Its error is logged and closes the connection, because the status is already
+/// sent. A status that has no content (1xx, 204, 205 and 304) drops the body, which tells the producer of a stream
+/// that nobody reads it.
+pub(crate) fn into_axum(response: HttpResponse) -> AxumResponse {
+    let (status, mut headers, body) = response.into_parts();
+
+    let body = if has_content(status) {
+        match body {
+            ResponseBody::Empty => Body::empty(),
+            ResponseBody::Json(value) => match serde_json::to_vec(&value) {
+                Ok(json) => Body::from(json),
+                Err(error) => return Error::internal(error).into_axum(),
+            },
+            ResponseBody::Bytes(bytes) => Body::from(bytes),
+            ResponseBody::Text(text) => Body::from(text),
+            ResponseBody::Stream(stream) => Body::from_stream(stream.into_boxed().inspect_err(log_stream_error)),
+            ResponseBody::Events(events) => event_stream_body(events),
+            _ => return Error::internal("the server cannot send this kind of response body").into_axum(),
+        }
+    } else {
+        // ~keep A 304 describes the content that the client already has, so its headers stay.
+        if status != StatusCode::NOT_MODIFIED {
+            headers.remove(CONTENT_TYPE);
+            headers.remove(CONTENT_LENGTH);
+        }
+        Body::empty()
+    };
+
+    let mut response = AxumResponse::new(body);
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    response
+}
+
+fn has_content(status: StatusCode) -> bool {
+    !status.is_informational()
+        && !matches!(
+            status,
+            StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
+        )
+}
+
+fn log_stream_error(error: &StreamError) {
+    tracing::error!(
+        error = error.message(),
+        source = std::error::Error::source(error).map(tracing::field::display),
+        "a response stream failed after the status was sent"
+    );
+}
+
+fn event_stream_body(events: EventStream) -> Body {
+    let events = events
+        .into_boxed()
+        .inspect_err(log_stream_error)
+        .map_ok(|event| sse_event_into_axum(&event));
+    let events = Sse::new(events);
+    // ~keep The timer of the keep-alive comments needs the `tokio` feature of axum, which the wasm build lacks.
+    #[cfg(not(target_arch = "wasm32"))]
+    let events = events.keep_alive(axum::response::sse::KeepAlive::default());
+    events.into_response().into_body()
+}
+
+/// Render one event of an event stream.
+///
+/// `Event` panics on a line break in the type or the ID. `SseEvent` cannot hold one.
+pub(crate) fn sse_event_into_axum(event: &SseEvent) -> Event {
+    let mut rendered = Event::default().data(event.data().to_string());
+    if let Some(event_type) = event.event_type() {
+        rendered = rendered.event(event_type);
+    }
+    if let Some(id) = event.id() {
+        rendered = rendered.id(id);
+    }
+    if let Some(retry) = event.retry() {
+        rendered = rendered.retry(retry);
+    }
+    rendered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::Bytes;
+    use axum::http::HeaderValue;
+    use axum::http::header::{ETAG, SET_COOKIE};
+    use futures::StreamExt;
+    use http_body_util::BodyExt;
     use serde_json::json;
+    use spikard_core::{ByteStream, SetCookie};
+    use std::num::NonZeroUsize;
+    use std::time::Duration;
+
+    async fn body_text(response: AxumResponse) -> String {
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn each_body_kind_is_sent_with_its_content_type() {
+        let (chunks, stream) = ByteStream::channel(NonZeroUsize::MIN.saturating_add(1));
+        chunks.try_send(Bytes::from_static(b"one,")).unwrap();
+        chunks.try_send(Bytes::from_static(b"two")).unwrap();
+        drop(chunks);
+        let (events, event_stream) = EventStream::channel(NonZeroUsize::MIN);
+        events.try_send(SseEvent::new(json!({"count": 1}))).unwrap();
+        drop(events);
+
+        for (response, content_type, body) in [
+            (
+                HttpResponse::json(json!({"id": 1})),
+                Some("application/json"),
+                "{\"id\":1}",
+            ),
+            (HttpResponse::json(json!("a")), Some("application/json"), "\"a\""),
+            (
+                HttpResponse::bytes(&b"raw"[..]),
+                Some("application/octet-stream"),
+                "raw",
+            ),
+            (HttpResponse::text("hi"), Some("text/plain; charset=utf-8"), "hi"),
+            (
+                HttpResponse::stream(stream),
+                Some("application/octet-stream"),
+                "one,two",
+            ),
+            (
+                HttpResponse::events(event_stream),
+                Some("text/event-stream"),
+                "data: {\"count\":1}\n\n",
+            ),
+            (HttpResponse::new(StatusCode::OK), None, ""),
+        ] {
+            let response = into_axum(response.with_status(StatusCode::ACCEPTED));
+
+            assert_eq!(response.status(), StatusCode::ACCEPTED, "{body}");
+            let sent = response
+                .headers()
+                .get(CONTENT_TYPE)
+                .map(|value| value.to_str().unwrap());
+            assert_eq!(sent, content_type, "{body}");
+            assert_eq!(body_text(response).await, body);
+        }
+    }
+
+    #[tokio::test]
+    async fn every_field_of_an_event_is_sent() {
+        let (events, stream) = EventStream::channel(NonZeroUsize::MIN);
+        let event = SseEvent::with_type("update", json!({"text": "a\nb"}))
+            .unwrap()
+            .with_id("event-1")
+            .unwrap()
+            .with_retry(Duration::from_secs(3));
+        events.try_send(event).unwrap();
+        drop(events);
+
+        let response = into_axum(HttpResponse::events(stream));
+
+        assert_eq!(response.headers()["cache-control"], "no-cache");
+        assert_eq!(
+            body_text(response).await,
+            "data: {\"text\":\"a\\nb\"}\nevent: update\nid: event-1\nretry: 3000\n\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_chunk_is_sent_before_the_producer_finishes() {
+        let (chunks, stream) = ByteStream::channel(NonZeroUsize::MIN);
+        let mut body = into_axum(HttpResponse::stream(stream)).into_body().into_data_stream();
+
+        chunks.send(Bytes::from_static(b"first")).await.unwrap();
+        assert_eq!(body.next().await.unwrap().unwrap(), "first");
+
+        chunks.send(Bytes::from_static(b"second")).await.unwrap();
+        drop(chunks);
+        assert_eq!(body.next().await.unwrap().unwrap(), "second");
+        assert!(body.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_stream_error_ends_the_body_with_an_error() {
+        let (chunks, stream) = ByteStream::channel(NonZeroUsize::MIN);
+        chunks.try_send(Bytes::from_static(b"first")).unwrap();
+        chunks.fail(StreamError::new("disk full"));
+
+        let mut body = into_axum(HttpResponse::stream(stream)).into_body().into_data_stream();
+
+        assert_eq!(body.next().await.unwrap().unwrap(), "first");
+        let error = body.next().await.unwrap().unwrap_err();
+        assert_eq!(error.to_string(), "the response stream failed: disk full");
+        assert!(body.next().await.is_none());
+    }
+
+    #[test]
+    fn repeated_headers_are_sent_as_separate_lines() {
+        let response = HttpResponse::text("hi")
+            .with_cookie(&SetCookie::new("a", "1").unwrap())
+            .with_cookie(&SetCookie::new("b", "2").unwrap());
+
+        let response = into_axum(response);
+
+        let cookies: Vec<_> = response.headers().get_all(SET_COOKIE).iter().collect();
+        assert_eq!(cookies, ["a=1", "b=2"]);
+    }
+
+    #[tokio::test]
+    async fn a_status_without_content_drops_the_body() {
+        for status in [StatusCode::NO_CONTENT, StatusCode::RESET_CONTENT] {
+            let response = HttpResponse::json(json!({"id": 1}))
+                .with_header(CONTENT_LENGTH, HeaderValue::from_static("8"))
+                .with_status(status);
+            let response = into_axum(response);
+
+            assert_eq!(response.status(), status);
+            assert!(response.headers().is_empty(), "{:?}", response.headers());
+            assert_eq!(body_text(response).await, "");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_not_modified_response_keeps_its_headers() {
+        let response = HttpResponse::text("cached")
+            .with_header(ETAG, HeaderValue::from_static("\"v1\""))
+            .with_status(StatusCode::NOT_MODIFIED);
+        let response = into_axum(response);
+
+        assert_eq!(response.headers()[ETAG], "\"v1\"");
+        assert_eq!(response.headers()[CONTENT_TYPE], "text/plain; charset=utf-8");
+        assert_eq!(body_text(response).await, "");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_stream_tells_its_producer() {
+        let (chunks, stream) = ByteStream::channel(NonZeroUsize::MIN);
+
+        let _response = into_axum(HttpResponse::stream(stream).with_status(StatusCode::NO_CONTENT));
+
+        chunks.closed().await;
+        assert!(chunks.send(Bytes::from_static(b"late")).await.is_err());
+    }
 
     #[test]
     fn response_new_creates_default_status() {
