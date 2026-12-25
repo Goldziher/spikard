@@ -81,7 +81,7 @@ section instead of `--generate-notes` when the changelog entry is richer. A bare
 starts `.github/workflows/publish.yaml`, which builds every platform and publishes to
 the registries. A `workflow_dispatch` run with `dry_run` builds without publishing.
 
-ADR 0036 (proposed) moves verification of every artifact ahead of the first publish.
+ADR 0036 decides to move verification of every artifact ahead of the first publish.
 Until that ships, check the publish run and each registry by hand.
 
 ## 5. Install the released CLI locally

@@ -36,8 +36,8 @@ The trait also has provided methods, such as `prefers_raw_json_body` and `wants_
 
 ## Bindings
 
-Each server binding has a generated bridge that implements `Handler`: `src/service.rs` in `crates/spikard-py`, `crates/spikard-node`, `crates/spikard-php`, `crates/spikard-ffi` and `crates/spikard-jni`, plus `packages/ruby/ext/spikard_rb/src/service.rs` and `packages/elixir/lib/service.rs`. Requests and responses cross as JSON. The templates are in `crates/spikard-alef-ext` and alef.
+Each server binding has a generated bridge that implements `Handler`: `src/service.rs` in `crates/spikard-py`, `crates/spikard-node`, `crates/spikard-php`, `crates/spikard-ffi` and `crates/spikard-jni`, plus `packages/ruby/ext/spikard_rb/src/service.rs` and `packages/elixir/native/spikard_nif/src/service.rs`. Requests and responses cross as JSON. The templates are in `crates/spikard-alef-ext` and alef.
 
 ## v1.0.0 design
 
-ADR 0029 (proposed) replaces this contract: one `RequestData` in `spikard-core` with accessors, bodies as bytes with a content type, stream and event responses, async completion with cancellation and destructors in the C ABI, one `App` per binding, and one RFC 9457 error model with stable codes. New code must not add another request type, error shape or handler signature.
+ADR 0029 decides the replacement of this contract, which has not all shipped: one `RequestData` in `spikard-core` with accessors, bodies as bytes with a content type, stream and event responses, async completion with cancellation and destructors in the C ABI, one `App` per binding, and one RFC 9457 error model with stable codes. New code must not add another request type, error shape or handler signature.
