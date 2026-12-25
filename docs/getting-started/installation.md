@@ -54,7 +54,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 === "Go"
 
     ```bash
-    go get github.com/Goldziher/spikard
+    go get github.com/Goldziher/spikard/packages/go
     ```
 
     Requires Go ≥ 1.27.
@@ -86,7 +86,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
     Add to `build.gradle.kts`:
 
     ```kotlin
-    implementation("dev.spikard:spikard:0.18.0")
+    implementation("dev.spikard:spikard-kotlin:0.18.0")
     ```
 
     Requires Kotlin ≥ 1.8.
@@ -124,7 +124,7 @@ Spikard ships a Rust core plus 14 language bindings. Install only what you need;
 
 === "C"
 
-    Download the prebuilt C library and header from [GitHub Releases](https://github.com/Goldziher/spikard/releases):
+    Download the prebuilt C library and header of `spikard-ffi` from [GitHub Releases](https://github.com/Goldziher/spikard/releases). The archive is `spikard-c-ffi-<version>-<platform>.tar.gz`.
 
     ```c
     #include "spikard.h"
