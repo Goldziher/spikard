@@ -248,10 +248,7 @@ const ALEF_OWNER: &str = r#"    let mut owner = spikard::App::new();
 "#;
 
 /// The replacement for [`ALEF_OWNER`].
-const CONFIGURED_OWNER: &str = r#"    let ruby = Ruby::get().expect("function! macro callbacks run on a Ruby thread");
-
-    let (mut owner, registrations) = entrypoint_arguments(&ruby, args)?;
-"#;
+const CONFIGURED_OWNER: &str = "    let (mut owner, registrations) = entrypoint_arguments(ruby, args)?;\n";
 
 /// The last import in the text alef renders. The conversion helpers follow it.
 const ALEF_LAST_IMPORT: &str = "use std::sync::Arc;";
@@ -277,7 +274,7 @@ fn accept_server_config(files: &mut [GeneratedFile]) -> Result<()> {
             &format!("pub fn {entrypoint}(registrations: Value)"),
             &format!(
                 "///\n/// `args` holds the registrations and an optional server configuration.\n\
-                 pub fn {entrypoint}(args: &[Value])"
+                 pub fn {entrypoint}(ruby: &Ruby, args: &[Value])"
             ),
             1,
         )?;
@@ -475,18 +472,19 @@ mod tests {
             );
             assert_eq!(
                 service
-                    .matches(&format!("pub fn {entrypoint}(args: &[Value]) -> "))
+                    .matches(&format!("pub fn {entrypoint}(ruby: &Ruby, args: &[Value]) -> "))
                     .count(),
                 1
             );
         }
         assert_eq!(
             service
-                .matches("let (mut owner, registrations) = entrypoint_arguments(&ruby, args)?;")
+                .matches("let (mut owner, registrations) = entrypoint_arguments(ruby, args)?;")
                 .count(),
             2
         );
         assert_eq!(service.matches("let mut owner = spikard::App::new();").count(), 0);
+        assert_eq!(service.matches("Ruby::get().expect(").count(), 0);
         assert_eq!(service.matches("fn entrypoint_arguments(").count(), 1);
     }
 
