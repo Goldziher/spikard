@@ -9,7 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = ServerConfig::builder()
         .provide_value("app_name", "orders".to_string())
         .provide_factory("db_pool", |_resolved| async { Ok("pool(localhost)".to_string()) })
-        .build();
+        .build()?;
 
     let mut app = App::new().config(config);
 

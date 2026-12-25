@@ -62,7 +62,7 @@ trace logs on for the whole server.
         let config = ServerConfig::builder()
             .enable_request_id(true)
             .enable_http_trace(true)
-            .build();
+            .build()?;
 
         let mut app = App::new().config(config);
 

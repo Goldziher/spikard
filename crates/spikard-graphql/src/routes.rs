@@ -43,7 +43,7 @@
 //! // 4. Start server
 //! let config = ServerConfig::builder()
 //!     .port(8000)
-//!     .build();
+//!     .build()?;
 //! let app = Server::with_handlers_and_metadata(
 //!     config.clone(),
 //!     vec![(route, handler as Arc<dyn Handler>)],
@@ -82,7 +82,7 @@
 //!         requests_per_second: 100,
 //!         ..Default::default()
 //!     }))
-//!     .build();
+//!     .build()?;
 //! ```
 //!
 //! All middleware is applied transparently to GraphQL requests.
