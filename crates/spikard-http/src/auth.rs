@@ -7,24 +7,23 @@
 use axum::{
     body::Body,
     extract::Request,
-    http::{HeaderMap, StatusCode, Uri},
+    http::{HeaderMap, HeaderValue, Uri},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-use crate::{ApiKeyConfig, JwtConfig, ProblemDetails};
+use spikard_core::ProblemCode;
 
-/// Standard type URI for authentication errors (401)
-const TYPE_AUTH_ERROR: &str = "https://goldziher.github.io/spikard/errors/unauthorized";
+use crate::{ApiKeyConfig, Error, JwtConfig};
 
-/// Standard type URI for configuration errors (500)
-const TYPE_CONFIG_ERROR: &str = "https://goldziher.github.io/spikard/errors/configuration-error";
+/// The `WWW-Authenticate` challenge of a route that needs a JWT
+const BEARER_CHALLENGE: &str = "Bearer";
 
-/// Standard type URI for authorization errors (403)
-const TYPE_AUTHZ_ERROR: &str = "https://goldziher.github.io/spikard/errors/forbidden";
+/// The `WWW-Authenticate` challenge of a route that needs an API key
+const API_KEY_CHALLENGE: &str = "ApiKey";
 
 /// Internal header key used to expose validated JWT claims to handlers.
 pub const INTERNAL_JWT_CLAIMS_HEADER: &str = "x-spikard-jwt-claims";
@@ -57,6 +56,33 @@ pub struct Claims {
     pub permissions: Vec<String>,
 }
 
+/// The 401 response. The reason stays on the server.
+fn unauthorized(challenge: &'static str, reason: impl Into<String>) -> Response {
+    Error::Unauthorized {
+        reason: reason.into(),
+        challenge: HeaderValue::from_static(challenge),
+    }
+    .into_axum()
+}
+
+/// The 500 response to a JWT setting that cannot be used. The reason goes to the log only.
+fn configuration_error(reason: &str) -> Response {
+    tracing::error!(reason, "invalid JWT configuration");
+    Error::Rejected {
+        code: ProblemCode::ConfigurationError,
+        detail: None,
+        retry_after: None,
+    }
+    .into_axum()
+}
+
+fn forbidden(detail: &str) -> Response {
+    Error::Forbidden {
+        detail: detail.to_string(),
+    }
+    .into_axum()
+}
+
 /// JWT authentication middleware
 ///
 /// Validates JWT tokens from the Authorization header (Bearer scheme).
@@ -83,48 +109,25 @@ pub async fn jwt_auth_middleware(
     let auth_header = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| {
-            let problem = ProblemDetails::new(
-                TYPE_AUTH_ERROR,
-                "Missing or invalid Authorization header",
-                StatusCode::UNAUTHORIZED,
-            )
-            .with_detail("Expected 'Authorization: Bearer <token>'");
-            (StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response()
-        })?;
+        .ok_or_else(|| unauthorized(BEARER_CHALLENGE, "the Authorization header is missing or not text"))?;
 
     let token = auth_header.strip_prefix("Bearer ").ok_or_else(|| {
-        let problem = ProblemDetails::new(
-            TYPE_AUTH_ERROR,
-            "Invalid Authorization header format",
-            StatusCode::UNAUTHORIZED,
+        unauthorized(
+            BEARER_CHALLENGE,
+            "the Authorization header does not use the Bearer scheme",
         )
-        .with_detail("Authorization header must use Bearer scheme: 'Bearer <token>'");
-        (StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response()
     })?;
 
-    let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 {
-        let problem = ProblemDetails::new(TYPE_AUTH_ERROR, "Malformed JWT token", StatusCode::UNAUTHORIZED)
-            .with_detail(format!(
-                "Malformed JWT token: expected 3 parts separated by dots, found {}",
-                parts.len()
-            ));
-        return Err((StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response());
+    let parts = token.split('.').count();
+    if parts != 3 {
+        return Err(unauthorized(
+            BEARER_CHALLENGE,
+            format!("the token has {parts} parts instead of 3"),
+        ));
     }
 
-    let configuration_error = |detail: String| {
-        let problem = ProblemDetails::new(
-            TYPE_CONFIG_ERROR,
-            "Invalid JWT configuration",
-            StatusCode::INTERNAL_SERVER_ERROR,
-        )
-        .with_detail(detail);
-        (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(problem)).into_response()
-    };
-
     let algorithm = parse_algorithm(&config.algorithm)
-        .map_err(|_| configuration_error(format!("Unsupported algorithm: {}", config.algorithm)))?;
+        .map_err(|_| configuration_error(&format!("unsupported algorithm: {}", config.algorithm)))?;
 
     let mut validation = Validation::new(algorithm);
     if let Some(ref aud) = config.audience {
@@ -137,29 +140,9 @@ pub async fn jwt_auth_middleware(
     validation.validate_nbf = true;
 
     let decoding_key = DecodingKey::from_secret(config.secret.as_bytes())
-        .map_err(|e| configuration_error(format!("Invalid JWT secret: {e}")))?;
-    let token_data = decode::<Claims>(token, &decoding_key, &validation).map_err(|e| {
-        let detail = match e.kind() {
-            jsonwebtoken::errors::ErrorKind::ExpiredSignature => "Token has expired".to_string(),
-            jsonwebtoken::errors::ErrorKind::InvalidToken => "Token is invalid".to_string(),
-            jsonwebtoken::errors::ErrorKind::InvalidSignature | jsonwebtoken::errors::ErrorKind::Base64(_) => {
-                "Token signature is invalid".to_string()
-            }
-            jsonwebtoken::errors::ErrorKind::InvalidAudience => "Token audience is invalid".to_string(),
-            jsonwebtoken::errors::ErrorKind::InvalidIssuer => config.issuer.as_ref().map_or_else(
-                || "Token issuer is invalid".to_string(),
-                |expected_iss| format!("Token issuer is invalid, expected '{expected_iss}'"),
-            ),
-            jsonwebtoken::errors::ErrorKind::ImmatureSignature => {
-                "JWT not valid yet, not before claim is in the future".to_string()
-            }
-            _ => format!("Token validation failed: {e}"),
-        };
-
-        let problem =
-            ProblemDetails::new(TYPE_AUTH_ERROR, "JWT validation failed", StatusCode::UNAUTHORIZED).with_detail(detail);
-        (StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response()
-    })?;
+        .map_err(|e| configuration_error(&format!("invalid JWT secret: {e}")))?;
+    let token_data = decode::<Claims>(token, &decoding_key, &validation)
+        .map_err(|e| unauthorized(BEARER_CHALLENGE, format!("the token is invalid: {e}")))?;
 
     let mut request = request;
     request.extensions_mut().insert(token_data.claims);
@@ -212,19 +195,10 @@ pub async fn api_key_auth_middleware(
 
     let api_key = api_key_from_header.map_or_else(|| extract_api_key_from_query(&uri), Some);
 
-    let api_key = api_key.ok_or_else(|| {
-        let problem =
-            ProblemDetails::new(TYPE_AUTH_ERROR, "Missing API key", StatusCode::UNAUTHORIZED).with_detail(format!(
-                "Expected '{}' header or 'api_key' query parameter with valid API key",
-                config.header_name
-            ));
-        (StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response()
-    })?;
+    let api_key = api_key.ok_or_else(|| unauthorized(API_KEY_CHALLENGE, "the request has no API key"))?;
 
     if !valid_keys.contains(api_key) {
-        let problem = ProblemDetails::new(TYPE_AUTH_ERROR, "Invalid API key", StatusCode::UNAUTHORIZED)
-            .with_detail("The provided API key is not valid");
-        return Err((StatusCode::UNAUTHORIZED, axum::Json(problem)).into_response());
+        return Err(unauthorized(API_KEY_CHALLENGE, "the API key is unknown"));
     }
 
     Ok(next.run(request).await)
@@ -252,19 +226,15 @@ pub async fn authorization_middleware(
     next: Next,
 ) -> Result<Response, Response> {
     let Some(claims) = request.extensions().get::<Claims>().cloned() else {
-        let problem = ProblemDetails::new(
-            TYPE_AUTHZ_ERROR,
-            "Missing authentication context",
-            StatusCode::FORBIDDEN,
-        )
-        .with_detail("Authorization requires an authenticated caller; no JWT claims were found on this request");
-        return Err((StatusCode::FORBIDDEN, axum::Json(problem)).into_response());
+        return Err(forbidden(
+            "Authorization requires an authenticated caller; no JWT claims were found on this request",
+        ));
     };
 
     if !satisfies_authorization(&config, &claims) {
-        let problem = ProblemDetails::new(TYPE_AUTHZ_ERROR, "Insufficient permissions", StatusCode::FORBIDDEN)
-            .with_detail("The authenticated caller does not satisfy this route's authorization requirement");
-        return Err((StatusCode::FORBIDDEN, axum::Json(problem)).into_response());
+        return Err(forbidden(
+            "The authenticated caller does not satisfy this route's authorization requirement",
+        ));
     }
 
     Ok(next.run(request).await)
