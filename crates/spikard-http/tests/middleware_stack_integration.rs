@@ -11,10 +11,15 @@
 
 mod common;
 
-use axum::http::{Method, StatusCode};
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
 use serde_json::json;
+use spikard_http::server::build_router_with_handlers_and_config;
+use spikard_http::{Route, ServerConfig};
 use std::time::Duration;
+use tower::ServiceExt;
 
+use crate::common::problems::read_problem;
 use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status, parse_json_body};
 
 /// Test 1: Compression applies gzip for large responses
@@ -233,31 +238,33 @@ async fn test_timeout_cancels_slow_handler() {
 
 /// Test 10: Timeout error message
 ///
-/// When a request times out, the error response should contain
-/// a helpful error message indicating timeout.
+/// When a request exceeds the timeout of the server, the client receives a problem
+/// that names the timeout.
 #[tokio::test]
 async fn test_timeout_error_message() {
-    let timeout_handler = HandlerBuilder::new()
-        .status(408)
-        .json_body(json!({
-            "error": "Request timeout",
-            "code": "REQUEST_TIMEOUT",
-            "details": "Handler did not complete within the configured timeout"
-        }))
-        .build();
+    let route = Route {
+        method: spikard_http::Method::Get,
+        path: "/endpoint".to_string(),
+        handler_name: "slow".to_string(),
+        ..Route::default()
+    };
+    let handler = HandlerBuilder::new().delay(Duration::from_secs(30)).build();
+    let config = ServerConfig {
+        request_timeout: Some(1),
+        ..ServerConfig::default()
+    };
+    let router = build_router_with_handlers_and_config(vec![(route, handler)], config, Vec::new()).expect("router");
+    let request = Request::get("/endpoint").body(Body::empty()).expect("request");
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/endpoint").build();
+    let response = router.oneshot(request).await.expect("a router is infallible");
 
-    let response = timeout_handler.call(request, request_data).await.unwrap();
-
-    assert_status(&response, StatusCode::REQUEST_TIMEOUT);
-
-    let mut response_mut = response;
-    let body = parse_json_body(&mut response_mut).await.unwrap();
-
-    assert_eq!(body["error"], "Request timeout");
-    assert_eq!(body["code"], "REQUEST_TIMEOUT");
-    assert!(body["details"].as_str().unwrap().contains("timeout"));
+    assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
+    let problem = read_problem(response).await;
+    assert_eq!(problem.code, "request_timeout");
+    assert_eq!(
+        problem.detail.as_deref(),
+        Some("The request did not complete within the time limit")
+    );
 }
 
 /// Test 11: Request ID generates when missing
