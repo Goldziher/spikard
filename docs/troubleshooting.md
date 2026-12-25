@@ -761,15 +761,16 @@ end
 
 ```json
 {
-  "type": "https://goldziher.github.io/spikard/errors/authentication-error",
-  "title": "Unauthorized",
+  "type": "https://goldziher.github.io/spikard/errors/unauthorized",
+  "title": "Missing or invalid Authorization header",
   "status": 401,
-  "detail": "Invalid or expired authentication token"
+  "detail": "Expected 'Authorization: Bearer <token>'"
 }
 ```
 
 **Root Cause:**
-The JWT token is expired, malformed, or signed with wrong secret.
+The title tells the cause: the header is missing or does not use the `Bearer` scheme, the token does not have three
+parts (`Malformed JWT token`), or its signature or claims are not valid (`JWT validation failed`).
 
 **Solution:**
 
@@ -824,15 +825,15 @@ const response = await fetch("/api/users", {
 
 ```json
 {
-  "type": "https://goldziher.github.io/spikard/errors/bad-request",
-  "title": "Request Entity Too Large",
+  "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
+  "title": "Payload Too Large",
   "status": 413,
-  "detail": "Request body exceeds maximum size of 1MB"
+  "detail": "The request body exceeds the maximum size allowed for this route"
 }
 ```
 
 **Root Cause:**
-The request payload exceeds the configured body size limit.
+The request payload exceeds the body limit of the route.
 
 **Solution:**
 
@@ -865,14 +866,11 @@ async def import_data(rows: Body[list]) -> dict:
 
 **Error Message:**
 
-```json
-{
-  "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
-  "title": "Gateway Timeout",
-  "status": 504,
-  "detail": "Handler execution exceeded timeout of 30s"
-}
+```text
+HTTP/1.1 408 Request Timeout
 ```
+
+The response has no body.
 
 **Root Cause:**
 The handler takes longer than the configured timeout to execute, usually due to slow database queries or external API calls.
@@ -914,9 +912,7 @@ async def reports() -> dict:
     return {"status": "ok"}
 ```
 
-3. Use background task configuration:
-
-Consider using external task queues (Redis, RabbitMQ, or cloud providers) for deferred processing, as background tasks must complete within the request timeout window.
+3. Move long work to an external task queue, such as one on Redis or RabbitMQ, and answer the request at once.
 
 **Prevention Tips:**
 
@@ -932,8 +928,20 @@ Consider using external task queues (Redis, RabbitMQ, or cloud providers) for de
 
 **Error Message:**
 
-```text
-RuntimeError: No provider registered for type 'Database' in dependency injection container
+```json
+{
+  "type": "https://goldziher.github.io/spikard/errors/dependency-error",
+  "title": "Dependency Resolution Failed",
+  "status": 500,
+  "detail": "Required dependency not found",
+  "errors": [
+    {
+      "type": "missing_dependency",
+      "dependency_key": "database",
+      "msg": "Dependency 'database' is not registered"
+    }
+  ]
+}
 ```
 
 **Root Cause:**
@@ -951,62 +959,50 @@ create shared objects at module level there.
 
 ---
 
-### Problem 19: Streaming Response Connection Closed
+### Problem 19: Server-Sent Events Stop or Contain `validation_error`
 
-**Error Message (Logs):**
+**Symptom:**
 
-```text
-Error: Connection closed while streaming response after sending 1024 bytes
-```
+The stream ends, or the client gets an event with the data `validation_error`.
 
 **Root Cause:**
-The client disconnected before the streaming response completed, or the server encountered an error mid-stream.
+The stream ends when `next_event` of the producer returns `None`. The data `validation_error` takes the place of an event
+that does not match the schema given to `sse_with_schema`.
 
 **Solution:**
 
-Handle connection errors gracefully:
-
-Streaming responses require AsyncAPI schema definitions. Define your stream schema in your AsyncAPI spec and let Spikard manage the connection lifecycle. Implement graceful error handling in your event generator and monitor for client disconnects via timeout or network errors.
+Return `None` only when the stream is over, and make each event match the schema. Server-Sent Events are available in
+Rust only; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
-- Implement proper error handling in generators
-- Add heartbeat messages to detect dead connections
-- Set appropriate timeout for streaming responses
-- Test with flaky network conditions
+- Do not add a heartbeat of your own: the server sends a keep-alive comment every 15 seconds
+- Set the read timeout of a proxy above 15 seconds
+- All clients of a route share one producer, so do not keep the state of one client in it
 
 ---
 
-### Problem 20: Memory Leak with WebSocket Connections
+### Problem 20: Memory Grows with Open WebSocket Connections
 
-**Error Message:**
+**Symptom:**
 
-```text
-MemoryError: Unable to allocate memory for WebSocket buffers.
-Currently tracking 10000 active connections.
-```
+The memory of the process grows with the number of clients and does not go down.
 
 **Root Cause:**
-WebSocket connections aren't properly closed, leading to accumulation of stale connections and memory exhaustion.
+Clients that lose their network do not close the connection. The server sends no pings and has no idle timeout or
+connection limit for WebSocket.
 
 **Solution:**
 
-Implement connection lifecycle management:
+- Set an idle timeout and a connection limit in the reverse proxy
+- Let the client send a ping or a message at an interval shorter than that timeout; the server answers a ping
+- Free the state of a client in `on_disconnect`, which runs when its connection ends
 
-WebSocket support is managed through AsyncAPI specifications. Define your WebSocket channels in your AsyncAPI schema and let Spikard handle connection lifecycle, timeouts, and resource cleanup automatically. Monitor your deployment metrics to catch memory growth early:
-
-- Track active connection counts
-- Set connection timeouts and limits
-- Implement periodic health checks
-- Monitor process memory and connection pool usage
+WebSocket is available in Rust only; see [Streaming](concepts/streaming.md).
 
 **Prevention Tips:**
 
-- Set connection limits
-- Implement heartbeat/ping-pong to detect dead connections
-- Add connection timeout
-- Monitor active connection count
-- Close connections on server shutdown
+- Monitor the number of open connections and the memory of the process
 
 ---
 
@@ -1381,7 +1377,7 @@ If you encounter an issue not covered in this guide:
 
 1. Check the [Spikard documentation](https://goldziher.github.io/spikard)
 2. Search [GitHub issues](https://github.com/Goldziher/spikard/issues)
-3. Review [examples directory](https://github.com/Goldziher/spikard/tree/main/examples)
+3. Review the [examples](guides/examples.md)
 4. Ask in the [community Discord](https://discord.gg/pXxagNK2zN)
 5. Report bugs with minimal reproduction case
 
