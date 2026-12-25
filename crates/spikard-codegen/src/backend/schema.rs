@@ -3,6 +3,7 @@
 use heck::ToLowerCamelCase;
 use serde_json::{Map, Value, json};
 
+use super::union;
 use crate::ir::{AdditionalProperties, Api, Constraints, EnumBase, Schema, Shape, Type, TypeDef};
 
 /// The keywords that `constraints` were written as.
@@ -40,6 +41,15 @@ pub(super) fn inline(api: &Api, schema: &Schema) -> Map<String, Value> {
         active: Vec::new(),
     }
     .schema(schema)
+}
+
+/// The schema of `definition`, with every reference replaced as in [`inline`].
+pub(super) fn component(api: &Api, definition: &TypeDef) -> Map<String, Value> {
+    Inliner {
+        api,
+        active: Vec::new(),
+    }
+    .named(&definition.name)
 }
 
 struct Inliner<'a> {
@@ -137,10 +147,29 @@ impl<'a> Inliner<'a> {
                 members.extend(name.map(|name| ("type".to_owned(), json!(name))));
                 members.insert("enum".to_owned(), json!(values));
             }
-            Shape::Union { variants, .. } => {
+            Shape::Union {
+                variants,
+                discriminator,
+                ..
+            } => {
+                let property = discriminator.as_ref().map(|discriminator| &discriminator.property);
+                // Empty when the discriminator selects nothing.
+                let mut tags = discriminator
+                    .as_ref()
+                    .and_then(|discriminator| union::tags(self.api, variants, discriminator).ok())
+                    .unwrap_or_default()
+                    .into_iter();
                 let variants: Vec<Value> = variants
                     .iter()
-                    .map(|variant| Value::Object(self.schema(variant)))
+                    .map(|variant| {
+                        let mut variant = self.schema(variant);
+                        if let (Some(property), Some(tags)) = (property, tags.next())
+                            && let Some(Value::Object(properties)) = variant.get_mut("properties")
+                        {
+                            properties.insert(property.clone(), json!({ "enum": tags.values }));
+                        }
+                        Value::Object(variant)
+                    })
                     .collect();
                 members.insert("anyOf".to_owned(), Value::Array(variants));
             }

@@ -11,11 +11,15 @@ const MSGSPEC: Backend = Backend::Python(PythonModels::Msgspec);
 
 /// A document with these paths and component schemas.
 fn project(backend: Backend, paths: &Value, schemas: &Value) -> Project {
+    project_with(backend, paths, &json!({ "schemas": schemas }))
+}
+
+fn project_with(backend: Backend, paths: &Value, components: &Value) -> Project {
     let document = json!({
         "openapi": "3.1.0",
         "info": { "title": "Test", "version": "1" },
         "paths": paths,
-        "components": { "schemas": schemas }
+        "components": components
     });
     let parsed = openapi::parse(&document.to_string()).expect("a valid document");
     backend.project(parsed).expect("a generated project")
@@ -472,6 +476,138 @@ fn a_sketch_has_no_client() {
                 .diagnostics
                 .iter()
                 .any(|diagnostic| client(&diagnostic.message))
+        );
+    }
+}
+
+/// `secret` is a token with the role `admin`, `key` an API key in `X-Key`.
+fn secured(backend: Backend, id: &str, security: &Value, parameters: &Value) -> Project {
+    let mut get = operation(id);
+    get["security"] = security.clone();
+    get["parameters"] = parameters.clone();
+    project_with(
+        backend,
+        &json!({ "/notes": { "get": get } }),
+        &json!({ "securitySchemes": {
+            "token": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" },
+            "key": { "type": "apiKey", "in": "header", "name": "X-Key" },
+            "basic": { "type": "http", "scheme": "basic" }
+        } }),
+    )
+}
+
+/// The application and the request have the same secret, so the runtime lets the request in.
+#[test]
+fn a_test_sends_the_credentials_that_the_runtime_checks() {
+    let secret = "a-test-secret-of-at-least-32-bytes";
+    let security = json!([{ "token": [], "key": [] }]);
+    for (backend, lines) in [
+        (
+            Backend::Rust,
+            [
+                "            secret: Some(\"a-test-secret-of-at-least-32-bytes\".to_owned()),\n",
+                "        key: vec![\"a-test-key\".to_owned()],\n",
+                "handlers::app(&security)",
+                "            HeaderName::try_from(\"Authorization\").expect(\"the name of a header\"),\n            HeaderValue::from_static(\"Bearer ",
+                "            HeaderName::try_from(\"X-Key\").expect(\"the name of a header\"),\n            HeaderValue::from_static(\"a-test-key\"),\n",
+            ],
+        ),
+        (
+            MSGSPEC,
+            [
+                "        environment.setenv(\"TOKEN_JWT_SECRET\", \"a-test-secret-of-at-least-32-bytes\")\n",
+                "        environment.setenv(\"KEY_KEYS\", \"a-test-key\")\n",
+                "        # The handlers read the environment when they are loaded.\n        from .handlers import app\n",
+                "            \"Authorization\": \"Bearer ",
+                "            \"X-Key\": \"a-test-key\",\n",
+            ],
+        ),
+        (
+            Backend::TypeScript,
+            [
+                "  process.env[\"TOKEN_JWT_SECRET\"] = \"a-test-secret-of-at-least-32-bytes\";\n",
+                "  process.env[\"KEY_KEYS\"] = \"a-test-key\";\n",
+                "  const { app } = await import(\"./handlers.js\");\n",
+                "      \"Authorization\": \"Bearer ",
+                "      \"X-Key\": \"a-test-key\",\n",
+            ],
+        ),
+        (
+            Backend::Ruby,
+            [
+                "      \"TOKEN_JWT_SECRET\" => \"a-test-secret-of-at-least-32-bytes\",\n",
+                "      \"KEY_KEYS\" => \"a-test-key\"\n",
+                "      headers: {\n",
+                "        \"Authorization\" => \"Bearer ",
+                "        \"X-Key\" => \"a-test-key\"\n",
+            ],
+        ),
+    ] {
+        let project = secured(backend, "listNotes", &security, &json!([]));
+        for line in lines {
+            assert_contains(scaffold(backend, &project), line);
+        }
+        assert!(!file(&project, "handlers").contains(secret), "{backend:?}");
+        assert_eq!(messages(&project), Vec::<&str>::new());
+    }
+    let rust = secured(Backend::Rust, "listNotes", &security, &json!([]));
+    assert_contains(
+        file(&rust, "handlers"),
+        "pub fn app(security: &Security) -> Result<App, AppError> {\n    build_app(ApiHandlers, security)\n",
+    );
+}
+
+/// The document can name the header of a scheme among the parameters too.
+#[test]
+fn a_header_parameter_of_a_scheme_holds_its_credential() {
+    let parameters = json!([
+        { "name": "x-key", "in": "header", "required": true, "schema": { "type": "string" } }
+    ]);
+    let project = secured(Backend::TypeScript, "listNotes", &json!([{ "key": [] }]), &parameters);
+    assert_contains(scaffold(Backend::TypeScript, &project), "    xKey: \"a-test-key\",\n");
+}
+
+/// The answer of such a function is not known, and until it is written it refuses every request.
+#[test]
+fn an_operation_that_the_user_authorizes_has_a_method_but_no_test() {
+    for (backend, method) in [
+        (Backend::Rust, "pub async fn list_notes("),
+        (DATACLASS, "def list_notes("),
+        (MSGSPEC, "def list_notes("),
+        (Backend::TypeScript, "async listNotes("),
+        (Backend::Ruby, "def list_notes"),
+    ] {
+        let project = secured(backend, "listNotes", &json!([{ "basic": [] }]), &json!([]));
+        assert_contains(file(&project, "client"), method);
+        assert_contains(scaffold(backend, &project), "no operation that a test can call");
+        let reason =
+            "the test scaffold does not call this operation: a function in your handlers checks its credentials";
+        assert!(messages(&project).contains(&reason), "{:?}", project.diagnostics);
+    }
+}
+
+/// `msgspec` cannot decode a union of objects itself.
+#[test]
+fn a_python_client_decodes_a_union_with_the_function_of_the_models() {
+    let variant =
+        |tag: &str| json!({ "type": "object", "required": ["kind"], "properties": { "kind": { "const": tag } } });
+    let schemas = json!({
+        "Cat": variant("cat"),
+        "Dog": variant("dog"),
+        "Pet": { "oneOf": [{ "$ref": "#/components/schemas/Cat" }, { "$ref": "#/components/schemas/Dog" }] }
+    });
+    let content = json!({ "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } });
+    let mut post = operation("addPet");
+    post["requestBody"] = json!({ "required": true, "content": content });
+    post["responses"] = json!({ "201": { "description": "Created", "content": content } });
+    let paths = json!({ "/pets": { "post": post } });
+    for backend in [DATACLASS, MSGSPEC] {
+        let project = project(backend, &paths, &schemas);
+        assert_contains(file(&project, "models"), "def decode_union(");
+        assert_contains(file(&project, "client"), "type=expected, dec_hook=models.decode_union)");
+        assert_contains(
+            scaffold(backend, &project),
+            "type=models.Pet, dec_hook=models.decode_union)",
         );
     }
 }

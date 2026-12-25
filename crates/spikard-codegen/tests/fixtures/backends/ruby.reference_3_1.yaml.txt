@@ -45,7 +45,8 @@ class ScanEvent < Dry::Struct
   attribute :location, Types::String
 end
 
-Event = ScanEvent | DelayEvent
+# The tag selects the variant.
+Event = ScanEvent | Class.new(DelayEvent) { attribute :kind, Types::String.enum("DelayEvent") }
 
 # A stored shipment
 class Shipment < Dry::Struct
@@ -134,13 +135,65 @@ module Handlers
   def upload_label(shipment_id:)
     raise NotImplementedError, "uploadLabel"
   end
+
+  # Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_api_key_auth(_request, _scopes)
+    401
+  end
+end
+
+# What the runtime needs to check credentials: how to verify tokens, and the keys that are accepted.
+Security = Struct.new(:bearer_auth, keyword_init: true) do
+  # Keeps the secrets out of logs.
+  def inspect
+    "#<Security>"
+  end
+  alias_method :to_s, :inspect
+end
+
+required = lambda do |variable|
+  value = ENV.fetch(variable, "")
+  raise KeyError, "set the environment variable #{variable}" if value.empty?
+
+  value
+end
+
+# What the runtime needs to check credentials, from the environment.
+SECURITY = Security.new(
+  bearer_auth: Spikard::JwtAuthConfig.new(
+    enabled: true,
+    algorithm: "HS256",
+    leeway: 0,
+    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  )
+)
+
+# The answers to requests without the right credentials.
+module Refusals
+  module_function
+
+  # The answer to a request that an +authorize+ method refuses. Only 200 lets a request in.
+  def refusal(status)
+    return if status == 200
+
+    code, title = status == 403 ? [403, "Forbidden"] : [401, "Unauthorized"]
+    {
+      status_code: code,
+      content: { type: "about:blank", title: title, status: code },
+      headers: { "content-type" => "application/problem+json" }
+    }
+  end
 end
 
 APP = Spikard::App.new
-APP.get("/shipments") do
+APP.get("/shipments", middleware: { jwt_auth: SECURITY.bearer_auth }) do
   Handlers.list_shipments
 end
-APP.post("/shipments", body: NewShipment) do |body|
+APP.post("/shipments", body: NewShipment, middleware: { jwt_auth: SECURITY.bearer_auth }) do |body, request|
+  refusal = Refusals.refusal(Handlers.authorize_api_key_auth(request, []))
+  next refusal if refusal
+
   Handlers.create_shipment(body)
 end
 APP.head("/shipments/{shipment_id}/label") do |shipment_id:|

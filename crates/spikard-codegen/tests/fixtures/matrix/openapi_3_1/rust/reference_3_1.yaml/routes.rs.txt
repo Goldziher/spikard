@@ -48,6 +48,54 @@ pub trait Handlers: Send + Sync + 'static {
     ///
     /// The documented status is 204.
     fn upload_label(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
+
+    /// Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403.
+    fn authorize_api_key_auth(&self, credentials: Credentials, scopes: &[&str]) -> impl Future<Output = StatusCode> + Send;
+}
+
+/// What the runtime needs to check credentials.
+pub struct Security {
+    /// How to verify the tokens of `BearerAuth`.
+    pub bearer_auth: spikard::JwtAuthConfig,
+}
+
+/// What a request can carry to prove who sends it.
+pub struct Credentials {
+    pub headers: std::collections::HashMap<String, String>,
+    pub cookies: std::collections::HashMap<String, String>,
+    pub query: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Credentials {
+    fn of(context: &RequestContext) -> Self {
+        Self {
+            headers: context.headers_map().clone(),
+            cookies: context.cookies_map().clone(),
+            query: context.raw_query_params().clone(),
+        }
+    }
+}
+
+/// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
+fn refusal(status: StatusCode) -> Option<HandlerResult> {
+    let (status, problem) = match status {
+        StatusCode::OK => return None,
+        StatusCode::FORBIDDEN => (
+            StatusCode::FORBIDDEN,
+            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
+        ),
+        _ => (
+            StatusCode::UNAUTHORIZED,
+            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
+        ),
+    };
+    Some(
+        Response::builder()
+            .status(status)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
+    )
 }
 
 /// The error of an operation that has no implementation yet. It answers 501.
@@ -89,14 +137,15 @@ fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
 /// # Errors
 ///
 /// Fails when a route cannot be registered.
-pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, AppError> {
     let handlers = Arc::new(handlers);
     let mut app = App::new();
     app.route(
         RouteBuilder::new(Method::Get, "/shipments")
             .handler_name("listShipments")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"},\"page-size\":{\"enum\":[10,50,100],\"source\":\"query\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<Vec<models::Shipment>>(),
+            .response_body::<Vec<models::Shipment>>()
+            .jwt_auth(security.bearer_auth.clone()),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
@@ -110,12 +159,20 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
             .handler_name("createShipment")
             .params_schema_json(parameter_schema("{\"properties\":{\"X-Trace-Id\":{\"maxLength\":64,\"source\":\"header\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
             .request_body::<models::NewShipment>()
-            .response_body::<models::Shipment>(),
+            .response_body::<models::Shipment>()
+            .jwt_auth(security.bearer_auth.clone()),
         {
             let handlers = Arc::clone(&handlers);
             move |context: RequestContext| {
                 let handlers = Arc::clone(&handlers);
-                async move { Handlers::create_shipment(&*handlers, context).await }
+                async move {
+                    let credentials = Credentials::of(&context);
+                    let status = Handlers::authorize_api_key_auth(&*handlers, credentials, &[]).await;
+                    if let Some(refusal) = refusal(status) {
+                        return refusal;
+                    }
+                    Handlers::create_shipment(&*handlers, context).await
+                }
             }
         },
     )?;

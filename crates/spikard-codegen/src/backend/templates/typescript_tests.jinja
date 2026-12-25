@@ -7,16 +7,20 @@
 import { connect, createServer } from "node:net";
 import { beforeAll, expect, test } from "vitest";
 import { Client } from "./client.js";
-import { app } from "./handlers.js";
 
-let client: Client;
+let url: string;
 
 beforeAll(async () => {
   const port = await freePort();
+{% for credential in credentials %}
+  process.env["{{ credential.variable }}"] = {{ credential.sample | string_literal }};
+{% endfor %}
+  // The handlers read the environment when they are loaded.
+  const { app } = await import("./handlers.js");
   app.config({ host: "127.0.0.1", port });
   // The application has no way to stop. It ends with the process that runs this file.
   await Promise.race([app.run(), listening(port)]);
-  client = new Client(`http://127.0.0.1:${port}`);
+  url = `http://127.0.0.1:${port}`;
 }, 30_000);
 
 function freePort(): Promise<number> {
@@ -53,6 +57,13 @@ test.todo("the document has no operation that a test can call");
 {% for call in client.operations if call.is_tested %}
 
 test({{ call.id | string_literal }}, async () => {
+  const client = new Client(url{% if call.credentials %}, {
+    headers: {
+{% for header in call.credentials %}
+      {{ header.name | string_literal }}: {{ header.value | string_literal }},
+{% endfor %}
+    },
+  }{% endif %});
   const { status } = await client.{{ call.name }}({% if call.members | rejectattr("sample", "none") %}{
 {% for member in call.members if member.sample is not none %}
     {{ member.name }}: {% if member.sample.is_scalar %}{{ literal(member.sample.value) }}{% else %}JSON.parse({{ member.sample.json | string_literal }}){% endif %},

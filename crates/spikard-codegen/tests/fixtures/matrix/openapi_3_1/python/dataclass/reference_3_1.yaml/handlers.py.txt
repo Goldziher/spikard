@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from uuid import UUID
 
+from spikard import JwtAuthConfig
 
 from . import models
-from .routes import Handlers, create_app
+from .routes import Handlers, Security, create_app
 
 
 class ApiHandlers(Handlers):
@@ -50,8 +52,26 @@ class ApiHandlers(Handlers):
         # The documented status is 204.
         raise NotImplementedError("uploadLabel")
 
+    async def authorize_api_key_auth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `ApiKeyAuth` (an API key in the query) allows a request: 200, 401 or 403."""
+        return 401
 
-app = create_app(ApiHandlers())
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
+    ),
+)
+
+
+app = create_app(ApiHandlers(), security)
 
 if __name__ == "__main__":
     app.run()

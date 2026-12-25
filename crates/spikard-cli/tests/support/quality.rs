@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tempfile::{Builder, NamedTempFile, TempDir, tempdir};
+use tempfile::{Builder, NamedTempFile, TempDir, tempdir, tempdir_in};
 
 /// Process-wide lock guarding every cargo invocation made by the quality
 /// validator. Multiple parallel cargo runs against the global `~/.cargo`
@@ -597,10 +597,12 @@ impl QualityValidator {
                 fs::write(workdir.path().join("dry-struct.rb"), "")?;
                 fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
                 let libraries = workdir.path().to_string_lossy();
-                self.run_tool_in_dir(
+                self.run_tool_in_dir_with_env(
                     "ruby",
                     &["-I", &libraries, "-r", "./handlers.rb", "-r", "./client.rb", "-e", ""],
                     directory,
+                    // `todo-api.openapi.yaml` has this scheme.
+                    &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
                     "",
                 )
             }
@@ -617,6 +619,60 @@ impl QualityValidator {
             }
         }
         .map(|_| ())
+    }
+
+    /// Runs the tests of a crate in Rust that has `code` as its library.
+    pub fn run_rust_tests(&self, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &["test", "--lib", "--manifest-path", &manifest],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
+    /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
+    pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
+        let project = self.write_temp_rust_project(code)?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
+        let manifest = project.manifest_path.to_string_lossy();
+        let _guard = cargo_lock_guard();
+        self.run_tool_in_dir(
+            "cargo",
+            &["test", "--lib", "--manifest-path", &manifest],
+            project.workdir.path(),
+            code,
+        )
+        .map(|_| ())
+    }
+
+    /// Runs `script` beside the models of the project in `directory`, with the validation library that
+    /// the models import.
+    pub fn run_models(&self, directory: &Path, script: &str) -> Result<(), QualityError> {
+        let root = workspace_root();
+        // Node resolves `zod` from a directory above the file, so this one is inside the repository.
+        let parent = root.join("target");
+        fs::create_dir_all(&parent)?;
+        let workdir = tempdir_in(parent)?;
+        copy_files(directory, workdir.path())?;
+        fs::write(workdir.path().join("package.json"), r#"{ "type": "module" }"#)?;
+        let root = root.to_string_lossy();
+        let (name, tool, args): (_, _, &[&str]) = match self.language {
+            TargetLanguage::Python => ("check.py", "uv", &["run", "--project", &root, "python", "check.py"]),
+            TargetLanguage::TypeScript => ("check.ts", "node", &["check.ts"]),
+            TargetLanguage::Ruby => ("check.rb", "ruby", &["check.rb"]),
+            language => {
+                return Err(QualityError::ValidationFailed(format!(
+                    "the models of {language:?} have no script to run"
+                )));
+            }
+        };
+        fs::write(workdir.path().join(name), script)?;
+        self.run_tool_in_dir(tool, args, workdir.path(), script).map(|_| ())
     }
 
     /// Writes code to a temporary file with the specified extension
@@ -716,7 +772,9 @@ impl QualityValidator {
         .map_err(|e| QualityError::IoError(e.to_string()))?;
         fs::write(
             &spikard_stub_path,
-            r#"declare module "spikard" {
+            r#"declare const process: { env: Record<string, string | undefined> };
+
+declare module "spikard" {
   export type RouteMetadata = {
     method: string;
     path: string;
@@ -1276,6 +1334,16 @@ end
 ";
 
 const RUBY_SPIKARD_STUB: &str = r"module Spikard
+  class JwtAuthConfig
+    def initialize(**) = nil
+  end
+
+  class ApiKeyAuthConfig < JwtAuthConfig
+  end
+
+  class AuthorizationConfig < JwtAuthConfig
+  end
+
   class App
     %i[get post put patch delete head options trace].each do |name|
       define_method(name) { |*, **| nil }
@@ -1296,7 +1364,10 @@ fn copy_files(from: &Path, to: &Path) -> Result<(), QualityError> {
 fn write_python_validation_stubs(root: &Path) -> Result<(), QualityError> {
     write_stub_file(
         &root.join("msgspec.py"),
-        r#"from typing import Any, TypeVar, cast
+        r#"from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
@@ -1315,9 +1386,11 @@ class Struct:
 class Meta:
     def __init__(self, **kwargs: object) -> None: ...
 
+class ValidationError(Exception): ...
+
 def field(*, default: object = ..., name: str | None = None) -> Any: ...
 
-def convert(value: object, *, type: object) -> Any:
+def convert(value: object, *, type: object, dec_hook: Callable[[type, object], object] | None = None) -> Any:
     return value
 
 def to_builtins(value: object) -> object: ...
@@ -1327,7 +1400,13 @@ class MsgspecError(Exception): ...
 class _Json:
     def encode(self, value: object) -> bytes: ...
 
-    def decode(self, value: str | bytes, *, type: object) -> Any: ...
+    def decode(
+        self,
+        value: str | bytes,
+        *,
+        type: object,
+        dec_hook: Callable[[type, object], object] | None = None,
+    ) -> Any: ...
 
 json = _Json()
 "#,
@@ -1412,8 +1491,19 @@ class Response:
         self, content: str | None = None, status_code: int = 200, headers: dict[str, str] | None = None
     ) -> None: ...
 
+class JwtAuthConfig:
+    def __init__(self, enabled: bool, algorithm: str, leeway: int, secret: str | None = None) -> None: ...
+
+class ApiKeyAuthConfig:
+    def __init__(self, enabled: bool, keys: list[str], header_name: str) -> None: ...
+
+class AuthorizationConfig:
+    def __init__(self, required_roles: list[str], *, require_all: bool = True) -> None: ...
+
+def register_decoder(_decoder: Callable[[type, object], object]) -> None: ...
+
 class App:
-    def _route(self, _path: str) -> Callable[[F], F]:
+    def _route(self, _path: str, *, middleware: dict[str, object] | None = None) -> Callable[[F], F]:
         def decorator(fn: F) -> F:
             return fn
         return decorator

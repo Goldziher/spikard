@@ -1,7 +1,8 @@
 //! The source code each back end generates.
 //!
-//! The snapshots in `tests/fixtures/backends` hold the output of [`Backend::generate`], and
-//! `matrix_snapshots` compares the files of a project. After an intended change, rewrite them with
+//! The snapshots in `tests/fixtures/backends` hold the output of [`Backend::generate`], and those in
+//! `tests/fixtures/security_projects` the projects that the tests of the packages start.
+//! `matrix_snapshots` compares the other projects. After an intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_backends` and review the
 //! diff. The `corpus_*` documents have no snapshot: `escape_corpus` parses the code for them.
 
@@ -13,12 +14,14 @@ use spikard_codegen::backend::{Backend, Generated, Owner, Project, PythonModels}
 use spikard_codegen::error::CodegenError;
 use spikard_codegen::frontend::openapi;
 
-const SPECS: [&str; 7] = [
+const SPECS: [&str; 9] = [
     "../../testing_data/openapi_schemas/complex_nested.json",
     "../../testing_data/openapi_schemas/constructs_3_0.yaml",
     "../../testing_data/openapi_schemas/constructs_3_1.yaml",
     "../../testing_data/openapi_schemas/petstore_simple.json",
     "../../testing_data/openapi_schemas/reference_3_1.yaml",
+    "../../testing_data/openapi_schemas/security_3_1.yaml",
+    "../../testing_data/openapi_schemas/unions_3_1.yaml",
     "../../testing_data/openapi_schemas/user_crud.yaml",
     "tests/documents/branches_3_1.yaml",
 ];
@@ -79,6 +82,20 @@ fn project(backend: Backend, document: &str) -> Project {
     backend
         .project(parsed)
         .unwrap_or_else(|error| panic!("{}: {error}", label(backend)))
+}
+
+/// The tests of the Python, Ruby and Node packages start these projects and send requests to them.
+#[test]
+fn every_secured_project_matches_its_snapshot() {
+    let source = read("../../testing_data/openapi_schemas/security_3_1.yaml");
+    let mut actual = Files::new();
+    for backend in Backend::ALL {
+        for file in project(backend, &source).files {
+            let name = format!("{}.{}.{}.txt", label(backend), file.name, file.extension);
+            assert_eq!(actual.insert(name.clone(), file.code), None, "{name} is written twice");
+        }
+    }
+    assert_tree("tests/fixtures/security_projects", &actual);
 }
 
 /// The handlers are the only file of the user. The generated files name an operation that was added,
@@ -345,4 +362,302 @@ fn a_construct_without_code_is_an_error_in_strict_mode() {
     let error = python.strict().expect_err("a diagnostic is an error");
     assert!(matches!(error, CodegenError::UnsupportedConstructs(found) if found.len() == 1));
     assert!(generate(Backend::Rust, &source).strict().is_ok());
+}
+
+/// A document with a union of `A` and `B`, which have these schemas for the property `kind`.
+fn tagged_union(a: &Value, b: &Value) -> String {
+    let variant = |kind: &Value, own: &str| {
+        json!({
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": kind, own: { "type": "string" } }
+        })
+    };
+    document(
+        &json!({}),
+        &json!({
+            "A": variant(a, "first"),
+            "B": variant(b, "second"),
+            "Either": {
+                "oneOf": [{ "$ref": "#/components/schemas/A" }, { "$ref": "#/components/schemas/B" }],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": { "a": "#/components/schemas/A", "b": "#/components/schemas/B" }
+                }
+            }
+        }),
+    )
+}
+
+#[test]
+fn a_discriminator_selects_the_variant() {
+    let source = tagged_union(&json!({ "type": "string" }), &json!({ "const": "b" }));
+    for (backend, expected) in [
+        (
+            Backend::Rust,
+            r#"            Some("a") => serde_json::from_value(value).map(Self::A),
+            Some("b") => serde_json::from_value(value).map(Self::B),"#,
+        ),
+        (
+            Backend::Python(PythonModels::Dataclass),
+            "    Either: TypeAlias = A | B\nelse:",
+        ),
+        (Backend::Python(PythonModels::Msgspec), r#"        (A, ("a",)),"#),
+        (
+            Backend::TypeScript,
+            r#"z.discriminatedUnion("kind", [ASchema.extend({ kind: z.literal("a") }), BSchema])"#,
+        ),
+        (
+            Backend::Ruby,
+            r#"Either = Class.new(A) { attribute :kind, Types::String.enum("a") } | B"#,
+        ),
+    ] {
+        let generated = generate(backend, &source);
+        assert!(generated.code.contains(expected), "{backend:?}:\n{}", generated.code);
+        assert_eq!(messages(&generated), Vec::<&str>::new(), "{backend:?}");
+    }
+}
+
+#[test]
+fn a_discriminator_that_selects_nothing_is_reported() {
+    let source = tagged_union(&json!({ "const": "a" }), &json!({ "const": "a" }));
+    for backend in Backend::ALL {
+        let generated = generate(backend, &source);
+        assert_eq!(
+            messages(&generated),
+            [
+                "the first variant that matches is used instead of the discriminator, because the value `a` selects \
+                 several variants"
+            ],
+            "{backend:?}"
+        );
+        assert!(!generated.code.contains("Any"), "{backend:?}:\n{}", generated.code);
+    }
+}
+
+#[test]
+fn a_recursive_variant_is_selected_by_its_tag() {
+    let source = document(
+        &json!({}),
+        &json!({
+            "Leaf": {
+                "type": "object",
+                "required": ["kind"],
+                "properties": { "kind": { "const": "leaf" } }
+            },
+            "Branch": {
+                "type": "object",
+                "required": ["kind", "left"],
+                "additionalProperties": false,
+                "properties": { "kind": { "type": "string" }, "left": { "$ref": "#/components/schemas/Tree" } }
+            },
+            "Tree": {
+                "oneOf": [{ "$ref": "#/components/schemas/Leaf" }, { "$ref": "#/components/schemas/Branch" }],
+                "discriminator": { "propertyName": "kind" }
+            }
+        }),
+    );
+    for (backend, expected) in [
+        (
+            Backend::Rust,
+            r#"Some("Branch") => serde_json::from_value(value).map(Self::Branch),"#,
+        ),
+        (
+            Backend::TypeScript,
+            r#"z.intersection(z.object({ kind: z.literal("Branch") }).passthrough(), "#,
+        ),
+        // The class that the union derives from `Branch` inherits only what `Branch` has by then.
+        (
+            Backend::Ruby,
+            "Branch = Class.new(Dry::Struct) { schema schema.strict }",
+        ),
+        (Backend::Python(PythonModels::Msgspec), r#"(Branch, ("Branch",)),"#),
+    ] {
+        let code = generate(backend, &source).code;
+        assert!(code.contains(expected), "{backend:?}:\n{code}");
+    }
+}
+
+/// A document with one operation that has these requirements, and these schemes.
+fn secured(security: &Value, schemes: &Value) -> String {
+    json!({
+        "openapi": "3.1.0",
+        "info": { "title": "Test", "version": "1" },
+        "paths": { "/notes": { "get": {
+            "operationId": "listNotes",
+            "security": security,
+            "responses": { "204": { "description": "Done" } }
+        } } },
+        "components": { "securitySchemes": schemes }
+    })
+    .to_string()
+}
+
+#[test]
+fn the_runtime_checks_a_token_and_a_key() {
+    let source = secured(
+        &json!([{ "token": ["editor"], "key": [] }]),
+        &json!({
+            "token": { "type": "http", "scheme": "bearer" },
+            "key": { "type": "apiKey", "in": "header", "name": "X-Notes-Key" }
+        }),
+    );
+    for (backend, checks) in [
+        (
+            Backend::Rust,
+            [
+                ".jwt_auth(security.token.clone())",
+                "required_roles: vec![\"editor\".to_owned()],",
+                ".api_key_auth(api_key(\"X-Notes-Key\", &security.key)?)",
+            ],
+        ),
+        (
+            Backend::Python(PythonModels::Msgspec),
+            [
+                "\"jwt_auth\": security.token",
+                "AuthorizationConfig(required_roles=[\"editor\"], require_all=True)",
+                "ApiKeyAuthConfig(enabled=True, keys=security.key, header_name=\"X-Notes-Key\")",
+            ],
+        ),
+        (
+            Backend::TypeScript,
+            [
+                "jwtAuth: security.token,",
+                "authorization: { requiredRoles: [\"editor\"], requireAll: true },",
+                "apiKeyAuth: { enabled: true, keys: security.key, headerName: \"X-Notes-Key\" },",
+            ],
+        ),
+        (
+            Backend::Ruby,
+            [
+                "jwt_auth: security.token",
+                "AuthorizationConfig.new(required_roles: [\"editor\"], require_all: true)",
+                "ApiKeyAuthConfig.new(enabled: true, keys: security.key, header_name: \"X-Notes-Key\")",
+            ],
+        ),
+    ] {
+        let project = project(backend, &source);
+        assert_eq!(project.diagnostics, [], "{backend:?}");
+        let routes = &project
+            .files
+            .iter()
+            .find(|file| file.name == "routes")
+            .expect("the routes")
+            .code;
+        for check in checks {
+            assert!(routes.contains(check), "`{check}` is not in\n{routes}");
+        }
+    }
+}
+
+#[test]
+fn a_secret_comes_from_the_environment() {
+    let source = secured(
+        &json!([{ "token": [], "key": [] }]),
+        &json!({
+            "token": { "type": "http", "scheme": "bearer" },
+            "key": { "type": "apiKey", "in": "header", "name": "X-Notes-Key" }
+        }),
+    );
+    for backend in Backend::ALL {
+        for file in project(backend, &source).files {
+            let reads = ["TOKEN_JWT_SECRET", "KEY_KEYS"].map(|variable| file.code.contains(variable));
+            assert_eq!(reads, [file.owner == Owner::User; 2], "{backend:?} {}", file.name);
+        }
+    }
+}
+
+/// The user's file has to define the function, so an update of the document cannot open a route.
+#[test]
+fn a_scheme_that_the_runtime_cannot_check_gets_a_hook() {
+    let schemes = [
+        (
+            "OAuth 2.0",
+            json!({ "type": "oauth2", "flows": { "clientCredentials": {
+                "tokenUrl": "https://auth.example.com/token", "scopes": {}
+            } } }),
+        ),
+        (
+            "OpenID Connect",
+            json!({ "type": "openIdConnect", "openIdConnectUrl": "https://auth.example.com" }),
+        ),
+        ("mutual TLS", json!({ "type": "mutualTLS" })),
+        ("HTTP Basic", json!({ "type": "http", "scheme": "basic" })),
+        (
+            "an API key in a cookie",
+            json!({ "type": "apiKey", "in": "cookie", "name": "session" }),
+        ),
+        (
+            "a bearer token in the format opaque",
+            json!({ "type": "http", "scheme": "bearer", "bearerFormat": "opaque" }),
+        ),
+    ];
+    for (mechanism, scheme) in schemes {
+        let source = secured(&json!([{ "partner": [] }]), &json!({ "partner": scheme }));
+        for backend in Backend::ALL {
+            let hook = if backend == Backend::TypeScript {
+                "authorizePartner"
+            } else {
+                "authorize_partner"
+            };
+            let project = project(backend, &source);
+            let diagnostic = &project.diagnostics[0];
+            assert_eq!(diagnostic.pointer, "/components/securitySchemes/partner");
+            for part in ["`partner`", mechanism, hook] {
+                assert!(diagnostic.message.contains(part), "{backend:?}: {}", diagnostic.message);
+            }
+            for name in ["routes", "handlers"] {
+                let file = project.files.iter().find(|file| file.name == name).expect("a file");
+                assert!(file.code.contains(hook), "{backend:?}: {}", file.code);
+            }
+        }
+    }
+}
+
+#[test]
+fn alternatives_are_reported() {
+    let schemes = json!({
+        "token": { "type": "http", "scheme": "bearer" },
+        "certificate": { "type": "mutualTLS" }
+    });
+    for (security, checked, message) in [
+        (
+            json!([{ "certificate": [] }, { "token": [] }]),
+            true,
+            "the runtime accepts one alternative of `security`, which is `token`",
+        ),
+        (
+            json!([{ "token": [] }, {}]),
+            false,
+            "the credentials are optional, so they are not checked and the handler does not learn who calls",
+        ),
+    ] {
+        for backend in Backend::ALL {
+            let generated = generate(backend, &secured(&security, &schemes));
+            assert_eq!(messages(&generated), [message], "{backend:?}");
+            assert_eq!(generated.code.contains("TOKEN_JWT_SECRET"), checked, "{backend:?}");
+        }
+    }
+}
+
+#[test]
+fn an_operation_can_drop_the_global_requirement() {
+    let operation = |security: Option<Value>| {
+        let mut operation = json!({ "responses": { "204": { "description": "Done" } } });
+        if let Some(security) = security {
+            operation["security"] = security;
+        }
+        json!({ "get": operation })
+    };
+    let source = json!({
+        "openapi": "3.1.0",
+        "info": { "title": "Test", "version": "1" },
+        "security": [{ "token": [] }],
+        "paths": { "/secured": operation(None), "/open": operation(Some(json!([]))) },
+        "components": { "securitySchemes": { "token": { "type": "http", "scheme": "bearer" } } }
+    })
+    .to_string();
+    let code = generate(Backend::Python(PythonModels::Msgspec), &source).code;
+    assert!(code.contains("@app.get(\"/secured\", middleware={\"jwt_auth\": security.token})"));
+    assert!(code.contains("@app.get(\"/open\")\n"));
 }

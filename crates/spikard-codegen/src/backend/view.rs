@@ -10,13 +10,14 @@ use serde_json::{Map, Value};
 
 use super::client::ClientView;
 use super::order::Order;
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, schema};
+use super::security::{Argument, Checks, Credential, Hook, Security};
+use super::{ARGUMENT_NAMES, FieldNames, File, Inputs, Limits, Part, Profile, schema, union};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
-    AdditionalProperties, Api, Constraints, Docs, EnumBase, Field, HttpMethod, MediaKind, MediaType, Operation,
-    OperationBinding, Parameter, ParameterEncoding, ParameterLocation, ParameterStyle, Response, ResponseCondition,
-    Schema, Shape, Type, TypeDef,
+    AdditionalProperties, Api, Constraints, Discriminator, Docs, EnumBase, Field, HttpMethod, MediaKind, MediaType,
+    Operation, OperationBinding, Parameter, ParameterEncoding, ParameterLocation, ParameterStyle, Response,
+    ResponseCondition, Schema, Shape, Type, TypeDef,
 };
 
 #[derive(Serialize)]
@@ -27,6 +28,12 @@ pub(super) struct View {
     /// Dependencies first, as far as cycles allow.
     types: Vec<TypeView>,
     operations: Vec<OperationView>,
+    /// What the runtime needs from the application to check credentials.
+    credentials: Vec<Credential>,
+    /// The functions of the user that check credentials.
+    hooks: Vec<Hook>,
+    /// Whether the models decode a union that the validation library cannot.
+    decodes: bool,
     client: ClientView,
     /// The part of the output to write.
     part: Part,
@@ -60,6 +67,10 @@ struct TypeView {
     values: Vec<ValueView>,
     /// The variants of a union.
     variants: Vec<VariantView>,
+    /// The property whose value selects the variant.
+    tag: Option<TagView>,
+    /// The JSON Schema of a union that the models decode, because the validation library cannot.
+    decoded: Option<String>,
     /// What an alias stands for.
     target: Option<Expression>,
 }
@@ -87,6 +98,19 @@ struct ValueView {
 struct VariantView {
     name: Escaped,
     ty: Expression,
+    /// The values of the tag that select this variant.
+    tags: Vec<String>,
+    /// Whether the variant on its own accepts other values of the tag.
+    open: bool,
+    /// Whether the type of the variant refers to itself.
+    recursive: bool,
+}
+
+#[derive(Serialize)]
+struct TagView {
+    wire: String,
+    /// The name on the wire, when it is a single word.
+    word: Option<Escaped>,
 }
 
 /// A type in one position.
@@ -132,7 +156,7 @@ impl Expression {
 }
 
 #[derive(Serialize)]
-struct OperationView {
+pub(super) struct OperationView {
     name: Escaped,
     id: String,
     /// The method in lower case, or as a variant name in Rust.
@@ -148,6 +172,7 @@ struct OperationView {
     body: Option<BodyView>,
     response: Option<Expression>,
     status: u16,
+    pub(super) security: Checks,
 }
 
 #[derive(Serialize)]
@@ -199,19 +224,24 @@ impl View {
             .map(|definition| builder.definition(definition))
             .collect();
         let type_uses = std::mem::take(&mut builder.uses);
-        let operations = builder.operations(&mut type_names);
+        let mut security = Security::new(api, profile);
+        let operations = builder.operations(&mut type_names, &mut security);
         let operation_uses = std::mem::take(&mut builder.uses);
         let client = if files.iter().any(|file| file.part == Part::Client) {
-            builder.client()
+            builder.client(&operations)
         } else {
             ClientView::default()
         };
+        let (credentials, hooks) = security.into_parts();
         Self {
             title: api.info.title.clone(),
             version: api.info.version.clone(),
             style: profile.style,
+            decodes: type_uses.contains("decoded"),
             types,
             operations,
+            credentials,
+            hooks,
             client,
             part: Part::Sketch,
             uses: type_uses.union(&operation_uses).copied().collect(),
@@ -307,6 +337,8 @@ impl<'a> Builder<'a, '_> {
             base: "any",
             values: Vec::new(),
             variants: Vec::new(),
+            tag: None,
+            decoded: None,
             target: None,
         };
         self.uses.insert(view.kind);
@@ -328,8 +360,12 @@ impl<'a> Builder<'a, '_> {
                 self.enumeration(definition, *base, values, &mut view);
                 self.expect_no_limits(&definition.facets.constraints, &definition.pointer);
             }
-            Shape::Union { variants, .. } => {
-                view.variants = self.variants(definition, variants);
+            Shape::Union {
+                variants,
+                discriminator,
+                ..
+            } => {
+                self.union(definition, variants, discriminator.as_ref(), &mut view);
                 self.expect_no_limits(&definition.facets.constraints, &definition.pointer);
             }
             Shape::Alias { target } => {
@@ -453,31 +489,54 @@ impl<'a> Builder<'a, '_> {
             .collect();
     }
 
-    fn variants(&mut self, definition: &'a TypeDef, variants: &'a [Schema]) -> Vec<VariantView> {
+    fn union(
+        &mut self,
+        definition: &'a TypeDef,
+        variants: &'a [Schema],
+        discriminator: Option<&Discriminator>,
+        view: &mut TypeView,
+    ) {
+        let mut tags = Vec::new();
+        if let Some(discriminator) = discriminator {
+            match union::tags(self.api, variants, discriminator) {
+                Ok(found) => {
+                    tags = found;
+                    view.tag = Some(TagView {
+                        wire: discriminator.property.clone(),
+                        word: self.profile.language.word(&discriminator.property),
+                    });
+                }
+                Err(reason) => self.unsupported(
+                    &definition.pointer,
+                    format!("the first variant that matches is used instead of the discriminator, because {reason}"),
+                ),
+            }
+        }
         let mut found = Vec::new();
         for variant in variants {
             self.json_kinds(&variant.ty, 0, &mut found);
         }
         let ambiguous = (1..found.len()).any(|index| found[..index].contains(&found[index]));
         if ambiguous && !self.profile.any_union {
-            self.unsupported(
-                &definition.pointer,
-                "accepts any value, because the runtime cannot choose between variants of the same JSON type",
-            );
-            self.uses.insert("any");
-            return Vec::new();
+            view.decoded = Some(Value::Object(schema::component(self.api, definition)).to_string());
+            self.uses.insert("decoded");
         }
         let mut names = Scope::new(self.profile.language);
-        variants
+        let mut tags = tags.into_iter();
+        view.variants = variants
             .iter()
             .map(|variant| {
                 let ty = self.expression(variant, Site::variant(definition));
+                let tags = tags.next();
                 VariantView {
                     name: names.claim(variant.type_name().unwrap_or(ty.kind), IdentifierKind::Variant),
                     ty,
+                    open: tags.as_ref().is_some_and(|tags| !tags.declared),
+                    tags: tags.map(|tags| tags.values).unwrap_or_default(),
+                    recursive: self.is_recursive(&variant.ty),
                 }
             })
-            .collect()
+            .collect();
     }
 
     /// The JSON types of the values of `ty`, once per variant.
@@ -521,28 +580,13 @@ impl<'a> Builder<'a, '_> {
         }
     }
 
-    fn is_object(&self, ty: &Type) -> bool {
-        self.shape_of(ty)
-            .is_some_and(|shape| matches!(shape, Shape::Struct { .. }))
+    /// Whether a type or one it is an alias of refers to itself.
+    fn is_recursive(&self, ty: &Type) -> bool {
+        union::names(self.api, ty).any(|name| self.order.is_recursive(name))
     }
 
-    /// The shape behind a named type and its aliases. `None` for a type without a shape.
-    fn shape_of(&self, ty: &Type) -> Option<&'a Shape> {
-        let mut name = match ty {
-            Type::Named { name } => name.as_str(),
-            _ => return None,
-        };
-        // An alias never leads back to itself, but the types are not trusted to be finite here.
-        for _ in 0..self.api.types.len() {
-            match &self.api.types.get(name)?.shape {
-                Shape::Alias {
-                    target: Type::Named { name: target },
-                } => name = target,
-                Shape::Alias { .. } => return None,
-                shape => return Some(shape),
-            }
-        }
-        None
+    fn is_object(&self, ty: &Type) -> bool {
+        union::shape_of(self.api, ty).is_some_and(|shape| matches!(shape, Shape::Struct { .. }))
     }
 
     pub(super) fn expression(&mut self, schema: &'a Schema, site: Site<'_>) -> Expression {
@@ -631,25 +675,7 @@ impl<'a> Builder<'a, '_> {
         expression.kind = "named";
         expression.name = Some(self.type_name(name));
         expression.target = Some(kind_of(&definition.shape));
-        expression.nullable = self.is_nullable(definition);
-    }
-
-    /// Whether a component or one it is an alias of is nullable, which applies at every reference.
-    fn is_nullable(&self, definition: &TypeDef) -> bool {
-        let mut current = Some(definition);
-        for _ in 0..=self.api.types.len() {
-            match current {
-                Some(definition) if definition.facets.nullable => return true,
-                Some(TypeDef {
-                    shape: Shape::Alias {
-                        target: Type::Named { name },
-                    },
-                    ..
-                }) => current = self.api.types.get(name),
-                _ => return false,
-            }
-        }
-        false
+        expression.nullable = union::is_nullable(self.api, &Type::Named { name: name.to_owned() });
     }
 
     /// Attach the constraints that the language enforces at `site` and report the others.
@@ -719,7 +745,7 @@ impl<'a> Builder<'a, '_> {
         );
     }
 
-    fn operations(&mut self, type_names: &mut Scope) -> Vec<OperationView> {
+    fn operations(&mut self, type_names: &mut Scope, security: &mut Security<'a>) -> Vec<OperationView> {
         let mut functions = Scope::new(self.profile.language);
         for name in self.profile.reserved_functions {
             functions.reserve(name);
@@ -729,7 +755,7 @@ impl<'a> Builder<'a, '_> {
             .iter()
             .filter_map(|operation| match &operation.binding {
                 OperationBinding::Http { method, path } if self.profile.support.methods.contains(method) => {
-                    Some(self.operation(operation, *method, path, &mut functions, type_names))
+                    Some(self.operation(operation, *method, path, &mut functions, type_names, security))
                 }
                 _ => None,
             })
@@ -743,12 +769,25 @@ impl<'a> Builder<'a, '_> {
         path: &str,
         functions: &mut Scope,
         type_names: &mut Scope,
+        security: &mut Security<'a>,
     ) -> OperationView {
         let mut path = path.to_owned();
         let (parameters, parameter_schema) = self.parameters(operation, &mut path);
         let response = success(&operation.responses);
+        let name = functions.claim(&operation.id, IdentifierKind::Function);
+        let arguments: Vec<_> = parameters
+            .iter()
+            .map(|parameter| Argument {
+                name: parameter.name.clone(),
+                wire: parameter.wire.clone(),
+                location: parameter.location,
+            })
+            .collect();
+        let security = security.checks(operation, &arguments, functions, self.diagnostics);
+        self.uses.extend(security.uses());
         OperationView {
-            name: functions.claim(&operation.id, IdentifierKind::Function),
+            name,
+            security,
             id: operation.id.clone(),
             method: match self.profile.language {
                 Language::Rust => Some(Language::Rust.identifier(method.as_str(), IdentifierKind::Variant)),
@@ -801,9 +840,7 @@ impl<'a> Builder<'a, '_> {
     /// `path` to the names of the arguments.
     fn parameters(&mut self, operation: &'a Operation, path: &mut String) -> (Vec<ParameterView>, Option<String>) {
         let mut names = Scope::new(self.profile.language);
-        // An argument of its own, names that the Python runtime gives a meaning, and names in the
-        // code around the arguments.
-        for name in ["body", "request", "req", "self", "api_handlers"] {
+        for name in ARGUMENT_NAMES {
             names.reserve(name);
         }
         let validated = matches!(self.profile.inputs, Inputs::Request { validated: true });
@@ -896,7 +933,7 @@ impl<'a> Builder<'a, '_> {
         match ty {
             Type::Array { .. } => Layout::Array,
             Type::Map { .. } => Layout::Object,
-            Type::Named { name } => match self.shape_of(ty) {
+            Type::Named { name } => match union::shape_of(self.api, ty) {
                 Some(Shape::Struct { .. }) => Layout::Object,
                 Some(Shape::Union { variants, .. }) if variants.iter().any(|variant| self.is_object(&variant.ty)) => {
                     Layout::Object

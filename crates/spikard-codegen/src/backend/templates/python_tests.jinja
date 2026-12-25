@@ -1,5 +1,5 @@
 {% macro sample(member) %}
-{% if member.sample.is_literal %}{{ literal(member.sample.value) }}{% else %}msgspec.json.decode({{ member.sample.json | string_literal }}, type={{ type(member.ty) }}){% endif %}
+{% if member.sample.is_literal %}{{ literal(member.sample.value) }}{% else %}msgspec.json.decode({{ member.sample.json | string_literal }}, type={{ type(member.ty) }}{% if decodes and "named" in client.sample_types %}, dec_hook=models.decode_union{% endif %}){% endif %}
 {%- endmacro %}
 {{ (title ~ " " ~ version) | comment }}
 
@@ -41,23 +41,28 @@ import pytest
 from . import models
 {% endif %}
 from .client import Client
-from .handlers import app
 
 STARTUP_SECONDS = 30
 
 
 @pytest.fixture(scope="module")
-def client() -> Client:
-    """A client of the application, which runs in a thread and ends with the process."""
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
     with socket.create_server(("127.0.0.1", 0)) as server:
         port: int = server.getsockname()[1]
     with pytest.MonkeyPatch.context() as environment:
         # The variable replaces the port of the configuration when the application starts.
         environment.setenv("SPIKARD_SERVER_PORT", str(port))
+{% for credential in credentials %}
+        environment.setenv("{{ credential.variable }}", {{ credential.sample | string_literal }})
+{% endfor %}
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+
         application = Thread(target=app.run, daemon=True)
         application.start()
         wait_until_it_listens(application, port)
-    return Client(f"http://127.0.0.1:{port}")
+    return f"http://127.0.0.1:{port}"
 
 
 def wait_until_it_listens(application: Thread, port: int) -> None:
@@ -73,7 +78,19 @@ def wait_until_it_listens(application: Thread, port: int) -> None:
 {% for call in client.operations if call.is_tested %}
 
 
-def test_{{ call.name }}(client: Client) -> None:
+def test_{{ call.name }}(url: str) -> None:
+{% if call.credentials %}
+    client = Client(
+        url,
+        headers={
+{% for header in call.credentials %}
+            {{ header.name | string_literal }}: {{ header.value | string_literal }},
+{% endfor %}
+        },
+    )
+{% else %}
+    client = Client(url)
+{% endif %}
 {% if call.members | rejectattr("sample", "none") %}
     answer = client.{{ call.name }}(
 {% for member in call.members if member.sample is not none %}

@@ -7,7 +7,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::sample::Sampler;
-use super::view::{Builder, Expression, Site, documentation, json, location};
+use super::security::{Checks, Header};
+use super::view::{Builder, Expression, OperationView, Site, documentation, json, location};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::ir::{
     HttpMethod, MediaType, Operation, OperationBinding, Parameter, ParameterLocation, Response, ResponseCondition,
@@ -40,6 +41,7 @@ pub(super) struct ClientView {
     /// - `path`: a path has a parameter
     /// - `tests`, `inputs`, `samples`: there is a test, one with an input and one with a value
     /// - `bodies`: a request has a body
+    /// - `credentials`: there is a test with credentials
     /// - `answers`: an answer has a body in JSON
     /// - `statuses`: an answer has a single status
     uses: BTreeSet<&'static str>,
@@ -69,6 +71,8 @@ struct CallView {
     responses: Vec<ResponseView>,
     has_default: bool,
     is_tested: bool,
+    /// The headers with the credentials that the test sends.
+    credentials: Vec<Header>,
     /// The refusals a test accepts beside success. `None` for every one, because the document has no
     /// success.
     refusals: Option<Vec<u16>>,
@@ -145,7 +149,9 @@ impl<'a> Builder<'a, '_> {
     ///
     /// Limits that a type in the client does not state are not reported: the server checks a request,
     /// and the diagnostics of the handlers name the limits of their bodies.
-    pub(super) fn client(&mut self) -> ClientView {
+    ///
+    /// `views` holds the same operations as the handlers have them.
+    pub(super) fn client(&mut self, views: &[OperationView]) -> ClientView {
         let mut functions = Scope::new(self.profile.language);
         for name in self.reserved_functions() {
             functions.reserve(name);
@@ -154,15 +160,19 @@ impl<'a> Builder<'a, '_> {
         types.reserve("Response");
         let mut view = ClientView::default();
         let outer = std::mem::take(&mut self.uses);
-        let api = self.api;
-        for operation in &api.operations {
-            let OperationBinding::Http { method, path } = &operation.binding else {
-                continue;
-            };
-            if !self.profile.support.methods.contains(method) {
-                continue;
-            }
-            match self.call(operation, *method, path, &mut functions, &mut types) {
+        let profile = self.profile;
+        let supported = self
+            .api
+            .operations
+            .iter()
+            .filter_map(|operation| match &operation.binding {
+                OperationBinding::Http { method, path } if profile.support.methods.contains(method) => {
+                    Some((operation, *method, path))
+                }
+                _ => None,
+            });
+        for ((operation, method, path), handler) in supported.zip(views) {
+            match self.call(operation, method, path, &handler.security, &mut functions, &mut types) {
                 Ok(call) => view.operations.push(call),
                 Err(reason) => {
                     self.unsupported(
@@ -192,6 +202,7 @@ impl<'a> Builder<'a, '_> {
         operation: &'a Operation,
         method: HttpMethod,
         path: &str,
+        checks: &Checks,
         functions: &mut Scope,
         types: &mut Scope,
     ) -> Result<CallView, String> {
@@ -200,15 +211,31 @@ impl<'a> Builder<'a, '_> {
         members.extend(self.client_body(operation, method)?);
         let responses = self.client_responses(operation, method, types);
         let is_success = |response: &ResponseView| response.kind == "default" || (200..400).contains(&response.first);
+        let credentials = checks.sample_headers();
+        for member in members.iter_mut().filter(|member| member.location == "header") {
+            // A document can declare the header of a scheme as a parameter as well.
+            let mut headers = credentials.iter().flatten();
+            let header = headers.find(|header| header.name.eq_ignore_ascii_case(&member.wire));
+            if let Some(header) = header.filter(|_| member.required) {
+                member.sample = Some(SampleView::new(Value::String(header.value.clone()), &member.ty));
+            }
+        }
         let missing = members.iter().find(|member| member.required && member.sample.is_none());
-        if let Some(member) = missing {
+        let obstacle = missing
+            .map(|member| {
+                format!(
+                    "no value for the {} `{}` could be derived, so the document needs an example",
+                    member.location, member.wire
+                )
+            })
+            .or_else(|| {
+                let is_refused = credentials.is_none();
+                is_refused.then(|| "a function in your handlers checks its credentials".to_owned())
+            });
+        if let Some(reason) = &obstacle {
             self.unsupported(
                 &operation.pointer,
-                format!(
-                    "the test scaffold does not call this operation: no value for the {} `{}` could be derived, so \
-                     the document needs an example",
-                    member.location, member.wire
-                ),
+                format!("the test scaffold does not call this operation: {reason}"),
             );
         }
         Ok(CallView {
@@ -222,7 +249,8 @@ impl<'a> Builder<'a, '_> {
             is_optional: members.iter().all(|member| !member.required),
             accept: accepted_types(&operation.responses),
             has_default: responses.iter().any(|response| response.kind == "default"),
-            is_tested: missing.is_none(),
+            is_tested: obstacle.is_none(),
+            credentials: credentials.unwrap_or_default(),
             refusals: responses.iter().any(is_success).then(|| {
                 let statuses = responses.iter().filter(|response| response.kind == "status");
                 let statuses = statuses.map(|response| response.first);
@@ -399,6 +427,9 @@ impl ClientView {
             }
             if call.is_tested {
                 self.uses.insert("tests");
+                if !call.credentials.is_empty() {
+                    self.uses.insert("credentials");
+                }
                 if !call.members.is_empty() {
                     self.uses.insert("inputs");
                 }

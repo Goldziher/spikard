@@ -18,11 +18,18 @@ RSpec.describe ApiClient do
   # port of the configuration.
   before(:context) do
     port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
-    environment = { "SPIKARD_SERVER_PORT" => port.to_s }
+    environment = {
+      "SPIKARD_SERVER_PORT" => port.to_s{% if credentials %},{% endif %}
+
+{% for credential in credentials %}
+      "{{ credential.variable }}" => {{ credential.sample | string_literal }}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+    }
     handlers = File.join(__dir__, "handlers")
     @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
     wait_until_it_listens(port)
-    @client = described_class.new("http://127.0.0.1:#{port}")
+    @url = "http://127.0.0.1:#{port}"
   end
 
   after(:context) do
@@ -48,7 +55,17 @@ RSpec.describe ApiClient do
 {% for call in client.operations if call.is_tested %}
 
   it {{ call.id | string_literal }} do
-    answer = @client.{{ call.name }}{% if call.members | rejectattr("sample", "none") %}(
+    client = described_class.new(
+      @url{% if call.credentials %},
+      headers: {
+{% for header in call.credentials %}
+        {{ header.name | string_literal }} => {{ header.value | string_literal }}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+      }{% endif %}
+
+    )
+    answer = client.{{ call.name }}{% if call.members | rejectattr("sample", "none") %}(
 {% for member in call.members if member.sample is not none %}
       {{ member.name }}: {% if member.sample.is_scalar %}{{ literal(member.sample.value) }}{% else %}JSON.parse({{ member.sample.json | string_literal }}){% endif %}{% if not loop.last %},{% endif %}
 

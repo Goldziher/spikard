@@ -1,0 +1,118 @@
+// Security 1.0.0
+
+use axum::body::Body;
+use axum::http::{Response, StatusCode};
+use spikard::{AppError, HandlerResult, RequestContext};
+
+use super::routes::{Credentials, Handlers, Security};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn health(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn me(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn admin(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn reports(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn replace_report(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn feed(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn either(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn with_oauth(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn with_oidc(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn with_mtls(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn with_basic(&self, _context: RequestContext) -> HandlerResult {
+        not_implemented()
+    }
+
+    async fn authorize_oauth(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+
+    async fn authorize_oidc(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+
+    async fn authorize_partner_key(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+
+    async fn authorize_client_certificate(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+
+    async fn authorize_basic_auth(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+}
+
+/// What the runtime needs to check credentials, from the environment.
+///
+/// # Errors
+///
+/// Fails when a variable is not set.
+pub fn security() -> Result<Security, AppError> {
+    Ok(Security {
+        bearer_auth: spikard::JwtAuthConfig {
+            enabled: true,
+            secret: Some(required("BEARER_AUTH_JWT_SECRET")?),
+            public_key: None,
+            algorithm: "HS256".to_owned(),
+            audience: None,
+            issuer: None,
+            leeway: 0,
+        },
+        // Separated by commas.
+        api_key: required("API_KEY_KEYS")?
+            .split(',')
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    })
+}
+
+fn required(variable: &str) -> Result<String, AppError> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
+}
+
+fn not_implemented() -> HandlerResult {
+    Response::builder()
+        .status(StatusCode::NOT_IMPLEMENTED)
+        .header("content-type", "application/problem+json")
+        .body(Body::from(
+            r#"{"type":"about:blank","title":"Not Implemented","status":501}"#,
+        ))
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}

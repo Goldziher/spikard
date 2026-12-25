@@ -35,8 +35,31 @@ module Handlers
   def upload_label(shipment_id:)
     raise NotImplementedError, "uploadLabel"
   end
+
+  # Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403.
+  # +_request+ is the request Hash, or +nil+ from a runtime that does not pass it.
+  def authorize_api_key_auth(_request, _scopes)
+    401
+  end
 end
 
-APP = Routes.create_app(Handlers)
+required = lambda do |variable|
+  value = ENV.fetch(variable, "")
+  raise KeyError, "set the environment variable #{variable}" if value.empty?
+
+  value
+end
+
+# What the runtime needs to check credentials, from the environment.
+SECURITY = Routes::Security.new(
+  bearer_auth: Spikard::JwtAuthConfig.new(
+    enabled: true,
+    algorithm: "HS256",
+    leeway: 0,
+    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  )
+)
+
+APP = Routes.create_app(Handlers, SECURITY)
 
 APP.run if $PROGRAM_NAME == __FILE__

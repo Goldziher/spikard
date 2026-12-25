@@ -506,26 +506,30 @@ fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {
 ///
 /// Fails when a route cannot be registered.
 pub fn build_app() -> Result<App, AppError> {
+    let security = security()?;
     let mut app = App::new();
     app.route(
         RouteBuilder::new(Method::Get, "/users")
             .handler_name("listUsers")
             .params_schema_json(parameter_schema("{\"properties\":{\"page\":{\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"pageSize\":{\"maximum\":100,\"minimum\":1,\"source\":\"query\",\"type\":\"integer\"},\"role\":{\"enum\":[\"admin\",\"moderator\",\"user\"],\"source\":\"query\",\"type\":\"string\"},\"sortBy\":{\"enum\":[\"createdAt\",\"name\",\"email\"],\"source\":\"query\",\"type\":\"string\"},\"status\":{\"enum\":[\"active\",\"inactive\",\"suspended\"],\"source\":\"query\",\"type\":\"string\"}},\"required\":[],\"type\":\"object\"}")?)
-            .response_body::<ListUsersResponse200>(),
+            .response_body::<ListUsersResponse200>()
+            .jwt_auth(security.bearer_auth.clone()),
         list_users,
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/users")
             .handler_name("createUser")
             .request_body::<CreateUserInput>()
-            .response_body::<User>(),
+            .response_body::<User>()
+            .jwt_auth(security.bearer_auth.clone()),
         create_user,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/users/{userId}")
             .handler_name("getUserById")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .response_body::<User>(),
+            .response_body::<User>()
+            .jwt_auth(security.bearer_auth.clone()),
         get_user_by_id,
     )?;
     app.route(
@@ -533,20 +537,23 @@ pub fn build_app() -> Result<App, AppError> {
             .handler_name("updateUser")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
             .request_body::<UpdateUserInput>()
-            .response_body::<User>(),
+            .response_body::<User>()
+            .jwt_auth(security.bearer_auth.clone()),
         update_user,
     )?;
     app.route(
         RouteBuilder::new(Method::Delete, "/users/{userId}")
             .handler_name("deleteUser")
-            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?),
+            .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
+            .jwt_auth(security.bearer_auth.clone()),
         delete_user,
     )?;
     app.route(
         RouteBuilder::new(Method::Get, "/users/{userId}/profile")
             .handler_name("getUserProfile")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
-            .response_body::<UserProfile>(),
+            .response_body::<UserProfile>()
+            .jwt_auth(security.bearer_auth.clone()),
         get_user_profile,
     )?;
     app.route(
@@ -554,7 +561,8 @@ pub fn build_app() -> Result<App, AppError> {
             .handler_name("updateUserProfile")
             .params_schema_json(parameter_schema("{\"properties\":{\"userId\":{\"format\":\"uuid\",\"source\":\"path\",\"type\":\"string\"}},\"required\":[\"userId\"],\"type\":\"object\"}")?)
             .request_body::<UpdateProfileInput>()
-            .response_body::<UserProfile>(),
+            .response_body::<UserProfile>()
+            .jwt_auth(security.bearer_auth.clone()),
         update_user_profile,
     )?;
     app.route(
@@ -566,7 +574,8 @@ pub fn build_app() -> Result<App, AppError> {
     )?;
     app.route(
         RouteBuilder::new(Method::Post, "/auth/logout")
-            .handler_name("logout"),
+            .handler_name("logout")
+            .jwt_auth(security.bearer_auth.clone()),
         logout,
     )?;
     Ok(app)

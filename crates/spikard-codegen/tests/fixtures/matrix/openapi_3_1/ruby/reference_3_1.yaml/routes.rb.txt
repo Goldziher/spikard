@@ -9,12 +9,35 @@ require_relative "models"
 module Routes
   # One method for every operation. The handlers have to define all of them.
   OPERATIONS = [:list_shipments, :create_shipment, :head_shipments_shipment_id_label, :upload_label].freeze
+  # The methods that check credentials. The handlers have to define these too.
+  HOOKS = [:authorize_api_key_auth].freeze
+
+  # What the runtime needs to check credentials: how to verify tokens, and the keys that are accepted.
+  Security = Struct.new(:bearer_auth, keyword_init: true) do
+    # Keeps the secrets out of logs.
+    def inspect
+      "#<Security>"
+    end
+    alias_method :to_s, :inspect
+  end
 
   module_function
 
+  # The answer to a request that an +authorize+ method refuses. Only 200 lets a request in.
+  def refusal(status)
+    return if status == 200
+
+    code, title = status == 403 ? [403, "Forbidden"] : [401, "Unauthorized"]
+    {
+      status_code: code,
+      content: { type: "about:blank", title: title, status: code },
+      headers: { "content-type" => "application/problem+json" }
+    }
+  end
+
   # The application with a route for every operation. Fails when a handler is missing.
-  def create_app(api_handlers)
-    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+  def create_app(api_handlers, security)
+    missing = (OPERATIONS + HOOKS).reject { |operation| api_handlers.respond_to?(operation) }
     raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
 
     app = Spikard::App.new

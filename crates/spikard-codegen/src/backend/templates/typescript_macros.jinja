@@ -32,6 +32,17 @@ z.object({
 {% endfor %}
 }){% if type_.others == "forbid" %}.strict(){% elif type_.others == "keep" %}{% if type_.extra is none %}.passthrough(){% else %}.catchall({{ schema(type_.extra) }}){% endif %}{% endif %}
 {%- endmacro %}
+{# A schema for the values of the tag that select a variant. #}
+{% macro tag(variant) %}
+{% if variant.tags | length == 1 %}z.literal({{ variant.tags[0] | string_literal }}){% else %}z.enum([{% for value in variant.tags %}{{ value | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]){% endif %}
+{%- endmacro %}
+{# A recursive schema has no `extend`, because its type is stated and not inferred. #}
+{% macro variant(type_, variant) %}
+{% if not type_.tag or not variant.recursive and not variant.open %}{{ schema(variant.ty) }}{% elif variant.recursive %}z.intersection(z.object({ {{ key(type_.tag.wire, type_.tag.word) }}: {{ tag(variant) }} }).passthrough(), {{ schema(variant.ty) }}){% else %}{{ schema(variant.ty) }}.extend({ {{ key(type_.tag.wire, type_.tag.word) }}: {{ tag(variant) }} }){% endif %}
+{%- endmacro %}
+{% macro union(type_) %}
+{% if type_.tag and not type_.variants | selectattr("recursive") %}z.discriminatedUnion({{ type_.tag.wire | string_literal }}, {% else %}z.union({% endif %}[{% for item in type_.variants %}{{ variant(type_, item) }}{% if not loop.last %}, {% endif %}{% endfor %}])
+{%- endmacro %}
 {% macro definition(type_) %}
-{% if type_.kind == "struct" %}{{ object(type_) }}{% elif type_.kind == "enum" %}{% if not type_.values %}z.unknown(){% elif type_.base == "string" %}z.enum([{% for value in type_.values %}{{ value.value | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]){% elif type_.values | length == 1 %}z.literal({{ literal(type_.values[0].value) }}){% else %}z.union([{% for value in type_.values %}z.literal({{ literal(value.value) }}){% if not loop.last %}, {% endif %}{% endfor %}]){% endif %}{% elif type_.kind == "union" %}z.union([{% for variant in type_.variants %}{{ schema(variant.ty) }}{% if not loop.last %}, {% endif %}{% endfor %}]){% else %}{{ schema(type_.target) }}{% endif %}
+{% if type_.kind == "struct" %}{{ object(type_) }}{% elif type_.kind == "enum" %}{% if not type_.values %}z.unknown(){% elif type_.base == "string" %}z.enum([{% for value in type_.values %}{{ value.value | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}]){% elif type_.values | length == 1 %}z.literal({{ literal(type_.values[0].value) }}){% else %}z.union([{% for value in type_.values %}z.literal({{ literal(value.value) }}){% if not loop.last %}, {% endif %}{% endfor %}]){% endif %}{% elif type_.kind == "union" %}{{ union(type_) }}{% else %}{{ schema(type_.target) }}{% endif %}
 {%- endmacro %}
