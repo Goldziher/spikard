@@ -33,7 +33,8 @@ use std::sync::Arc;
 ///    extensions. The later steps keep the method and the URI of the client;
 /// 3. calls `next`;
 /// 4. runs the `on_response` hooks with [`on_response::run`], unless step 13 did;
-/// 5. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx, and for a panic. A
+/// 5. renders a failure of the server again with [`explain_failure`];
+/// 6. runs [`run_error_hooks`] for a response that carries [`FailureInfo`], or whose status is 5xx, and for a panic. A
 ///    404 or 405 without a route, and a 4xx that the handler returned, are not failures.
 ///
 /// A hook that answers skips to the `on_response` hooks. `on_error` runs for its response only when the status is 5xx.
@@ -42,7 +43,8 @@ use std::sync::Arc;
 /// the `on_request` hooks left it, without the body and the claims.
 pub(crate) async fn run(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::OnRequest);
-    let hooks = Arc::clone(&state.policy_of(request.extensions()).hooks);
+    let policy = state.policy_of(request.extensions());
+    let hooks = Arc::clone(&policy.hooks);
     let (mut parts, body) = request.into_parts();
     let (path_params, invalid_path) = match path_params(&mut parts).await {
         Ok(params) => (params, None),
@@ -57,8 +59,10 @@ pub(crate) async fn run(State(state): State<LayerState>, request: Request, next:
         if let Some(error) = invalid_path {
             return error.into_axum();
         }
+        let id = parts.extensions.get::<RequestIdCell>().cloned();
         parts.extensions.insert(data);
-        return next.run(Request::from_parts(parts, body)).await;
+        let response = next.run(Request::from_parts(parts, body)).await;
+        return explain_failure(response, id.as_ref(), policy.expose_error_details);
     }
 
     let mut seen = data.clone();
@@ -81,6 +85,7 @@ pub(crate) async fn run(State(state): State<LayerState>, request: Request, next:
         }
     };
     let response = catch_panic_for_hooks(&cells, steps).await;
+    let response = explain_failure(response, cells.get(), policy.expose_error_details);
     run_on_error(hooks.on_error_hooks(), response, &seen).await
 }
 
@@ -165,6 +170,30 @@ fn write_back(parts: &mut Parts, mut data: RequestData, body: Body) -> (RequestD
     parts.extensions.extend(data.extensions().clone());
     data.extensions_mut().clone_from(&parts.extensions);
     (data, body)
+}
+
+/// Render the document of a failure of the server again, now that the request is known: with the request ID, and with
+/// the cause if `ServerConfig::expose_error_details` is on.
+///
+/// A problem that the handler or a hook chose stays as it is.
+fn explain_failure(response: Response, id: Option<&RequestIdCell>, expose_details: bool) -> Response {
+    let id = id.and_then(|cell| cell.0.get());
+    let Some(FailureInfo(error)) = response.extensions().get::<FailureInfo>().cloned() else {
+        return response;
+    };
+    let is_described_by_the_server = error.status().is_server_error() && !matches!(&*error, Error::Problem(_));
+    if !is_described_by_the_server || (id.is_none() && !expose_details) {
+        return response;
+    }
+
+    let mut problem = error.to_client_problem(expose_details);
+    if let Some(id) = id {
+        problem = problem.with_request_id(id);
+    }
+    let (mut parts, _) = response.into_parts();
+    parts.headers.remove(CONTENT_LENGTH);
+    let body = into_axum(Error::from(problem).to_response()).into_body();
+    Response::from_parts(parts, body)
 }
 
 /// Run the `on_error` hooks, if the response reports a failure.

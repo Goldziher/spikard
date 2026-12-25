@@ -269,6 +269,38 @@ impl Error {
         ProblemDetails::from_code(self.code()).with_detail(detail)
     }
 
+    /// [`to_problem`](Self::to_problem), and with `expose_details` also the cause of a failure of the server.
+    ///
+    /// This is the only place that puts a cause in a document for the client. `expose_details` is
+    /// `ServerConfig::expose_error_details`.
+    pub(crate) fn to_client_problem(&self, expose_details: bool) -> ProblemDetails {
+        let problem = self.to_problem();
+        if !expose_details || !self.status().is_server_error() || matches!(self, Self::Problem(_)) {
+            return problem;
+        }
+        let problem = problem.with_detail(self.with_causes());
+        match self {
+            Self::ResponseValidation { errors } => problem.with_errors(errors.clone()),
+            _ => problem,
+        }
+    }
+
+    /// The text of the error and of everything behind it.
+    fn with_causes(&self) -> String {
+        let mut text = self.to_string();
+        let mut source = std::error::Error::source(self);
+        while let Some(cause) = source {
+            let cause_text = cause.to_string();
+            // ~keep Some error types repeat their source in their own text.
+            if !text.ends_with(&cause_text) {
+                text.push_str(": ");
+                text.push_str(&cause_text);
+            }
+            source = cause.source();
+        }
+        text
+    }
+
     /// Log a failure of the server with its cause, which [`to_problem`](Self::to_problem) hides. An error with
     /// another status logs nothing.
     ///
@@ -791,6 +823,38 @@ mod tests {
             }
         }
         assert_eq!(examined, 7);
+    }
+
+    #[test]
+    fn only_the_switch_adds_the_cause_of_a_server_failure() {
+        let document = |problem: ProblemDetails| serde_json::to_value(problem).expect("a problem serializes");
+        for (error, status, code) in every_variant() {
+            let hidden = document(error.to_client_problem(false));
+            let exposed = document(error.to_client_problem(true));
+
+            assert_eq!(hidden, document(error.to_problem()), "{code}");
+            assert_eq!(exposed["status"], status, "{code}");
+            assert_eq!(exposed["code"], hidden["code"], "{code}");
+            if !error.status().is_server_error() || matches!(error, Error::Problem(_)) {
+                assert_eq!(exposed, hidden, "{code}");
+            }
+        }
+
+        let problem = Error::internal("cannot open orders.db").to_client_problem(true);
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("the handler failed: cannot open orders.db")
+        );
+
+        let problem = Error::ResponseValidation {
+            errors: vec![marked_field_error()],
+        }
+        .to_client_problem(true);
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("the response does not match its schema: 1 error(s)")
+        );
+        assert_eq!(problem.errors.len(), 1);
     }
 
     #[test]

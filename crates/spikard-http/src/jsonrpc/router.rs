@@ -107,7 +107,8 @@ impl JsonRpcRouter {
     /// 5. Returning appropriately formatted responses
     ///
     /// An answer with a 4xx or 5xx status is an error response too. A 4xx has the body of the answer in
-    /// `error.data.details`; the body of a 5xx is not sent.
+    /// `error.data.details`; the body of a 5xx is not sent. For an error of the handler, `details` has the cause only
+    /// when `ServerConfig::expose_error_details` is on.
     ///
     /// The `on_error` hooks run for a call that fails, as they do for an HTTP request, and receive the call with its
     /// `params` as the body. The response they return is not used, because the call answers with an error object. They
@@ -168,6 +169,7 @@ impl JsonRpcRouter {
             seen
         });
 
+        let expose_details = runtime.policy.expose_error_details;
         let (error, details) = match call_route(&runtime, call_data).await {
             Ok(response) => {
                 let status = response.status();
@@ -179,13 +181,13 @@ impl JsonRpcRouter {
                 let details = if status.is_client_error() {
                     body
                 } else {
-                    serde_json::json!(error.to_problem().detail)
+                    serde_json::json!(error.to_client_problem(expose_details).detail)
                 };
                 (error, details)
             }
             Err(error) => {
                 error.log_failure();
-                let details = serde_json::json!(error.to_problem().detail);
+                let details = serde_json::json!(error.to_client_problem(expose_details).detail);
                 (error, details)
             }
         };

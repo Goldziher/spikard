@@ -24,8 +24,8 @@ pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<Span>>);
 ///
 /// Records [`Step::PanicShield`](super::Step::PanicShield), inserts an empty [`RequestIdCell`](super::RequestIdCell)
 /// and an empty [`RequestSpanCell`], and runs `next` inside `tower_http::catch_panic::CatchPanic`, whose responder
-/// holds a clone of both. The body of the response has no text of the panic. The log has it, in the span of the
-/// request.
+/// holds a clone of both. The body of the response has no text of the panic, unless
+/// `ServerConfig::expose_error_details` is on. The log has it, in the span of the request.
 pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::PanicShield);
 
@@ -35,8 +35,11 @@ pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Re
     extensions.insert(id.clone());
     extensions.insert(span.clone());
 
-    let respond =
-        move |payload: Box<dyn Any + Send + 'static>| panic_response(payload.as_ref(), Some(&id), Some(&span));
+    // ~keep The policy of the route is not selected yet. This setting is the same for every route.
+    let expose_details = state.policies.default_policy().expose_error_details;
+    let respond = move |payload: Box<dyn Any + Send + 'static>| {
+        panic_response(payload.as_ref(), Some(&id), Some(&span), expose_details)
+    };
     match CatchPanic::custom(next, respond).oneshot(request).await {
         Ok(response) => response.map(Body::new),
         Err(never) => match never {},
@@ -45,26 +48,32 @@ pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Re
 
 /// Answer a panic of `steps` like [`catch_panic`], inside step 7, so that the `on_error` hooks receive it.
 ///
-/// `extensions` are those of the request, with the cells of step 1.
+/// `extensions` are those of the request, with the cells of step 1. Step 7 adds the text of the panic, if the client may
+/// have it.
 pub(super) async fn catch_panic_for_hooks(
     extensions: &Extensions,
     steps: impl Future<Output = Response> + Send,
 ) -> Response {
     match AssertUnwindSafe(steps).catch_unwind().await {
         Ok(response) => response,
-        Err(payload) => panic_response(payload.as_ref(), extensions.get(), extensions.get()),
+        Err(payload) => panic_response(payload.as_ref(), extensions.get(), extensions.get(), false),
     }
 }
 
 /// The problem of a panic. The step that returns it can be outside step 2, so the request ID is added here.
-fn panic_response(payload: &(dyn Any + Send), id: Option<&RequestIdCell>, span: Option<&RequestSpanCell>) -> Response {
+fn panic_response(
+    payload: &(dyn Any + Send),
+    id: Option<&RequestIdCell>,
+    span: Option<&RequestSpanCell>,
+    expose_details: bool,
+) -> Response {
     let error = Error::from_panic(payload);
     let span = span.and_then(|cell| cell.0.get()).cloned().unwrap_or_else(Span::none);
     span.record("http.response.status_code", error.status().as_u16());
     span.in_scope(|| error.log_failure());
 
     let id = id.and_then(|cell| cell.0.get());
-    let mut problem = error.to_problem();
+    let mut problem = error.to_client_problem(expose_details);
     if let Some(id) = id {
         problem = problem.with_request_id(id);
     }
