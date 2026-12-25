@@ -256,6 +256,26 @@ def test_a_table_entry_without_an_example_fails(examples, capsys):
     assert "rust/sse has no main.rs" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("files", [("main.py", "README.md"), ("main.py",), ("README.md",)])
+def test_a_directory_without_the_entry_point_and_a_count_fails(examples, capsys, files):
+    folder = examples / "python/validation"
+    folder.mkdir()
+    for file in files:
+        (folder / file).write_text("", encoding="utf-8")
+    cases = (PASSING.format("auth", "a"), PASSING.format("auth", "b"), PASSING.format("hello-world", "c"))
+    assert check_python(examples, *cases) == 1
+    errors = capsys.readouterr().err
+    assert "python/validation is not in test-counts.toml" in errors
+    assert "python/validation has no app.py" in errors
+
+
+@pytest.mark.parametrize("name", [".pytest_cache", "__pycache__", "node_modules", "support", "test", "tests"])
+def test_a_directory_without_examples_is_not_an_example(examples, name):
+    (examples / "python" / name).mkdir()
+    expected = run_tests.expected_counts(examples, "python")
+    assert run_tests.layout_problems(examples, "python", expected) == []
+
+
 @pytest.mark.parametrize("rows", ["", "auth = 0", "auth = true"])
 def test_an_empty_or_invalid_table_is_an_error(examples, rows):
     write_table(examples, rows)

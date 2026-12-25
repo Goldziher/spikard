@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 EXAMPLES = Path(__file__).resolve().parent
 REPORT = "@REPORT@"
 INSTALLED = {"_build", "bin", "deps", "node_modules", "obj", "target", "vendor"}
+# Directories next to the examples of a language that hold no example. ~keep
+SUPPORT = {"__pycache__", "internal", "support", "test", "tests"}
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 WORD_START = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 TRX = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
@@ -221,9 +223,17 @@ def layout_problems(examples: Path, name: str, expected: dict[str, int]) -> list
     """Compare the example directories with the table and check the files of each."""
     language = LANGUAGES[name]
     root = examples / name
-    found = {path.parent.name for path in root.glob(f"*/{language.entry_point}")}
+    found = {
+        path.name
+        for path in root.iterdir()
+        if path.is_dir() and path.name not in INSTALLED | SUPPORT and not path.name.startswith(".")
+    }
     problems = [f"{name}/{topic} is not in test-counts.toml" for topic in sorted(found - expected.keys())]
-    problems += [f"{name}/{topic} has no {language.entry_point}" for topic in sorted(expected.keys() - found)]
+    problems += [
+        f"{name}/{topic} has no {language.entry_point}"
+        for topic in sorted(expected.keys() | found)
+        if not (root / topic / language.entry_point).is_file()
+    ]
     problems += [
         f"{name}/{topic} has no README.md" for topic in sorted(found) if not (root / topic / "README.md").is_file()
     ]
