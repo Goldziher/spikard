@@ -92,6 +92,7 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -204,7 +205,7 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: pypi
+    environment: release
     permissions:
       contents: read
       id-token: write

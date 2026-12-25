@@ -17,6 +17,10 @@ For publish.yaml:
 7. The GitHub release waits for the verification of every registry before it. The Homebrew jobs run for a stable version
    only, because the tap has one formula.
 
+For plugin-artifacts.yaml, which a maintainer starts by hand:
+   Every job that publishes with an identity token runs in the `release` environment, as in rule 3. PyPI and npm match
+   the environment of the token against their trusted publisher.
+
 For release-rehearsal.yaml:
 8. It cannot publish. No job names a secret or an environment, calls another workflow, or holds a write permission other
    than the two in REHEARSAL_WRITES. It runs on a schedule and by hand, every job of rehearsal.REHEARSALS exists, and
@@ -48,6 +52,7 @@ PUSH_ONLY = "${{ github.event_name == 'push' }}"
 # A release candidate skips these jobs, and a rehearsal does too. ~keep
 STABLE_ONLY = "${{ github.event_name == 'push' && needs.prepare.outputs.prerelease == 'false' }}"
 EVENTS = {"push", "workflow_dispatch"}
+PLUGINS = "plugin-artifacts.yaml"
 REHEARSAL = "release-rehearsal.yaml"
 REHEARSAL_EVENTS = {"schedule", "workflow_dispatch"}
 # `actions` starts publish.yaml by hand, which never publishes; `issues` reports a failure. ~keep
@@ -251,6 +256,21 @@ def check_downloads(root: Path) -> tuple[int, list[str]]:
     return downloads, errors
 
 
+def check_plugins(root: Path) -> tuple[int, list[str]]:
+    """The environment of the jobs that publish a plugin package; their number comes first."""
+    path = f".github/workflows/{PLUGINS}"
+    if not (root / path).is_file():
+        return 0, [f"{path} does not exist"]
+    jobs = yaml.safe_load((root / path).read_text(encoding="utf-8"))["jobs"]
+    publishing = [name for name, job in jobs.items() if (job.get("permissions") or {}).get("id-token") == "write"]
+    errors = [
+        f"{path}: job {name} publishes outside the `{ENVIRONMENT}` environment"
+        for name in publishing
+        if jobs[name].get("environment") != ENVIRONMENT
+    ]
+    return len(publishing), errors or ([] if publishing else [f"{path}: found no publish job"])
+
+
 def check_rehearsal(root: Path) -> tuple[int, list[str]]:
     """Rule 8; the number of jobs comes first."""
     path = f".github/workflows/{REHEARSAL}"
@@ -300,11 +320,14 @@ def main(argv: list[str]) -> int:
             errors += problems
     rehearsal_jobs, problems = check_rehearsal(root)
     errors += problems
+    plugin_jobs, problems = check_plugins(root)
+    errors += problems
     downloads, problems = check_downloads(root)
     errors += problems
     print(
         f"examined {job_count} jobs in {len(files)} publish workflows, simulated {failures} failing jobs, "
-        f"checked {artifact_steps} artifact steps, {downloads} downloads and {rehearsal_jobs} rehearsal jobs, "
+        f"checked {artifact_steps} artifact steps, {downloads} downloads, {plugin_jobs} plugin publish jobs "
+        f"and {rehearsal_jobs} rehearsal jobs, "
         f"found {len(errors)} errors"
     )
     if not (job_count and failures and artifact_steps and downloads):

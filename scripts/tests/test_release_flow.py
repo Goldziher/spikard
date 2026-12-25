@@ -70,7 +70,8 @@ class ReleaseFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / ".github/workflows"
             target.mkdir(parents=True)
-            for source in (*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.REHEARSAL):
+            others = (WORKFLOWS / check_release_flow.REHEARSAL, WORKFLOWS / check_release_flow.PLUGINS)
+            for source in (*WORKFLOWS.glob("publish*.yaml"), *others):
                 shutil.copy(source, target)
             before = (target / file).read_text(encoding="utf-8")
             after = edit(before)
@@ -133,6 +134,23 @@ class ReleaseFlowTests(unittest.TestCase):
                 code, errors = self.check(edit)
                 assert code == 1
                 assert f"job {name} gives Homebrew users a release candidate" in errors
+
+    def test_a_plugin_published_outside_the_release_environment_fails(self) -> None:
+        """Both registry jobs of the plugin workflow, with another environment and with none."""
+        file = check_release_flow.PLUGINS
+        for name in ("publish-plugin-opencode", "publish-plugin-hermes"):
+            for environment in ("    environment: pypi\n", ""):
+                with self.subTest(job=name, environment=environment):
+
+                    def edit(text: str, name: str = name, environment: str = environment) -> str:
+                        before, job, after = text.partition(f"\n  {name}:\n")
+                        return before + job + after.replace("    environment: release\n", environment, 1)
+
+                    code, errors = self.check(edit, file)
+                    assert code == 1
+                    assert f"job {name} publishes outside the `release` environment" in errors
+        code, errors = self.check(lambda text: text.replace("id-token: write", "id-token: none"), file)
+        assert (code, "found no publish job" in errors) == (1, True)
 
     def test_a_publish_job_that_ignores_failures_fails(self) -> None:
         """`!cancelled()` turns off the default that skips a job after a failure."""
