@@ -1,10 +1,11 @@
 //! Python `AsyncAPI` code generation.
 
 use anyhow::{Result, bail};
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, python};
 
-use super::base::sanitize_identifier;
+use crate::codegen::common::python_bool;
+
 use super::{AsyncApiGenerator, ChannelInfo, ChannelMessage};
 
 /// Python `AsyncAPI` code generator
@@ -64,13 +65,11 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
         code.push_str("    \"\"\"Main entry point\"\"\"\n");
         code.push_str("    # Default URI - override with environment variable\n");
         code.push_str("    import os\n");
-        code.push_str("    uri = os.getenv('URI', 'ws://localhost:8000");
-
-        if let Some(first_channel) = channels.first() {
-            code.push_str(&first_channel.path);
-        }
-
-        code.push_str("')\n");
+        let first_path = channels.first().map_or("", |channel| channel.path.as_str());
+        code.push_str(&format!(
+            "    uri = os.getenv(\"URI\", {})\n",
+            python::string_literal(&format!("ws://localhost:8000{first_path}"))
+        ));
         code.push_str("    print(f\"Connecting to {uri}...\")\n");
 
         code.push_str("\n\nif __name__ == \"__main__\":\n");
@@ -146,7 +145,7 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
             if protocol == "websocket" {
                 code.push_str(&generate_channel_message_models(channel));
             }
-            let handler_name = format!("{}_handler", sanitize_identifier(&channel.name));
+            let handler_name = python::identifier(&format!("{} handler", channel.name), IdentifierKind::Function);
             let message_description = if channel.messages.is_empty() {
                 "messages".to_string()
             } else {
@@ -156,12 +155,10 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
             match protocol {
                 "websocket" => {
                     let payload_type = python_channel_payload_type(channel);
-                    code.push_str(&format!("@websocket(\"{}\")\n", channel.path));
+                    code.push_str(&format!("@websocket({})\n", python::string_literal(&channel.path)));
                     code.push_str(&format!("async def {handler_name}(message: object) -> object:\n"));
-                    code.push_str(&format!(
-                        "    \"\"\"Handles {} on {}.\"\"\"\n",
-                        message_description, channel.path
-                    ));
+                    let summary = format!("Handles {} on {}.", message_description, channel.path);
+                    code.push_str(&format!("    {}\n", python::docstring(&summary, 4)));
                     if let Some(payload_type) = payload_type {
                         code.push_str(&format!(
                             "    parsed: {payload_type} = msgspec.convert(message, type={payload_type})\n"
@@ -174,12 +171,10 @@ impl AsyncApiGenerator for PythonAsyncApiGenerator {
                     }
                 }
                 "sse" => {
-                    code.push_str(&format!("@sse(\"{}\")\n", channel.path));
+                    code.push_str(&format!("@sse({})\n", python::string_literal(&channel.path)));
                     code.push_str(&format!("async def {handler_name}() -> Any:\n"));
-                    code.push_str(&format!(
-                        "    \"\"\"Streams events for {} on {}.\"\"\"\n",
-                        message_description, channel.path
-                    ));
+                    let summary = format!("Streams events for {} on {}.", message_description, channel.path);
+                    code.push_str(&format!("    {}\n", python::docstring(&summary, 4)));
                     code.push_str("    yield {\"message\": \"replace with real event\"}\n\n");
                 }
                 _ => {}
@@ -235,14 +230,11 @@ fn python_channel_payload_type(channel: &ChannelInfo) -> Option<String> {
 }
 
 fn python_channel_union_name(channel: &ChannelInfo) -> String {
-    format!("{}Message", channel.name.to_pascal_case())
+    type_identifier(&format!("{} message", channel.name))
 }
 
 fn python_message_type_name(channel: &ChannelInfo, message: &ChannelMessage) -> String {
-    format!(
-        "{}Payload",
-        format!("{}_{}", channel.name, message.schema_name).to_pascal_case()
-    )
+    type_identifier(&format!("{} {} payload", channel.name, message.schema_name))
 }
 
 fn channel_needs_type_alias(channel: &ChannelInfo) -> bool {
@@ -343,13 +335,13 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
 
     for (field_name, field_schema) in object_properties(schema) {
         if schema_has_named_object_shape(field_schema) {
-            let nested_name = format!("{type_name}{}", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{type_name} {field_name}"));
             code.push_str(&generate_named_schema(&nested_name, field_schema));
             code.push('\n');
         } else if let Some(items) = field_schema.get("items")
             && schema_has_named_object_shape(items)
         {
-            let nested_name = format!("{type_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{type_name} {field_name} item"));
             code.push_str(&generate_named_schema(&nested_name, items));
             code.push('\n');
         }
@@ -365,17 +357,19 @@ fn generate_named_schema(type_name: &str, schema: &Value) -> String {
 
         let required = required_field_names(schema);
         for (field_name, field_schema) in properties {
-            let python_name = sanitize_python_field_name(field_name);
+            let python_name = field_identifier(field_name);
             let is_required = required.iter().any(|required_name| required_name == field_name);
             let field_type = schema_to_python_type(type_name, field_name, field_schema, is_required);
             if python_name != *field_name {
                 if is_required {
                     code.push_str(&format!(
-                        "    {python_name}: {field_type} = msgspec.field(name={field_name:?})\n"
+                        "    {python_name}: {field_type} = msgspec.field(name={})\n",
+                        python::string_literal(field_name)
                     ));
                 } else {
                     code.push_str(&format!(
-                        "    {python_name}: {field_type} = msgspec.field(default=None, name={field_name:?})\n"
+                        "    {python_name}: {field_type} = msgspec.field(default=None, name={})\n",
+                        python::string_literal(field_name)
                     ));
                 }
             } else if is_required {
@@ -412,7 +406,7 @@ fn schema_to_python_type(parent_name: &str, field_name: &str, schema: &Value, re
                     .get("items")
                     .map(|items| {
                         if schema_has_named_object_shape(items) {
-                            format!("{parent_name}{}Item", field_name.to_pascal_case())
+                            type_identifier(&format!("{parent_name} {field_name} item"))
                         } else {
                             schema_to_python_type(parent_name, field_name, items, true)
                         }
@@ -422,7 +416,7 @@ fn schema_to_python_type(parent_name: &str, field_name: &str, schema: &Value, re
             }
             Some("object") => {
                 if schema_has_named_object_shape(schema) {
-                    format!("{parent_name}{}", field_name.to_pascal_case())
+                    type_identifier(&format!("{parent_name} {field_name}"))
                 } else {
                     "dict[str, Any]".to_string()
                 }
@@ -440,8 +434,8 @@ fn schema_to_python_type(parent_name: &str, field_name: &str, schema: &Value, re
 
 fn literal_type_for_value(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("Literal[{value:?}]"),
-        Value::Bool(value) => format!("Literal[{value}]"),
+        Value::String(value) => format!("Literal[{}]", python::string_literal(value)),
+        Value::Bool(value) => format!("Literal[{}]", python_bool(*value)),
         Value::Number(value) => format!("Literal[{value}]"),
         _ => "Any".to_string(),
     }
@@ -454,11 +448,19 @@ fn literal_type_for_values(values: &[Value]) -> String {
 
 fn literal_value_fragment(value: &Value) -> String {
     match value {
-        Value::String(value) => format!("{value:?}"),
-        Value::Bool(value) => value.to_string(),
+        Value::String(value) => python::string_literal(value).to_string(),
+        Value::Bool(value) => python_bool(*value).to_string(),
         Value::Number(value) => value.to_string(),
         _ => "None".to_string(),
     }
+}
+
+fn type_identifier(text: &str) -> String {
+    python::identifier(text, IdentifierKind::Type).to_string()
+}
+
+fn field_identifier(name: &str) -> String {
+    python::identifier(name, IdentifierKind::Variable).to_string()
 }
 
 fn object_properties(schema: &Value) -> Vec<(&str, &Value)> {
@@ -488,16 +490,6 @@ fn schema_has_named_object_shape(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_some_and(|properties| !properties.is_empty())
-}
-
-fn sanitize_python_field_name(name: &str) -> String {
-    let candidate = name.to_snake_case();
-    match candidate.as_str() {
-        "type" => "type_".to_string(),
-        "match" => "match_".to_string(),
-        "class" => "class_".to_string(),
-        _ => candidate,
-    }
 }
 
 #[cfg(test)]
@@ -565,18 +557,10 @@ mod tests {
 
         let code = generator.generate_handler_app(&channels, "websocket").unwrap();
         assert!(code.contains("Payload(msgspec.Struct"));
-        assert!(code.contains("type_: Literal[\"chatEvent\"] = msgspec.field(name=\"type\")"));
+        assert!(code.contains("type: Literal[\"chatEvent\"]"));
         assert!(code.contains("room_id: UUID | None = msgspec.field(default=None, name=\"roomId\")"));
         assert!(code.contains("parsed: "));
         assert!(code.contains("msgspec.convert(message, type="));
         assert!(code.contains("return msgspec.to_builtins(parsed)"));
-    }
-
-    #[test]
-    fn test_sanitize_identifier() {
-        assert_eq!(sanitize_identifier("hello-world"), "hello_world");
-        assert_eq!(sanitize_identifier("123start"), "_123start");
-        assert_eq!(sanitize_identifier("__double__"), "double");
-        assert_eq!(sanitize_identifier("CAPS"), "caps");
     }
 }

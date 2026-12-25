@@ -2,8 +2,8 @@
 
 use crate::codegen::common::ensure_trailing_newline;
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::{Map, Number, Value};
+use spikard_codegen::escape::{IdentifierKind, Language, elixir};
 use std::collections::BTreeMap;
 
 use crate::codegen::openrpc::spec_parser::{OpenRpcSpec, resolve_schema, schema_ref_name};
@@ -29,13 +29,16 @@ impl OpenRpcGenerator for ElixirOpenRpcGenerator {
             code.push_str(&generate_types_module(spec, &types_module_name));
         }
 
+        let moduledoc = elixir::docstring(
+            &format!(
+                "JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\nGenerated from: {} v{}",
+                spec.info.title, spec.info.version
+            ),
+            2,
+        );
         code.push_str(&format!(
             r#"defmodule {module_name} do
-  @moduledoc """
-  JSON-RPC 2.0 handlers generated from OpenRPC specification.
-
-  Generated from: {} v{}
-  """
+  @moduledoc {moduledoc}
 
   use Spikard.Router
 
@@ -89,14 +92,13 @@ impl OpenRpcGenerator for ElixirOpenRpcGenerator {
   defp dispatch(method_name, params, request_id) do
     case method_name do
 "#,
-            spec.info.title, spec.info.version
         ));
 
         for method in &spec.methods {
             let handler_name = handler_name(&method.name);
             code.push_str(&format!(
-                "      \"{}\" ->\n        case Handlers.{}(params) do\n          {{:ok, result}} -> success_response(result, request_id)\n          {{:error, code, message, data}} -> error_response(code, message, request_id, data)\n        end\n",
-                escape_string(&method.name),
+                "      {} ->\n        case Handlers.{}(params) do\n          {{:ok, result}} -> success_response(result, request_id)\n          {{:error, code, message, data}} -> error_response(code, message, request_id, data)\n        end\n",
+                elixir::string_literal(&method.name),
                 handler_name
             ));
         }
@@ -145,18 +147,18 @@ end
                 .params
                 .iter()
                 .filter(|param| param.required)
-                .map(|param| format!("\"{}\"", escape_string(&param.name)))
+                .map(|param| elixir::string_literal(&param.name).to_string())
                 .collect::<Vec<_>>();
 
             code.push_str(&format!(
-                "  @typedoc \"Parameters for {}.\"\n  @type {} :: {}\n\n",
-                escape_string(&method.name),
+                "  @typedoc {}\n  @type {} :: {}\n\n",
+                elixir::string_literal(&format!("Parameters for {}.", method.name)),
                 params_type_name,
                 schema_to_typespec(spec, &params_schema(method), false, Some("Types"))
             ));
             code.push_str(&format!(
-                "  @typedoc \"Result for {}.\"\n  @type {} :: {}\n",
-                escape_string(&method.name),
+                "  @typedoc {}\n  @type {} :: {}\n",
+                elixir::string_literal(&format!("Result for {}.", method.name)),
                 result_type_name,
                 schema_to_typespec(spec, &method.result.schema, false, Some("Types"))
             ));
@@ -217,30 +219,25 @@ end
 }
 
 fn root_module_name(spec: &OpenRpcSpec) -> String {
-    let base = spec
-        .info
-        .title
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-
-    match base.as_str() {
-        "" => "GeneratedJsonRpc".to_string(),
-        value => format!("{}JsonRpc", value.to_pascal_case()),
-    }
+    let title = spec.info.title.as_str();
+    let title = if title.contains(char::is_alphanumeric) {
+        title
+    } else {
+        "Generated"
+    };
+    elixir::identifier(&format!("{title} json rpc"), IdentifierKind::Type).to_string()
 }
 
 fn handler_name(method_name: &str) -> String {
-    format!("handle_{}", method_name.replace(['.', '-'], "_").to_snake_case())
+    elixir::identifier(&format!("handle {method_name}"), IdentifierKind::Function).to_string()
 }
 
 fn method_type_name(method_name: &str) -> String {
-    method_name.replace(['.', '-'], "_").to_snake_case()
+    elixir::identifier(method_name, IdentifierKind::Function).to_string()
 }
 
 fn component_type_name(component_name: &str) -> String {
-    component_name.to_snake_case()
+    elixir::identifier(component_name, IdentifierKind::Function).to_string()
 }
 
 fn generate_types_module(spec: &OpenRpcSpec, module_name: &str) -> String {
@@ -256,8 +253,8 @@ fn generate_types_module(spec: &OpenRpcSpec, module_name: &str) -> String {
 
     for (name, schema) in components {
         code.push_str(&format!(
-            "  @typedoc \"OpenRPC schema for {}.\"\n  @type {} :: {}\n\n",
-            escape_string(&name),
+            "  @typedoc {}\n  @type {} :: {}\n\n",
+            elixir::string_literal(&format!("OpenRPC schema for {name}.")),
             component_type_name(&name),
             schema_to_typespec(spec, schema, false, None)
         ));
@@ -296,14 +293,11 @@ fn schema_uses_component_ref(schema: &Value) -> bool {
 }
 
 fn json_key_typespec(name: &str) -> String {
-    let is_plain_atom = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     // The Elixir compiler warns about quotes that an atom does not need.
-    if is_plain_atom {
-        format!(":{name}")
-    } else {
-        format!(":\"{}\"", escape_string(name))
-    }
+    let atom = Language::Elixir
+        .word(name)
+        .unwrap_or_else(|| elixir::string_literal(name));
+    format!(":{atom}")
 }
 
 fn schema_to_typespec(spec: &OpenRpcSpec, schema: &Value, nullable: bool, ref_prefix: Option<&str>) -> String {
@@ -434,7 +428,7 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
         Value::Null => "nil".to_string(),
         Value::Bool(boolean) => boolean.to_string(),
         Value::Number(number) => number.to_string(),
-        Value::String(string) => format!("\"{}\"", escape_string(string)),
+        Value::String(string) => elixir::string_literal(string).to_string(),
         Value::Array(items) => {
             if items.is_empty() {
                 "[]".to_string()
@@ -455,8 +449,8 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
                     .iter()
                     .map(|(key, item)| {
                         format!(
-                            "{child_indent}\"{}\" => {}",
-                            escape_string(key),
+                            "{child_indent}{} => {}",
+                            elixir::string_literal(key),
                             render_elixir_value(item, indent_level + 1)
                         )
                     })
@@ -466,8 +460,4 @@ fn render_elixir_value(value: &Value, indent_level: usize) -> String {
             }
         }
     }
-}
-
-fn escape_string(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
 }

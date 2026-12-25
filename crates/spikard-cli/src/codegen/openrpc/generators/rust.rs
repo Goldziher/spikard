@@ -1,8 +1,8 @@
 //! Rust `OpenRPC` code generation.
 
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, rust};
 
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcMethod, OpenRpcSpec, get_method_params_class_name, get_result_class_name, resolve_schema, schema_ref_name,
@@ -84,7 +84,7 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
         code.push_str("}\n\n");
 
         for (name, schema) in &spec.components.schemas {
-            generate_named_schema(&mut code, spec, &name.to_pascal_case(), schema)?;
+            generate_named_schema(&mut code, spec, &type_identifier(name), schema)?;
         }
 
         for method in &spec.methods {
@@ -106,7 +106,7 @@ impl OpenRpcGenerator for RustOpenRpcGenerator {
             let params_class = get_method_params_class_name(&method.name);
             let result_class = get_result_class_name(&method.name);
             let handler_name = handler_name_for_method(&method.name);
-            code.push_str(&format!("        \"{}\" => {{\n", method.name));
+            code.push_str(&format!("        {} => {{\n", rust::string_literal(&method.name)));
             code.push_str("            let raw_params = params.unwrap_or_else(|| serde_json::json!({}));\n");
             code.push_str(&format!(
                 "            let parsed_params: {params_class} = match serde_json::from_value(raw_params) {{\n"
@@ -183,12 +183,15 @@ fn generate_named_schema(code: &mut String, spec: &OpenRpcSpec, type_name: &str,
         code.push_str(&format!("pub struct {type_name} {{\n"));
         let required_fields = required_field_names(resolved);
         for (field_name, field_schema) in properties {
-            let rust_name = rust_identifier(field_name);
+            let rust_name = field_identifier(field_name);
             let required = required_fields.iter().any(|required_name| required_name == field_name);
             let field_type =
                 json_schema_to_rust_type_in_context(spec, field_schema, required, Some(type_name), Some(field_name));
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!(
+                    "    #[serde(rename = {})]\n",
+                    rust::string_literal(field_name)
+                ));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -213,14 +216,14 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
     for param in &method.params {
         emit_inline_field_types(code, spec, &params_class, &param.name, &param.schema)?;
     }
-    code.push_str(&format!("/// Parameters for `{}`.\n", method.name));
+    code.push_str(&doc_comment(&format!("Parameters for `{}`.", method.name), 0));
     code.push_str("#[derive(Debug, Clone, Deserialize, JsonSchema)]\n");
     code.push_str(&format!("pub struct {params_class} {{\n"));
     if method.params.is_empty() {
         code.push_str("}\n\n");
     } else {
         for param in &method.params {
-            let field_name = rust_identifier(&param.name);
+            let field_name = field_identifier(&param.name);
             let field_type = json_schema_to_rust_type_in_context(
                 spec,
                 &param.schema,
@@ -229,7 +232,10 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(&param.name),
             );
             if field_name != param.name {
-                code.push_str(&format!("    #[serde(rename = \"{}\")]\n", param.name));
+                code.push_str(&format!(
+                    "    #[serde(rename = {})]\n",
+                    rust::string_literal(&param.name)
+                ));
             }
             if !param.required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -244,15 +250,15 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
 
     let resolved_result = resolve_schema(spec, &method.result.schema);
     emit_nested_object_types(code, spec, &result_class, resolved_result)?;
-    code.push_str(&format!("/// Result payload for `{}`.\n", method.name));
+    code.push_str(&doc_comment(&format!("Result payload for `{}`.", method.name), 0));
     if let Some(ref_name) = schema_ref_name(&method.result.schema) {
-        code.push_str(&format!("pub type {result_class} = {};\n\n", ref_name.to_pascal_case()));
+        code.push_str(&format!("pub type {result_class} = {};\n\n", type_identifier(ref_name)));
     } else if let Some(properties) = resolved_result.get("properties").and_then(Value::as_object) {
         code.push_str("#[derive(Debug, Clone, Serialize, JsonSchema)]\n");
         code.push_str(&format!("pub struct {result_class} {{\n"));
         let required_fields = required_field_names(resolved_result);
         for (field_name, field_schema) in properties {
-            let rust_name = rust_identifier(field_name);
+            let rust_name = field_identifier(field_name);
             let required = required_fields.iter().any(|required_name| required_name == field_name);
             let field_type = json_schema_to_rust_type_in_context(
                 spec,
@@ -262,7 +268,10 @@ fn generate_rust_dtos(code: &mut String, spec: &OpenRpcSpec, method: &OpenRpcMet
                 Some(field_name),
             );
             if rust_name != *field_name {
-                code.push_str(&format!("    #[serde(rename = \"{field_name}\")]\n"));
+                code.push_str(&format!(
+                    "    #[serde(rename = {})]\n",
+                    rust::string_literal(field_name)
+                ));
             }
             if !required {
                 code.push_str("    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n");
@@ -304,7 +313,7 @@ fn emit_inline_field_types(
 
     let resolved = resolve_schema(spec, schema);
     if schema_has_named_object_shape(resolved) {
-        let nested_name = format!("{parent_name}{}", field_name.to_pascal_case());
+        let nested_name = type_identifier(&format!("{parent_name} {field_name}"));
         generate_named_schema(code, spec, &nested_name, resolved)?;
         return Ok(());
     }
@@ -312,7 +321,7 @@ fn emit_inline_field_types(
     if let Some(items) = resolved.get("items") {
         let resolved_items = resolve_schema(spec, items);
         if schema_ref_name(items).is_none() && schema_has_named_object_shape(resolved_items) {
-            let nested_name = format!("{parent_name}{}Item", field_name.to_pascal_case());
+            let nested_name = type_identifier(&format!("{parent_name} {field_name} item"));
             generate_named_schema(code, spec, &nested_name, resolved_items)?;
         }
     }
@@ -352,18 +361,19 @@ fn generate_rust_handler(code: &mut String, method: &OpenRpcMethod) -> Result<()
 }
 
 fn handler_name_for_method(method_name: &str) -> String {
-    format!("handle_{}", rust_identifier(&method_name.replace(['.', '-'], "_")))
+    rust::identifier(&format!("handle {method_name}"), IdentifierKind::Function).to_string()
 }
 
-fn rust_identifier(name: &str) -> String {
-    let candidate = name.to_snake_case();
-    match candidate.as_str() {
-        "type" => "type_".to_string(),
-        "match" => "match_".to_string(),
-        "loop" => "loop_".to_string(),
-        "self" => "self_".to_string(),
-        _ => candidate,
-    }
+fn type_identifier(text: &str) -> String {
+    rust::identifier(text, IdentifierKind::Type).to_string()
+}
+
+fn field_identifier(name: &str) -> String {
+    rust::identifier(name, IdentifierKind::Variable).to_string()
+}
+
+fn doc_comment(text: &str, indent: usize) -> String {
+    format!("{}{}\n", " ".repeat(indent), rust::docstring(text, indent))
 }
 
 fn json_schema_to_rust_type(spec: &OpenRpcSpec, schema: &Value, required: bool) -> String {
@@ -378,7 +388,7 @@ fn json_schema_to_rust_type_in_context(
     field_name: Option<&str>,
 ) -> String {
     if let Some(ref_name) = schema_ref_name(schema) {
-        let base_type = ref_name.to_pascal_case();
+        let base_type = type_identifier(ref_name);
         return if required {
             base_type
         } else {
@@ -405,7 +415,7 @@ fn json_schema_to_rust_type_in_context(
                         if schema_ref_name(items).is_none()
                             && schema_has_named_object_shape(resolve_schema(spec, items))
                         {
-                            return format!("{parent_name}{}Item", field_name.to_pascal_case());
+                            return type_identifier(&format!("{parent_name} {field_name} item"));
                         }
                     }
 
@@ -418,7 +428,7 @@ fn json_schema_to_rust_type_in_context(
             if let (Some(parent_name), Some(field_name)) = (parent_name, field_name)
                 && schema_has_named_object_shape(resolved)
             {
-                format!("{parent_name}{}", field_name.to_pascal_case())
+                type_identifier(&format!("{parent_name} {field_name}"))
             } else {
                 "Value".to_string()
             }
@@ -442,15 +452,6 @@ fn required_field_names(schema: &Value) -> Vec<String> {
         .flatten()
         .filter_map(|value| value.as_str().map(str::to_string))
         .collect()
-}
-
-fn doc_comment(text: &str, indent: usize) -> String {
-    let prefix = " ".repeat(indent);
-    let mut output = String::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        output.push_str(&format!("{prefix}/// {line}\n"));
-    }
-    output
 }
 
 #[cfg(test)]

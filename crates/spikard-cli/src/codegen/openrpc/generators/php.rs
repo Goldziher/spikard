@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, Language, php};
 
 use crate::codegen::openrpc::spec_parser::OpenRpcSpec;
 
@@ -16,15 +17,11 @@ impl OpenRpcGenerator for PhpOpenRpcGenerator {
         let mut code = String::new();
 
         code.push_str("<?php\n");
-        code.push_str("/**\n");
-        code.push_str(" * JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
-        code.push_str(" *\n");
-        code.push_str(" * Generated from: ");
-        code.push_str(&spec.info.title);
-        code.push_str(" v");
-        code.push_str(&spec.info.version);
-        code.push('\n');
-        code.push_str(" */\n\n");
+        let header = format!(
+            "JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\nGenerated from: {} v{}",
+            spec.info.title, spec.info.version
+        );
+        code.push_str(&format!("{}\n\n", php::docstring(&header, 0)));
 
         code.push_str("declare(strict_types=1);\n\n");
 
@@ -57,10 +54,10 @@ impl OpenRpcGenerator for PhpOpenRpcGenerator {
 
         code.push_str("    public static function register(): void {\n");
         for method in &spec.methods {
-            let handler_class = format!("Handle{}", pascal_case(&method.name));
             code.push_str(&format!(
-                "        self::$handlers[\"{}\"] = new {}();\n",
-                method.name, handler_class
+                "        self::$handlers[{}] = new {}();\n",
+                php::string_literal(&method.name),
+                handler_class_name(&method.name)
             ));
         }
         code.push_str("    }\n\n");
@@ -153,20 +150,17 @@ impl OpenRpcGenerator for PhpOpenRpcGenerator {
 }
 
 fn generate_php_handler(code: &mut String, method: &crate::codegen::openrpc::spec_parser::OpenRpcMethod) -> Result<()> {
-    let handler_name = format!("Handle{}", pascal_case(&method.name));
+    let handler_name = handler_class_name(&method.name);
     let params_doc_type = params_doc_type(method);
     let result_doc_type = schema_to_phpdoc_type(&method.result.schema, false);
     let result_native_type = schema_to_php_native_type(&method.result.schema, false);
 
     code.push_str(&format!("final class {handler_name} implements JsonRpcHandler {{\n"));
+    for text in [&method.summary, &method.description].into_iter().flatten() {
+        code.push_str(&format!("    {}\n", php::comment(text, 4)));
+    }
     code.push_str("    /**\n");
-    if let Some(summary) = &method.summary {
-        code.push_str(&format!("     * {summary}\n"));
-    }
-    if let Some(desc) = &method.description {
-        code.push_str(&format!("     *\n     * {desc}\n"));
-    }
-    code.push_str(&format!("     *\n     * @param {params_doc_type} $params\n"));
+    code.push_str(&format!("     * @param {params_doc_type} $params\n"));
     code.push_str(&format!("     * @return {result_doc_type}\n"));
     code.push_str("     */\n");
     code.push_str(&format!(
@@ -189,12 +183,12 @@ fn generate_php_handler(code: &mut String, method: &crate::codegen::openrpc::spe
         for param in &method.params {
             if param.required {
                 code.push_str(&format!(
-                    "        if (!array_key_exists('{}', $params)) {{\n",
-                    param.name
+                    "        if (!array_key_exists({}, $params)) {{\n",
+                    php::string_literal(&param.name)
                 ));
                 code.push_str(&format!(
-                    "            throw new \\InvalidArgumentException('Missing required parameter: {}');\n",
-                    param.name
+                    "            throw new \\InvalidArgumentException({});\n",
+                    php::string_literal(&format!("Missing required parameter: {}", param.name))
                 ));
                 code.push_str("        }\n");
             }
@@ -216,9 +210,9 @@ fn params_doc_type(method: &crate::codegen::openrpc::spec_parser::OpenRpcMethod)
     for param in &method.params {
         let param_type = schema_to_phpdoc_type(&param.schema, !param.required);
         if param.required {
-            entries.push(format!("{}: {param_type}", param.name));
+            entries.push(format!("{}: {param_type}", shape_key(&param.name)));
         } else {
-            entries.push(format!("{}?: {param_type}", param.name));
+            entries.push(format!("{}?: {param_type}", shape_key(&param.name)));
         }
     }
 
@@ -292,9 +286,9 @@ fn object_shape_doc_type(schema: &Value) -> String {
         let is_required = required.iter().any(|required_name| *required_name == name);
         let property_type = schema_to_phpdoc_type(property_schema, !is_required);
         if is_required {
-            entries.push(format!("{name}: {property_type}"));
+            entries.push(format!("{}: {property_type}", shape_key(name)));
         } else {
-            entries.push(format!("{name}?: {property_type}"));
+            entries.push(format!("{}?: {property_type}", shape_key(name)));
         }
     }
 
@@ -305,15 +299,15 @@ fn required_names(values: &[Value]) -> Vec<&str> {
     values.iter().filter_map(Value::as_str).collect()
 }
 
-fn pascal_case(input: &str) -> String {
-    input
-        .split('.')
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect::<String>()
+fn handler_class_name(method_name: &str) -> String {
+    php::identifier(&format!("handle {method_name}"), IdentifierKind::Type).to_string()
+}
+
+/// The key of an array shape. A name that is not one word is described by its converted form, since
+/// a doc comment cannot hold every string.
+fn shape_key(name: &str) -> String {
+    Language::Php
+        .word(name)
+        .unwrap_or_else(|| php::identifier(name, IdentifierKind::Variable))
+        .to_string()
 }

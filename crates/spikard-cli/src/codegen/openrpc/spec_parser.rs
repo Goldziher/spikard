@@ -4,9 +4,9 @@
 //! for code generation, including methods, parameters, results, and errors.
 
 use anyhow::{Context, Result};
-use heck::ToPascalCase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, Language};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
@@ -246,13 +246,18 @@ pub fn extract_methods(spec: &OpenRpcSpec) -> Vec<&OpenRpcMethod> {
 /// Get params class name from method name
 #[must_use]
 pub fn get_method_params_class_name(method_name: &str) -> String {
-    format!("{}Params", method_name.replace(['.', '-', '_'], " ").to_pascal_case())
+    class_name(&format!("{method_name} params"))
 }
 
 /// Get result class name from method name
 #[must_use]
 pub fn get_result_class_name(method_name: &str) -> String {
-    format!("{}Result", method_name.replace(['.', '-', '_'], " ").to_pascal_case())
+    class_name(&format!("{method_name} result"))
+}
+
+/// The suffix of `text` keeps the name apart from the reserved words of every language.
+fn class_name(text: &str) -> String {
+    Language::Rust.identifier(text, IdentifierKind::Type).to_string()
 }
 
 #[cfg(test)]

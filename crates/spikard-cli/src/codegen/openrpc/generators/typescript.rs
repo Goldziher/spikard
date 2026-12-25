@@ -2,7 +2,9 @@
 
 use anyhow::Result;
 use serde_json::Value;
+use spikard_codegen::escape::{IdentifierKind, typescript};
 
+use crate::codegen::common::typescript_object_key;
 use crate::codegen::openrpc::spec_parser::{
     OpenRpcSpec, extract_methods, get_method_params_class_name, get_result_class_name,
 };
@@ -17,15 +19,11 @@ impl OpenRpcGenerator for TypeScriptOpenRpcGenerator {
         let mut code = String::new();
 
         code.push_str("#!/usr/bin/env node\n");
-        code.push_str("/**\n");
-        code.push_str(" * JSON-RPC 2.0 handlers generated from OpenRPC specification.\n");
-        code.push_str(" *\n");
-        code.push_str(" * Generated from: ");
-        code.push_str(&spec.info.title);
-        code.push_str(" v");
-        code.push_str(&spec.info.version);
-        code.push('\n');
-        code.push_str(" */\n\n");
+        let header = format!(
+            "JSON-RPC 2.0 handlers generated from OpenRPC specification.\n\nGenerated from: {} v{}",
+            spec.info.title, spec.info.version
+        );
+        code.push_str(&format!("{}\n\n", typescript::docstring(&header, 0)));
 
         code.push_str("import { z } from \"zod\";\n\n");
 
@@ -76,8 +74,11 @@ impl OpenRpcGenerator for TypeScriptOpenRpcGenerator {
         code.push_str("  try {\n");
 
         for method in extract_methods(spec) {
-            let handler_name = format!("handle{}", pascal_case(&method.name));
-            code.push_str(&format!("    if (method === \"{}\") {{\n", method.name));
+            let handler_name = handler_name(&method.name);
+            code.push_str(&format!(
+                "    if (method === {}) {{\n",
+                typescript::string_literal(&method.name)
+            ));
             code.push_str(&format!("      const result = await {handler_name}(params);\n"));
             code.push_str("      return { jsonrpc: \"2.0\", result, id };\n");
             code.push_str("    }\n");
@@ -128,14 +129,14 @@ fn generate_typescript_schemas(
     method: &crate::codegen::openrpc::spec_parser::OpenRpcMethod,
 ) -> Result<()> {
     if !method.params.is_empty() {
-        let schema_name = format!("{}ParamsSchema", pascal_case(&method.name));
+        let schema_name = type_identifier(&format!("{} params schema", method.name));
         code.push_str(&format!(
             "const {schema_name} = {};\n\n",
             method_params_to_zod(&method.params)
         ));
     }
 
-    let result_schema_name = format!("{}ResultSchema", pascal_case(&method.name));
+    let result_schema_name = type_identifier(&format!("{} result schema", method.name));
     code.push_str(&format!(
         "const {result_schema_name} = {};\n\n",
         json_schema_to_zod(&method.result.schema)
@@ -150,12 +151,12 @@ fn generate_typescript_types(
 ) -> Result<()> {
     if !method.params.is_empty() {
         let type_name = get_method_params_class_name(&method.name);
-        let schema_name = format!("{}ParamsSchema", pascal_case(&method.name));
+        let schema_name = type_identifier(&format!("{} params schema", method.name));
         code.push_str(&format!("type {type_name} = z.infer<typeof {schema_name}>;\n"));
     }
 
     let result_type_name = get_result_class_name(&method.name);
-    let result_schema_name = format!("{}ResultSchema", pascal_case(&method.name));
+    let result_schema_name = type_identifier(&format!("{} result schema", method.name));
     code.push_str(&format!(
         "type {result_type_name} = z.infer<typeof {result_schema_name}>;\n"
     ));
@@ -169,27 +170,23 @@ fn generate_typescript_handler(
     code: &mut String,
     method: &crate::codegen::openrpc::spec_parser::OpenRpcMethod,
 ) -> Result<()> {
-    let handler_name = format!("handle{}", pascal_case(&method.name));
+    let handler_name = handler_name(&method.name);
     let result_type_name = get_result_class_name(&method.name);
 
     code.push_str(&format!(
         "async function {handler_name}(params: unknown): Promise<{result_type_name}> {{\n"
     ));
+    for text in [&method.summary, &method.description].into_iter().flatten() {
+        code.push_str(&format!("  {}\n", typescript::comment(text, 2)));
+    }
     code.push_str("  /**\n");
-    if let Some(summary) = &method.summary {
-        code.push_str(&format!("   * {summary}\n"));
-    }
-    if let Some(desc) = &method.description {
-        code.push_str(&format!("   *\n   * {desc}\n"));
-    }
-    code.push_str("   *\n");
     code.push_str("   * @param params - Method parameters\n");
     code.push_str("   * @returns Result object\n");
     code.push_str("   * @throws JSONRPCError on validation or execution failure\n");
     code.push_str("   */\n");
 
     if !method.params.is_empty() {
-        let schema_name = format!("{}ParamsSchema", pascal_case(&method.name));
+        let schema_name = type_identifier(&format!("{} params schema", method.name));
         code.push_str(&format!("  const parsedParams = {schema_name}.parse(params);\n\n"));
         code.push_str("  void parsedParams;\n\n");
     }
@@ -209,14 +206,14 @@ fn generate_typescript_handler(
 fn json_schema_to_zod(schema: &Value) -> String {
     if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
         let ref_name = reference.split('/').next_back().unwrap_or(reference);
-        return format!("{}Schema", pascal_case(ref_name));
+        return type_identifier(&format!("{ref_name} schema"));
     }
 
     if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         let literals = enum_values
             .iter()
             .filter_map(Value::as_str)
-            .map(|value| format!("{value:?}"))
+            .map(|value| typescript::string_literal(value).to_string())
             .collect::<Vec<_>>();
         if !literals.is_empty() {
             return format!("z.enum([{}])", literals.join(", "));
@@ -270,7 +267,7 @@ fn method_params_to_zod(params: &[crate::codegen::openrpc::spec_parser::OpenRpcP
         if !param.required {
             param_zod.push_str(".optional()");
         }
-        lines.push_str(&format!("  {}: {param_zod},\n", param.name));
+        lines.push_str(&format!("  {}: {param_zod},\n", typescript_object_key(&param.name)));
     }
 
     lines.push_str("})");
@@ -295,22 +292,17 @@ fn object_schema_to_zod(schema: &Value) -> String {
         if !required_fields.iter().any(|required| required == field_name) {
             field_zod.push_str(".optional()");
         }
-        lines.push_str(&format!("  {field_name}: {field_zod},\n"));
+        lines.push_str(&format!("  {}: {field_zod},\n", typescript_object_key(field_name)));
     }
 
     lines.push_str("})");
     lines
 }
 
-fn pascal_case(input: &str) -> String {
-    input
-        .split('.')
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect::<String>()
+fn handler_name(method_name: &str) -> String {
+    typescript::identifier(&format!("handle {method_name}"), IdentifierKind::Function).to_string()
+}
+
+fn type_identifier(text: &str) -> String {
+    typescript::identifier(text, IdentifierKind::Type).to_string()
 }
