@@ -99,6 +99,15 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
     }
 }
 
+/// Whether something other than the handler reads the headers, the cookies or the claims.
+fn reads_full_request(route: &crate::Route) -> bool {
+    !route.handler_dependencies.is_empty()
+        || route
+            .parameter_validator
+            .as_ref()
+            .is_some_and(|validator| validator.requires_headers() || validator.requires_cookies())
+}
+
 /// Path parameters whose rejection is a problem response.
 struct PathParams(HashMap<String, String>);
 
@@ -740,8 +749,7 @@ fn build_router_with_handlers_inner(
                         })
                     } else {
                         let include_raw_query_params = route.parameter_validator.is_some();
-                        let reads_full_request =
-                            route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
+                        let reads_full_request = reads_full_request(&route);
                         create_method_router(
                             method,
                             has_path_params,
@@ -754,8 +762,7 @@ fn build_router_with_handlers_inner(
                 }
                 method => {
                     let include_raw_query_params = route.parameter_validator.is_some();
-                    let reads_full_request =
-                        route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
+                    let reads_full_request = reads_full_request(&route);
                     create_method_router(
                         method,
                         has_path_params,
