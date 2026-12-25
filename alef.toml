@@ -827,9 +827,9 @@ precondition = "command -v php >/dev/null 2>&1"
 # dragged into) and its whole crate body sits behind `--features extension-module`, so no other
 # build step in the matrix produces it. Without this the harness looks for a cdylib nothing
 # emits and fails with "no spikard_php PHP extension build found". ~keep
-before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
+before = "cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module"
 command = "cd packages/php && composer install --no-interaction --quiet && php vendor/bin/phpunit tests"
-e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && echo 'contract-php: runs against the mock server, not the spikard binding' && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
+e2e = "cd e2e/php && composer install --no-interaction --quiet && composer install --working-dir=../../packages/php --no-interaction --quiet && php run_tests.php --no-configuration --bootstrap vendor/autoload.php ../ergonomic/php && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run php -- php run_tests.php --log-junit @REPORTS@/php.xml"
 
 [crates.test.elixir]
 precondition = "command -v mix >/dev/null 2>&1"
@@ -945,6 +945,9 @@ imports = ["Spikard"]
 result_var = "response"
 async = true
 method = "POST"
+# alef renders the tests of these languages against its mock server. crates/spikard-e2e-http emits them
+# instead, against the binding's own server. ~keep
+skip_languages = ["php"]
 
 [crates.e2e.packages.python]
 name = "spikard"

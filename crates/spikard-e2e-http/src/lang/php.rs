@@ -1,147 +1,291 @@
-//! PHP HTTP e2e test generation (server-pattern slice from alef core).
+//! PHP e2e suite against the binding's own server.
 //!
-//! This module owns the server-pattern file for spikard's PHP e2e suite:
-//! - `app_harness.php` — spawns the SUT as an HTTP server via the ext-php-rs binding
+//! Files, below `e2e/php/`:
+//! - `app_harness.php` registers the routes on `App` and serves them. `bootstrap.php` starts it.
+//! - `tests/FixtureTestCase.php` sends the request of a fixture and checks the response.
+//! - `tests/{Category}Test.php` has one test per fixture.
+//! - `tests/requests.json` holds the requests with what to expect.
 //!
-//! The shared client-pattern files (composer.json, phpunit.xml, bootstrap.php,
-//! `run_tests.php`, test files) stay generic in alef. Only the server-spawn slice
-//! lives here.
-//!
-//! Sources (alef `src/e2e/codegen/php/project.rs`):
-//! - `render_app_harness` (3-arg: `e2e_config`, groups, `pkg_path`)
-#![allow(dead_code)]
+//! alef writes `composer.json`, `phpunit.xml`, `bootstrap.php` and `run_tests.php`. It would also write
+//! `tests/`, against its mock server; `skip_languages` of `[crates.e2e.call]` in `alef.toml` stops that.
 
 use alef::GeneratedFile;
 use alef::core::hash::{self, CommentStyle};
 use alef::e2e::config::E2eConfig;
+use alef::e2e::escape::sanitize_filename;
+use alef::e2e::fixture::FixtureGroup;
 use anyhow::Result;
+use heck::ToUpperCamelCase;
 use minijinja::{Environment, context};
 use std::path::PathBuf;
 
 use crate::harness::{HarnessRoute, routes_json};
+use crate::request::{requests_json, sent};
 
-/// Build the private template environment holding the PHP HTTP templates.
-fn make_env() -> Environment<'static> {
+const LANGUAGE: &str = "php";
+
+const TEMPLATES: [(&str, &str); 3] = [
+    (
+        "app_harness.php",
+        include_str!("../../templates/php/app_harness.php.jinja"),
+    ),
+    (
+        "FixtureTestCase.php",
+        include_str!("../../templates/php/FixtureTestCase.php.jinja"),
+    ),
+    (
+        "CategoryTest.php",
+        include_str!("../../templates/php/CategoryTest.php.jinja"),
+    ),
+];
+
+/// Build the private template environment holding the PHP templates.
+fn make_env() -> Result<Environment<'static>> {
     let mut env = Environment::new();
     env.set_syntax(
         minijinja::syntax::SyntaxConfig::builder()
             .trim_blocks(true)
             .lstrip_blocks(true)
             .keep_trailing_newline(true)
-            .build()
-            .expect("valid whitespace syntax config"),
+            .build()?,
     );
-    env.add_template_owned(
-        "php/app_harness.php.jinja".to_owned(),
-        include_str!("../../templates/php/app_harness.php.jinja").to_owned(),
+    for (name, template) in TEMPLATES {
+        env.add_template(name, template)?;
+    }
+    Ok(env)
+}
+
+/// The namespace of the package, such as `Spikard`. The classes of the extension are in `Php` below it.
+fn app_namespace(e2e_config: &E2eConfig) -> String {
+    e2e_config.harness.imports.first().map_or_else(
+        || "App".to_owned(),
+        |module| {
+            module
+                .split('_')
+                .map(str::to_upper_camel_case)
+                .collect::<Vec<_>>()
+                .join("\\")
+        },
     )
-    .expect("built-in template parse failed");
-    env
 }
 
-/// Render a named template from the local environment.
-fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> String {
-    env.get_template(name)
-        .expect("template must exist")
-        .render(ctx)
-        .unwrap_or_default()
-}
-
-/// Render the server-pattern `app_harness.php` that spawns the SUT HTTP server.
-///
-/// `routes` comes from [`crate::harness::routes`].
-#[must_use]
-fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], pkg_path: &str) -> String {
-    let imports = &e2e_config.harness.imports;
-    let app_class = e2e_config.harness.app_class_for_lang("php");
-    let body_schema_setter = &e2e_config.harness.body_schema_setter;
-    let method_enum = &e2e_config.harness.method_enum;
-    let run_method = e2e_config.harness.run_method_for_lang("php");
-    let host = &e2e_config.harness.host;
-    let port = e2e_config.harness.port;
-
-    let header = hash::header(CommentStyle::DoubleSlash);
-
-    // The package defines the app class in the root namespace; the extension defines the rest below it.
-    let app_namespace = if imports.is_empty() {
-        "App".to_string()
-    } else {
-        let module_name = &imports[0];
-        module_name
-            .split('_')
-            .map(|p| {
-                let mut chars = p.chars();
-                match chars.next() {
-                    None => String::new(),
-                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\\")
-    };
-    let route_builder_import = format!("{app_namespace}\\Php");
-    let method_enum_import = route_builder_import.clone();
-
-    let ctx = context! {
-        header => header,
-        imports => imports,
+/// Render the script that serves the fixture routes with the binding.
+fn render_app_harness(
+    env: &Environment<'static>,
+    e2e_config: &E2eConfig,
+    routes: &[HarnessRoute],
+    pkg_path: &str,
+) -> Result<String> {
+    let harness = &e2e_config.harness;
+    let app_namespace = app_namespace(e2e_config);
+    let extension_namespace = format!("{app_namespace}\\Php");
+    let app_class = harness.app_class_for_lang(LANGUAGE);
+    let run_method = harness.run_method_for_lang(LANGUAGE);
+    Ok(env.get_template("app_harness.php")?.render(context! {
+        header => hash::header(CommentStyle::DoubleSlash),
         app_class => app_class.as_deref().unwrap_or("App"),
         app_namespace => app_namespace,
-        route_builder_import => route_builder_import,
+        route_builder_import => &extension_namespace,
         route_builder_class => "RouteBuilder",
-        // ext-php-rs `#[php_impl]` renames methods to camelCase by default
-        // (RenameRule::Camel), so the PHP-visible name of `request_schema_json` is
-        // `requestSchemaJson`. The snake_case spelling never raised an error only
-        // because no PHP e2e test reads SUT_URL — they all hit the mock server, so
-        // the harness's routes are never exercised. ~keep
-        route_builder_schema_setter => body_schema_setter.as_deref().unwrap_or("requestSchemaJson"),
-        method_enum_import => method_enum_import,
-        method_enum_class => method_enum.as_deref().unwrap_or("Method"),
+        // ext-php-rs renames the methods of a `#[php_impl]` block to camelCase. ~keep
+        route_builder_schema_setter => harness.body_schema_setter.as_deref().unwrap_or("requestSchemaJson"),
+        method_enum_import => &extension_namespace,
+        method_enum_class => harness.method_enum.as_deref().unwrap_or("Method"),
         run_method => run_method.as_deref().unwrap_or("run"),
-        response_body_field => e2e_config.harness.response_body_field.as_str(),
-        host => host,
-        port => port,
+        response_body_field => harness.response_body_field.as_str(),
+        host => harness.host.as_str(),
+        port => harness.port,
         pkg_path => pkg_path,
         routes_json => routes_json(routes),
-    };
-
-    let env = make_env();
-    render(&env, "php/app_harness.php.jinja", ctx)
+    })?)
 }
 
-/// Emit the PHP server-pattern `GeneratedFile`s.
-///
-/// Returns `app_harness.php` under `e2e/php/` when:
-/// - at least one fixture has an `http` field, AND
-/// - `e2e_config.harness.imports` is non-empty (indicating a binding is wired).
-///
-/// Returns an empty `Vec` when the gate condition is not met, matching alef's
-/// `uses_server_harness` guard at `php.rs:156-157`.
-pub fn emit(
-    groups: &[alef::FixtureGroup],
-    e2e_config: &alef::E2eConfig,
-    _config: &alef::ResolvedCrateConfig,
-) -> Result<Vec<alef::GeneratedFile>> {
-    let has_http_server_fixtures = groups.iter().flat_map(|g| g.fixtures.iter()).any(|f| f.http.is_some());
-    let uses_server_harness = has_http_server_fixtures && !e2e_config.harness.imports.is_empty();
+/// A description as the text of a one-line doc comment.
+fn comment_text(description: &str) -> String {
+    description
+        .replace("*/", "* /")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
-    if !uses_server_harness {
+/// Emit the PHP suite. Emits nothing without HTTP fixtures or without a configured harness.
+///
+/// # Errors
+///
+/// Returns an error if the routes cannot be planned, see [`crate::harness::routes`], or a template does
+/// not render.
+pub fn emit(groups: &[FixtureGroup], e2e_config: &E2eConfig) -> Result<Vec<GeneratedFile>> {
+    let has_http = groups.iter().flat_map(|g| g.fixtures.iter()).any(|f| f.http.is_some());
+    if !has_http || e2e_config.harness.imports.is_empty() {
         return Ok(Vec::new());
     }
 
-    let routes = crate::harness::routes("php", groups, e2e_config)?;
-    let php_pkg = e2e_config.resolve_package("php");
-    let pkg_path = php_pkg
-        .as_ref()
-        .and_then(|p| p.path.as_ref())
-        .cloned()
-        .unwrap_or_else(|| "../../packages/php".to_string());
+    let routes = crate::harness::routes(LANGUAGE, groups, e2e_config)?;
+    let pkg_path = e2e_config
+        .resolve_package(LANGUAGE)
+        .and_then(|package| package.path)
+        .unwrap_or_else(|| "../../packages/php".to_owned());
+    let env = make_env()?;
+    let header = hash::header(CommentStyle::DoubleSlash);
+    let namespace = format!("{}\\Php", app_namespace(e2e_config));
+    let base = PathBuf::from(e2e_config.effective_output()).join(LANGUAGE);
+    let tests = base.join("tests");
 
-    let output_base = PathBuf::from(e2e_config.effective_output()).join("php");
+    let mut files = vec![
+        GeneratedFile {
+            path: base.join("app_harness.php"),
+            content: render_app_harness(&env, e2e_config, &routes, &pkg_path)?,
+            generated_header: true,
+        },
+        GeneratedFile {
+            path: tests.join("requests.json"),
+            content: format!("{}\n", requests_json(LANGUAGE, groups)),
+            generated_header: false,
+        },
+        GeneratedFile {
+            path: tests.join("FixtureTestCase.php"),
+            content: env
+                .get_template("FixtureTestCase.php")?
+                .render(context! { header => &header, namespace => &namespace })?,
+            generated_header: true,
+        },
+    ];
+    let template = env.get_template("CategoryTest.php")?;
+    for group in groups {
+        let cases: Vec<_> = sent(LANGUAGE, group)
+            .map(|(fixture, _)| {
+                context! {
+                    id => &fixture.id,
+                    name => sanitize_filename(&fixture.id),
+                    description => comment_text(&fixture.description),
+                }
+            })
+            .collect();
+        if cases.is_empty() {
+            continue;
+        }
+        let class_name = format!("{}Test", sanitize_filename(&group.category).to_upper_camel_case());
+        files.push(GeneratedFile {
+            path: tests.join(format!("{class_name}.php")),
+            content: template.render(context! {
+                header => &header,
+                namespace => &namespace,
+                category => &group.category,
+                class_name => &class_name,
+                tests => cases,
+            })?,
+            generated_header: true,
+        });
+    }
+    Ok(files)
+}
 
-    Ok(vec![GeneratedFile {
-        path: output_base.join("app_harness.php"),
-        content: render_app_harness(e2e_config, &routes, &pkg_path),
-        generated_header: true,
-    }])
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use alef::{E2eConfig, GeneratedFile, group_fixtures, load_fixtures};
+
+    use super::{comment_text, emit};
+
+    const PROJECT: &str = include_str!("../../../../e2e/php/composer.json");
+    const REGISTRY_PROJECT: &str = include_str!("../../../../test_apps/php/composer.json");
+    const ALEF_CONFIG: &str = include_str!("../../../../alef.toml");
+
+    fn files() -> Vec<GeneratedFile> {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let groups = group_fixtures(&load_fixtures(&fixtures).unwrap());
+        let mut config = E2eConfig {
+            fixtures: fixtures.display().to_string(),
+            ..E2eConfig::default()
+        };
+        config.harness.imports = vec!["spikard".to_owned()];
+        emit(&groups, &config).unwrap()
+    }
+
+    fn file(name: &str) -> String {
+        let path = Path::new("php").join(name);
+        files()
+            .into_iter()
+            .find(|file| file.path.ends_with(&path))
+            .unwrap()
+            .content
+    }
+
+    #[test]
+    fn a_test_without_a_server_address_fails_at_setup() {
+        let code = file("tests/FixtureTestCase.php");
+        let (_, setup) = code.split_once("protected function setUp(): void").unwrap();
+        let (setup, _) = setup.split_once("function check(").unwrap();
+        assert!(setup.contains("getenv('SUT_URL')"));
+        assert!(setup.contains("throw new RuntimeException('SUT_URL is not set"));
+    }
+
+    #[test]
+    fn no_test_file_names_another_server() {
+        let tests: Vec<_> = files()
+            .into_iter()
+            .filter(|file| file.path.parent().is_some_and(|parent| parent.ends_with("php/tests")))
+            .filter(|file| file.path.extension().is_some_and(|extension| extension == "php"))
+            .collect();
+        assert!(tests.len() > 30, "{}", tests.len());
+        for file in tests {
+            for fallback in ["MOCK_SERVER_URL", "localhost", "127.0.0.1", "markTestSkipped"] {
+                assert!(!file.content.contains(fallback), "{}: {fallback}", file.path.display());
+            }
+        }
+    }
+
+    #[test]
+    fn every_fixture_with_a_request_has_one_test() {
+        let requests: serde_json::Value = serde_json::from_str(&file("tests/requests.json")).unwrap();
+        let requests = requests.as_object().unwrap();
+        assert!(requests.len() > 500, "{}", requests.len());
+        let code: String = files()
+            .into_iter()
+            .filter(|file| file.path.to_string_lossy().ends_with("Test.php"))
+            .map(|file| file.content)
+            .collect();
+        for id in requests.keys() {
+            assert_eq!(code.matches(&format!("$this->check('{id}');")).count(), 1, "{id}");
+        }
+        assert_eq!(code.matches("public function test_").count(), requests.len());
+
+        let limited = &requests["rate_limit_exceeded_returns_429"];
+        assert_eq!(limited["warmup"], 1);
+        assert_eq!(limited["status"], 429);
+    }
+
+    #[test]
+    fn alef_leaves_the_tests_to_this_module() {
+        let (_, call) = ALEF_CONFIG.split_once("\n[crates.e2e.call]\n").unwrap();
+        let call = call.split("\n[").next().unwrap();
+        let skipped = call.lines().find(|line| line.starts_with("skip_languages = ")).unwrap();
+        assert!(skipped.contains("\"php\""), "{skipped}");
+    }
+
+    #[test]
+    fn the_projects_autoload_the_namespace_of_the_tests() {
+        assert!(file("tests/FixtureTestCase.php").contains("\nnamespace Spikard\\Php\\E2e;\n"));
+        for project in [PROJECT, REGISTRY_PROJECT] {
+            assert!(project.contains(r#""Spikard\\Php\\E2e\\": "tests/""#));
+        }
+    }
+
+    #[test]
+    fn the_harness_announces_its_address_after_the_server_listens() {
+        let code = file("app_harness.php");
+        let (_, supervisor) = code.split_once("function supervise(").unwrap();
+        let connected = supervisor.find("stream_socket_client(").unwrap();
+        let announced = supervisor.find("echo \"Harness listening on").unwrap();
+        let waits = supervisor.find("stream_get_contents(STDIN)").unwrap();
+        assert!(connected < announced && announced < waits);
+        assert_eq!(code.matches("Harness listening on").count(), 1);
+    }
+
+    #[test]
+    fn a_description_cannot_close_its_comment() {
+        assert_eq!(comment_text("Accept */*\n  is allowed"), "Accept * /* is allowed");
+    }
 }

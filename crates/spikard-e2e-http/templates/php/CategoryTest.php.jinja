@@ -1,0 +1,20 @@
+<?php
+{{ header }}
+declare(strict_types=1);
+
+namespace {{ namespace }}\E2e;
+
+/** E2e tests for category: {{ category }}. */
+final class {{ class_name }} extends FixtureTestCase
+{
+{% for test in tests %}
+    /** {{ test.description }} */
+    public function test_{{ test.name }}(): void
+    {
+        $this->check('{{ test.id }}');
+    }
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}
+}

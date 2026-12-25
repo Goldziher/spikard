@@ -199,7 +199,7 @@ reason = "The Finch HTTP client does not support the TRACE method."
 
 [[skip]]
 fixtures = ["accept_encoding_header"]
-languages = ["php", "elixir", "go", "java", "kotlin", "kotlin_android", "dart", "swift", "zig"]
+languages = ["elixir", "go", "java", "kotlin", "kotlin_android", "dart", "swift", "zig"]
 how = "skipped"
 reason = "alef compares the whole `gzip, deflate, br` value with the encodings a client can decode, and finds no match."
 
@@ -212,13 +212,13 @@ fixtures = [
   "negative_control_compression",
   "server_compression_enabled",
 ]
-languages = ["php", "kotlin", "kotlin_android"]
+languages = ["kotlin", "kotlin_android"]
 how = "skipped"
 reason = "The generated test client does not decode gzip."
 
 [[skip]]
 fixtures = ["compression_brotli_only"]
-languages = ["php", "kotlin", "kotlin_android", "dart", "zig"]
+languages = ["kotlin", "kotlin_android", "dart", "zig"]
 how = "skipped"
 reason = "The generated test client does not decode Brotli."
 

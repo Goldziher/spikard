@@ -139,12 +139,11 @@ pub fn drives(language: &str, capability: Capability) -> bool {
         | Capability::JwtAuth
         | Capability::RateLimit
         | Capability::RequestId
-        | Capability::RequestTimeout => true,
+        | Capability::RequestTimeout
+        | Capability::ServeHttp => true,
         // `RouteBuilder.java` hands these documents to a native handle that takes a pointer. ~keep
         Capability::ParamsSchema | Capability::RequestSchema => language != "java",
         Capability::FileParams => !matches!(language, "java" | "python"),
-        // The PHP extension registers no function that runs a server. ~keep
-        Capability::ServeHttp => language != "php",
         // The public `App` of the Python binding derives everything from the handler's signature. ~keep
         Capability::ParamConstraints | Capability::RawRequest => language != "python",
         Capability::ValidatedParams => language != "elixir",

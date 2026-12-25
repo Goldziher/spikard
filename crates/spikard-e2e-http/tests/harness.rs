@@ -847,19 +847,14 @@ fn java_leaves_out_schemas_its_builder_cannot_take() {
 }
 
 #[test]
-fn a_binding_without_a_server_gets_no_route() {
+fn every_binding_with_a_harness_gets_a_plain_route() {
     let (groups, catalogue) = sample(&sample_fixture(&json!({ "kind": "fixed" })));
-    let error = plan("php", &groups, &catalogue, &Gaps::load().expect("gap list")).expect_err("no server");
-    assert!(
-        matches!(
-            error,
-            HarnessError::UndeclaredGap {
-                capability: Capability::ServeHttp,
-                ..
-            }
-        ),
-        "{error}"
-    );
+    let gaps = Gaps::load().expect("gap list");
+    for language in HARNESS_LANGUAGES {
+        let plan = plan(language, &groups, &catalogue, &gaps).expect("no gap");
+        assert_eq!(plan.routes.len(), 1, "{language}");
+        assert!(plan.undriven.is_empty(), "{language}");
+    }
 }
 
 /// Every `owner::name` in PHP code. Either part is empty if it is not a plain identifier.
@@ -878,12 +873,20 @@ fn static_references(code: &str) -> Vec<(&str, &str)> {
 fn php_static_methods_exist_in_the_extension_stub() {
     let stub = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../spikard-php/stubs/spikard_php_extension.php");
     let stub = std::fs::read_to_string(stub).expect("extension stub");
-    let code = harness_code("php");
-    let calls: Vec<_> = static_references(&code)
+    let harness = emit("php", &groups(), &e2e_config())
+        .expect("harness renders")
+        .into_iter()
+        .find(|file| file.path.ends_with("app_harness.php"))
+        .expect("php emits its harness");
+    let calls: Vec<_> = static_references(&harness.content)
         .into_iter()
         .filter(|(class, name)| !class.is_empty() && !name.is_empty())
         .collect();
-    assert_eq!(calls.len(), 6, "one call per middleware config object: {calls:?}");
+    assert_eq!(
+        calls.len(),
+        7,
+        "the server config and one call per middleware config object: {calls:?}"
+    );
     for (class, name) in calls {
         let (_, declaration) = stub
             .split_once(&format!("final class {class}\n"))
@@ -958,7 +961,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
     let gaps = Gaps::load().expect("gap list");
     let config =
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../alef.toml")).expect("alef.toml");
-    for language in ["dart", "kotlin", "kotlin_android", "php", "wasm", "zig"] {
+    for language in ["dart", "kotlin", "kotlin_android", "wasm", "zig"] {
         assert!(gaps.is_contract_suite(language), "{language}");
         let name = gaps.suite_name(language);
         assert_eq!(name, format!("contract-{}", language.replace('_', "-")));
@@ -975,6 +978,7 @@ fn mock_server_suites_are_labelled_as_contract_suites() {
             "{language} e2e does not announce {name}"
         );
     }
-    assert_eq!(gaps.suite_name("python"), "e2e-python");
-    assert_eq!(gaps.suite_name("csharp"), "e2e-csharp");
+    for language in ["csharp", "php", "python"] {
+        assert_eq!(gaps.suite_name(language), format!("e2e-{language}"));
+    }
 }

@@ -4,21 +4,14 @@
 declare(strict_types=1);
 
 /**
- * App harness for server-pattern e2e tests.
+ * App harness for the e2e suite.
  *
- * This script spawns the SUT app and registers one route per fixture. Each handler
- * does what the fixture's `behaviour` says; everything else in a response must come
- * from the framework. It's driven by bootstrap.php via proc_open.
+ * bootstrap.php starts this script, waits for the line that names the address, and closes the standard
+ * input when the test run ends. The app blocks this process while it serves, without a sign that it
+ * listens, so the script runs itself again with the argument `serve`, as the process that holds the
+ * server. That process registers one route per fixture. Each handler does what the fixture's `behaviour`
+ * says; everything else in a response must come from the framework.
  */
-
-// Load the PHP binding package via its Composer autoloader.
-// The package's autoloader is separate since php-ext prevents direct path dependency.
-$pkgAutoloader = __DIR__ . '/{{ pkg_path }}/vendor/autoload.php';
-if (!file_exists($pkgAutoloader)) {
-    fprintf(STDERR, "Error: PHP binding package autoloader not found at %s\n", $pkgAutoloader);
-    exit(1);
-}
-require_once $pkgAutoloader;
 
 // Import the app class and supporting types from the binding.
 use {{ app_namespace }}\{{ app_class }};
@@ -31,6 +24,22 @@ use {{ route_builder_import }}\CompressionConfig;
 use {{ route_builder_import }}\CorsConfig;
 use {{ route_builder_import }}\JwtAuthConfig;
 use {{ route_builder_import }}\RateLimitConfig;
+
+// SPIKARD_SERVER_PORT is set by the spawner when it allocates a free
+// ephemeral port; fall back to the configured default port otherwise.
+$_envPort = getenv('SPIKARD_SERVER_PORT');
+$_port = $_envPort !== false ? (int)$_envPort : {{ port }};
+
+if (($argv[1] ?? null) !== 'serve') {
+    supervise('{{ host }}', $_port);
+}
+
+// The published package brings the app class. Without it, take the class of this repository. The
+// extension defines all the others.
+require_once __DIR__ . '/vendor/autoload.php';
+if (!class_exists('{{ app_namespace }}\{{ app_class }}')) {
+    require_once __DIR__ . '/{{ pkg_path }}/src/{{ app_class }}.php';
+}
 
 $_ROUTES = json_decode(<<<'ROUTES_END'
 {{ routes_json }}
@@ -56,7 +65,7 @@ function run_behaviour(array $behaviour, array $request): array
         'status_code' => $behaviour['status'],
         '{{ response_body_field }}' => match ($behaviour['kind']) {
             'echo' => $request[$behaviour['from']] ?? null,
-            'fixed', 'sleep' => json_decode($behaviour['body_json'], true, 512, JSON_THROW_ON_ERROR),
+            'fixed', 'sleep' => json_decode($behaviour['body_json'], false, 512, JSON_THROW_ON_ERROR),
         },
         'headers' => $behaviour['headers'],
     ];
@@ -116,17 +125,67 @@ if ($_failures !== []) {
     exit(1);
 }
 
-// Configure and start the server.
-// SPIKARD_SERVER_PORT is set by the spawner when it allocates a free
-// ephemeral port; fall back to the configured default port otherwise.
-$_envPort = getenv('SPIKARD_SERVER_PORT');
-$_port = $_envPort !== false ? (int)$_envPort : {{ port }};
-$_config = new ServerConfig();
+// Configure and start the server. The constructor has no defaults; the core fills in what the JSON omits.
+$_config = ServerConfig::from_json('{}');
 $_config->host = '{{ host }}';
 $_config->port = $_port;
 $app = $app->config($_config);
 
-echo "Harness listening on {{ host }}:{$_port}\n";
-fflush(STDOUT);
-
 $app->{{ run_method }}();
+
+/** Hold the server process until the standard input closes. */
+function supervise(string $host, int $port): never
+{
+    // A server that already uses the port would answer in place of the one under test.
+    $probe = @stream_socket_server("tcp://{$host}:{$port}", $code, $message);
+    if ($probe === false) {
+        fwrite(STDERR, "Harness cannot bind {$host}:{$port}: {$message}\n");
+        exit(1);
+    }
+    fclose($probe);
+
+    // run_tests.php names the extension it checked. No ini file may load another copy before it.
+    $extension = (string) getenv('ALEF_PHP_EXTENSION_PATH');
+    $options = $extension === '' ? [] : ['-n', '-d', 'extension=' . $extension];
+    $server = proc_open([PHP_BINARY, ...$options, __FILE__, 'serve'], [['null'], STDERR, STDERR], $pipes);
+    if ($server === false) {
+        fwrite(STDERR, "Harness cannot start the server process\n");
+        exit(1);
+    }
+
+    $deadline = microtime(true) + 30.0;
+    while (($connection = @stream_socket_client("tcp://{$host}:{$port}", $code, $message, 1.0)) === false) {
+        if (!proc_get_status($server)['running'] || microtime(true) > $deadline) {
+            fwrite(STDERR, "Harness server does not listen on {$host}:{$port}\n");
+            stop($server);
+            exit(1);
+        }
+        usleep(50_000);
+    }
+    fclose($connection);
+
+    echo "Harness listening on {$host}:{$port}\n";
+    fflush(STDOUT);
+
+    stream_get_contents(STDIN);
+    stop($server);
+    exit(0);
+}
+
+/**
+ * End the server process, by force if it does not end by itself.
+ *
+ * @param resource $server
+ */
+function stop($server): void
+{
+    proc_terminate($server);
+    $deadline = microtime(true) + 5.0;
+    while (proc_get_status($server)['running'] && microtime(true) < $deadline) {
+        usleep(20_000);
+    }
+    if (proc_get_status($server)['running']) {
+        proc_terminate($server, 9);
+    }
+    proc_close($server);
+}
