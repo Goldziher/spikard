@@ -125,7 +125,7 @@ spikard generate
 | `--out` | Directory to write to. The default is `out` of `spikard.toml`, else `generated`. The command names the files |
 | `--stdout` | Print the code of a generator that writes one file |
 | `--dry-run` | Print the plan for every file and write nothing |
-| `--force` | Replace files that Spikard did not generate |
+| `--force` | Replace files that Spikard did not generate, and the handler skeletons that you may have edited |
 | `--dto` | OpenAPI and AsyncAPI: `dataclass` or `msgspec` for Python, `zod` for TypeScript, `dry-schema` for Ruby, `serde` for Rust, `readonly-class` for PHP |
 | `--target` | GraphQL: `all`, `types`, `resolvers`, `schema`, or `rbs` for Ruby. Protobuf: `all`, `messages` or `services` |
 | `--include` | Protobuf: a directory for imports. Repeat it for more |
