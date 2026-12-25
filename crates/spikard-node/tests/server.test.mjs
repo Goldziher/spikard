@@ -1,0 +1,124 @@
+/** Sends requests to an `App` on a real server, which needs the compiled binding. */
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, test } from "vitest";
+
+const SERVER = fileURLToPath(new URL("server.mjs", import.meta.url));
+const ATTEMPTS = 100;
+const RETRY_MS = 200;
+
+let server;
+let url;
+
+const freePort = async () => {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, "close");
+  return port;
+};
+
+beforeAll(async () => {
+  const port = await freePort();
+  url = `http://127.0.0.1:${port}`;
+  // SPIKARD_SERVER_PORT would override the configured port.
+  const { SPIKARD_SERVER_PORT: _, ...env } = process.env;
+  server = spawn(process.execPath, [SERVER, String(port)], { env, stdio: "inherit" });
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    assert.equal(server.exitCode, null, "the server exited before it accepted a connection");
+    try {
+      await fetch(`${url}/teapot`);
+      return;
+    } catch {
+      await sleep(RETRY_MS);
+    }
+  }
+  assert.fail(`no server at ${url}`);
+});
+
+afterAll(async () => {
+  if (server?.exitCode === null) {
+    const exited = once(server, "exit");
+    server.kill("SIGKILL");
+    await exited;
+  }
+});
+
+const postOrder = (order) =>
+  fetch(`${url}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(order),
+  });
+
+const errorLocations = async (response) => (await response.json()).errors.map((error) => error.loc).sort();
+
+test("an asynchronous handler receives the parsed body", async () => {
+  const response = await postOrder({ sku: "a-1", quantity: 2 });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sku: "a-1", quantity: 2, note: "none" });
+});
+
+test("the core rejects a body that the derived schema excludes", async () => {
+  for (const [order, field] of [
+    [{ sku: "a-1" }, "quantity"],
+    [{ sku: "a-1", quantity: "two" }, "quantity"],
+    [{ sku: 1, quantity: 2 }, "sku"],
+  ]) {
+    const response = await postOrder(order);
+    assert.equal(response.status, 422);
+    assert.deepEqual(await errorLocations(response), [["body", field]]);
+  }
+});
+
+test("path, query, header and cookie values reach the handler", async () => {
+  const headers = { "X-Request-Source": "cli", Cookie: "session=abc" };
+  const response = await fetch(`${url}/items/7?limit=3`, { headers });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    params: { id: 7 },
+    query: { limit: 3 },
+    source: "cli",
+    session: "abc",
+  });
+});
+
+test("a missing query value takes the default of the schema", async () => {
+  const response = await fetch(`${url}/items/7`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    params: { id: 7 },
+    query: { limit: 10 },
+    source: null,
+    session: null,
+  });
+});
+
+test("the core rejects parameters that the derived schema excludes", async () => {
+  const response = await fetch(`${url}/items/seven?limit=many`);
+  assert.equal(response.status, 422);
+  assert.deepEqual(await errorLocations(response), [
+    ["path", "id"],
+    ["query", "limit"],
+  ]);
+});
+
+test("the status, the headers and the content of a response are sent", async () => {
+  const response = await fetch(`${url}/teapot`);
+  assert.equal(response.status, 418);
+  assert.equal(response.headers.get("x-kind"), "teapot");
+  assert.equal(await response.text(), "short and stout");
+});
+
+test("a handler that throws or rejects gives a 500 and the server keeps running", async () => {
+  for (const path of ["/throw", "/reject"]) {
+    assert.equal((await fetch(url + path)).status, 500);
+    assert.equal((await fetch(`${url}/items/7`)).status, 200);
+  }
+});

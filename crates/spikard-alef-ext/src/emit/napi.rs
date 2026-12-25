@@ -87,7 +87,11 @@ const PACKAGE_JSON_EDITS: &[(&str, &str)] = &[
     ),
     (
         "  \"scripts\": {\n",
-        "  \"scripts\": {\n    \"test\": \"node --test tests/*.test.mjs\",\n",
+        "  \"scripts\": {\n    \"test\": \"vitest run --testTimeout=60000 --hookTimeout=60000\",\n",
+    ),
+    (
+        "  \"devDependencies\": {\n",
+        "  \"devDependencies\": {\n    \"vitest\": \"^5.0.3\",\n",
     ),
 ];
 
@@ -165,6 +169,9 @@ mod tests {
   },
   "scripts": {
     "build": "napi build"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.10.8"
   }
 }
 "#;
