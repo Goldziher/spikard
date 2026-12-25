@@ -373,9 +373,11 @@ fn ruby_openapi_server_listens_on_loopback_unless_host_is_set() -> Result<()> {
 
     let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
     assert!(
-        code.contains("API.run!(host: ENV.fetch('HOST', '127.0.0.1'), port: 4567)"),
+        code.contains("API.run!(bind: ENV.fetch('HOST', '127.0.0.1'), port: 4567)"),
         "expected the server to read HOST: {code}"
     );
+    // Sinatra takes the address from `bind` and ignores `host`.
+    assert!(!code.contains("run!(host:"), "{code}");
     Ok(())
 }
 

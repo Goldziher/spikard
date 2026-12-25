@@ -819,7 +819,7 @@ end
 # Or use with config.ru for Rack-based deployment
 # The server accepts connections from this machine only, unless HOST names another address.
 # In a container, set HOST=0.0.0.0 to listen on every interface.
-API.run!(host: ENV.fetch('HOST', '127.0.0.1'), port: 4567) if __FILE__ == $PROGRAM_NAME
+API.run!(bind: ENV.fetch('HOST', '127.0.0.1'), port: 4567) if __FILE__ == $PROGRAM_NAME
 
 # For Rack-based deployment (config.ru):
 # run API
