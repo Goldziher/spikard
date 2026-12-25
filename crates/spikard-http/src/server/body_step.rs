@@ -3,12 +3,11 @@
 use super::pipeline::RouteRuntime;
 use crate::RequestData;
 use crate::error::Error;
-use crate::middleware::read_within_limit;
 use crate::middleware::urlencoded::{FormValues, parse_urlencoded};
 use crate::middleware::validation::{
     ContentTypeKind, validate_content_length, validate_content_type_headers_and_classify, validate_json_content_type,
 };
-use crate::middleware::{multipart, validation};
+use crate::middleware::{multipart, read_within_limit};
 use axum::body::Body;
 use axum::http::Method;
 use bytes::Bytes;
@@ -91,11 +90,6 @@ pub(crate) async fn read(runtime: &RouteRuntime, mut request: RequestData, body:
         Some(ContentTypeKind::Json | ContentTypeKind::Other) | None => {}
     }
     Ok(request)
-}
-
-/// Whether the request is a gRPC call, whose body no JSON schema describes.
-pub(super) fn is_grpc(request: &RequestData) -> bool {
-    request.content_type().is_some_and(validation::is_grpc_str)
 }
 
 /// Parse the body, so that a malformed one ends the request here. The request keeps the result.
@@ -195,7 +189,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_body_that_the_route_cannot_read_is_refused() {
-        let cases: [(Route, Option<&'static str>, &'static str, ProblemCode); 9] = [
+        let cases: [(Route, Option<&'static str>, &'static str, ProblemCode); 10] = [
             (plain(), Some(JSON), "{", ProblemCode::BadRequest),
             (with_schema(), Some(JSON), "", ProblemCode::BadRequest),
             (with_schema(), None, "", ProblemCode::BadRequest),
@@ -209,6 +203,12 @@ mod tests {
                 ProblemCode::UnsupportedMediaType,
             ),
             (with_schema(), Some("text/plain"), "", ProblemCode::UnsupportedMediaType),
+            (
+                with_schema(),
+                Some("application/grpc"),
+                "{}",
+                ProblemCode::UnsupportedMediaType,
+            ),
             (
                 plain(),
                 Some("application/json; charset=utf-16"),

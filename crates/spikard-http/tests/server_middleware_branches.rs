@@ -193,10 +193,9 @@ async fn rate_limit_builder_covers_ip_and_global_key_extractors() {
     assert_eq!(server_global.get("/rl").await.status_code(), StatusCode::OK);
 }
 
-/// Verify that POST requests with application/grpc content-type are not rejected with 415
-/// even when the route has a request schema (`expects_json_body` = true).
+/// A route with a request schema reads JSON and forms. Every other content type gets 415.
 #[tokio::test]
-async fn grpc_content_type_is_not_rejected_on_json_route() {
+async fn a_route_with_a_schema_refuses_a_grpc_content_type() {
     let schema = serde_json::json!({
         "type": "object",
         "properties": { "name": { "type": "string" } },
@@ -231,10 +230,10 @@ async fn grpc_content_type_is_not_rejected_on_json_route() {
             .add_header("content-type", *content_type)
             .bytes(bytes::Bytes::from_static(b"\x00\x00\x00\x00\x04test"))
             .await;
-        assert_ne!(
+        assert_eq!(
             response.status_code(),
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "content-type {content_type} should not produce 415"
+            "{content_type}"
         );
     }
 }

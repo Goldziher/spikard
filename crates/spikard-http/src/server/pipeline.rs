@@ -160,9 +160,7 @@ async fn run_phase(
 
 /// Check the body and the parameters against the schemas of the route.
 fn validate(runtime: &RouteRuntime, request: &mut RequestData) -> Result<(), Error> {
-    if let Some(validator) = &runtime.route.request_validator
-        && !body_step::is_grpc(request)
-    {
+    if let Some(validator) = &runtime.route.request_validator {
         validator.validate(request.json()?)?;
     }
 
