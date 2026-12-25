@@ -59,7 +59,7 @@ pub use auth::{ApiKeyVerifier, Claims, api_key_auth_middleware, authorization_mi
 pub use background::{BackgroundHandle, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig};
 #[cfg(not(target_arch = "wasm32"))]
 pub use config::build_server_runtime;
-pub use config::{ServerConfig, ServerConfigBuilder, StaticFilesConfig};
+pub use config::{ResponseValidationMode, ServerConfig, ServerConfigBuilder, StaticFilesConfig};
 pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use error::ServerError;
@@ -80,9 +80,9 @@ pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
 pub use router_builder::RouterBuilder;
 #[cfg(not(target_arch = "wasm32"))]
-pub use server::Server;
-#[cfg(not(target_arch = "wasm32"))]
 pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use server::{Server, ServerHandle, ServerState};
 #[cfg(not(target_arch = "wasm32"))]
 pub use service::AppService;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};

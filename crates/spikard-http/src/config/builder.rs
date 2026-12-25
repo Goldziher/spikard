@@ -1,12 +1,13 @@
 //! The builder of a [`ServerConfig`].
 
-use super::{ServerConfig, StaticFilesConfig};
+use super::{ResponseValidationMode, ServerConfig, StaticFilesConfig};
 use crate::{
     ApiKeyConfig, CompressionConfig, ConfigError, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::{BackgroundTaskConfig, SecurityHeadersConfig};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, FactoryDependency, ValueDependency};
+use std::time::Duration;
 
 /// Builder for ServerConfig
 ///
@@ -92,7 +93,7 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set maximum request body size in bytes (None = unlimited, not recommended)
+    /// Set the maximum request body size in bytes. `None` is the default of 1 MiB, `Some(0)` turns the limit off
     pub fn max_body_size(mut self, size: Option<usize>) -> Self {
         self.config.max_body_size = size;
         self
@@ -104,9 +105,45 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set request timeout in seconds (None = no timeout)
-    pub fn request_timeout(mut self, timeout: Option<u64>) -> Self {
-        self.config.request_timeout = timeout;
+    /// Set the time a client has to send the head of a request
+    pub fn header_read_timeout(mut self, timeout: Duration) -> Self {
+        self.config.header_read_timeout_ms = Some(limit_in_millis(timeout));
+        self
+    }
+
+    /// Let a client take any time to send the head of a request
+    pub fn no_header_read_timeout(mut self) -> Self {
+        self.config.header_read_timeout_ms = Some(0);
+        self
+    }
+
+    /// Set the time from the request to the head of the response
+    pub fn response_headers_timeout(mut self, timeout: Duration) -> Self {
+        self.config.response_headers_timeout_ms = Some(limit_in_millis(timeout));
+        self
+    }
+
+    /// Let a handler take any time
+    pub fn no_response_headers_timeout(mut self) -> Self {
+        self.config.response_headers_timeout_ms = Some(0);
+        self
+    }
+
+    /// Set the time that a stream or a WebSocket connection may stay silent
+    pub fn stream_idle_timeout(mut self, timeout: Duration) -> Self {
+        self.config.stream_idle_timeout_ms = Some(limit_in_millis(timeout));
+        self
+    }
+
+    /// Let a stream or a WebSocket connection stay silent for any time
+    pub fn no_stream_idle_timeout(mut self) -> Self {
+        self.config.stream_idle_timeout_ms = Some(0);
+        self
+    }
+
+    /// Set the maximum number of open connections; 0 is no limit
+    pub fn max_connections(mut self, connections: u32) -> Self {
+        self.config.max_connections = Some(connections);
         self
     }
 
@@ -158,15 +195,40 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Enable or disable graceful shutdown on SIGTERM/SIGINT
-    pub fn graceful_shutdown(mut self, enable: bool) -> Self {
-        self.config.graceful_shutdown = enable;
+    /// Set the time from the stop of the server to its end
+    pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
+        self.config.shutdown_timeout_ms = Some(limit_in_millis(timeout));
         self
     }
 
-    /// Set graceful shutdown timeout in seconds
-    pub fn shutdown_timeout(mut self, timeout: u64) -> Self {
-        self.config.shutdown_timeout = timeout;
+    /// Wait for the last connection and the last background task, whatever time they take
+    pub fn no_shutdown_timeout(mut self) -> Self {
+        self.config.shutdown_timeout_ms = Some(0);
+        self
+    }
+
+    /// Set the time for which the server still accepts connections after it was stopped
+    pub fn stop_accept_window(mut self, window: Duration) -> Self {
+        self.config.stop_accept_window_ms = Some(millis(window));
+        self
+    }
+
+    /// Choose whether SIGINT and SIGTERM stop the server
+    pub fn handle_signals(mut self, enable: bool) -> Self {
+        self.config.handle_signals = enable;
+        self
+    }
+
+    /// Choose whether the client receives the cause of a failure of the server; see
+    /// [`ServerConfig::expose_error_details`]
+    pub fn expose_error_details(mut self, enable: bool) -> Self {
+        self.config.expose_error_details = enable;
+        self
+    }
+
+    /// Choose what happens to a response that does not match its schema
+    pub fn response_validation(mut self, mode: ResponseValidationMode) -> Self {
+        self.config.response_validation = mode;
         self
     }
 
@@ -363,5 +425,62 @@ impl ServerConfigBuilder {
             config.di_container = Some(std::sync::Arc::new(self.dependencies));
         }
         Ok(config)
+    }
+}
+
+/// The whole milliseconds of a limit: rounded up, and never 0, which would turn the limit off.
+fn limit_in_millis(duration: Duration) -> u64 {
+    millis(duration).max(1)
+}
+
+/// The whole milliseconds of a duration, rounded up.
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_nanos().div_ceil(1_000_000)).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_duration_is_rounded_up_to_whole_milliseconds() {
+        for (duration, millis) in [
+            (Duration::from_secs(2), 2_000),
+            (Duration::from_micros(1_500), 2),
+            (Duration::from_nanos(1), 1),
+            (Duration::ZERO, 1),
+            (Duration::MAX, u64::MAX),
+        ] {
+            let config = ServerConfig::builder()
+                .header_read_timeout(duration)
+                .response_headers_timeout(duration)
+                .stream_idle_timeout(duration)
+                .shutdown_timeout(duration)
+                .build()
+                .expect("a valid configuration");
+
+            assert_eq!(config.header_read_timeout_ms, Some(millis), "{duration:?}");
+            assert_eq!(config.response_headers_timeout_ms, Some(millis), "{duration:?}");
+            assert_eq!(config.stream_idle_timeout_ms, Some(millis), "{duration:?}");
+            assert_eq!(config.shutdown_timeout_ms, Some(millis), "{duration:?}");
+        }
+    }
+
+    #[test]
+    fn a_limit_is_turned_off_by_name_only() {
+        let config = ServerConfig::builder()
+            .no_header_read_timeout()
+            .no_response_headers_timeout()
+            .no_stream_idle_timeout()
+            .no_shutdown_timeout()
+            .stop_accept_window(Duration::ZERO)
+            .build()
+            .expect("a valid configuration");
+
+        assert_eq!(config.header_read_timeout_ms, Some(0));
+        assert_eq!(config.response_headers_timeout_ms, Some(0));
+        assert_eq!(config.stream_idle_timeout_ms, Some(0));
+        assert_eq!(config.shutdown_timeout_ms, Some(0));
+        assert_eq!(config.stop_accept_window_ms, Some(0));
     }
 }

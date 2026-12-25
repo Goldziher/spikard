@@ -147,8 +147,8 @@ impl RouterBuilder {
 
     /// Build the application.
     ///
-    /// Phase one puts every route in a `RouteTable`: the handler routes, the connections, the attached routers, the
-    /// static files, the API documents and their pages, and the JSON-RPC endpoint. A `PolicyResolver` gives each one
+    /// First it calls [`ServerConfig::validate`]. Phase one puts every route in a `RouteTable`: the handler routes, the
+    /// connections, the attached routers, the static files, the API documents and their pages, and the JSON-RPC endpoint. A `PolicyResolver` gives each one
     /// its policy. Then it checks the attached routers, adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
     /// hands the table to `Stack::assemble`.
     ///
@@ -164,6 +164,10 @@ impl RouterBuilder {
             grpc,
             probe,
         } = self;
+        config.validate()?;
+        config.log_warnings();
+        // An attached router does not say how many routes it has, so it counts as one. ~keep
+        let route_count = handlers.len() + connections.len() + attached.len();
         let credential_headers = credential_headers(&config, handlers.iter().map(|handler| &handler.route));
         let security_headers = SecurityHeaders::try_from(&config.security_headers)?;
         let trusted_proxies = TrustedProxies::from_config("trusted_proxies", &config.trusted_proxies)?;
@@ -188,20 +192,25 @@ impl RouterBuilder {
         let (table, policies) = routes.finish()?;
 
         // Last, so that a build that fails starts no background task. ~keep
-        let resources = AppResources::start(&config.background_tasks)?;
+        let resources = Arc::new(AppResources::start(&config.background_tasks)?);
         let stack = Stack {
             state: LayerState {
                 policies: Arc::new(policies),
                 trusted_proxies: Arc::new(trusted_proxies),
-                resources: Arc::new(resources),
+                resources: Arc::clone(&resources),
                 probe,
             },
             credential_headers,
             security_headers,
-            grpc: grpc.and_then(|registry| GrpcServices::new(registry, config.grpc.unwrap_or_default())),
+            grpc: grpc.and_then(|registry| GrpcServices::new(registry, config.grpc.clone().unwrap_or_default())),
             http_trace: config.enable_http_trace,
         };
-        Ok(AppService::new(stack.assemble(table)))
+        Ok(AppService::new(
+            stack.assemble(table),
+            resources,
+            &config,
+            Some(route_count),
+        ))
     }
 }
 

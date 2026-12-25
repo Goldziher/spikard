@@ -218,9 +218,9 @@ fn test_server_config_default_values() {
     assert_eq!(config.port, 8000);
     assert_eq!(config.workers, 1);
     assert!(!config.enable_request_id);
-    assert!(config.max_body_size.is_some());
-    assert!(config.request_timeout.is_none());
-    assert!(config.graceful_shutdown);
+    assert_eq!(config.max_body_size, Some(1024 * 1024));
+    assert!(config.handle_signals);
+    assert!(!config.expose_error_details);
 }
 
 #[test]
@@ -741,7 +741,7 @@ async fn a_slow_handler_is_a_timeout_problem() {
     limited_route.request_timeout_secs = Some(1);
     let route = build_test_route("/slow", "GET", "slow", false);
     let global = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         ..Default::default()
     };
 

@@ -358,7 +358,7 @@ fn exceeded_limits() -> Vec<Case> {
         ..get_route()
     };
     let slow_server = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         ..ServerConfig::default()
     };
 

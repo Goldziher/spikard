@@ -361,7 +361,7 @@ async fn every_family_has_the_timeout() {
         std::future::pending::<Result<HookOutcome, HookError>>()
     }));
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         lifecycle_hooks: Some(Arc::new(hooks)),
         ..ServerConfig::default()
     };

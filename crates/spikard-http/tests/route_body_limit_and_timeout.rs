@@ -228,7 +228,7 @@ async fn route_level_timeout_overrides_unset_server_global_timeout() {
         sleep: Duration::from_millis(1500),
     };
     let config = ServerConfig {
-        request_timeout: None,
+        response_headers_timeout_ms: Some(0),
         ..ServerConfig::default()
     };
     let router =

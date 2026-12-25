@@ -21,6 +21,8 @@ mod request_id;
 mod route_family_coverage;
 pub(crate) mod route_table;
 pub mod security_headers;
+mod serve;
+mod shutdown;
 pub(crate) mod stack;
 pub(crate) mod static_files;
 #[cfg(test)]
@@ -28,16 +30,16 @@ mod tests;
 
 #[doc(hidden)]
 pub use layers::Step;
+pub use shutdown::{ServerHandle, ServerState};
 
-use crate::error::{BuildError, Error};
+use crate::error::{BuildError, Error, ServerError};
 use crate::handler_trait::Handler;
+use crate::service::{AppResources, AppService};
 use crate::{RouterBuilder, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::http::header::ALLOW;
 use security_headers::SecurityHeaders;
-use std::net::SocketAddr;
 use std::sync::Arc;
-use tokio::net::TcpListener;
 use tower_http::request_id::{MakeRequestId, RequestId};
 use uuid::Uuid;
 
@@ -109,36 +111,6 @@ impl MakeRequestId for MakeRequestUuid {
     }
 }
 
-/// Graceful shutdown signal handler
-///
-/// Coverage: Tested via integration tests (Unix signal handling not easily unit testable)
-#[cfg(not(tarpaulin_include))]
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        tokio::signal::ctrl_c().await.expect("failed to install Ctrl+C handler");
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("failed to install signal handler")
-            .recv()
-            .await;
-    };
-
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        _ = ctrl_c => {
-            tracing::info!("Received SIGINT (Ctrl+C), starting graceful shutdown");
-        },
-        _ = terminate => {
-            tracing::info!("Received SIGTERM, starting graceful shutdown");
-        },
-    }
-}
-
 /// Build the router of an application that has handler routes only.
 ///
 /// `route_metadata` describes the routes in the API documents, in the order of `routes`. A route without an entry is
@@ -164,7 +136,7 @@ pub fn build_router_with_handlers_and_config(
     }
     builder
         .build()
-        .map(crate::AppService::into_router)
+        .map(AppService::into_router)
         .map_err(|error| describe(&error))
 }
 
@@ -203,69 +175,66 @@ impl Server {
         build_router_with_handlers_and_config(routes, config, metadata)
     }
 
-    /// Run the server with the Axum router and config
+    /// Start the server and return its handle once it listens.
     ///
-    /// Emits one `info` event, `server started`, once the listener is bound, with the fields
-    /// `server.address` and `server.port`. An Axum router does not expose how many routes it
-    /// holds; use [`Server::run_with_route_count`] to put `route_count` on that event.
+    /// Emits one `info` event, `server started`, with the fields `server.address`, `server.port` and `route_count`. The
+    /// server only emits `tracing` events. Installing a subscriber is the job of the application.
     ///
-    /// The server only emits `tracing` events. Installing a subscriber is the application's job.
+    /// The server does not react to signals, whatever [`ServerConfig::handle_signals`] says. Stop it with the handle.
     ///
-    /// Coverage: Production-only, tested via integration tests
-    #[cfg(not(tarpaulin_include))]
-    pub async fn run_with_config(app: AxumRouter, config: ServerConfig) -> Result<(), Box<dyn std::error::Error>> {
-        Self::serve(app, config, None).await
+    /// # Errors
+    ///
+    /// Returns [`ServerError::InvalidAddress`] or [`ServerError::Bind`] when the server cannot listen on the address of
+    /// the configuration.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use spikard_http::{RouterBuilder, Server, ServerConfig};
+    ///
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let config = ServerConfig::builder().port(0).build()?;
+    /// let server = Server::start(RouterBuilder::new(config).build()?).await?;
+    ///
+    /// assert_ne!(server.local_addr().port(), 0);
+    /// server.shutdown().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn start(app: AppService) -> Result<ServerHandle, ServerError> {
+        serve::start(app).await
     }
 
-    /// Run the server like [`Server::run_with_config`] and report `route_count` in the
-    /// `server started` event.
-    #[cfg(not(tarpaulin_include))]
-    pub async fn run_with_route_count(
-        app: AxumRouter,
-        config: ServerConfig,
-        route_count: usize,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        Self::serve(app, config, Some(route_count)).await
+    /// Serve an application until SIGINT or SIGTERM stops it.
+    ///
+    /// A second signal ends the open connections at once. With [`ServerConfig::handle_signals`] off, the server runs
+    /// until the returned future is dropped. It logs like [`Server::start`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Server::start`], [`ServerError::Signal`] when the signal handlers cannot be installed, and
+    /// [`ServerError::DrainTimeout`] or [`ServerError::Background`] when the work does not end within
+    /// `shutdown_timeout_ms`.
+    pub async fn run(app: AppService) -> Result<(), ServerError> {
+        serve::run(app).await
     }
 
-    #[cfg(not(tarpaulin_include))]
-    async fn serve(
-        app: AxumRouter,
-        config: ServerConfig,
-        route_count: Option<usize>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    /// Serve an axum router like [`Server::run`], with the address, the timeouts and the security headers of `config`.
+    ///
+    /// Use it for the router of [`AppService::into_router`] after you added to it. The `server started` event has no
+    /// `route_count`, and the server does not wait for the background tasks of the application when it stops.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Server::run`], and [`ServerError::Build`] when `config` is not valid.
+    pub async fn run_with_config(app: AxumRouter, config: ServerConfig) -> Result<(), ServerError> {
+        config.validate().map_err(BuildError::from)?;
+        let headers = SecurityHeaders::try_from(&config.security_headers).map_err(BuildError::from)?;
         // The router builder adds these headers too, but not to routes that the application merges
         // into the router afterwards. ~keep
-        let app = stack::add_security_headers(app, SecurityHeaders::try_from(&config.security_headers)?);
-
-        // ~keep Honor SPIKARD_SERVER_PORT when set so e2e harnesses (and any deployment
-        // ~keep that injects a port) can bind a runtime-chosen port without an explicit
-        // ~keep config call. Falls back to the configured port (default 8000).
-        let port = std::env::var("SPIKARD_SERVER_PORT")
-            .ok()
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(config.port);
-        let addr = format!("{}:{}", config.host, port);
-        let socket_addr: SocketAddr = addr.parse()?;
-        let listener = TcpListener::bind(socket_addr).await?;
-
-        let local_addr = listener.local_addr()?;
-
-        tracing::info!(
-            server.address = %local_addr.ip(),
-            server.port = local_addr.port(),
-            route_count,
-            "server started"
-        );
-
-        if config.graceful_shutdown {
-            axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-                .with_graceful_shutdown(shutdown_signal())
-                .await?;
-        } else {
-            axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
-        }
-
-        Ok(())
+        let router = stack::add_security_headers(app, headers);
+        let resources = Arc::new(AppResources::none());
+        Self::run(AppService::new(router, resources, &config, None)).await
     }
 }

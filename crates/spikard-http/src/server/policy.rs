@@ -6,11 +6,12 @@
 use super::route_table::{RouteFamily, RouteTable};
 use crate::auth::ApiKeyVerifier;
 use crate::auth::jwt::JwtVerifier;
+use crate::config::ServerLimits;
 use crate::error::{BuildError, ConfigError};
 use crate::rate_limiter::RateLimiter;
 use crate::{
     AuthorizationConfig, CompressionConfig, CorsConfig, LifecycleHookPhase, LifecycleHookRef, LifecycleHooks,
-    LifecycleHooksConfig, Route, ServerConfig,
+    LifecycleHooksConfig, ResponseValidationMode, Route, ServerConfig,
 };
 use axum::http::header::ACCESS_CONTROL_REQUEST_METHOD;
 use axum::http::{HeaderMap, Method};
@@ -26,7 +27,11 @@ pub(crate) struct RoutePolicy {
     pub(crate) public: bool,
     pub(crate) cors: Option<Arc<CorsConfig>>,
     pub(crate) request_id: bool,
+    /// The time until the response headers
     pub(crate) timeout: Option<Duration>,
+    /// The time that a stream may stay silent
+    #[allow(dead_code, reason = "the stream timeouts read it")]
+    pub(crate) stream_idle_timeout: Option<Duration>,
     pub(crate) body_limit: Option<usize>,
     /// The limiter of the route, or the one that every route without its own shares
     pub(crate) rate_limit: Option<Arc<RateLimiter>>,
@@ -35,6 +40,11 @@ pub(crate) struct RoutePolicy {
     pub(crate) authorization: Option<Arc<AuthorizationConfig>>,
     pub(crate) compression: Option<Arc<CompressionConfig>>,
     pub(crate) hooks: Arc<LifecycleHooks>,
+    /// What step 13 does with a response that does not match its schema
+    #[allow(dead_code, reason = "step 13 reads it")]
+    pub(crate) response_validation: ResponseValidationMode,
+    /// Whether the client receives the cause of a failure of the server
+    pub(crate) expose_error_details: bool,
 }
 
 /// An entry of `ServerConfig::public_routes`.
@@ -60,13 +70,14 @@ impl PublicPattern {
 /// The verifiers and the limiter of the server are built here, once.
 pub(crate) struct PolicyResolver {
     request_id: bool,
-    timeout: Option<Duration>,
-    body_limit: Option<usize>,
+    limits: ServerLimits,
     rate_limit: Option<Arc<RateLimiter>>,
     jwt: Option<Arc<JwtVerifier>>,
     api_key: Option<Arc<ApiKeyVerifier>>,
     compression: Option<Arc<CompressionConfig>>,
     hooks: Arc<LifecycleHooks>,
+    response_validation: ResponseValidationMode,
+    expose_error_details: bool,
     public_routes: Vec<PublicPattern>,
 }
 
@@ -95,13 +106,14 @@ impl PolicyResolver {
 
         Ok(Self {
             request_id: config.enable_request_id,
-            timeout: config.request_timeout.map(Duration::from_secs),
-            body_limit: config.max_body_size,
+            limits: config.limits(),
             rate_limit: rate_limit.map(Arc::new),
             jwt: jwt.map(Arc::new),
             api_key: api_key.map(Arc::new),
             compression: config.compression.clone().map(Arc::new),
             hooks: config.lifecycle_hooks.clone().unwrap_or_default(),
+            response_validation: config.response_validation,
+            expose_error_details: config.expose_error_details,
             public_routes: config
                 .public_routes
                 .iter()
@@ -203,14 +215,17 @@ impl PolicyResolver {
             public,
             cors: None,
             request_id: self.request_id,
-            timeout: self.timeout,
-            body_limit: self.body_limit,
+            timeout: self.limits.response_headers_timeout,
+            stream_idle_timeout: self.limits.stream_idle_timeout,
+            body_limit: self.limits.max_body_size,
             rate_limit: self.rate_limit.clone(),
             jwt: self.jwt.clone().filter(|_| !public),
             api_key: self.api_key.clone().filter(|_| !public),
             authorization: None,
             compression: self.compression.clone(),
             hooks: Arc::clone(&self.hooks),
+            response_validation: self.response_validation,
+            expose_error_details: self.expose_error_details,
         }
     }
 }
@@ -399,7 +414,10 @@ mod tests {
     fn a_route_without_settings_has_those_of_the_server() {
         let config = ServerConfig {
             enable_request_id: true,
-            request_timeout: Some(7),
+            response_headers_timeout_ms: Some(7_000),
+            stream_idle_timeout_ms: Some(9_000),
+            response_validation: ResponseValidationMode::Log,
+            expose_error_details: true,
             max_body_size: Some(100),
             rate_limit: Some(RateLimitConfig::default()),
             ..protected()
@@ -411,6 +429,9 @@ mod tests {
 
         assert!(first.request_id);
         assert_eq!(first.timeout, Some(Duration::from_secs(7)));
+        assert_eq!(first.stream_idle_timeout, Some(Duration::from_secs(9)));
+        assert_eq!(first.response_validation, ResponseValidationMode::Log);
+        assert!(first.expose_error_details);
         assert_eq!(first.body_limit, Some(100));
         assert!(first.api_key.is_some());
         let (Some(first), Some(second)) = (&first.rate_limit, &second.rate_limit) else {
@@ -423,7 +444,7 @@ mod tests {
     fn a_setting_of_a_route_replaces_the_one_of_the_server() {
         let config = ServerConfig {
             enable_request_id: true,
-            request_timeout: Some(1),
+            response_headers_timeout_ms: Some(1_000),
             max_body_size: Some(100),
             rate_limit: Some(RateLimitConfig::default()),
             ..protected()

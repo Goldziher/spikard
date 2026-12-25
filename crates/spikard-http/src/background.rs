@@ -106,7 +106,9 @@ impl std::fmt::Display for BackgroundSpawnError {
 
 impl std::error::Error for BackgroundSpawnError {}
 
-#[derive(Debug)]
+/// Background tasks were still running when their time was over.
+#[derive(Debug, thiserror::Error)]
+#[error("the background tasks did not finish in time")]
 pub struct BackgroundShutdownError;
 
 #[derive(Default, Debug)]
@@ -175,6 +177,8 @@ pub struct BackgroundRuntime {
     handle: BackgroundHandle,
     drain_timeout: Duration,
     shutdown_token: CancellationToken,
+    /// Cancelled when the executor has ended
+    finished: CancellationToken,
     join_handle: tokio::task::JoinHandle<()>,
 }
 
@@ -200,18 +204,41 @@ impl BackgroundRuntime {
         let semaphore = Arc::new(Semaphore::new(config.max_concurrent_tasks));
         let driver_token = shutdown_token.clone();
 
-        let join_handle = runtime.spawn(run_executor(rx, semaphore, metrics.clone(), driver_token));
+        let finished = CancellationToken::new();
+        let finish_on_drop = finished.clone().drop_guard();
+        let executor = run_executor(rx, semaphore, metrics.clone(), driver_token);
+        let join_handle = runtime.spawn(async move {
+            let _finish_on_drop = finish_on_drop;
+            executor.await;
+        });
 
         Self {
             handle,
             drain_timeout: Duration::from_secs(config.drain_timeout_secs),
             shutdown_token,
+            finished,
             join_handle,
         }
     }
 
     pub fn handle(&self) -> BackgroundHandle {
         self.handle.clone()
+    }
+
+    /// Run the queued tasks to their end, within `drain_timeout_secs`. Handles of the runtime can still exist.
+    pub(crate) async fn drain(&self) -> Result<(), BackgroundShutdownError> {
+        self.shutdown_token.cancel();
+        timeout(self.drain_timeout, self.finished.cancelled())
+            .await
+            .map_err(|_| {
+                self.abort();
+                BackgroundShutdownError
+            })
+    }
+
+    /// Stop the executor and every task that it runs.
+    pub(crate) fn abort(&self) {
+        self.join_handle.abort();
     }
 
     pub async fn shutdown(self) -> Result<(), BackgroundShutdownError> {

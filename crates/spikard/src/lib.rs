@@ -39,8 +39,8 @@ pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
     CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
     JwtConfig, JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
-    MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, Route, RouteMetadata,
-    SecretString, ServerConfig, SseEvent, StaticFilesConfig,
+    MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, ResponseValidationMode,
+    Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
     handler_trait::HandlerResult,
     lifecycle::{
@@ -61,6 +61,8 @@ pub use spikard_http::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeaders
 pub use spikard_http::{JsonRpcMethodInfo, ProblemCode, ProblemDetails, ProblemFieldError};
 pub use spikard_http::{RequestData, handler_trait::Handler};
 use spikard_http::{SchemaRegistry, sse::SseState, websocket::WebSocketState};
+#[cfg(not(target_arch = "wasm32"))]
+pub use spikard_http::{ServerHandle, ServerState};
 
 pub use upload::UploadFile;
 
@@ -344,13 +346,14 @@ impl App {
     /// route each. The application installs the `tracing` subscriber; without one the event is
     /// discarded.
     ///
+    /// SIGINT and SIGTERM stop the server, unless [`ServerConfig::handle_signals`] is off.
+    ///
     /// # Errors
     ///
     /// Returns an error if server construction or execution fails.
     pub async fn run(self) -> std::result::Result<(), AppError> {
-        let route_count = self.routes.len() + self.connections.len() + self.attached_routers.len();
-        let (service, config) = self.into_service()?;
-        Server::run_with_route_count(service.into_router(), config, route_count)
+        let (service, _) = self.into_service()?;
+        Server::run(service)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }

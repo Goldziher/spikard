@@ -91,9 +91,10 @@ mod tests {
     use tokio::time::{Instant, sleep};
     use tower::ServiceExt;
 
+    /// The server without a time limit for `None`
     fn limit(seconds: Option<u64>) -> ServerConfig {
         ServerConfig {
-            request_timeout: seconds,
+            response_headers_timeout_ms: Some(seconds.map_or(0, |seconds| seconds * 1_000)),
             ..ServerConfig::default()
         }
     }

@@ -248,7 +248,7 @@ async fn running_server_covers_routes_that_were_merged_into_the_router() {
         .port();
     let config = ServerConfig {
         port,
-        graceful_shutdown: false,
+        handle_signals: false,
         security_headers: every_optional_header(),
         ..ServerConfig::default()
     };

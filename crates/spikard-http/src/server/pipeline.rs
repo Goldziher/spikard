@@ -241,6 +241,7 @@ pub(crate) mod testing {
             cors: None,
             request_id: false,
             timeout: None,
+            stream_idle_timeout: None,
             body_limit: None,
             rate_limit: None,
             jwt: None,
@@ -248,6 +249,8 @@ pub(crate) mod testing {
             authorization: None,
             compression: None,
             hooks: Arc::default(),
+            response_validation: crate::ResponseValidationMode::Off,
+            expose_error_details: false,
         }
     }
 

@@ -376,7 +376,7 @@ async fn raised_server_limit_admits_a_larger_request() {
 #[tokio::test]
 async fn server_without_a_limit_admits_a_larger_request() {
     let server = Server::with_server_config(ServerConfig {
-        max_body_size: None,
+        max_body_size: Some(0),
         ..Default::default()
     });
 

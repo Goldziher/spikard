@@ -216,7 +216,7 @@ async fn request_ids_and_security_headers_apply_to_every_route() {
 async fn the_timeout_and_the_body_limit_apply_to_an_attached_router() {
     let dir = static_dir();
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         max_body_size: Some(4),
         ..ServerConfig::default()
     };

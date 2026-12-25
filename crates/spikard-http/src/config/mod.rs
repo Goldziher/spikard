@@ -1,10 +1,14 @@
 //! The settings of a server.
 //!
-//! `builder.rs` builds a [`ServerConfig`].
+//! `builder.rs` builds a [`ServerConfig`], `resolve.rs` fills in the limits that it leaves out, and `validate.rs`
+//! refuses what no server can use.
 
 mod builder;
+mod resolve;
+mod validate;
 
 pub use builder::ServerConfigBuilder;
+pub(crate) use resolve::ServerLimits;
 
 use crate::{ApiKeyConfig, CompressionConfig, JwtConfig, LifecycleHooks, MultipartConfig, RateLimitConfig, middleware};
 #[cfg(not(target_arch = "wasm32"))]
@@ -62,11 +66,30 @@ impl Default for StaticFilesConfig {
     }
 }
 
+/// What the server does with a response that does not match the response schema of its route.
+///
+/// It applies to a complete JSON body with a 2xx status. A stream is not validated.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ResponseValidationMode {
+    /// Responses are not validated
+    #[default]
+    Off,
+    /// The response is sent and the mismatch is logged
+    Log,
+    /// The client receives a 500 problem and the mismatch is logged
+    Enforce,
+}
+
 /// Server configuration
 ///
 /// Every request passes the same steps in the same order, whatever route it is for; see
 /// [the request pipeline](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline). A setting of a
 /// route replaces the one of the server at the same step.
+///
+/// For a size, a timeout or `max_connections`, `None` stands for the documented default and `Some(0)` turns the limit
+/// off.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerConfig {
@@ -79,12 +102,28 @@ pub struct ServerConfig {
 
     /// Enable request ID generation and propagation
     pub enable_request_id: bool,
-    /// Maximum request body size in bytes (None = unlimited, not recommended)
+    /// Maximum request body size in bytes (default: 1048576, 1 MiB). A larger body answers 413. 0 turns the limit off
     pub max_body_size: Option<usize>,
+    /// Milliseconds a client has to send the head of a request (default: 10000). The connection is closed after that. 0
+    /// turns the limit off
+    ///
+    /// It counts from the start of the connection, and after a response from the end of it, so it also ends an idle
+    /// connection.
+    pub header_read_timeout_ms: Option<u64>,
+    /// Milliseconds from the request to the head of the response (default: 30000). A slower one answers 408. 0 turns the
+    /// limit off
+    ///
+    /// It covers the arrival of the request body and does not cover the response body.
+    pub response_headers_timeout_ms: Option<u64>,
+    /// Milliseconds that a response stream, an SSE stream or a WebSocket connection may stay silent (default: 60000). It
+    /// is closed after that. 0 turns the limit off
+    ///
+    /// Keep-alive comments, pings and pongs do not count as activity.
+    pub stream_idle_timeout_ms: Option<u64>,
+    /// Maximum number of open connections (default: 0, no limit). More connections wait until one is closed
+    pub max_connections: Option<u32>,
     /// Limits for `multipart/form-data` bodies. A route can override them
     pub multipart: MultipartConfig,
-    /// Request timeout in seconds (None = no timeout)
-    pub request_timeout: Option<u64>,
     /// Enable compression middleware
     pub compression: Option<CompressionConfig>,
     /// Rate limit shared by every route, the built-in ones included. Off unless it is set.
@@ -112,10 +151,15 @@ pub struct ServerConfig {
     pub public_routes: Vec<String>,
     /// Static file serving configuration
     pub static_files: Vec<StaticFilesConfig>,
-    /// Enable graceful shutdown on SIGTERM/SIGINT
-    pub graceful_shutdown: bool,
-    /// Graceful shutdown timeout (seconds)
-    pub shutdown_timeout: u64,
+    /// Milliseconds from the stop of the server to its end (default: 30000). Requests, streams and background tasks that
+    /// are still running after that are aborted. 0 turns the limit off
+    pub shutdown_timeout_ms: Option<u64>,
+    /// Milliseconds for which the server still accepts connections after it was stopped (default: 0)
+    ///
+    /// It gives a load balancer the time to notice. The time is part of `shutdown_timeout_ms`.
+    pub stop_accept_window_ms: Option<u64>,
+    /// Stop the server on SIGINT and SIGTERM (default: true). Turn it off when the application handles signals itself
+    pub handle_signals: bool,
     /// AsyncAPI HTTP endpoint configuration
     pub asyncapi: Option<crate::asyncapi::AsyncApiConfig>,
     /// OpenAPI documentation configuration
@@ -135,6 +179,16 @@ pub struct ServerConfig {
     /// Enable per-request HTTP tracing (tower-http `TraceLayer`)
     #[cfg(not(target_arch = "wasm32"))]
     pub enable_http_trace: bool,
+    /// Send the cause of a failure of the server to the client (default: false)
+    ///
+    /// The cause can hold file paths, queries or other internal data. The server logs a warning when this is on.
+    pub expose_error_details: bool,
+    /// Marks a configuration for local development (default: false); see `ServerConfig::development`
+    ///
+    /// The server logs a warning when this is on. The field changes no other setting.
+    pub development: bool,
+    /// What happens to a response that does not match the response schema of its route (default: `Off`)
+    pub response_validation: ResponseValidationMode,
     /// Optional security response headers. `X-Content-Type-Options: nosniff` is always sent.
     #[cfg(not(target_arch = "wasm32"))]
     pub security_headers: SecurityHeadersConfig,
@@ -151,9 +205,12 @@ impl Default for ServerConfig {
             port: 8000,
             workers: 1,
             enable_request_id: false,
-            max_body_size: Some(10 * 1024 * 1024),
+            max_body_size: Some(1024 * 1024),
+            header_read_timeout_ms: Some(10_000),
+            response_headers_timeout_ms: Some(30_000),
+            stream_idle_timeout_ms: Some(60_000),
+            max_connections: None,
             multipart: middleware::multipart::default(),
-            request_timeout: None,
             compression: None,
             rate_limit: None,
             trusted_proxies: Vec::new(),
@@ -161,8 +218,9 @@ impl Default for ServerConfig {
             api_key_auth: None,
             public_routes: Vec::new(),
             static_files: Vec::new(),
-            graceful_shutdown: true,
-            shutdown_timeout: 30,
+            shutdown_timeout_ms: Some(30_000),
+            stop_accept_window_ms: None,
+            handle_signals: true,
             asyncapi: None,
             openapi: None,
             jsonrpc: None,
@@ -173,6 +231,9 @@ impl Default for ServerConfig {
             background_tasks: BackgroundTaskConfig::default(),
             #[cfg(not(target_arch = "wasm32"))]
             enable_http_trace: false,
+            expose_error_details: false,
+            development: false,
+            response_validation: ResponseValidationMode::Off,
             #[cfg(not(target_arch = "wasm32"))]
             security_headers: SecurityHeadersConfig::default(),
             di_container: None,
@@ -195,6 +256,30 @@ impl ServerConfig {
     /// ```
     pub fn builder() -> ServerConfigBuilder {
         ServerConfigBuilder::default()
+    }
+
+    /// The settings for local development: larger limits, and failures that explain themselves.
+    ///
+    /// Compared with the default, a body can have 64 MiB and 1000 multipart parts, a response can take five minutes and
+    /// a stream can stay silent for an hour. The client receives the cause of a failure, and a response that does not
+    /// match its schema is logged. The address, the authentication and every other setting are those of the default.
+    ///
+    /// Do not use it for a server that others can reach. The server logs a warning when it is built with it.
+    #[must_use]
+    pub fn development() -> Self {
+        Self {
+            max_body_size: Some(64 * 1024 * 1024),
+            multipart: MultipartConfig {
+                max_parts: Some(1000),
+                ..middleware::multipart::default()
+            },
+            response_headers_timeout_ms: Some(5 * 60 * 1000),
+            stream_idle_timeout_ms: Some(60 * 60 * 1000),
+            expose_error_details: true,
+            development: true,
+            response_validation: ResponseValidationMode::Log,
+            ..Self::default()
+        }
     }
 }
 

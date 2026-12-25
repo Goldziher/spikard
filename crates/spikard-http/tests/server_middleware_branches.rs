@@ -78,7 +78,7 @@ async fn request_id_is_generated_and_propagated() {
 async fn default_body_limit_can_be_disabled() {
     let route = basic_route(Method::Post, "/upload", false);
     let config = ServerConfig {
-        max_body_size: None,
+        max_body_size: Some(0),
         ..Default::default()
     };
 

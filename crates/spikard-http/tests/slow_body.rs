@@ -43,7 +43,7 @@ async fn server(expects_json_body: bool, server_timeout: Option<u64>, route_time
         ..Route::default()
     };
     let config = ServerConfig {
-        request_timeout: server_timeout,
+        response_headers_timeout_ms: server_timeout.map(|seconds| seconds * 1_000),
         ..ServerConfig::default()
     };
     let routes = vec![(route, Arc::new(Echo) as Arc<dyn Handler>)];

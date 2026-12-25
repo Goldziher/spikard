@@ -40,12 +40,14 @@ axum-test = { version = "21", features = ["ws"] }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
 h2 = "0.4"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["service", "tokio"] }
 jiff = "1.1"
 prost = "0.14"
 prost-types = "0.14"
 tokio = { workspace = true, features = ["full"] }
 tokio-stream = "0.1"
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["rt"] }
 tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
 tower-http = { workspace = true }
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a

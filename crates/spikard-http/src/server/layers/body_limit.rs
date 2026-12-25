@@ -46,9 +46,10 @@ mod tests {
 
     const MIB: usize = 1024 * 1024;
 
+    /// The server without a body limit for `None`
     fn limit(bytes: Option<usize>) -> ServerConfig {
         ServerConfig {
-            max_body_size: bytes,
+            max_body_size: Some(bytes.unwrap_or(0)),
             ..ServerConfig::default()
         }
     }

@@ -269,7 +269,7 @@ async fn cors_headers_on_rejections() {
 #[tokio::test(start_paused = true)]
 async fn route_overrides_replace_globals() {
     let config = ServerConfig {
-        request_timeout: Some(1),
+        response_headers_timeout_ms: Some(1_000),
         rate_limit: Some(burst(1)),
         max_body_size: Some(8),
         api_key_auth: Some(ApiKeyConfig::from_keys([SERVER_KEY])),
