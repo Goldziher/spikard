@@ -78,6 +78,13 @@ pub enum OperationError {
         path: PathBuf,
     },
 
+    /// A file is where a directory for the output should be
+    #[error("cannot write into '{path}': it is a file, not a directory")]
+    OutputIsFile {
+        /// Path of the file
+        path: PathBuf,
+    },
+
     /// Two files of one run have the same path
     #[error("two generated files would be written to '{path}'")]
     DuplicateOutput {
@@ -306,6 +313,7 @@ impl OperationError {
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
+            | Self::OutputIsFile { .. }
             | Self::DuplicateOutput { .. }
             | Self::Doctor(_) => ErrorCode::UsageError,
             Self::Workspace(error) => workspace_code(error),
@@ -355,9 +363,10 @@ impl OperationError {
                     column: position.map(|(_, column)| column),
                 })
             }
-            Self::InputNotFound { path, .. } | Self::OutputIsDirectory { path } | Self::DuplicateOutput { path } => {
-                Some(ErrorLocation::of_path(path))
-            }
+            Self::InputNotFound { path, .. }
+            | Self::OutputIsDirectory { path }
+            | Self::OutputIsFile { path }
+            | Self::DuplicateOutput { path } => Some(ErrorLocation::of_path(path)),
             Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
                 paths.first().map(|path| ErrorLocation::of_path(path))
             }
@@ -387,6 +396,7 @@ impl OperationError {
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
             Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::OutputIsFile { .. } => "Name a directory. The files of the output are written into it.",
             Self::DuplicateOutput { .. } => {
                 "Name an output file with the extension of the language. Files that belong to it, such as the \
                  RBS signatures of Ruby, have the same name with another extension."

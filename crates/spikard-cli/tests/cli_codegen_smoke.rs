@@ -5,7 +5,7 @@ use std::process::Command;
 fn cli_can_generate_openapi_php() {
     let dir = tempfile::tempdir().expect("tempdir");
     let schema_path = dir.path().join("openapi.json");
-    let out_path = dir.path().join("generated.php");
+    let out_path = dir.path().join("generated");
 
     let schema = serde_json::json!({
         "openapi": "3.0.3",
@@ -41,6 +41,8 @@ fn cli_can_generate_openapi_php() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let generated = fs::read_to_string(&out_path).expect("generated file");
-    assert!(generated.contains("declare(strict_types=1);"));
+    for name in ["Models.php", "Routes.php", "Handlers.php"] {
+        let code = fs::read_to_string(out_path.join(name)).expect("generated file");
+        assert!(code.contains("declare(strict_types=1);"), "{name}: {code}");
+    }
 }

@@ -68,7 +68,11 @@ fn assert_reported(warnings: &[&str], pointer: &str, words: &str) {
 #[test]
 fn skipped_methods_references_and_bodies_are_warnings() {
     let (_directory, work) = project();
-    for (language, output) in [("typescript", "api.ts"), ("php", "api.php"), ("elixir", "api.ex")] {
+    for (language, routes) in [
+        ("typescript", "ts/routes.ts"),
+        ("php", "php/Routes.php"),
+        ("elixir", "ex/router.ex"),
+    ] {
         let result = run_cli(
             &work,
             &[
@@ -78,7 +82,7 @@ fn skipped_methods_references_and_bodies_are_warnings() {
                 "--lang",
                 language,
                 "--output",
-                output,
+                routes.split('/').next().expect("a directory"),
                 "--format",
                 "json",
             ],
@@ -99,7 +103,7 @@ fn skipped_methods_references_and_bodies_are_warnings() {
             "response body",
         );
 
-        let code = std::fs::read_to_string(work.join(output)).expect("generated file");
+        let code = std::fs::read_to_string(work.join(routes)).expect("generated file");
         assert!(
             !code.contains("traceNotes") && !code.contains("trace_notes"),
             "{language}"

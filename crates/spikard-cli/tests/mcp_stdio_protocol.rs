@@ -43,7 +43,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ),
         (
             "generate_openapi",
-            json!({ "schema": schema("todo-api.openapi.yaml"), "output": output("openapi.py") }),
+            json!({ "schema": schema("todo-api.openapi.yaml"), "output": output("openapi") }),
         ),
         (
             "generate_asyncapi_handlers",

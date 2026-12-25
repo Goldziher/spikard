@@ -33,10 +33,11 @@ pub struct GenerateOpenapiRequest {
     #[serde(default)]
     pub language: Language,
 
-    /// File to write; without it the code is returned instead (the CLI prints it)
+    /// Directory to write the models, the routes and a file for your handlers to. Later runs keep the
+    /// handlers. Without it the code is returned as one text instead (the CLI prints it)
     #[arg(long, short = 'o')]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "mcp", schemars(example = &"src/api.py"))]
+    #[cfg_attr(feature = "mcp", schemars(example = &"src/api"))]
     pub output: Option<ProjectPath>,
 
     /// How models are declared; each value belongs to one language, and without one the language's default applies
