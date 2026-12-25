@@ -151,8 +151,9 @@ impl RouterBuilder {
     ///
     /// First it calls [`ServerConfig::validate`]. Phase one puts every route in a `RouteTable`: the handler routes, the
     /// connections, the attached routers, the static files, the API documents and their pages, the JSON-RPC endpoint and
-    /// the health endpoints. A `PolicyResolver` gives each one its policy. Then it checks the attached routers, adds the paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two
-    /// hands the table to `Stack::assemble`.
+    /// the health endpoints. A `PolicyResolver` gives each one its policy. Then it checks the attached routers, adds the
+    /// paths with a trailing slash and checks `ServerConfig::public_routes`. Phase two hands the table to
+    /// `Stack::assemble`.
     ///
     /// # Errors
     ///
