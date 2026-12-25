@@ -1,0 +1,35 @@
+// WebSocket Chat API 1.0.0
+
+use serde_json::Value;
+use spikard::{App, AppError};
+
+use super::routes::{Handlers, ChatMessage, NotificationsMessage, PresenceMessage, build_app};
+
+/// Implement the channels here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    /// Answer the messages of `/chat/{roomId}`. Until then no client gets an answer.
+    async fn chat(&self, _message: Value) -> Option<ChatMessage> {
+        None
+    }
+
+    /// Answer the messages of `/notifications/{userId}`. Until then no client gets an answer.
+    async fn notifications(&self, _message: Value) -> Option<NotificationsMessage> {
+        None
+    }
+
+    /// Answer the messages of `/presence`. Until then no client gets an answer.
+    async fn presence(&self, _message: Value) -> Option<PresenceMessage> {
+        None
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

@@ -1,57 +1,56 @@
 // Security 1.0.0
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
-use spikard::{AppError, HandlerResult, RequestContext};
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerResult, RequestContext};
 
-use super::routes::{Credentials, Handlers, Security};
+use super::routes::{Credentials, Handlers, NotImplemented, Security, build_app};
 
 /// Implement the operations here.
 pub struct ApiHandlers;
 
 impl Handlers for ApiHandlers {
     async fn health(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("health").into())
     }
 
     async fn me(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("me").into())
     }
 
     async fn admin(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("admin").into())
     }
 
     async fn reports(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("reports").into())
     }
 
     async fn replace_report(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("replaceReport").into())
     }
 
     async fn feed(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("feed").into())
     }
 
     async fn either(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("either").into())
     }
 
     async fn with_oauth(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("withOauth").into())
     }
 
     async fn with_oidc(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("withOidc").into())
     }
 
     async fn with_mtls(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("withMtls").into())
     }
 
     async fn with_basic(&self, _context: RequestContext) -> HandlerResult {
-        not_implemented()
+        Err(NotImplemented::new("withBasic").into())
     }
 
     async fn authorize_oauth(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
@@ -82,15 +81,7 @@ impl Handlers for ApiHandlers {
 /// Fails when a variable is not set.
 pub fn security() -> Result<Security, AppError> {
     Ok(Security {
-        bearer_auth: spikard::JwtAuthConfig {
-            enabled: true,
-            secret: Some(required("BEARER_AUTH_JWT_SECRET")?),
-            public_key: None,
-            algorithm: "HS256".to_owned(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        },
+        bearer_auth: spikard::JwtConfig::from_secret(required("BEARER_AUTH_JWT_SECRET")?),
         // Separated by commas.
         api_key: required("API_KEY_KEYS")?
             .split(',')
@@ -107,12 +98,11 @@ fn required(variable: &str) -> Result<String, AppError> {
         .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
 }
 
-fn not_implemented() -> HandlerResult {
-    Response::builder()
-        .status(StatusCode::NOT_IMPLEMENTED)
-        .header("content-type", "application/problem+json")
-        .body(Body::from(
-            r#"{"type":"about:blank","title":"Not Implemented","status":501}"#,
-        ))
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app(security: &Security) -> Result<App, AppError> {
+    build_app(ApiHandlers, security)
 }

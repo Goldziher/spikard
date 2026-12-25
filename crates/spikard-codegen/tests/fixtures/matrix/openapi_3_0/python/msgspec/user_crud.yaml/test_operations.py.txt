@@ -1,0 +1,159 @@
+# User Management API 2.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+from __future__ import annotations
+
+import socket
+import time
+from threading import Thread
+from uuid import UUID
+
+import msgspec
+import pytest
+
+from . import models
+from .client import Client
+
+STARTUP_SECONDS = 30
+
+
+@pytest.fixture(scope="module")
+def url() -> str:
+    """The URL of the application, which runs in a thread and ends with the process."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port: int = server.getsockname()[1]
+    with pytest.MonkeyPatch.context() as environment:
+        # The variable replaces the port of the configuration when the application starts.
+        environment.setenv("SPIKARD_SERVER_PORT", str(port))
+        environment.setenv("BEARER_AUTH_JWT_SECRET", "a-test-secret-of-at-least-32-bytes")
+        # The handlers read the environment when they are loaded.
+        from .handlers import app
+
+        application = Thread(target=app.run, daemon=True)
+        application.start()
+        wait_until_it_listens(application, port)
+    return f"http://127.0.0.1:{port}"
+
+
+def wait_until_it_listens(application: Thread, port: int) -> None:
+    deadline = time.monotonic() + STARTUP_SECONDS
+    while application.is_alive() and time.monotonic() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            time.sleep(0.05)
+        else:
+            return
+    pytest.fail("the application does not accept connections")
+
+
+def test_list_users(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.list_users()
+    assert 200 <= answer.status < 400
+
+
+def test_create_user(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.create_user(
+        body=msgspec.json.decode("{\"email\":\"user@example.com\",\"name\":\"string\",\"password\":\"stringst\"}", type=models.CreateUserInput),
+    )
+    assert 200 <= answer.status < 400 or answer.status == 409
+
+
+def test_get_user_by_id(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.get_user_by_id(
+        user_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
+    )
+    assert 200 <= answer.status < 400 or answer.status == 404
+
+
+def test_update_user(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.update_user(
+        user_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
+        body=msgspec.json.decode("{}", type=models.UpdateUserInput),
+    )
+    assert 200 <= answer.status < 400 or answer.status == 404
+
+
+def test_delete_user(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.delete_user(
+        user_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
+    )
+    assert 200 <= answer.status < 400 or answer.status == 404
+
+
+def test_get_user_profile(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.get_user_profile(
+        user_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_update_user_profile(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.update_user_profile(
+        user_id=msgspec.json.decode("\"00000000-0000-4000-8000-000000000001\"", type=UUID),
+        body=msgspec.json.decode("{}", type=models.UpdateProfileInput),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_login(url: str) -> None:
+    client = Client(url)
+    answer = client.login(
+        body=msgspec.json.decode("{\"email\":\"user@example.com\",\"password\":\"string\"}", type=models.LoginRequest),
+    )
+    assert 200 <= answer.status < 400
+
+
+def test_logout(url: str) -> None:
+    client = Client(
+        url,
+        headers={
+            "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+        },
+    )
+    answer = client.logout()
+    assert 200 <= answer.status < 400

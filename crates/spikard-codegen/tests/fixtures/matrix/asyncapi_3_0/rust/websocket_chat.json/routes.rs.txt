@@ -1,0 +1,138 @@
+// WebSocket Chat API 1.0.0
+
+use std::future::Future;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use spikard::{App, AppError, WebSocketHandler};
+
+#[allow(unused_imports, reason = "the payload of a message can have no name")]
+use super::models;
+
+/// A message that the application sends on `/chat/{roomId}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
+pub enum ChatMessage {
+    MessageReceived(models::Message),
+    UserJoined(models::UserJoined),
+    UserLeft(models::UserLeft),
+    MessageSent(models::Message),
+    TypingStarted(models::TypingStarted),
+    TypingStopped(models::TypingStopped),
+}
+
+/// A message that the application sends on `/notifications/{userId}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
+pub enum NotificationsMessage {
+    NotificationReceived(models::Notification),
+}
+
+/// A message that the application sends on `/presence`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
+pub enum PresenceMessage {
+    PresenceUpdate(models::PresenceUpdate),
+}
+
+/// What the application needs: one method for every channel.
+pub trait Handlers: Send + Sync + 'static {
+    /// Chat room for real-time messaging
+    ///
+    /// Handle a message of a client on `/chat/{roomId}`. It fits the schema of one of these messages:
+    ///
+    /// - `messageReceived`, which is a [`models::Message`]
+    /// - `userJoined`, which is a [`models::UserJoined`]
+    /// - `userLeft`, which is a [`models::UserLeft`]
+    /// - `messageSent`, which is a [`models::Message`]
+    /// - `typingStarted`, which is a [`models::TypingStarted`]
+    /// - `typingStopped`, which is a [`models::TypingStopped`]
+    ///
+    /// `None` sends no answer.
+    fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
+
+    /// User notifications channel
+    ///
+    /// Handle a message of a client on `/notifications/{userId}`. It fits the schema of one of these messages:
+    ///
+    /// - `notificationReceived`, which is a [`models::Notification`]
+    ///
+    /// `None` sends no answer.
+    fn notifications(&self, message: Value) -> impl Future<Output = Option<NotificationsMessage>> + Send;
+
+    /// User presence updates
+    ///
+    /// Handle a message of a client on `/presence`. It fits the schema of one of these messages:
+    ///
+    /// - `presenceUpdate`, which is a [`models::PresenceUpdate`]
+    ///
+    /// `None` sends no answer.
+    fn presence(&self, message: Value) -> impl Future<Output = Option<PresenceMessage>> + Send;
+}
+
+struct ChatChannel<H>(Arc<H>);
+
+impl<H: Handlers> WebSocketHandler for ChatChannel<H> {
+    async fn handle_message(&self, message: Value) -> Option<Value> {
+        let answer = Handlers::chat(&*self.0, message).await?;
+        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
+        Some(serde_json::to_value(answer).unwrap_or_default())
+    }
+}
+
+struct NotificationsChannel<H>(Arc<H>);
+
+impl<H: Handlers> WebSocketHandler for NotificationsChannel<H> {
+    async fn handle_message(&self, message: Value) -> Option<Value> {
+        let answer = Handlers::notifications(&*self.0, message).await?;
+        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
+        Some(serde_json::to_value(answer).unwrap_or_default())
+    }
+}
+
+struct PresenceChannel<H>(Arc<H>);
+
+impl<H: Handlers> WebSocketHandler for PresenceChannel<H> {
+    async fn handle_message(&self, message: Value) -> Option<Value> {
+        let answer = Handlers::presence(&*self.0, message).await?;
+        // A value that JSON cannot hold becomes `null`, which the runtime checks against the schema.
+        Some(serde_json::to_value(answer).unwrap_or_default())
+    }
+}
+
+fn message_schema(text: &str) -> Result<Value, AppError> {
+    serde_json::from_str(text).map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// The application with a route for every channel.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.websocket_with_schemas(
+        "/chat/{roomId}",
+        ChatChannel(Arc::clone(&handlers)),
+        Some(message_schema("{\"$defs\":{\"Message\":{\"properties\":{\"content\":{\"maxLength\":4000,\"type\":\"string\"},\"deletedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"editedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isEdited\":{\"type\":\"boolean\"},\"mentions\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"metadata\":{\"$ref\":\"#/$defs/MessageMetadata\"},\"reactions\":{\"additionalProperties\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"type\":\"object\"},\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"sender\":{\"$ref\":\"#/$defs/User\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/MessageType\"}},\"required\":[\"id\",\"content\",\"sender\",\"timestamp\"],\"type\":\"object\"},\"MessageMetadata\":{\"properties\":{\"fileName\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"fileSize\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"imageUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"linkDescription\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"linkTitle\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[],\"type\":\"object\"},\"MessageType\":{\"enum\":[\"text\",\"image\",\"file\",\"link\"],\"type\":\"string\"},\"TypingStarted\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"TypingStopped\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"User\":{\"properties\":{\"avatar\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"lastSeen\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/UserStatus\"},\"username\":{\"maxLength\":100,\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\",\"username\",\"status\"],\"type\":\"object\"},\"UserJoined\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[\"user\",\"timestamp\"],\"type\":\"object\"},\"UserLeft\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"timestamp\"],\"type\":\"object\"},\"UserStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/UserJoined\"},{\"$ref\":\"#/$defs/UserLeft\"},{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/TypingStarted\"},{\"$ref\":\"#/$defs/TypingStopped\"}]}")?),
+        Some(message_schema("{\"$defs\":{\"Message\":{\"properties\":{\"content\":{\"maxLength\":4000,\"type\":\"string\"},\"deletedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"editedAt\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isEdited\":{\"type\":\"boolean\"},\"mentions\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"metadata\":{\"$ref\":\"#/$defs/MessageMetadata\"},\"reactions\":{\"additionalProperties\":{\"items\":{\"format\":\"uuid\",\"type\":\"string\"},\"type\":\"array\"},\"type\":\"object\"},\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"sender\":{\"$ref\":\"#/$defs/User\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/MessageType\"}},\"required\":[\"id\",\"content\",\"sender\",\"timestamp\"],\"type\":\"object\"},\"MessageMetadata\":{\"properties\":{\"fileName\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"fileSize\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},\"imageUrl\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"linkDescription\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"linkTitle\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"required\":[],\"type\":\"object\"},\"MessageType\":{\"enum\":[\"text\",\"image\",\"file\",\"link\"],\"type\":\"string\"},\"TypingStarted\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"TypingStopped\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"roomId\",\"timestamp\"],\"type\":\"object\"},\"User\":{\"properties\":{\"avatar\":{\"anyOf\":[{\"format\":\"uri\",\"type\":\"string\"},{\"type\":\"null\"}]},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"lastSeen\":{\"anyOf\":[{\"format\":\"date-time\",\"type\":\"string\"},{\"type\":\"null\"}]},\"status\":{\"$ref\":\"#/$defs/UserStatus\"},\"username\":{\"maxLength\":100,\"minLength\":1,\"type\":\"string\"}},\"required\":[\"id\",\"username\",\"status\"],\"type\":\"object\"},\"UserJoined\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"user\":{\"$ref\":\"#/$defs/User\"}},\"required\":[\"user\",\"timestamp\"],\"type\":\"object\"},\"UserLeft\":{\"properties\":{\"roomId\":{\"format\":\"uuid\",\"type\":\"string\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"timestamp\"],\"type\":\"object\"},\"UserStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/UserJoined\"},{\"$ref\":\"#/$defs/UserLeft\"},{\"$ref\":\"#/$defs/Message\"},{\"$ref\":\"#/$defs/TypingStarted\"},{\"$ref\":\"#/$defs/TypingStopped\"}]}")?),
+    )?;
+    app.websocket_with_schemas(
+        "/notifications/{userId}",
+        NotificationsChannel(Arc::clone(&handlers)),
+        Some(message_schema("{\"$defs\":{\"Notification\":{\"properties\":{\"body\":{\"type\":\"string\"},\"data\":{\"additionalProperties\":{},\"type\":\"object\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationType\":{\"enum\":[\"message\",\"mention\",\"friend_request\",\"system\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Notification\"}]}")?),
+        Some(message_schema("{\"$defs\":{\"Notification\":{\"properties\":{\"body\":{\"type\":\"string\"},\"data\":{\"additionalProperties\":{},\"type\":\"object\"},\"id\":{\"format\":\"uuid\",\"type\":\"string\"},\"isRead\":{\"type\":\"boolean\"},\"timestamp\":{\"format\":\"date-time\",\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"type\":{\"$ref\":\"#/$defs/NotificationType\"}},\"required\":[\"id\",\"type\",\"timestamp\"],\"type\":\"object\"},\"NotificationType\":{\"enum\":[\"message\",\"mention\",\"friend_request\",\"system\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/Notification\"}]}")?),
+    )?;
+    app.websocket_with_schemas(
+        "/presence",
+        PresenceChannel(Arc::clone(&handlers)),
+        Some(message_schema("{\"$defs\":{\"PresenceUpdate\":{\"properties\":{\"lastActivity\":{\"format\":\"date-time\",\"type\":\"string\"},\"status\":{\"$ref\":\"#/$defs/PresenceUpdateStatus\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"status\"],\"type\":\"object\"},\"PresenceUpdateStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/PresenceUpdate\"}]}")?),
+        Some(message_schema("{\"$defs\":{\"PresenceUpdate\":{\"properties\":{\"lastActivity\":{\"format\":\"date-time\",\"type\":\"string\"},\"status\":{\"$ref\":\"#/$defs/PresenceUpdateStatus\"},\"userId\":{\"format\":\"uuid\",\"type\":\"string\"}},\"required\":[\"userId\",\"status\"],\"type\":\"object\"},\"PresenceUpdateStatus\":{\"enum\":[\"online\",\"away\",\"offline\"],\"type\":\"string\"}},\"anyOf\":[{\"$ref\":\"#/$defs/PresenceUpdate\"}]}")?),
+    )?;
+    Ok(app)
+}

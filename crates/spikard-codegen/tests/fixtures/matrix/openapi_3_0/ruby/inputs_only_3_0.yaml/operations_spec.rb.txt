@@ -1,0 +1,57 @@
+# frozen_string_literal: true
+
+# Inputs only 1.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+require "json"
+require "rbconfig"
+require "socket"
+require_relative "client"
+
+RSpec.describe ApiClient do
+  # The application has no way to stop, so it runs in a process of its own. The variable replaces the
+  # port of the configuration.
+  before(:context) do
+    port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
+    environment = {
+      "SPIKARD_SERVER_PORT" => port.to_s
+    }
+    handlers = File.join(__dir__, "handlers")
+    @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
+    wait_until_it_listens(port)
+    @url = "http://127.0.0.1:#{port}"
+  end
+
+  after(:context) do
+    if @application
+      Process.kill("KILL", @application)
+      Process.wait(@application)
+    end
+  end
+
+  def wait_until_it_listens(port)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    begin
+      TCPSocket.new("127.0.0.1", port).close
+    rescue SystemCallError
+      @application = nil if Process.wait(@application, Process::WNOHANG)
+      raise "the application ended before it accepted connections" unless @application
+      raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep(0.05)
+      retry
+    end
+  end
+
+  it "addEvent" do
+    client = described_class.new(
+      @url
+    )
+    answer = client.add_event(
+      body: JSON.parse("{\"name\":\"string\"}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+end

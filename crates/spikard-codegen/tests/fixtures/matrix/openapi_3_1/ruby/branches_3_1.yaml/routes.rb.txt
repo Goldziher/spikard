@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+# Template branches 1.0.0
+
+require "spikard"
+require_relative "models"
+
+# The routes of the application.
+module Routes
+  # One method for every operation. The handlers have to define all of them.
+  OPERATIONS = [:store_reading, :store_raw_reading, :list_marks, :add_marks, :replace_marks, :reset_marks].freeze
+
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
+  end
+
+  # The application with a route for every operation. Fails when a handler is missing.
+  def create_app(api_handlers)
+    missing = OPERATIONS.reject { |operation| api_handlers.respond_to?(operation) }
+    raise ArgumentError, "no handler for: #{missing.join(", ")}" unless missing.empty?
+
+    app = Spikard::App.new
+    app.put("/readings/{id}", body: Reading) do |body, id:, day:, ratio:, verbose:, draft:|
+      answer(200, api_handlers.store_reading(body, id: id, day: day, ratio: ratio, verbose: verbose, draft: draft))
+    end
+    app.post("/readings/{id}/raw", body: Types::Array.of(Types::String.constrained(max_size: 8)).constrained(max_size: 3, min_size: 1)) do |body, id:|
+      answer(200, api_handlers.store_raw_reading(body, id: id))
+    end
+    app.get("/marks") do
+      answer(200, api_handlers.list_marks)
+    end
+    app.post("/marks", body: Types::Array.of(Types::String.enum("mark"))) do |body|
+      answer(200, api_handlers.add_marks(body))
+    end
+    app.put("/marks", body: Types::Array.of(Types::Any)) do |body|
+      answer(200, api_handlers.replace_marks(body))
+    end
+    app.patch("/marks", body: Types::Nil) do |body|
+      answer(200, api_handlers.reset_marks(body))
+    end
+    app
+  end
+end

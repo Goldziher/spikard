@@ -9,6 +9,16 @@ require "spikard"
 
 module Types
   include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
 end
 
 UserRole = Types::String.enum("admin", "moderator", "user")
@@ -255,51 +265,48 @@ end
 
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Security.new(
-  bearer_auth: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
   )
 )
 
-# The answers with another status than 200.
+# The answers with the documented status.
 module Answers
   module_function
 
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 end
 
 APP = Spikard::App.new
 APP.get("/users", middleware: { jwt_auth: SECURITY.bearer_auth }) do
-  Handlers.list_users
+  Answers.answer(200, Handlers.list_users)
 end
 APP.post("/users", body: CreateUserInput, middleware: { jwt_auth: SECURITY.bearer_auth }) do |body|
   Answers.answer(201, Handlers.create_user(body))
 end
 APP.get("/users/{user_id}", middleware: { jwt_auth: SECURITY.bearer_auth }) do |user_id:|
-  Handlers.get_user_by_id(user_id: user_id)
+  Answers.answer(200, Handlers.get_user_by_id(user_id: user_id))
 end
 APP.put("/users/{user_id}", body: UpdateUserInput, middleware: { jwt_auth: SECURITY.bearer_auth }) do |body, user_id:|
-  Handlers.update_user(body, user_id: user_id)
+  Answers.answer(200, Handlers.update_user(body, user_id: user_id))
 end
 APP.delete("/users/{user_id}", middleware: { jwt_auth: SECURITY.bearer_auth }) do |user_id:|
   Answers.answer(204, Handlers.delete_user(user_id: user_id))
 end
 APP.get("/users/{user_id}/profile", middleware: { jwt_auth: SECURITY.bearer_auth }) do |user_id:|
-  Handlers.get_user_profile(user_id: user_id)
+  Answers.answer(200, Handlers.get_user_profile(user_id: user_id))
 end
 APP.patch("/users/{user_id}/profile", body: UpdateProfileInput, middleware: { jwt_auth: SECURITY.bearer_auth }) do |body, user_id:|
-  Handlers.update_user_profile(body, user_id: user_id)
+  Answers.answer(200, Handlers.update_user_profile(body, user_id: user_id))
 end
 APP.post("/auth/login", body: LoginRequest) do |body|
-  Handlers.login(body)
+  Answers.answer(200, Handlers.login(body))
 end
 APP.post("/auth/logout", middleware: { jwt_auth: SECURITY.bearer_auth }) do
   Answers.answer(204, Handlers.logout)

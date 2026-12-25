@@ -1,0 +1,105 @@
+// Simple Calculator RPC API 1.0.0
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum CalculatorBatchOperationsItemOp {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "subtract")]
+    Subtract,
+    #[serde(rename = "multiply")]
+    Multiply,
+    #[serde(rename = "divide")]
+    Divide,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorBatchOperationsItem {
+    pub op: CalculatorBatchOperationsItemOp,
+    pub a: f64,
+    pub b: f64,
+}
+
+/// The params of `calculator.add`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorAddParams {
+    /// First number
+    pub a: f64,
+    /// Second number
+    pub b: f64,
+}
+
+/// The params of `calculator.subtract`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorSubtractParams {
+    /// Minuend (number to subtract from)
+    pub a: f64,
+    /// Subtrahend (number to subtract)
+    pub b: f64,
+}
+
+/// The params of `calculator.multiply`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorMultiplyParams {
+    /// First number
+    pub a: f64,
+    /// Second number
+    pub b: f64,
+}
+
+/// The params of `calculator.divide`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorDivideParams {
+    /// Dividend (number to divide)
+    pub a: f64,
+    /// Divisor (number to divide by)
+    #[schemars(extend("exclusiveMinimum" = 0))]
+    pub b: f64,
+}
+
+/// The params of `calculator.power`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorPowerParams {
+    /// Base number
+    pub base: f64,
+    /// Power to raise base to
+    pub exponent: f64,
+}
+
+/// The params of `calculator.sqrt`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorSqrtParams {
+    /// Number to find square root of
+    #[schemars(extend("minimum" = 0))]
+    pub x: f64,
+}
+
+/// The params of `calculator.abs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorAbsParams {
+    /// Number to get absolute value of
+    pub x: f64,
+}
+
+/// The params of `calculator.round`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorRoundParams {
+    /// Number to round
+    pub value: f64,
+    /// Number of decimal places
+    ///
+    /// Default: `0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("minimum" = 0))]
+    pub decimals: Option<i64>,
+}
+
+/// The params of `calculator.batch`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CalculatorBatchParams {
+    /// Array of operations to perform
+    #[schemars(extend("minItems" = 1))]
+    pub operations: Vec<CalculatorBatchOperationsItem>,
+}

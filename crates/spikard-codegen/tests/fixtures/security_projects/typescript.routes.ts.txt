@@ -1,8 +1,20 @@
 // Security 1.0.0
 
-import { App, type JwtAuthConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { App, type JwtConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
 import { z } from "zod";
 import * as models from "./models.js";
+
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
 
 /** The path parameters of replaceReport, for `request.params`. */
 export const ReplaceReportParamsSchema = z.object({
@@ -22,7 +34,7 @@ export const WithOauthQuerySchema = z.object({
 /** What the runtime needs to check credentials. */
 export interface Security {
   /** How to verify the tokens of `bearerAuth`. */
-  bearerAuth: JwtAuthConfig;
+  bearerAuth: JwtConfig;
   /** The keys that `apiKey` accepts. */
   apiKey: string[];
 }
@@ -99,7 +111,7 @@ export function createApp(handlers: Handlers, security: Security): App {
   app.get(
     "/reports",
     {
-      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
     },
     (request) => handlers.reports(request),
   );
@@ -109,7 +121,7 @@ export function createApp(handlers: Handlers, security: Security): App {
       body: models.ReplySchema,
       params: ReplaceReportParamsSchema,
       jwtAuth: security.bearerAuth,
-      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
     },
     (request) => handlers.replaceReport(request),
   );
@@ -122,7 +134,7 @@ export function createApp(handlers: Handlers, security: Security): App {
   app.get(
     "/either",
     {
-      apiKeyAuth: { enabled: true, keys: security.apiKey, headerName: "X-Reports-Key" },
+      apiKeyAuth: { keys: security.apiKey, headerName: "X-Reports-Key" },
     },
     (request) => handlers.either(request),
   );

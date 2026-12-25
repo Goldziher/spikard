@@ -1,0 +1,73 @@
+// User Management API 2.0.0
+
+use spikard::{App, AppError, HandlerResult, RequestContext};
+
+use super::routes::{Handlers, NotImplemented, Security, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn list_users(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("listUsers").into())
+    }
+
+    async fn create_user(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("createUser").into())
+    }
+
+    async fn get_user_by_id(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("getUserById").into())
+    }
+
+    async fn update_user(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("updateUser").into())
+    }
+
+    async fn delete_user(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("deleteUser").into())
+    }
+
+    async fn get_user_profile(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("getUserProfile").into())
+    }
+
+    async fn update_user_profile(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("updateUserProfile").into())
+    }
+
+    async fn login(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("login").into())
+    }
+
+    async fn logout(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("logout").into())
+    }
+}
+
+/// What the runtime needs to check credentials, from the environment.
+///
+/// # Errors
+///
+/// Fails when a variable is not set.
+pub fn security() -> Result<Security, AppError> {
+    Ok(Security {
+        bearer_auth: spikard::JwtConfig::from_secret(required("BEARER_AUTH_JWT_SECRET")?),
+    })
+}
+
+fn required(variable: &str) -> Result<String, AppError> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app(security: &Security) -> Result<App, AppError> {
+    build_app(ApiHandlers, security)
+}

@@ -1,0 +1,107 @@
+{
+  "package": "fixtures.oneof",
+  "messages": {
+    "Address": {
+      "name": "Address",
+      "fields": [
+        {
+          "name": "street",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "city",
+          "number": 2,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Contact": {
+      "name": "Contact",
+      "fields": [
+        {
+          "name": "name",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "email",
+          "number": 2,
+          "field_type": "String",
+          "label": "Optional",
+          "oneof": "channel",
+          "description": "Work address"
+        },
+        {
+          "name": "address",
+          "number": 3,
+          "field_type": {
+            "Message": "Address"
+          },
+          "label": "Optional",
+          "oneof": "channel",
+          "description": null
+        },
+        {
+          "name": "phone",
+          "number": 4,
+          "field_type": "Int64",
+          "label": "Optional",
+          "oneof": "channel",
+          "description": null
+        },
+        {
+          "name": "fallback",
+          "number": 5,
+          "field_type": {
+            "Enum": "Priority"
+          },
+          "label": "Optional",
+          "oneof": "channel",
+          "description": null
+        },
+        {
+          "name": "note",
+          "number": 6,
+          "field_type": "String",
+          "label": "Optional",
+          "oneof": null,
+          "description": "An optional field is not a member of a oneof"
+        }
+      ],
+      "description": "How to reach a person"
+    }
+  },
+  "services": {},
+  "enums": {
+    "Priority": {
+      "name": "Priority",
+      "values": [
+        {
+          "name": "PRIORITY_UNSPECIFIED",
+          "number": 0,
+          "description": null
+        },
+        {
+          "name": "PRIORITY_HIGH",
+          "number": 1,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "imports": [],
+  "syntax": "proto3",
+  "description": null
+}

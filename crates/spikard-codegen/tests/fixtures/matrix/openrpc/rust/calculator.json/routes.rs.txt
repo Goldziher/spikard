@@ -1,0 +1,300 @@
+// Simple Calculator RPC API 1.0.0
+
+use std::fmt;
+use std::future::Future;
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+use spikard::{App, AppError, HandlerResult, HttpResponse, Method, RequestContext, RouteBuilder};
+
+use super::models;
+
+const PARSE_ERROR: i64 = -32700;
+const INVALID_REQUEST: i64 = -32600;
+const METHOD_NOT_FOUND: i64 = -32601;
+const INVALID_PARAMS: i64 = -32602;
+const INTERNAL_ERROR: i64 = -32603;
+
+/// The error a method answers with. The caller receives all of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JsonRpcError {
+    pub code: i64,
+    pub message: String,
+    pub data: Option<Value>,
+}
+
+impl JsonRpcError {
+    #[must_use]
+    pub fn new(code: i64, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            data: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_data(mut self, data: impl Into<Value>) -> Self {
+        self.data = Some(data.into());
+        self
+    }
+
+    /// The error of a method without an implementation.
+    #[must_use]
+    pub fn not_implemented(method: &str) -> Self {
+        Self::new(METHOD_NOT_FOUND, format!("Method not implemented: {method}"))
+    }
+}
+
+impl fmt::Display for JsonRpcError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} ({})", self.message, self.code)
+    }
+}
+
+impl std::error::Error for JsonRpcError {}
+
+/// What the application needs: one method for every JSON-RPC method.
+pub trait Handlers: Send + Sync + 'static {
+    /// Add two numbers together
+    fn calculator_add(&self, params: models::CalculatorAddParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Subtract one number from another
+    fn calculator_subtract(&self, params: models::CalculatorSubtractParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Multiply two numbers together
+    fn calculator_multiply(&self, params: models::CalculatorMultiplyParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Divide one number by another
+    ///
+    /// Errors:
+    ///
+    /// - `-32001`: Division by zero. The divisor cannot be zero
+    fn calculator_divide(&self, params: models::CalculatorDivideParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Raise a number to a power
+    fn calculator_power(&self, params: models::CalculatorPowerParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Calculate the square root of a number
+    fn calculator_sqrt(&self, params: models::CalculatorSqrtParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Get the absolute value of a number
+    fn calculator_abs(&self, params: models::CalculatorAbsParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Round a number to a specified number of decimal places
+    fn calculator_round(&self, params: models::CalculatorRoundParams) -> impl Future<Output = Result<f64, JsonRpcError>> + Send;
+
+    /// Perform multiple operations in a single batch request
+    fn calculator_batch(&self, params: models::CalculatorBatchParams) -> impl Future<Output = Result<Vec<f64>, JsonRpcError>> + Send;
+}
+
+/// Answer a call or a batch of calls. `None` means that there is nothing to answer.
+pub async fn dispatch(handlers: &impl Handlers, message: &Value) -> Option<Value> {
+    match message {
+        Value::Array(calls) if !calls.is_empty() => {
+            let mut answers = Vec::new();
+            for call in calls {
+                answers.extend(answer(handlers, call).await);
+            }
+            (!answers.is_empty()).then_some(Value::Array(answers))
+        }
+        call => answer(handlers, call).await,
+    }
+}
+
+async fn answer(handlers: &impl Handlers, message: &Value) -> Option<Value> {
+    let id = message.get("id");
+    let known = matches!(id, None | Some(Value::Null | Value::Number(_) | Value::String(_)));
+    let version = message.get("jsonrpc").and_then(Value::as_str);
+    let method = message.get("method").and_then(Value::as_str);
+    let (true, Some("2.0"), Some(method)) = (known, version, method) else {
+        let error = JsonRpcError::new(INVALID_REQUEST, "Invalid Request");
+        return Some(reply(id.filter(|_| known), Err(error)));
+    };
+    let outcome = call(handlers, method, message.get("params")).await;
+    // A call without an id is a notification.
+    id.map(|id| reply(Some(id), outcome))
+}
+
+fn reply(id: Option<&Value>, outcome: Result<Value, JsonRpcError>) -> Value {
+    let (name, content) = match outcome {
+        Ok(result) => ("result", result),
+        Err(error) => {
+            let mut content = serde_json::json!({ "code": error.code, "message": error.message });
+            if let Some(data) = error.data {
+                content["data"] = data;
+            }
+            ("error", content)
+        }
+    };
+    let mut reply = serde_json::json!({ "jsonrpc": "2.0", "id": id });
+    reply[name] = content;
+    reply
+}
+
+async fn call(handlers: &impl Handlers, method: &str, params: Option<&Value>) -> Result<Value, JsonRpcError> {
+    match method {
+        "calculator.add" => {
+            let params = named(
+                params,
+                &["a", "b"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_add(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.subtract" => {
+            let params = named(
+                params,
+                &["a", "b"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_subtract(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.multiply" => {
+            let params = named(
+                params,
+                &["a", "b"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_multiply(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.divide" => {
+            let params = named(
+                params,
+                &["a", "b"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_divide(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.power" => {
+            let params = named(
+                params,
+                &["base", "exponent"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_power(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.sqrt" => {
+            let params = named(
+                params,
+                &["x"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_sqrt(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.abs" => {
+            let params = named(
+                params,
+                &["x"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_abs(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.round" => {
+            let params = named(
+                params,
+                &["value", "decimals"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_round(handlers, read(params)?).await?;
+            written(&result)
+        }
+        "calculator.batch" => {
+            let params = named(
+                params,
+                &["operations"],
+                true,
+                true,
+            )?;
+            let result = Handlers::calculator_batch(handlers, read(params)?).await?;
+            written(&result)
+        }
+        _ => Err(JsonRpcError::new(METHOD_NOT_FOUND, "Method not found")),
+    }
+}
+
+/// The params by name.
+fn named(
+    params: Option<&Value>,
+    names: &[&str],
+    by_name: bool,
+    by_position: bool,
+) -> Result<Map<String, Value>, JsonRpcError> {
+    match params {
+        None => Ok(Map::new()),
+        Some(Value::Object(params)) if by_name || params.is_empty() => Ok(params.clone()),
+        Some(Value::Array(params)) if (by_position || params.is_empty()) && params.len() <= names.len() => Ok(names
+            .iter()
+            .zip(params)
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect()),
+        Some(_) => Err(invalid_params("The method does not accept params of this structure")),
+    }
+}
+
+/// The error for params that do not fit the method. Its data is a problem document of RFC 9457.
+fn invalid_params(detail: &str) -> JsonRpcError {
+    JsonRpcError::new(INVALID_PARAMS, "Invalid params").with_data(serde_json::json!({
+        "type": "https://goldziher.github.io/spikard/errors/validation-error",
+        "title": "Request Validation Failed",
+        "status": 422,
+        "detail": detail,
+    }))
+}
+
+fn read<T: DeserializeOwned>(params: Map<String, Value>) -> Result<T, JsonRpcError> {
+    serde_json::from_value(Value::Object(params)).map_err(|error| invalid_params(&error.to_string()))
+}
+
+fn written(result: &impl Serialize) -> Result<Value, JsonRpcError> {
+    serde_json::to_value(result).map_err(|_| JsonRpcError::new(INTERNAL_ERROR, "Internal error"))
+}
+
+/// The application, which answers JSON-RPC calls at `POST /rpc`.
+///
+/// # Errors
+///
+/// Fails when the route cannot be registered.
+pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
+    let handlers = Arc::new(handlers);
+    let mut app = App::new();
+    app.route(
+        RouteBuilder::new(Method::Post, "/rpc").handler_name("rpc"),
+        move |context: RequestContext| {
+            let handlers = Arc::clone(&handlers);
+            let message = context.json::<Value>();
+            async move {
+                let answer = match message {
+                    Ok(message) => dispatch(&*handlers, &message).await,
+                    // Only for a body without a JSON content type. The server itself refuses malformed
+                    // `application/json` with an HTTP 400 problem document.
+                    Err(_) => Some(reply(None, Err(JsonRpcError::new(PARSE_ERROR, "Parse error")))),
+                };
+                respond(answer)
+            }
+        },
+    )?;
+    Ok(app)
+}
+
+fn respond(answer: Option<Value>) -> HandlerResult {
+    Ok(answer.map_or_else(|| HttpResponse::new(StatusCode::NO_CONTENT), HttpResponse::json))
+}

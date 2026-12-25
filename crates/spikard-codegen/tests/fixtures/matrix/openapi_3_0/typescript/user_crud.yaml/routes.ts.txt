@@ -1,0 +1,169 @@
+// User Management API 2.0.0
+
+import { App, type JwtConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { z } from "zod";
+import * as models from "./models.js";
+
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
+/** The query parameters of listUsers, for `request.query`. */
+export const ListUsersQuerySchema = z.object({
+  /** Default: `1`. */
+  page: z.coerce.number().int().min(1).optional(),
+  /** Default: `20`. */
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+  /** Filter by user role */
+  role: models.ListUsersRoleSchema.optional(),
+  status: models.ListUsersStatusSchema.optional(),
+  /** Default: `"createdAt"`. */
+  sortBy: models.ListUsersSortBySchema.optional(),
+});
+
+/** The path parameters of getUserById, for `request.params`. */
+export const GetUserByIdParamsSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+/** The path parameters of updateUser, for `request.params`. */
+export const UpdateUserParamsSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+/** The path parameters of deleteUser, for `request.params`. */
+export const DeleteUserParamsSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+/** The path parameters of getUserProfile, for `request.params`. */
+export const GetUserProfileParamsSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+/** The path parameters of updateUserProfile, for `request.params`. */
+export const UpdateUserProfileParamsSchema = z.object({
+  userId: z.string().uuid(),
+});
+
+/** What the runtime needs to check credentials. */
+export interface Security {
+  /** How to verify the tokens of `BearerAuth`. */
+  bearerAuth: JwtConfig;
+}
+
+/** What the application needs: one method for every operation. */
+export interface Handlers {
+  /**
+   * List all users
+   *
+   * Retrieve a paginated list of all users with optional filtering
+   */
+  listUsers(request: TypedRequest<unknown, z.infer<typeof ListUsersQuerySchema>>): Promise<TypedResponse<models.ListUsersResponse200>>;
+  /**
+   * Create a new user
+   *
+   * Register a new user account with validation
+   */
+  createUser(request: TypedRequest<models.CreateUserInput>): Promise<TypedResponse<models.User>>;
+  /** Get user by ID */
+  getUserById(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserByIdParamsSchema>>): Promise<TypedResponse<models.User>>;
+  /** Update user details */
+  updateUser(request: TypedRequest<models.UpdateUserInput, TypedRequest["query"], z.infer<typeof UpdateUserParamsSchema>>): Promise<TypedResponse<models.User>>;
+  /** Delete user */
+  deleteUser(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof DeleteUserParamsSchema>>): Promise<TypedResponse>;
+  /** Get user profile */
+  getUserProfile(request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserProfileParamsSchema>>): Promise<TypedResponse<models.UserProfile>>;
+  /** Update user profile */
+  updateUserProfile(request: TypedRequest<models.UpdateProfileInput, TypedRequest["query"], z.infer<typeof UpdateUserProfileParamsSchema>>): Promise<TypedResponse<models.UserProfile>>;
+  /** User login */
+  login(request: TypedRequest<models.LoginRequest>): Promise<TypedResponse<models.AuthToken>>;
+  /** User logout */
+  logout(request: TypedRequest): Promise<TypedResponse>;
+}
+
+/** The application with a route for every operation. */
+export function createApp(handlers: Handlers, security: Security): App {
+  const app = new App();
+  app.get(
+    "/users",
+    {
+      query: ListUsersQuerySchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.listUsers(request),
+  );
+  app.post(
+    "/users",
+    {
+      body: models.CreateUserInputSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.createUser(request),
+  );
+  app.get(
+    "/users/{userId}",
+    {
+      params: GetUserByIdParamsSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.getUserById(request),
+  );
+  app.put(
+    "/users/{userId}",
+    {
+      body: models.UpdateUserInputSchema,
+      params: UpdateUserParamsSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.updateUser(request),
+  );
+  app.delete(
+    "/users/{userId}",
+    {
+      params: DeleteUserParamsSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.deleteUser(request),
+  );
+  app.get(
+    "/users/{userId}/profile",
+    {
+      params: GetUserProfileParamsSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.getUserProfile(request),
+  );
+  app.patch(
+    "/users/{userId}/profile",
+    {
+      body: models.UpdateProfileInputSchema,
+      params: UpdateUserProfileParamsSchema,
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.updateUserProfile(request),
+  );
+  app.post(
+    "/auth/login",
+    {
+      body: models.LoginRequestSchema,
+    },
+    (request) => handlers.login(request),
+  );
+  app.post(
+    "/auth/logout",
+    {
+      jwtAuth: security.bearerAuth,
+    },
+    (request) => handlers.logout(request),
+  );
+  return app;
+}

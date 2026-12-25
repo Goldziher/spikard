@@ -1,0 +1,255 @@
+# User Management RPC API 2.0.0
+
+defmodule UserManagementRpcApiJsonRpc do
+  @moduledoc """
+  Answers JSON-RPC calls with a module that implements the callbacks.
+
+  A callback receives the params by name, as decoded from JSON.
+  """
+
+  require Logger
+
+  @invalid_request -32_600
+  @method_not_found -32_601
+  @invalid_params -32_602
+  @internal_error -32_603
+
+  @typedoc "What a method answers with. The caller receives all of an error."
+  @type outcome :: {:ok, term()} | {:error, integer(), String.t(), term()}
+
+  @doc """
+  Retrieve a paginated list of all users
+  """
+  @callback users_list(params :: map()) :: outcome()
+
+  @doc """
+  Retrieve a specific user by their unique identifier
+
+  Errors:
+
+  - `-32001`: User not found. The specified user does not exist
+  """
+  @callback users_get_by_id(params :: map()) :: outcome()
+
+  @doc """
+  Create a new user account
+
+  Errors:
+
+  - `-32002`: Email already exists. A user with this email address already exists
+  - `-32003`: Validation error. The provided user data is invalid
+  """
+  @callback users_create(params :: map()) :: outcome()
+
+  @doc """
+  Update an existing user's details
+
+  Errors:
+
+  - `-32001`: User not found. The user to update does not exist
+  """
+  @callback users_update(params :: map()) :: outcome()
+
+  @doc """
+  Delete a user account
+
+  Errors:
+
+  - `-32001`: User not found. The user to delete does not exist
+  """
+  @callback users_delete(params :: map()) :: outcome()
+
+  @doc """
+  Update user's profile information
+  """
+  @callback users_update_profile(params :: map()) :: outcome()
+
+  @doc """
+  Change user's password
+
+  Errors:
+
+  - `-32004`: Invalid current password. The current password provided is incorrect
+  """
+  @callback users_change_password(params :: map()) :: outcome()
+
+  @doc """
+  Send email verification to user
+  """
+  @callback users_send_verification_email(params :: map()) :: outcome()
+
+  @doc "Answers a decoded call or batch of calls. `nil` means that there is nothing to answer."
+  @spec dispatch(module(), term()) :: map() | [map()] | nil
+  def dispatch(handlers, [_ | _] = calls) do
+    case calls |> Enum.map(&answer(handlers, &1)) |> Enum.reject(&is_nil/1) do
+      [] -> nil
+      answers -> answers
+    end
+  end
+
+  def dispatch(handlers, message), do: answer(handlers, message)
+
+  @doc "The outcome of a method without an implementation."
+  @spec not_implemented(String.t()) :: outcome()
+  def not_implemented(method) do
+    {:error, @method_not_found, "Method not implemented: #{method}", nil}
+  end
+
+  defp answer(handlers, %{"jsonrpc" => "2.0", "method" => method} = message) when is_binary(method) do
+    id = Map.get(message, "id")
+
+    cond do
+      not known?(id) ->
+        reply(nil, {:error, @invalid_request, "Invalid Request", nil})
+
+      Map.has_key?(message, "id") ->
+        reply(id, outcome(handlers, method, Map.get(message, "params", %{})))
+
+      true ->
+        # A call without an id is a notification.
+        outcome(handlers, method, Map.get(message, "params", %{}))
+        nil
+    end
+  end
+
+  defp answer(_handlers, message) do
+    id = if is_map(message), do: Map.get(message, "id")
+    reply(if(known?(id), do: id), {:error, @invalid_request, "Invalid Request", nil})
+  end
+
+  defp known?(id), do: is_nil(id) or is_binary(id) or is_number(id)
+
+  defp reply(id, {:ok, result}), do: %{"jsonrpc" => "2.0", "id" => id, "result" => result}
+
+  defp reply(id, {:error, code, message, data}) do
+    error = %{"code" => code, "message" => message}
+    error = if is_nil(data), do: error, else: Map.put(error, "data", data)
+    %{"jsonrpc" => "2.0", "id" => id, "error" => error}
+  end
+
+  defp outcome(handlers, method, params) do
+    case call(handlers, method, params) do
+      {:ok, _result} = outcome -> outcome
+      {:error, code, message, _data} = outcome when is_integer(code) and is_binary(message) -> outcome
+    end
+  rescue
+    error ->
+      Logger.error(Exception.format(:error, error, __STACKTRACE__))
+      {:error, @internal_error, "Internal error", nil}
+  end
+
+  defp call(handlers, "users.list", params) do
+    names = ["page", "pageSize", "role", "status"]
+    required = []
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_list(params)
+    end
+  end
+
+  defp call(handlers, "users.getById", params) do
+    names = ["userId"]
+    required = ["userId"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_get_by_id(params)
+    end
+  end
+
+  defp call(handlers, "users.create", params) do
+    names = ["user"]
+    required = ["user"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_create(params)
+    end
+  end
+
+  defp call(handlers, "users.update", params) do
+    names = ["userId", "updates"]
+    required = ["userId", "updates"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_update(params)
+    end
+  end
+
+  defp call(handlers, "users.delete", params) do
+    names = ["userId", "reason"]
+    required = ["userId"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_delete(params)
+    end
+  end
+
+  defp call(handlers, "users.updateProfile", params) do
+    names = ["userId", "profile"]
+    required = ["userId", "profile"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_update_profile(params)
+    end
+  end
+
+  defp call(handlers, "users.changePassword", params) do
+    names = ["userId", "currentPassword", "newPassword"]
+    required = ["userId", "currentPassword", "newPassword"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_change_password(params)
+    end
+  end
+
+  defp call(handlers, "users.sendVerificationEmail", params) do
+    names = ["userId"]
+    required = ["userId"]
+
+    with {:ok, params} <- named(params, names, true, true),
+         :ok <- complete(params, required) do
+      handlers.users_send_verification_email(params)
+    end
+  end
+
+  defp call(_handlers, _method, _params) do
+    {:error, @method_not_found, "Method not found", nil}
+  end
+
+  defp named(params, _names, by_name, _by_position)
+       when is_map(params) and (by_name or map_size(params) == 0),
+       do: {:ok, params}
+
+  defp named(params, names, _by_name, by_position)
+       when is_list(params) and (by_position or params == []) and length(params) <= length(names),
+       do: {:ok, names |> Enum.zip(params) |> Map.new()}
+
+  defp named(_params, _names, _by_name, _by_position) do
+    invalid_params("The method does not accept params of this structure")
+  end
+
+  defp complete(params, required) do
+    case Enum.find(required, &(not is_map_key(params, &1))) do
+      nil -> :ok
+      name -> invalid_params("Missing: #{name}")
+    end
+  end
+
+  # The data is a problem document of RFC 9457.
+  defp invalid_params(detail) do
+    problem = %{
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+
+    {:error, @invalid_params, "Invalid params", problem}
+  end
+end

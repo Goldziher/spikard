@@ -163,6 +163,11 @@ text_replacements = [
   { path = "test_apps/java/src/test/java/dev/spikard/e2e/*Test.java", search = 'String baseUrl = (?:System\.getenv\("SUT_URL"\);\s+if \(baseUrl == null\) baseUrl = "http://localhost:\d+"|sutUrl);', replace = 'String baseUrl = sutUrl;' },
   { path = "e2e/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
   { path = "test_apps/swift_e2e/Tests/SpikardE2ETests/*Tests.swift", search = 'let _baseURL = (?:ProcessInfo\.processInfo\.environment\["SUT_URL"\] \?\? "http://[0-9.:]+"|try XCTUnwrap\(ProcessInfo\.processInfo\.environment\["SUT_URL"\], "SUT_URL is not set"\))', replace = 'let _baseURL = try XCTUnwrap(ProcessInfo.processInfo.environment["SUT_URL"], "SUT_URL is not set")' },
+  # alef writes handlers that return an `axum` response, which `App::route` does not take. ~keep
+  { path = "e2e/rust/tests/*_test.rs", search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)', replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()' },
+  { path = "e2e/rust/tests/*_test.rs", search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+', replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))' },
+  { path = "test_apps/rust/tests/*_test.rs", search = 'Ok\((?:spikard::HttpResponse::from\()?axum::http::Response::builder\(\)', replace = 'Ok(spikard::HttpResponse::from(axum::http::Response::builder()' },
+  { path = "test_apps/rust/tests/*_test.rs", search = '\.body\((?:axum::body::Body|bytes::Bytes)::from\(body\)\)(\n\s+)\.unwrap\(\)\)+', replace = '.body(bytes::Bytes::from(body))${1}.unwrap()))' },
   # alef puts every URL of a reference page in angle brackets, also inside code, where they become part of the value. The
   # pattern also matches a URL without brackets, so that a corrected page does not count as a rule without effect. ~keep
   { path = "docs/reference/api-*.md", search = '"<?(https?://[^>\s"]+)>?"', replace = '"${1}"' },

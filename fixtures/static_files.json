@@ -105,8 +105,8 @@
     "description": "A file whose name starts with a dot is answered with 404 although it exists in the served directory.",
     "category": "static_files",
     "skip": {
-      "languages": ["rust"],
-      "reason": "alef's Rust suite serves the files with a plain tower-http ServeDir instead of the framework, so it does not apply the dotfile rule."
+      "languages": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "rust", "swift"],
+      "reason": "alef's Rust suite serves the files with a plain tower-http ServeDir instead of the framework, so it does not apply the dotfile rule. The harnesses of the bindings cannot serve static files, and an unknown path answers the same 404."
     },
     "behaviour": {
       "kind": "fixed",
@@ -148,8 +148,8 @@
     "description": "The .well-known directory follows the dotfile rule unless it is allowed.",
     "category": "static_files",
     "skip": {
-      "languages": ["rust"],
-      "reason": "alef's Rust suite serves the files with a plain tower-http ServeDir instead of the framework, so it does not apply the dotfile rule."
+      "languages": ["csharp", "dart", "elixir", "go", "java", "node", "php", "python", "ruby", "rust", "swift"],
+      "reason": "alef's Rust suite serves the files with a plain tower-http ServeDir instead of the framework, so it does not apply the dotfile rule. The harnesses of the bindings cannot serve static files, and an unknown path answers the same 404."
     },
     "behaviour": {
       "kind": "fixed",

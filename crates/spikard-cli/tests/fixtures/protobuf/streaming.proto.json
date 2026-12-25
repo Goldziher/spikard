@@ -1,0 +1,86 @@
+{
+  "package": "fixtures.streaming",
+  "messages": {
+    "Reading": {
+      "name": "Reading",
+      "fields": [
+        {
+          "name": "sensor",
+          "number": 1,
+          "field_type": "String",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        },
+        {
+          "name": "value",
+          "number": 2,
+          "field_type": "Float",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    },
+    "Summary": {
+      "name": "Summary",
+      "fields": [
+        {
+          "name": "count",
+          "number": 1,
+          "field_type": "Uint64",
+          "label": "None",
+          "oneof": null,
+          "description": null
+        }
+      ],
+      "description": null
+    }
+  },
+  "services": {
+    "Telemetry": {
+      "name": "Telemetry",
+      "full_name": "fixtures.streaming.Telemetry",
+      "methods": [
+        {
+          "name": "GetReading",
+          "input_type": "Reading",
+          "output_type": "Reading",
+          "input_streaming": false,
+          "output_streaming": false,
+          "description": "One request, one response"
+        },
+        {
+          "name": "WatchReadings",
+          "input_type": "Reading",
+          "output_type": "Reading",
+          "input_streaming": false,
+          "output_streaming": true,
+          "description": "One request, many responses"
+        },
+        {
+          "name": "UploadReadings",
+          "input_type": "Reading",
+          "output_type": "Summary",
+          "input_streaming": true,
+          "output_streaming": false,
+          "description": "Many requests, one response"
+        },
+        {
+          "name": "ExchangeReadings",
+          "input_type": "Reading",
+          "output_type": "Reading",
+          "input_streaming": true,
+          "output_streaming": true,
+          "description": "Many requests, many responses"
+        }
+      ],
+      "description": "One method for each mode"
+    }
+  },
+  "enums": {},
+  "imports": [],
+  "syntax": "proto3",
+  "description": null
+}

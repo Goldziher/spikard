@@ -10,7 +10,7 @@ from typing import (
 )
 
 import msgspec
-from spikard import ApiKeyAuthConfig, App, AuthorizationConfig, Header, JwtAuthConfig, Query
+from spikard import ApiKeyConfig, App, AuthorizationConfig, Header, JwtConfig, JwtKeySource, Query
 
 
 class Reply(msgspec.Struct, kw_only=True, omit_defaults=True):
@@ -22,7 +22,7 @@ class Security:
     """What the runtime needs to check credentials."""
 
     # How to verify the tokens of `bearerAuth`.
-    bearer_auth: JwtAuthConfig
+    bearer_auth: JwtConfig
     # The keys that `apiKey` accepts.
     api_key: list[str]
 
@@ -64,9 +64,7 @@ def _required(variable: str) -> str:
 
 
 security = Security(
-    bearer_auth=JwtAuthConfig(
-        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
-    ),
+    bearer_auth=JwtConfig(key=JwtKeySource.secret(_required("BEARER_AUTH_JWT_SECRET"))),
     # Separated by commas.
     api_key=[key for key in _required("API_KEY_KEYS").split(",") if key],
 )
@@ -102,28 +100,28 @@ async def authorize_basic_auth(credential: str | None, scopes: list[str]) -> int
 @app.get("/health")
 async def health() -> Reply:
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("health")
 
 
 @app.get("/me", middleware={"jwt_auth": security.bearer_auth})
 async def me() -> Reply:
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("me")
 
 
 @app.get("/admin", middleware={"jwt_auth": security.bearer_auth, "authorization": AuthorizationConfig(required_roles=["admin"], require_all=True)})
 async def admin() -> Reply:
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("admin")
 
 
-@app.get("/reports", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+@app.get("/reports", middleware={"api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
 async def reports() -> Reply:
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("reports")
 
 
-@app.put("/reports/{report_id}", middleware={"jwt_auth": security.bearer_auth, "api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+@app.put("/reports/{report_id}", middleware={"jwt_auth": security.bearer_auth, "api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
 async def replace_report(
     body: Reply,
     *,
@@ -131,21 +129,21 @@ async def replace_report(
 ) -> Reply:
     """Needs the token and the API key together."""
     # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    raise NotImplementedError("replaceReport")
 
 
 @app.get("/feed")
 async def feed() -> Reply:
     """Credentials are optional."""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("feed")
 
 
-@app.get("/either", middleware={"api_key_auth": ApiKeyAuthConfig(enabled=True, keys=security.api_key, header_name="X-Reports-Key")})
+@app.get("/either", middleware={"api_key_auth": ApiKeyConfig(keys=security.api_key, header_name="X-Reports-Key")})
 async def either() -> Reply:
     """The runtime can check the second alternative only."""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("either")
 
 
 @app.post("/oauth/{id}")
@@ -159,7 +157,7 @@ async def with_oauth(
     if (refusal := _refusal(await authorize_oauth(authorization, ["read", "write"]))) is not None:
         return refusal  # type: ignore[return-value]
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("withOauth")
 
 
 @app.get("/oidc")
@@ -173,7 +171,7 @@ async def with_oidc(
     if (refusal := _refusal(await authorize_partner_key(partner_key, []))) is not None:  # type: ignore[arg-type]
         return refusal  # type: ignore[return-value]
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("withOidc")
 
 
 @app.get("/mtls")
@@ -181,7 +179,7 @@ async def with_mtls() -> Reply:
     if (refusal := _refusal(await authorize_client_certificate(None, []))) is not None:
         return refusal  # type: ignore[return-value]
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("withMtls")
 
 
 @app.get("/basic")
@@ -192,7 +190,7 @@ async def with_basic(
     if (refusal := _refusal(await authorize_basic_auth(authorization, []))) is not None:
         return refusal  # type: ignore[return-value]
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("withBasic")
 
 
 if __name__ == "__main__":

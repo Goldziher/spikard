@@ -1,0 +1,77 @@
+# Shelter API 1.0.0
+
+from __future__ import annotations
+
+from abc import abstractmethod
+from dataclasses import dataclass
+from typing import (
+    Protocol,
+    TypeVar,
+)
+
+from spikard import App, Body, register_decoder
+
+from . import models
+
+
+@dataclass(kw_only=True)
+class _Response:
+    status_code: int
+    content: object
+    headers: dict[str, str]
+
+
+_Value = TypeVar("_Value")
+
+
+def _answer(status: int, value: _Value) -> _Value:
+    """The answer with the documented status. A response object of the handler keeps its own."""
+    if all(hasattr(value, name) for name in ("status_code", "content", "headers")):
+        return value
+    return _Response(status_code=status, content=value, headers={})  # type: ignore[return-value]
+
+register_decoder(models.decode_union)
+
+
+class Handlers(Protocol):
+    """What the application needs: one method for every operation."""
+
+    @abstractmethod
+    async def create_pet(
+        self,
+        body: models.Pet,
+    ) -> models.Pet:
+        # The documented status is 201.
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_adoption(
+        self,
+        body: models.Adoption,
+    ) -> models.Adoption:
+        # The documented status is 201.
+        raise NotImplementedError
+
+
+def create_app(api_handlers: Handlers) -> App:
+    """The application with a route for every operation."""
+    app = App()
+
+    @app.post("/pets")
+    async def create_pet(
+        body: Body[models.Pet],
+    ) -> models.Pet:
+        # The runtime passes the values, not the markers of the annotations.
+        return _answer(201, await api_handlers.create_pet(
+            body,  # type: ignore[arg-type]
+        ))
+
+    @app.post("/adoptions")
+    async def create_adoption(
+        body: models.Adoption,
+    ) -> models.Adoption:
+        return _answer(201, await api_handlers.create_adoption(
+            body,
+        ))
+
+    return app

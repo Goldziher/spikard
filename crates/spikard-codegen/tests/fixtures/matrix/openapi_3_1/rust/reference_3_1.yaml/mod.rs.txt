@@ -7,4 +7,4 @@ pub mod routes;
 #[cfg(test)]
 mod tests;
 
-pub use routes::{Handlers, NotImplemented, build_app};
+pub use routes::{Credentials, Handlers, NotImplemented, Security, build_app};

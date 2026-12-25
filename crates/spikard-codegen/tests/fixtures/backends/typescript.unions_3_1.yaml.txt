@@ -66,18 +66,30 @@ export const AdoptionSchema = z.object({
 });
 export type Adoption = z.infer<typeof AdoptionSchema>;
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 // The documented status is 201.
 export async function createPet(
   _request: TypedRequest<Pet>,
 ): Promise<TypedResponse<Pet>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createPet");
 }
 
 // The documented status is 201.
 export async function createAdoption(
   _request: TypedRequest<Adoption>,
 ): Promise<TypedResponse<Adoption>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createAdoption");
 }
 
 /** The application with a route for every operation. */

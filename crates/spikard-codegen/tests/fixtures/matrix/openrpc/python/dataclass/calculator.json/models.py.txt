@@ -1,0 +1,106 @@
+# Simple Calculator RPC API 1.0.0
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import (
+    Literal,
+    TypeAlias,
+)
+
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorBatchOperationsItem:
+    op: CalculatorBatchOperationsItemOp
+    a: float
+    b: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorAddParams:
+    """The params of `calculator.add`."""
+
+    # First number
+    a: float
+    # Second number
+    b: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorSubtractParams:
+    """The params of `calculator.subtract`."""
+
+    # Minuend (number to subtract from)
+    a: float
+    # Subtrahend (number to subtract)
+    b: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorMultiplyParams:
+    """The params of `calculator.multiply`."""
+
+    # First number
+    a: float
+    # Second number
+    b: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorDivideParams:
+    """The params of `calculator.divide`."""
+
+    # Dividend (number to divide)
+    a: float
+    # Divisor (number to divide by)
+    b: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorPowerParams:
+    """The params of `calculator.power`."""
+
+    # Base number
+    base: float
+    # Power to raise base to
+    exponent: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorSqrtParams:
+    """The params of `calculator.sqrt`."""
+
+    # Number to find square root of
+    x: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorAbsParams:
+    """The params of `calculator.abs`."""
+
+    # Number to get absolute value of
+    x: float
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorRoundParams:
+    """The params of `calculator.round`."""
+
+    # Number to round
+    value: float
+    # Number of decimal places
+    #
+    # Default: `0`.
+    decimals: int | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class CalculatorBatchParams:
+    """The params of `calculator.batch`."""
+
+    # Array of operations to perform
+    operations: list[CalculatorBatchOperationsItem]
+
+
+CalculatorBatchOperationsItemOp: TypeAlias = Literal["add", "subtract", "multiply", "divide"]

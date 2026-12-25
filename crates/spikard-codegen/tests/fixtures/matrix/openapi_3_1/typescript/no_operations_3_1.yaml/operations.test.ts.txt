@@ -1,0 +1,5 @@
+// No operations 1.0.0
+
+import { test } from "vitest";
+
+test.todo("the document has no operation that a test can call");

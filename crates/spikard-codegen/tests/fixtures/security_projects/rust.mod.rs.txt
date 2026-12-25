@@ -1,7 +1,10 @@
 // Security 1.0.0
 
+pub mod client;
 pub mod handlers;
 pub mod models;
 pub mod routes;
+#[cfg(test)]
+mod tests;
 
-pub use routes::{Credentials, Handlers, Security, build_app};
+pub use routes::{Credentials, Handlers, NotImplemented, Security, build_app};

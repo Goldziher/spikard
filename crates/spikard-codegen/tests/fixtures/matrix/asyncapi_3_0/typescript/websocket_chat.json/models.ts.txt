@@ -1,0 +1,105 @@
+// WebSocket Chat API 1.0.0
+
+import { z } from "zod";
+
+export const UserStatusSchema = z.enum(["online", "away", "offline"]);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+export const UserSchema = z.object({
+  /** Unique user identifier */
+  id: z.string().uuid(),
+  /** User display name */
+  username: z.string().min(1).max(100),
+  /** User avatar URL */
+  avatar: z.string().url().nullable().optional(),
+  /** Current user status */
+  status: UserStatusSchema,
+  lastSeen: z.string().datetime({ offset: true }).nullable().optional(),
+});
+export type User = z.infer<typeof UserSchema>;
+
+export const MessageTypeSchema = z.enum(["text", "image", "file", "link"]);
+export type MessageType = z.infer<typeof MessageTypeSchema>;
+
+export const MessageMetadataSchema = z.object({
+  imageUrl: z.string().url().nullable().optional(),
+  fileName: z.string().nullable().optional(),
+  fileSize: z.number().int().nullable().optional(),
+  linkTitle: z.string().nullable().optional(),
+  linkDescription: z.string().nullable().optional(),
+});
+export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
+
+export const MessageSchema = z.object({
+  id: z.string().uuid(),
+  /** Message text content */
+  content: z.string().max(4000),
+  sender: UserSchema,
+  roomId: z.string().uuid().optional(),
+  /** Default: `"text"`. */
+  type: MessageTypeSchema.optional(),
+  metadata: MessageMetadataSchema.optional(),
+  /** User IDs mentioned in message */
+  mentions: z.array(z.string().uuid()).optional(),
+  /** Emoji reactions and users who added them */
+  reactions: z.record(z.string(), z.array(z.string().uuid())).optional(),
+  /** Default: `false`. */
+  isEdited: z.boolean().optional(),
+  editedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  deletedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type Message = z.infer<typeof MessageSchema>;
+
+export const NotificationTypeSchema = z.enum(["message", "mention", "friend_request", "system"]);
+export type NotificationType = z.infer<typeof NotificationTypeSchema>;
+
+export const NotificationSchema = z.object({
+  id: z.string().uuid(),
+  type: NotificationTypeSchema,
+  title: z.string().optional(),
+  body: z.string().optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
+  /** Default: `false`. */
+  isRead: z.boolean().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type Notification = z.infer<typeof NotificationSchema>;
+
+export const PresenceUpdateStatusSchema = z.enum(["online", "away", "offline"]);
+export type PresenceUpdateStatus = z.infer<typeof PresenceUpdateStatusSchema>;
+
+export const PresenceUpdateSchema = z.object({
+  userId: z.string().uuid(),
+  status: PresenceUpdateStatusSchema,
+  lastActivity: z.string().datetime({ offset: true }).optional(),
+});
+export type PresenceUpdate = z.infer<typeof PresenceUpdateSchema>;
+
+export const UserJoinedSchema = z.object({
+  user: UserSchema,
+  roomId: z.string().uuid().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type UserJoined = z.infer<typeof UserJoinedSchema>;
+
+export const UserLeftSchema = z.object({
+  userId: z.string().uuid(),
+  roomId: z.string().uuid().optional(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type UserLeft = z.infer<typeof UserLeftSchema>;
+
+export const TypingStartedSchema = z.object({
+  userId: z.string().uuid(),
+  roomId: z.string().uuid(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type TypingStarted = z.infer<typeof TypingStartedSchema>;
+
+export const TypingStoppedSchema = z.object({
+  userId: z.string().uuid(),
+  roomId: z.string().uuid(),
+  timestamp: z.string().datetime({ offset: true }),
+});
+export type TypingStopped = z.infer<typeof TypingStoppedSchema>;

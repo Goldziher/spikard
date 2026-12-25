@@ -1,0 +1,39 @@
+// Payments API 1.0.0
+
+import { z } from "zod";
+
+export const PaymentKindSchema = z.enum(["card"]);
+export type PaymentKind = z.infer<typeof PaymentKindSchema>;
+
+export const PartySchema = z.object({
+  name: z.string(),
+});
+export type Party = z.infer<typeof PartySchema>;
+
+export const PaymentStatusSchema = z.enum(["pending", "settled"]);
+export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
+
+export const PaymentReferenceSchema = z.union([z.string(), z.number().int()]);
+export type PaymentReference = z.infer<typeof PaymentReferenceSchema>;
+
+export const PaymentSchema = z.object({
+  kind: PaymentKindSchema,
+  amount: z.number().gt(0),
+  currency: z.string().optional(),
+  note: z.string().max(140).nullable().optional(),
+  status: PaymentStatusSchema.nullable().optional(),
+  reference: PaymentReferenceSchema.optional(),
+  settledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  /** Who pays */
+  payer: PartySchema,
+  agent: PartySchema.nullable().optional(),
+  /** Who is paid */
+  payee: PartySchema.optional(),
+  receipt: z.string().optional(),
+});
+export type Payment = z.infer<typeof PaymentSchema>;
+
+export const ProblemSchema = z.object({
+  title: z.string(),
+});
+export type Problem = z.infer<typeof ProblemSchema>;

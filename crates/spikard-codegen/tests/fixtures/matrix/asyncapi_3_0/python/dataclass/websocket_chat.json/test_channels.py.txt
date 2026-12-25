@@ -1,0 +1,30 @@
+# WebSocket Chat API 1.0.0
+
+# One test for every channel. It connects to the application and exchanges one message. Where the
+# application sends one, the test fails until the handler of the channel is implemented.
+# Where it only receives, it has to accept the message without an answer.
+
+from spikard import TestClient
+
+from .handlers import app
+
+# The type of the problem that the runtime answers with if a message does not fit the schema of its channel.
+REFUSAL = "https://goldziher.github.io/spikard/errors/validation-error"
+
+
+def test_chat() -> None:
+    with TestClient.from_app(app) as client, client.websocket("/chat/00000000-0000-4000-8000-000000000001") as socket:
+        socket.send_text("{\"content\":\"string\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"sender\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"status\":\"online\",\"username\":\"string\"},\"timestamp\":\"2026-01-01T00:00:00Z\"}")
+        assert REFUSAL not in socket.receive_text(), "the application refused the message"
+
+
+def test_notifications() -> None:
+    with TestClient.from_app(app) as client, client.websocket("/notifications/00000000-0000-4000-8000-000000000001") as socket:
+        socket.send_text("{\"id\":\"00000000-0000-4000-8000-000000000001\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"message\"}")
+        assert REFUSAL not in socket.receive_text(), "the application refused the message"
+
+
+def test_presence() -> None:
+    with TestClient.from_app(app) as client, client.websocket("/presence") as socket:
+        socket.send_text("{\"status\":\"online\",\"userId\":\"00000000-0000-4000-8000-000000000001\"}")
+        assert REFUSAL not in socket.receive_text(), "the application refused the message"

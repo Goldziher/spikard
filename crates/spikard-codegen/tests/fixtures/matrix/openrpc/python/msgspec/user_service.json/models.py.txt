@@ -1,0 +1,233 @@
+# User Management RPC API 2.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+import msgspec
+
+
+class UserProfileSocialLinks(msgspec.Struct, kw_only=True, omit_defaults=True):
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+class UserProfilePreferences(msgspec.Struct, kw_only=True, omit_defaults=True):
+    # Default: `true`.
+    email_notifications: bool | None = msgspec.field(default=None, name="emailNotifications")
+    # Default: `"private"`.
+    privacy_level: UserProfilePreferencesPrivacyLevel | None = msgspec.field(default=None, name="privacyLevel")
+    # Default: `"auto"`.
+    theme: UserProfilePreferencesTheme | None = None
+
+
+class UserProfile(msgspec.Struct, kw_only=True, omit_defaults=True):
+    # User biography
+    bio: Annotated[str, msgspec.Meta(max_length=500)] | None = None
+    # Avatar image URL
+    avatar: str | None = None
+    # User location
+    location: Annotated[str, msgspec.Meta(max_length=255)] | None = None
+    # Personal website URL
+    website: str | None = None
+    # Date of birth
+    birth_date: dt.date | None = msgspec.field(default=None, name="birthDate")
+    # Social media profiles
+    social_links: UserProfileSocialLinks | None = msgspec.field(default=None, name="socialLinks")
+    # User preferences
+    preferences: UserProfilePreferences | None = None
+
+
+class User(msgspec.Struct, kw_only=True, omit_defaults=True):
+    # Unique user identifier
+    id: UUID
+    # User email address
+    email: str
+    # User full name
+    name: Annotated[str, msgspec.Meta(max_length=255, min_length=1)]
+    # User role
+    role: UserRole
+    # Account status
+    #
+    # Default: `"active"`.
+    status: UserStatus
+    # Phone number
+    phone: Annotated[str, msgspec.Meta(pattern="^\\+?[0-9\\-\\s()]{10,}$")] | None = None
+    # Email verification status
+    #
+    # Default: `false`.
+    email_verified: bool | None = msgspec.field(default=None, name="emailVerified")
+    # Timestamp of last login
+    last_login_at: dt.datetime | None = msgspec.field(default=None, name="lastLoginAt")
+    # Account creation timestamp
+    created_at: dt.datetime | None = msgspec.field(default=None, name="createdAt")
+    # Last update timestamp
+    updated_at: dt.datetime | None = msgspec.field(default=None, name="updatedAt")
+    # Additional user metadata
+    metadata: dict[str, Any] | None = None
+    profile: UserProfile | None = None
+
+
+class Pagination(msgspec.Struct, kw_only=True, omit_defaults=True):
+    page: Annotated[int, msgspec.Meta(ge=1)]
+    page_size: Annotated[int, msgspec.Meta(ge=1)] = msgspec.field(name="pageSize")
+    total: Annotated[int, msgspec.Meta(ge=0)]
+    total_pages: Annotated[int, msgspec.Meta(ge=0)] = msgspec.field(name="totalPages")
+
+
+class CreateUserInput(msgspec.Struct, kw_only=True, omit_defaults=True):
+    email: str
+    name: Annotated[str, msgspec.Meta(max_length=255, min_length=1)]
+    # Password (minimum 8 characters)
+    password: Annotated[str, msgspec.Meta(min_length=8)]
+    phone: Annotated[str, msgspec.Meta(pattern="^\\+?[0-9\\-\\s()]{10,}$")] | None = None
+    # Default: `"user"`.
+    role: CreateUserInputRole | None = None
+
+
+class UpdateUserInput(msgspec.Struct, kw_only=True, omit_defaults=True):
+    email: str | None = None
+    name: Annotated[str, msgspec.Meta(max_length=255, min_length=1)] | None = None
+    phone: Annotated[str, msgspec.Meta(pattern="^\\+?[0-9\\-\\s()]{10,}$")] | None = None
+    role: UpdateUserInputRole | None = None
+    status: UpdateUserInputStatus | None = None
+
+
+class UpdateProfileInputSocialLinks(msgspec.Struct, kw_only=True, omit_defaults=True):
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+class UpdateProfileInputPreferences(msgspec.Struct, kw_only=True, omit_defaults=True):
+    email_notifications: bool | None = msgspec.field(default=None, name="emailNotifications")
+    privacy_level: UpdateProfileInputPreferencesPrivacyLevel | None = msgspec.field(default=None, name="privacyLevel")
+    theme: UpdateProfileInputPreferencesTheme | None = None
+
+
+class UpdateProfileInput(msgspec.Struct, kw_only=True, omit_defaults=True):
+    bio: Annotated[str, msgspec.Meta(max_length=500)] | None = None
+    avatar: str | None = None
+    location: Annotated[str, msgspec.Meta(max_length=255)] | None = None
+    website: str | None = None
+    birth_date: dt.date | None = msgspec.field(default=None, name="birthDate")
+    social_links: UpdateProfileInputSocialLinks | None = msgspec.field(default=None, name="socialLinks")
+    preferences: UpdateProfileInputPreferences | None = None
+
+
+class UsersListResult(msgspec.Struct, kw_only=True, omit_defaults=True):
+    data: list[User] | None = None
+    pagination: Pagination | None = None
+
+
+class UsersDeleteResult(msgspec.Struct, kw_only=True, omit_defaults=True):
+    success: bool | None = None
+    message: str | None = None
+
+
+class UsersChangePasswordResult(msgspec.Struct, kw_only=True, omit_defaults=True):
+    success: bool | None = None
+    message: str | None = None
+
+
+class UsersSendVerificationEmailResult(msgspec.Struct, kw_only=True, omit_defaults=True):
+    sent: bool | None = None
+    email: str | None = None
+
+
+class UsersListParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.list`."""
+
+    # Page number (starting from 1)
+    #
+    # Default: `1`.
+    page: Annotated[int, msgspec.Meta(ge=1)] | None = None
+    # Number of items per page
+    #
+    # Default: `20`.
+    page_size: Annotated[int, msgspec.Meta(le=100, ge=1)] | None = msgspec.field(default=None, name="pageSize")
+    # Filter by user role
+    role: UsersListRole | None = None
+    # Filter by user status
+    status: UsersListStatus | None = None
+
+
+class UsersGetByIdParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.getById`."""
+
+    # Unique user identifier (UUID)
+    user_id: UUID = msgspec.field(name="userId")
+
+
+class UsersCreateParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.create`."""
+
+    # User data to create
+    user: CreateUserInput
+
+
+class UsersUpdateParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.update`."""
+
+    # User ID to update
+    user_id: UUID = msgspec.field(name="userId")
+    # Fields to update
+    updates: UpdateUserInput
+
+
+class UsersDeleteParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.delete`."""
+
+    # User ID to delete
+    user_id: UUID = msgspec.field(name="userId")
+    # Reason for deletion
+    reason: UsersDeleteReason | None = None
+
+
+class UsersUpdateProfileParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.updateProfile`."""
+
+    # User ID
+    user_id: UUID = msgspec.field(name="userId")
+    # Profile data to update
+    profile: UpdateProfileInput
+
+
+class UsersChangePasswordParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.changePassword`."""
+
+    # User ID
+    user_id: UUID = msgspec.field(name="userId")
+    # Current password
+    current_password: str = msgspec.field(name="currentPassword")
+    # New password
+    new_password: Annotated[str, msgspec.Meta(min_length=8)] = msgspec.field(name="newPassword")
+
+
+class UsersSendVerificationEmailParams(msgspec.Struct, kw_only=True, omit_defaults=True):
+    """The params of `users.sendVerificationEmail`."""
+
+    # User ID
+    user_id: UUID = msgspec.field(name="userId")
+
+
+UserRole: TypeAlias = Literal["admin", "moderator", "user"]
+UserStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UserProfilePreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UserProfilePreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+CreateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UpdateProfileInputPreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UpdateProfileInputPreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+UsersListRole: TypeAlias = Literal["admin", "moderator", "user"]
+UsersListStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UsersDeleteReason: TypeAlias = Literal["user_requested", "admin_action", "inactive", "violation"]

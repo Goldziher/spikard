@@ -1,0 +1,115 @@
+# Server-Sent Events Notification API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+import msgspec
+
+
+class User(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    email: str
+    name: str
+
+
+class Event(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    type: str
+    timestamp: dt.datetime
+    source: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class Notification(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    title: Annotated[str, msgspec.Meta(max_length=255, min_length=1)]
+    message: Annotated[str, msgspec.Meta(max_length=1000)] | None = None
+    type: NotificationType
+    category: NotificationCategory | None = None
+    # Default: `"medium"`.
+    priority: NotificationPriority | None = None
+    action_url: str | None = msgspec.field(default=None, name="actionUrl")
+    # Default: `false`.
+    is_read: bool | None = msgspec.field(default=None, name="isRead")
+    timestamp: dt.datetime
+
+
+class SystemStatus(msgspec.Struct, kw_only=True, omit_defaults=True):
+    status: SystemStatusStatus | None = None
+    component: str | None = None
+    message: str | None = None
+    affected_services: list[str] | None = msgspec.field(default=None, name="affectedServices")
+    # Duration in minutes
+    estimated_duration: int | None = msgspec.field(default=None, name="estimatedDuration")
+
+
+class OrderItemsItem(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+
+
+class Order(msgspec.Struct, kw_only=True, omit_defaults=True):
+    id: UUID
+    status: OrderStatus
+    items: list[OrderItemsItem] | None = None
+    estimated_delivery: dt.date | None = msgspec.field(default=None, name="estimatedDelivery")
+    tracking_number: str | None = msgspec.field(default=None, name="trackingNumber")
+    carrier: str | None = None
+    timestamp: dt.datetime
+
+
+class AnalyticsData(msgspec.Struct, kw_only=True, omit_defaults=True):
+    user_id: UUID | None = msgspec.field(default=None, name="userId")
+    event: str | None = None
+    properties: dict[str, Any] | None = None
+    timestamp: dt.datetime | None = None
+    session_id: UUID | None = msgspec.field(default=None, name="sessionId")
+
+
+class NotificationEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    type: Literal["notification"] | None = None
+    data: Notification | None = None
+    user: User | None = None
+
+
+class SystemEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    type: Literal["system_event"] | None = None
+    event_id: UUID | None = msgspec.field(default=None, name="eventId")
+    severity: SystemEventSeverity | None = None
+    status: SystemStatus | None = None
+    timestamp: dt.datetime | None = None
+
+
+class AnalyticsEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    type: Literal["analytics_event"] | None = None
+    data: AnalyticsData | None = None
+
+
+class OrderStatusEvent(msgspec.Struct, kw_only=True, omit_defaults=True):
+    type: Literal["order_status"] | None = None
+    order: Order | None = None
+    previous_status: str | None = msgspec.field(default=None, name="previousStatus")
+    timestamp: dt.datetime | None = None
+
+
+class StatusUpdate(msgspec.Struct, kw_only=True, omit_defaults=True):
+    type: Literal["status_update"] | None = None
+    updates: list[SystemStatus] | None = None
+    timestamp: dt.datetime | None = None
+
+
+NotificationType: TypeAlias = Literal["info", "warning", "error", "success"]
+NotificationCategory: TypeAlias = Literal["account", "security", "billing", "system", "message"]
+NotificationPriority: TypeAlias = Literal["low", "medium", "high", "critical"]
+SystemStatusStatus: TypeAlias = Literal["operational", "degraded", "partial_outage", "major_outage"]
+OrderStatus: TypeAlias = Literal["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
+SystemEventSeverity: TypeAlias = Literal["info", "warning", "critical"]

@@ -1,0 +1,92 @@
+// Simple Calculator RPC API 1.0.0
+
+import { z } from "zod";
+
+export const CalculatorBatchOperationsItemOpSchema = z.enum(["add", "subtract", "multiply", "divide"]);
+export type CalculatorBatchOperationsItemOp = z.infer<typeof CalculatorBatchOperationsItemOpSchema>;
+
+export const CalculatorBatchOperationsItemSchema = z.object({
+  op: CalculatorBatchOperationsItemOpSchema,
+  a: z.number(),
+  b: z.number(),
+});
+export type CalculatorBatchOperationsItem = z.infer<typeof CalculatorBatchOperationsItemSchema>;
+
+/** The params of `calculator.add`. */
+export const CalculatorAddParamsSchema = z.object({
+  /** First number */
+  a: z.number(),
+  /** Second number */
+  b: z.number(),
+});
+export type CalculatorAddParams = z.infer<typeof CalculatorAddParamsSchema>;
+
+/** The params of `calculator.subtract`. */
+export const CalculatorSubtractParamsSchema = z.object({
+  /** Minuend (number to subtract from) */
+  a: z.number(),
+  /** Subtrahend (number to subtract) */
+  b: z.number(),
+});
+export type CalculatorSubtractParams = z.infer<typeof CalculatorSubtractParamsSchema>;
+
+/** The params of `calculator.multiply`. */
+export const CalculatorMultiplyParamsSchema = z.object({
+  /** First number */
+  a: z.number(),
+  /** Second number */
+  b: z.number(),
+});
+export type CalculatorMultiplyParams = z.infer<typeof CalculatorMultiplyParamsSchema>;
+
+/** The params of `calculator.divide`. */
+export const CalculatorDivideParamsSchema = z.object({
+  /** Dividend (number to divide) */
+  a: z.number(),
+  /** Divisor (number to divide by) */
+  b: z.number().gt(0),
+});
+export type CalculatorDivideParams = z.infer<typeof CalculatorDivideParamsSchema>;
+
+/** The params of `calculator.power`. */
+export const CalculatorPowerParamsSchema = z.object({
+  /** Base number */
+  base: z.number(),
+  /** Power to raise base to */
+  exponent: z.number(),
+});
+export type CalculatorPowerParams = z.infer<typeof CalculatorPowerParamsSchema>;
+
+/** The params of `calculator.sqrt`. */
+export const CalculatorSqrtParamsSchema = z.object({
+  /** Number to find square root of */
+  x: z.number().min(0),
+});
+export type CalculatorSqrtParams = z.infer<typeof CalculatorSqrtParamsSchema>;
+
+/** The params of `calculator.abs`. */
+export const CalculatorAbsParamsSchema = z.object({
+  /** Number to get absolute value of */
+  x: z.number(),
+});
+export type CalculatorAbsParams = z.infer<typeof CalculatorAbsParamsSchema>;
+
+/** The params of `calculator.round`. */
+export const CalculatorRoundParamsSchema = z.object({
+  /** Number to round */
+  value: z.number(),
+  /**
+   * Number of decimal places
+   *
+   * Default: `0`.
+   */
+  decimals: z.number().int().min(0).optional(),
+});
+export type CalculatorRoundParams = z.infer<typeof CalculatorRoundParamsSchema>;
+
+/** The params of `calculator.batch`. */
+export const CalculatorBatchParamsSchema = z.object({
+  /** Array of operations to perform */
+  operations: z.array(CalculatorBatchOperationsItemSchema).min(1),
+});
+export type CalculatorBatchParams = z.infer<typeof CalculatorBatchParamsSchema>;

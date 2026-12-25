@@ -1,0 +1,254 @@
+# User Management RPC API 2.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfileSocialLinks:
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfilePreferences:
+    # Default: `true`.
+    emailNotifications: bool | None = None
+    # Default: `"private"`.
+    privacyLevel: UserProfilePreferencesPrivacyLevel | None = None
+    # Default: `"auto"`.
+    theme: UserProfilePreferencesTheme | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserProfile:
+    # User biography
+    bio: str | None = None
+    # Avatar image URL
+    avatar: str | None = None
+    # User location
+    location: str | None = None
+    # Personal website URL
+    website: str | None = None
+    # Date of birth
+    birthDate: dt.date | None = None
+    # Social media profiles
+    socialLinks: UserProfileSocialLinks | None = None
+    # User preferences
+    preferences: UserProfilePreferences | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class User:
+    # Unique user identifier
+    id: UUID
+    # User email address
+    email: str
+    # User full name
+    name: str
+    # User role
+    role: UserRole
+    # Account status
+    #
+    # Default: `"active"`.
+    status: UserStatus
+    # Phone number
+    phone: str | None = None
+    # Email verification status
+    #
+    # Default: `false`.
+    emailVerified: bool | None = None
+    # Timestamp of last login
+    lastLoginAt: dt.datetime | None = None
+    # Account creation timestamp
+    createdAt: dt.datetime | None = None
+    # Last update timestamp
+    updatedAt: dt.datetime | None = None
+    # Additional user metadata
+    metadata: dict[str, Any] | None = None
+    profile: UserProfile | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Pagination:
+    page: int
+    pageSize: int
+    total: int
+    totalPages: int
+
+
+@dataclass(kw_only=True, slots=True)
+class CreateUserInput:
+    email: str
+    name: str
+    # Password (minimum 8 characters)
+    password: str
+    phone: str | None = None
+    # Default: `"user"`.
+    role: CreateUserInputRole | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateUserInput:
+    email: str | None = None
+    name: str | None = None
+    phone: str | None = None
+    role: UpdateUserInputRole | None = None
+    status: UpdateUserInputStatus | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInputSocialLinks:
+    twitter: str | None = None
+    linkedin: str | None = None
+    github: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInputPreferences:
+    emailNotifications: bool | None = None
+    privacyLevel: UpdateProfileInputPreferencesPrivacyLevel | None = None
+    theme: UpdateProfileInputPreferencesTheme | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UpdateProfileInput:
+    bio: str | None = None
+    avatar: str | None = None
+    location: str | None = None
+    website: str | None = None
+    birthDate: dt.date | None = None
+    socialLinks: UpdateProfileInputSocialLinks | None = None
+    preferences: UpdateProfileInputPreferences | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersListResult:
+    data: list[User] | None = None
+    pagination: Pagination | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersDeleteResult:
+    success: bool | None = None
+    message: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersChangePasswordResult:
+    success: bool | None = None
+    message: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersSendVerificationEmailResult:
+    sent: bool | None = None
+    email: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersListParams:
+    """The params of `users.list`."""
+
+    # Page number (starting from 1)
+    #
+    # Default: `1`.
+    page: int | None = None
+    # Number of items per page
+    #
+    # Default: `20`.
+    pageSize: int | None = None
+    # Filter by user role
+    role: UsersListRole | None = None
+    # Filter by user status
+    status: UsersListStatus | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersGetByIdParams:
+    """The params of `users.getById`."""
+
+    # Unique user identifier (UUID)
+    userId: UUID
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersCreateParams:
+    """The params of `users.create`."""
+
+    # User data to create
+    user: CreateUserInput
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersUpdateParams:
+    """The params of `users.update`."""
+
+    # User ID to update
+    userId: UUID
+    # Fields to update
+    updates: UpdateUserInput
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersDeleteParams:
+    """The params of `users.delete`."""
+
+    # User ID to delete
+    userId: UUID
+    # Reason for deletion
+    reason: UsersDeleteReason | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersUpdateProfileParams:
+    """The params of `users.updateProfile`."""
+
+    # User ID
+    userId: UUID
+    # Profile data to update
+    profile: UpdateProfileInput
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersChangePasswordParams:
+    """The params of `users.changePassword`."""
+
+    # User ID
+    userId: UUID
+    # Current password
+    currentPassword: str
+    # New password
+    newPassword: str
+
+
+@dataclass(kw_only=True, slots=True)
+class UsersSendVerificationEmailParams:
+    """The params of `users.sendVerificationEmail`."""
+
+    # User ID
+    userId: UUID
+
+
+UserRole: TypeAlias = Literal["admin", "moderator", "user"]
+UserStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UserProfilePreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UserProfilePreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+CreateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputRole: TypeAlias = Literal["admin", "moderator", "user"]
+UpdateUserInputStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UpdateProfileInputPreferencesPrivacyLevel: TypeAlias = Literal["public", "friends", "private"]
+UpdateProfileInputPreferencesTheme: TypeAlias = Literal["light", "dark", "auto"]
+UsersListRole: TypeAlias = Literal["admin", "moderator", "user"]
+UsersListStatus: TypeAlias = Literal["active", "inactive", "suspended"]
+UsersDeleteReason: TypeAlias = Literal["user_requested", "admin_action", "inactive", "violation"]

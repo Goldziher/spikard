@@ -1,0 +1,168 @@
+// WebSocket Chat API 1.0.0
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum UserStatus {
+    #[serde(rename = "online")]
+    Online,
+    #[serde(rename = "away")]
+    Away,
+    #[serde(rename = "offline")]
+    Offline,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct User {
+    /// Unique user identifier
+    pub id: uuid::Uuid,
+    /// User display name
+    #[schemars(extend("maxLength" = 100, "minLength" = 1))]
+    pub username: String,
+    /// User avatar URL
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    /// Current user status
+    pub status: UserStatus,
+    #[serde(rename = "lastSeen", default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum MessageType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "link")]
+    Link,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MessageMetadata {
+    #[serde(rename = "imageUrl", default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    #[serde(rename = "fileName", default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(rename = "fileSize", default, skip_serializing_if = "Option::is_none")]
+    pub file_size: Option<i64>,
+    #[serde(rename = "linkTitle", default, skip_serializing_if = "Option::is_none")]
+    pub link_title: Option<String>,
+    #[serde(rename = "linkDescription", default, skip_serializing_if = "Option::is_none")]
+    pub link_description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Message {
+    pub id: uuid::Uuid,
+    /// Message text content
+    #[schemars(extend("maxLength" = 4000))]
+    pub content: String,
+    pub sender: User,
+    #[serde(rename = "roomId", default, skip_serializing_if = "Option::is_none")]
+    pub room_id: Option<uuid::Uuid>,
+    /// Default: `"text"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<MessageType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<MessageMetadata>,
+    /// User IDs mentioned in message
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentions: Option<Vec<uuid::Uuid>>,
+    /// Emoji reactions and users who added them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reactions: Option<std::collections::BTreeMap<String, Vec<uuid::Uuid>>>,
+    /// Default: `false`.
+    #[serde(rename = "isEdited", default, skip_serializing_if = "Option::is_none")]
+    pub is_edited: Option<bool>,
+    #[serde(rename = "editedAt", default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(rename = "deletedAt", default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum NotificationType {
+    #[serde(rename = "message")]
+    Message,
+    #[serde(rename = "mention")]
+    Mention,
+    #[serde(rename = "friend_request")]
+    FriendRequest,
+    #[serde(rename = "system")]
+    System,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Notification {
+    pub id: uuid::Uuid,
+    pub r#type: NotificationType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// Default: `false`.
+    #[serde(rename = "isRead", default, skip_serializing_if = "Option::is_none")]
+    pub is_read: Option<bool>,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum PresenceUpdateStatus {
+    #[serde(rename = "online")]
+    Online,
+    #[serde(rename = "away")]
+    Away,
+    #[serde(rename = "offline")]
+    Offline,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PresenceUpdate {
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    pub status: PresenceUpdateStatus,
+    #[serde(rename = "lastActivity", default, skip_serializing_if = "Option::is_none")]
+    pub last_activity: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UserJoined {
+    pub user: User,
+    #[serde(rename = "roomId", default, skip_serializing_if = "Option::is_none")]
+    pub room_id: Option<uuid::Uuid>,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UserLeft {
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    #[serde(rename = "roomId", default, skip_serializing_if = "Option::is_none")]
+    pub room_id: Option<uuid::Uuid>,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TypingStarted {
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    #[serde(rename = "roomId")]
+    pub room_id: uuid::Uuid,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TypingStopped {
+    #[serde(rename = "userId")]
+    pub user_id: uuid::Uuid,
+    #[serde(rename = "roomId")]
+    pub room_id: uuid::Uuid,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+}

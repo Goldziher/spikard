@@ -1,0 +1,71 @@
+# frozen_string_literal: true
+
+# Shelter API 1.0.0
+
+require "dry-struct"
+require "dry-types"
+
+module Types
+  include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
+end
+
+class Cat < Dry::Struct
+  attribute :kind, Types::String
+  attribute :name, Types::String
+  attribute? :indoor, Types::Bool
+end
+
+class Dog < Dry::Struct
+  attribute :kind, Types::String
+  attribute :name, Types::String
+  attribute? :trained, Types::Bool
+end
+
+# The tag selects the variant.
+Pet = Class.new(Cat) { attribute :kind, Types::String.enum("cat", "kitten") } | Class.new(Dog) { attribute :kind, Types::String.enum("dog") }
+
+class CardPayment < Dry::Struct
+  attribute :method, Types::String.enum("card")
+  attribute :last4, Types::String.constrained(max_size: 4, min_size: 4)
+end
+
+class CashPayment < Dry::Struct
+  attribute :method, Types::String.enum("cash")
+end
+
+Payment = CardPayment | CashPayment
+
+class Email < Dry::Struct
+  attribute :address, Types::String
+end
+
+class Phone < Dry::Struct
+  attribute :number, Types::String
+  attribute? :extension, Types::String.optional
+end
+
+Contact = Email | Phone
+
+Reference = Types::String | Types::Integer
+
+AdoptionShelf = Types::String | Types::Integer
+
+class Adoption < Dry::Struct
+  attribute :pet, ::Pet
+  attribute :payment, ::Payment
+  attribute :contact, ::Contact
+  attribute :reference, ::Reference
+  attribute? :secondContact, ::Contact.optional
+  attribute? :note, Types::String.optional
+  attribute? :shelf, ::AdoptionShelf.optional
+end

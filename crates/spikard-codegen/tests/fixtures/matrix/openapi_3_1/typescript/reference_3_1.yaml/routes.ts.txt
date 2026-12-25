@@ -1,6 +1,6 @@
 // Reference API 1.2.0
 
-import { App, type JwtAuthConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
+import { App, type JwtConfig, type TypedRequest, type TypedResponse } from "@spikard/node";
 import { z } from "zod";
 import * as models from "./models.js";
 
@@ -36,7 +36,7 @@ export const UploadLabelParamsSchema = z.object({
 /** What the runtime needs to check credentials. */
 export interface Security {
   /** How to verify the tokens of `BearerAuth`. */
-  bearerAuth: JwtAuthConfig;
+  bearerAuth: JwtConfig;
 }
 
 /** What a request can carry to prove who sends it. */

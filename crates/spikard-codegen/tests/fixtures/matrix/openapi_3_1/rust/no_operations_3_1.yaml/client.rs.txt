@@ -1,0 +1,247 @@
+// No operations 1.0.0
+
+// Not every document needs every helper, and not every application calls its own client.
+#![allow(
+    dead_code,
+    clippy::enum_variant_names,
+    clippy::large_enum_variant,
+    clippy::wrong_self_convention
+)]
+
+use std::fmt;
+use std::future::Future;
+
+use axum::body::Bytes;
+use axum::http::header::{CONTENT_TYPE, COOKIE};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Uri};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// Sends a request and returns the whole answer.
+///
+/// Implement it for the HTTP client of the application.
+pub trait Transport {
+    type Error: std::error::Error;
+
+    /// Send `request`. An answer is not an error, whatever its status.
+    fn send(&self, request: Request<Bytes>) -> impl Future<Output = Result<Response<Bytes>, Self::Error>>;
+}
+
+/// Why a call has no documented answer.
+#[derive(Debug)]
+pub enum ClientError<E> {
+    /// The transport failed.
+    Transport(E),
+    /// The input, the base URL or an added header does not make a request.
+    Request(String),
+    /// The API does not document this status for the operation.
+    Status { status: u16, body: Bytes },
+    /// The body does not have the documented type.
+    Decode { status: u16, source: serde_json::Error },
+}
+
+impl<E: fmt::Display> fmt::Display for ClientError<E> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Transport(error) => write!(formatter, "the request failed: {error}"),
+            Self::Request(reason) => write!(formatter, "the request is not valid: {reason}"),
+            Self::Status { status, .. } => write!(formatter, "the status {status} is not documented"),
+            Self::Decode { status, source } => write!(formatter, "unexpected body with status {status}: {source}"),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for ClientError<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Transport(error) => Some(error),
+            Self::Decode { source, .. } => Some(source),
+            Self::Request(_) | Self::Status { .. } => None,
+        }
+    }
+}
+
+/// Calls the operations of the API.
+#[derive(Debug, Clone)]
+pub struct Client<T> {
+    transport: T,
+    base_url: String,
+    headers: HeaderMap,
+    query: Vec<(String, String)>,
+}
+
+impl<T: Transport> Client<T> {
+    /// A client for the API at `base_url`, such as `https://example.com/v1`.
+    pub fn new(base_url: &str, transport: T) -> Self {
+        Self {
+            transport,
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            headers: HeaderMap::new(),
+            query: Vec::new(),
+        }
+    }
+
+    /// Send a header with every request, such as a credential.
+    #[must_use]
+    pub fn with_header(mut self, name: HeaderName, value: HeaderValue) -> Self {
+        self.headers.insert(name, value);
+        self
+    }
+
+    /// Send a query parameter with every request.
+    #[must_use]
+    pub fn with_query(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.query.push((name.into(), value.into()));
+        self
+    }
+
+    async fn send(&self, call: Call) -> Result<Response<Bytes>, ClientError<T::Error>> {
+        let mut address = format!("{}{}", self.base_url, call.path);
+        for (index, (name, value)) in self.query.iter().chain(&call.query).enumerate() {
+            address.push(if index == 0 { '?' } else { '&' });
+            address.push_str(&encode(name));
+            address.push('=');
+            address.push_str(&encode(value));
+        }
+        let mut headers = self.headers.clone();
+        for (name, value) in &call.headers {
+            headers.insert(name, value.clone());
+        }
+        if !call.cookies.is_empty() {
+            let mut cookies = call.cookies.join("; ");
+            if let Some(value) = headers.get(COOKIE).and_then(|value| value.to_str().ok()) {
+                cookies = format!("{value}; {cookies}");
+            }
+            let value = HeaderValue::from_str(&cookies).map_err(|error| ClientError::Request(error.to_string()))?;
+            headers.insert(COOKIE, value);
+        }
+        let mut request = Request::new(Bytes::from(call.body));
+        *request.method_mut() = call.method;
+        *request.uri_mut() = Uri::try_from(address).map_err(|error| ClientError::Request(error.to_string()))?;
+        *request.headers_mut() = headers;
+        self.transport.send(request).await.map_err(ClientError::Transport)
+    }
+}
+
+/// A request without what the client adds to every request.
+struct Call {
+    method: Method,
+    path: String,
+    query: Vec<(String, String)>,
+    headers: HeaderMap,
+    cookies: Vec<String>,
+    body: Vec<u8>,
+}
+
+impl Call {
+    fn new(method: Method) -> Self {
+        Self {
+            method,
+            path: String::new(),
+            query: Vec::new(),
+            headers: HeaderMap::new(),
+            cookies: Vec::new(),
+            body: Vec::new(),
+        }
+    }
+
+    fn segment(&mut self, name: &str, value: &impl Serialize) -> Result<(), Failure> {
+        let text = texts(name, value)?.concat();
+        // Clients and servers resolve the dots, which would address another operation.
+        if ["", ".", ".."].contains(&text.as_str()) {
+            return Err(Failure::parameter(name, "it is not a segment of a path"));
+        }
+        self.path.push_str(&encode(&text));
+        Ok(())
+    }
+
+    fn query(&mut self, name: &str, value: &impl Serialize) -> Result<(), Failure> {
+        for text in texts(name, value)? {
+            self.query.push((name.to_owned(), text));
+        }
+        Ok(())
+    }
+
+    fn header(&mut self, name: &str, value: &impl Serialize) -> Result<(), Failure> {
+        for text in texts(name, value)? {
+            let value = HeaderValue::from_str(&text).map_err(|error| Failure::parameter(name, error))?;
+            let name = HeaderName::try_from(name).map_err(|error| Failure::parameter(name, error))?;
+            self.headers.insert(name, value);
+        }
+        Ok(())
+    }
+
+    fn cookie(&mut self, name: &str, value: &impl Serialize) -> Result<(), Failure> {
+        for text in texts(name, value)? {
+            if !text.bytes().all(|byte| byte.is_ascii_graphic() && !b"\",;\\".contains(&byte)) {
+                return Err(Failure::parameter(name, "a cookie cannot hold the value"));
+            }
+            self.cookies.push(format!("{name}={text}"));
+        }
+        Ok(())
+    }
+
+    fn json(&mut self, content_type: &'static str, body: &impl Serialize) -> Result<(), Failure> {
+        self.headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+        self.body = serde_json::to_vec(body).map_err(|error| Failure::Request(error.to_string()))?;
+        Ok(())
+    }
+}
+
+/// A [`ClientError`] that does not come from the transport.
+enum Failure {
+    Request(String),
+    Decode { status: u16, source: serde_json::Error },
+}
+
+impl Failure {
+    fn parameter(name: &str, reason: impl fmt::Display) -> Self {
+        Self::Request(format!("the parameter `{name}`: {reason}"))
+    }
+}
+
+impl<E> From<Failure> for ClientError<E> {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Request(reason) => Self::Request(reason),
+            Failure::Decode { status, source } => Self::Decode { status, source },
+        }
+    }
+}
+
+/// The values of a parameter as text. There is none for `null`, and one for every item of an array.
+fn texts(name: &str, value: &impl Serialize) -> Result<Vec<String>, Failure> {
+    let items = match serde_json::to_value(value).map_err(|error| Failure::parameter(name, error))? {
+        Value::Null => Vec::new(),
+        Value::Array(items) => items,
+        value => vec![value],
+    };
+    items
+        .into_iter()
+        .map(|item| match item {
+            Value::String(text) => Ok(text),
+            Value::Bool(_) | Value::Number(_) => Ok(item.to_string()),
+            _ => Err(Failure::parameter(name, "it has no form as text")),
+        })
+        .collect()
+}
+
+fn encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+fn decode<B: DeserializeOwned>(answer: &Response<Bytes>) -> Result<B, Failure> {
+    serde_json::from_slice(answer.body()).map_err(|source| Failure::Decode {
+        status: answer.status().as_u16(),
+        source,
+    })
+}

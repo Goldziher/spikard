@@ -9,6 +9,16 @@ require "spikard"
 
 module Types
   include Dry.Types()
+
+  # `value` with a hash in place of every struct.
+  def self.plain(value)
+    case value
+    when Dry::Struct then value.to_h
+    when ::Array then value.map { |item| plain(item) }
+    when ::Hash then value.transform_values { |item| plain(item) }
+    else value
+    end
+  end
 end
 
 class Reply < Dry::Struct
@@ -21,63 +31,63 @@ module Handlers
 
   # The documented status is 200.
   def health
-    raise NotImplementedError
+    raise NotImplementedError, "health"
   end
 
   # The documented status is 200.
   def me
-    raise NotImplementedError
+    raise NotImplementedError, "me"
   end
 
   # The documented status is 200.
   def admin
-    raise NotImplementedError
+    raise NotImplementedError, "admin"
   end
 
   # The documented status is 200.
   def reports
-    raise NotImplementedError
+    raise NotImplementedError, "reports"
   end
 
   # Needs the token and the API key together.
   #
   # The documented status is 201.
   def replace_report(_body, report_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "replaceReport"
   end
 
   # Credentials are optional.
   #
   # The documented status is 200.
   def feed
-    raise NotImplementedError
+    raise NotImplementedError, "feed"
   end
 
   # The runtime can check the second alternative only.
   #
   # The documented status is 200.
   def either
-    raise NotImplementedError
+    raise NotImplementedError, "either"
   end
 
   # The documented status is 200.
   def with_oauth(_body, id:, page:)
-    raise NotImplementedError
+    raise NotImplementedError, "withOauth"
   end
 
   # The documented status is 200.
   def with_oidc
-    raise NotImplementedError
+    raise NotImplementedError, "withOidc"
   end
 
   # The documented status is 200.
   def with_mtls
-    raise NotImplementedError
+    raise NotImplementedError, "withMtls"
   end
 
   # The documented status is 200.
   def with_basic
-    raise NotImplementedError
+    raise NotImplementedError, "withBasic"
   end
 
   # Whether the credentials of `oauth` (OAuth 2.0) allow a request: 200, 401 or 403.
@@ -129,11 +139,8 @@ end
 
 # What the runtime needs to check credentials, from the environment.
 SECURITY = Security.new(
-  bearer_auth: Spikard::JwtAuthConfig.new(
-    enabled: true,
-    algorithm: "HS256",
-    leeway: 0,
-    secret: required.call("BEARER_AUTH_JWT_SECRET")
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
   ),
   # Separated by commas.
   api_key: required.call("API_KEY_KEYS").split(",").reject(&:empty?)
@@ -156,46 +163,46 @@ module Refusals
   end
 end
 
-# The answers with another status than 200.
+# The answers with the documented status.
 module Answers
   module_function
 
   # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
   # and +:headers+ chooses the status itself.
   def answer(status, result)
-    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
-
-    { status_code: status, content: result, headers: {} }
+    is_complete = result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+    result = { status_code: status, content: result, headers: {} } unless is_complete
+    result.merge(content: Types.plain(result[:content]))
   end
 end
 
 APP = Spikard::App.new
 APP.get("/health") do
-  Handlers.health
+  Answers.answer(200, Handlers.health)
 end
 APP.get("/me", middleware: { jwt_auth: SECURITY.bearer_auth }) do
-  Handlers.me
+  Answers.answer(200, Handlers.me)
 end
 APP.get("/admin", middleware: { jwt_auth: SECURITY.bearer_auth, authorization: Spikard::AuthorizationConfig.new(required_roles: ["admin"], require_all: true) }) do
-  Handlers.admin
+  Answers.answer(200, Handlers.admin)
 end
-APP.get("/reports", middleware: { api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do
-  Handlers.reports
+APP.get("/reports", middleware: { api_key_auth: Spikard::ApiKeyConfig.new(keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do
+  Answers.answer(200, Handlers.reports)
 end
-APP.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: SECURITY.bearer_auth, api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
+APP.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: SECURITY.bearer_auth, api_key_auth: Spikard::ApiKeyConfig.new(keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
   Answers.answer(201, Handlers.replace_report(body, report_id: report_id))
 end
 APP.get("/feed") do
-  Handlers.feed
+  Answers.answer(200, Handlers.feed)
 end
-APP.get("/either", middleware: { api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do
-  Handlers.either
+APP.get("/either", middleware: { api_key_auth: Spikard::ApiKeyConfig.new(keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do
+  Answers.answer(200, Handlers.either)
 end
 APP.post("/oauth/{id}", body: Reply) do |body, request, id:, page:|
   refusal = Refusals.refusal(Handlers.authorize_oauth(request, ["read", "write"]))
   next refusal if refusal
 
-  Handlers.with_oauth(body, id: id, page: page)
+  Answers.answer(200, Handlers.with_oauth(body, id: id, page: page))
 end
 APP.get("/oidc") do |request|
   refusal = Refusals.refusal(Handlers.authorize_oidc(request, ["profile"]))
@@ -204,19 +211,19 @@ APP.get("/oidc") do |request|
   refusal = Refusals.refusal(Handlers.authorize_partner_key(request, []))
   next refusal if refusal
 
-  Handlers.with_oidc
+  Answers.answer(200, Handlers.with_oidc)
 end
 APP.get("/mtls") do |request|
   refusal = Refusals.refusal(Handlers.authorize_client_certificate(request, []))
   next refusal if refusal
 
-  Handlers.with_mtls
+  Answers.answer(200, Handlers.with_mtls)
 end
 APP.get("/basic") do |request|
   refusal = Refusals.refusal(Handlers.authorize_basic_auth(request, []))
   next refusal if refusal
 
-  Handlers.with_basic
+  Answers.answer(200, Handlers.with_basic)
 end
 
 APP.run if $PROGRAM_NAME == __FILE__

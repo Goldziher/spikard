@@ -1,0 +1,95 @@
+# frozen_string_literal: true
+
+# User Management API 2.0.0
+
+require_relative "routes"
+
+# Implement the operations here.
+module Handlers
+  module_function
+
+  # List all users
+  #
+  # Retrieve a paginated list of all users with optional filtering
+  #
+  # The documented status is 200.
+  def list_users
+    raise NotImplementedError, "listUsers"
+  end
+
+  # Create a new user
+  #
+  # Register a new user account with validation
+  #
+  # The documented status is 201.
+  def create_user(_body)
+    raise NotImplementedError, "createUser"
+  end
+
+  # Get user by ID
+  #
+  # The documented status is 200.
+  def get_user_by_id(user_id:)
+    raise NotImplementedError, "getUserById"
+  end
+
+  # Update user details
+  #
+  # The documented status is 200.
+  def update_user(_body, user_id:)
+    raise NotImplementedError, "updateUser"
+  end
+
+  # Delete user
+  #
+  # The documented status is 204.
+  def delete_user(user_id:)
+    raise NotImplementedError, "deleteUser"
+  end
+
+  # Get user profile
+  #
+  # The documented status is 200.
+  def get_user_profile(user_id:)
+    raise NotImplementedError, "getUserProfile"
+  end
+
+  # Update user profile
+  #
+  # The documented status is 200.
+  def update_user_profile(_body, user_id:)
+    raise NotImplementedError, "updateUserProfile"
+  end
+
+  # User login
+  #
+  # The documented status is 200.
+  def login(_body)
+    raise NotImplementedError, "login"
+  end
+
+  # User logout
+  #
+  # The documented status is 204.
+  def logout
+    raise NotImplementedError, "logout"
+  end
+end
+
+required = lambda do |variable|
+  value = ENV.fetch(variable, "")
+  raise KeyError, "set the environment variable #{variable}" if value.empty?
+
+  value
+end
+
+# What the runtime needs to check credentials, from the environment.
+SECURITY = Routes::Security.new(
+  bearer_auth: Spikard::JwtConfig.new(
+    key: Spikard::JwtKeySourceSecret.new(secret: required.call("BEARER_AUTH_JWT_SECRET"))
+  )
+)
+
+APP = Routes.create_app(Handlers, SECURITY)
+
+APP.run if $PROGRAM_NAME == __FILE__

@@ -106,7 +106,7 @@ fn messages_mut<'a>(holder: &'a mut Value, messages: &mut Vec<&'a mut Value>) {
     for (key, value) in holder.as_object_mut().into_iter().flatten() {
         match key.as_str() {
             "messages" | "messageTraits" => {
-                messages.extend(value.as_object_mut().into_iter().flat_map(Map::values_mut))
+                messages.extend(value.as_object_mut().into_iter().flat_map(Map::values_mut));
             }
             "channels" => {
                 for channel in value.as_object_mut().into_iter().flat_map(Map::values_mut) {

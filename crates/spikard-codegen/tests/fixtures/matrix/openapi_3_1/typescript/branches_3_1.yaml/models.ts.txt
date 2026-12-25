@@ -1,0 +1,68 @@
+// Template branches 1.0.0
+
+import { z } from "zod";
+
+export type Forest = Array<Tree>;
+export const ForestSchema: z.ZodType<Forest> = z.array(z.lazy(() => TreeSchema));
+
+export type Tree = {
+  name: string;
+  flag?: boolean | undefined;
+  nothing?: null | undefined;
+  kind?: "tree" | undefined;
+  note?: string | null | undefined;
+  marks?: { [key: string]: number } | undefined;
+  branches?: Forest | undefined;
+} & { [key: string]: unknown };
+export const TreeSchema: z.ZodType<Tree> = z.object({
+  name: z.string(),
+  flag: z.boolean().optional(),
+  nothing: z.null().optional(),
+  kind: z.literal("tree").optional(),
+  note: z.string().nullable().optional(),
+  marks: z.record(z.string(), z.number().int()).optional(),
+  branches: ForestSchema.optional(),
+}).passthrough();
+
+export const ReadingSchema = z.object({
+  nothing: z.null(),
+  anything: z.unknown(),
+  flag: z.boolean(),
+  code: z.literal("r1"),
+  ratio: z.number().lt(1).multipleOf(0.25),
+  tags: z.array(z.string()).min(1).max(3).optional(),
+  ["__proto__"]: z.string().optional(),
+  is_final: z.literal(true).optional(),
+  is_draft: z.literal(false).optional(),
+  tree: TreeSchema.optional(),
+}).catchall(z.number().int());
+export type Reading = z.infer<typeof ReadingSchema>;
+
+export type Limits = {
+  parent?: Limits | undefined;
+} & { [key: string]: number };
+export const LimitsSchema: z.ZodType<Limits> = z.object({
+  parent: z.lazy(() => LimitsSchema).optional(),
+}).catchall(z.number());
+
+export type Chain = Array<Chain>;
+export const ChainSchema: z.ZodType<Chain> = z.array(z.lazy(() => ChainSchema));
+
+export const EmptySchema = z.object({
+}).strict();
+export type Empty = z.infer<typeof EmptySchema>;
+
+export const ScaleSchema = z.union([z.literal(0.5), z.literal(1.5)]);
+export type Scale = z.infer<typeof ScaleSchema>;
+
+export const AlwaysSchema = z.literal(true);
+export type Always = z.infer<typeof AlwaysSchema>;
+
+export const SwitchSchema = z.union([z.literal(true), z.literal(false)]);
+export type Switch = z.infer<typeof SwitchSchema>;
+
+export const MixedSchema = z.union([z.literal("text"), z.literal(1), z.literal(false)]);
+export type Mixed = z.infer<typeof MixedSchema>;
+
+export const StructuredSchema = z.unknown();
+export type Structured = z.infer<typeof StructuredSchema>;

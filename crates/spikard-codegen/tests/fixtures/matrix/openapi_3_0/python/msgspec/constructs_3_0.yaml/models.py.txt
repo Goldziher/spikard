@@ -1,0 +1,41 @@
+# Payments API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import (
+    Annotated,
+    Literal,
+    TypeAlias,
+)
+
+import msgspec
+
+
+class Party(msgspec.Struct, kw_only=True, omit_defaults=True):
+    name: str
+
+
+class Payment(msgspec.Struct, kw_only=True, omit_defaults=True):
+    kind: PaymentKind
+    amount: Annotated[float, msgspec.Meta(gt=0)]
+    currency: str | None = None
+    note: Annotated[str, msgspec.Meta(max_length=140)] | None = None
+    status: PaymentStatus | None = None
+    reference: PaymentReference | None = None
+    settled_at: dt.datetime | None = msgspec.field(default=None, name="settledAt")
+    # Who pays
+    payer: Party
+    agent: Party | None = None
+    # Who is paid
+    payee: Party | None = None
+    receipt: bytes | None = None
+
+
+class Problem(msgspec.Struct, kw_only=True, omit_defaults=True):
+    title: str
+
+
+PaymentKind: TypeAlias = Literal["card"]
+PaymentStatus: TypeAlias = Literal["pending", "settled"]
+PaymentReference: TypeAlias = str | int

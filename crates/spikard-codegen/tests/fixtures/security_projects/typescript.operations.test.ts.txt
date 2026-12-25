@@ -1,0 +1,115 @@
+// Security 1.0.0
+
+// One test for every operation. The request holds the examples of the document, or values that fit its
+// schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+import { connect, createServer } from "node:net";
+import { beforeAll, expect, test } from "vitest";
+import { Client } from "./client.js";
+
+let url: string;
+
+beforeAll(async () => {
+  const port = await freePort();
+  process.env["BEARER_AUTH_JWT_SECRET"] = "a-test-secret-of-at-least-32-bytes";
+  process.env["API_KEY_KEYS"] = "a-test-key";
+  // The handlers read the environment when they are loaded.
+  const { app } = await import("./handlers.js");
+  app.config({ host: "127.0.0.1", port });
+  // The application has no way to stop. It ends with the process that runs this file.
+  await Promise.race([app.run(), listening(port)]);
+  url = `http://127.0.0.1:${port}`;
+}, 30_000);
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** Wait until the application accepts connections. */
+async function listening(port: number): Promise<void> {
+  for (;;) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => resolve(true));
+      socket.once("error", () => resolve(false));
+      socket.once("connect", () => socket.destroy());
+    });
+    if (accepted) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+test("health", async () => {
+  const client = new Client(url);
+  const { status } = await client.health();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("me", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+    },
+  });
+  const { status } = await client.me();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("admin", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbImFkbWluIl19.sDHHIKMT7fBp2WBxnedJq0CIO8DOWgO4Hy_hKQ6kFvc",
+    },
+  });
+  const { status } = await client.admin();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("reports", async () => {
+  const client = new Client(url, {
+    headers: {
+      "X-Reports-Key": "a-test-key",
+    },
+  });
+  const { status } = await client.reports();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("replaceReport", async () => {
+  const client = new Client(url, {
+    headers: {
+      "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg",
+      "X-Reports-Key": "a-test-key",
+    },
+  });
+  const { status } = await client.replaceReport({
+    reportId: "string",
+    body: JSON.parse("{\"ok\":true}"),
+  });
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("feed", async () => {
+  const client = new Client(url);
+  const { status } = await client.feed();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});
+
+test("either", async () => {
+  const client = new Client(url, {
+    headers: {
+      "X-Reports-Key": "a-test-key",
+    },
+  });
+  const { status } = await client.either();
+  expect(status).toSatisfy((status: number) => status >= 200 && status < 400);
+});

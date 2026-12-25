@@ -1,0 +1,199 @@
+# frozen_string_literal: true
+
+# Template branches 1.0.0
+
+require "json"
+require "net/http"
+require "uri"
+require_relative "models"
+
+# Calls the operations of the API.
+class ApiClient
+  # The request could not be sent, or the answer is not a documented one.
+  class Error < StandardError
+    # The status and the body of the answer, if there is one.
+    attr_reader :status, :body
+
+    def initialize(message, answer = nil)
+      super(message)
+      @status = answer&.status
+      @body = answer&.body
+    end
+  end
+
+  Answer = Data.define(:status, :body)
+  private_constant :Answer
+
+  # The stored reading
+  StoreReadingStatus200 = Data.define(:status, :body)
+
+  # No such sensor
+  StoreReadingStatus404 = Data.define(:status, :body)
+
+  # It is there already
+  StoreReadingStatus409 = Data.define(:status)
+
+  # Refused
+  StoreReadingDefault = Data.define(:status)
+
+  # The bytes of the reading
+  StoreRawReadingDefault = Data.define(:status, :body)
+
+  # The marks of every kind
+  ListMarksStatus200 = Data.define(:status, :body)
+
+  # Refused
+  ListMarksStatus4xx = Data.define(:status, :body)
+
+  # How many there are
+  AddMarksStatus200 = Data.define(:status, :body)
+
+  # Nothing
+  ReplaceMarksStatus200 = Data.define(:status, :body)
+
+  # The only documented answer
+  ResetMarksStatus401 = Data.define(:status)
+
+  # A client for the API at `base_url`, such as `https://example.com/v1`.
+  #
+  # Every request has the `headers` and the `query` parameters, such as a credential.
+  def initialize(base_url, headers: {}, query: {}, timeout: 30)
+    @url = URI.parse(base_url)
+    raise ArgumentError, "not an HTTP URL: #{base_url}" unless @url.is_a?(URI::HTTP) && @url.hostname
+
+    @headers = headers.transform_keys { |name| name.to_s.downcase }
+    @query = query
+    @timeout = timeout
+  end
+
+  # Store a reading
+  def store_reading(id:, day:, ratio:, verbose:, draft:, dry: nil, session: nil, theme: nil, body: nil)
+    answer = perform(
+      "PUT",
+      ["/readings/", segment("id", id)].join,
+      accept: "application/json, text/plain",
+      query: [["day", day], ["ratio", ratio], ["verbose", verbose], ["draft", draft], ["dry", dry]],
+      cookies: [["session", session], ["theme", theme]],
+      content_type: "application/json",
+      body: body.nil? ? nil : JSON.generate(Types.plain(body))
+    )
+    case answer.status
+    when 200 then StoreReadingStatus200.new(status: answer.status, body: decode(answer, ::Reading))
+    when 404 then StoreReadingStatus404.new(status: answer.status, body: answer.body)
+    when 409 then StoreReadingStatus409.new(status: answer.status)
+    else StoreReadingDefault.new(status: answer.status)
+    end
+  end
+
+  def store_raw_reading(id:, body:)
+    answer = perform(
+      "POST",
+      ["/readings/", segment("id", id), "/raw"].join,
+      accept: "application/octet-stream",
+      content_type: "application/json",
+      body: JSON.generate(Types.plain(body))
+    )
+    StoreRawReadingDefault.new(status: answer.status, body: answer.body)
+  end
+
+  def list_marks
+    answer = perform(
+      "GET",
+      "/marks",
+      accept: "application/json"
+    )
+    case answer.status
+    when 200 then ListMarksStatus200.new(status: answer.status, body: decode(answer, Types::Hash.map(Types::Coercible::String, Types::Bool)))
+    when 400..499 then ListMarksStatus4xx.new(status: answer.status, body: decode(answer, Types::Any))
+    else raise Error.new("the status #{answer.status} is not documented", answer)
+    end
+  end
+
+  def add_marks(body:)
+    answer = perform(
+      "POST",
+      "/marks",
+      accept: "application/json",
+      content_type: "application/json",
+      body: JSON.generate(Types.plain(body))
+    )
+    case answer.status
+    when 200 then AddMarksStatus200.new(status: answer.status, body: decode(answer, Types::Integer))
+    else raise Error.new("the status #{answer.status} is not documented", answer)
+    end
+  end
+
+  def replace_marks(body:)
+    answer = perform(
+      "PUT",
+      "/marks",
+      accept: "application/json",
+      content_type: "application/json",
+      body: JSON.generate(Types.plain(body))
+    )
+    case answer.status
+    when 200 then ReplaceMarksStatus200.new(status: answer.status, body: decode(answer, Types::Nil))
+    else raise Error.new("the status #{answer.status} is not documented", answer)
+    end
+  end
+
+  def reset_marks(body:)
+    answer = perform(
+      "PATCH",
+      "/marks",
+      content_type: "application/json",
+      body: JSON.generate(Types.plain(body))
+    )
+    case answer.status
+    when 401 then ResetMarksStatus401.new(status: answer.status)
+    else raise Error.new("the status #{answer.status} is not documented", answer)
+    end
+  end
+
+  private
+
+  def perform(method, path, accept: nil, query: [], headers: [], cookies: [], content_type: nil, body: nil)
+    search = [*@query, *texts(query)].map { |pair| pair.map { |text| URI.encode_uri_component(text.to_s) }.join("=") }
+    target = "#{@url.path.delete_suffix("/")}#{path}#{"?" unless search.empty?}#{search.join("&")}"
+    sent = @headers.merge({ "accept" => accept, "content-type" => (content_type if body) }.compact)
+    texts(headers).each { |name, text| sent[name.downcase] = text }
+    added = texts(cookies).map { |name, text| cookie(name, text) }
+    sent["cookie"] = [sent["cookie"], *added].compact.join("; ") unless added.empty?
+    exchange(method, target, sent, body)
+  end
+
+  def exchange(method, target, headers, body)
+    request = Net::HTTPGenericRequest.new(method, !body.nil?, method != "HEAD", target, headers)
+    options = { use_ssl: @url.scheme == "https", open_timeout: @timeout, read_timeout: @timeout }
+    # `nil` ignores the proxy of the environment.
+    response = Net::HTTP.start(@url.hostname, @url.port, nil, options) { |http| http.request(request, body) }
+    Answer.new(status: response.code.to_i, body: response.body.to_s)
+  rescue StandardError
+    raise Error, "the request failed"
+  end
+
+  # The parameters as text: none for a value that is missing, and one for every item of an array.
+  def texts(parameters)
+    parameters.flat_map { |name, value| [value].flatten.compact.map { |item| [name, item.to_s] } }
+  end
+
+  def segment(name, value)
+    text = value.to_s
+    # Clients and servers resolve the dots, which would address another operation.
+    raise Error, "the parameter #{name} is not a segment of a path" if ["", ".", ".."].include?(text)
+
+    URI.encode_uri_component(text)
+  end
+
+  def cookie(name, value)
+    raise Error, "a cookie cannot hold the value of #{name}" unless value.match?(/\A[!#-+\--:<-\[\]-~]*\z/)
+
+    "#{name}=#{value}"
+  end
+
+  def decode(answer, type)
+    type.call(JSON.parse(answer.body, symbolize_names: true))
+  rescue Dry::Types::CoercionError, JSON::ParserError
+    raise Error.new("unexpected body with status #{answer.status}", answer)
+  end
+end

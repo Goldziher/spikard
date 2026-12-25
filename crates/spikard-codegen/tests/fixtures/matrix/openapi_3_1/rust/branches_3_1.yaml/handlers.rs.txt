@@ -1,0 +1,43 @@
+// Template branches 1.0.0
+
+use spikard::{App, AppError, HandlerResult, RequestContext};
+
+use super::routes::{Handlers, NotImplemented, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn store_reading(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("storeReading").into())
+    }
+
+    async fn store_raw_reading(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("storeRawReading").into())
+    }
+
+    async fn list_marks(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("listMarks").into())
+    }
+
+    async fn add_marks(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("addMarks").into())
+    }
+
+    async fn replace_marks(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("replaceMarks").into())
+    }
+
+    async fn reset_marks(&self, _context: RequestContext) -> HandlerResult {
+        Err(NotImplemented::new("resetMarks").into())
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

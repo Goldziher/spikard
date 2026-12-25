@@ -1,28 +1,51 @@
 // Reference API 1.2.0
 
+use axum::http::StatusCode;
 use spikard::{App, AppError, HandlerResult, RequestContext};
 
-use super::routes::{Handlers, NotImplemented, build_app};
+use super::routes::{Credentials, Handlers, NotImplemented, Security, build_app};
 
 /// Implement the operations here.
 pub struct ApiHandlers;
 
 impl Handlers for ApiHandlers {
     async fn list_shipments(&self, _context: RequestContext) -> HandlerResult {
-        NotImplemented::new("listShipments").into()
+        Err(NotImplemented::new("listShipments").into())
     }
 
     async fn create_shipment(&self, _context: RequestContext) -> HandlerResult {
-        NotImplemented::new("createShipment").into()
+        Err(NotImplemented::new("createShipment").into())
     }
 
     async fn head_shipments_shipment_id_label(&self, _context: RequestContext) -> HandlerResult {
-        NotImplemented::new("HeadShipmentsShipmentIdLabel").into()
+        Err(NotImplemented::new("HeadShipmentsShipmentIdLabel").into())
     }
 
     async fn upload_label(&self, _context: RequestContext) -> HandlerResult {
-        NotImplemented::new("uploadLabel").into()
+        Err(NotImplemented::new("uploadLabel").into())
     }
+
+    async fn authorize_api_key_auth(&self, _credentials: Credentials, _scopes: &[&str]) -> StatusCode {
+        StatusCode::UNAUTHORIZED
+    }
+}
+
+/// What the runtime needs to check credentials, from the environment.
+///
+/// # Errors
+///
+/// Fails when a variable is not set.
+pub fn security() -> Result<Security, AppError> {
+    Ok(Security {
+        bearer_auth: spikard::JwtConfig::from_secret(required("BEARER_AUTH_JWT_SECRET")?),
+    })
+}
+
+fn required(variable: &str) -> Result<String, AppError> {
+    std::env::var(variable)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
 }
 
 /// The application that these handlers serve.
@@ -30,6 +53,6 @@ impl Handlers for ApiHandlers {
 /// # Errors
 ///
 /// Fails when a route cannot be registered.
-pub fn app() -> Result<App, AppError> {
-    build_app(ApiHandlers)
+pub fn app(security: &Security) -> Result<App, AppError> {
+    build_app(ApiHandlers, security)
 }

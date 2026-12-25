@@ -3,9 +3,8 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Response, StatusCode};
-use spikard::{App, AppError, HandlerResult, Method, RequestContext, RouteBuilder};
+use axum::http::StatusCode;
+use spikard::{App, AppError, HandlerError, HandlerResult, Method, RequestContext, RouteBuilder};
 
 use super::models;
 
@@ -56,12 +55,12 @@ pub trait Handlers: Send + Sync + 'static {
 /// What the runtime needs to check credentials.
 pub struct Security {
     /// How to verify the tokens of `BearerAuth`.
-    pub bearer_auth: spikard::JwtAuthConfig,
+    pub bearer_auth: spikard::JwtConfig,
 }
 
 /// What a request can carry to prove who sends it.
 pub struct Credentials {
-    pub headers: std::collections::HashMap<String, String>,
+    pub headers: axum::http::HeaderMap,
     pub cookies: std::collections::HashMap<String, String>,
     pub query: std::collections::HashMap<String, Vec<String>>,
 }
@@ -77,25 +76,12 @@ impl Credentials {
 }
 
 /// The answer to a request that an `authorize` function refuses. Only 200 lets a request in.
-fn refusal(status: StatusCode) -> Option<HandlerResult> {
-    let (status, problem) = match status {
-        StatusCode::OK => return None,
-        StatusCode::FORBIDDEN => (
-            StatusCode::FORBIDDEN,
-            r#"{"type":"about:blank","title":"Forbidden","status":403}"#,
-        ),
-        _ => (
-            StatusCode::UNAUTHORIZED,
-            r#"{"type":"about:blank","title":"Unauthorized","status":401}"#,
-        ),
-    };
-    Some(
-        Response::builder()
-            .status(status)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
-    )
+fn refusal(status: StatusCode) -> Option<HandlerError> {
+    match status {
+        StatusCode::OK => None,
+        StatusCode::FORBIDDEN => Some(HandlerError::HandlerStatus(StatusCode::FORBIDDEN)),
+        _ => Some(HandlerError::HandlerStatus(StatusCode::UNAUTHORIZED)),
+    }
 }
 
 /// The error of an operation that has no implementation yet. It answers 501.
@@ -112,19 +98,12 @@ impl NotImplemented {
     }
 }
 
-impl From<NotImplemented> for HandlerResult {
+impl From<NotImplemented> for HandlerError {
     fn from(error: NotImplemented) -> Self {
-        let problem = serde_json::json!({
-            "type": "about:blank",
-            "title": "Not Implemented",
-            "status": 501,
-            "detail": format!("{} is not implemented", error.operation),
-        });
-        Response::builder()
-            .status(StatusCode::NOT_IMPLEMENTED)
-            .header("content-type", "application/problem+json")
-            .body(Body::from(problem.to_string()))
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+        let problem = Self::HandlerStatus(StatusCode::NOT_IMPLEMENTED).to_problem();
+        problem
+            .with_detail(format!("{} is not implemented", error.operation))
+            .into()
     }
 }
 
@@ -169,7 +148,7 @@ pub fn build_app(handlers: impl Handlers, security: &Security) -> Result<App, Ap
                     let credentials = Credentials::of(&context);
                     let status = Handlers::authorize_api_key_auth(&*handlers, credentials, &[]).await;
                     if let Some(refusal) = refusal(status) {
-                        return refusal;
+                        return Err(refusal);
                     }
                     Handlers::create_shipment(&*handlers, context).await
                 }

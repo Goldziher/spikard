@@ -1,0 +1,109 @@
+# WebSocket Chat API 1.0.0
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import (
+    Any,
+    Literal,
+    TypeAlias,
+)
+from uuid import UUID
+
+
+
+@dataclass(kw_only=True, slots=True)
+class User:
+    # Unique user identifier
+    id: UUID
+    # User display name
+    username: str
+    # User avatar URL
+    avatar: str | None = None
+    # Current user status
+    status: UserStatus
+    lastSeen: dt.datetime | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class MessageMetadata:
+    imageUrl: str | None = None
+    fileName: str | None = None
+    fileSize: int | None = None
+    linkTitle: str | None = None
+    linkDescription: str | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class Message:
+    id: UUID
+    # Message text content
+    content: str
+    sender: User
+    roomId: UUID | None = None
+    # Default: `"text"`.
+    type: MessageType | None = None
+    metadata: MessageMetadata | None = None
+    # User IDs mentioned in message
+    mentions: list[UUID] | None = None
+    # Emoji reactions and users who added them
+    reactions: dict[str, list[UUID]] | None = None
+    # Default: `false`.
+    isEdited: bool | None = None
+    editedAt: dt.datetime | None = None
+    deletedAt: dt.datetime | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class Notification:
+    id: UUID
+    type: NotificationType
+    title: str | None = None
+    body: str | None = None
+    data: dict[str, Any] | None = None
+    # Default: `false`.
+    isRead: bool | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class PresenceUpdate:
+    userId: UUID
+    status: PresenceUpdateStatus
+    lastActivity: dt.datetime | None = None
+
+
+@dataclass(kw_only=True, slots=True)
+class UserJoined:
+    user: User
+    roomId: UUID | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class UserLeft:
+    userId: UUID
+    roomId: UUID | None = None
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class TypingStarted:
+    userId: UUID
+    roomId: UUID
+    timestamp: dt.datetime
+
+
+@dataclass(kw_only=True, slots=True)
+class TypingStopped:
+    userId: UUID
+    roomId: UUID
+    timestamp: dt.datetime
+
+
+UserStatus: TypeAlias = Literal["online", "away", "offline"]
+MessageType: TypeAlias = Literal["text", "image", "file", "link"]
+NotificationType: TypeAlias = Literal["message", "mention", "friend_request", "system"]
+PresenceUpdateStatus: TypeAlias = Literal["online", "away", "offline"]

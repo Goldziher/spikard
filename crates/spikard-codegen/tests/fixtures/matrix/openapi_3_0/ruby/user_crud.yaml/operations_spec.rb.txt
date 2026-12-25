@@ -1,0 +1,160 @@
+# frozen_string_literal: true
+
+# User Management API 2.0.0
+
+# One test for every operation. The request holds the examples of the document, or values that fit its
+# schemas. The answer has to be a documented one with the documented body, and not a refusal.
+
+require "json"
+require "rbconfig"
+require "socket"
+require_relative "client"
+
+RSpec.describe ApiClient do
+  # The application has no way to stop, so it runs in a process of its own. The variable replaces the
+  # port of the configuration.
+  before(:context) do
+    port = TCPServer.open("127.0.0.1", 0) { |server| server.addr[1] }
+    environment = {
+      "SPIKARD_SERVER_PORT" => port.to_s,
+      "BEARER_AUTH_JWT_SECRET" => "a-test-secret-of-at-least-32-bytes"
+    }
+    handlers = File.join(__dir__, "handlers")
+    @application = Process.spawn(environment, RbConfig.ruby, "-r", handlers, "-e", "APP.run")
+    wait_until_it_listens(port)
+    @url = "http://127.0.0.1:#{port}"
+  end
+
+  after(:context) do
+    if @application
+      Process.kill("KILL", @application)
+      Process.wait(@application)
+    end
+  end
+
+  def wait_until_it_listens(port)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+    begin
+      TCPSocket.new("127.0.0.1", port).close
+    rescue SystemCallError
+      @application = nil if Process.wait(@application, Process::WNOHANG)
+      raise "the application ended before it accepted connections" unless @application
+      raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+      sleep(0.05)
+      retry
+    end
+  end
+
+  it "listUsers" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.list_users
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "createUser" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.create_user(
+      body: JSON.parse("{\"email\":\"user@example.com\",\"name\":\"string\",\"password\":\"stringst\"}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) || status == 409 })
+  end
+
+  it "getUserById" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.get_user_by_id(
+      user_id: "00000000-0000-4000-8000-000000000001"
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) || status == 404 })
+  end
+
+  it "updateUser" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.update_user(
+      user_id: "00000000-0000-4000-8000-000000000001",
+      body: JSON.parse("{}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) || status == 404 })
+  end
+
+  it "deleteUser" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.delete_user(
+      user_id: "00000000-0000-4000-8000-000000000001"
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) || status == 404 })
+  end
+
+  it "getUserProfile" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.get_user_profile(
+      user_id: "00000000-0000-4000-8000-000000000001"
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "updateUserProfile" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.update_user_profile(
+      user_id: "00000000-0000-4000-8000-000000000001",
+      body: JSON.parse("{}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "login" do
+    client = described_class.new(
+      @url
+    )
+    answer = client.login(
+      body: JSON.parse("{\"email\":\"user@example.com\",\"password\":\"string\"}")
+    )
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+
+  it "logout" do
+    client = described_class.new(
+      @url,
+      headers: {
+        "Authorization" => "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0ZXIiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGVzIjpbXX0.BXug4xJetPYA4PNQNsl_2dTGyEBYdJ5Gr20k-LpHiBg"
+      }
+    )
+    answer = client.logout
+    expect(answer.status).to(satisfy { |status| status.between?(200, 399) })
+  end
+end
