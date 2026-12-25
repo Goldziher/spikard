@@ -30,7 +30,7 @@ import platforms
 import tier_versions
 import verify_registries
 
-REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (rust)", "ci-ok (validate)")
+REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (codegen)", "ci-ok (rust)", "ci-ok (validate)")
 MAIN_BRANCH = "origin/main"
 PAGE_SIZE = 100
 POLL_SECONDS = 60
