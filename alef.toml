@@ -145,6 +145,9 @@ csharp = "record"
 [workspace.sync]
 extra_paths = []
 
+# ~keep docs_reference.py render writes the rules between this line and the end marker.
+# ~keep End of the rules of docs_reference.py.
+
 [workspace.opaque_types]
 # not attempt to model the parameterised type as a `#[wasm_bindgen]` class.
 Request = "axum::http::Request<axum::body::Body>"
