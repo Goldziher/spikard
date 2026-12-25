@@ -79,6 +79,8 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard.h` no longer defines `SPIKARD_FEATURE_DEFAULT` and `SPIKARD_FEATURE_DI`. Remove guards on them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#feature-macros))
 - `spikard.h` names its generated types `SpikardHandle` and `SpikardErrorCode` instead of `SPIKARDAlefHandle` and `SPIKARDAlefFfiErrorCode`. An invalid argument sets the last-error code 6 instead of 1, and invalid JSON sets 7 instead of 2. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-type-names-and-error-codes))
 - The Dart package needs `json_annotation` 4.12 or later. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#dart-json-annotation))
+- The root keywords of a parameter schema apply to every route, also to one whose path has a typed placeholder, such as `{id:int}`. `$defs`, `allOf` and every other keyword beside `type`, `properties` and `required` were dropped, so their rules were not enforced. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#path-parameters))
+- A path placeholder without a type, such as `{id}` or `{*rest}`, is a required string parameter of its route. `validated_params` contains it. A placeholder is required even if the parameter schema marks it `optional`. `/openapi.json` lists every placeholder as a path parameter, typed ones included. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#path-parameters))
 
 ### Added
 
@@ -105,6 +107,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Benchmark apps for Rust, Python, TypeScript and Ruby are generated from `testing_data/bench/workloads.json` with the e2e suites. `mise run bench:smoke` checks their responses, also under load.
 - The docs site has a benchmarks page and its methodology. The tables are rendered from checked result files; no results are published yet.
 - Python: a handler parameter declared `body: bytes = Body()` receives the request body as it was sent.
+- Rust: `RouteBuilder::tool` marks a route as a tool for agents, with a `ToolInfo`: name, description, title and hints about the effect of a call. `App::route` refuses metadata that is not valid, and building the router fails if two routes have the same tool name. No endpoint lists or calls the tools yet.
+  - `RouteTool` derives the input and output schema from the validators of the route. The input has one property for each part (`path`, `query`, `headers`, `body`), or all members side by side with `flatten_input`. Cookies, `Authorization`, configured API keys and transport headers such as `Host` are never in it. A response schema that is not of an object is put under `result`.
+  - `RouteTool::map_arguments` turns the arguments of a call into the path, query, headers and body of a request. It refuses only what HTTP cannot express; the validators of the route check the rest.
+  - A route is refused as a tool if its schemas have no tool form, for example a parameter of type `["integer", "null"]`, an array outside the query string, `$id` or `$anchor` in the body, or, with `flatten_input`, a name that is both a parameter and a body member. A route that takes uploaded files, by `file_params` or by a `format: binary` field of its body, and one with a path parameter that is not in its path are refused as well.
 
 ### Changed
 
@@ -171,6 +177,7 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `config.m4`, used by the PIE source-build fallback, skipped the cargo build because it tested a variable PHP never sets. It now runs the build, copies `libspikard_php` (it named `libspikard-php_php` before) to `modules/spikard_php.so`, and no longer links an empty module over it.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
 - The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
+- An optional query, header or cookie parameter with the same name as a typed placeholder is no longer required.
 
 ### Internal
 

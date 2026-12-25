@@ -47,6 +47,7 @@ struct ParameterValidatorInner {
     schema: Value,
     schema_validator: Option<SchemaValidator>,
     parameter_defs: Vec<ParameterDef>,
+    part_schemas: Vec<(ParameterSource, Value)>,
 }
 
 /// Parameter validator that uses JSON Schema
@@ -74,6 +75,7 @@ impl ParameterValidator {
     /// Returns an error if the schema is invalid or malformed.
     pub fn new(schema: Value) -> Result<Self, String> {
         let parameter_defs = Self::extract_parameter_defs(&schema)?;
+        let part_schemas = Self::part_schemas(&schema, &parameter_defs);
         let validation_schema = Self::create_validation_schema(&schema);
         let schema_validator = if Self::requires_full_schema_validation(&validation_schema) {
             Some(SchemaValidator::new(validation_schema)?)
@@ -86,6 +88,7 @@ impl ParameterValidator {
                 schema,
                 schema_validator,
                 parameter_defs,
+                part_schemas,
             }),
         })
     }
@@ -116,49 +119,44 @@ impl ParameterValidator {
 
     /// Determine whether a parameter schema needs full JSON Schema validation.
     ///
-    /// The hot path in `validate_and_extract()` already enforces:
-    /// - required vs optional presence
-    /// - type coercion
-    /// - format parsing (uuid/date/date-time/time/duration)
-    ///
-    /// When the schema contains only structural keywords and metadata, we can skip the
-    /// (relatively expensive) jsonschema validator without changing semantics.
+    /// `validate_and_extract()` enforces the presence of the required parameters, and it reads a value as a string,
+    /// an integer or a boolean by the `type` of its parameter. A schema that says nothing else needs no JSON Schema
+    /// validator. A `format` does: the parsers of the hot path and of JSON Schema accept different texts. So does
+    /// `number`: the hot path reads `NaN`, which JSON cannot hold.
     fn requires_full_schema_validation(schema: &Value) -> bool {
-        fn recurse(value: &Value) -> bool {
-            let Some(obj) = value.as_object() else {
-                return false;
-            };
-
-            for (key, child) in obj {
-                match key.as_str() {
-                    "type"
-                    | "format"
-                    | "properties"
-                    | "required"
-                    | "items"
-                    | "additionalProperties"
-                    | "title"
-                    | "description"
-                    | "default"
-                    | "examples"
-                    | "deprecated"
-                    | "readOnly"
-                    | "writeOnly"
-                    | "$schema"
-                    | "$id" => {}
-
-                    _ => return true,
-                }
-
-                if recurse(child) {
-                    return true;
-                }
-            }
-
-            false
+        fn is_annotation(keyword: &str) -> bool {
+            matches!(
+                keyword,
+                "$schema" | "default" | "deprecated" | "description" | "examples" | "readOnly" | "title" | "writeOnly"
+            )
         }
 
-        recurse(schema)
+        fn is_plain_parameter(schema: &Value) -> bool {
+            schema.as_object().is_some_and(|keywords| {
+                keywords.iter().all(|(keyword, value)| match keyword.as_str() {
+                    "type" => matches!(value.as_str(), Some("string" | "integer" | "boolean")),
+                    keyword => is_annotation(keyword),
+                })
+            })
+        }
+
+        let Some(keywords) = schema.as_object() else {
+            return true;
+        };
+        let properties = keywords.get("properties").and_then(Value::as_object);
+        let is_declared = |name: &Value| {
+            name.as_str()
+                .is_some_and(|name| properties.is_some_and(|properties| properties.contains_key(name)))
+        };
+        let is_plain = keywords.iter().all(|(keyword, value)| match keyword.as_str() {
+            "type" => value == "object",
+            "properties" => properties.is_some_and(|properties| properties.values().all(is_plain_parameter)),
+            "required" => value.as_array().is_some_and(|names| names.iter().all(is_declared)),
+            // Undeclared values never reach the validator. ~keep
+            "additionalProperties" => value.is_boolean(),
+            keyword => is_annotation(keyword),
+        });
+        !is_plain
     }
 
     /// Extract parameter definitions from the schema
@@ -225,6 +223,38 @@ impl ParameterValidator {
     #[must_use]
     pub fn schema(&self) -> &Value {
         &self.inner.schema
+    }
+
+    /// The declared schema of one part of the request, or `None` if the part has no parameter.
+    ///
+    /// It is an object schema with `type`, `properties` and, if a member is required, `required`. The members are as
+    /// declared, without `source` and `optional`. Every other keyword beside `properties`, such as `$defs`, applies to
+    /// all parts and is only in [`Self::schema`].
+    #[must_use]
+    pub fn part_schema(&self, part: ParameterSource) -> Option<&Value> {
+        self.inner
+            .part_schemas
+            .iter()
+            .find(|(source, _)| *source == part)
+            .map(|(_, schema)| schema)
+    }
+
+    /// The members of one part: property name, name in the request, and schema as in [`Self::part_schema`].
+    ///
+    /// The name in the request differs for a header only: the property `x_token` reads the header `x-token`.
+    pub(crate) fn part_members(&self, part: ParameterSource) -> impl Iterator<Item = (&str, &str, &Value)> {
+        let properties = self
+            .part_schema(part)
+            .and_then(|schema| schema.get("properties"))
+            .and_then(Value::as_object);
+        self.inner
+            .parameter_defs
+            .iter()
+            .filter(move |def| def.source == part)
+            .filter_map(move |def| {
+                let schema = properties?.get(&def.name)?;
+                Some((def.name.as_str(), def.lookup_key.as_str(), schema))
+            })
     }
 
     /// Validate and extract parameters from the request
@@ -686,6 +716,42 @@ impl ParameterValidator {
                 value.chars().position(|c| !c.is_ascii_hexdigit() && c != '-').unwrap_or(0)))
     }
 
+    /// Split the schema into one object schema for each part that has a parameter
+    fn part_schemas(schema: &Value, parameter_defs: &[ParameterDef]) -> Vec<(ParameterSource, Value)> {
+        let declared = schema.get("properties").and_then(Value::as_object);
+        [
+            ParameterSource::Path,
+            ParameterSource::Query,
+            ParameterSource::Header,
+            ParameterSource::Cookie,
+        ]
+        .into_iter()
+        .filter_map(|source| {
+            let mut properties = serde_json::Map::new();
+            let mut required = Vec::new();
+            for def in parameter_defs.iter().filter(|def| def.source == source) {
+                let mut member = declared?.get(&def.name)?.clone();
+                if let Some(keywords) = member.as_object_mut() {
+                    keywords.remove("source");
+                    keywords.remove("optional");
+                }
+                properties.insert(def.name.clone(), member);
+                if def.required {
+                    required.push(Value::String(def.name.clone()));
+                }
+            }
+            if properties.is_empty() {
+                return None;
+            }
+            let mut part = json!({ "type": "object", "properties": properties });
+            if !required.is_empty() {
+                part["required"] = Value::Array(required);
+            }
+            Some((source, part))
+        })
+        .collect()
+    }
+
     /// Create a validation schema without the "source" fields
     /// (JSON Schema doesn't recognize "source" as a standard field)
     fn create_validation_schema(schema: &Value) -> Value {
@@ -755,6 +821,195 @@ mod tests {
 
         let err = ParameterValidator::new(schema).expect_err("invalid source should error");
         assert!(err.contains("Invalid source"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn part_schema_has_no_source_or_optional() {
+        let validator = ParameterValidator::new(json!({
+            "type": "object",
+            "$defs": { "Page": { "type": "integer" } },
+            "properties": {
+                "id": { "type": "string", "format": "uuid", "source": "path" },
+                "limit": { "type": "integer", "minimum": 1, "source": "query", "optional": true },
+                "x_token": { "type": "string", "source": "header" }
+            },
+            "required": ["id", "limit"]
+        }))
+        .unwrap();
+
+        assert_eq!(
+            validator.part_schema(ParameterSource::Path),
+            Some(&json!({
+                "type": "object",
+                "properties": { "id": { "type": "string", "format": "uuid" } },
+                "required": ["id"]
+            }))
+        );
+        assert_eq!(
+            validator.part_schema(ParameterSource::Query),
+            Some(&json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1 } } }))
+        );
+        assert_eq!(validator.part_schema(ParameterSource::Cookie), None);
+
+        let headers: Vec<_> = validator.part_members(ParameterSource::Header).collect();
+        assert_eq!(headers, [("x_token", "x-token", &json!({ "type": "string" }))]);
+        assert_eq!(validator.part_members(ParameterSource::Cookie).count(), 0);
+    }
+
+    /// The validator that a route with `path` and `parameter_schema` has
+    fn route_validator(path: &str, parameter_schema: Option<Value>) -> ParameterValidator {
+        let metadata = crate::RouteMetadata {
+            path: path.to_string(),
+            parameter_schema,
+            ..Default::default()
+        };
+        crate::Route::from_metadata(metadata, &crate::SchemaRegistry::new())
+            .unwrap()
+            .parameter_validator
+            .expect("the route has parameters")
+    }
+
+    /// Validate `/users/42` with a query and headers
+    fn validate_user(
+        validator: &ParameterValidator,
+        query: &[(&str, &str)],
+        headers: &[(&str, &str)],
+    ) -> Result<Value, Vec<(String, Vec<String>)>> {
+        let mut raw_query: HashMap<String, Vec<String>> = HashMap::new();
+        for (name, value) in query {
+            raw_query
+                .entry((*name).to_string())
+                .or_default()
+                .push((*value).to_string());
+        }
+        let headers = headers
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+            .collect();
+        validator
+            .validate_and_extract(
+                &json!(query.iter().copied().collect::<HashMap<_, _>>()),
+                &raw_query,
+                &HashMap::from([("id".to_string(), "42".to_string())]),
+                &headers,
+                &HashMap::new(),
+            )
+            .map_err(|error| {
+                error
+                    .errors
+                    .into_iter()
+                    .map(|detail| (detail.error_type, detail.loc))
+                    .collect()
+            })
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn an_untyped_placeholder_is_a_required_string_without_full_schema_validation() {
+        let validator = route_validator("/users/{id}", None);
+
+        assert_eq!(
+            validator.part_schema(ParameterSource::Path),
+            Some(&json!({
+                "type": "object",
+                "properties": { "id": { "type": "string" } },
+                "required": ["id"]
+            }))
+        );
+        assert!(validator.inner.schema_validator.is_none());
+        assert_eq!(validate_user(&validator, &[], &[]), Ok(json!({ "id": "42" })));
+
+        let bounded = json!({
+            "type": "object",
+            "properties": { "id": { "type": "string", "minLength": 1, "source": "path" } }
+        });
+        let validator = route_validator("/users/{id}", Some(bounded));
+        assert!(validator.inner.schema_validator.is_some());
+    }
+
+    #[test]
+    fn only_a_schema_that_the_coercion_enforces_skips_full_schema_validation() {
+        let with_property = |property: Value| json!({ "type": "object", "properties": { "a": property } });
+        for (schema, expected) in [
+            (with_property(json!({ "type": "string", "title": "A" })), false),
+            (with_property(json!({ "type": "integer", "default": 1 })), false),
+            (with_property(json!({ "type": "boolean" })), false),
+            (with_property(json!({})), false),
+            (with_property(json!({ "type": "number" })), true),
+            (with_property(json!({ "type": "string", "format": "email" })), true),
+            (with_property(json!({ "type": ["integer", "null"] })), true),
+            (
+                with_property(json!({ "type": "array", "items": { "type": "string" } })),
+                true,
+            ),
+            (with_property(json!({ "$ref": "#/$defs/A" })), true),
+            (json!({ "type": "object", "allOf": [] }), true),
+            (json!({ "type": "object", "required": ["undeclared"] }), true),
+        ] {
+            assert_eq!(
+                ParameterValidator::requires_full_schema_validation(&schema),
+                expected,
+                "{schema}"
+            );
+        }
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn an_untyped_placeholder_keeps_the_root_keywords_of_the_explicit_schema() {
+        let validator = route_validator(
+            "/users/{id}",
+            Some(json!({
+                "type": "object",
+                "$defs": { "Slug": { "type": "string", "pattern": "^[a-z]+$" } },
+                "properties": {
+                    "tag": { "$ref": "#/$defs/Slug", "source": "query" },
+                    "limit": { "type": "integer", "source": "query" }
+                },
+                "allOf": [{ "properties": { "limit": { "maximum": 10 } } }],
+                "additionalProperties": false
+            })),
+        );
+        let rejected = |error_type: &str, name: &str| {
+            Err(vec![(
+                error_type.to_string(),
+                vec!["query".to_string(), name.to_string()],
+            )])
+        };
+
+        assert_eq!(validator.schema()["additionalProperties"], json!(false));
+        assert_eq!(
+            validate_user(&validator, &[("tag", "new"), ("limit", "10")], &[]),
+            Ok(json!({ "id": "42", "tag": "new", "limit": 10 }))
+        );
+        assert_eq!(
+            validate_user(&validator, &[("tag", "NEW")], &[]),
+            rejected("string_pattern_mismatch", "tag")
+        );
+        assert_eq!(
+            validate_user(&validator, &[("limit", "11")], &[]),
+            rejected("less_than_equal", "limit")
+        );
+    }
+
+    #[test]
+    #[allow(clippy::literal_string_with_formatting_args)]
+    fn undeclared_query_and_header_values_are_ignored() {
+        let closed = json!({
+            "type": "object",
+            "properties": { "limit": { "type": "integer", "minimum": 1, "source": "query" } },
+            "additionalProperties": false
+        });
+        for (schema, expected) in [
+            (None, json!({ "id": "42" })),
+            (Some(closed), json!({ "id": "42", "limit": 5 })),
+        ] {
+            let validator = route_validator("/users/{id}", schema);
+            assert_eq!(
+                validate_user(&validator, &[("limit", "5"), ("debug", "1")], &[("x-debug", "1")]),
+                Ok(expected)
+            );
+        }
     }
 
     #[test]

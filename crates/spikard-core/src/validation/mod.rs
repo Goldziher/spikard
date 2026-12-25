@@ -127,6 +127,11 @@ impl SchemaValidator {
         })
     }
 
+    /// Whether the schema has a field for an uploaded file.
+    pub(crate) const fn has_binary_fields(&self) -> bool {
+        self.binary_fields.is_some()
+    }
+
     /// Get the underlying JSON Schema
     #[must_use]
     pub const fn schema(&self) -> &Value {

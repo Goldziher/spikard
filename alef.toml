@@ -279,6 +279,7 @@ sources = [
   "crates/spikard-core/src/problem.rs",
   "crates/spikard-core/src/secret.rs",
   "crates/spikard-core/src/security.rs",
+  "crates/spikard-core/src/tool/mod.rs",
 ]
 
 [[crates.source_crates]]
@@ -717,6 +718,11 @@ types = [
   "SseEvent",
   "StreamError",
   "TrySendError",
+  "RouteTool",
+  "ToolAnnotations",
+  "ToolDefinition",
+  "ToolError",
+  "ToolRequest",
 ]
 functions = [
   "request_hook",
@@ -750,6 +756,7 @@ functions = [
   "snapshot_http_response_allow_body_errors",
   "snapshot_response",
   "strip_type_hints",
+  "tool_definitions",
   "type_hint_to_schema",
   "validate_cors_request",
   "validate_jsonrpc_method_name",

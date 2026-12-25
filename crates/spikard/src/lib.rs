@@ -29,7 +29,8 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-use spikard_core::di;
+use spikard_core::{RouteTool, ToolError, di, tool_definitions};
+pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
 pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
     schema_query_mutation, schema_query_only,
@@ -216,13 +217,20 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if route construction fails or if the handler registration fails.
+    /// Returns an error if route construction fails, or if the route has tool metadata that is not valid or
+    /// that the route cannot carry. Two routes with the same tool name are an error when the router is built.
     pub fn route<H>(&mut self, builder: RouteBuilder, handler: H) -> std::result::Result<&mut Self, AppError>
     where
         H: IntoHandler + 'static,
     {
-        let metadata = builder.into_metadata();
+        let mut metadata = builder.into_metadata();
         let route = Route::from_metadata(metadata.clone(), &self.registry).map_err(AppError::Route)?;
+        check_tool(&route)?;
+        // ~keep The OpenAPI document shows what the route validates, which includes the placeholders of its path.
+        metadata.parameter_schema = route
+            .parameter_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone());
         let handler = handler.into_handler();
         self.routes.push((route, handler));
         self.metadata.push(metadata);
@@ -347,7 +355,7 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if server or router construction fails.
+    /// Returns an error if server or router construction fails, or if two routes have the same tool name.
     pub fn into_router(self) -> std::result::Result<axum::Router, AppError> {
         self.into_router_and_config().map(|(router, _)| router)
     }
@@ -360,7 +368,7 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if router construction fails.
+    /// Returns an error if router construction fails, or if two routes have the same tool name.
     pub fn into_router_and_config(self) -> std::result::Result<(axum::Router, ServerConfig), AppError> {
         let Self {
             config,
@@ -369,6 +377,7 @@ impl App {
             attached_routers,
             ..
         } = self;
+        check_tools(&config, &routes)?;
         let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
             .map_err(AppError::Server)?;
         Ok((router, config))
@@ -382,22 +391,56 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if server construction or execution fails.
+    /// Returns an error if server construction or execution fails, or if two routes have the same tool name.
     pub async fn run(self) -> std::result::Result<(), AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        let route_count = routes.len() + attached_routers.len();
-        let router = build_router_with_attached_routers(routes, config.clone(), metadata, attached_routers)
-            .map_err(AppError::Server)?;
+        let route_count = self.routes.len() + self.attached_routers.len();
+        let (router, config) = self.into_router_and_config()?;
         Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
+}
+
+/// Derive the tool of `route`. `None` if the route is not a tool.
+fn route_tool(
+    route: &Route,
+    server_api_key: Option<&ApiKeyConfig>,
+) -> Option<std::result::Result<RouteTool, ToolError>> {
+    let info = route.tool.as_ref()?;
+    let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
+    let headers: Vec<String> = api_keys
+        .iter()
+        .map(|config| config.effective_header_name().to_ascii_lowercase())
+        .collect();
+    let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+    let query: Vec<&str> = api_keys
+        .iter()
+        .filter_map(|config| config.query_parameter.as_deref())
+        .collect();
+    Some(RouteTool::from_route(route, info, &headers, &query))
+}
+
+/// Check the tool metadata of a route on its own.
+///
+/// The API key names of the server are not known yet, because [`App::config`] can follow the route.
+/// [`check_tools`] repeats the check with them.
+fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
+    route_tool(route, None)
+        .transpose()
+        .map(drop)
+        .map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// Check the tools of all routes together: each one with the API key names of the server, and that no two have the
+/// same name.
+fn check_tools(config: &ServerConfig, routes: &[(Route, Arc<dyn Handler>)]) -> std::result::Result<(), AppError> {
+    let failure = |error: ToolError| AppError::Server(error.to_string());
+    let tools = routes
+        .iter()
+        .filter_map(|(route, _)| route_tool(route, config.api_key_auth.as_ref()))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(failure)?;
+    tool_definitions(&tools).map(drop).map_err(failure)
 }
 
 impl Default for App {
@@ -429,6 +472,7 @@ pub struct RouteBuilder {
     lifecycle_hooks: Option<LifecycleHooksConfig>,
     jsonrpc_method: Option<JsonRpcMethodInfo>,
     openrpc_spec: Option<serde_json::Value>,
+    tool: Option<ToolInfo>,
     is_async: bool,
     handler_dependencies: Option<Vec<String>>,
 }
@@ -460,6 +504,7 @@ impl RouteBuilder {
             lifecycle_hooks: None,
             jsonrpc_method: None,
             openrpc_spec: None,
+            tool: None,
             is_async: true,
             handler_dependencies: None,
         }
@@ -619,6 +664,16 @@ impl RouteBuilder {
         self
     }
 
+    /// Expose this route as a tool that an agent can call.
+    ///
+    /// [`App::route`] checks the metadata and derives the tool's schemas from the schemas of the route. A route
+    /// without this call is in no tool listing.
+    #[must_use]
+    pub fn tool(mut self, tool: ToolInfo) -> Self {
+        self.tool = Some(tool);
+        self
+    }
+
     /// Mark the route as synchronous.
     #[must_use]
     pub const fn sync(mut self) -> Self {
@@ -660,6 +715,7 @@ impl RouteBuilder {
             handler_dependencies: self.handler_dependencies,
             jsonrpc_method,
             openrpc_spec: self.openrpc_spec,
+            tool: self.tool,
             static_response: None,
         }
     }
@@ -1005,6 +1061,7 @@ mod tests {
         assert!(meta.lifecycle_hooks.is_none());
         assert!(meta.jsonrpc_method.is_none());
         assert!(meta.openrpc_spec.is_none());
+        assert!(meta.tool.is_none());
     }
 
     #[test]
@@ -1079,6 +1136,13 @@ mod tests {
         let spec = json!({ "name": "user.create", "params": [] });
         let meta = post("items").openrpc_spec(spec.clone()).into_metadata();
         assert_eq!(meta.openrpc_spec, Some(spec));
+    }
+
+    #[test]
+    fn route_builder_tool_setter_populates_metadata() {
+        let info = ToolInfo::new("get_item", "Return one item by ID.").idempotent(false);
+        let meta = get("/items/{id}").tool(info.clone()).into_metadata();
+        assert_eq!(meta.tool, Some(info));
     }
 
     #[test]

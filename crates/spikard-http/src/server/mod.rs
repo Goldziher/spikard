@@ -137,7 +137,17 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         authorization: route.authorization.clone(),
         lifecycle_hooks: route.lifecycle_hooks.clone(),
         openrpc_spec: route.openrpc_spec.clone(),
+        tool: route.tool.as_deref().cloned(),
     }
+}
+
+/// Whether something other than the handler reads the headers, the cookies or the claims.
+fn reads_full_request(route: &crate::Route) -> bool {
+    !route.handler_dependencies.is_empty()
+        || route
+            .parameter_validator
+            .as_ref()
+            .is_some_and(|validator| validator.requires_headers() || validator.requires_cookies())
 }
 
 /// Path parameters whose rejection is a problem response.
@@ -809,8 +819,7 @@ fn build_router_with_handlers_inner(
                         })
                     } else {
                         let include_raw_query_params = route.parameter_validator.is_some();
-                        let reads_full_request =
-                            route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
+                        let reads_full_request = reads_full_request(&route);
                         create_method_router(
                             method,
                             has_path_params,
@@ -824,8 +833,7 @@ fn build_router_with_handlers_inner(
                 }
                 method => {
                     let include_raw_query_params = route.parameter_validator.is_some();
-                    let reads_full_request =
-                        route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
+                    let reads_full_request = reads_full_request(&route);
                     create_method_router(
                         method,
                         has_path_params,
@@ -1527,6 +1535,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: vec![],
         }
     }
@@ -1562,6 +1571,7 @@ mod tests {
             authorization: None,
             lifecycle_hooks: None,
             openrpc_spec: None,
+            tool: None,
             handler_dependencies: vec![],
         }
     }
@@ -1591,6 +1601,10 @@ mod tests {
             ..Default::default()
         });
         route.openrpc_spec = Some(serde_json::json!({ "name": "get.secure" }));
+        route.tool = Some(Arc::new(spikard_core::ToolInfo::new(
+            "get_secure",
+            "Return the secure page.",
+        )));
 
         // The auth types do not implement `PartialEq`, because `==` on a secret is not constant-time.
         let assert_auth_matches = |jwt: &Option<JwtConfig>, api_key: &Option<ApiKeyConfig>| {
@@ -1611,6 +1625,7 @@ mod tests {
         assert_eq!(metadata.authorization, route.authorization);
         assert_eq!(metadata.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(metadata.openrpc_spec, route.openrpc_spec);
+        assert_eq!(metadata.tool.as_ref(), route.tool.as_deref());
 
         let registry = spikard_core::SchemaRegistry::new();
         let rebuilt = crate::Route::from_metadata(metadata, &registry).expect("metadata round-trips");
@@ -1621,6 +1636,7 @@ mod tests {
         assert_eq!(rebuilt.authorization, route.authorization);
         assert_eq!(rebuilt.lifecycle_hooks, route.lifecycle_hooks);
         assert_eq!(rebuilt.openrpc_spec, route.openrpc_spec);
+        assert_eq!(rebuilt.tool, route.tool);
     }
 
     #[test]

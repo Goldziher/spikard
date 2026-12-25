@@ -8,6 +8,7 @@ use crate::server::request_extraction::extract_headers;
 use futures::FutureExt;
 use serde_json::{Map, Value};
 use spikard_core::{BodyError, ParameterValidator, SchemaValidator};
+use std::collections::HashMap;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -178,7 +179,11 @@ impl Handler for ValidatingHandler {
             if let Some(validator) = &self.parameter_validator
                 && self.capabilities.parameters_validated
             {
-                let headers = extract_headers(request.headers());
+                let headers = if validator.requires_headers() {
+                    extract_headers(request.headers())
+                } else {
+                    HashMap::new()
+                };
                 let validated = validator.validate_and_extract(
                     request.query(),
                     request.raw_query(),
