@@ -333,7 +333,6 @@ root = "packages/elixir"
 "crates/spikard-php/**" = ["comment", "doc-comment"]
 "crates/spikard-py/**" = ["comment", "doc-comment"]
 "crates/spikard-wasm/**" = ["comment", "doc-comment"]
-"docs/reference/feature-parity.md" = ["MD057"]
 "e2e/**" = ["comment", "doc-comment", "D101", "D415", "no-loss-of-precision", "PTH100", "PTH118", "PTH120"]
 "packages/**" = ["comment", "doc-comment", "no-unused-vars"]
 "packages/python/spikard/_internal/converters.py" = ["RUF100", "I001"]

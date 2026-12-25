@@ -135,7 +135,6 @@ coverage.lcov
 coverage.xml
 htmlcov/
 rust-coverage.lcov
-tarpaulin-report*
 reports/
 results/
 benchmark-results/
