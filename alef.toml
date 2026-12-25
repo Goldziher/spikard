@@ -402,7 +402,6 @@ package_name = "@spikard/node-wasm"
 core_crate_override = "spikard-http"
 exclude_extra_dependencies = ["spikard-core", "spikard-http", "spikard-graphql"]
 source_crate_remaps = ["spikard-core", "spikard"]
-custom_rust_modules = ["dispatch"]
 exclude_types = [
   "App",
   "AppError",
@@ -430,13 +429,6 @@ exclude_types = [
   "DynamicSchemaConfig",
   "FieldErrorSpec",
 ]
-
-[crates.wasm.extra_dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tower-log"] }
-http-body-util = "0.1"
-serde = { version = "1", features = ["derive"] }
-serde_bytes = "0.11"
-tower = "0.5"
 
 [crates.wasm.exclude_fields]
 ServerConfig = ["grpc", "background_tasks", "enable_http_trace"]
@@ -887,6 +879,8 @@ e2e = "echo 'contract-zig: runs against the mock server, not the spikard binding
 [crates.test.wasm]
 precondition = "command -v wasm-pack >/dev/null 2>&1"
 before = "cargo build --manifest-path e2e/rust/Cargo.toml --bin mock-server --release && wasm-pack build crates/spikard-wasm --release --target bundler && cd e2e/wasm && pnpm install"
+# ~keep `alef test` runs the unit suite, which loads the built package; the e2e suite below never does (ADR 0024).
+command = "cd crates/spikard-wasm && pnpm install --ignore-workspace --frozen-lockfile && pnpm run build:ci && pnpm run test && pnpm run build:wasm:deno && pnpm run test:deno"
 e2e = "echo 'contract-wasm: runs against the mock server, not the spikard binding' && cd e2e/wasm && python3 ../../crates/spikard-e2e-http/scripts/suite_counts.py run wasm -- pnpm vitest run --reporter default --reporter junit --outputFile.junit=@REPORTS@/wasm.xml"
 
 [crates.publish]

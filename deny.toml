@@ -4,7 +4,7 @@ targets = []
 all-features = true
 # `wildcards = "deny"` rejects a path dependency without a version in a publishable crate, and alef writes
 # spikard-wasm's manifest that way. Drop this entry when alef emits the version or `publish = false`. Until then
-# serde-wasm-bindgen, serde_bytes and wasm-bindgen-futures, which only this crate uses, are not checked.
+# serde-wasm-bindgen and wasm-bindgen-futures, which only this crate uses, are not checked.
 exclude = ["spikard-wasm"]
 no-default-features = false
 
