@@ -9,7 +9,6 @@
   has no performance number.
 - crates/*/README.md: every crate outside the stable set has a README that calls it preview or internal. A README
   that alef generates is checked at its source: its template includes the tier notice, and the notice names its language.
-- README.md equals templates/readme/root.md with its badge partial inserted.
 - README.md, docs/index.md, docs/comparison.md and docs/guides/deployment.md never call the project ready for
   production.
 
@@ -34,9 +33,6 @@ FEATURES = "docs/features.md"
 ROADMAP = "docs/roadmap.md"
 COMPARISON = "docs/comparison.md"
 README = "README.md"
-README_TEMPLATE = "templates/readme/root.md"
-BADGES = "templates/readme/partials/badges.html.jinja"
-BADGES_INCLUDE = "{% include 'partials/badges.html.jinja' %}"
 MATURITY_PAGES = (README, "docs/index.md", COMPARISON, "docs/guides/deployment.md")
 NO_STATEMENT = "—"
 REPO_URL = "https://github.com/Goldziher/spikard/"
@@ -170,22 +166,6 @@ def check_comparison(_root: Path, text: str) -> tuple[int, list[str]]:
     return statements, problems
 
 
-def check_readme(root: Path) -> tuple[int, list[str]]:
-    """Check that rendering the root README template gives the committed README."""
-    template = (root / README_TEMPLATE).read_text(encoding="utf-8")
-    badges = (root / BADGES).read_text(encoding="utf-8").rstrip("\n")
-    readme = (root / README).read_text(encoding="utf-8")
-    if BADGES_INCLUDE not in template:
-        return 0, [f"{README_TEMPLATE}: does not include {BADGES}"]
-    rendered = template.replace(BADGES_INCLUDE, badges).splitlines()
-    actual = readme.splitlines()
-    if rendered == actual:
-        return len(actual), []
-    pairs = enumerate(zip(rendered, actual, strict=False), start=1)
-    line = next((number for number, (want, got) in pairs if want != got), min(len(rendered), len(actual)) + 1)
-    return len(actual), [f"{README}: differs from {README_TEMPLATE} at line {line}"]
-
-
 def check_crate_notices(root: Path) -> tuple[int, list[str]]:
     """Check that each crate outside the stable set says in its README that it is preview or internal."""
     checked, problems = 0, []
@@ -277,9 +257,6 @@ def main() -> int:
         print(f"checked  {page:<30} {count} {noun}, {links} links into the repository")
         empty = empty or not count or not links
         problems += broken + found
-    readme_lines, found = check_readme(root)
-    print(f"checked  {README:<30} {readme_lines} lines against {README_TEMPLATE}")
-    problems += found
     crates, found = check_crate_notices(root)
     print(f"checked  {crates} crates outside the stable set for a preview or internal notice")
     problems += found
@@ -289,7 +266,7 @@ def main() -> int:
     maturity_pages, found = check_maturity(root)
     print(f"checked  {maturity_pages} pages for a claim of readiness for production")
     problems += found
-    empty = empty or not readme_lines or not crates or not languages
+    empty = empty or not crates or not languages
     for problem in problems:
         print(problem)
     print(f"{len(problems)} problems")

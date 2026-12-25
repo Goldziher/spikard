@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Check the sources of the documentation, render what is generated from them, and build the site.
+
+Usage:
+    python3 scripts/ci/python/docs_build.py {check,render,build,serve} [--root PATH] [--strict]
+
+`check` fails on:
+- a fenced code block that is not a region of a program in examples/, unless its language is shell, configuration or
+  output (ALLOWED), its title names a manifest (MANIFESTS), or docs_unsourced_blocks.txt lists it;
+- an entry of docs_unsourced_blocks.txt whose block is gone. The list holds the blocks written by hand before the
+  examples existed. It only shrinks;
+- a region that no page or README includes, an include that no snippet resolves, and a snippet that differs from its
+  region;
+- a version of Spikard typed into a page or a README template, and a variable that docs_facts.py does not define;
+- a value that two files state differently, and a README.md or facts partial that is out of date.
+
+`render` writes the snippets, the facts partial and README.md, and removes finished entries from the list. `build` runs
+the check, then builds the site into site/ from a copy of docs/ in which every variable has its value. `serve` does the
+same and rebuilds the copy on each change.
+
+Exit status: 0 when nothing is reported, 1 when something is, 2 when there was no region, page or block to check.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from collections import Counter
+from pathlib import Path
+
+import docs_facts
+import docs_regions
+from docs_snippet_check import check_includes
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+UNSOURCED = "scripts/ci/python/docs_unsourced_blocks.txt"
+STAGE = "target/docs-site"
+SITE = "site"
+CONFIG = "zensical.toml"
+CHANGELOG = "CHANGELOG.md"
+LLMS = "docs/llms.txt"
+POLL_SECONDS = 1.0
+EXIT_NOTHING_CHECKED = 2
+
+# Decision records quote other designs, and alef generates these reference pages from the Rust API. ~keep
+GENERATED = (
+    "docs/adr/",
+    "docs/reference/api-",
+    "docs/reference/configuration.md",
+    "docs/reference/errors.md",
+    "docs/reference/types.md",
+)
+# Migration guides show code of older releases on purpose. ~keep
+OLD_CODE = ("docs/migration/",)
+# These pages are about releases, so they name them. ~keep
+RELEASE_PAGES = ("docs/migration/", "docs/roadmap.md")
+
+ALLOWED = frozenset(
+    {"bash", "caddyfile", "console", "diff", "dockerfile", "gradle", "http", "ini", "json", "mermaid", "nginx"}
+    | {"powershell", "sh", "shell", "text", "toml", "xml", "yaml"}
+)
+MANIFESTS = frozenset({"Gemfile", "Package.swift", "build.gradle.kts", "build.zig.zon", "mix.exs"})
+
+# Pages promise what starts at this release, so only a version constraint on it counts as typed. ~keep
+MILESTONE = "1.0.0"
+CONSTRAINT = r"(?:~>\s*|\^|@|:|/v|<version>|from: \"|--version[ =])"
+
+INCLUDE_RE = re.compile(r'^[ \t]*--8<--[ \t]+"([^"]+)"', re.MULTILINE)
+RELEASED_RE = re.compile(r"^## \[(\d[^\]]*)\]", re.MULTILINE)
+
+
+def sources(root: Path) -> list[Path]:
+    """The hand-written pages, the snippets and the README templates."""
+    pages = [*sorted((root / "docs").rglob("*.md")), *sorted((root / docs_facts.TEMPLATES).rglob("*"))]
+    pages = [page for page in pages if page.is_file() and page != root / docs_facts.FACTS_PARTIAL]
+    return [page for page in pages if not page.relative_to(root).as_posix().startswith(GENERATED)]
+
+
+def read_unsourced(root: Path) -> dict[str, list[str]]:
+    """Read the digests of the blocks written by hand before the examples existed, by page."""
+    path = root / UNSOURCED
+    listed: dict[str, list[str]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
+        name, digest = line.split()
+        listed.setdefault(name, []).append(digest)
+    return listed
+
+
+def unsourced_blocks(
+    root: Path, regions: list[docs_regions.Region]
+) -> tuple[Counter[str], dict[str, list[docs_regions.CodeBlock]]]:
+    """Sort every block. Returns the number of each kind, and the blocks that need a region, by page."""
+    kinds: Counter[str] = Counter()
+    unsourced: dict[str, list[docs_regions.CodeBlock]] = {}
+    snippets = {region.snippet for region in regions}
+    for page in sources(root):
+        name = page.relative_to(root).as_posix()
+        if name.startswith(OLD_CODE):
+            continue
+        for block in docs_regions.code_blocks(page.read_text(encoding="utf-8")):
+            if name in snippets:
+                # `check_regions` compares the whole file with its region. ~keep
+                kinds["from a region"] += 1
+            elif block.language in ALLOWED or block.title in MANIFESTS:
+                kinds["shell, configuration or output"] += 1
+            else:
+                kinds["written by hand"] += 1
+                unsourced.setdefault(name, []).append(block)
+    return kinds, unsourced
+
+
+def check_blocks(root: Path, regions: list[docs_regions.Region]) -> tuple[int, list[str]]:
+    """Report each block that needs a region and is not on the list, and each entry that is finished."""
+    kinds, unsourced = unsourced_blocks(root, regions)
+    listed = read_unsourced(root)
+    problems = []
+    for name in sorted(unsourced.keys() | listed.keys()):
+        entries = Counter(listed.get(name, []))
+        for block in unsourced.get(name, []):
+            if entries[block.digest]:
+                entries[block.digest] -= 1
+            else:
+                kind = f"{block.language} block" if block.language else "block without a language"
+                problems.append(f"{name}:{block.line}: {kind} is not a region of a program in examples/")
+        if left := sum(entries.values()):
+            problems.append(f"{UNSOURCED}: {left} finished entries for {name}; run `mise run docs:render`")
+    print(f"blocks   {sum(kinds.values())}: " + ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())))
+    return sum(kinds.values()), problems
+
+
+def check_regions(root: Path, regions: list[docs_regions.Region]) -> list[str]:
+    """Report each region whose snippet is missing or different."""
+    problems = []
+    for region in regions:
+        path = root / region.snippet
+        if not path.is_file():
+            problems.append(
+                f"{region.source}: region {region.name} has no {region.snippet}; run `mise run docs:render`"
+            )
+        elif path.read_text(encoding="utf-8") != region.markdown:
+            problems.append(f"{region.snippet}: differs from {region.source}; run `mise run docs:render`")
+    return problems
+
+
+def version_pattern(root: Path, facts: dict[str, str]) -> re.Pattern[str]:
+    """Match the workspace version, every released version, and a constraint on one or on its first two numbers."""
+    released = RELEASED_RE.findall((root / CHANGELOG).read_text(encoding="utf-8"))
+    versions = sorted({facts["version"], *released}, key=len, reverse=True)
+    bare = "|".join(re.escape(version) for version in versions if version != MILESTONE)
+    pinned = "|".join(re.escape(version) for version in (*versions, facts["version_minor"]))
+    end = r"(?![-.]?\w*\d)"
+    return re.compile(rf"{CONSTRAINT}(?:{pinned}){end}|(?<![\d.])(?:{bare or '(?!)'}){end}")
+
+
+def check_facts(root: Path, facts: dict[str, str]) -> tuple[int, list[str]]:
+    """Report typed versions, unknown variables, and values that two files state differently."""
+    compared, problems = docs_facts.problems(root, facts)
+    typed = version_pattern(root, facts)
+    used: Counter[str] = Counter()
+    pages = [*sources(root), root / LLMS]
+    for page in pages:
+        name = page.relative_to(root).as_posix()
+        text = page.read_text(encoding="utf-8")
+        if not name.startswith(RELEASE_PAGES):
+            for match in typed.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                problems.append(f"{name}:{line}: typed version {match[0].strip()}; use {{{{ version }}}}")
+        if name.startswith("docs/"):
+            used.update(docs_facts.VARIABLE_RE.findall(text))
+            problems += [f"{name}: unknown variable {left}" for left in docs_facts.render(text, facts)[1]]
+    readme, left = docs_facts.render_readme(root, facts)
+    problems += [f"{docs_facts.README_TEMPLATE}: unknown variable {expression}" for expression in left]
+    for name, expected in ((docs_facts.README, readme), (docs_facts.FACTS_PARTIAL, docs_facts.facts_partial(facts))):
+        path = root / name
+        if not path.is_file() or path.read_text(encoding="utf-8") != expected:
+            problems.append(f"{name}: out of date; run `mise run docs:render`")
+    print(f"facts    {len(facts)} defined, {compared} compared with a second file, {used.total()} uses in docs/")
+    return used.total(), problems
+
+
+def check(root: Path) -> int:
+    """Run every check and return the exit status."""
+    regions, files, problems = docs_regions.read_regions(root)
+    print(f"regions  {len(regions)} extracted from {files} example files")
+    pages = sources(root)
+    print(f"pages    {len(pages)} checked")
+    problems += check_regions(root, regions)
+    problems += check_includes(root, [page for page in pages if page.is_relative_to(root / "docs")])
+    blocks, found = check_blocks(root, regions)
+    problems += found
+    uses, found = check_facts(root, docs_facts.load(root))
+    problems += found
+    for problem in dict.fromkeys(problems):
+        print(problem)
+    print(f"{len(dict.fromkeys(problems))} problems")
+    empty = [
+        noun
+        for noun, count in (("region", len(regions)), ("page", len(pages)), ("block", blocks), ("variable", uses))
+        if not count
+    ]
+    if empty:
+        print(f"error: found no {' and no '.join(empty)} to check", file=sys.stderr)
+        return EXIT_NOTHING_CHECKED
+    return 1 if problems else 0
+
+
+def write(path: Path, content: bytes) -> bool:
+    """Write a file only when its content changes, so a watcher sees only real changes."""
+    if path.is_file() and path.read_bytes() == content:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return True
+
+
+def render(root: Path) -> int:
+    """Write everything that is generated from the examples and the facts."""
+    regions, _, problems = docs_regions.read_regions(root)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    facts = docs_facts.load(root)
+    outputs = {region.snippet: region.markdown for region in regions}
+    outputs[docs_facts.FACTS_PARTIAL] = docs_facts.facts_partial(facts)
+    changed = [name for name, text in outputs.items() if write(root / name, text.encode())]
+    # The README contains snippets, so it comes after them. ~keep
+    if write(root / docs_facts.README, docs_facts.render_readme(root, facts)[0].encode()):
+        changed.append(docs_facts.README)
+    _, unsourced = unsourced_blocks(root, regions)
+    kept = []
+    for name, entries in read_unsourced(root).items():
+        present = Counter(entries) & Counter(block.digest for block in unsourced.get(name, []))
+        kept += [f"{name} {digest}\n" for digest in present.elements()]
+    if write(root / UNSOURCED, "".join(sorted(kept)).encode()):
+        changed.append(UNSOURCED)
+    for name in changed:
+        print(f"wrote {name}")
+    print(f"rendered {len(regions)} regions, changed {len(changed)} files")
+    return 0
+
+
+def stage(root: Path) -> Path:
+    """Copy the site sources, with every variable replaced, and return the directory of the copy."""
+    facts = docs_facts.load(root)
+    target = root / STAGE
+    rendered = {page for page in (*sources(root), root / LLMS) if page.is_relative_to(root / "docs")}
+    files = [root / CONFIG, *(path for path in (root / "docs").rglob("*") if path.is_file())]
+    for page in rendered:
+        # Snippet includes resolve against the repository root too, for example the changelog. ~keep
+        files += [
+            root / name
+            for name in INCLUDE_RE.findall(page.read_text(encoding="utf-8"))
+            if (root / name).is_file() and not (root / "docs" / name).is_file()
+        ]
+    for path in files:
+        content = path.read_bytes()
+        if path in rendered:
+            content = docs_facts.render(content.decode("utf-8"), facts)[0].encode()
+        write(target / path.relative_to(root), content)
+    expected = {target / path.relative_to(root) for path in files}
+    for path in (target / "docs").rglob("*"):
+        if path.is_file() and path not in expected:
+            path.unlink()
+    return target
+
+
+def build(root: Path, options: list[str]) -> int:
+    """Check, then build the site."""
+    if status := check(root):
+        return status
+    target = stage(root)
+    shutil.rmtree(target / SITE, ignore_errors=True)
+    result = subprocess.run(["zensical", "build", "--clean", *options], cwd=target, check=False)  # noqa: S603, S607
+    if result.returncode:
+        return result.returncode
+    pages = len(list((target / SITE).rglob("*.html")))
+    if not pages:
+        print(f"error: zensical wrote no page to {STAGE}/{SITE}", file=sys.stderr)
+        return EXIT_NOTHING_CHECKED
+    shutil.rmtree(root / SITE, ignore_errors=True)
+    shutil.move(target / SITE, root / SITE)
+    print(f"built    {pages} pages in {SITE}/")
+    return 0
+
+
+def modified(root: Path) -> dict[Path, int]:
+    """The modification time of every file that a page can depend on."""
+    names = (CONFIG, CHANGELOG, docs_facts.CARGO, docs_facts.PLATFORMS)
+    files = [root / name for name in names] + [path for path in (root / "docs").rglob("*") if path.is_file()]
+    return {path: path.stat().st_mtime_ns for path in files if path.is_file()}
+
+
+def serve(root: Path) -> int:
+    """Serve the copy, and bring it up to date on each change."""
+    seen = modified(root)
+    with subprocess.Popen(["zensical", "serve"], cwd=stage(root)) as server:  # noqa: S607
+        try:
+            while server.poll() is None:
+                time.sleep(POLL_SECONDS)
+                if (now := modified(root)) != seen:
+                    seen = now
+                    try:
+                        stage(root)
+                    except (docs_facts.FactError, OSError, tomllib.TOMLDecodeError) as error:
+                        print(f"error: {error}", file=sys.stderr)
+        except KeyboardInterrupt:
+            server.terminate()
+    return server.returncode or 0
+
+
+def main() -> int:
+    """Run one command and return the process exit status."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("check", "render", "build", "serve"))
+    parser.add_argument("--root", type=Path, default=REPO_ROOT, help="repository tree to use")
+    parser.add_argument("--strict", action="store_true", help="fail the site build on a warning")
+    arguments = parser.parse_args()
+    root = arguments.root.resolve()
+    try:
+        if arguments.command == "build":
+            return build(root, ["--strict"] if arguments.strict else [])
+        return {"check": check, "render": render, "serve": serve}[arguments.command](root)
+    except docs_facts.FactError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

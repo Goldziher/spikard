@@ -51,9 +51,7 @@ class DocsClaimsTests(unittest.TestCase):
         )
         self.write("docs/index.md", "Experimental.\n")
         self.write("docs/guides/deployment.md", "Not recommended for production.\n")
-        self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
-        self.write("templates/readme/root.md", "# Title\n{% include 'partials/badges.html.jinja' %}\nText\n")
-        self.write("README.md", "# Title\n<badge>\nText\n")
+        self.write("README.md", "# Title\n")
         self.write("crates/spikard-codegen/Cargo.toml", '[package]\nname = "spikard-codegen"\n')
         self.write("crates/spikard-codegen/README.md", "> [!IMPORTANT]\n> **Internal crate.** No promise.\n")
         self.write("alef.toml", '[[crates]]\n[crates.readme.languages.python]\ntemplate = "python.md"\n')
@@ -185,11 +183,6 @@ class DocsClaimsTests(unittest.TestCase):
             with self.subTest(claim=claim):
                 self.write("docs/comparison.md", f"{page}\nSpikard: {claim}.\n")
                 self.assert_reported("performance number")
-
-    def test_readme_that_differs_from_its_template_fails(self) -> None:
-        """An edit to only one of the two files is reported with its line."""
-        self.write("README.md", "# Title\n<badge>\nOther text\n")
-        self.assert_reported("README.md: differs from templates/readme/root.md at line 3")
 
     def test_crate_readme_without_notice_fails(self) -> None:
         """A crate outside the stable set that does not say so is reported."""

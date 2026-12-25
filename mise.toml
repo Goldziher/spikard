@@ -631,17 +631,29 @@ run = [
   "alef snippets validate --snippets docs/snippets --level syntax",
 ]
 
+[tasks."docs:render"]
+description = "Write the snippets from the regions in examples/, and the README values from platforms.toml and the manifests"
+run = "python3 scripts/ci/python/docs_build.py render"
+
+[tasks."docs:sources:check"]
+description = "Check that every code block, version and coordinate in the docs comes from its source"
+run = [
+  "python3 scripts/tests/test_docs_build.py",
+  "python3 scripts/ci/python/docs_snippet_check.py",
+  "python3 scripts/ci/python/docs_build.py check",
+]
+
 [tasks."docs:build"]
-description = "Build documentation site"
-run = "uv run --frozen --only-group docs zensical build --clean"
+description = "Check the documentation sources and build the site"
+run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build"
 
 [tasks."docs:serve"]
 description = "Serve documentation locally"
-run = "uv run --frozen --only-group docs zensical serve"
+run = "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py serve"
 
 [tasks."docs:deploy"]
 description = "Build and deploy documentation"
-run = ["alef docs", "uv run --frozen --only-group docs zensical build --clean --strict"]
+run = ["alef docs", "uv run --frozen --only-group docs python scripts/ci/python/docs_build.py build --strict"]
 
 [tasks."docs:lint:links"]
 description = "Check links in docs and READMEs with lychee"
@@ -653,11 +665,11 @@ run = ["python3 scripts/tests/test_docs_claims.py", "python3 scripts/ci/python/d
 
 [tasks."readme:generate"]
 description = "Generate all README files from templates"
-run = ["alef readme", { task = "readme:root" }]
+run = [{ task = "docs:render" }, "alef readme"]
 
 [tasks."readme:validate"]
 description = "Validate that generated READMEs are up to date"
-run = ["alef readme", { task = "readme:root" }, "git diff --exit-code"]
+run = [{ task = "docs:render" }, "alef readme", "git diff --exit-code"]
 
 # ---- OpenAPI code generation -------------------------------------------------------------------
 
