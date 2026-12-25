@@ -23,7 +23,7 @@ use std::sync::Arc;
 use axum::Router as AxumRouter;
 pub use axum::body::Body;
 pub use axum::http::Request;
-use axum::http::StatusCode;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -62,29 +62,48 @@ pub use upload::UploadFile;
 /// Binding handler bridges return `Result<Response, BoxError>` after invoking
 /// the host-language callable; this adapter folds the result into the
 /// axum-compatible `HandlerResult` shape the trait dispatch expects.
+///
+/// Every failure becomes [`HandlerError::Internal`], so the client receives a 500 without the cause. A
+/// binding that boxes a `spikard_core::HostException` also records the type name of the exception. A status
+/// or a header that HTTP does not allow is a failure as well: the response is not sent without it.
 #[doc(hidden)]
 pub fn handler_result_from_response(
     outcome: Result<Response, Box<dyn std::error::Error + Send + Sync>>,
 ) -> HandlerResult {
-    use axum::http::{HeaderName, HeaderValue};
-    match outcome {
-        Ok(response) => {
-            let status = StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::OK);
-            let body = match &response.content {
-                Some(serde_json::Value::String(s)) => Body::from(s.clone()),
-                Some(value) => Body::from(value.to_string()),
-                None => Body::empty(),
-            };
-            let mut builder = axum::http::Response::builder().status(status);
-            for (k, v) in &response.headers {
-                if let (Ok(name), Ok(value)) = (HeaderName::try_from(k), HeaderValue::try_from(v)) {
-                    builder = builder.header(name, value);
-                }
-            }
-            builder.body(body).map_err(HandlerError::internal)
-        }
-        Err(err) => Err(HandlerError::internal(err)),
+    let response = outcome.map_err(HandlerError::internal)?;
+    http_response(response).map_err(HandlerError::internal)
+}
+
+/// Why the response of a host-language handler cannot be sent.
+///
+/// The message goes to the log. It leaves out the value of a header, which can be a credential.
+#[derive(Debug, thiserror::Error)]
+enum InvalidResponse {
+    #[error("the handler returned {0}, which is not an HTTP status")]
+    Status(u16),
+    #[error("the handler returned a header with the invalid name {0:?}")]
+    HeaderName(String),
+    #[error("the handler returned an invalid value for the header `{0}`")]
+    HeaderValue(HeaderName),
+}
+
+fn http_response(response: Response) -> Result<axum::http::Response<Body>, InvalidResponse> {
+    let status =
+        StatusCode::from_u16(response.status_code).map_err(|_| InvalidResponse::Status(response.status_code))?;
+    let body = match response.content {
+        Some(serde_json::Value::String(text)) => Body::from(text),
+        Some(value) => Body::from(value.to_string()),
+        None => Body::empty(),
+    };
+
+    let mut http_response = axum::http::Response::new(body);
+    *http_response.status_mut() = status;
+    for (name, value) in response.headers {
+        let name = HeaderName::try_from(&name).map_err(|_| InvalidResponse::HeaderName(name))?;
+        let value = HeaderValue::try_from(value).map_err(|_| InvalidResponse::HeaderValue(name.clone()))?;
+        http_response.headers_mut().append(name, value);
     }
+    Ok(http_response)
 }
 
 pub mod testing;
