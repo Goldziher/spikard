@@ -4,6 +4,7 @@
 //! Follows modern Ruby conventions with RBS type annotations and `RSpec` testing.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use heck::ToPascalCase;
 use std::path::Path;
@@ -74,7 +75,7 @@ impl ProjectScaffolder for RubyScaffolder {
 
 impl RubyScaffolder {
     fn generate_gemfile(&self) -> String {
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::RUBY.package;
         format!(
             r#"# frozen_string_literal: true
 
@@ -82,7 +83,7 @@ source "https://rubygems.org"
 
 ruby ">= 3.2.0"
 
-gem "spikard", "~> {version}"
+gem "{spikard}", "~> {PACKAGE_VERSION}"
 
 group :development, :test do
   gem "rspec", "~> 3.13"
@@ -458,7 +459,10 @@ mod tests {
         let gemfile = files.iter().find(|f| f.path.file_name().unwrap() == "Gemfile").unwrap();
 
         assert!(gemfile.content.contains("ruby \">= 3.2.0\""));
-        assert!(gemfile.content.contains("spikard"));
+        assert!(gemfile.content.contains(&format!(
+            "gem \"{}\", \"~> {PACKAGE_VERSION}\"",
+            coordinates::RUBY.package
+        )));
         assert!(gemfile.content.contains("rspec"));
         assert!(gemfile.content.contains("steep"));
         assert!(gemfile.content.contains("rubocop"));

@@ -4,9 +4,13 @@
 //! Follows modern TypeScript/Node.js conventions with strict typing and ESM module support.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::Path;
 use std::path::PathBuf;
+
+/// Stands for the package name in templates that contain too many braces for `format!`.
+const PACKAGE_PLACEHOLDER: &str = "__SPIKARD_PACKAGE__";
 
 /// TypeScript/Node.js project scaffolder
 pub struct TypeScriptScaffolder;
@@ -70,7 +74,7 @@ impl ProjectScaffolder for TypeScriptScaffolder {
 
 impl TypeScriptScaffolder {
     fn generate_package_json(&self, kebab_name: &str) -> String {
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::TYPESCRIPT.package;
         format!(
             r#"{{
 	"name": "{kebab_name}",
@@ -89,7 +93,7 @@ impl TypeScriptScaffolder {
 		"format": "biome format --write src tests"
 	}},
 	"dependencies": {{
-		"@spikard/node": "^{version}"
+		"{spikard}": "^{PACKAGE_VERSION}"
 	}},
 	"devDependencies": {{
 		"@biomejs/biome": "^1.9.4",
@@ -288,7 +292,7 @@ pnpm format
  * and echo endpoints using the Spikard Node.js bindings.
  */
 
-import { Spikard, get, post, type HandlerFunction } from '@spikard/node';
+import { Spikard, get, post, type HandlerFunction } from '__SPIKARD_PACKAGE__';
 
 export const app = new Spikard();
 
@@ -336,7 +340,7 @@ const handleEcho: HandlerFunction = async (req) => {
 post('/echo')(handleEcho);
 
 "
-        .to_string()
+        .replace(PACKAGE_PLACEHOLDER, coordinates::TYPESCRIPT.package)
     }
 
     fn generate_server_ts(&self) -> String {
@@ -403,7 +407,10 @@ mod tests {
             .unwrap();
 
         assert!(pkg_json.content.contains("\"type\": \"module\""));
-        assert!(pkg_json.content.contains("@spikard/node"));
+        assert!(pkg_json.content.contains(&format!(
+            "\"{}\": \"^{PACKAGE_VERSION}\"",
+            coordinates::TYPESCRIPT.package
+        )));
         assert!(pkg_json.content.contains("vitest"));
         assert!(pkg_json.content.contains("typescript"));
 
@@ -450,6 +457,11 @@ mod tests {
         let app_ts = files.iter().find(|f| f.path == PathBuf::from("src/app.ts")).unwrap();
 
         assert!(app_ts.content.contains("Spikard"));
+        assert!(
+            app_ts
+                .content
+                .contains(&format!("from '{}'", coordinates::TYPESCRIPT.package))
+        );
         assert!(app_ts.content.contains("get('/')"));
         assert!(app_ts.content.contains("get('/health')"));
         assert!(app_ts.content.contains("post('/echo')"));

@@ -4,6 +4,7 @@
 //! Follows PSR-4 autoloading conventions and modern PHP 8.2+ standards.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -69,7 +70,7 @@ impl ProjectScaffolder for PhpScaffolder {
 
 impl PhpScaffolder {
     fn generate_composer_json(&self, project_name: &str) -> String {
-        let version = env!("CARGO_PKG_VERSION");
+        let spikard = coordinates::PHP.package;
         let package_name = project_name.replace('_', "-").to_lowercase();
         format!(
             r#"{{
@@ -78,7 +79,7 @@ impl PhpScaffolder {
   "type": "project",
   "require": {{
     "php": "^8.2",
-    "spikard/spikard": "^{version}"
+    "{spikard}": "^{PACKAGE_VERSION}"
   }},
   "require-dev": {{
     "phpunit/phpunit": "^11.0",
@@ -328,7 +329,7 @@ mod tests {
 
         assert!(content.contains("\"your-vendor/test-app\""));
         assert!(content.contains("\"php\": \"^8.2\""));
-        assert!(content.contains("\"spikard/spikard\": \"^"));
+        assert!(content.contains(&format!("\"{}\": \"^{PACKAGE_VERSION}\"", coordinates::PHP.package)));
         assert!(content.contains("\"psr-4\""));
     }
 

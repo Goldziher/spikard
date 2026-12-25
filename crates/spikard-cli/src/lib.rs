@@ -23,6 +23,7 @@
 pub mod app;
 pub mod cli;
 pub mod codegen;
+pub mod coordinates;
 pub mod doctor;
 pub mod init;
 #[cfg(feature = "mcp")]
