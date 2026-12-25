@@ -1,7 +1,7 @@
 //! PHP Project Scaffolder
 //!
 //! Generates a minimal PHP project structure with Spikard integration.
-//! Follows PSR-4 autoloading conventions and modern PHP 8.2+ standards.
+//! Follows PSR-4 autoloading conventions and modern PHP 8.3+ standards.
 
 use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
@@ -78,12 +78,12 @@ impl PhpScaffolder {
   "description": "Spikard PHP application",
   "type": "project",
   "require": {{
-    "php": "^8.2",
+    "php": "^8.3",
     "{spikard}": "^{PACKAGE_VERSION}"
   }},
   "require-dev": {{
-    "phpunit/phpunit": "^11.0",
-    "phpstan/phpstan": "^1.10"
+    "phpunit/phpunit": "^12.5 || ^13.5",
+    "phpstan/phpstan": "^2.4"
   }},
   "autoload": {{
     "psr-4": {{
@@ -118,10 +118,10 @@ impl PhpScaffolder {
   paths:
     - src
     - tests
-  excludePaths:
-    - */vendor/*
   treatPhpDocTypesAsCertain: false
-  checkMissingIterableValueType: false
+  ignoreErrors:
+    - identifier: missingType.iterableValue
+      reportUnmatched: false
 "
         .to_string()
     }
@@ -129,25 +129,21 @@ impl PhpScaffolder {
     fn generate_phpunit_xml(&self) -> String {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.0/phpunit.xsd"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          cacheDirectory=".phpunit.cache"
-         colors="true"
-         verbose="true">
+         colors="true">
   <testsuites>
     <testsuite name="Unit Tests">
       <directory>tests</directory>
     </testsuite>
   </testsuites>
 
-  <coverage processUncoveredFiles="true">
+  <source>
     <include>
       <directory suffix=".php">src</directory>
     </include>
-    <exclude>
-      <directory>tests</directory>
-    </exclude>
-  </coverage>
+  </source>
 </phpunit>
 "#
         .to_string()
@@ -274,7 +270,7 @@ A Spikard PHP application.
 
 ## Requirements
 
-- PHP 8.2+
+- PHP 8.3+
 - Composer
 
 ## Installation
@@ -328,7 +324,7 @@ mod tests {
         let content = scaffolder.generate_composer_json("test-app");
 
         assert!(content.contains("\"your-vendor/test-app\""));
-        assert!(content.contains("\"php\": \"^8.2\""));
+        assert!(content.contains("\"php\": \"^8.3\""));
         assert!(content.contains(&format!("\"{}\": \"^{PACKAGE_VERSION}\"", coordinates::PHP.package)));
         assert!(content.contains("\"psr-4\""));
     }
@@ -341,6 +337,19 @@ mod tests {
         assert!(content.contains("level: max"));
         assert!(content.contains("- src"));
         assert!(content.contains("- tests"));
+        assert!(
+            !content.contains("checkMissingIterableValueType"),
+            "PHPStan 2 rejects a configuration with this parameter"
+        );
+    }
+
+    #[test]
+    fn test_php_scaffolder_phpunit_config_has_no_option_removed_in_phpunit_10() {
+        let content = PhpScaffolder.generate_phpunit_xml();
+
+        assert!(content.contains("<source>"));
+        assert!(!content.contains("verbose="));
+        assert!(!content.contains("processUncoveredFiles"));
     }
 
     #[test]
