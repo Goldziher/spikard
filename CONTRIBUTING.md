@@ -151,11 +151,11 @@ mise run rust:api:snapshot  # Update the snapshots
 mise run rust:api:check     # What CI runs
 ```
 
-Read the diff: it is the API change you are asking for. CI takes the snapshots on Linux.
+Read the diff: it is the API change you are asking for. CI compares the snapshots on Linux, so take them on Linux if another platform gives a different result.
 
-Public signatures may name types only from the standard library, `http`, `bytes`, `serde`, `serde_json`, `tower` and the Spikard crates. `foreign-paths.baseline` lists the violations that existed when the rule was added. It can only shrink: `rust:api:snapshot` removes the entries you fix and fails on a new one, so wrap the foreign type instead of adding a line. Errors as `String`, `#[doc(hidden)]` outside a `__private` module and items that all features remove are reported, but do not fail yet.
+Public signatures may name types only from the standard library, `http`, `bytes`, `serde`, `serde_json`, `tower` and the Spikard crates. `foreign-paths.baseline` lists the violations that existed when the rule was added. It can only shrink: `rust:api:snapshot` removes the entries you fix and fails on a new one, so wrap the foreign type instead of adding a line. Errors as `String`, `#[doc(hidden)]` outside a `__private` module, items that all features remove and items from a Spikard crate without a snapshot are reported, but do not fail yet. The last group includes the `spikard-graphql` types that `spikard` re-exports: CI does not see a change to their fields or signatures, so check it by hand.
 
-`mise run rust:semver` compares the three crates with their last published release. Until 1.0.0, a breaking change passes CI when the pull request has the `breaking-change` label. After you add the label, rerun the failed job.
+`mise run rust:semver` compares the three crates with their last published release. The comparison is not with the base branch: while `main` has breaking changes that are not released yet, every pull request that triggers the job fails without the `breaking-change` label, even if it breaks nothing itself. Before 1.0.0, add the label and rerun the failed job. From 1.0.0 on, the label has no effect: a breaking change needs a new major version.
 
 ## Generated and hand-written files
 
