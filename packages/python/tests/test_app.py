@@ -16,6 +16,7 @@ from typing import NamedTuple, TypedDict
 import msgspec
 import pytest
 
+from spikard import App, Body, Query
 from spikard.schema import extract_json_schema
 
 SERVER = Path(__file__).with_name("app_server.py")
@@ -114,6 +115,59 @@ def test_the_core_rejects_a_body_that_the_derived_schema_excludes(
     reply = client.send("POST", path, body)
     assert reply.status == 422
     assert reply.error_locations == locations
+
+
+def test_a_delete_route_receives_its_body(client: Client) -> None:
+    reply = client.send("DELETE", "/orders", {"sku": "a-1", "quantity": 2})
+    assert reply.status == 200
+    assert reply.json == {"type": "Order", "sku": "a-1", "quantity": 2}
+
+
+def test_a_delete_route_receives_its_body_beside_a_path_parameter(client: Client) -> None:
+    reply = client.send("DELETE", "/users/ada", {"code": "left"})
+    assert reply.status == 200
+    assert reply.json == {"name": "ada", "reason": {"code": "left"}}
+
+
+def test_the_core_rejects_a_delete_body_that_the_derived_schema_excludes(client: Client) -> None:
+    reply = client.send("DELETE", "/orders", {"sku": "a-1"})
+    assert reply.status == 422
+    assert reply.error_locations == [["body", "quantity"]]
+
+
+def test_route_takes_the_method_before_the_path(client: Client) -> None:
+    reply = client.send("PATCH", "/orders/a-1", {})
+    assert reply.status == 200
+    assert reply.json == {"updated": "a-1"}
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS", "TRACE", "CONNECT"])
+def test_a_body_on_a_method_without_one_is_refused_at_registration(method: str) -> None:
+    def by_type(flags: Flags) -> None:
+        """Declares the body with a structured type."""
+
+    def by_annotation(flags: Body[dict[str, int]]) -> None:
+        """Declares the body with the generic marker."""
+
+    def by_default(flags: object = Body()) -> None:  # noqa: B008
+        """Declares the body with a marker as the default."""
+
+    app = App()
+    for handler in (by_type, by_annotation, by_default):
+        with pytest.raises(ValueError, match=rf"^{method} /flags: parameter 'flags' declares a request body"):
+            app.add_route(method, "/flags", handler)
+
+
+def test_a_structured_query_parameter_is_not_a_body() -> None:
+    def search(flags: Query[Flags]) -> None:
+        """Marks the structured type as a query parameter."""
+
+    App().add_route("GET", "/flags", search)
+
+
+def test_an_unknown_method_is_refused_at_registration() -> None:
+    with pytest.raises(ValueError, match=r"^Unsupported HTTP method: '/items'$"):
+        App().route("/items", "GET")(print)
 
 
 def test_path_and_query_values_arrive_with_their_types(client: Client) -> None:

@@ -48,6 +48,21 @@ def create_order(order: Order) -> dict[str, Any]:
     return {"type": type(order).__name__, "sku": order.sku, "quantity": order.quantity, "note": order.note}
 
 
+@app.delete("/orders")
+def delete_order(order: Order) -> dict[str, Any]:
+    return {"type": type(order).__name__, "sku": order.sku, "quantity": order.quantity}
+
+
+@app.delete("/users/{name}")
+async def delete_user(name: str, reason: Body[dict[str, Any]]) -> dict[str, Any]:
+    return {"name": name, "reason": reason}
+
+
+@app.route("PATCH", "/orders/{sku}")
+def update_order(sku: str) -> dict[str, Any]:
+    return {"updated": sku}
+
+
 @app.get("/items/{item_id:int}")
 def read_item(item_id: int, tags: list[str], limit: int = 10, *, verbose: bool = False) -> dict[str, Any]:
     return {"item_id": item_id, "tags": tags, "limit": limit, "verbose": verbose}

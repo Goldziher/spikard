@@ -99,8 +99,8 @@ _ROUTE_MIDDLEWARE_SETTERS = (
 # the route would serve without the middleware the user believed they had configured. ~keep
 _ROUTE_MIDDLEWARE_KEYS = frozenset(_ROUTE_MIDDLEWARE_SETTERS) | {"openrpc_spec"}
 
-# HTTP methods that never carry a request body.
-_BODYLESS_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE", "CONNECT", "DELETE"})
+# HTTP methods on which a handler cannot declare a request body.
+_BODYLESS_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE", "CONNECT"})
 
 # Parameter names that are never treated as request-derived kwargs.
 _SPECIAL_PARAM_NAMES = frozenset({"self", "cls", "request", "req"})
@@ -222,7 +222,6 @@ def _classify_parameter(
     annotation: Any,
     default: Any,
     path_names: set[str],
-    method_has_body: bool,
     body_taken: bool,
 ) -> tuple[str, Any, bool]:
     """Classify a parameter into ``(source, target_type, is_body)``.
@@ -246,7 +245,7 @@ def _classify_parameter(
     if name in path_names:
         return "path", _strip_optional(annotation), False
 
-    if method_has_body and not body_taken and _is_structured_type(annotation):
+    if not body_taken and _is_structured_type(annotation):
         return "body", annotation, True
 
     return "query", _strip_optional(annotation), False
@@ -271,11 +270,14 @@ class _RouteSpec:
 
 
 def _introspect(func: Callable[..., Any], method: str, path: str) -> _RouteSpec:
-    """Analyse ``func`` and produce a :class:`_RouteSpec` describing how to bind requests."""
+    """Analyse ``func`` and produce a :class:`_RouteSpec` describing how to bind requests.
+
+    Raises:
+        ValueError: If a parameter declares a request body and ``method`` has none.
+    """
     type_hints = _safe_type_hints(func)
     signature = inspect.signature(func)
     path_names = _path_param_names(path)
-    method_has_body = method.upper() not in _BODYLESS_METHODS
 
     bindings: list[_Binding] = []
     body_param_name: str | None = None
@@ -295,9 +297,13 @@ def _introspect(func: Callable[..., Any], method: str, path: str) -> _RouteSpec:
         param_default = None if default is _MISSING else default
 
         source, target_type, is_body = _classify_parameter(
-            pname, annotation, param_default, path_names, method_has_body, body_param_name is not None
+            pname, annotation, param_default, path_names, body_param_name is not None
         )
 
+            if method.upper() in _BODYLESS_METHODS:
+                raise ValueError(
+                    f"{method} {path}: parameter {pname!r} declares a request body, which a {method} route cannot have"
+                )
         if is_body:
             body_param_name = pname
             body_type = target_type
@@ -545,6 +551,10 @@ class App:
     ) -> Callable[..., Any]:
         """Register ``handler`` for ``method`` and ``path`` and return it unchanged.
 
+        Raises:
+            ValueError: If ``method`` is not an HTTP method, if ``middleware`` has an unknown key, or if
+                ``handler`` declares a request body on a GET, HEAD, OPTIONS, TRACE or CONNECT route.
+
         ``middleware`` configures the per-route middleware (CORS, compression, rate limiting,
         auth, lifecycle hooks, body limit, request timeout, request id, OpenRPC spec).
         """
@@ -559,7 +569,7 @@ class App:
         builder = _RouteBuilder.new(method_enum, path)
         builder = builder.handler_name(getattr(handler, "__name__", "handler"))
 
-        if spec.body_param_name is not None and method_upper not in _BODYLESS_METHODS and spec.body_type is not bytes:
+        if spec.body_param_name is not None and spec.body_type is not bytes:
             request_schema = self._safe_extract(spec.body_type)
             if request_schema is not None:
                 builder = builder.request_schema_json(json.dumps(request_schema))
