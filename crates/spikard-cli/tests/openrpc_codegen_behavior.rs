@@ -111,6 +111,14 @@ mod tests {
             let answer = dispatch(&Adder, &call(params.clone())).await.expect("an answer");
             assert_eq!(answer["error"]["code"], -32602, "{params}: {answer}");
             assert_eq!(answer["error"]["message"], "Invalid params", "{params}: {answer}");
+            let problem = &answer["error"]["data"];
+            assert_eq!(
+                problem["type"], "https://goldziher.github.io/spikard/errors/validation-error",
+                "{params}: {answer}"
+            );
+            assert_eq!(problem["title"], "Request Validation Failed", "{params}: {answer}");
+            assert_eq!(problem["status"], 422, "{params}: {answer}");
+            assert!(problem["detail"].is_string(), "{params}: {answer}");
         }
     }
 

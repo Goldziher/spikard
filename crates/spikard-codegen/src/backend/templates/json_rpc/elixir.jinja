@@ -134,14 +134,26 @@ defmodule {{ module() }} do
        do: {:ok, names |> Enum.zip(params) |> Map.new()}
 
   defp named(_params, _names, _by_name, _by_position) do
-    {:error, @invalid_params, "Invalid params", "The method does not accept params of this structure"}
+    invalid_params("The method does not accept params of this structure")
   end
 
   defp complete(params, required) do
     case Enum.find(required, &(not is_map_key(params, &1))) do
       nil -> :ok
-      name -> {:error, @invalid_params, "Invalid params", "Missing: #{name}"}
+      name -> invalid_params("Missing: #{name}")
     end
+  end
+
+  # The data is a problem document of RFC 9457.
+  defp invalid_params(detail) do
+    problem = %{
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+
+    {:error, @invalid_params, "Invalid params", problem}
   end
 {% endif %}
 end

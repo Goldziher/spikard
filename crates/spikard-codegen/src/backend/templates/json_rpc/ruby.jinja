@@ -145,7 +145,18 @@ module Routes
       return names.first(params.length).zip(params).to_h
     end
 
-    raise JsonRpcError.new(INVALID_PARAMS, "Invalid params", "The method does not accept params of this structure")
+    raise invalid_params("The method does not accept params of this structure")
+  end
+
+  # The error for params that do not fit the method. Its data is a problem document of RFC 9457.
+  def invalid_params(detail)
+    problem = {
+      "type" => "https://goldziher.github.io/spikard/errors/validation-error",
+      "title" => "Request Validation Failed",
+      "status" => 422,
+      "detail" => detail
+    }
+    JsonRpcError.new(INVALID_PARAMS, "Invalid params", problem)
   end
 {% endif %}
 {% if typed %}
@@ -153,7 +164,7 @@ module Routes
   def read(type, params)
     type.new(symbolize(params))
   rescue Dry::Struct::Error => e
-    raise JsonRpcError.new(INVALID_PARAMS, "Invalid params", e.message)
+    raise invalid_params(e.message)
   end
 
   def symbolize(value)

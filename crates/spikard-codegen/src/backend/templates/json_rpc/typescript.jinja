@@ -159,7 +159,17 @@ function named(
   if (Array.isArray(params) && (byPosition || params.length === 0) && params.length <= names.length) {
     return Object.fromEntries(names.slice(0, params.length).map((name, index) => [name, params[index]]));
   }
-  throw new JsonRpcError(INVALID_PARAMS, "Invalid params", "The method does not accept params of this structure");
+  throw invalidParams("The method does not accept params of this structure");
+}
+
+/** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
+function invalidParams(detail: string): JsonRpcError {
+  return new JsonRpcError(INVALID_PARAMS, "Invalid params", {
+    type: "https://goldziher.github.io/spikard/errors/validation-error",
+    title: "Request Validation Failed",
+    status: 422,
+    detail,
+  });
 }
 {% else %}
 async function call(_handlers: Handlers, _method: string, _params: unknown): Promise<unknown> {
@@ -171,8 +181,10 @@ async function call(_handlers: Handlers, _method: string, _params: unknown): Pro
 function read<T>(schema: z.ZodType<T>, params: unknown): T {
   const result = schema.safeParse(params);
   if (!result.success) {
-    const issues = result.error.issues.map(({ path, message }) => ({ path: path.map(String), message }));
-    throw new JsonRpcError(INVALID_PARAMS, "Invalid params", issues);
+    const issues = result.error.issues.map(({ path, message }) =>
+      path.length === 0 ? message : `${path.map(String).join(".")}: ${message}`,
+    );
+    throw invalidParams(issues.join("; "));
   }
   return result.data;
 }

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# What a generated JSON-RPC project uses of `dry-types` and `dry-struct`. It checks nothing.
+# What a generated JSON-RPC project uses of `dry-types` and `dry-struct`. It refuses only the
+# member `refused`.
 module Dry
   class AnyType
     def self.method_missing(*, **) = self
@@ -16,6 +17,8 @@ module Dry
     def self.respond_to_missing?(*) = true
 
     def initialize(values)
+      raise Error, "refused by the stand-in" if values.key?(:refused)
+
       @values = values
     end
 

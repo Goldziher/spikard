@@ -5,8 +5,8 @@
 //! diff.
 //!
 //! `tests/json_rpc` has a script for each language that loads a project and sends it messages. The
-//! libraries of the project are stand-ins that check nothing, so these tests show what the dispatcher
-//! does and not what the models reject. A test of `spikard-cli` does the same for Rust, with the real
+//! libraries of the project are stand-ins that refuse only a member named `refused`, so these tests show
+//! what the dispatcher does and not what the models reject. A test of `spikard-cli` does the same for Rust, with the real
 //! crates.
 
 use std::collections::BTreeSet;
@@ -126,6 +126,24 @@ fn implemented() -> String {
             "params": [{ "name": "text", "schema": { "type": "string" } }]
         }
     ]))
+}
+
+/// The answer to the call `id` whose params do not fit. Its data is the same problem document in every language.
+fn invalid_params(id: u8, detail: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": {
+            "code": -32602,
+            "message": "Invalid params",
+            "data": {
+                "type": "https://goldziher.github.io/spikard/errors/validation-error",
+                "title": "Request Validation Failed",
+                "status": 422,
+                "detail": detail
+            }
+        }
+    })
 }
 
 /// `value` as an Elixir term.
@@ -299,11 +317,7 @@ fn the_dispatcher_follows_json_rpc() {
     };
     let result = |id: u8, result: &Value| json!({ "jsonrpc": "2.0", "id": id, "result": result });
     let error = |id: &Value, code: i32, message: &str| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } });
-    let invalid = |id: u8| {
-        let mut answer = error(&json!(id), -32602, "Invalid params");
-        answer["error"]["data"] = json!("The method does not accept params of this structure");
-        answer
-    };
+    let invalid = |id: u8| invalid_params(id, "The method does not accept params of this structure");
     let mut denied = error(&json!(3), -32001, "Denied");
     denied["error"]["data"] = json!({ "reason": "test" });
     let nothing = json!({ "status": 204 });
@@ -351,6 +365,30 @@ fn the_dispatcher_follows_json_rpc() {
         for ((message, expected), found) in cases.iter().zip(&found) {
             assert_eq!(found, expected, "{name}: {message}");
         }
+    }
+}
+
+/// The guaranteed languages answer with what their model reports, the previews with the missing param.
+#[test]
+fn params_that_the_schema_refuses_answer_with_a_problem_document() {
+    let messages = json!([
+        { "jsonrpc": "2.0", "id": 1, "method": "note", "params": { "refused": true } },
+        { "jsonrpc": "2.0", "id": 2, "method": "repeat", "params": [] }
+    ]);
+    for (name, target) in TARGETS {
+        if target.runner().is_none() {
+            continue;
+        }
+        let found = answers(name, target, "refused", &implemented(), &messages, "implemented");
+        assert_eq!(found.len(), 2, "{name}");
+        let (answer, expected) = match target {
+            Target::Guaranteed(Backend::TypeScript) => {
+                (&found[0], invalid_params(1, "refused: refused by the stand-in"))
+            }
+            Target::Guaranteed(_) => (&found[0], invalid_params(1, "refused by the stand-in")),
+            Target::Preview(_) => (&found[1], invalid_params(2, "Missing: text")),
+        };
+        assert_eq!(answer, &expected, "{name}");
     }
 }
 

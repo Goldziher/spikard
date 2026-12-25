@@ -1,11 +1,11 @@
-"""What a generated JSON-RPC project uses of `msgspec`. It checks nothing."""
+"""What a generated JSON-RPC project uses of `msgspec`. It refuses only the member `refused`."""
 
 from types import SimpleNamespace
 from typing import Any
 
 
 class ValidationError(Exception):
-    """Never raised."""
+    """Raised by `convert`."""
 
 
 class Struct:
@@ -32,6 +32,8 @@ def field(**_options: Any) -> Any:
 
 
 def convert(value: dict[str, Any], *, type: Any, dec_hook: Any = None) -> Any:  # noqa: A002, ARG001
+    if "refused" in value:
+        raise ValidationError("refused by the stand-in")
     return SimpleNamespace(**value)
 
 

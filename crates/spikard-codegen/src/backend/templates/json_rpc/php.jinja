@@ -153,22 +153,33 @@ final class Routes
     {
         $structure = 'The method does not accept params of this structure';
         if (!is_array($params)) {
-            throw new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', $structure);
+            throw self::invalidParams($structure);
         }
         if ($params !== [] && array_is_list($params)) {
             if (!$byPosition || count($params) > count($names)) {
-                throw new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', $structure);
+                throw self::invalidParams($structure);
             }
             $params = array_combine(array_slice($names, 0, count($params)), $params);
         } elseif ($params !== [] && !$byName) {
-            throw new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', $structure);
+            throw self::invalidParams($structure);
         }
         foreach ($required as $name) {
             if (!array_key_exists($name, $params)) {
-                throw new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', "Missing: {$name}");
+                throw self::invalidParams("Missing: {$name}");
             }
         }
         return $params;
+    }
+
+    /** The error for params that do not fit the method. Its data is a problem document of RFC 9457. */
+    private static function invalidParams(string $detail): JsonRpcError
+    {
+        return new JsonRpcError(self::INVALID_PARAMS, 'Invalid params', [
+            'type' => 'https://goldziher.github.io/spikard/errors/validation-error',
+            'title' => 'Request Validation Failed',
+            'status' => 422,
+            'detail' => $detail,
+        ]);
     }
 }
 {% endif %}

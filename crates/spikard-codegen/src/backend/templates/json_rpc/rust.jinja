@@ -199,9 +199,18 @@ fn named(
             .zip(params)
             .map(|(name, value)| ((*name).to_owned(), value.clone()))
             .collect()),
-        Some(_) => Err(JsonRpcError::new(INVALID_PARAMS, "Invalid params")
-            .with_data("The method does not accept params of this structure")),
+        Some(_) => Err(invalid_params("The method does not accept params of this structure")),
     }
+}
+
+/// The error for params that do not fit the method. Its data is a problem document of RFC 9457.
+fn invalid_params(detail: &str) -> JsonRpcError {
+    JsonRpcError::new(INVALID_PARAMS, "Invalid params").with_data(serde_json::json!({
+        "type": "https://goldziher.github.io/spikard/errors/validation-error",
+        "title": "Request Validation Failed",
+        "status": 422,
+        "detail": detail,
+    }))
 }
 {% else %}
 async fn call(_handlers: &impl Handlers, _method: &str, _params: Option<&Value>) -> Result<Value, JsonRpcError> {
@@ -211,8 +220,7 @@ async fn call(_handlers: &impl Handlers, _method: &str, _params: Option<&Value>)
 {% if typed %}
 
 fn read<T: DeserializeOwned>(params: Map<String, Value>) -> Result<T, JsonRpcError> {
-    serde_json::from_value(Value::Object(params))
-        .map_err(|error| JsonRpcError::new(INVALID_PARAMS, "Invalid params").with_data(error.to_string()))
+    serde_json::from_value(Value::Object(params)).map_err(|error| invalid_params(&error.to_string()))
 }
 {% endif %}
 {% if results %}
@@ -238,6 +246,8 @@ pub fn build_app(handlers: impl Handlers) -> Result<App, AppError> {
             async move {
                 let answer = match message {
                     Ok(message) => dispatch(&*handlers, &message).await,
+                    // Only for a body without a JSON content type. The server itself refuses malformed
+                    // `application/json` with an HTTP 400 problem document.
                     Err(_) => Some(reply(None, Err(JsonRpcError::new(PARSE_ERROR, "Parse error")))),
                 };
                 respond(answer)
