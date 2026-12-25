@@ -760,7 +760,9 @@ run = ["uv sync --all-extras", "uv run pytest -v"]
 [tasks."test-apps:node"]
 description = "Run Node.js published package test app"
 dir = "test_apps/node"
-run = ["pnpm install --ignore-workspace", "pnpm test"]
+# ~keep The app has its own pnpm-workspace.yaml, which exempts our new packages from the minimum release age. pnpm skips
+# ~keep that file with --ignore-workspace. The lockfile cannot match a version that CI writes into package.json.
+run = ["pnpm install --no-frozen-lockfile", "pnpm test"]
 
 [tasks."test-apps:ruby"]
 description = "Run Ruby published package test app"
@@ -820,7 +822,7 @@ run = ["rm -rf zig-pkg .zig-cache", "python3 ../../scripts/ci/zig-inject-dep-has
 [tasks."test-apps:wasm"]
 description = "Run WASM published package test app"
 dir = "test_apps/wasm"
-run = ["cd ../rust && cargo build --release --bin mock-server", "pnpm install --ignore-workspace", "pnpm test"]
+run = ["cd ../rust && cargo build --release --bin mock-server", "pnpm install --no-frozen-lockfile", "pnpm test"]
 
 [tasks."test-apps:kotlin"]
 description = "Run Kotlin published package test app"
