@@ -205,6 +205,18 @@ impl From<Value> for HttpResponse {
     }
 }
 
+/// A response of the `http` crate keeps its status, headers and bytes.
+impl From<http::Response<Bytes>> for HttpResponse {
+    fn from(response: http::Response<Bytes>) -> Self {
+        let (parts, body) = response.into_parts();
+        Self {
+            status: parts.status,
+            headers: parts.headers,
+            body: ResponseBody::Bytes(body),
+        }
+    }
+}
+
 /// A problem is an `application/problem+json` response with the status of the problem.
 impl From<ProblemDetails> for HttpResponse {
     fn from(problem: ProblemDetails) -> Self {
@@ -307,6 +319,19 @@ mod tests {
         let response = HttpResponse::from(json!([1]));
         assert_eq!(response.status(), StatusCode::OK);
         assert!(matches!(response.body(), ResponseBody::Json(value) if *value == json!([1])));
+    }
+
+    #[test]
+    fn a_response_of_the_http_crate_keeps_its_parts() {
+        let response = http::Response::builder()
+            .status(StatusCode::CREATED)
+            .header(CONTENT_TYPE, "application/json")
+            .body(Bytes::from_static(b"{}"))
+            .expect("valid response");
+        let response = HttpResponse::from(response);
+        assert_eq!(response.status(), StatusCode::CREATED);
+        assert_eq!(content_type(&response), "application/json");
+        assert!(matches!(response.body(), ResponseBody::Bytes(body) if body.as_ref() == b"{}"));
     }
 
     #[test]
