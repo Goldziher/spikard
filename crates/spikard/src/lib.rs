@@ -222,9 +222,14 @@ impl App {
     where
         H: IntoHandler + 'static,
     {
-        let metadata = builder.into_metadata();
+        let mut metadata = builder.into_metadata();
         let route = Route::from_metadata(metadata.clone(), &self.registry).map_err(AppError::Route)?;
         check_tool(&route)?;
+        // ~keep The OpenAPI document shows what the route validates, which includes the placeholders of its path.
+        metadata.parameter_schema = route
+            .parameter_validator
+            .as_ref()
+            .map(|validator| validator.schema().clone());
         let handler = handler.into_handler();
         self.routes.push((route, handler));
         self.metadata.push(metadata);
