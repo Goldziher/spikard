@@ -1,0 +1,37 @@
+{
+  "name": "Hook Mutation Reaches Handler",
+  "description": "Test that the handler receives a request header that an onRequest hook replaced",
+  "category": "lifecycle_hooks",
+  "handler": {
+    "route": "/api/test-hook-mutation",
+    "method": "GET",
+    "middleware": {
+      "lifecycle_hooks": {
+        "on_request": [
+          {
+            "name": "tenant_resolver",
+            "handler": "set_tenant_header",
+            "config": {
+              "header": "x-tenant",
+              "value": "north"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/test-hook-mutation",
+    "headers": {
+      "x-tenant": "sent-by-the-client"
+    }
+  },
+  "expected_response": {
+    "status_code": 200,
+    "body": {
+      "message": "Hook mutation received",
+      "tenant": "north"
+    }
+  }
+}

@@ -458,6 +458,11 @@
               "optional": true
             }
           }
+        },
+        "middleware": {
+          "request_timeout": {
+            "seconds": 1
+          }
         }
       },
       "request": {
