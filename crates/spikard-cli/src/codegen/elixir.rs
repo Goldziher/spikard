@@ -1256,7 +1256,7 @@ mod tests {
     use super::*;
     use openapiv3::{Info, Paths};
     use serde_json::json;
-    use spikard_http::{ParameterValidator, SchemaValidator};
+    use spikard_core::{ParameterValidator, SchemaValidator};
     use std::collections::HashMap;
 
     #[test]
