@@ -186,7 +186,7 @@ impl RateLimiter {
 
     fn reserve_slot(&self) -> bool {
         self.client_count
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < self.max_keys).then_some(count + 1)
             })
             .is_ok()
