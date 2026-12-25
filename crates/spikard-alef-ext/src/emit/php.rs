@@ -46,6 +46,15 @@ const CONFIG_M4_FIXED_HEAD: &str = r#"if test "$PHP_SPIKARD_PHP" != "no"; then
   PHP_ADD_BUILD_DIR([.])
 "#;
 
+/// The cargo command as alef 1.0.3 renders it.
+///
+/// The whole of `crates/spikard-php/src/lib.rs` is gated on the `extension-module` feature, which is not a default
+/// feature. Without it cargo builds a library that has no `get_module` symbol, and PHP cannot load it.
+const CONFIG_M4_STOCK_BUILD: &str = "cargo build --release)";
+
+/// The working replacement for [`CONFIG_M4_STOCK_BUILD`].
+const CONFIG_M4_FIXED_BUILD: &str = "cargo build --release --features extension-module)";
+
 /// Repair the `config.m4` alef renders so a PIE source build runs cargo and keeps its library.
 ///
 /// The committed `config.m4` carries no alef marker, so alef never overwrites it. This rewrite
@@ -55,12 +64,17 @@ pub fn wire_config_m4(files: &mut [GeneratedFile]) {
         if file.path.file_name().and_then(|n| n.to_str()) != Some("config.m4") {
             continue;
         }
-        if file.content.contains(CONFIG_M4_STOCK_HEAD) {
-            file.content = file.content.replacen(CONFIG_M4_STOCK_HEAD, CONFIG_M4_FIXED_HEAD, 1);
-        } else if !file.content.contains(CONFIG_M4_FIXED_HEAD) {
-            tracing::warn!(
-                "config.m4 no longer matches the alef template this extension repairs; review wire_config_m4"
-            );
+        for (stock, fixed) in [
+            (CONFIG_M4_STOCK_HEAD, CONFIG_M4_FIXED_HEAD),
+            (CONFIG_M4_STOCK_BUILD, CONFIG_M4_FIXED_BUILD),
+        ] {
+            if file.content.contains(stock) {
+                file.content = file.content.replacen(stock, fixed, 1);
+            } else if !file.content.contains(fixed) {
+                tracing::warn!(
+                    "config.m4 no longer matches the alef template this extension repairs; review wire_config_m4"
+                );
+            }
         }
     }
 }
@@ -202,6 +216,15 @@ fi
     #[test]
     fn repaired_config_m4_is_left_unchanged() {
         assert_eq!(wire("config.m4", COMMITTED_CONFIG_M4), COMMITTED_CONFIG_M4);
+    }
+
+    #[test]
+    fn config_m4_builds_the_feature_the_extension_is_gated_on() {
+        let manifest = include_str!("../../../spikard-php/Cargo.toml");
+        let library = include_str!("../../../spikard-php/src/lib.rs");
+        assert!(manifest.contains("\nextension-module = []\n"));
+        assert!(library.contains("#![cfg(feature = \"extension-module\")]"));
+        assert!(COMMITTED_CONFIG_M4.contains("cargo build --release --features extension-module)"));
     }
 
     #[test]
