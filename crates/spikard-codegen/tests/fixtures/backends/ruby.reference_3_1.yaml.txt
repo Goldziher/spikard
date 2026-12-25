@@ -186,6 +186,19 @@ module Refusals
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.get("/shipments", middleware: { jwt_auth: SECURITY.bearer_auth }) do
   Handlers.list_shipments
@@ -194,13 +207,13 @@ APP.post("/shipments", body: NewShipment, middleware: { jwt_auth: SECURITY.beare
   refusal = Refusals.refusal(Handlers.authorize_api_key_auth(request, []))
   next refusal if refusal
 
-  Handlers.create_shipment(body)
+  Answers.answer(201, Handlers.create_shipment(body))
 end
 APP.head("/shipments/{shipment_id}/label") do |shipment_id:|
-  Handlers.head_shipments_shipment_id_label(shipment_id: shipment_id)
+  Answers.answer(204, Handlers.head_shipments_shipment_id_label(shipment_id: shipment_id))
 end
 APP.put("/shipments/{shipment_id}/label") do |shipment_id:|
-  Handlers.upload_label(shipment_id: shipment_id)
+  Answers.answer(204, Handlers.upload_label(shipment_id: shipment_id))
 end
 
 APP.run if $PROGRAM_NAME == __FILE__

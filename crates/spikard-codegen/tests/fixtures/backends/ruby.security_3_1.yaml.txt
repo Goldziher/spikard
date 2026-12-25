@@ -41,7 +41,7 @@ module Handlers
 
   # Needs the token and the API key together.
   #
-  # The documented status is 200.
+  # The documented status is 201.
   def replace_report(_body, report_id:)
     raise NotImplementedError
   end
@@ -156,6 +156,19 @@ module Refusals
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.get("/health") do
   Handlers.health
@@ -170,7 +183,7 @@ APP.get("/reports", middleware: { api_key_auth: Spikard::ApiKeyAuthConfig.new(en
   Handlers.reports
 end
 APP.put("/reports/{report_id}", body: Reply, middleware: { jwt_auth: SECURITY.bearer_auth, api_key_auth: Spikard::ApiKeyAuthConfig.new(enabled: true, keys: SECURITY.api_key, header_name: "X-Reports-Key") }) do |body, report_id:|
-  Handlers.replace_report(body, report_id: report_id)
+  Answers.answer(201, Handlers.replace_report(body, report_id: report_id))
 end
 APP.get("/feed") do
   Handlers.feed

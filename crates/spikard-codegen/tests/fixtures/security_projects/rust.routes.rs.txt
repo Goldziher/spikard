@@ -29,7 +29,7 @@ pub trait Handlers: Send + Sync + 'static {
     ///
     /// - `reportId`, from the path
     ///
-    /// The documented status is 200.
+    /// The documented status is 201.
     fn replace_report(&self, context: RequestContext) -> impl Future<Output = HandlerResult> + Send;
 
     /// Credentials are optional.

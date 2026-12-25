@@ -50,7 +50,7 @@ pub async fn reports(_context: RequestContext) -> HandlerResult {
 ///
 /// # Errors
 ///
-/// Always answers 501 until it is implemented. The documented status is 200.
+/// Always answers 501 until it is implemented. The documented status is 201.
 pub async fn replace_report(_context: RequestContext) -> HandlerResult {
     not_implemented()
 }

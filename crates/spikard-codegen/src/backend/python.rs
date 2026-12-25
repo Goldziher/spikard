@@ -51,6 +51,7 @@ pub(super) const MSGSPEC: Profile = Profile {
         "Security",
         "TYPE_CHECKING",
         "TypeAlias",
+        "TypeVar",
         "UUID",
     ],
     reserved_functions: &[

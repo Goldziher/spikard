@@ -175,12 +175,25 @@ module Handlers
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.get("/pets") do
   Handlers.list_pets
 end
 APP.post("/pets", body: CreatePetRequest) do |body|
-  Handlers.create_pet(body)
+  Answers.answer(201, Handlers.create_pet(body))
 end
 APP.get("/pets/{pet_id}") do |pet_id:|
   Handlers.get_pet_by_id(pet_id: pet_id)
@@ -189,13 +202,13 @@ APP.put("/pets/{pet_id}", body: UpdatePetRequest) do |body, pet_id:|
   Handlers.update_pet(body, pet_id: pet_id)
 end
 APP.delete("/pets/{pet_id}") do |pet_id:|
-  Handlers.delete_pet(pet_id: pet_id)
+  Answers.answer(204, Handlers.delete_pet(pet_id: pet_id))
 end
 APP.get("/users") do
   Handlers.list_users
 end
 APP.post("/users", body: CreateUserRequest) do |body|
-  Handlers.create_user(body)
+  Answers.answer(201, Handlers.create_user(body))
 end
 APP.get("/users/{user_id}") do |user_id:|
   Handlers.get_user_by_id(user_id: user_id)

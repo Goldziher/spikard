@@ -76,12 +76,25 @@ module Handlers
   end
 end
 
+# The answers with another status than 200.
+module Answers
+  module_function
+
+  # The answer with the documented status. A handler that returns a Hash with +:status_code+, +:content+
+  # and +:headers+ chooses the status itself.
+  def answer(status, result)
+    return result if result.is_a?(Hash) && %i[status_code content headers].all? { |key| result.key?(key) }
+
+    { status_code: status, content: result, headers: {} }
+  end
+end
+
 APP = Spikard::App.new
 APP.post("/pets", body: Pet) do |body|
-  Handlers.create_pet(body)
+  Answers.answer(201, Handlers.create_pet(body))
 end
 APP.post("/adoptions", body: Adoption) do |body|
-  Handlers.create_adoption(body)
+  Answers.answer(201, Handlers.create_adoption(body))
 end
 
 APP.run if $PROGRAM_NAME == __FILE__

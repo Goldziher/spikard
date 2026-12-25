@@ -266,9 +266,11 @@ async def post_todos(
     body: CreateTodoRequest,
 ) -> Todo:
     """Create todo"""
-    # The documented status is 201.
+    # The documented status is 201: `return _answer(201, value)`.
     raise NotImplementedError
 ```
+
+In the files that `--output` writes, the Python and Ruby routes set the documented status themselves. A handler that returns a response object, or in Ruby a hash with `status_code`, `content` and `headers`, chooses its own. TypeScript and Rust handlers always return the status.
 
 ### Integration Example
 
