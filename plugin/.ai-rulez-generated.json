@@ -1,6 +1,6 @@
 {
   "schema_version": "v1",
-  "source_hash": "blake3:a3c872e0a42ed95d0b02e2deda857b3dd377d4e5d19cc051a131b8fd90abbe0a",
+  "source_hash": "blake3:254c9c3e9bda5c95a10c653459a3bb5999213aaac072757c667c6e643a020f4b",
   "outputs": {
     ".claude-plugin/plugin.json": {
       "content_hash": "blake3:e6ff952cf64dde227c3d49fee42a2a72897c93baae72cc9e5b57ad9b5f7f2390",
@@ -27,7 +27,7 @@
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     ".cursor-plugin/skills/spikard/references/other-languages.md": {
@@ -83,7 +83,7 @@
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     ".hermes/package/src/spikard_hermes_plugin/skills/spikard/references/other-languages.md": {
@@ -131,7 +131,7 @@
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     ".hermes/plugins/spikard/skills/spikard/references/other-languages.md": {
@@ -183,7 +183,7 @@
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     ".opencode/skills/spikard/references/other-languages.md": {
@@ -219,7 +219,7 @@
       "mode": "0644"
     },
     ".pi/skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     ".pi/skills/spikard/references/other-languages.md": {
@@ -279,7 +279,7 @@
       "mode": "0644"
     },
     "skills/spikard/references/mcp-tools.md": {
-      "content_hash": "blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7",
+      "content_hash": "blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5",
       "mode": "0644"
     },
     "skills/spikard/references/other-languages.md": {

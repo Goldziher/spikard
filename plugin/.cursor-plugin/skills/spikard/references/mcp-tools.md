@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:34784b5af8b8f2e044b0a0872261d40cad50db43f7d03017b610d81f5d485bd7
-Source-Hash: blake3:a3c872e0a42ed95d0b02e2deda857b3dd377d4e5d19cc051a131b8fd90abbe0a
+Content-Hash: blake3:d5afeaf30c86f8bb15da427c5fdefbe0e65344c6b6ed9d0df801de69c8a9fac5
+Source-Hash: blake3:254c9c3e9bda5c95a10c653459a3bb5999213aaac072757c667c6e643a020f4b
 Schema-Version: v1
 -->
 
@@ -15,7 +15,7 @@ spikard mcp
 
 The server needs a project root: the roots of the client, `--root`, or a `spikard.toml` in the working directory. Every path in a call is relative to it, and a path that leaves it is refused. `--transport http` serves over HTTP with a bearer token instead.
 
-`tools/list` of the running server is authoritative. A parameter without `(required)` is optional. An error has the form that [codegen.md](codegen.md#errors) shows.
+The tool list of the running server is authoritative. A parameter without `(required)` is optional. An error has the form that [codegen.md](codegen.md#errors) shows.
 
 ## Common parameters
 
