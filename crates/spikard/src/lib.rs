@@ -29,7 +29,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::routing::get as axum_get;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
-use spikard_core::{RouteTool, di};
+use spikard_core::{RouteTool, ToolError, di, tool_definitions};
 pub use spikard_core::{ToolAnnotations, ToolDefinition, ToolInfo};
 pub use spikard_graphql::{
     FullSchemaConfig, GraphQLRouteConfig, QueryMutationConfig, QueryOnlyConfig, SchemaConfig, schema_full,
@@ -217,7 +217,7 @@ impl App {
     /// # Errors
     ///
     /// Returns an error if route construction fails, or if the route has tool metadata that is not valid or
-    /// that the route cannot carry.
+    /// that the route cannot carry. Two routes with the same tool name are an error when the router is built.
     pub fn route<H>(&mut self, builder: RouteBuilder, handler: H) -> std::result::Result<&mut Self, AppError>
     where
         H: IntoHandler + 'static,
@@ -350,18 +350,9 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if server or router construction fails.
+    /// Returns an error if server or router construction fails, or if two routes have the same tool name.
     pub fn into_router(self) -> std::result::Result<axum::Router, AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        let router = Server::with_handlers_and_metadata(config, routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
-        Ok(router)
+        self.into_router_and_config().map(|(router, _)| router)
     }
 
     /// Decompose the application into its Axum router and server configuration.
@@ -372,7 +363,7 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if router construction fails.
+    /// Returns an error if router construction fails, or if two routes have the same tool name.
     pub fn into_router_and_config(self) -> std::result::Result<(axum::Router, ServerConfig), AppError> {
         let Self {
             config,
@@ -381,6 +372,7 @@ impl App {
             attached_routers,
             ..
         } = self;
+        check_tools(&config, &routes)?;
         let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
         let router = merge_attached_routers(router, attached_routers);
         Ok((router, config))
@@ -394,37 +386,56 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Returns an error if server construction or execution fails.
+    /// Returns an error if server construction or execution fails, or if two routes have the same tool name.
     pub async fn run(self) -> std::result::Result<(), AppError> {
-        let Self {
-            config,
-            routes,
-            metadata,
-            attached_routers,
-            ..
-        } = self;
-        let route_count = routes.len() + attached_routers.len();
-        let router = Server::with_handlers_and_metadata(config.clone(), routes, metadata).map_err(AppError::Server)?;
-        let router = merge_attached_routers(router, attached_routers);
+        let route_count = self.routes.len() + self.attached_routers.len();
+        let (router, config) = self.into_router_and_config()?;
         Server::run_with_route_count(router, config, route_count)
             .await
             .map_err(|err| AppError::Server(err.to_string()))
     }
 }
 
-/// Check the tool metadata of a route.
+/// Derive the tool of `route`. `None` if the route is not a tool.
+fn route_tool(
+    route: &Route,
+    server_api_key: Option<&ApiKeyConfig>,
+) -> Option<std::result::Result<RouteTool, ToolError>> {
+    let info = route.tool.as_ref()?;
+    let api_keys: Vec<&ApiKeyConfig> = server_api_key.into_iter().chain(route.api_key_auth.as_ref()).collect();
+    let headers: Vec<String> = api_keys
+        .iter()
+        .map(|config| config.effective_header_name().to_ascii_lowercase())
+        .collect();
+    let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+    let query: Vec<&str> = api_keys
+        .iter()
+        .filter_map(|config| config.query_parameter.as_deref())
+        .collect();
+    Some(RouteTool::from_route(route, info, &headers, &query))
+}
+
+/// Check the tool metadata of a route on its own.
 ///
 /// The API key names of the server are not known yet, because [`App::config`] can follow the route.
+/// [`check_tools`] repeats the check with them.
 fn check_tool(route: &Route) -> std::result::Result<(), AppError> {
-    let Some(info) = &route.tool else {
-        return Ok(());
-    };
-    let api_key = route.api_key_auth.as_ref();
-    let header = api_key.map(|config| config.effective_header_name().to_ascii_lowercase());
-    let query = api_key.and_then(|config| config.query_parameter.as_deref());
-    RouteTool::from_route(route, info, header.as_deref().as_slice(), query.as_slice())
+    route_tool(route, None)
+        .transpose()
         .map(drop)
         .map_err(|error| AppError::Route(error.to_string()))
+}
+
+/// Check the tools of all routes together: each one with the API key names of the server, and that no two have the
+/// same name.
+fn check_tools(config: &ServerConfig, routes: &[(Route, Arc<dyn Handler>)]) -> std::result::Result<(), AppError> {
+    let failure = |error: ToolError| AppError::Server(error.to_string());
+    let tools = routes
+        .iter()
+        .filter_map(|(route, _)| route_tool(route, config.api_key_auth.as_ref()))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(failure)?;
+    tool_definitions(&tools).map(drop).map_err(failure)
 }
 
 fn merge_attached_routers(router: AxumRouter, attached_routers: Vec<AxumRouter>) -> AxumRouter {
