@@ -5,18 +5,21 @@ standard output and to the GitHub step summary. `.codecov.yml` holds the thresho
 
 usage: rust_coverage.py LCOV_FILE
 
-The status is that of cargo if it is not 0. It is 1 when a core crate has no covered line, and when a workspace
-crate is in neither list below, so a new crate cannot be missing from the report unnoticed.
+cargo-nextest runs the tests, and rust_tests.py compares them with those that cargo knows.
+
+The status is that of cargo if it is not 0. It is 1 when a test did not run, when a core crate has no covered line, and
+when a workspace crate is in neither list below, so a new crate cannot be missing from the report unnoticed.
 """
 
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import tomllib
 from collections import defaultdict
 from pathlib import Path
+
+import rust_tests
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -118,8 +121,14 @@ def main(argv: list[str]) -> int:
     # A report of an earlier run would hide that this one wrote none. ~keep
     output.unlink(missing_ok=True)
     packages = [argument for name in CORE_CRATES for argument in ("--package", name)]
-    command = ["cargo", "llvm-cov", "--locked", "--no-fail-fast", *packages, "--lcov", "--output-path", str(output)]
-    status = subprocess.run(command, cwd=ROOT, check=False).returncode
+    if not rust_tests.nextest_is_installed():
+        print(f"::error::{rust_tests.INSTALL}", file=sys.stderr)
+        return 1
+    selection = ["--locked", "--tests", *packages]
+    report_to = ["--lcov", "--output-path", str(output)]
+    status = rust_tests.run(["cargo", "llvm-cov", "nextest", "--no-fail-fast", *selection, *report_to])
+    # `--no-report` keeps the instrumented build, so the list compiles nothing again. ~keep
+    status = status or rust_tests.check("Core crates", ["cargo", "llvm-cov", "test", "--no-report", *selection])
     if status:
         return status
     if not output.is_file():
