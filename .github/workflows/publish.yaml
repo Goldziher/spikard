@@ -1,4 +1,6 @@
 name: Publish Release
+run-name: >-
+  Publish ${{ github.ref_name }}${{ inputs.rehearsal_id && format(' ({0})', inputs.rehearsal_id) || '' }}
 
 # ~keep The stages of ADR 0036. docs/contributing/releasing.md describes them and how to recover from a failure.
 #
@@ -17,6 +19,11 @@ on:
         required: false
         type: boolean
         default: false
+      rehearsal_id:
+        description: "Shown in the title of the run; release-rehearsal.yaml finds the run it started by it"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
