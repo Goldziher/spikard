@@ -104,7 +104,8 @@ node = "win32-arm64-msvc"
 nuget = "win-arm64"
 
 # ---- Bindings ----------------------------------------------------------------------------------
-# tier: ADR 0026.
+# tier: only for an entry that is no language binding. The tier of a language (ADR 0026) is the `tier` field under
+#   `[crates.readme.languages.<language>]` in alef.toml, and nowhere else.
 # build_job: the job in publish.yaml whose matrix has one leg per target. test_job: the job that loads the
 #   artifact on each required target before anything is published; every Tier 1 binding needs one. The job of
 #   another binding covers all its targets.
@@ -120,7 +121,6 @@ nuget = "win-arm64"
 
 [bindings.python]
 label = "Python"
-tier = 1
 build_job = "build-python"
 test_job = "test-python-wheels"
 runtimes = ["3.11", "3.12", "3.13", "3.14"]
@@ -129,7 +129,6 @@ glibc = "2.17"
 
 [bindings.node]
 label = "TypeScript / Node"
-tier = 1
 build_job = "build-node"
 test_job = "test-node-bindings"
 runtimes = ["22", "24"]
@@ -139,7 +138,6 @@ extra = ["aarch64-pc-windows-msvc"]
 
 [bindings.ruby]
 label = "Ruby"
-tier = 1
 build_job = "build-ruby"
 test_job = "test-ruby-gems"
 matrix_names = { gem_platform = "gem" }
@@ -150,7 +148,6 @@ note = "The platform gems hold a Ruby 4.0 extension. Ruby 3.3 and 3.4 install th
 
 [bindings.php]
 label = "PHP"
-tier = 2
 build_job = "build-php"
 runtimes = ["8.3", "8.4", "8.5"]
 published_test = { job = "test-php", axis = "php-version" }
@@ -167,7 +164,6 @@ x86_64-pc-windows-msvc = "ext-php-rs needs the unstable `abi_vectorcall` Rust fe
 
 [bindings.elixir]
 label = "Elixir"
-tier = 2
 build_job = "build-elixir"
 runtimes = ["1.17", "1.18"]
 published_test = { job = "test-elixir", axis = "elixir-version" }
@@ -179,7 +175,6 @@ assets = ["{prefix}spikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.g
 
 [bindings.go]
 label = "Go"
-tier = 2
 build_job = "build-go-ffi"
 test_job = "test-go-setup"
 matrix_names = { platform = "native" }
@@ -193,7 +188,6 @@ assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-
 
 [bindings.java]
 label = "Java"
-tier = 2
 build_job = "build-java-natives"
 matrix_names = { classifier = "native" }
 runtimes = ["25"]
@@ -202,7 +196,6 @@ glibc = "2.28"
 
 [bindings.csharp]
 label = "C#"
-tier = 2
 build_job = "build-csharp-natives"
 matrix_names = { rid = "nuget" }
 runtimes = ["10.0"]
@@ -212,7 +205,6 @@ extra = ["x86_64-apple-darwin", "aarch64-pc-windows-msvc"]
 
 [bindings.c-ffi]
 label = "C"
-tier = 2
 build_job = "build-c-ffi"
 matrix_names = { platform = "native" }
 runtimes = []
@@ -221,7 +213,6 @@ assets = ["spikard-c-ffi-{version}-{native}.tar.gz"]
 
 [bindings.dart]
 label = "Dart"
-tier = 3
 build_job = "dart-server-natives"
 matrix_names = { rid = "dart" }
 runtimes = ["3.13"]
@@ -357,9 +348,8 @@ stage = "release"
 packages = ["Goldziher/homebrew-tap"]
 
 # ---- Languages ---------------------------------------------------------------------------------
-# One entry per row of docs/reference/support-matrix.md, by the names in templates/readme/partials/tier.md.jinja.
+# One entry per row of docs/reference/support-matrix.md, by the names of the languages in alef.toml.
 # natives: the entry of `bindings` whose prebuilt packages it uses. A language without one lists its `platforms`.
-# tier: only for a language that has no entry of its own in `bindings`.
 # runtime: what the minimum version in the package manifest belongs to.
 # otp: the oldest Erlang/OTP version. No manifest states it: Elixir 1.17 itself needs 25.
 # registry: where the package is published.
@@ -410,7 +400,6 @@ codegen = "none"
 
 # ~keep package-kotlin in publish.yaml puts no native library into the jar.
 [languages.kotlin]
-tier = 2
 platforms = ["none; load the C library"]
 runtime = "JVM"
 registry = "maven-kotlin"
@@ -436,7 +425,6 @@ codegen = "none"
 
 # ~keep The targets that swift-artifactbundle in publish.yaml builds.
 [languages.swift]
-tier = 3
 platforms = ["macOS arm64", "iOS arm64"]
 runtime = "Swift"
 registry = "swift"
@@ -444,14 +432,12 @@ codegen = "none"
 
 # ~keep package-zig in publish.yaml bundles the C packages.
 [languages.zig]
-tier = 3
 natives = "c-ffi"
 runtime = "Zig"
 registry = "github-release"
 codegen = "none"
 
 [languages.wasm]
-tier = 3
 platforms = ["any WebAssembly host"]
 runtime = "Node.js"
 registry = "npm-wasm"
@@ -459,7 +445,6 @@ codegen = "none"
 
 # ~keep The ABIs that build-android-natives in publish.yaml builds.
 [languages.kotlin_android]
-tier = 3
 platforms = ["Android arm64", "Android x86_64"]
 runtime = "Android API 24"
 registry = "maven-android"

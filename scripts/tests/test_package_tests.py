@@ -9,7 +9,6 @@ import os
 import re
 import sys
 import tempfile
-import tomllib
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,9 +17,10 @@ from unittest import mock
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/ci/python"))
+sys.path[:0] = [str(ROOT / "scripts/ci/python"), str(ROOT / "scripts/ci/release")]
 
 import package_tests  # noqa: E402
+import platforms  # noqa: E402
 from package_tests import SUITES, Counts  # noqa: E402
 
 WORKFLOW = ".github/workflows/ci-bindings.yaml"
@@ -194,7 +194,7 @@ class PackageTestsTests(unittest.TestCase):
 
 
 class BindingLegTests(unittest.TestCase):
-    """Check the legs of ci-bindings.yaml against the tiers of platforms.toml."""
+    """Check the legs of ci-bindings.yaml against the tiers of alef.toml."""
 
     def setUp(self) -> None:
         """Read the job."""
@@ -206,8 +206,8 @@ class BindingLegTests(unittest.TestCase):
 
     def test_every_tier_1_and_tier_2_leg_runs_its_package_tests(self) -> None:
         """Kotlin ships as an extension of the Java artifact, so platforms.toml has no entry for it."""
-        bindings = tomllib.loads((ROOT / "platforms.toml").read_text(encoding="utf-8"))["bindings"]
-        tested = {name for name, settings in bindings.items() if settings["tier"] < 3} - NOT_A_PACKAGE | {"kotlin"}
+        bindings = platforms.load(ROOT).bindings
+        tested = {name for name, binding in bindings.items() if binding.tier < 3} - NOT_A_PACKAGE | {"kotlin"}
         assert tested == set(SUITES)
         assert {language for language, leg in self.legs.items() if leg.get("package-tests")} == tested
         # ~keep The Rust leg runs only the E2E suite: ci-rust.yaml tests the crates.

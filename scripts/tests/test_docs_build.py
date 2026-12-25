@@ -62,11 +62,9 @@ support = "required"
 primary = false
 
 [bindings.python]
-tier = 1
 runtimes = ["3.11", "3.12"]
 
 [bindings.c-ffi]
-tier = 2
 runtimes = []
 
 [languages.python]
@@ -76,7 +74,6 @@ registry = "pypi"
 codegen = "guaranteed"
 
 [languages.typescript]
-tier = 1
 runtime = "Node"
 platforms = ["any"]
 registry = "npm"
@@ -231,8 +228,8 @@ class DocsTree(unittest.TestCase):
         self.write("templates/readme/partials/badges.html.jinja", "<badge>\n")
         self.write(
             "templates/readme/partials/tier.md.jinja",
-            '{% if language in ["python", "typescript"] %}\n>\n> **Binding tier 1.**\n'
-            '{% elif language == "ffi" %}\n>\n> **Binding tier 2: preview.**\n{% endif %}\n',
+            "{% if tier == 1 %}\n>\n> **Binding tier 1.**\n"
+            "{% elif tier == 2 %}\n>\n> **Binding tier 2: preview.**\n{% endif %}\n",
         )
         self.write(
             "templates/readme/root.md",
@@ -513,18 +510,10 @@ class DocsBuildTests(DocsTree):
         assert "ls 0.18.0" in self.read(f"target/docs-site/{GUIDE}")
 
     def test_files_that_disagree_fail(self) -> None:
-        """The release tables, the manifests, the tier notice and alef.toml state the same values."""
+        """The release tables, the manifests and alef.toml state the same values."""
         cases = (
             ("platforms.toml", 'runtimes = ["3.11", ', "runtimes = [", "python starts at 3.12"),
-            (
-                "platforms.toml",
-                "[bindings.python]\ntier = 1",
-                "[bindings.python]\ntier = 2",
-                "python is tier 1, but platforms.toml says 2",
-            ),
             ("alef.toml", 'package_name = "spikard"\n', 'package_name = "other"\n', "README names other, not spikard"),
-            ("alef.toml", "tier = 2", "tier = 3", "ffi is tier 2, but alef.toml says 3"),
-            ("alef.toml", "tier = 2\n", "", "alef.toml: the ffi README has no `tier`"),
             ("README.md", "<badge>", "<other>", "README.md: out of date"),
             (FACTS, "3.11", "3.10", f"{FACTS}: out of date"),
         )
@@ -536,9 +525,10 @@ class DocsBuildTests(DocsTree):
                 self.write(name, before)
 
     def test_missing_source_fails(self) -> None:
-        """Without the release tables or a manifest value there are no facts."""
+        """Without the release tables, a tier or a manifest value there are no facts."""
         for name, old, message in (
             ("platforms.toml", 'otp = "25"\n', "`languages.elixir` states no minimum `otp`"),
+            ("alef.toml", "tier = 2\n", "alef.toml: no `tier` for ffi"),
             ("scripts/ci/release/tier_versions.py", '"ffi", "php"', "TAG_VERSIONED must name languages"),
         ):
             before = self.read(name)

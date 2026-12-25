@@ -79,6 +79,8 @@ HEADING_RE = re.compile(r"^#### (?:SPIKARD)?(\w+)$")
 METHOD_RE = re.compile(r"^###### (?:static )?(\w+)\(")
 FIELD_RE = re.compile(r"^\| `(\w+)\??`")
 
+# The entries of `bindings` in platforms.toml that alef.toml names differently. ~keep
+NATIVE_LANGUAGES = {"node": "typescript", "c-ffi": "ffi"}
 # What a reader calls each kind of registry in platforms.toml. ~keep
 CHANNELS = {
     "pypi": "PyPI",
@@ -251,7 +253,7 @@ def load(root: Path) -> Matrix:
     fixtures = load_fixtures(root)
     tiers = docs_facts.language_tiers(root)
     if differ := tiers.keys() ^ definition["bindings"].keys():
-        raise FactError(f"{DEFINITION} and {docs_facts.TIERS} do not both list {', '.join(sorted(differ))}")
+        raise FactError(f"{DEFINITION} and {docs_facts.ALEF} do not both list {', '.join(sorted(differ))}")
     bindings = []
     for key, entry in definition["bindings"].items():
         suite = None
@@ -355,12 +357,15 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
         raise FactError(f"{docs_facts.PLATFORMS}: has no `languages`, which the support matrix lists")
     facts = docs_facts.load(root)
     tag_versioned = docs_facts.tag_versioned(root)
+    tiers = docs_facts.language_tiers(root)
     rows = []
     for binding in matrix.bindings:
         entry = data["languages"].get(binding.key)
         if entry is None:
             raise FactError(f"{docs_facts.PLATFORMS}: `languages` has no {binding.key}")
-        built = data["bindings"].get(entry.get("natives", ""))
+        natives = entry.get("natives", "")
+        built = data["bindings"].get(natives)
+        native_tier = tiers.get(NATIVE_LANGUAGES.get(natives, natives), binding.tier)
         if not built and "platforms" not in entry:
             raise FactError(f"{docs_facts.PLATFORMS}: `languages.{binding.key}` names neither natives nor platforms")
         rows.append(
@@ -368,7 +373,7 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
                 binding.label,
                 str(binding.tier),
                 runtime_cell(binding.key, entry["runtime"], facts),
-                ", ".join(entry["platforms"] if "platforms" in entry else target_labels(data["targets"], built)),
+                ", ".join(entry.get("platforms") or target_labels(data["targets"], built, native_tier)),
                 install_channel(root, entry, data["registries"], binding.key),
                 entry["codegen"],
                 published_version(binding.key, binding.tier, tag_versioned),
@@ -378,11 +383,11 @@ def bindings_table(root: Path, matrix: Matrix) -> str:
     return table([*header, "Published version from 1.0.0"], rows)
 
 
-def target_labels(targets: dict, built: dict) -> list[str]:
+def target_labels(targets: dict, built: dict, tier: int) -> list[str]:
     """The platforms a binding is built for: the rule of binding_targets in scripts/ci/release/platforms.py."""
     labels = []
     for triple, target in targets.items():
-        default = target["support"] == "required" if built["tier"] == TIER_1 else target["primary"]
+        default = target["support"] == "required" if tier == TIER_1 else target["primary"]
         if triple in built.get("extra", []) or (default and triple not in built.get("unsupported", {})):
             labels.append(target["label"])
     return labels

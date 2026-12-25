@@ -214,9 +214,9 @@ class CheckPlatformsTests(unittest.TestCase):
 
     def test_a_tier_1_binding_cannot_leave_a_target_out(self) -> None:
         """`unsupported` is for Tier 2 and Tier 3."""
-        settings = {"tier": 1, "unsupported": {"x86_64-pc-windows-msvc": "reason"}}
+        settings = {"unsupported": {"x86_64-pc-windows-msvc": "reason"}}
         try:
-            platforms.binding_targets("sample", settings, MATRIX.targets)
+            platforms.binding_targets("sample", 1, settings, MATRIX.targets)
         except platforms.PlatformError as error:
             message = str(error)
         else:
