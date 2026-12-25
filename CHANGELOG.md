@@ -109,7 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Rust):** `WebSocketHandler` has `on_open`, `on_message` and `on_close`, and sends through a `WebSocketSender`. `SseEventProducer::next_event` and `on_disconnect` take `&mut self`; `on_connect` is gone, use the factory.
 - **Breaking (Rust):** a WebSocket handler gets every message as it arrived, binary messages and text that is not JSON included. `WebSocketRoute::format(MessageFormat::Json)` or a schema makes a route accept JSON text only; the client then gets a problem document for any other message.
 - **Breaking:** a WebSocket connection that ends because its handler failed has close code 1011 with an empty reason. The reason was `internal error`.
-- A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown` if there is time for it.
+- A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown`, unless it takes no data for half a second.
+- **Breaking:** the answer to a request or a message that does not match its schema lists at most the first 100 failures, or fewer when their locations and messages are longer than 64 KiB.
 - **Breaking:** an SSE event that does not match the schema of its route is not sent. The client got `data: validation_error` in its place. The server logs the location and the kind of each failure, without the data, and the stream goes on.
 - **Breaking (CLI):** the Rust skeleton of `spikard generate asyncapi` registers a factory for each channel, and `register_asyncapi_routes` and `build_app` return a `Result`. A WebSocket message that does not match the generated type gets a problem document; it had no answer before.
 

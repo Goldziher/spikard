@@ -40,5 +40,6 @@ In `Enforce` mode, a mismatch runs the `on_error` hooks and not the `on_response
 
 - An error is an RFC 9457 problem document with a stable `code`; see [HTTP Errors](../errors.md)
 - Clear pointer paths to failing fields and one status for each kind of failure: 422 when a request does not match its schema, 400 when its syntax is malformed, 500 for an unhandled failure
+- `errors` lists the first 100 failures, or fewer when their locations and messages are longer than 64 KiB
 
 For implementation notes and trade-offs, see [ADR 0003](../adr/0003-validation-and-fixtures.md).

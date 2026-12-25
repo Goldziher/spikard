@@ -33,7 +33,8 @@ A server that is told to stop ends in this order:
 All of this has to fit in `shutdown_timeout_ms`, 30 seconds by default. After that the server aborts what is left and
 reports an error: `ServerError::DrainTimeout` with the number of aborted connections, or `ServerError::Background` for
 tasks. A second signal aborts at once. A call of a WebSocket handler or an SSE producer that still runs is dropped. The
-server then waits for up to one second for the last calls, `on_close` and `on_disconnect`.
+server then waits for up to one second for the last calls, `on_close` and `on_disconnect`. A WebSocket client gets a
+close frame with code 1001, if it takes the data within half a second.
 
 An open event stream or WebSocket therefore delays the end until the timeout. Close such connections in your handler if
 the server has to end sooner.
