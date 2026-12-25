@@ -49,7 +49,7 @@ PINNED = f"actions/checkout@{SHA} # v7.0.1"
 
 def workflow(uses: str = PINNED, *, trigger: str = "  pull_request:\n", needs: str = "[changes, build]") -> str:
     return (
-        f"name: Sample\non:\n{trigger}jobs:\n"
+        f"name: Sample\non:\n{trigger}permissions:\n  contents: read\njobs:\n"
         "  changes:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: 'true'\n"
         f"  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: {uses}\n"
         f"  ci-ok:\n    if: always()\n    needs: {needs}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n"
@@ -96,7 +96,7 @@ class CheckWorkflowsTests(unittest.TestCase):
             with self.subTest(reference=reference):
                 result = run_check(workflow(reference))
                 assert result.returncode == 1
-                assert f"sample.yaml:14: {reference} is not pinned" in result.stderr
+                assert f"sample.yaml:16: {reference} is not pinned" in result.stderr
 
     def test_rejects_an_input_pasted_into_a_run_script(self) -> None:
         """A run script with an inputs expression fails; the same value passed through env passes."""
@@ -104,7 +104,7 @@ class CheckWorkflowsTests(unittest.TestCase):
             with self.subTest(expression=expression):
                 result = run_check(workflow().replace("run: 'true'", f'run: echo "{expression}"', 1))
                 assert result.returncode == 1
-                assert f"sample.yaml:9: {expression} is pasted into a run script" in result.stderr
+                assert f"sample.yaml:11: {expression} is pasted into a run script" in result.stderr
         through_env = workflow().replace("run: 'true'", "run: 'true'\n        env:\n          V: ${{ inputs.v }}", 1)
         assert run_check(through_env).returncode == 0
 
@@ -152,6 +152,19 @@ class CheckWorkflowsTests(unittest.TestCase):
                 result = run_check(workflow().replace("    timeout-minutes: 5\n", limit, 1))
                 assert result.returncode == 1
                 assert f"job changes may run for {minutes} minutes" in result.stderr
+
+    def test_rejects_a_write_permission_for_every_job(self) -> None:
+        """Only a job grants a write, and a missing block means the default of the repository."""
+        for block, message in (
+            ("permissions:\n  contents: write\n", "the workflow grants contents: write to every job"),
+            ("permissions: write-all\n", "must declare its permissions as a mapping, found 'write-all'"),
+            ("", "must declare its permissions as a mapping, found None"),
+        ):
+            with self.subTest(block=block):
+                result = run_check(workflow().replace("permissions:\n  contents: read\n", block))
+                assert result.returncode == 1
+                assert message in result.stderr
+        assert run_check(workflow().replace("permissions:\n  contents: read\n", "permissions: {}\n")).returncode == 0
 
     def test_rejects_an_aggregate_that_misses_a_job(self) -> None:
         """Every job is in needs."""
@@ -436,7 +449,8 @@ class RepositoryWorkflowTests(unittest.TestCase):
         steps = jobs["bindings"]["steps"]
         crates = tomllib.loads((ROOT / "alef.toml").read_text(encoding="utf-8"))["crates"][0]["test"]
         legs = jobs["bindings"]["strategy"]["matrix"]["include"]
-        linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu") and leg["language"] not in ("rust", "php")]
+        without = ("rust", "php")
+        linux = [leg["language"] for leg in legs if leg["os"].startswith("ubuntu") and leg["language"] not in without]
         assert linux
         for language in linux:
             with self.subTest(language=language):

@@ -71,7 +71,8 @@ class ReleaseFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / ".github/workflows"
             target.mkdir(parents=True)
-            for source in (*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.REHEARSAL):
+            others = (check_release_flow.REHEARSAL, check_release_flow.PLUGINS)
+            for source in (*WORKFLOWS.glob("publish*.yaml"), *(WORKFLOWS / name for name in others)):
                 shutil.copy(source, target)
             before = (target / file).read_text(encoding="utf-8")
             after = edit(before)
@@ -151,7 +152,7 @@ class ReleaseFlowTests(unittest.TestCase):
 
     def test_broad_or_missing_permissions_fail(self) -> None:
         """In every publish workflow, not only in publish.yaml."""
-        for file in ("publish.yaml", "publish-prepare.yaml", "publish-pubdev.yaml"):
+        for file in ("publish.yaml", "publish-prepare.yaml", "publish-pubdev.yaml", check_release_flow.PLUGINS):
             with self.subTest(file=file):
                 message = "the workflow level must have"
                 self.assert_rejects("\npermissions: {}\n", "\npermissions:\n  contents: write\n", message, file)
@@ -160,6 +161,27 @@ class ReleaseFlowTests(unittest.TestCase):
     def test_a_secret_outside_the_environment_fails(self) -> None:
         """Reviewers approve every job that holds a credential."""
         self.assert_rejects("    environment: release\n", "", "job publish-crates can publish or write outside")
+
+    def test_a_plugin_job_outside_its_environments_fails(self) -> None:
+        """The jobs that write to the release and to the registries."""
+        plugins = check_release_flow.PLUGINS
+        for old, job in (
+            ("    environment: plugins\n    permissions:\n      attestations", "attach-archive"),
+            ("    environment: plugins\n    permissions:\n      contents: read", "publish-plugin-opencode"),
+            ("    environment: pypi\n    permissions:", "publish-plugin-hermes"),
+        ):
+            with self.subTest(job=job):
+                new = old.partition("\n")[2]
+                message = f"job {job} can publish or write outside the plugins or pypi environment"
+                self.assert_rejects(old, new, message, plugins)
+
+    def test_the_runbook_names_every_secret_of_the_publish_workflows(self) -> None:
+        """A long-lived token without an entry has no owner and no rotation date."""
+        files = [*WORKFLOWS.glob("publish*.yaml"), WORKFLOWS / check_release_flow.PLUGINS]
+        used = {name for file in files for name in check_release_flow.SECRET.findall(file.read_text(encoding="utf-8"))}
+        assert used
+        runbook = (ROOT / "docs/contributing/releasing.md").read_text(encoding="utf-8")
+        assert [name for name in sorted(used) if f"`{name.removeprefix('secrets.')}`" not in runbook] == []
 
     def test_a_write_outside_the_environment_fails(self) -> None:
         """A write permission without a secret is enough to publish."""

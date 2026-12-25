@@ -56,11 +56,17 @@ the gate.
 Run **Publish Release** by hand on any branch. It builds everything, runs the gate and publishes nothing. With
 `fail_build`, the WebAssembly build fails on purpose, and every job after the builds must be skipped.
 
-`release-rehearsal.yaml` starts such a run every Monday, or by hand. It then counts the files of every registry, verifies
-their attestations, installs the packages from registries that exist only on the runner and runs the published-package
-tests. `REHEARSALS` in `scripts/ci/release/rehearsal.py` says how each registry is rehearsed. pub.dev gets a dry run, and
-the Homebrew formula is not rehearsed because it is written after the release. A failure opens an issue, or adds a comment
-to the open one.
+**Release Rehearsal** goes further. It runs every Monday on `main`, and by hand on any branch. It starts **Publish Release**
+as above, counts the files of each registry, and verifies the attestation of every file except a Swift bundle that it built
+itself. Then it installs the packages from these files, through a registry on the runner where one exists, and runs the
+published-package tests. A failure opens an issue, or adds a comment to the open one.
+
+It has no secret and no identity token, so it cannot publish. The run summary says for each registry whether it is
+rehearsed locally, as a dry run or not at all. This prints the same table:
+
+```bash
+python3 scripts/ci/release/rehearsal.py plan
+```
 
 Until the version is tagged, a rehearsal uses the Swift bundle that `Package.swift` pins and fails when the sources have
 changed since. Once the tag exists, it builds its own bundle, which has no attestation.
@@ -89,7 +95,7 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
    brings the change: the release refuses a bundle built from other sources. It compares the contents, so a squash merge
    is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
-5. Rehearse on the branch, then merge it.
+5. [Rehearse](#rehearse-a-release) on the branch, then merge it.
 6. Check that the four `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
    release refuses a failed or cancelled check, so re-run its workflow on that commit:
 
@@ -116,7 +122,14 @@ prerelease.
 
 Before you tag it:
 
-- [ ] The rehearsal on the release branch is green, and a second one with `fail_build` skips every job after the builds.
+- [ ] **Release Rehearsal** on the release branch is green, and **Publish Release** with `fail_build` skips every job after
+  the builds.
+- [ ] For the first candidate of 1.0: the scheduled rehearsals of the last two weeks are green.
+
+  ```bash
+  gh run list --workflow release-rehearsal.yaml --event schedule --limit 2
+  ```
+
 - [ ] `mise run docs:check` passes, and you have read the output of `changelog.py`.
 - [ ] `Package.swift` has the checksum of a bundle built from this branch.
 - [ ] **Agent Evaluation** has run on the release branch for Python, TypeScript and Ruby, and you have downloaded its three
@@ -263,6 +276,8 @@ Creating a tag stays allowed, which the release needs for `packages/go/v*`.
    it.
 2. Add the maintainers as required reviewers, and allow only the tag pattern `v*` to deploy.
 3. Save each secret of the table below in the environment, then delete the repository secret with the same name.
+4. Add the same reviewers to the environments `plugins` and `pypi`, and allow only `main` and the tag pattern `v*` to
+   deploy. The jobs of **Plugin release artifacts** use them.
 
 ### Set up trusted publishing
 
@@ -284,6 +299,13 @@ as the npm packages for musl or of the CLI, with a token.
 npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
 `NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.
 
+The two plugin packages have their own publishers, for the workflow `plugin-artifacts.yaml`:
+
+| Registry | Package | Environment |
+| --- | --- | --- |
+| npm | `@goldziher/opencode-spikard` | `plugins` |
+| PyPI | `spikard-hermes-plugin` | `pypi` |
+
 ### Tokens that stay
 
 These registries have no trusted publishing that this pipeline can use. A maintainer fills in the owner and the date.
@@ -295,6 +317,8 @@ These registries have no trusted publishing that this pipeline can use. A mainta
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE` | Maven Central signatures | not recorded | not recorded |
 | `PACKAGIST_USERNAME`, `PACKAGIST_TOKEN` | Packagist update | not recorded | not recorded |
 | `HOMEBREW_TOKEN` | Push to `Goldziher/homebrew-tap` | not recorded | not recorded |
+
+`mise run ci:workflows:check` fails when a publish workflow uses a secret that this page does not name.
 
 ## Change the workflow
 

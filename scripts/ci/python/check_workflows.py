@@ -9,6 +9,7 @@
 5. No `run:` script contains an `inputs` expression: GitHub pastes the value into the script, where the shell runs
    it. Pass it through `env:`.
 6. No job of a workflow with a `ci-ok` job may run for more than 60 minutes, whatever leg of its matrix runs.
+7. Every workflow declares `permissions` at its top level, and grants no write there. A job that writes says so itself.
 
 usage: check_workflows.py [repository-root]
 
@@ -106,6 +107,18 @@ def check_timeouts(path: str, jobs: dict) -> list[str]:
     ]
 
 
+def check_workflow_permissions(path: str, workflow: dict) -> list[str]:
+    """One error when a job without its own permissions could write."""
+    permissions = workflow.get("permissions")
+    if not isinstance(permissions, dict):
+        return [f"{path}: the workflow must declare its permissions as a mapping, found {permissions!r}"]
+    return [
+        f"{path}: the workflow grants {scope}: write to every job; grant it to the job that needs it"
+        for scope, access in permissions.items()
+        if access == "write"
+    ]
+
+
 def check_limits(path: str, jobs: dict) -> list[str]:
     """One error for each limit above the maximum, read from the job, its expression and the legs of its matrix."""
     errors = []
@@ -177,6 +190,9 @@ def main(argv: list[str]) -> int:
         jobs = workflow.get("jobs", {})
         jobs_seen += len(jobs)
         errors += check_timeouts(path, jobs)
+        # A local action has no permissions of its own. ~keep
+        if jobs:
+            errors += check_workflow_permissions(path, workflow)
         if AGGREGATE_JOB in jobs:
             aggregates.add(path)
             errors += check_aggregate(path, workflow) + check_limits(path, jobs)
