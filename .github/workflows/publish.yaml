@@ -51,6 +51,8 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
+      # ~keep The version of spikard-graphql, which stays below 1.0 (`preview` in platforms.toml).
+      preview_version: ${{ steps.plan.outputs.preview_version }}
       npm_tag: ${{ steps.plan.outputs.npm_tag }}
       npm_tag_wasm: ${{ steps.plan.outputs.npm_tag_wasm }}
       # ~keep A JSON object: the version each binding publishes, which depends on its tier (tier_versions.py).
@@ -574,6 +576,9 @@ jobs:
         with:
           lang: ruby
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - name: Build the source gem
         run: |
           mkdir -p dist/source-gem
@@ -623,6 +628,9 @@ jobs:
         with:
           lang: php
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - uses: xberg-io/actions/package-php-pie@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           php-version: ${{ matrix.php }}
@@ -785,6 +793,9 @@ jobs:
         with:
           lang: elixir
           require-registry: "false"
+      # ~keep The rewrite gives every crate the workspace version, but spikard-graphql has one of its own.
+      - name: Set the requirement on the preview crate
+        run: python3 scripts/ci/release/version_pins.py --write
       - name: Restore the lock file of the NIF crate
         run: cp "$RUNNER_TEMP/Cargo.lock" packages/elixir/native/spikard_nif/Cargo.lock
       - uses: xberg-io/actions/build-elixir-hex@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
@@ -1595,9 +1606,18 @@ jobs:
         with:
           toolchain: "1.101.0"
       # ~keep cargo has no way to upload a saved archive, so it packages the same commit again.
+      # ~keep The action takes one version, and spikard needs spikard-graphql, so the preview crate has a step in between.
       - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
-          crates: "spikard-core spikard-http spikard-graphql spikard spikard-codegen spikard-cli spikard-ffi"
+          crates: "spikard-core spikard-http"
+          version: ${{ needs.prepare.outputs.version }}
+      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crates: "spikard-graphql"
+          version: ${{ needs.prepare.outputs.preview_version }}
+      - uses: xberg-io/actions/publish-crates@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          crates: "spikard spikard-codegen spikard-cli spikard-ffi"
           version: ${{ needs.prepare.outputs.version }}
 
   publish-pypi:
