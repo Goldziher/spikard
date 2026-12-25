@@ -1316,7 +1316,7 @@ fn asyncapi_handler_generation_writes_rust_scaffold() -> Result<()> {
                 "expected serde imports for typed websocket payloads"
             );
             assert!(
-                contents.contains("use spikard::{App, WebSocketHandler};"),
+                contents.contains("WebSocketContext, WebSocketHandler, WebSocketPayload"),
                 "expected WebSocket handler import in Rust scaffold"
             );
             assert!(
@@ -1324,19 +1324,57 @@ fn asyncapi_handler_generation_writes_rust_scaffold() -> Result<()> {
                 "expected generated websocket payload struct"
             );
             assert!(
-                contents.contains("let parsed: ")
-                    && contents.contains("Payload = serde_json::from_value(message).ok()?;"),
+                contents.contains("let parsed: ") && contents.contains("Payload = match message.json() {"),
                 "expected typed websocket payload parsing"
             );
             assert!(
-                contents.contains("app.websocket(\"/chat\", ChatWebSocketHandler);"),
+                contents
+                    .contains("app.websocket(\"/chat\", |_: WebSocketContext| async { Ok(ChatWebSocketHandler) })?;"),
                 "expected websocket registration"
             );
+            assert_rust_is_valid(&contents);
         }
         CodegenOutcome::InMemory(_) => panic!("Rust handler generation should emit files"),
     }
 
     Ok(())
+}
+
+#[test]
+fn asyncapi_handler_generation_writes_rust_sse_scaffold() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = SIMPLE_ASYNCAPI.replace("protocol: ws", "protocol: sse");
+    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", &schema);
+    let output = dir.path().join("handlers.rs");
+
+    CodegenEngine::execute(CodegenRequest {
+        schema_path,
+        schema_kind: SchemaKind::AsyncApi,
+        target: CodegenTargetKind::AsyncHandlers {
+            language: TargetLanguage::Rust,
+            output: output.clone(),
+        },
+        dto: None,
+    })?;
+
+    let contents = fs::read_to_string(&output)?;
+    assert!(
+        contents.contains("app.sse(\"/chat\", |_: SseContext| async { Ok(ChatSseProducer) })?;"),
+        "expected SSE registration"
+    );
+    assert_rust_is_valid(&contents);
+    Ok(())
+}
+
+/// Compile the code against the `spikard` crate of this repository.
+fn assert_rust_is_valid(code: &str) {
+    let report = QualityValidator::new(TargetLanguage::Rust)
+        .validate_all(code)
+        .expect("rust asyncapi validation should run");
+    assert!(
+        report.is_valid(),
+        "generated Rust AsyncAPI code should validate cleanly: {report}"
+    );
 }
 
 #[test]
