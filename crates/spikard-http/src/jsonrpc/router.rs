@@ -419,7 +419,7 @@ impl Default for JsonRpcRequestOrBatch {
 mod tests {
     use super::*;
     use crate::handler_trait::{Handler, HandlerResult, RequestData};
-    use crate::jsonrpc::MethodMetadata;
+    use crate::jsonrpc::method_registry::MethodMetadata;
     use axum::http::header::CONTENT_TYPE;
     use axum::http::{HeaderValue, Method, StatusCode, Uri};
     use bytes::Bytes;

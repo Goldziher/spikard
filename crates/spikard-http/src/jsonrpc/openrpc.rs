@@ -1,6 +1,6 @@
 //! OpenRPC 1.3.2 specification generation from registered JSON-RPC methods.
 
-use super::JsonRpcMethodRegistry;
+use super::method_registry::{JsonRpcMethodRegistry, MethodMetadata};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -224,7 +224,7 @@ fn join_server_url(base: &str, endpoint_path: &str) -> String {
     }
 }
 
-fn method_to_openrpc_method(metadata: super::MethodMetadata) -> OpenRpcMethod {
+fn method_to_openrpc_method(metadata: MethodMetadata) -> OpenRpcMethod {
     OpenRpcMethod {
         summary: metadata.description.clone(),
         description: metadata.description.clone(),

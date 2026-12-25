@@ -590,6 +590,16 @@ pub enum BuildError {
         /// The header name
         name: String,
     },
+    /// A route names a JSON-RPC method that a call cannot reach.
+    #[error("the JSON-RPC method `{method}` of the route {route} is not valid: {reason}")]
+    InvalidJsonRpcMethod {
+        /// Name of the JSON-RPC method
+        method: String,
+        /// Method and path of the route
+        route: String,
+        /// Why the method is rejected
+        reason: String,
+    },
     /// An API document cannot be generated from the routes.
     #[error("the API documentation could not be generated: {reason}")]
     Documentation {

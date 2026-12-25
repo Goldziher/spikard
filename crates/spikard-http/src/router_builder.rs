@@ -3,9 +3,7 @@
 use crate::auth::credential_headers;
 use crate::error::BuildError;
 use crate::grpc::GrpcRegistry;
-use crate::jsonrpc::{
-    JsonRpcMethodRegistry, JsonRpcRouter, JsonRpcState, MethodMetadata, generate_openrpc_spec, handle_jsonrpc,
-};
+use crate::jsonrpc::JsonRpcDispatcher;
 use crate::server::api_documents::{self, DocumentEndpoint};
 use crate::server::client_address::TrustedProxies;
 use crate::server::grpc_routing::GrpcServices;
@@ -21,11 +19,11 @@ use crate::server::{Step, static_files};
 use crate::service::{AppResources, AppService};
 use crate::sse::{ErasedSseRoute, SseProducerFactory, SseRoute};
 use crate::websocket::{ErasedWebSocketRoute, WebSocketHandlerFactory, WebSocketRoute};
-use crate::{Handler, JsonRpcConfig, JsonRpcMethodInfo, Route, RouteMetadata, ServerConfig};
+use crate::{Handler, Route, RouteMetadata, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::http::Method;
-use axum::routing::{MethodRouter, post};
-use serde_json::{Value, json};
+use axum::routing::MethodRouter;
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
 /// A handler route with the metadata for the API documents.
@@ -199,8 +197,6 @@ struct RouteCollector<'a> {
     config: &'a ServerConfig,
     policies: PolicyResolver,
     table: RouteTable,
-    /// The handler routes that are JSON-RPC methods too
-    methods: Vec<(JsonRpcMethodInfo, Arc<RouteRuntime>)>,
     probe: StepProbe,
 }
 
@@ -210,7 +206,6 @@ impl<'a> RouteCollector<'a> {
             config,
             policies: PolicyResolver::new(config)?,
             table: RouteTable::default(),
-            methods: Vec::new(),
             probe,
         })
     }
@@ -240,7 +235,6 @@ impl<'a> RouteCollector<'a> {
         let template = template_of(&route.path);
         let policy = self.policies.resolve(family, &template, &route)?;
         let method = Method::from(&route.method);
-        let jsonrpc_method = route.jsonrpc_method.clone();
 
         let runtime = Arc::new(RouteRuntime::new(
             route,
@@ -254,10 +248,9 @@ impl<'a> RouteCollector<'a> {
             family,
             method: Some(method),
             template,
-            endpoint: Endpoint::Handler(Arc::clone(&runtime)),
+            endpoint: Endpoint::Handler(runtime),
             policy,
         })?;
-        self.methods.extend(jsonrpc_method.map(|method| (method, runtime)));
         Ok(())
     }
 
@@ -351,16 +344,16 @@ impl<'a> RouteCollector<'a> {
             return Ok(());
         };
 
-        let registry = jsonrpc_registry(std::mem::take(&mut self.methods));
+        let dispatcher = JsonRpcDispatcher::from_table(&self.table, jsonrpc, self.policies.default_policy())?;
         let document = match supplied_document {
             Some(document) => document,
-            None => generate_openrpc_spec(&registry, config).map_err(|reason| BuildError::Documentation { reason })?,
+            None => dispatcher.openrpc_document(config)?,
         };
         self.add_service(
             RouteFamily::JsonRpc,
             Some(Method::POST),
             jsonrpc.endpoint_path.clone(),
-            jsonrpc_endpoint(jsonrpc, registry),
+            dispatcher.into_service(),
         )?;
         self.add_document(api_documents::openrpc(&document))
     }
@@ -382,50 +375,4 @@ impl<'a> RouteCollector<'a> {
         let policies = PolicyTable::new(&self.table, self.policies.default_policy());
         Ok((self.table, policies))
     }
-}
-
-/// The registry of the JSON-RPC methods.
-fn jsonrpc_registry(methods: Vec<(JsonRpcMethodInfo, Arc<RouteRuntime>)>) -> Arc<JsonRpcMethodRegistry> {
-    let registry = JsonRpcMethodRegistry::new();
-    for (info, runtime) in methods {
-        let mut metadata = MethodMetadata::new(&info.method_name)
-            .with_params_schema(info.params_schema.unwrap_or_else(|| json!({})))
-            .with_result_schema(info.result_schema.unwrap_or_else(|| json!({})));
-        if let Some(description) = info.description {
-            metadata = metadata.with_description(description);
-        }
-        if info.deprecated {
-            metadata = metadata.mark_deprecated();
-        }
-        for tag in info.tags {
-            metadata = metadata.with_tag(tag);
-        }
-
-        let route = &runtime.route;
-        match registry.register(&info.method_name, Arc::clone(&runtime), metadata) {
-            Ok(()) => tracing::debug!(
-                rpc.method = %info.method_name,
-                method = route.method.as_str(),
-                route = %route.path,
-                handler = %route.handler_name,
-                "Registered JSON-RPC method"
-            ),
-            Err(error) => tracing::warn!(
-                rpc.method = %info.method_name,
-                method = route.method.as_str(),
-                route = %route.path,
-                %error,
-                "Failed to register JSON-RPC method"
-            ),
-        }
-    }
-    Arc::new(registry)
-}
-
-fn jsonrpc_endpoint(config: &JsonRpcConfig, registry: Arc<JsonRpcMethodRegistry>) -> MethodRouter {
-    let router = JsonRpcRouter::new(registry, config.enable_batch, config.max_batch_size);
-    let state = JsonRpcState {
-        router: Arc::new(router),
-    };
-    post(handle_jsonrpc).with_state(Arc::new(state))
 }
