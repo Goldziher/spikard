@@ -42,6 +42,27 @@ pub(super) fn kind_of(path: &Path, text: &str) -> Option<SpecInput> {
         })
 }
 
+/// Version of the specification that a document names, in the field that its kind has for it.
+pub(super) fn version(kind: SpecInput, text: &str) -> Option<String> {
+    match kind {
+        SpecInput::Openapi | SpecInput::Asyncapi | SpecInput::Openrpc => {
+            let document = document(text)?;
+            let version = document.get(kind.id())?;
+            // YAML reads an unquoted `3.1` as a number.
+            version
+                .as_str()
+                .map(ToString::to_string)
+                .or_else(|| version.is_number().then(|| version.to_string()))
+        }
+        SpecInput::Protobuf => {
+            let declaration = text.lines().find_map(|line| line.trim_start().strip_prefix("syntax"))?;
+            let version = declaration.split(['"', '\'']).nth(1)?;
+            Some(version.to_string())
+        }
+        SpecInput::Graphql | SpecInput::Sql => None,
+    }
+}
+
 /// Whether a .proto file imports files other than the well-known types, which the compiler brings along.
 pub(super) fn imports_files(proto: &str) -> bool {
     proto
@@ -68,6 +89,22 @@ mod tests {
             ("api.json", "{", None),
         ] {
             assert_eq!(kind_of(Path::new(name), text), kind, "{name}: {text}");
+        }
+    }
+
+    #[test]
+    fn the_version_is_that_of_the_document() {
+        for (kind, text, expected) in [
+            (SpecInput::Openapi, "openapi: 3.0.3\n", Some("3.0.3")),
+            (SpecInput::Openapi, "openapi: 3.1\n", Some("3.1")),
+            (SpecInput::Openapi, "info: {}\n", None),
+            (SpecInput::Asyncapi, "{\"asyncapi\": \"2.6.0\"}", Some("2.6.0")),
+            (SpecInput::Openrpc, "{\"openrpc\": \"1.3.2\"}", Some("1.3.2")),
+            (SpecInput::Protobuf, "// a file\nsyntax = \"proto2\";\n", Some("proto2")),
+            (SpecInput::Protobuf, "message A {}\n", None),
+            (SpecInput::Graphql, "type Query { a: Int }", None),
+        ] {
+            assert_eq!(version(kind, text).as_deref(), expected, "{text}");
         }
     }
 

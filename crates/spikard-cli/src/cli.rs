@@ -15,8 +15,8 @@ use crate::operations::{
     FeaturesRequest, FileReport, GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest,
     GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest,
     GenerateOpenapiRequest, GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest,
-    GenerationResult, InitProjectRequest, InitResult, Language, LanguageSupport, OperationError,
-    ValidateAsyncapiRequest,
+    GenerationResult, InitProjectRequest, InitResult, Language, LanguageSupport, OperationError, SpecLocation,
+    ValidateAsyncapiRequest, ValidateRequest, ValidationResult,
 };
 use crate::output::{emit, emit_error, install_diagnostics};
 use crate::workspace::{Workspace, WorkspaceError};
@@ -84,7 +84,10 @@ enum Commands {
         #[command(subcommand)]
         target: TestingCommand,
     },
-    /// Validate an `AsyncAPI` specification
+    /// Check whether code can be generated from a schema, and write nothing
+    Validate(ValidateRequest),
+    /// Deprecated spelling of `validate asyncapi`
+    #[command(hide = true)]
     ValidateAsyncapi(ValidateAsyncapiRequest),
     /// Find the language tools of a project and run its checks
     ///
@@ -187,6 +190,10 @@ pub enum CliError {
     #[error("{0}")]
     ChecksFailed(String),
 
+    /// The schema is not valid, and its diagnostics are printed already
+    #[error("{0}")]
+    InvalidSpec(String),
+
     /// The MCP server did not start, or stopped with an error
     #[cfg(feature = "mcp")]
     #[error("Failed to start MCP server over {transport}")]
@@ -245,10 +252,10 @@ impl CliError {
         }
     }
 
-    /// Whether stdout holds a document already: the report of the doctor, or the messages of a server.
+    /// Whether stdout holds a document already: a report with failures, or the messages of a server.
     const fn follows_a_document(&self) -> bool {
         match self {
-            Self::ChecksFailed(_) => true,
+            Self::ChecksFailed(_) | Self::InvalidSpec(_) => true,
             #[cfg(feature = "mcp")]
             Self::Serve { .. } => true,
             _ => false,
@@ -267,6 +274,7 @@ impl CliError {
                 ..
             } => ErrorCode::NoProjectRoot,
             Self::Arguments(_) => ErrorCode::UsageError,
+            Self::InvalidSpec(_) => ErrorCode::InvalidInput,
             #[cfg(feature = "mcp")]
             Self::NonLoopbackHost(_) => ErrorCode::UsageError,
             #[cfg(feature = "mcp-http")]
@@ -404,7 +412,11 @@ fn run(cli: Cli) -> Result<(), CliError> {
         Commands::Testing {
             target: TestingCommand::Asyncapi { target },
         } => print_generation(format, &generate_test_assets(&workspace(root)?, &target)?),
+        Commands::Validate(request) => run_validate(format, &workspace(root)?, &request),
         Commands::ValidateAsyncapi(request) => {
+            tracing::warn!(
+                "`validate-asyncapi` is deprecated and goes away after this minor release: use `validate asyncapi`"
+            );
             let summary = operations::validate_asyncapi(&workspace(root)?, &request)?;
             print_result(format, &summary, asyncapi_validation_text)
         }
@@ -509,6 +521,21 @@ fn run_doctor(format: OutputFormat, workspace: &Workspace, request: &DoctorReque
         )));
     }
     Ok(())
+}
+
+fn run_validate(format: OutputFormat, workspace: &Workspace, request: &ValidateRequest) -> Result<(), CliError> {
+    tracing::info!(kind = request.kind.id(), spec = %request.spec, "validating a schema");
+    let result = operations::validate(workspace, request)?;
+    print_result(format, &result, validation_text)?;
+    if result.valid {
+        Ok(())
+    } else {
+        Err(CliError::InvalidSpec(format!(
+            "'{}' is not valid, errors: {}",
+            result.path.display(),
+            result.errors()
+        )))
+    }
 }
 
 /// Serve MCP. The working directory is no fallback for the project root: it belongs to whatever started the
@@ -685,6 +712,43 @@ fn asyncapi_validation_text(out: &mut String, summary: &AsyncApiValidationSummar
     writeln!(out, "  Channels: {}", summary.channel_count)
 }
 
+fn validation_text(out: &mut String, result: &ValidationResult) -> fmt::Result {
+    let version = result
+        .spec_version
+        .as_ref()
+        .map_or_else(String::new, |version| format!(" {version}"));
+    writeln!(
+        out,
+        "{}{version} schema is {}: {}",
+        result.kind,
+        if result.valid { "valid" } else { "not valid" },
+        result.path.display()
+    )?;
+    for diagnostic in &result.diagnostics {
+        writeln!(
+            out,
+            "{}: {}: {}",
+            diagnostic.severity.as_str(),
+            location_text(&diagnostic.location),
+            diagnostic.message
+        )?;
+        if diagnostic.languages != result.languages {
+            let languages: Vec<&str> = diagnostic.languages.iter().map(|language| language.id()).collect();
+            writeln!(out, "  only for: {}", languages.join(", "))?;
+        }
+    }
+    Ok(())
+}
+
+fn location_text(location: &SpecLocation) -> String {
+    let path = location.path.display();
+    match (location.line, location.column, &location.pointer) {
+        (Some(line), Some(column), _) => format!("{path}:{line}:{column}"),
+        (_, _, Some(pointer)) => format!("{path}#{pointer}"),
+        _ => path.to_string(),
+    }
+}
+
 fn doctor_text(out: &mut String, report: &DoctorReport) -> fmt::Result {
     writeln!(out, "Project: {}", report.project_dir.display())?;
     for language in &report.languages {
@@ -732,7 +796,7 @@ mod tests {
             if subcommand.has_subcommands() {
                 leaf_commands(subcommand, &path, leaves);
             }
-            if !subcommand.is_subcommand_required_set() {
+            if !subcommand.is_subcommand_required_set() && !subcommand.is_hide_set() {
                 leaves.insert(path);
             }
         }
@@ -752,6 +816,17 @@ mod tests {
             .map(|operation| operation.command.to_string())
             .collect();
         assert_eq!(commands, operations);
+    }
+
+    #[test]
+    fn only_the_deprecated_alias_is_hidden() {
+        let command = Cli::command();
+        let hidden: Vec<&str> = command
+            .get_subcommands()
+            .filter(|command| command.is_hide_set())
+            .map(clap::Command::get_name)
+            .collect();
+        assert_eq!(hidden, ["validate-asyncapi"]);
     }
 
     /// The `generate` subcommands, as they are after the parser completed them.

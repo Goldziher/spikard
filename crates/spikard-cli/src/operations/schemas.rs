@@ -3,13 +3,16 @@
 //! They are published in `docs/cli/schemas`. A test compares the published files with these types.
 
 use super::project_file::ProjectConfig;
-use super::{AsyncApiValidationSummary, DoctorReport, ErrorDocument, FeatureSummary, GenerationResult, InitResult};
+use super::{
+    AsyncApiValidationSummary, DoctorReport, ErrorDocument, FeatureSummary, GenerationResult, InitResult,
+    ValidationResult,
+};
 use rmcp::schemars::{JsonSchema, Schema, generate::SchemaSettings};
 
 /// Every published schema with its name. [`Operation::schema`](super::Operation::schema) refers to the names;
 /// `error` describes the document of a failure.
 #[must_use]
-pub fn published() -> [(&'static str, Schema); 6] {
+pub fn published() -> [(&'static str, Schema); 7] {
     [
         ("asyncapi-validation", schema_of::<AsyncApiValidationSummary>()),
         ("doctor", schema_of::<DoctorReport>()),
@@ -17,6 +20,7 @@ pub fn published() -> [(&'static str, Schema); 6] {
         ("features", schema_of::<FeatureSummary>()),
         ("generation", schema_of::<GenerationResult>()),
         ("init", schema_of::<InitResult>()),
+        ("validation", schema_of::<ValidationResult>()),
     ]
 }
 

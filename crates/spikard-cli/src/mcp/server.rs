@@ -3,11 +3,11 @@
 use super::contract::{Parameters, ToolError, output_schema};
 use super::roots;
 use crate::operations::{
-    self, AsyncApiValidationSummary, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest,
-    GenerateAsyncapiBundleRequest, GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest,
-    GenerateAsyncapiTestAppRequest, GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest,
-    GeneratePhpDtoRequest, GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult,
-    InitProjectRequest, InitResult, OperationError, ValidateAsyncapiRequest,
+    self, DoctorReport, DoctorRequest, FeatureSummary, FeaturesRequest, GenerateAsyncapiBundleRequest,
+    GenerateAsyncapiFixturesRequest, GenerateAsyncapiHandlersRequest, GenerateAsyncapiTestAppRequest,
+    GenerateGraphqlRequest, GenerateJsonrpcRequest, GenerateOpenapiRequest, GeneratePhpDtoRequest,
+    GenerateProjectRequest, GenerateProtobufRequest, GenerateSqlRequest, GenerationResult, InitProjectRequest,
+    InitResult, OperationError, ValidateRequest, ValidationResult,
 };
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
@@ -345,22 +345,22 @@ impl SpikardMcp {
             .await
     }
 
-    /// Validate an `AsyncAPI` schema and return the summary.
+    /// Check whether code can be generated from a schema.
     #[tool(
-        description = "Validate an AsyncAPI schema and return its protocol and channel summary.",
-        output_schema = output_schema::<AsyncApiValidationSummary>(),
+        description = "Check whether code can be generated from an OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf or SQL schema. Returns `valid` and diagnostics with their locations, and writes nothing.",
+        output_schema = output_schema::<ValidationResult>(),
         annotations(
-            title = "Validate AsyncAPI",
+            title = "Validate",
             read_only_hint = true,
             idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    async fn validate_asyncapi(
+    async fn validate(
         &self,
-        Parameters(request): Parameters<ValidateAsyncapiRequest>,
-    ) -> Result<Json<AsyncApiValidationSummary>, ToolError> {
-        self.run(move |workspace| operations::validate_asyncapi(workspace, &request))
+        Parameters(request): Parameters<ValidateRequest>,
+    ) -> Result<Json<ValidationResult>, ToolError> {
+        self.run(move |workspace| operations::validate(workspace, &request))
             .await
     }
 
@@ -421,7 +421,7 @@ impl ServerHandler for SpikardMcp {
         InitializeResult::new(capabilities)
             .with_server_info(server_info)
             .with_instructions(
-                "Use these tools to scaffold new Spikard projects, generate code from API schemas, validate AsyncAPI documents, and create fixture-driven test assets.",
+                "Use these tools to scaffold new Spikard projects, generate code from API schemas, validate schemas of every kind, and create fixture-driven test assets.",
             )
     }
 }

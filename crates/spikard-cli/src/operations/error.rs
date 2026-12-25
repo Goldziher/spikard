@@ -1,6 +1,6 @@
 //! Errors of the operations, in the form both front ends report them.
 
-use super::options::{DtoStyle, Language};
+use super::options::{DtoStyle, Language, SpecInput};
 use crate::doctor::DoctorError;
 use crate::workspace::{PROJECT_FILE, WorkspaceError};
 use serde::Serialize;
@@ -22,6 +22,17 @@ pub enum OperationError {
     /// A list that needs a value is empty
     #[error("at least one `{option}` is required")]
     MissingValue { option: &'static str },
+
+    /// An option was given that only another kind of schema has
+    #[error("`{option}` belongs to {owner} schemas, not to {kind}")]
+    OptionOfAnotherKind {
+        /// Name of the option
+        option: &'static str,
+        /// Kind of schema that has the option
+        owner: SpecInput,
+        /// Kind of schema of the request
+        kind: SpecInput,
+    },
 
     /// Neither the request nor `spikard.toml` names a language
     #[error("no language to generate code for")]
@@ -321,6 +332,7 @@ impl OperationError {
             Self::UnsupportedDto { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
+            | Self::OptionOfAnotherKind { .. }
             | Self::MissingLanguage
             | Self::PhpOnly { .. }
             | Self::StdoutAndDirectory
@@ -416,6 +428,7 @@ impl OperationError {
                      {languages}."
                 ));
             }
+            Self::OptionOfAnotherKind { .. } => "Leave the option out, or name the kind that it belongs to.",
             Self::PhpOnly { .. } => "Leave the language out, or use `php`.",
             Self::StdoutAndDirectory => "Use either `stdout` or `out`.",
             Self::StdoutNeedsOneFile { .. } => {
@@ -492,7 +505,7 @@ fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
 }
 
 /// Line and column at which a parser stopped.
-fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
+pub(super) fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
     let position = if let Some(error) = find::<serde_json::Error>(error) {
         (u64::try_from(error.line()).ok()?, u64::try_from(error.column()).ok()?)
     } else if let Some(error) = find::<serde_saphyr::Error>(error) {
@@ -509,6 +522,10 @@ fn position(error: &anyhow::Error) -> Option<(u64, u64)> {
 fn position_in(message: &str) -> Option<(u64, u64)> {
     let (_, position) = message.split_once("Parse error at ")?;
     let (line, column) = position.lines().next()?.split_once(':')?;
+    line_and_column(line, column)
+}
+
+pub(super) fn line_and_column(line: &str, column: &str) -> Option<(u64, u64)> {
     Some((line.trim().parse().ok()?, column.trim().parse().ok()?))
 }
 

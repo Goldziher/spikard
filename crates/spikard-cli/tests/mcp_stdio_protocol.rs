@@ -91,7 +91,7 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
             "generate_asyncapi_bundle",
             json!({ "schema": asyncapi, "out": output("bundle") }),
         ),
-        ("validate_asyncapi", json!({ "schema": asyncapi })),
+        ("validate", json!({ "kind": "asyncapi", "spec": asyncapi })),
         ("doctor", json!({ "directory": workdir })),
         ("get_features", json!({})),
     ])
