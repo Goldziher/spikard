@@ -355,6 +355,20 @@ impl DependencyContainer {
     }
 }
 
+/// The clone has the same registrations and an empty singleton cache.
+///
+/// Each copy can register its own dependency under a key the other does not have, so a shared
+/// cache could return one copy's singleton from the other.
+impl Clone for DependencyContainer {
+    fn clone(&self) -> Self {
+        Self {
+            dependencies: self.dependencies.clone(),
+            dependency_graph: self.dependency_graph.clone(),
+            singleton_cache: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+}
+
 impl Default for DependencyContainer {
     fn default() -> Self {
         Self::new()
@@ -423,6 +437,45 @@ mod tests {
         let result = container.register("test".to_string(), Arc::new(dep2));
 
         assert!(matches!(result, Err(DependencyError::DuplicateKey { .. })));
+    }
+
+    #[test]
+    fn registering_in_a_clone_leaves_the_original_unchanged() {
+        let mut original = DependencyContainer::new();
+        original
+            .register("shared".to_string(), Arc::new(ValueDependency::new("shared", 1i32)))
+            .unwrap();
+
+        let mut copy = original.clone();
+        copy.register("extra".to_string(), Arc::new(ValueDependency::new("extra", 2i32)))
+            .unwrap();
+
+        assert_eq!(original.keys(), ["shared"]);
+        assert_eq!(copy.keys(), ["shared", "extra"]);
+    }
+
+    #[tokio::test]
+    async fn clones_do_not_share_singletons_registered_under_the_same_key() {
+        let mut first = DependencyContainer::new();
+        let mut second = first.clone();
+        first
+            .register("value".to_string(), Arc::new(ValueDependency::new("value", 1i32)))
+            .unwrap();
+        second
+            .register("value".to_string(), Arc::new(ValueDependency::new("value", 2i32)))
+            .unwrap();
+
+        let keys = ["value".to_string()];
+        let request = make_request();
+        let request_data = make_request_data();
+        let from_first = first.resolve_for_handler(&keys, &request, &request_data).await.unwrap();
+        let from_second = second
+            .resolve_for_handler(&keys, &request, &request_data)
+            .await
+            .unwrap();
+
+        assert_eq!(from_first.get::<i32>("value").as_deref(), Some(&1));
+        assert_eq!(from_second.get::<i32>("value").as_deref(), Some(&2));
     }
 
     #[tokio::test]
