@@ -1,13 +1,13 @@
 //! The settings that no server can use.
 
 use super::ServerConfig;
-use crate::ConfigError;
 use crate::auth::ApiKeyVerifier;
 use crate::auth::jwt::JwtVerifier;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::rate_limiter::RateLimiter;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::server::{client_address::TrustedProxies, security_headers::SecurityHeaders};
+use crate::{ConfigError, Route};
 
 impl ServerConfig {
     /// Check the settings of the server without starting it.
@@ -36,6 +36,67 @@ impl ServerConfig {
         Ok(())
     }
 
+    /// Check what a route asks for against the settings of the server.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::ForbiddenCorsPolicy`] for credentials together with any origin, and
+    /// [`ConfigError::UndefinedAuthScheme`] for `authorization` when neither the route nor the server has a `jwt_auth`
+    /// that could give it claims.
+    pub(crate) fn validate_route(&self, route: &Route) -> Result<(), ConfigError> {
+        let label = format!("{} {}", route.method, route.path);
+        if let Some(cors) = &route.cors
+            && cors.allow_credentials == Some(true)
+            && cors.allowed_origins.iter().any(|origin| origin == "*")
+        {
+            return Err(ConfigError::ForbiddenCorsPolicy {
+                field: format!("routes[{label}].cors"),
+            });
+        }
+        if route.authorization.is_some() && route.jwt_auth.is_none() && self.jwt_auth.is_none() {
+            return Err(ConfigError::UndefinedAuthScheme {
+                route: label,
+                scheme: "jwt_auth".to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Check that the settings leave each field in `unsupported` at its default, because `runtime` ignores it.
+    ///
+    /// A binding calls it before it starts a server on a runtime that cannot do everything. A limit that is `None` has
+    /// its default, and one without a default is off at 0, as [`ServerConfig`] says.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::UnsupportedField`] with the first field that has another value, and
+    /// [`ConfigError::InvalidValue`] for a name that is no field.
+    #[doc(hidden)]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn validate_for_runtime(&self, runtime: &str, unsupported: &[&str]) -> Result<(), ConfigError> {
+        let not_readable = |field: &str, reason: String| ConfigError::InvalidValue {
+            field: field.to_string(),
+            reason,
+        };
+        let read =
+            |config: &Self| serde_json::to_value(config).map_err(|error| not_readable("server", error.to_string()));
+        let (configured, defaults) = (read(self)?, read(&Self::default())?);
+
+        for &field in unsupported {
+            let (Some(value), Some(default)) = (configured.get(field), defaults.get(field)) else {
+                return Err(not_readable(field, "is not a setting of the server".to_string()));
+            };
+            let is_off = default.is_null() && value.as_u64() == Some(0);
+            if value != default && !value.is_null() && !is_off {
+                return Err(ConfigError::UnsupportedField {
+                    field: field.to_string(),
+                    runtime: runtime.to_string(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Log a warning for each setting that must not reach production.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn log_warnings(&self) {
@@ -51,7 +112,9 @@ impl ServerConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ApiKeyConfig, RateLimitConfig, SecurityHeadersConfig};
+    use crate::{ApiKeyConfig, AuthorizationConfig, CorsConfig, JwtConfig, RateLimitConfig, SecurityHeadersConfig};
+
+    const SECRET: &str = "a-test-secret-that-has-32-bytes!";
 
     #[test]
     fn the_presets_are_valid() {
@@ -111,5 +174,136 @@ mod tests {
 
             assert!(error.to_string().starts_with(field), "{field}: {error}");
         }
+    }
+
+    fn with_cors(origins: &[&str], allow_credentials: Option<bool>) -> Route {
+        Route {
+            path: "/orders".to_string(),
+            cors: Some(CorsConfig {
+                allowed_origins: origins.iter().map(ToString::to_string).collect(),
+                allow_credentials,
+                ..CorsConfig::default()
+            }),
+            ..Route::default()
+        }
+    }
+
+    #[test]
+    fn credentials_need_a_list_of_origins() {
+        let server = ServerConfig::default();
+
+        for route in [
+            with_cors(&["*"], None),
+            with_cors(&["*"], Some(false)),
+            with_cors(&["https://app.example.com"], Some(true)),
+        ] {
+            assert!(server.validate_route(&route).is_ok(), "{:?}", route.cors);
+        }
+        let error = server
+            .validate_route(&with_cors(&["https://app.example.com", "*"], Some(true)))
+            .expect_err("any origin with credentials");
+        assert!(
+            matches!(&error, ConfigError::ForbiddenCorsPolicy { field } if field == "routes[GET /orders].cors"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn authorization_needs_the_tokens_of_the_route_or_of_the_server() {
+        let authorized = Route {
+            path: "/orders".to_string(),
+            authorization: Some(AuthorizationConfig::default()),
+            ..Route::default()
+        };
+        let with_token = Route {
+            jwt_auth: Some(JwtConfig::from_secret(SECRET)),
+            ..authorized.clone()
+        };
+        let with_api_key = Route {
+            api_key_auth: Some(ApiKeyConfig::from_keys(["key"])),
+            ..authorized.clone()
+        };
+        let plain = ServerConfig::default();
+        let with_server_token = ServerConfig {
+            jwt_auth: Some(JwtConfig::from_secret(SECRET)),
+            ..ServerConfig::default()
+        };
+
+        assert!(plain.validate_route(&with_token).is_ok());
+        assert!(with_server_token.validate_route(&authorized).is_ok());
+        for route in [authorized, with_api_key] {
+            let error = plain.validate_route(&route).expect_err("no token to read claims from");
+            assert!(
+                matches!(&error, ConfigError::UndefinedAuthScheme { route, scheme }
+                    if route == "GET /orders" && scheme == "jwt_auth"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_runtime_refuses_only_the_values_that_it_would_ignore() {
+        const UNSUPPORTED: &[&str] = &[
+            "max_connections",
+            "header_read_timeout_ms",
+            "stop_accept_window_ms",
+            "workers",
+        ];
+        let accepted = [
+            ServerConfig::default(),
+            ServerConfig {
+                max_connections: Some(0),
+                header_read_timeout_ms: None,
+                stop_accept_window_ms: Some(0),
+                port: 9000,
+                ..ServerConfig::default()
+            },
+        ];
+        let refused = [
+            (
+                "max_connections",
+                ServerConfig {
+                    max_connections: Some(10),
+                    ..ServerConfig::default()
+                },
+            ),
+            (
+                "header_read_timeout_ms",
+                ServerConfig {
+                    header_read_timeout_ms: Some(0),
+                    ..ServerConfig::default()
+                },
+            ),
+            (
+                "workers",
+                ServerConfig {
+                    workers: 4,
+                    ..ServerConfig::default()
+                },
+            ),
+        ];
+
+        for config in accepted {
+            assert!(config.validate_for_runtime("test", UNSUPPORTED).is_ok(), "{config:?}");
+        }
+        for (name, config) in refused {
+            let error = config.validate_for_runtime("test", UNSUPPORTED).expect_err(name);
+            assert!(
+                matches!(&error, ConfigError::UnsupportedField { field, runtime } if field == name && runtime == "test"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_runtime_cannot_list_a_field_that_does_not_exist() {
+        let error = ServerConfig::default()
+            .validate_for_runtime("test", &["no_such_setting"])
+            .expect_err("an unknown field");
+
+        assert!(
+            matches!(&error, ConfigError::InvalidValue { field, .. } if field == "no_such_setting"),
+            "{error}"
+        );
     }
 }
