@@ -1364,10 +1364,6 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
     }
 
-    if let Some(max_size) = config.max_body_size {
-        app = app.layer(DefaultBodyLimit::max(max_size));
-    }
-
     for static_config in &config.static_files {
         let mut serve_dir = ServeDir::new(&static_config.directory);
         if static_config.index_file {
@@ -1503,6 +1499,12 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
             derived_from_routes,
             "OpenRPC documentation enabled"
         );
+    }
+
+    // ~keep After the last route, because a layer reaches only the routes of that time and the AsyncAPI and JSON-RPC
+    // ~keep endpoints read a body too.
+    if let Some(max_size) = config.max_body_size {
+        app = app.layer(DefaultBodyLimit::max(max_size));
     }
 
     // ~keep Again, because the call in `build_router_with_handlers_inner` reaches only the routes of that time.
