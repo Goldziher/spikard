@@ -2,14 +2,19 @@
 //!
 //! Provides WebSocket connection handling with message validation and routing.
 
+use crate::error::Error;
 use axum::{
     extract::{
         State,
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{Message, WebSocket, WebSocketUpgrade, rejection::WebSocketUpgradeRejection},
     },
-    response::IntoResponse,
+    http::{Method, StatusCode},
+    response::{IntoResponse, Response},
 };
+use jsonschema::error::ValidationErrorKind;
 use serde_json::Value;
+use spikard_core::ProblemFieldError;
+use spikard_core::validation::error_mapper::ErrorCondition;
 use std::sync::Arc;
 use tracing::{debug, error, trace, warn};
 
@@ -288,11 +293,12 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 /// handler by passing it to an Axum router's `.route()` method with `get()`.
 ///
 /// # Arguments
-/// * `ws` - WebSocket upgrade from Axum
+/// * `ws` - WebSocket upgrade from Axum, or the reason why the request is not a valid handshake
 /// * `State(state)` - Application state containing the handler and optional schemas
 ///
 /// # Returns
-/// An Axum response that upgrades the connection to WebSocket
+/// An Axum response that upgrades the connection to WebSocket, or a problem document when the request is
+/// not a valid handshake
 ///
 /// # Example
 ///
@@ -305,10 +311,83 @@ impl<H: WebSocketHandler + 'static> WebSocketState<H> {
 ///     .with_state(state);
 /// ```
 pub async fn websocket_handler<H: WebSocketHandler + 'static>(
-    ws: WebSocketUpgrade,
+    ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     State(state): State<WebSocketState<H>>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+    match ws {
+        Ok(ws) => ws.on_upgrade(move |socket| handle_socket(socket, state)),
+        Err(rejection) => refuse_handshake(&rejection),
+    }
+}
+
+/// The response to a request that is not a valid handshake.
+fn refuse_handshake(rejection: &WebSocketUpgradeRejection) -> Response {
+    let error = match rejection {
+        WebSocketUpgradeRejection::MethodNotGet(_) => Error::MethodNotAllowed {
+            allow: vec![Method::GET],
+        },
+        WebSocketUpgradeRejection::MethodNotConnect(_) => Error::MethodNotAllowed {
+            allow: vec![Method::CONNECT],
+        },
+        _ if rejection.status() == StatusCode::BAD_REQUEST => Error::BadRequest {
+            detail: rejection.body_text(),
+        },
+        _ => Error::HandlerStatus(rejection.status()),
+    };
+    error.into_axum()
+}
+
+/// Check a message against its schema. The failures have the same shape as those of a request body.
+fn check_message(validator: &jsonschema::Validator, message: &Value) -> Result<(), Error> {
+    if validator.is_valid(message) {
+        return Ok(());
+    }
+    Err(Error::Validation {
+        errors: validator
+            .iter_errors(message)
+            .map(|failure| field_error(&failure))
+            .collect(),
+    })
+}
+
+/// Describe one failure without the rejected value, which the client already has.
+fn field_error(failure: &jsonschema::ValidationError<'_>) -> ProblemFieldError {
+    let mut loc = vec!["body".to_string()];
+    loc.extend(
+        failure
+            .instance_path()
+            .as_str()
+            .split('/')
+            .skip(1)
+            .map(|segment| segment.replace("~1", "/").replace("~0", "~")),
+    );
+    match failure.kind() {
+        ValidationErrorKind::Required { property } => loc.extend(property.as_str().map(ToString::to_string)),
+        ValidationErrorKind::AdditionalProperties { unexpected } => loc.extend(unexpected.first().cloned()),
+        _ => {}
+    }
+
+    let condition = ErrorCondition::from_schema_error(failure.schema_path().as_str(), &failure.to_string());
+    ProblemFieldError {
+        error_type: condition.error_type().to_string(),
+        loc,
+        msg: condition.default_message().to_string(),
+        ..ProblemFieldError::default()
+    }
+}
+
+/// Answer a message that cannot be handled with the problem document of `error`, as one text frame.
+async fn send_problem(socket: &mut WebSocket, error: &Error) {
+    let text = match error.to_problem().to_json() {
+        Ok(text) => text,
+        Err(err) => {
+            error!(error = %err, "Failed to serialize a problem document");
+            return;
+        }
+    };
+    if let Err(err) = send_text(socket, text).await {
+        debug!(error = loggable_socket_error(&err), "Failed to send a problem document");
+    }
 }
 
 /// Record a frame read from the client: its kind and size, never its content.
@@ -375,15 +454,10 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                 match serde_json::from_str::<Value>(&text) {
                     Ok(json_msg) => {
                         if let Some(validator) = &state.message_schema
-                            && !validator.is_valid(&json_msg)
+                            && let Err(invalid) = check_message(validator, &json_msg)
                         {
                             error!("Message validation failed");
-                            let error_response = serde_json::json!({
-                                "error": "Message validation failed"
-                            });
-                            if let Ok(error_text) = serde_json::to_string(&error_response) {
-                                let _ = send_text(&mut socket, error_text).await;
-                            }
+                            send_problem(&mut socket, &invalid).await;
                             continue;
                         }
 
@@ -409,12 +483,10 @@ async fn handle_socket<H: WebSocketHandler>(mut socket: WebSocket, state: WebSoc
                             json.error.column = e.column(),
                             "Failed to parse JSON message"
                         );
-                        let error_msg = serde_json::json!({
-                            "type": "error",
-                            "message": "Invalid JSON"
-                        });
-                        let error_text = serde_json::to_string(&error_msg).unwrap_or_else(|_| "{}".to_string());
-                        let _ = send_text(&mut socket, error_text).await;
+                        let malformed = Error::MalformedBody {
+                            detail: "Invalid JSON in WebSocket message".to_string(),
+                        };
+                        send_problem(&mut socket, &malformed).await;
                     }
                 }
             }
@@ -466,6 +538,95 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn a_request_that_is_not_a_handshake_gets_a_problem() {
+        use axum::extract::FromRequestParts;
+        use axum::http::{Request, header};
+
+        let bad_request = "bad_request";
+        let cases = [
+            (Request::get("/ws").body(()).unwrap(), 400, bad_request),
+            (Request::post("/ws").body(()).unwrap(), 405, "method_not_allowed"),
+            (
+                Request::get("/ws")
+                    .header(header::CONNECTION, "upgrade")
+                    .header(header::UPGRADE, "websocket")
+                    .header(header::SEC_WEBSOCKET_VERSION, "13")
+                    .header(header::SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+                    .body(())
+                    .unwrap(),
+                426,
+                bad_request,
+            ),
+        ];
+
+        for (request, status, code) in cases {
+            let (mut parts, ()) = request.into_parts();
+            let rejection = WebSocketUpgrade::from_request_parts(&mut parts, &())
+                .await
+                .expect_err("not a handshake");
+            let mut response = refuse_handshake(&rejection);
+            let body = std::mem::take(response.body_mut());
+            let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+            let problem: Value = serde_json::from_slice(&bytes).unwrap();
+
+            assert_eq!(response.status().as_u16(), status);
+            assert_eq!(
+                response.headers()[header::CONTENT_TYPE],
+                spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON
+            );
+            assert_eq!(problem["status"], status);
+            assert_eq!(problem["code"], code);
+            if status == 405 {
+                assert_eq!(response.headers()[header::ALLOW], "GET");
+            }
+        }
+    }
+
+    #[test]
+    fn an_invalid_message_lists_each_failure_without_its_value() {
+        let validator = jsonschema::validator_for(&serde_json::json!({
+            "type": "object",
+            "properties": {
+                "channel": { "type": "string" },
+                "user": { "type": "object", "properties": { "a/b": { "minLength": 3 } } }
+            },
+            "required": ["channel"],
+            "additionalProperties": false
+        }))
+        .unwrap();
+
+        let error = check_message(&validator, &serde_json::json!({ "user": { "a/b": "hi" }, "other": 1 }))
+            .expect_err("the message is invalid");
+        let problem = serde_json::to_value(error.to_problem()).unwrap();
+        let mut failures: Vec<(Value, Value)> = problem["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|failure| (failure["loc"].clone(), failure["type"].clone()))
+            .collect();
+        failures.sort_by_key(|(loc, _)| loc.to_string());
+
+        assert_eq!(problem["code"], "validation_error");
+        assert_eq!(problem["status"], 422);
+        assert_eq!(
+            failures,
+            [
+                (serde_json::json!(["body", "channel"]), serde_json::json!("missing")),
+                (
+                    serde_json::json!(["body", "other"]),
+                    serde_json::json!("validation_error")
+                ),
+                (
+                    serde_json::json!(["body", "user", "a/b"]),
+                    serde_json::json!("string_too_short")
+                ),
+            ]
+        );
+        assert!(!problem.to_string().contains("\"hi\""), "{problem}");
+        assert!(check_message(&validator, &serde_json::json!({ "channel": "chat" })).is_ok());
+    }
 
     #[derive(Debug)]
     struct EchoHandler;
