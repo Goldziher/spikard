@@ -143,6 +143,8 @@ impl SchemaValidator {
 
     /// Validate JSON data against the schema
     ///
+    /// The error lists the first 100 violations, or fewer when their locations and messages are longer than 64 KiB.
+    ///
     /// # Errors
     /// Returns a `ValidationError` if the data does not conform to the schema.
     pub fn validate(&self, data: &Value) -> Result<(), ValidationError> {
@@ -160,121 +162,119 @@ impl SchemaValidator {
         }
     }
 
-    /// Describe every violation in `processed_data`; `data` is the value before preprocessing.
+    /// Describe the first violations in `processed_data`; `data` is the value before preprocessing.
     ///
     /// # Too Many Lines
     /// This function is complex due to error mapping logic.
     #[allow(clippy::option_if_let_else, clippy::uninlined_format_args, clippy::too_many_lines)]
     fn collect_errors(&self, data: &Value, processed_data: &Value) -> Vec<ValidationErrorDetail> {
-        self.compiled
-            .iter_errors(processed_data)
-            .map(|err| {
-                let instance_path = err.instance_path().to_string();
-                let schema_path_str = err.schema_path().as_str();
-                let error_msg = err.to_string();
+        let details = self.compiled.iter_errors(processed_data).map(|err| {
+            let instance_path = err.instance_path().to_string();
+            let schema_path_str = err.schema_path().as_str();
+            let error_msg = err.to_string();
 
-                let param_name = if schema_path_str.ends_with("/required") {
-                    let field_name = if let Some(start) = error_msg.find('"') {
-                        if let Some(end) = error_msg[start + 1..].find('"') {
-                            error_msg[start + 1..start + 1 + end].to_string()
-                        } else {
-                            String::new()
-                        }
+            let param_name = if schema_path_str.ends_with("/required") {
+                let field_name = if let Some(start) = error_msg.find('"') {
+                    if let Some(end) = error_msg[start + 1..].find('"') {
+                        error_msg[start + 1..start + 1 + end].to_string()
                     } else {
                         String::new()
-                    };
-
-                    if instance_path.starts_with('/') && instance_path.len() > 1 {
-                        let base_path = &instance_path[1..];
-                        if field_name.is_empty() {
-                            base_path.to_string()
-                        } else {
-                            format!("{base_path}/{field_name}")
-                        }
-                    } else if field_name.is_empty() {
-                        "body".to_string()
-                    } else {
-                        field_name
                     }
-                } else if schema_path_str.contains("/additionalProperties") {
-                    if let Some(start) = error_msg.find('(') {
-                        if let Some(quote_start) = error_msg[start..].find('\'') {
-                            let abs_start = start + quote_start + 1;
-                            error_msg[abs_start..].find('\'').map_or_else(
-                                || instance_path[1..].to_string(),
-                                |quote_end| {
-                                    let property_name = error_msg[abs_start..abs_start + quote_end].to_string();
-                                    if instance_path.starts_with('/') && instance_path.len() > 1 {
-                                        format!("{}/{property_name}", &instance_path[1..])
-                                    } else {
-                                        property_name
-                                    }
-                                },
-                            )
-                        } else {
-                            instance_path[1..].to_string()
-                        }
-                    } else if instance_path.starts_with('/') && instance_path.len() > 1 {
-                        instance_path[1..].to_string()
+                } else {
+                    String::new()
+                };
+
+                if instance_path.starts_with('/') && instance_path.len() > 1 {
+                    let base_path = &instance_path[1..];
+                    if field_name.is_empty() {
+                        base_path.to_string()
                     } else {
-                        "body".to_string()
+                        format!("{base_path}/{field_name}")
+                    }
+                } else if field_name.is_empty() {
+                    "body".to_string()
+                } else {
+                    field_name
+                }
+            } else if schema_path_str.contains("/additionalProperties") {
+                if let Some(start) = error_msg.find('(') {
+                    if let Some(quote_start) = error_msg[start..].find('\'') {
+                        let abs_start = start + quote_start + 1;
+                        error_msg[abs_start..].find('\'').map_or_else(
+                            || instance_path[1..].to_string(),
+                            |quote_end| {
+                                let property_name = error_msg[abs_start..abs_start + quote_end].to_string();
+                                if instance_path.starts_with('/') && instance_path.len() > 1 {
+                                    format!("{}/{property_name}", &instance_path[1..])
+                                } else {
+                                    property_name
+                                }
+                            },
+                        )
+                    } else {
+                        instance_path[1..].to_string()
                     }
                 } else if instance_path.starts_with('/') && instance_path.len() > 1 {
                     instance_path[1..].to_string()
-                } else if instance_path.is_empty() {
+                } else {
                     "body".to_string()
-                } else {
-                    instance_path
-                };
-
-                let input_value = if schema_path_str == "/required" {
-                    data.clone()
-                } else {
-                    err.instance().clone().into_owned()
-                };
-
-                let schema_prop_path = if param_name.contains('/') {
-                    format!("/properties/{}", param_name.replace('/', "/properties/"))
-                } else {
-                    format!("/properties/{param_name}")
-                };
-
-                let mut error_condition = ErrorCondition::from_schema_error(schema_path_str, &error_msg);
-
-                error_condition = match error_condition {
-                    ErrorCondition::TypeMismatch { .. } => {
-                        let expected_type = self
-                            .schema
-                            .pointer(&format!("{schema_prop_path}/type"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("unknown")
-                            .to_string();
-                        ErrorCondition::TypeMismatch { expected_type }
-                    }
-                    ErrorCondition::AdditionalProperties { .. } => {
-                        let unexpected = match err.kind() {
-                            ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
-                            _ => None,
-                        };
-                        let field =
-                            unexpected.unwrap_or_else(|| param_name.rsplit('/').next().unwrap_or_default().to_string());
-                        ErrorCondition::AdditionalProperties { field }
-                    }
-                    other => other,
-                };
-
-                let (error_type, msg, ctx) =
-                    ErrorMapper::map_error(&error_condition, &self.schema, &schema_prop_path, &error_msg);
-
-                ValidationErrorDetail {
-                    error_type,
-                    loc: location(&err),
-                    msg,
-                    input: input_value,
-                    ctx,
                 }
-            })
-            .collect()
+            } else if instance_path.starts_with('/') && instance_path.len() > 1 {
+                instance_path[1..].to_string()
+            } else if instance_path.is_empty() {
+                "body".to_string()
+            } else {
+                instance_path
+            };
+
+            let input_value = if schema_path_str == "/required" {
+                data.clone()
+            } else {
+                err.instance().clone().into_owned()
+            };
+
+            let schema_prop_path = if param_name.contains('/') {
+                format!("/properties/{}", param_name.replace('/', "/properties/"))
+            } else {
+                format!("/properties/{param_name}")
+            };
+
+            let mut error_condition = ErrorCondition::from_schema_error(schema_path_str, &error_msg);
+
+            error_condition = match error_condition {
+                ErrorCondition::TypeMismatch { .. } => {
+                    let expected_type = self
+                        .schema
+                        .pointer(&format!("{schema_prop_path}/type"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown")
+                        .to_string();
+                    ErrorCondition::TypeMismatch { expected_type }
+                }
+                ErrorCondition::AdditionalProperties { .. } => {
+                    let unexpected = match err.kind() {
+                        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
+                        _ => None,
+                    };
+                    let field =
+                        unexpected.unwrap_or_else(|| param_name.rsplit('/').next().unwrap_or_default().to_string());
+                    ErrorCondition::AdditionalProperties { field }
+                }
+                other => other,
+            };
+
+            let (error_type, msg, ctx) =
+                ErrorMapper::map_error(&error_condition, &self.schema, &schema_prop_path, &error_msg);
+
+            ValidationErrorDetail {
+                error_type,
+                loc: location(&err),
+                msg,
+                input: input_value,
+                ctx,
+            }
+        });
+        failures::first_failures(details, |detail| failures::text_bytes(&detail.loc, &detail.msg))
     }
 
     /// Validate and parse JSON bytes
@@ -318,16 +318,14 @@ impl SchemaValidator {
     ///
     /// The entries read like those of [`Self::validate`], but none has an `input` or quotes a rejected value,
     /// and each unexpected property gets an entry of its own. An entry can name the properties it is about.
+    /// The limits of [`Self::validate`] apply to the list.
     #[must_use]
     pub fn failures(&self, data: &Value) -> Vec<ProblemFieldError> {
         let data = self.preprocess_binary_fields(data);
         if self.compiled.is_valid(&data) {
             return Vec::new();
         }
-        self.compiled
-            .iter_errors(&data)
-            .flat_map(|error| failures::describe(&error))
-            .collect()
+        failures::describe_first(self.compiled.iter_errors(&data))
     }
 }
 

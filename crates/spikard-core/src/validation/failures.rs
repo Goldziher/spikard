@@ -7,19 +7,57 @@ use jsonschema::JsonType;
 use jsonschema::error::{TypeKind, ValidationErrorKind};
 use serde_json::{Value, json};
 
+/// Most failures that one check describes.
+const MAX_FAILURES: usize = 100;
+
+/// Bytes of locations and messages after which a check describes no further failure. A location repeats the names of
+/// the properties around the value.
+const MAX_TEXT_BYTES: usize = 64 * 1024;
+
+/// The first failures, up to [`MAX_FAILURES`] and [`MAX_TEXT_BYTES`]. `text_bytes` measures one of them.
+pub(super) fn first_failures<T>(failures: impl Iterator<Item = T>, text_bytes: impl Fn(&T) -> usize) -> Vec<T> {
+    let mut room = MAX_TEXT_BYTES;
+    let mut described = Vec::new();
+    for failure in failures.take(MAX_FAILURES) {
+        let size = text_bytes(&failure);
+        described.push(failure);
+        if size >= room {
+            break;
+        }
+        room -= size;
+    }
+    described
+}
+
+/// The size of a failure for [`first_failures`].
+pub(super) fn text_bytes(loc: &[String], msg: &str) -> usize {
+    loc.iter().map(String::len).sum::<usize>() + msg.len()
+}
+
+/// Describe the first of `failures`.
+pub(super) fn describe_first<'a>(
+    failures: impl Iterator<Item = jsonschema::ValidationError<'a>>,
+) -> Vec<ProblemFieldError> {
+    first_failures(failures.flat_map(|failure| describe(&failure)), entry_bytes)
+}
+
+fn entry_bytes(entry: &ProblemFieldError) -> usize {
+    text_bytes(&entry.loc, &entry.msg)
+}
+
 /// Describe one failure of the validator: one entry, or one for each property that is not allowed.
-pub(super) fn describe(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
+fn describe(failure: &jsonschema::ValidationError<'_>) -> Vec<ProblemFieldError> {
     let mut loc = instance_location(failure);
     match failure.kind() {
-        ValidationErrorKind::AdditionalProperties { unexpected } => unexpected
-            .iter()
-            .map(|field| {
+        ValidationErrorKind::AdditionalProperties { unexpected } => {
+            let entries = unexpected.iter().map(|field| {
                 let mut loc = loc.clone();
                 loc.push(field.clone());
                 let condition = ErrorCondition::AdditionalProperties { field: field.clone() };
                 field_error(loc, &condition, &Value::Null, "")
-            })
-            .collect(),
+            });
+            first_failures(entries, entry_bytes)
+        }
         ValidationErrorKind::Required { property } => {
             loc.extend(property.as_str().map(ToString::to_string));
             vec![field_error(loc, &ErrorCondition::Missing, &Value::Null, "")]
