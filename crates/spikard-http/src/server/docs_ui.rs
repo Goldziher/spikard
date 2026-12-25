@@ -63,8 +63,17 @@ impl Asset {
 
 /// Add the Swagger UI and ReDoc pages to `app`, at the paths `config` sets.
 pub(crate) fn mount(app: AxumRouter, config: &OpenApiConfig) -> AxumRouter {
-    app.route(&config.swagger_ui_path, page(swagger_ui_html(config)))
-        .route(&config.redoc_path, page(redoc_html(config)))
+    pages(config)
+        .into_iter()
+        .fold(app, |app, (path, page)| app.route(&path, page))
+}
+
+/// The path and the endpoint of the Swagger UI page and of the ReDoc page, for the route table.
+pub(crate) fn pages(config: &OpenApiConfig) -> [(String, MethodRouter); 2] {
+    [
+        (config.swagger_ui_path.clone(), page(swagger_ui_html(config))),
+        (config.redoc_path.clone(), page(redoc_html(config))),
+    ]
 }
 
 fn page(html: String) -> MethodRouter {

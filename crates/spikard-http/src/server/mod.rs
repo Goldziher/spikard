@@ -3,18 +3,27 @@
 //! This module provides the main server builder and routing infrastructure, with
 //! focused submodules for handler validation, request extraction, and lifecycle execution.
 
+mod body_step;
 pub(crate) mod client_address;
 pub(crate) mod connection_limit;
 mod docs_ui;
 pub(crate) mod fast_router;
 pub mod grpc_routing;
 pub(crate) mod handler;
+pub(crate) mod layers;
 pub(crate) mod lifecycle_execution;
 pub(crate) mod origin;
+pub(crate) mod pipeline;
+pub(crate) mod policy;
 pub(crate) mod request_extraction;
 mod request_id;
+pub(crate) mod route_table;
 pub mod security_headers;
+mod stack;
 mod static_files;
+
+#[doc(hidden)]
+pub use layers::Step;
 
 use crate::error::Error;
 use crate::handler_trait::{Handler, RequestData};

@@ -83,6 +83,7 @@ tower-http = { version = "0.7.1", features = [
     "fs",
     "set-header",
     "sensitive-headers",
+    "catch-panic",
 ] }
 
 # Middleware and auth

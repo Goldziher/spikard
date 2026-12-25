@@ -11,6 +11,7 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
+use axum::routing::MethodRouter;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,6 +50,25 @@ pub(crate) fn mount(mut app: AxumRouter, configs: &[StaticFilesConfig]) -> Resul
         );
     }
     Ok(app)
+}
+
+/// A directory of static files as an entry of the route table.
+pub(crate) struct StaticFilesEndpoint {
+    /// `{prefix}`, `{prefix}/` and `{prefix}/{*path}`. The policy of each one is looked up by its template.
+    pub(crate) templates: Vec<String>,
+    /// Answers every method, and removes the prefix from the path itself. It is not nested, because `MatchedPath`
+    /// has no value for a nested service.
+    pub(crate) service: MethodRouter,
+}
+
+/// Prepare a directory for the route table.
+///
+/// # Errors
+///
+/// Those of [`mount`].
+pub(crate) fn endpoint(config: &StaticFilesConfig) -> Result<StaticFilesEndpoint, BuildError> {
+    let _ = config;
+    todo!("static files as entries of the route table")
 }
 
 fn router(config: &StaticFilesConfig) -> Result<AxumRouter, BuildError> {

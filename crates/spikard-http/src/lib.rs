@@ -34,7 +34,11 @@ pub(crate) mod query_parser;
 mod rate_limiter;
 pub mod response;
 #[cfg(not(target_arch = "wasm32"))]
+mod router_builder;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod server;
+#[cfg(not(target_arch = "wasm32"))]
+mod service;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sse;
 #[cfg(not(target_arch = "wasm32"))]
@@ -75,9 +79,13 @@ pub use lifecycle::{
 pub use openapi::{ContactInfo, LicenseInfo, OpenApiConfig, SecuritySchemeInfo, ServerInfo};
 pub use response::Response;
 #[cfg(not(target_arch = "wasm32"))]
+pub use router_builder::RouterBuilder;
+#[cfg(not(target_arch = "wasm32"))]
 pub use server::Server;
 #[cfg(not(target_arch = "wasm32"))]
 pub use server::security_headers::{FrameOptions, HstsConfig, ReferrerPolicy, SecurityHeadersConfig};
+#[cfg(not(target_arch = "wasm32"))]
+pub use service::AppService;
 pub use spikard_core::errors::StructuredError;
 pub use spikard_core::http::{AuthorizationConfig, LifecycleHookRef, LifecycleHooksConfig, RequestIdConfig};
 pub use spikard_core::parameters::ParameterSource;

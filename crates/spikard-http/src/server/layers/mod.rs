@@ -1,0 +1,127 @@
+//! Steps 1 to 9 of the request pipeline (ADR 0028).
+//!
+//! `stack.rs` applies each layer once, for every route. The table below is the contract between the steps: what
+//! a step finds in the extensions of the request, and who puts it there.
+//!
+//! | Extension | Set by | Read by |
+//! | --- | --- | --- |
+//! | [`SelectedPolicy`] | [`select_policy`] | every step, through [`LayerState::policy_of`] |
+//! | [`ClientAddress`] | [`select_policy`] | step 6, and [`admit`](super::pipeline::admit) for a JSON-RPC call |
+//! | `BackgroundHandle` | [`select_policy`] | handlers |
+//! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
+//! | `RequestData` without a body | step 7, after the `on_request` hooks | step 8 adds the claims, step 10 takes it |
+//! | `Claims` | step 8 | services that read the axum request themselves |
+//!
+//! On the response, an [`Error`](crate::Error) that a step answers with leaves
+//! [`FailureInfo`](crate::error::FailureInfo) behind. Step 7 is the boundary that runs the `on_error` hooks for it.
+//!
+//! A layer that finds no policy uses the default one, which requires the credentials of the server.
+
+pub(crate) mod auth;
+pub(crate) mod body_limit;
+pub(crate) mod compression;
+pub(crate) mod cors;
+pub(crate) mod hooks;
+pub(crate) mod rate_limit;
+pub(crate) mod request_id;
+pub(crate) mod shield;
+pub(crate) mod timeout;
+
+use super::client_address::TrustedProxies;
+use super::policy::{PolicyTable, RoutePolicy};
+use crate::service::AppResources;
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::Extensions;
+use axum::middleware::Next;
+use axum::response::Response;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+/// A step of the request pipeline, in the order of ADR 0028.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(alef, alef(skip))]
+pub enum Step {
+    PanicShield,
+    RequestId,
+    Cors,
+    Timeout,
+    BodyLimit,
+    RateLimit,
+    OnRequest,
+    Authentication,
+    Compression,
+    BodyRead,
+    Validation,
+    Handler,
+    ResponseValidation,
+}
+
+/// Records the steps that a request enters. Off unless a test turns it on.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StepProbe(Option<Arc<Mutex<Vec<Step>>>>);
+
+impl StepProbe {
+    pub(crate) const fn new(steps: Arc<Mutex<Vec<Step>>>) -> Self {
+        Self(Some(steps))
+    }
+
+    /// Every step calls this first, whether or not the route uses the step.
+    pub(crate) fn record(&self, step: Step) {
+        if let Some(steps) = &self.0 {
+            steps.lock().unwrap_or_else(PoisonError::into_inner).push(step);
+        }
+    }
+}
+
+/// What the layers share. It keeps the resources of the application alive as long as the router.
+#[derive(Clone)]
+pub(crate) struct LayerState {
+    pub(crate) policies: Arc<PolicyTable>,
+    pub(crate) trusted_proxies: Arc<TrustedProxies>,
+    pub(crate) resources: Arc<AppResources>,
+    pub(crate) probe: StepProbe,
+}
+
+impl LayerState {
+    /// The policy of a request, or the default policy when [`select_policy`] did not run.
+    pub(crate) fn policy_of(&self, extensions: &Extensions) -> Arc<RoutePolicy> {
+        let selected = extensions.get::<SelectedPolicy>().map(|SelectedPolicy(policy)| policy);
+        Arc::clone(selected.unwrap_or_else(|| self.policies.default_policy()))
+    }
+}
+
+/// The policy of the matched route.
+#[derive(Clone)]
+pub(crate) struct SelectedPolicy(pub(crate) Arc<RoutePolicy>);
+
+/// The address of the client, behind the trusted proxies. `None` when the connection has no peer address.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ClientAddress(pub(crate) Option<IpAddr>);
+
+/// The place where step 2 leaves the request ID for step 1.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RequestIdCell(pub(crate) Arc<OnceLock<Arc<str>>>);
+
+/// Put the policy, the client address and the background handle in the extensions of the request.
+///
+/// It runs between steps 1 and 2. It is not a step of its own, because it cannot refuse a request.
+pub(crate) async fn select_policy(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
+    let matched_path = request.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
+    let policy = Arc::clone(
+        state
+            .policies
+            .for_request(matched_path, request.method(), request.headers()),
+    );
+    let address = state
+        .trusted_proxies
+        .client_address(request.headers(), request.extensions());
+
+    let extensions = request.extensions_mut();
+    extensions.insert(SelectedPolicy(policy));
+    extensions.insert(ClientAddress(address));
+    if let Some(handle) = state.resources.background_handle() {
+        extensions.insert(handle);
+    }
+    next.run(request).await
+}
