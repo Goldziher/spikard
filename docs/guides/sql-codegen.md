@@ -15,8 +15,8 @@ Create a schema DDL and at least one annotated query file. Then run:
 ```bash
 spikard generate sql queries.sql \
     --schema schema.sql \
-    --output ./generated \
-    --lang python --lang typescript --lang rust
+    --out ./generated \
+    --lang python
 ```
 
 This writes three files to `./generated/`:
@@ -26,6 +26,8 @@ This writes three files to `./generated/`:
 | `handlers.json`    | One `RouteMetadata` entry per HTTP-annotated query                 |
 | `openapi.json`     | Vanilla OpenAPI 3.1 document (no `x-*` extensions)                 |
 | `spikard-sql.json` | Per-language sidecar: function names, argument sources, lang types |
+
+Each run writes the sidecar of one language. Give every language its own `--out` directory.
 
 Pass `--no-openapi` to skip the OpenAPI emission if you don't need it.
 
@@ -159,7 +161,7 @@ WHERE active = $1;
 Run the CLI:
 
 ```bash
-spikard generate sql users.sql --schema schema.sql -o ./out --lang python
+spikard generate sql users.sql --schema schema.sql --out ./out --lang python
 ```
 
 The output of this exact fixture lives at `testing_data/sql_handlers/` for inspection — `expected_handlers.json`, `expected_openapi.json`, and `expected_sidecar.json`.

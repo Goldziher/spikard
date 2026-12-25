@@ -16,7 +16,7 @@ fn the_readme_query_generates_its_route() {
     let result = Command::new(env!("CARGO_BIN_EXE_spikard"))
         .current_dir(workdir.path())
         .args(["generate", "sql", "get_user.sql", "--schema", "schema.sql"])
-        .args(["--output", "out", "--lang", "python"])
+        .args(["--out", "out", "--lang", "python"])
         .output()
         .expect("spikard should start");
 

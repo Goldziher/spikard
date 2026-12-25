@@ -15,25 +15,44 @@ runtimes = [
   "copilot",
 ]
 display_name = "Spikard"
-description = "Generate HTTP applications, schema handlers and fixtures using Spikard's local CLI and MCP server."
+description = "Generate HTTP applications and schema handlers using Spikard's local CLI and MCP server."
 repository = "https://github.com/Goldziher/spikard"
 license = "MIT"
 keywords = ["http", "code-generation", "openapi", "asyncapi", "graphql", "grpc", "sql"]
-include = ["scripts/**", "assets/**"]
+include = ["assets/**"]
 [plugin.author]
 name = "Goldziher"
 [[plugin.mcp]]
 name = "spikard"
-command = "${PLUGIN_ROOT}/scripts/mcp-launch.sh"
-args = ["mcp"]
+# The launcher is inline because only some clients can name a file of the plugin: the others get a path that
+# depends on their working directory. It has no `$name`, which clients replace with environment variables.
+# scripts/sync_plugin_version.py keeps the npm package at the version of the plugin.
+command = "sh"
+args = [
+  "-c",
+  '''
+if spikard "$@" --help </dev/null >/dev/null 2>&1; then exec spikard "$@"; fi
+set -- npx --yes --package=@spikard/cli@0.18.0 -- spikard "$@"
+if "$@" --help </dev/null >/dev/null; then exec "$@"; fi
+echo 'Spikard needs its command-line interface, and neither PATH nor npm has one with an MCP server.' >&2
+echo 'Install it with one of:' >&2
+echo '  npm install -g @spikard/cli' >&2
+echo '  brew install goldziher/tap/spikard' >&2
+echo '  cargo binstall spikard-cli' >&2
+echo 'or unpack an archive of https://github.com/Goldziher/spikard/releases to a directory on PATH.' >&2
+exit 1
+''',
+  "spikard-mcp",
+  "mcp",
+]
 [plugin.interface]
 developer_name = "Goldziher"
 category = "developer-tools"
 capabilities = ["Read", "Write"]
 default_prompt = ["Generate handlers from this API schema", "Scaffold a Spikard app"]
 display_name = "Spikard"
-short_description = "Generate HTTP apps and fixtures from schemas"
-long_description = "Scaffold applications and generate handlers from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL using the installed Spikard CLI. Includes the complete public Spikard skill and local MCP connection."
+short_description = "Generate HTTP apps from API schemas"
+long_description = "Scaffold applications and generate handlers from OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL using the Spikard CLI. Includes the complete public Spikard skill and local MCP connection."
 [plugin.gemini]
 context_file_name = "assets/GEMINI.md"
 [plugin.hermes]

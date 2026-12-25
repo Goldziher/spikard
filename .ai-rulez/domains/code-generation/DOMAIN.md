@@ -8,7 +8,7 @@ x-ai-rulez:
 
 # Code Generation
 
-Spikard reads an API description and writes models, handler stubs or fixtures. The commands are in `crates/spikard-cli/src/cli.rs`; the MCP tools in `crates/spikard-cli/src/mcp/server.rs` call the same functions in `crates/spikard-cli/src/app.rs`.
+Spikard reads an API description and writes models and handler stubs. The commands are in `crates/spikard-cli/src/cli.rs`; the MCP tools in `crates/spikard-cli/src/mcp/server.rs` call the same functions in `crates/spikard-cli/src/app.rs`.
 
 ## Where the code is
 

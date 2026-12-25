@@ -149,11 +149,17 @@ the bind address in containers, TLS and a security checklist.
 
 ## CLI
 
-Install the CLI for code generation and schema validation:
+Install the CLI for code generation, schema validation and the [MCP server](../mcp.md):
 
 ```bash
-cargo install {{ package.cli }}
+npm install -g @spikard/cli           # needs Node.js
+brew install goldziher/tap/spikard    # needs Homebrew
+cargo binstall spikard-cli            # needs cargo and cargo-binstall
 ```
+
+Each of them installs a prebuilt binary, so none compiles Rust. The [releases page](https://github.com/Goldziher/spikard/releases)
+has the same binaries as archives named `spikard-cli-<version>-<target>`: unpack one and put `spikard` on your `PATH`.
+There are binaries for Linux with glibc 2.28 or later (x86-64 and arm64), macOS on Apple silicon and Windows on x86-64.
 
 ## Local repo setup
 

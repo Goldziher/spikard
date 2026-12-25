@@ -2,18 +2,7 @@
 
 The `testing_data/` paths exist in a Spikard repository checkout. Elsewhere, use your own schema files.
 
-## Tools the check needs
-
-`generate openapi`, `asyncapi`, `jsonrpc`, `graphql` and `protobuf` run these before they write a file:
-
-| Language | Tools |
-| --- | --- |
-| Python | `python3`, `uv`, `poly` |
-| TypeScript | `pnpm`, with `typescript` installed in the working directory |
-| Rust | `cargo` with clippy |
-| Ruby | `ruby`, `bundle` with steep and RuboCop |
-| PHP | `php`, `composer` with PHPStan |
-| Elixir | `mix` |
+Generation runs no language toolchain. Call `spikard doctor` for the type checks and linters of the project.
 
 ## OpenAPI
 
@@ -21,18 +10,18 @@ REST handler scaffolding and models.
 
 ```bash
 spikard generate openapi testing_data/schemas/todo-api.openapi.yaml --lang python
-spikard generate openapi testing_data/schemas/todo-api.openapi.yaml --lang typescript --dto zod --output app.ts
+spikard generate openapi testing_data/schemas/todo-api.openapi.yaml --lang typescript --dto zod --out src/api
 ```
+
+Edit only the handler file (`handlers.*`, in PHP `Handlers.php`): later runs replace the other files and keep that one. After a change to the specification, generate again and add the handlers that the type checker reports as missing. `--check` exits with 4 if the files are stale, and `--diff` prints the changes.
 
 ## AsyncAPI
 
-SSE or WebSocket handlers, fixtures and test apps.
+SSE or WebSocket handlers.
 
 ```bash
-spikard validate-asyncapi testing_data/schemas/chat-service.asyncapi.yaml
-spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang ruby --output app.rb
-spikard testing asyncapi fixtures testing_data/schemas/chat-service.asyncapi.yaml --output generated_fixtures
-spikard testing asyncapi test-app testing_data/schemas/chat-service.asyncapi.yaml --lang python --output app.py
+spikard validate asyncapi testing_data/schemas/chat-service.asyncapi.yaml
+spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang ruby --out generated
 ```
 
 ## OpenRPC / JSON-RPC
@@ -40,7 +29,7 @@ spikard testing asyncapi test-app testing_data/schemas/chat-service.asyncapi.yam
 JSON-RPC 2.0 handlers from an OpenRPC 1.3 document.
 
 ```bash
-spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --output handlers.py
+spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --out generated
 ```
 
 ## GraphQL
@@ -58,7 +47,7 @@ type Query {
   post(id: ID!): Post
 }
 EOF
-spikard generate graphql blog.graphql --lang rust --target all --output generated.rs
+spikard generate graphql blog.graphql --lang rust --target all --out generated
 ```
 
 ## Protobuf
@@ -66,16 +55,8 @@ spikard generate graphql blog.graphql --lang rust --target all --output generate
 Messages and gRPC services.
 
 ```bash
-spikard generate protobuf testing_data/schemas/user-service.proto --lang php --output src/Proto.php
-spikard generate protobuf testing_data/schemas/user-service.proto --lang python --include testing_data/schemas --output generated.py
-```
-
-## PHP DTO Helpers
-
-Request and response helper classes for a PHP project.
-
-```bash
-spikard generate php-dto --output src/Generated
+spikard generate protobuf testing_data/schemas/user-service.proto --lang php --out src
+spikard generate protobuf testing_data/schemas/user-service.proto --lang python --include testing_data/schemas --out generated
 ```
 
 ## SQL-to-HTTP
@@ -93,7 +74,7 @@ cat > queries/users.sql <<'EOF'
 -- @http GET /users/{id}
 SELECT id, email FROM users WHERE id = $1;
 EOF
-spikard generate sql queries --schema schema.sql --lang python --output generated
+spikard generate sql queries --schema schema.sql --lang python --out generated
 ```
 
 The output is route metadata and an OpenAPI 3.1 document. It contains no handler code: you write the handler and the database access. Pass `--dialect` when the SQL is not PostgreSQL, and `--strict` to reject types that would otherwise become any-JSON.

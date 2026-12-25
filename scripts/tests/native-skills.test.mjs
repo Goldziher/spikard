@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import plugin from "../../plugin/.opencode/plugins/spikard.js";
+import { launchers } from "../plugin_launchers.mjs";
 
 const sdk = path.resolve(process.env.NATIVE_SDK_DIRECTORY ?? ".native/sdk");
 
@@ -24,10 +25,10 @@ test("Pi discovers one installed skill with six readable references", async () =
   for (const reference of [
     "cli-reference",
     "codegen-workflows",
+    "errors",
     "language-bindings",
     "mcp-tools",
     "project-scaffolding",
-    "testing-and-fixtures",
   ]) {
     const resource = path.join(root, ".pi/skills/spikard/references", `${reference}.md`);
     assert.ok((await readFile(resource)).length > 100);
@@ -50,7 +51,7 @@ test("OpenCode accepts the registered native skill and rejects malformed content
   });
   assert.equal(registered.size, 1);
   assert.equal(servers.size, 1);
-  assert.deepEqual(servers.get("spikard").command, [path.join(root, "scripts/mcp-launch.sh"), "mcp"]);
+  assert.deepEqual(servers.get("spikard").command, launchers().get(".mcp.json"));
   const skill = registered.get("spikard/spikard");
   assert.equal(skill.name, "spikard");
   assert.throws(() => Schema.decodeUnknownSync(Skill.Info)({ ...skill, content: 42 }));

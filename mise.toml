@@ -919,7 +919,7 @@ arg "<schema>" help="OpenAPI schema file"
 arg "<output>" help="Generated Python file"
 '''
 run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang python --output "{{usage.output}}"',
+  'target/release/spikard generate openapi "{{usage.schema}}" --lang python --stdout > "{{usage.output}}"',
   'echo "Generated Python code: {{usage.output}}"',
 ]
 
@@ -954,7 +954,7 @@ arg "<schema>" help="OpenAPI schema file"
 arg "<output>" help="Generated TypeScript file"
 '''
 run = [
-  'target/release/spikard generate "{{usage.schema}}" --lang type-script --output "{{usage.output}}"',
+  'target/release/spikard generate openapi "{{usage.schema}}" --lang typescript --stdout > "{{usage.output}}"',
   'echo "Generated TypeScript code: {{usage.output}}"',
 ]
 

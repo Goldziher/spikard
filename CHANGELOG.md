@@ -10,9 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Node: the typed `App` takes `query` and `params` schemas and the per-route middleware and security options, and has `connect` and `trace`. `@spikard/node/service` can be imported from an ES module.
+- `spikard.toml`: `spikard generate` without a subcommand, and the MCP tool `generate_project`, generate everything that the file lists. `generate.lang` and `generate.out` are the defaults of the subcommands. An unknown key or invalid value is reported with its name and line, with exit code 3. The schema of the file is `docs/cli/schemas/spikard-toml.schema.json`.
+- `spikard init` writes a `spikard.toml`, the example schema `api/openapi.yaml`, an `AGENTS.md` and an `.mcp.json` for coding agents.
+- `spikard init --here` creates the project in an existing directory, such as a cloned repository. `--from <spec>` creates it from your own schema and generates its code in the same run.
+- `spikard validate <kind> <spec>` and the MCP tool `validate` check OpenAPI, AsyncAPI, OpenRPC, GraphQL, Protobuf and SQL schemas and write nothing. A schema is valid if and only if code can be generated from it. Every diagnostic has a severity and a line with a column, or a JSON Pointer. An invalid schema exits with code 3.
+- `spikard explain <code>` and the read-only MCP tool `explain_error` return what an error code means, when it occurs and how to fix it.
+- The npm package `@spikard/cli` installs a prebuilt CLI for Linux (glibc 2.28 or later), macOS on Apple silicon and Windows on x86-64, without a Rust toolchain.
+- The agent plugin runs `@spikard/cli` through `npx` when `spikard` is not on `PATH`. Its error names install commands that need no cargo.
+- `--check` and `--diff` on every `generate` command and its MCP tool. `--check` exits with 4 and lists the stale files if a run would change a file. `--diff` prints the changes as a patch for `patch -p1`. Neither writes a file.
+- `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
+- `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. PHP and Elixir report each secured operation (#331).
 
 ### Changed
 
+- **Breaking (MCP):** the tool `validate_asyncapi` is now `validate`, with `kind` and `spec`. `init_project` takes `from` instead of `schema_path`, which was never used.
+- `spikard validate-asyncapi` is deprecated and hidden: use `spikard validate asyncapi`. It reports the version that the document names, not always `3.0.0`.
+- `spikard init` writes all files or none, and lists every existing file in its way. An existing `README.md` or `.gitignore` stays.
 - **Breaking (fixture authors):** every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
   - `expected_response` is read by the test assertion only. The generated harnesses no longer return it, so they no longer pass on responses the framework never produced.
   - A fixture that needs a feature outside its `handler` block names it in `features`.
@@ -35,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (C ABI):** the functions that register a handler take a sixth argument, `context_free`. The library calls it once for each registration, after the last call of the handler or when the registration fails. Pass null if the context needs no cleanup.
 - **Breaking (C ABI):** `spikard_last_error_code` answers a separate code for each variant of the core errors, from 100. Before, it answered one code for all of them.
 - The C ABI has a version: `spikard_abi_version()` and `SPIKARD_ABI_VERSION`. The Go, Java and C# bindings check it when they load the library. In Zig, `App.init` checks it; call `checkAbiVersion()` first if you use other functions without an `App`.
+- **Breaking (CLI):** every `spikard generate` command takes the same flags. See the [migration note](docs/migration/v0.18-to-v0.19.md).
+  - `--out` names a directory, created if missing; the default is `generated` for every command. The CLI chooses the file names, for example `jsonrpc_handlers.py`.
+  - `--output` and `-o` work for one minor release, with their old meaning except for `generate openapi`, where they name a directory. They are hidden and print a deprecation warning to stderr.
+  - `--stdout` prints the code instead of writing it. `generate openapi` no longer prints without it.
+  - `--lang` no longer defaults to `python`: pass it or set `generate.lang` in `spikard.toml`. `generate sql` takes one language per run.
+  - The MCP tools take `out` instead of `output`, need a `language` unless `spikard.toml` names one, and have `stdout`. `generate_sql` takes `language` instead of the list `lang`.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 - **Breaking (PHP):** the application class is `Spikard\App`, autoloaded by Composer from `packages/php`. The global `App` class and `packages/php/spikard/` are gone. `App` has `connect`, `trace` and `registerRoute`.
 - **Breaking (Node):** the types of `@spikard/node` describe the `App` that runs, and `@spikard/node/service` has its own types. `RouteBuilder` is declared with its constructor, `new RouteBuilder(method, path)`. An unknown route option throws. The core now checks a body against the input side of its zod schema, so fields with a default are optional and unknown keys are dropped instead of rejected.
@@ -49,6 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Dart):** the package exports a typed `App`. Create it with `await App.create(port: 8000)`, register handlers with `app.get(path, (request) => Response.json(...))`, and catch `SpikardException`. `Response` is the new handler response. The generated DTO of that name, `createResponseFromJson`, `RouteBuilder.sync_()` and `GraphQlRouteConfig.default_()` are gone; use `GraphQlRouteConfig.newInstance()` for the last one.
 - **Breaking (Swift):** a route that the app rejects throws `ServiceError.registrationFailed`, and a handler reply that is not valid answers 500. Before, the route was dropped silently and the reply became an empty 200.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16 or later. It needed macOS 26 before.
+- **Breaking (generated code):** `spikard generate openapi` renders Rust, Python, TypeScript and Ruby from templates over one representation, which reads OpenAPI 3.0 and 3.1. The output uses the API of the published packages, for example `App` in Python and `RouteBuilder` in Rust. Names of models and handlers can differ from earlier output.
+- **Breaking:** `spikard generate openapi` writes models, routes and handlers into separate files instead of one file. Spikard replaces the models and routes on every run, and creates the handler file once and then leaves it to you. The routes declare what the handlers have to provide, so a new operation without a handler fails the type check (Ruby: when the application starts; Elixir: a compiler warning).
+- `spikard generate openapi` prints a warning for each construct that the generated code does not carry. The new `--strict` option, `strict` in `spikard.toml` and MCP, makes it fail instead.
+- `create_app`, `createApp` and `build_app` of a generated project take a second argument, `security`, when the document has a scheme that the runtime checks (#331).
+- The generated Python and Ruby routes answer with the documented status, unless the handler returns a response with its own.
+- The PHP and Elixir OpenAPI generators are labelled as previews.
+- **Breaking (generated code):** every generator escapes names and text the same way. A reserved word gets a trailing underscore, or a raw identifier in Rust. PHP and Ruby literals use double quotes, PHP GraphQL resolver methods are camelCase, PHP Protobuf namespace segments are PascalCase, and a PHP enum case that starts with a digit is `N123` instead of `Value123`.
+- The header of a generated file names the specification it comes from. Names from a specification are turned into safe file names.
+- GraphQL introspection documents with a name that GraphQL does not allow are rejected.
 
 ### Fixed
 
@@ -84,10 +112,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Swift: `App.config(host:port:)` takes effect.
 - Swift: the release library targets macOS 13, as `Package.swift` says; it needed macOS 14 before.
 - Dart: `App.run()` starts the server. It panicked on a blocking lock before.
+- The same version of the CLI generates the same bytes for the same input on every run and platform. Before, the order of some generated items changed between runs.
+- Generated Rust GraphQL resolvers that are not written yet return an error instead of panicking (#337).
+- `spikard generate openapi` for PHP and Elixir accepts a document with a mutual TLS scheme.
+- GraphQL TypeScript input types keep the spelling of their fields; `firstName` was written as `firstname`.
+- Elixir OpenAPI routes and handlers use the same path parameter name.
+- PHP OpenAPI controllers are written in a stable order.
+- The PHP AsyncAPI test app loads the fixture files that Spikard generates.
+- GraphQL Python output no longer moves description lines that start with `from ` or `import ` into the import block.
 
 ### Removed
 
 - **Breaking (C ABI):** `spikard_app_ep_into_router`, which dropped the router it built, and the `_free` functions of types that no function creates.
+- **Breaking (CLI, MCP):** `spikard testing asyncapi`, `spikard generate php-dto` and the MCP tools `generate_asyncapi_fixtures`, `generate_asyncapi_test_app`, `generate_asyncapi_bundle` and `generate_php_dto`. They served this repository only, which runs them as the example `repository-tools` of `spikard-cli`.
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
 - **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
@@ -98,6 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Elixir):** `Spikard.App.get_decorator/2` and the other `*_decorator` functions. Use `Spikard.App.get/3` and the other verb functions.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
 - **Breaking (WASM):** `handle_request`. JavaScript code could not install a router, so every call returned an empty 200. The package provides types, validation and configuration, not a server.
+- **Breaking:** `PythonGenerator`, `TypeScriptGenerator`, `RustGenerator`, `RubyGenerator`, `asyncapi::generators::base` and `codegen::common::{case_conversion, escaping, identifier_sanitization}` of `spikard-cli`, and the escaping and case helpers of its GraphQL and Protobuf generators. Use `spikard_codegen::backend` and `spikard_codegen::escape`.
 
 ## [0.18.0] - 2026-12-24
 

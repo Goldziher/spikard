@@ -15,7 +15,7 @@ uv run python -m my_api.app
 ## Command Shape
 
 ```bash
-spikard init <project-name> --lang <language> [--dir <parent-directory>]
+spikard init <project-name> --lang <language> [--dir <parent-directory>] [--here] [--from <spec>]
 ```
 
 ### Options
@@ -23,10 +23,25 @@ spikard init <project-name> --lang <language> [--dir <parent-directory>]
 - `project-name` - required positional project name
 - `--lang` / `-l` - one of `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
 - `--dir` / `-d` - parent directory to create the project inside, default `.`
+- `--here` - create the project in `--dir` itself, not in a new directory below it. Without `--dir` and `--root`, that is
+  the working directory, also inside another Spikard project
+- `--from` - OpenAPI, AsyncAPI, OpenRPC, GraphQL or Protobuf schema to start from. It is copied to `api/` unless it is in
+  the project already, and its code is generated in the same run
+- `--dry-run` - print the files and write nothing
+- `--force` - replace existing files
 
-There is currently no CLI `--schema` option for `init`. If you want schema-aware
-automation, use the code generation commands after init, or the MCP `init_project`
-tool if you are integrating through MCP.
+### Existing directories
+
+`init` works in an empty directory and in a repository that holds other files:
+
+```bash
+git clone <your-repository> my_api
+cd my_api
+spikard init my_api --lang python --here
+```
+
+It writes all files or none. If files are in its way, it lists every one, exits with code 5 and writes nothing. An
+existing `README.md` or `.gitignore` stays as it is.
 
 ## Supported Bindings
 
@@ -38,6 +53,13 @@ tool if you are integrating through MCP.
 | Ruby       | `bundler`, `rspec`, `rbs`        | `bin/server`           |
 | PHP        | `composer`, `phpunit`, `phpstan` | `bin/server.php`       |
 | Elixir     | `mix`, `ExUnit`                  | `run.exs`              |
+
+Every project also gets:
+
+- `spikard.toml` and the example schema `api/openapi.yaml`. Run `spikard generate` in the project to generate handlers
+  from the schema. See [the project file](../cli/usage.md#project-file).
+- `AGENTS.md`, with the commands of the project for coding agents.
+- `.mcp.json`, which starts the [MCP server](../mcp.md) of Spikard.
 
 ## Example Output
 
@@ -162,7 +184,7 @@ After init, the normal flow is:
 1. Install dependencies for the target binding.
 2. Run the starter app once.
 3. Run the starter tests.
-4. Generate handlers from a schema with `spikard generate ...`.
+4. Edit `api/openapi.yaml` and `spikard.toml`, then run `spikard generate`.
 
 Examples:
 

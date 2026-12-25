@@ -1,0 +1,106 @@
+name: CLI distribution
+
+# Installs the released CLI through every channel that docs/getting-started/installation.md lists, on a clean image, and
+# starts its MCP server. The images have no Rust toolchain, except for the job of cargo-binstall.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Released version (e.g., 0.19.0)"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version (e.g., 0.19.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  install:
+    name: Install from ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: the release archive
+            image: debian:trixie-slim
+            command: 'sh "$CHECK" "$VERSION" /src/dist/spikard'
+          - channel: npm
+            image: node:22-trixie-slim
+            command: 'npm install --global "@spikard/cli@$VERSION" && sh "$CHECK" "$VERSION" spikard'
+          - channel: Homebrew
+            image: homebrew/brew:latest
+            # ~keep Without a bottle, Homebrew would install Rust and compile the CLI.
+            command: 'brew install --force-bottle goldziher/tap/spikard && sh "$CHECK" "$VERSION" spikard'
+          - channel: the plugin launcher
+            image: node:22-trixie-slim
+            command: 'node /src/scripts/plugin_launchers.mjs "$VERSION"'
+    steps:
+      # ~keep The tag, because the launcher runs the npm package of the version it was released with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+      - name: Download the release archive
+        if: ${{ matrix.channel == 'the release archive' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="spikard-cli-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          gh release download "v$VERSION" --pattern "$archive" --dir dist
+          tar -xzf "dist/$archive" -C dist
+      - name: Install and list the MCP tools in a clean container
+        env:
+          IMAGE: ${{ matrix.image }}
+          INSTALL: ${{ matrix.command }}
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --env VERSION --env INSTALL \
+            --env CHECK=/src/crates/spikard-cli/scripts/check_installation.sh "$IMAGE" sh -euc '
+              if command -v cargo || command -v rustc; then
+                echo "the image has a Rust toolchain" >&2
+                exit 1
+              fi
+              eval "$INSTALL"
+            '
+
+  binstall:
+    name: Install with cargo-binstall
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+      - name: Install cargo-binstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive=cargo-binstall-x86_64-unknown-linux-musl.tgz
+          gh release download --repo cargo-bins/cargo-binstall --pattern "$archive" --dir "$RUNNER_TEMP"
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$HOME/.cargo/bin" cargo-binstall
+      # ~keep The two strategies left out compile the crate or use a binary that this repository did not build.
+      - name: Install the release binary without compiling
+        run: |
+          cargo binstall --no-confirm --disable-strategies compile,quick-install "spikard-cli@$VERSION"
+          sh crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
+
+  versions:
+    name: Compare the plugin and skill versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ inputs.version }}
+      # ~keep The jobs above compare the version of each installed binary with the same input.
+      - run: python3 scripts/sync_plugin_version.py --expect "$VERSION"

@@ -138,9 +138,6 @@ jobs:
               throw new Error(`Declared package file was not packed: ${resource}`);
             }
           }
-          if (pkg.files.includes('scripts/') && !files.includes('scripts/mcp-launch.sh')) {
-            throw new Error('The packaged MCP launcher is missing');
-          }
           for (const skill of pkg.pi.skills) {
             if (!files.includes(`${skill.replace(/^\.\//, '')}/SKILL.md`)) throw new Error(`Missing installed skill: ${skill}`);
           }

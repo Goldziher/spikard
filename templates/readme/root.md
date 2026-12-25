@@ -65,7 +65,7 @@ Each binding ships through its native package manager.
 | Target | Package | Install |
 | --- | --- | --- |
 | Rust | `{{ package.rust }}` on crates.io | `cargo add {{ package.rust }}` |
-| CLI | `{{ package.cli }}` on crates.io | `cargo install {{ package.cli }}` or `cargo binstall {{ package.cli }}` |
+| CLI | `@spikard/cli` on npm | `npm install -g @spikard/cli`, `brew install goldziher/tap/spikard` or `cargo binstall spikard-cli` |
 | Python | `{{ package.python }}` on PyPI | `pip install {{ package.python }}` |
 | Node.js | `{{ package.node }}` on npm | `pnpm add {{ package.node }}` |
 | WASM | `{{ package.wasm }}` on npm | `pnpm add {{ package.wasm }}` |
@@ -112,13 +112,13 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 }
 ```
 
-Thirteen tools are exposed, covering project init, codegen from every supported spec format, the
-SQL→HTTP pipeline, AsyncAPI fixture and test-app generation, schema validation, and a feature summary.
+Twelve tools are exposed, covering project init, codegen from every supported spec format, the
+SQL→HTTP pipeline, schema validation, project checks, a feature summary, and explanations of error codes.
 See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
 
 ## SQL to HTTP
 

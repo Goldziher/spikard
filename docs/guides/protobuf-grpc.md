@@ -70,13 +70,13 @@ service UserService {
 ### Installation
 
 ```bash
-cargo install {{ package.cli }}
+npm install -g @spikard/cli
 ```
 
 ### Generate Code
 
 ```bash
-spikard generate protobuf user_service.proto --lang typescript --output ./generated/user_service.ts
+spikard generate protobuf user_service.proto --lang typescript --out ./generated
 ```
 
 ## Part 4: Status Codes

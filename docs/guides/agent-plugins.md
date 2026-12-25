@@ -1,13 +1,17 @@
 # Coding agent plugins
 
-Spikard bundles one public skill with six reference files for Claude Code, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins 1.0 and Copilot. The plugin calls the local MCP-enabled Spikard CLI; framework bindings alone do not install it. Pi installs the public skill and does not expose MCP.
+Spikard bundles one public skill with six reference files for Claude Code, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins 1.0 and Copilot. Pi installs the public skill and does not expose MCP.
 
-```bash
-cargo install {{ package.cli }} --version {{ version }} --locked
-spikard mcp --help
-```
+## The Spikard CLI
 
-Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. The tools include SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key is needed, and stdio needs no authentication.
+The MCP server is part of the Spikard CLI. The plugin starts the first of these that works:
+
+1. The `spikard` command on `PATH`.
+2. `@spikard/cli` from npm, through `npx`, in the version of the plugin. This needs Node.js and no installation.
+
+If neither works, the launcher says so and lists the ways to [install the CLI](../getting-started/installation.md#cli), for example `npm install -g @spikard/cli`. The framework bindings do not contain it. The launcher is part of the MCP configuration, so it does not depend on the working directory of the client. It needs `sh` on `PATH`; on Windows, Git Bash and WSL have one.
+
+Plugins use the stdio transport. The server needs a [project root](../mcp.md#project-root), so a client without MCP roots needs a `spikard.toml` in the project. The server has twelve tools, including SQL-to-HTTP generation. Inspect `list_tools` request schemas before supplying arguments. No provider key is needed, and stdio needs no authentication.
 
 ## Install from Git or a checkout
 

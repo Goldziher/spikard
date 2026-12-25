@@ -125,7 +125,7 @@ Each binding ships through its native package manager.
 | Target | Package | Install |
 | --- | --- | --- |
 | Rust | `spikard` on crates.io | `cargo add spikard` |
-| CLI | `spikard-cli` on crates.io | `cargo install spikard-cli` or `cargo binstall spikard-cli` |
+| CLI | `@spikard/cli` on npm | `npm install -g @spikard/cli`, `brew install goldziher/tap/spikard` or `cargo binstall spikard-cli` |
 | Python | `spikard` on PyPI | `pip install spikard` |
 | Node.js | `@spikard/node` on npm | `pnpm add @spikard/node` |
 | WASM | `@spikard/node-wasm` on npm | `pnpm add @spikard/node-wasm` |
@@ -196,13 +196,13 @@ stdio out of the box; streamable HTTP is available via the `mcp-http` feature.
 }
 ```
 
-Thirteen tools are exposed, covering project init, codegen from every supported spec format, the
-SQL→HTTP pipeline, AsyncAPI fixture and test-app generation, schema validation, and a feature summary.
+Twelve tools are exposed, covering project init, codegen from every supported spec format, the
+SQL→HTTP pipeline, schema validation, project checks, a feature summary, and explanations of error codes.
 See the [MCP documentation](https://goldziher.github.io/spikard/mcp/) for the full tool list and worked flows.
 
 ## Coding agent plugins
 
-Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the installed local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
+Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, OpenCode, Pi, Hermes, Factory, Agent Plugins and Copilot. It includes the public `skills/spikard` skill and six reference files; MCP-enabled clients connect to the local CLI. See the [installation guide](docs/guides/agent-plugins.md) and [plugin publishing setup](.github/PLUGIN-PUBLISHING.md).
 
 ## SQL to HTTP
 
