@@ -174,8 +174,10 @@ impl Extension for HttpExtension {
     /// Also points the Go native-library installer and link flags at the archives a release publishes;
     /// see [`emit::go_native::use_release_archives`].
     ///
-    /// For Python, Node and Ruby, compile the service glue from a file this extension can rewrite; see
-    /// [`emit::service_api`].
+    /// For Node, compile the service glue from a file this extension can rewrite; see
+    /// [`emit::service_api`]. For Python, Ruby and Elixir, compile the service glue of this extension
+    /// instead of alef's; see [`emit::pyo3::transform`], [`emit::magnus::transform`] and
+    /// [`emit::rustler::transform`].
     ///
     /// For PHP, repair the `config.m4` guard so a PIE source build runs cargo, and add the server
     /// functions `App.php` calls; see [`emit::php::transform`].

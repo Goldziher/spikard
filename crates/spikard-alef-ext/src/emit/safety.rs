@@ -63,10 +63,7 @@ const NODE: BindingCrate = BindingCrate {
 
 const PYTHON: BindingCrate = BindingCrate {
     lib: "crates/spikard-py/src/lib.rs",
-    rules: &[rule(
-        "impl Sync for PyHandlerBridge",
-        "`Py` is `Sync`, and the bridge uses the callable only while it is attached to the interpreter.",
-    )],
+    rules: &[],
 };
 
 const PHP: BindingCrate = BindingCrate {
@@ -86,27 +83,12 @@ const RUBY: BindingCrate = BindingCrate {
         ),
         rule("impl IntoValueFromNative for ", RUBY_OWNED),
         rule("impl TryConvertOwned for ", RUBY_OWNED),
-        rule(
-            "impl Sync for RbHandlerBridge",
-            "`Opaque` is `Sync`, and only a thread that holds the GVL can read the value in it.",
-        ),
-        rule(
-            "impl Sync for RubyProcCallState",
-            "the thread that made the state waits while the callback uses it.",
-        ),
-        rule(
-            "impl Sync for RunState",
-            "the thread that made the state waits while the callback uses it.",
-        ),
     ],
 };
 
 const ELIXIR: BindingCrate = BindingCrate {
     lib: "packages/elixir/native/spikard_nif/src/lib.rs",
-    rules: &[rule(
-        "impl Sync for ElixirHandlerBridge",
-        "a `LocalPid` is a plain process identifier that belongs to no NIF environment.",
-    )],
+    rules: &[],
 };
 
 const SWIFT: BindingCrate = BindingCrate {
@@ -304,7 +286,6 @@ mod tests {
         (Language::Node, include_str!("../../../spikard-node/src/lib.rs"), 10),
         (Language::Node, include_str!("../../../spikard-node/src/service.rs"), 3),
         (Language::Python, include_str!("../../../spikard-py/src/lib.rs"), 0),
-        (Language::Python, include_str!("../../../spikard-py/src/service.rs"), 2),
         (Language::Php, include_str!("../../../spikard-php/src/lib.rs"), 2),
         (
             Language::Ruby,
@@ -312,19 +293,9 @@ mod tests {
             100,
         ),
         (
-            Language::Ruby,
-            include_str!("../../../../packages/ruby/ext/spikard_rb/src/service.rs"),
-            8,
-        ),
-        (
             Language::Elixir,
             include_str!("../../../../packages/elixir/native/spikard_nif/src/lib.rs"),
             0,
-        ),
-        (
-            Language::Elixir,
-            include_str!("../../../../packages/elixir/native/spikard_nif/src/service.rs"),
-            2,
         ),
         (
             Language::Swift,
@@ -476,33 +447,35 @@ mod tests {
         }
     }
 
+    /// The service glue that this extension writes itself has every comment in its template.
     #[test]
-    fn every_unsafe_block_of_the_service_glue_has_a_reason() {
+    fn every_unsafe_block_of_the_glue_templates_has_a_comment() {
+        for template in [
+            include_str!("../templates/pyo3/service.rs.jinja"),
+            include_str!("../templates/php/service.rs.jinja"),
+            include_str!("../templates/magnus/service_glue.rs.jinja"),
+            include_str!("../templates/magnus/work_queue.rs.jinja"),
+            include_str!("../templates/rustler/service.rs.jinja"),
+        ] {
+            assert_documented(template);
+        }
+    }
+
+    #[test]
+    fn every_unsafe_block_of_the_node_service_glue_has_a_reason() {
         let api = surface_with_route();
         let config = crate_config(ALEF_TOML, &api.crate_name).unwrap();
-        for (language, bridge, at_least) in [
-            (Language::Node, "HandlerBridge", 3),
-            (Language::Python, "PyHandlerBridge", 2),
-            (Language::Ruby, "RbHandlerBridge", 12),
-            (Language::Elixir, "ElixirHandlerBridge", 2),
-        ] {
-            let service = render_named(&api, language, &config, "service.rs").unwrap();
-            let documented = document_source(&service.content, crate_for(language).rules)
-                .unwrap_or_else(|error| panic!("{language}: {error:#}"));
-            assert_documented(&documented);
+        let service = render_named(&api, Language::Node, &config, "service.rs").unwrap();
+        let documented = document_source(&service.content, crate_for(Language::Node).rules).unwrap();
+        assert_documented(&documented);
 
-            let sync = format!("unsafe impl Sync for {bridge} {{}}");
-            let lines: Vec<&str> = documented.lines().collect();
-            let position = lines
-                .iter()
-                .position(|line| *line == sync)
-                .unwrap_or_else(|| panic!("{language}: alef rendered no {sync:?}"));
-            assert!(
-                lines[position - 1].starts_with("// SAFETY: "),
-                "{language}: no comment above {sync:?}"
-            );
-            let comments = documented.matches(MARKER).count();
-            assert!(comments >= at_least, "{language}: only {comments} comments");
-        }
+        let sync = "unsafe impl Sync for HandlerBridge {}";
+        let lines: Vec<&str> = documented.lines().collect();
+        let position = lines
+            .iter()
+            .position(|line| *line == sync)
+            .expect("alef renders the bridge");
+        assert!(lines[position - 1].starts_with("// SAFETY: "));
+        assert!(documented.matches(MARKER).count() >= 3);
     }
 }
