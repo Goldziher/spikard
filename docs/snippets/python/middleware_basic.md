@@ -9,7 +9,7 @@ app = App()
     middleware={
         "request_id": True,
         "request_timeout": 5,
-        "rate_limit": RateLimitConfig(per_second=10, burst=20),
+        "rate_limit": RateLimitConfig(requests=10, burst=20),
     },
 )
 async def reports() -> dict:

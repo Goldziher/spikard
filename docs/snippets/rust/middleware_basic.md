@@ -6,7 +6,7 @@ use spikard::{App, HttpResponse, RateLimitConfig, RequestContext, get};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new();
 
-    let rate_limit = RateLimitConfig { per_second: 10, burst: 20, ip_based: true };
+    let rate_limit = RateLimitConfig::per_second(10).with_burst(20);
 
     app.route(
         get("/reports").request_id(true).request_timeout(5).rate_limit(rate_limit),

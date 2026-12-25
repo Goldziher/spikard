@@ -75,6 +75,35 @@ Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)
 - Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
 - Compression is configurable in ServerConfig or per route; CORS is configurable per route only
 
+## Rate Limits
+
+No rate limit applies until you set `rate_limit`, in ServerConfig for the whole server or on one route. A request over
+the limit gets a `429` problem document with a `Retry-After` header.
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `requests` | Requests that one key may send per period | 100 |
+| `period_ms` | Length of the period in milliseconds | 1000 |
+| `burst` | Requests that one key may send at once | the value of `requests` |
+| `key` | `client_address` for one bucket per client, or `global` for one bucket in total | `client_address` |
+| `max_keys` | Client addresses tracked at the same time | 100,000 |
+
+The bucket refills evenly: with 100 requests per 1000 ms, one request becomes available every 10 ms. Each server process
+counts on its own.
+
+An idle address leaves the table after its bucket is full again. When the table is full, new addresses share one bucket;
+addresses that are already in the table keep their own.
+
+### Behind a reverse proxy
+
+The client address is the peer of the connection, so behind a proxy all clients share one bucket. Set `trusted_proxies`
+in ServerConfig to the addresses of your proxies, as IP addresses or CIDR blocks such as `10.0.0.0/8`. For a request from
+a listed proxy, Spikard reads `X-Forwarded-For` from the right and takes the first address that is not in the list. It
+ignores the header from every other peer.
+
+List only addresses that clients cannot use. A client on a listed address can send any `X-Forwarded-For` value and get a
+new bucket each time.
+
 ## Validation
 
 A route validates requests when it has a schema. No setting turns validation on or off for the whole server, and
