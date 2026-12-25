@@ -17,6 +17,7 @@ require "timeout"
 
 HERE = __dir__
 PORT = 8000
+LOG_PATH = File.join(HERE, ".server.log")
 
 def post(payload)
   uri = URI("http://127.0.0.1:#{PORT}/users")
@@ -33,82 +34,76 @@ rescue StandardError => e
   raise e
 end
 
-def main
-  log_path = File.join(HERE, ".server.log")
-  log_file = File.open(log_path, "w")
-
-  # Spawn server in background
-  proc = Process.spawn(
+def spawn_server(log_file)
+  Process.spawn(
     "ruby",
     File.join(HERE, "server.rb"),
     out: log_file,
     err: log_file,
     pgroup: true
   )
+end
 
-  begin
-    # Wait for server to bind (with early-exit detection)
-    bound = false
-    60.times do
-      if Process.wait(proc, Process::WNOHANG)
-        log_file.flush
-        log_content = File.read(log_path)[0, 2500]
-        puts("FAIL: server exited early rc=#{$?.exitstatus}")
-        puts(log_content)
-        return 1
-      end
+# True once the server answers a request, false while the port is still closed.
+def bound?
+  post(name: "warmup", age: 1)
+  true
+rescue Errno::ECONNREFUSED
+  sleep(0.25)
+  false
+end
 
-      begin
-        post(name: "warmup", age: 1)
-        bound = true
-        break
-      rescue Errno::ECONNREFUSED
-        sleep(0.25)
-      end
-    end
-
-    unless bound
-      puts("FAIL: server never came up")
-      return 1
-    end
-
-    # Test valid request
-    status, body = post(name: "Alice", age: 30)
-    puts("VALID   -> #{status} #{body}")
-    if status < 200 || status >= 300 || !body.include?("Alice")
-      puts("FAIL: valid request did not return the typed DTO")
-      return 1
-    end
-
-    # Test invalid request (age is string, not integer)
-    status2, body2 = post(name: "Bob", age: "not-a-number")
-    puts("INVALID -> #{status2} #{body2}")
-    if status2 != 422
-      puts("FAIL: invalid body expected 422 from the core, got #{status2}")
-      return 1
-    end
-
-    puts("ERGO SMOKE PASS (ruby)")
-    0
-  ensure
-    # Terminate the process group to kill the server and any children.
-    begin
-      # SIGTERM to the process group
-      Process.kill(-15, proc)
-      begin
-        Timeout.timeout(5) { Process.wait(proc) }
-      rescue Timeout::Error
-        # SIGKILL if SIGTERM didn't work
-        Process.kill(-9, proc)
-        Process.wait(proc)
-      end
-
-    rescue Errno::ESRCH, Errno::ECHILD
-      # Process already gone
-    end
-
-    log_file&.close
+# Wait for the server to bind. Return the failure message, or nil once it answers.
+def startup_failure(pid)
+  60.times do
+    _, status = Process.wait2(pid, Process::WNOHANG)
+    return "server exited early rc=#{status.exitstatus}\n#{File.read(LOG_PATH)[0, 2500]}" if status
+    return if bound?
   end
+
+  "server never came up"
+end
+
+def valid_request_failure
+  status, body = post(name: "Alice", age: 30)
+  puts("VALID   -> #{status} #{body}")
+  return if (200..299).cover?(status) && body.include?("Alice")
+
+  "valid request did not return the typed DTO"
+end
+
+# The age is a string, not an integer.
+def invalid_request_failure
+  status, body = post(name: "Bob", age: "not-a-number")
+  puts("INVALID -> #{status} #{body}")
+  return if status == 422
+
+  "invalid body expected 422 from the core, got #{status}"
+end
+
+# Terminate the process group, so the server's children go with it.
+def stop_server(pid)
+  Process.kill(-15, pid)
+  begin
+    Timeout.timeout(5) { Process.wait(pid) }
+  rescue Timeout::Error
+    Process.kill(-9, pid)
+    Process.wait(pid)
+  end
+
+rescue Errno::ESRCH, Errno::ECHILD
+  # Process already gone
+end
+
+def main
+  log_file = File.open(LOG_PATH, "w")
+  pid = spawn_server(log_file)
+  failure = startup_failure(pid) || valid_request_failure || invalid_request_failure
+  puts(failure ? "FAIL: #{failure}" : "ERGO SMOKE PASS (ruby)")
+  failure ? 1 : 0
+ensure
+  stop_server(pid) if pid
+  log_file&.close
 end
 
 exit(main)

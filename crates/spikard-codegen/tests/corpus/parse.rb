@@ -5,6 +5,7 @@
 require "json"
 require "prism"
 
+# Collects the declarations and string literals of one Ruby file.
 class Report
   # The keys Ruby acts on. Prism lists every comment of the form `key: value`.
   MAGIC_COMMENTS = %w[
@@ -22,11 +23,7 @@ class Report
     result = Prism.parse_file(path)
     raise "#{path}: #{result.errors.map(&:inspect).join("\n")}" unless result.success?
 
-    result.magic_comments.each do |comment|
-      key = comment.key.downcase.tr("-", "_")
-      @declarations << "unexpected magic comment #{key}" if MAGIC_COMMENTS.include?(key)
-    end
-
+    result.magic_comments.each { |comment| magic_comment(comment) }
     result.value.statements.body.each { |node| declaration(node) }
   end
 
@@ -34,20 +31,33 @@ class Report
 
   private
 
+  def magic_comment(comment)
+    key = comment.key.downcase.tr("-", "_")
+    @declarations << "unexpected magic comment #{key}" if MAGIC_COMMENTS.include?(key)
+  end
+
   def declaration(node)
     case node
     in Prism::ClassNode | Prism::ModuleNode
-      name = node.constant_path.slice
-      @declarations << "type #{name}"
-      (node.body&.body || []).each { |member| member(name, member) }
+      type(node)
     in Prism::DefNode
-      parameters = (node.parameters&.requireds || []).map(&:name)
-      @declarations << "function #{node.name}(#{parameters.join(", ")})"
-      node.body.body.each do |statement|
-        statement.is_a?(Prism::ArrayNode) ? collect(statement.elements) : unexpected(statement)
-      end
+      function(node)
     else
       unexpected(node)
+    end
+  end
+
+  def type(node)
+    name = node.constant_path.slice
+    @declarations << "type #{name}"
+    (node.body&.body || []).each { |member| member(name, member) }
+  end
+
+  def function(node)
+    parameters = (node.parameters&.requireds || []).map(&:name)
+    @declarations << "function #{node.name}(#{parameters.join(", ")})"
+    node.body.body.each do |statement|
+      statement.is_a?(Prism::ArrayNode) ? collect(statement.elements) : unexpected(statement)
     end
   end
 
