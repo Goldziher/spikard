@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 /// Where a server is between its start and its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,12 +160,16 @@ impl Shutdown {
     }
 }
 
-/// Cancelled when the server aborts its connections.
+/// What a task that leaves its connection, such as that of a WebSocket, needs to end with the server.
 ///
-/// It is in the extensions of each request. A task that leaves the connection, such as that of a WebSocket, needs it to
-/// end with the server.
+/// It is in the extensions of each request.
 #[derive(Debug, Clone)]
-pub(crate) struct ServerAbort(pub(crate) CancellationToken);
+pub(crate) struct ServerDrain {
+    /// Cancelled when the server aborts its connections
+    pub(crate) abort: CancellationToken,
+    /// The server waits for these tasks after the sockets are closed, for a limited time
+    pub(crate) handlers: TaskTracker,
+}
 
 /// The signals that stop a server: SIGINT and SIGTERM, or Ctrl+C on Windows.
 ///

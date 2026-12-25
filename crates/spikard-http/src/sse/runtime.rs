@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::mpsc;
 use tokio_util::sync::DropGuard;
+use tokio_util::task::TaskTracker;
 use tracing::{debug, error};
 
 /// Most failures of one event that a log entry lists.
@@ -44,6 +45,8 @@ struct Connection {
     guard: DropGuard,
     /// Counts the connection until it is dropped
     permit: ConnectionPermit,
+    /// The server waits for the producers in it
+    handlers: TaskTracker,
 }
 
 /// Build the service of a route.
@@ -71,6 +74,7 @@ async fn accept(endpoint: Arc<Endpoint>, mut request: Request) -> Result<Connect
         cancellation: handshake.cancellation,
         guard,
         permit,
+        handlers: handshake.handlers,
     })
 }
 
@@ -86,6 +90,7 @@ fn stream(connection: Connection) -> Response {
         cancellation,
         guard,
         permit,
+        handlers,
     } = connection;
     debug!(connection_id = %id, "SSE client connected");
 
@@ -107,7 +112,7 @@ fn stream(connection: Connection) -> Response {
     response.extensions_mut().insert(idle);
 
     let producing = run_producer(endpoint, producer, id, events, cancellation, permit);
-    tokio::spawn(producing);
+    handlers.spawn(producing);
     response
 }
 

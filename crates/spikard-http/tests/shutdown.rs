@@ -33,6 +33,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(10);
 const SHORT_TIMEOUT_MS: u64 = 300;
 const SHORT_TIMEOUT: Duration = Duration::from_millis(SHORT_TIMEOUT_MS);
 const REQUEST: &str = "GET /work HTTP/1.1\r\nHost: localhost\r\n\r\n";
+const EVENTS: &str = "GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n";
 const HANDSHAKE: &str = "GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
                          Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
 
@@ -148,6 +149,52 @@ impl WebSocketHandler for Stuck {
             self.disconnected.cancel();
         }
     }
+}
+
+/// Never sends anything. Its last call takes a moment, and then counts.
+struct SlowGoodbye(Arc<AtomicUsize>);
+
+impl SlowGoodbye {
+    async fn finish(&self) {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl WebSocketHandler for SlowGoodbye {
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn on_close(&mut self, _reason: CloseReason) {
+        self.finish().await;
+    }
+}
+
+impl SseEventProducer for SlowGoodbye {
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        std::future::pending().await
+    }
+
+    async fn on_disconnect(&mut self) {
+        self.finish().await;
+    }
+}
+
+/// Serve [`SlowGoodbye`] at `/ws` and `/events`. The count is that of the finished handlers.
+async fn start_slow_goodbyes(config: ServerConfig) -> (ServerHandle, Arc<AtomicUsize>) {
+    let finished = Arc::new(AtomicUsize::new(0));
+    let (of_websocket, of_sse) = (Arc::clone(&finished), Arc::clone(&finished));
+    let mut builder = RouterBuilder::new(config);
+    builder.websocket(WebSocketRoute::new("/ws", move |_: WebSocketContext| {
+        let handler = SlowGoodbye(Arc::clone(&of_websocket));
+        async move { Ok(handler) }
+    }));
+    builder.sse(SseRoute::new("/events", move |_: SseContext| {
+        let producer = SlowGoodbye(Arc::clone(&of_sse));
+        async move { Ok(producer) }
+    }));
+    (start(builder).await, finished)
 }
 
 fn on_a_free_port() -> ServerConfig {
@@ -285,8 +332,7 @@ async fn an_event_stream_ends_with_the_shutdown_timeout() {
     let mut builder = RouterBuilder::new(with_short_timeout());
     builder.sse(SseRoute::new("/events", |_: SseContext| async { Ok(Ticker) }));
     let server = start(builder).await;
-    let request = "GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n";
-    let mut events = Connection::open(server.local_addr(), request).await;
+    let mut events = Connection::open(server.local_addr(), EVENTS).await;
     assert_eq!(events.status(), "200");
     events.read_until("data: {\"tick\":true}").await;
 
@@ -337,6 +383,27 @@ async fn a_websocket_handler_that_does_not_return_is_dropped_with_the_connection
         tokio::time::timeout(WAIT_LIMIT, disconnected.cancelled())
             .await
             .unwrap_or_else(|_| panic!("{phase:?}: the handler does not learn that the connection is over"));
+    }
+}
+
+#[tokio::test]
+async fn the_server_waits_for_the_last_call_of_a_handler() {
+    for (request, status) in [(HANDSHAKE, "101"), (EVENTS, "200")] {
+        // The client goes away before the stop.
+        let (server, finished) = start_slow_goodbyes(on_a_free_port()).await;
+        let client = Connection::open(server.local_addr(), request).await;
+        assert_eq!(client.status(), status);
+        drop(client);
+        server.stop();
+        end_of(&server).await.expect("the handler ends in time");
+        assert_eq!(finished.load(Ordering::SeqCst), 1, "{status}: the client went away");
+
+        // The server aborts the connection.
+        let (server, finished) = start_slow_goodbyes(with_short_timeout()).await;
+        let client = Connection::open(server.local_addr(), request).await;
+        assert_eq!(client.status(), status);
+        assert_aborts_one_connection(&server).await;
+        assert_eq!(finished.load(Ordering::SeqCst), 1, "{status}: the server aborted");
     }
 }
 

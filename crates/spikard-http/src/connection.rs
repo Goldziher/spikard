@@ -2,7 +2,7 @@
 
 use crate::RequestData;
 use crate::error::Error;
-use crate::server::shutdown::ServerAbort;
+use crate::server::shutdown::ServerDrain;
 use axum::http::Extensions;
 use std::fmt;
 use std::future::Future;
@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::Semaphore;
 use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::task::TaskTracker;
 
 /// Tells a task that its connection is over.
 ///
@@ -67,6 +68,8 @@ pub(crate) struct Handshake {
     pub(crate) cancellation: Cancellation,
     /// Fires only when the server aborts its connections
     pub(crate) abort: CancellationToken,
+    /// Has to track the task of the connection, so that the server lets the handler finish
+    pub(crate) handlers: TaskTracker,
 }
 
 impl Handshake {
@@ -78,14 +81,17 @@ impl Handshake {
             ));
         };
         request.set_route(Arc::clone(template));
-        let abort = extensions
-            .get::<ServerAbort>()
-            .map_or_else(CancellationToken::new, |ServerAbort(abort)| abort.clone());
+        // Without a server, as in a test client, nobody aborts and nobody waits. ~keep
+        let ServerDrain { abort, handlers } = extensions.get().cloned().unwrap_or_else(|| ServerDrain {
+            abort: CancellationToken::new(),
+            handlers: TaskTracker::new(),
+        });
         Ok(Self {
             request,
             id: ConnectionId::next(),
             cancellation: Cancellation::child_of(&abort),
             abort,
+            handlers,
         })
     }
 }
@@ -104,7 +110,10 @@ mod tests {
         let mut extensions = Extensions::new();
         extensions.insert(RequestData::builder(Method::GET, Uri::from_static("/rooms/7")).build());
         if let Some(abort) = abort {
-            extensions.insert(ServerAbort(abort.clone()));
+            extensions.insert(ServerDrain {
+                abort: abort.clone(),
+                handlers: TaskTracker::new(),
+            });
         }
         extensions
     }

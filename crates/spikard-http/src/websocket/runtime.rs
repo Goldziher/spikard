@@ -113,7 +113,8 @@ async fn accept(endpoint: Arc<Endpoint>, mut parts: Parts, upgrade: WebSocketUpg
         idle: idle.clone(),
         permit,
     };
-    let mut response = upgrade.on_upgrade(move |socket| run(socket, connection));
+    let handlers = handshake.handlers;
+    let mut response = upgrade.on_upgrade(move |socket| handlers.track_future(run(socket, connection)));
     response.extensions_mut().insert(idle);
     Ok(response)
 }

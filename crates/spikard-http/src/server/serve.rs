@@ -1,7 +1,7 @@
 //! The accept loop, and the order in which a server ends.
 
 use super::idle::{WriteLimit, WriteStall};
-use super::shutdown::{Outcome, ServerAbort, ServerHandle, ServerState, Shutdown, StopSignals};
+use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
 use crate::service::{AppResources, AppService};
@@ -23,6 +23,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::time::timeout;
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -30,6 +31,9 @@ use tower::ServiceExt;
 
 /// How long the loop waits after an error of the listener, such as too many open files.
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
+
+/// How long the handlers of aborted connections have for their last call.
+const ABORTED_HANDLER_LIMIT: Duration = Duration::from_secs(1);
 
 /// Start the server in a task of its own.
 ///
@@ -122,7 +126,8 @@ impl Listening {
     }
 
     /// Accept connections until the server is told to stop, then end in this order: the listener, the connections, the
-    /// background tasks. All of it has to fit in the shutdown timeout.
+    /// background tasks. All of it has to fit in the shutdown timeout, except the last call of the handlers whose
+    /// connections are aborted.
     async fn serve(self) -> Result<(), ServerError> {
         let Self {
             listener,
@@ -134,6 +139,7 @@ impl Listening {
         } = self;
         let connections = Connections {
             open: TaskTracker::new(),
+            handlers: TaskTracker::new(),
             finish: CancellationToken::new(),
             abort: shutdown.aborted().clone(),
             permits: limits.max_connections.map(|connections| {
@@ -153,16 +159,25 @@ impl Listening {
         }
 
         connections.finish.cancel();
+        // ~keep A wait ends only for a closed tracker, which still takes new tasks.
         connections.open.close();
+        connections.handlers.close();
         let all_closed = tokio::select! {
             biased;
-            () = connections.open.wait() => true,
+            () = connections.closed() => true,
             () = expired.clone() => false,
         };
         if !all_closed {
-            let aborted_connections = connections.open.len();
+            let aborted_connections = connections.len();
             shutdown.abort();
             resources.abort();
+            // Without this wait the process can end before `on_close` and `on_disconnect` do. ~keep
+            if timeout(ABORTED_HANDLER_LIMIT, connections.handlers.wait())
+                .await
+                .is_err()
+            {
+                tracing::warn!("a WebSocket or SSE handler did not finish after its connection was aborted");
+            }
             return Err(ServerError::DrainTimeout { aborted_connections });
         }
 
@@ -195,6 +210,8 @@ fn socket_address(host: &str, port: u16) -> Result<SocketAddr, ServerError> {
 struct Connections {
     /// Has a token for each open socket
     open: TaskTracker,
+    /// Has a token for each task that owns a WebSocket or SSE handler, which can outlive the socket
+    handlers: TaskTracker,
     /// Cancelled when a connection takes no further request
     finish: CancellationToken,
     /// Cancelled when a connection must end at once
@@ -207,6 +224,20 @@ struct Connections {
 }
 
 impl Connections {
+    /// Wait until every socket is closed, and then until every handler has finished. Both trackers have to be closed.
+    async fn closed(&self) {
+        self.open.wait().await;
+        self.handlers.wait().await;
+    }
+
+    /// The number of connections that are not over
+    fn len(&self) -> usize {
+        match self.open.len() {
+            0 => self.handlers.len(),
+            open => open,
+        }
+    }
+
     /// Accept connections until the future is dropped.
     async fn accept(&self, listener: TcpListener, router: AxumRouter) {
         loop {
@@ -230,7 +261,10 @@ impl Connections {
                 router.clone(),
                 self.header_read_timeout,
                 self.finish.clone(),
-                self.abort.clone(),
+                ServerDrain {
+                    abort: self.abort.clone(),
+                    handlers: self.handlers.clone(),
+                },
             ));
         }
     }
@@ -260,23 +294,23 @@ fn is_error_of_the_client(error: &io::Error) -> bool {
 
 /// Serve the requests of one connection over HTTP/1.
 ///
-/// `finish` lets the request in progress end and closes an idle connection. `abort` closes the connection at once.
+/// `finish` lets the request in progress end and closes an idle connection. `drain.abort` closes the connection at once.
 async fn serve_connection(
     socket: Socket,
     peer: SocketAddr,
     router: AxumRouter,
     header_read_timeout: Option<Duration>,
     finish: CancellationToken,
-    abort: CancellationToken,
+    drain: ServerDrain,
 ) {
     let write_limit = socket.write_stall.limit.clone();
-    let server_abort = ServerAbort(abort.clone());
+    let abort = drain.abort.clone();
     let service = ServiceExt::<Request<Body>>::map_request(router, move |request: Request<Incoming>| {
         let mut request = request.map(Body::new);
         let extensions = request.extensions_mut();
         extensions.insert(ConnectInfo(peer));
         extensions.insert(write_limit.clone());
-        extensions.insert(server_abort.clone());
+        extensions.insert(drain.clone());
         request
     });
     // ~keep The builder of hyper-util that detects the protocol ignores `http1_only` for a connection with upgrades, and
