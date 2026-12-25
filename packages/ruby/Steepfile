@@ -16,5 +16,4 @@ target :lib do
   ignore "lib/spikard/params.rb"
   ignore "lib/spikard/introspection.rb"
   ignore "lib/spikard/errors.rb"
-  ignore "lib/spikard/service_http_additions.rb"
 end
