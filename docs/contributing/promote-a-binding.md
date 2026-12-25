@@ -20,7 +20,7 @@ Copy this list into the pull request, and link the CI run or file for each item.
 | ☐ | The quickstart in the package README comes from an example that CI compiles | A program in `examples/<language>/`, named under `snippets` for the language in `alef.toml`. `mise run docs:sources:check` rejects typed code |
 | ☐ | Prebuilt packages exist for the primary platforms | `platforms.toml` sets the platforms, and `mise run ci:workflows:check` compares them with the build jobs in `publish.yaml` |
 | ☐ | An API change has a changelog entry | `CHANGELOG.md` |
-| ☐ | The published version is a pre-release of the workspace version | The packaging job in `publish.yaml`. No job does this yet ([#277](https://github.com/Goldziher/spikard/issues/277)) |
+| ☐ | The published version is a pre-release of the workspace version | `scripts/ci/release/tier_versions.py` stamps the version in the packaging job of `publish.yaml`, from 1.0.0 on. Its `check` runs in `mise run ci:workflows:check` and fails on a manifest without the marker. PHP, Swift and the C FFI have no marker, because their registries read the release tag |
 
 Code generation for the language is a preview at Tier 2, and a benchmark app is optional.
 
@@ -37,14 +37,19 @@ The binding meets the list above and this one.
 | ☐ | `spikard generate` supports the language, and its output is tested | The tests in `crates/spikard-cli/tests/`, and `codegen` under `languages` in `platforms.toml` ([ADR 0032](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)) |
 | ☐ | A benchmark app exists | `tools/benchmark-harness/`. [#375](https://github.com/Goldziher/spikard/issues/375) tracks the benchmark suite |
 | ☐ | The API follows semantic versioning from 1.0.0 | An API snapshot that CI compares. [#147](https://github.com/Goldziher/spikard/issues/147) tracks the snapshots |
-| ☐ | The published version is the workspace version, not a pre-release | The packaging job in `publish.yaml` ([#277](https://github.com/Goldziher/spikard/issues/277)) |
+| ☐ | The published version is the workspace version, not a pre-release | The same `check` of `scripts/ci/release/tier_versions.py`, which fails on a Tier 1 manifest with the marker |
 
 ## Change the tier
 
 1. Run `mise run docs:support:check` with the results of a CI run in `target/support-results.json`. The `support-matrix`
    job uploads that file.
-2. Set the new tier in `platforms.toml` and in `templates/readme/partials/tier.md.jinja`. The docs build fails when they
-   differ.
+2. Set the new tier in three files. The docs build fails when they differ:
+
+   - `alef.toml`, the `tier` field under `[crates.readme.languages.<language>]`. It decides the published version.
+   - `platforms.toml`, under `bindings`, or under `languages` for a binding without an entry there. It decides the
+     platforms.
+   - `templates/readme/partials/tier.md.jinja`, the notice in the package README and the tables of this site.
+
 3. Run `mise run readme:generate` and commit the files it writes.
 4. Open the pull request with the list above. The `support-matrix` job now checks the binding against its new tier.
 

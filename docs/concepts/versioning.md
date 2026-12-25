@@ -76,8 +76,11 @@ A binding's tier sets its promise from 1.0.0.
 | Tier | Bindings | Promise | Published version |
 | --- | --- | --- | --- |
 | 1: stable | {{ tier.1 }} | Semver from 1.0.0 | The workspace version |
-| 2: preview | {{ tier.2 }} | May break in any release, with a changelog entry; the C ABI rules above still apply | A pre-release of the workspace version |
-| 3: experimental | {{ tier.3 }} | None | A pre-release of the workspace version |
+| 2: preview | {{ tier.2 }} | May break in any release, with a changelog entry; the C ABI rules above still apply | A pre-release of the workspace version, except from a release tag |
+| 3: experimental | {{ tier.3 }} | None | A pre-release of the workspace version, except from a release tag |
+
+Some registries read the version from the release tag, so a package there has the workspace version whatever its tier. The
+[support matrix](../reference/support-matrix.md#bindings) names them.
 
 A binding moves up a tier through a pull request that shows every criterion of the higher tier met in CI.
 
@@ -95,9 +98,8 @@ the same rule: no binding has a version number of its own.
 
 Today the packages publish that version unchanged. One manifest can break the rule: no tool updates
 `packages/kotlin/build.gradle.kts` ([#267](https://github.com/Goldziher/spikard/issues/267) replaces the Kotlin
-artifact). From 1.0.0, Tier 1 packages will publish it as is, and Tier 2
-and Tier 3 packages will publish it with the registry's pre-release marker
-([#277](https://github.com/Goldziher/spikard/issues/277)).
+artifact). From 1.0.0, Tier 1 packages publish it as is. Tier 2 and Tier 3 packages publish it with a
+pre-release marker: 1.2.3 becomes `1.2.3-rc.100`.
 
 These manifests carry the workspace version. `mise run docs:check` reports each one that differs, but it does not fail on
 a difference, and CI does not run it yet.

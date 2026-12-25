@@ -10,11 +10,13 @@ Spikard is experimental. The tiers describe the plan for 1.0.0 in
 ## Bindings
 
 From 1.0.0, a Tier 1 package has the version of the workspace. A Tier 2 or Tier 3 package is a pre-release of that
-version. All 0.x releases are experimental, whatever the tier.
+version, unless its registry reads the version from the release tag: the last column then says so. All 0.x releases are
+experimental, whatever the tier.
 
 {{ support.bindings }}
 
-"Oldest runtime" is the minimum that the package manifest sets. "Code generation" is what the CLI is planned to
+"Oldest runtime" is the minimum that the package manifest sets. The Kotlin package sets a JVM version, and the Swift package
+also a version of macOS and iOS. The Erlang/OTP version comes from the release data file. "Code generation" is what the CLI is planned to
 guarantee for the language at 1.0.0 ([ADR 0032](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)).
 [Platform support](platform-support.md) lists the CPU, C library and language versions of every prebuilt package.
 
@@ -61,15 +63,17 @@ a tier.
 
 {{ support.tests.3 }}
 
-## Missing capabilities
+## Tests that cannot pass yet
 
-The fixtures in these categories need something that the public API of the binding does not have. Their tests run and
-fail.
+The tests of these fixtures run and fail. For some, the binding lacks what the fixture needs. For others, the binding has
+it, but the generated test harness cannot set it: one application serves every fixture, so a fixture cannot have server
+settings of its own. The last column says which. The tables of [exported features](#exported-features) show what a binding
+has.
 
 {{ support.gaps }}
 
 ## Skipped fixtures
 
-These fixtures are not tested, for a reason other than a missing capability.
+These fixtures are not tested, for another reason than the ones above.
 
 {{ support.skips }}
