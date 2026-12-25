@@ -32,6 +32,7 @@ import platforms  # noqa: E402
 import release_manifest  # noqa: E402
 import release_plan  # noqa: E402
 import swift_bundle  # noqa: E402
+import tag_protection  # noqa: E402
 import tier_versions  # noqa: E402
 
 VERSION = "1.2.3-rc.4"
@@ -316,13 +317,14 @@ class ReleasePlanTests(unittest.TestCase):
         new = {"id": 2, "name": name, "status": "completed", "conclusion": "success"}
         assert release_plan.check_states([new, old])[name] == "success"
 
-    def plan(self, root: Path, **environment: str) -> tuple[int, str, str]:
-        """Run the script with the checks replaced by green ones."""
+    def plan(self, root: Path, unprotected: tuple[str, ...] = (), **environment: str) -> tuple[int, str, str]:
+        """Run the script with the checks replaced by green ones, and the ruleset by one that lacks some rules."""
         output = root / "output"
         values = {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "a/b", **environment}
         with (
             mock.patch.dict(os.environ, values),
             mock.patch.object(release_plan, "fetch_check_runs", return_value=self.runs()),
+            mock.patch.object(tag_protection, "missing_rules", return_value=list(unprotected)),
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
         ):
             code = release_plan.main([str(root), "--wait-minutes=0"])
@@ -347,6 +349,10 @@ class ReleasePlanTests(unittest.TestCase):
             code, _, errors = self.plan(root, GITHUB_REF=tag, **{**push, "GITHUB_SHA": unmerged})
             assert code == 1
             assert "is not on origin/main" in errors
+
+            code, output, errors = self.plan(root, ("update of refs/tags/v*",), GITHUB_REF=tag, **push)
+            assert (code, output) == (1, "")
+            assert "no tag ruleset forbids the update of refs/tags/v*" in errors
 
             code, output, errors = self.plan(root, GITHUB_REF=tag, **push)
             assert (code, errors) == (0, "")
@@ -383,6 +389,65 @@ class ReleasePlanTests(unittest.TestCase):
         jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
         assert any("release_plan.py" in step.get("run", "") for step in jobs["prepare"]["steps"])
         assert [name for name, job in jobs.items() if name != "prepare" and "needs" not in job] == []
+
+
+class TagProtectionTests(unittest.TestCase):
+    """GitHub refuses to move and to delete the tags of a release."""
+
+    ruleset = json.loads(tag_protection.RULESET.read_text(encoding="utf-8"))
+
+    def missing(self, *rulesets: dict) -> list[str]:
+        """What the check finds missing in a repository with these rulesets, answered as GitHub does."""
+        base = "https://api.github.com/repos/a/b/rulesets"
+        summary = ("name", "target", "enforcement")
+        listed = [{"id": number, **{key: entry[key] for key in summary}} for number, entry in enumerate(rulesets)]
+        answers = {f"{base}?per_page=100": listed}
+        answers |= {f"{base}/{number}": {"id": number, **entry} for number, entry in enumerate(rulesets)}
+        return tag_protection.missing_rules(lambda url: json.dumps(answers[url]).encode(), "a/b")
+
+    def changed(self, **changes: object) -> dict:
+        """The committed ruleset with other values."""
+        return {**self.ruleset, **changes}
+
+    def test_the_committed_ruleset_protects_both_tag_series(self) -> None:
+        """The runbook creates it, and the check accepts it."""
+        assert self.ruleset["bypass_actors"] == []
+        assert tag_protection.required_rules() == {
+            (pattern, rule)
+            for pattern in ("refs/tags/v*", "refs/tags/packages/go/v*")
+            for rule in ("update", "deletion")
+        }
+        assert self.missing(self.ruleset) == []
+        everything = self.changed(conditions={"ref_name": {"include": ["~ALL"], "exclude": []}})
+        assert self.missing(everything) == []
+
+    def test_every_gap_is_named(self) -> None:
+        """Other rulesets, inactive ones and ones with an exception protect nothing."""
+        names = {"include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": ["refs/tags/v0*"]}
+        for entries in (
+            (),
+            (self.changed(target="branch"),),
+            (self.changed(enforcement="evaluate"),),
+            (self.changed(conditions={"ref_name": names}),),
+        ):
+            with self.subTest(entries=entries):
+                assert len(self.missing(*entries)) == 4
+
+        only_updates = self.changed(rules=[{"type": "update"}])
+        found = ["deletion of refs/tags/packages/go/v*", "deletion of refs/tags/v*"]
+        assert self.missing(only_updates) == found
+        assert self.missing(only_updates, self.changed(rules=[{"type": "deletion"}])) == []
+
+    def test_no_answer_is_not_a_pass(self) -> None:
+        """Neither is a repository that GitHub does not know."""
+        assert len(tag_protection.missing_rules(lambda _: None, "a/b")) == 4
+        error = tag_protection.verify_registries.RegistryError("down")
+        with (
+            mock.patch.object(tag_protection.verify_registries, "fetch", side_effect=error),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors,
+        ):
+            assert tag_protection.main(["a/b"]) == 1
+        assert "down" in errors.getvalue()
 
 
 class ChangelogTests(unittest.TestCase):

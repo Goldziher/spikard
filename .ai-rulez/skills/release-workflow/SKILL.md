@@ -83,7 +83,7 @@ git tag vX.Y.Z COMMIT
 git push origin vX.Y.Z
 ```
 
-`COMMIT` is the merged release commit on `main`, with its three `ci-ok` checks green. The pushed tag starts
+`COMMIT` is the merged release commit on `main`, with its four `ci-ok` checks green. The pushed tag starts
 `.github/workflows/publish.yaml`. It builds and checks every package before it publishes any, and it creates the GitHub
 release with the CHANGELOG section as its text. Do not run `gh release create`, and never move a tag. To rehearse, start
 the workflow by hand: such a run publishes nothing.

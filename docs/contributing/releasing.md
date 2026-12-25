@@ -27,9 +27,10 @@ The check also compares each version in `runtimes` with the versions that **Test
 `publish.yaml` starts when a version tag is pushed. Each stage starts only when every job of the stage before it
 succeeded.
 
-1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, and the three `ci-ok` checks
-   of that commit must be green. The job waits up to an hour for checks that still run. The version needs a section in
-   `CHANGELOG.md`, and `README.md`, `packages/kotlin/build.gradle.kts` and `examples/java/pom.xml` must name it. The docs pages take the version from
+1. **Prepare.** The tag must match the version in `Cargo.toml`, its commit must be on `main`, a
+   [tag ruleset](#protect-the-tags) must exist, and the four `ci-ok` checks of that commit must be green. The job waits up
+   to an hour for checks that still run. The version needs a section in `CHANGELOG.md`, and `README.md`,
+   `packages/kotlin/build.gradle.kts` and `examples/java/pom.xml` must name it. The docs pages take the version from
    `Cargo.toml` when the site is built.
 2. **Build.** Every package is built and saved as a workflow artifact. Each Python wheel, Node binding and Ruby gem is
    installed on its own platform and called.
@@ -89,7 +90,7 @@ changed since. Once the tag exists, it builds its own bundle, which has no attes
    is fine. GitHub keeps the bundle for 90 days. `alef generate` can put the
    placeholder back, so check the file before you merge.
 5. Rehearse on the branch, then merge it.
-6. Check that the three `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
+6. Check that the four `ci-ok` checks of the merged commit are green. A later push to `main` does not cancel them. The
    release refuses a failed or cancelled check, so re-run its workflow on that commit:
 
    ```bash
@@ -242,24 +243,17 @@ These steps need a maintainer, and this page does not claim that they are done.
 token for them, so the release fails there while the other registries already serve the version. npm and NuGet still
 accept the stored token, and the registries under [Tokens that stay](#tokens-that-stay) need theirs.
 
-Until the environment and the tag ruleset exist, nobody is asked for approval and nothing stops a moved tag.
+A release is refused until the tag ruleset exists. Until the environment exists, nobody is asked for approval.
 
 ### Protect the tags
 
 ```bash
-gh api repos/Goldziher/spikard/rulesets --method POST --input - <<'JSON'
-{
-  "name": "Published tags are immutable",
-  "target": "tag",
-  "enforcement": "active",
-  "bypass_actors": [],
-  "conditions": {
-    "ref_name": { "include": ["refs/tags/v*", "refs/tags/packages/go/v*"], "exclude": [] }
-  },
-  "rules": [{ "type": "update" }, { "type": "deletion" }]
-}
-JSON
+gh api repos/Goldziher/spikard/rulesets --method POST --input scripts/ci/release/tag_ruleset.json
+python3 scripts/ci/release/tag_protection.py Goldziher/spikard
 ```
+
+The ruleset forbids moving or deleting `v*` and `packages/go/v*` tags. The second command checks it, and so does the
+**Prepare** job of a release. Neither can see who may bypass the ruleset, so leave that list empty.
 
 Creating a tag stays allowed, which the release needs for `packages/go/v*`.
 
