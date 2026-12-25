@@ -4,6 +4,8 @@
  * - a valid body  -> 2xx with the typed DTO serialized back
  * - an invalid body -> 422 ProblemDetails produced by the Rust CORE (not a
  *   language-side 400), proving validation is delegated to the core.
+ * - a body that only the zod refinement rejects -> 422, and the handler does not run
+ * - a body above the route's `bodyLimit` -> 413
  *
  * Exit 0 = pass. Run from the repo root with:
  *   node e2e/ergonomic/node/check.mjs
@@ -112,6 +114,24 @@ async function main() {
     console.log(`INVALID -> ${status2} ${body2}`);
     if (status2 !== 422) {
       console.log(`FAIL: invalid body expected 422 from the core, got ${status2}`);
+      return 1;
+    }
+
+    const [status3, body3] = await post({ name: "root", age: 30 });
+    console.log(`REFINED -> ${status3} ${body3}`);
+    if (status3 !== 422 || !body3.includes("reserved name")) {
+      console.log(`FAIL: a body that the refinement rejects expected 422, got ${status3}`);
+      return 1;
+    }
+    if (fs.readFileSync(logPath, "utf-8").includes("root")) {
+      console.log("FAIL: the handler ran for a body that the refinement rejects");
+      return 1;
+    }
+
+    const [status4] = await post({ name: "x".repeat(2048), age: 30 });
+    console.log(`TOO BIG -> ${status4}`);
+    if (status4 !== 413) {
+      console.log(`FAIL: a body above the route's limit expected 413, got ${status4}`);
       return 1;
     }
 

@@ -1,0 +1,5 @@
+{
+  "name": "spikard-consumer",
+  "private": true,
+  "type": "module"
+}

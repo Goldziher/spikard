@@ -658,6 +658,8 @@ types = [
   "FactoryDependencyBuilder",
   "HandlerResponse",
   "HandlerResult",
+  # ~keep Its one method returns the `Handler` trait, which no binding declares: `index.d.ts` did not compile.
+  "IntoHandler",
   "LifecycleHooks",
   "LifecycleHooksBuilder",
   "RequestContext",
