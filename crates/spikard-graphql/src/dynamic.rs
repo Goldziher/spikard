@@ -453,7 +453,7 @@ impl spikard_http::handler_trait::Handler for DynamicGraphQLHandler {
     {
         Box::pin(async move {
             let body_bytes = request_data.raw_body.as_ref().map_or_else(
-                || serde_json::to_vec(&request_data.body).unwrap_or_default(),
+                || serde_json::to_vec(&*request_data.body).unwrap_or_default(),
                 |raw_body| raw_body.to_vec(),
             );
 

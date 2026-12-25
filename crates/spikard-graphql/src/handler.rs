@@ -157,7 +157,7 @@ where
     /// Returns `GraphQLError` if the request body cannot be parsed or execution fails.
     pub async fn handle_graphql(&self, request_data: &RequestData) -> Result<Value, GraphQLError> {
         let body_bytes = request_data.raw_body.as_ref().map_or_else(
-            || serde_json::to_vec(&request_data.body).unwrap_or_default(),
+            || serde_json::to_vec(&*request_data.body).unwrap_or_default(),
             |raw_body| raw_body.to_vec(),
         );
 
