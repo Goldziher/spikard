@@ -94,7 +94,7 @@ A limit that you do not set has its default, and `0` turns it off:
 | `stream_idle_timeout_ms` | 60,000 |
 | `shutdown_timeout_ms` | 30,000 |
 | `max_connections` | no limit |
-| `stop_accept_window_ms` | 0 |
+| `stop_accept_window_ms` | 0, or 1,000 with `health` |
 
 `ServerConfig::development()` has larger limits, sends the cause of a failure to the client and logs a warning at startup.
 It does not turn GraphQL introspection on: use [`SchemaConfig::development()`](graphql.md) for the schema as well.
@@ -138,7 +138,7 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
 
 ## Middleware Defaults
 
-- Request IDs and HTTP tracing are opt-in; enable via `enable_request_id` and `enable_http_trace` in ServerConfig
+- Request IDs are opt-in; enable them with `enable_request_id` in ServerConfig
 - With request IDs on, a client can send its own `x-request-id` of 1 to 128 letters, digits, `.`, `_` or `-`. Any other
   value is replaced by a generated UUID
 - With request IDs off, only the response to a failure of the server has an `x-request-id`. The ID is new, and the log
@@ -153,6 +153,20 @@ Pings and keep-alive comments do not reset `stream_idle_timeout_ms`.
   `/asyncapi.json`, `/rpc`, WebSocket and SSE routes, and routers added with `App::merge_axum_router`. With `jwt_auth` or
   `api_key_auth` set there, each of them needs credentials. To keep a route open, list it in
   [`public_routes`](../concepts/middleware.md#public-routes)
+
+## Request spans
+
+The server opens one `tracing` span for every request, at `info` level and with the target `spikard_http::request`. There
+is no setting to turn it on. Without a `tracing` subscriber it records nothing; the server does not install one. In Rust,
+the application installs it.
+
+The span is called `http.server.request`. Its field `otel.name` has the method and the template of the route, such as
+`GET /users/{id}`. Other fields hold the status, the duration in milliseconds, the request ID, the trace ID and, for a 5xx
+answer, the type of the error. The path of the request is in `url.path`. The query string and the body are not in the span.
+
+`recorded_headers` lists the request headers that the span shows in `http.request.headers`. The default is `accept`,
+`content-length`, `content-type`, `host` and `user-agent`; an empty list shows none. The server does not start when the
+list has `authorization`, `proxy-authorization`, `cookie`, `set-cookie` or a header that carries an API key.
 
 ## Rate Limits
 

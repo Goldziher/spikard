@@ -1,11 +1,12 @@
 # Logging & Tracing
 
-Request IDs and HTTP trace logs are both off by default.
+Request IDs are off by default. The server opens a `tracing` span for every request; see
+[Request spans](../guides/configuration.md#request-spans).
 
 ## Add request IDs
 
-Set the option on a route in Python, Ruby and PHP. In Rust, `ServerConfig` turns request IDs and
-trace logs on for the whole server.
+Set the option on a route in Python, Ruby and PHP. In Rust, `ServerConfig` turns request IDs
+on for the whole server.
 
 === "Python"
 
@@ -60,7 +61,6 @@ trace logs on for the whole server.
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let config = ServerConfig::builder()
             .enable_request_id(true)
-            .enable_http_trace(true)
             .build()?;
 
         let mut app = App::new().config(config);

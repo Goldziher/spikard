@@ -1341,8 +1341,9 @@ message FileChunk {
 
 ### Enable Debug Logging
 
-In Rust, turn on request traces with `ServerConfig::builder().enable_http_trace(true)`, install a `tracing`
-subscriber, and set `RUST_LOG=debug`.
+In Rust, install a `tracing` subscriber that reads `RUST_LOG`, and set `RUST_LOG=debug`. The server opens the span
+`http.server.request` for every request; the log lines of a request are inside it, with the ID of the request in the
+field `http.request.id`.
 
 ### Validate Schemas
 
