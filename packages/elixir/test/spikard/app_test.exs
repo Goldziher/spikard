@@ -159,6 +159,7 @@ defmodule Spikard.AppTest do
 
     options = [
       body: schema,
+      files: %{"avatar" => %{"required" => true}},
       params: schema,
       response: schema,
       handler_name: "create_item",
@@ -169,6 +170,7 @@ defmodule Spikard.AppTest do
       app = App.post(App.new(), "/items", @handler, [{:middleware, middleware} | options])
       assert [{ref, _handler}] = app.registrations
       assert is_reference(ref)
+      assert App.into_router(app) == :ok
     end
   end
 
