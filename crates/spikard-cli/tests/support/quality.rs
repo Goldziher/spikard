@@ -636,6 +636,7 @@ impl QualityValidator {
     }
 
     /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
+    /// The tests that were generated with the project do not run: they call the stubs of its handlers.
     pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
         let project = self.write_temp_rust_project(code)?;
         copy_files(directory, &project.workdir.path().join("src/api"))?;
@@ -643,11 +644,47 @@ impl QualityValidator {
         let _guard = cargo_lock_guard();
         self.run_tool_in_dir(
             "cargo",
-            &["test", "--lib", "--manifest-path", &manifest],
+            &[
+                "test",
+                "--lib",
+                "--manifest-path",
+                &manifest,
+                "--",
+                "--skip",
+                "api::tests::",
+            ],
             project.workdir.path(),
             code,
         )
         .map(|_| ())
+    }
+
+    /// Runs the tests that were generated with the project in Rust in `directory`.
+    ///
+    /// # Returns
+    ///
+    /// How many tests passed and how many failed, or an error if there is no such count, because the
+    /// project does not compile.
+    pub fn run_rust_scaffold(&self, directory: &Path) -> Result<(usize, usize), QualityError> {
+        let project = self.write_temp_rust_project("pub mod api;\n")?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
+        let _guard = cargo_lock_guard();
+        let output = Command::new("cargo")
+            .args(["test", "--lib", "--manifest-path"])
+            .arg(&project.manifest_path)
+            .args(["--", "api::tests::"])
+            .current_dir(project.workdir.path())
+            .output()
+            .map_err(|error| QualityError::IoError(error.to_string()))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let count = |name: &str| {
+            let summary = stdout.lines().find(|line| line.starts_with("test result: "))?;
+            let count = summary.split([';', '.']).find_map(|part| part.strip_suffix(name))?;
+            count.trim().parse().ok()
+        };
+        count(" passed").zip(count(" failed")).ok_or_else(|| {
+            QualityError::ValidationFailed(format!("{stdout}\n{}", String::from_utf8_lossy(&output.stderr)))
+        })
     }
 
     /// Runs `script` beside the models of the project in `directory`, with the validation library that
