@@ -376,6 +376,7 @@ impl ServerConfigBuilder {
         let config = crate::asyncapi::AsyncApiConfig {
             enabled: true,
             spec: Some(spec),
+            ..Default::default()
         };
         self.config.asyncapi = Some(config);
         self

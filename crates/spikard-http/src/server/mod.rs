@@ -1281,14 +1281,15 @@ pub(crate) fn build_router_with_handlers_and_config_and_grpc(
         let registered_spec = asyncapi_config.spec.as_ref().map(|s| Arc::new(s.clone()));
         let state = AsyncApiState { registered_spec };
 
-        app = app
-            .route("/asyncapi/parse", post(handle_asyncapi_parse))
-            .route("/asyncapi/validate", post(handle_asyncapi_validate))
-            .route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
+        app = app.route("/asyncapi.json", get(handle_asyncapi_json).with_state(state));
+        tracing::debug!("AsyncAPI endpoint enabled: GET /asyncapi.json");
 
-        tracing::debug!(
-            "AsyncAPI endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate, GET /asyncapi.json"
-        );
+        if asyncapi_config.enable_dev_endpoints {
+            app = app
+                .route("/asyncapi/parse", post(handle_asyncapi_parse))
+                .route("/asyncapi/validate", post(handle_asyncapi_validate));
+            tracing::debug!("AsyncAPI development endpoints enabled: POST /asyncapi/parse, POST /asyncapi/validate");
+        }
     }
 
     if let Some(ref jsonrpc_config) = config.jsonrpc
