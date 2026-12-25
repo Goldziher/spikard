@@ -1,5 +1,4 @@
-//! Go (cgo) emission for HTTP extension: Config struct, error types, lifecycle hooks,
-//! WebSocket/SSE route stubs, Run method, helpers.
+//! Go (cgo) emission for HTTP extension: the ergonomic `app.go` layer.
 
 use crate::config::HttpExtensionConfig;
 use alef::core::backend::GeneratedFile;
@@ -7,22 +6,21 @@ use alef::core::hash::{CommentStyle, header};
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
 use minijinja::{Environment, context};
-use std::fmt::Write as _;
+use std::ops::Range;
 use std::path::PathBuf;
 
 /// Go binding files that carry lint-sensitive generated code but are emitted
 /// without the standard alef generated header: `service.go` (emitted by alef
-/// core's Go backend) plus this extension's `app.go` and
-/// `service_http_additions.go`.
+/// core's Go backend) plus this extension's `app.go`.
 ///
 /// golangci-lint's `generated: lax` exclusion (see `packages/go/.golangci.yml`)
 /// skips files carrying the alef header — the same mechanism that already excludes
-/// `binding.go` and `native_setup.go`. Without the header these three files are
+/// `binding.go` and `native_setup.go`. Without the header both files are
 /// linted and trip `goconst` (`"status"`/`"title"`/`"object"`), `govet`
 /// (`reflect.Ptr`), and `revive` var-naming on alef-core-owned code we do not
 /// control. Injecting the header keeps the whole `package spikard` consistent and
 /// avoids per-finding churn in templates outside this repository.
-const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go", "service_http_additions.go"];
+const HEADERLESS_GO_FILES: &[&str] = &["service.go", "app.go"];
 
 fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
@@ -34,31 +32,6 @@ fn make_env() -> Environment<'static> {
             .build()
             .expect("valid whitespace syntax config"),
     );
-    env.add_template_owned(
-        "service_config_struct.jinja".to_owned(),
-        include_str!("../templates/go/service_config_struct.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_error_types.jinja".to_owned(),
-        include_str!("../templates/go/service_error_types.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_lifecycle_hooks.jinja".to_owned(),
-        include_str!("../templates/go/service_lifecycle_hooks.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_run_method.jinja".to_owned(),
-        include_str!("../templates/go/service_run_method.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_helpers.jinja".to_owned(),
-        include_str!("../templates/go/service_helpers.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
     env.add_template_owned(
         "app.go.jinja".to_owned(),
         include_str!("../templates/go/app.go.jinja").to_owned(),
@@ -74,52 +47,19 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Emit Go HTTP extension additions.
+/// Emit the ergonomic Go `app.go`.
 ///
 /// # Errors
 ///
 /// Never fails; always returns `Ok(...)`.
-pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
+pub fn emit(_api: &ApiSurface, _cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let env = make_env();
 
-    let mut files = vec![GeneratedFile {
+    Ok(vec![GeneratedFile {
         path: PathBuf::from("packages/go/app.go"),
         content: render(&env, "app.go.jinja", context! {}),
         generated_header: true,
-    }];
-
-    if cfg.error_types.is_empty() {
-        return Ok(files);
-    }
-
-    let mut out = String::new();
-    let _ = writeln!(out, "package spikard\n");
-
-    let error_contexts: Vec<_> = cfg
-        .error_types
-        .iter()
-        .map(|e| {
-            context! {
-                name => &e.name,
-                http_status => e.http_status.as_u16(),
-                problem_details_type => e.problem_details_type.as_deref().unwrap_or(""),
-                doc => &e.doc,
-            }
-        })
-        .collect();
-    out.push_str(&render(
-        &env,
-        "service_error_types.jinja",
-        context! { error_types => error_contexts },
-    ));
-
-    files.push(GeneratedFile {
-        path: PathBuf::from("packages/go/service_http_additions.go"),
-        content: out,
-        generated_header: true,
-    });
-
-    Ok(files)
+    }])
 }
 
 /// Prepend the standard alef generated header to headerless Go binding files.
@@ -128,8 +68,8 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
 /// `generated: lax` exclusion treats them as generated and skips them.
 ///
 /// Runs from [`crate::HttpExtension::transform_emitted_files`], which sees both
-/// the alef-core Go backend files (`service.go`) and this extension's own files
-/// (`app.go`, `service_http_additions.go`). Idempotent: files already carrying the
+/// the alef-core Go backend files (`service.go`) and this extension's own
+/// `app.go`. Idempotent: files already carrying the
 /// alef marker are left untouched, so the per-file `alef:hash:` line injected later
 /// by the pipeline stays stable.
 pub fn add_generated_headers(files: &mut [GeneratedFile]) {
@@ -148,6 +88,41 @@ pub fn add_generated_headers(files: &mut [GeneratedFile]) {
         content.push_str(&file.content);
         file.content = content;
     }
+}
+
+/// Drop the `<type>FromHandle` decoders alef emits in `binding.go` for types the Go binding
+/// does not declare.
+///
+/// alef's Go backend plans a native decoder for every type that carries a `Bytes` field, without
+/// consulting `[crates.ffi].exclude_types`. For an excluded type such as `ResponseSnapshot` the
+/// decoder then names a Go struct that is never emitted and `C.` accessors the FFI header never
+/// declares, so the package does not compile. No wrapper calls such a decoder, because functions
+/// that mention an excluded type are filtered out. Decoders for declared types are kept, so this
+/// is a no-op once alef applies the exclusion itself. ~keep
+pub fn drop_orphaned_handle_decoders(files: &mut [GeneratedFile]) {
+    for file in files.iter_mut() {
+        if file.path.file_name().and_then(|n| n.to_str()) != Some("binding.go") {
+            continue;
+        }
+        while let Some(range) = orphaned_handle_decoder(&file.content) {
+            file.content.replace_range(range, "");
+        }
+    }
+}
+
+/// Locate the first decoder, doc comment included, whose result type `source` does not declare.
+fn orphaned_handle_decoder(source: &str) -> Option<Range<usize>> {
+    source.match_indices("FromHandle(handle C.").find_map(|(at, _)| {
+        let signature = source[at..].lines().next()?;
+        let type_name = signature.split_once("(*")?.1.strip_suffix(", error) {")?;
+        if source.contains(&format!("type {type_name} struct")) {
+            return None;
+        }
+        let start = source[..at].rfind(&format!("// {type_name}FromHandle "))?;
+        let end = at + source[at..].find("\n}\n")? + "\n}\n".len();
+        let blank_line = usize::from(source[end..].starts_with('\n'));
+        Some(start..end + blank_line)
+    })
 }
 
 /// Anchor in the alef go scaffold's `.golangci.yml`: the sole `rules:` list under
@@ -183,5 +158,60 @@ pub fn wire_golangci_service_exclusion(files: &mut [GeneratedFile]) {
             let insert_at = pos + GOLANGCI_RULES_ANCHOR.len();
             file.content.insert_str(insert_at, GOLANGCI_SERVICE_EXCLUSION);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GeneratedFile, drop_orphaned_handle_decoders};
+    use std::path::PathBuf;
+
+    fn decoder(type_name: &str, snake: &str) -> String {
+        format!(
+            "// {type_name}FromHandle builds a {type_name} through the FFI field accessors, so byte\n\
+             // fields are copied as raw bytes instead of decoded from decimal JSON arrays.\n\
+             func {snake}FromHandle(handle C.SPIKARDAlefHandle) (*{type_name}, error) {{\n\
+             \tif handle == 0 {{\n\
+             \t\treturn nil, fmt.Errorf(\"null handle for {type_name}\")\n\
+             \t}}\n\
+             \tvar result {type_name}\n\
+             \tresult.Status = uint16(C.spikard_{snake}_status(handle))\n\
+             \treturn &result, nil\n\
+             }}\n"
+        )
+    }
+
+    fn transformed(path: &str, content: String) -> String {
+        let mut files = [GeneratedFile {
+            path: PathBuf::from(path),
+            content,
+            generated_header: true,
+        }];
+        drop_orphaned_handle_decoders(&mut files);
+        let [file] = files;
+        file.content
+    }
+
+    #[test]
+    fn drops_only_decoders_of_undeclared_types() {
+        let declared = "type Upload struct {\n\tStatus uint16\n}\n";
+        let kept = decoder("Upload", "upload");
+        let first_orphan = decoder("ResponseSnapshot", "response_snapshot");
+        let second_orphan = decoder("MultipartFilePart", "multipart_file_part");
+        let tail = "func SchemaFull() {\n}\n";
+
+        let result = transformed(
+            "packages/go/binding.go",
+            format!("{declared}\n{first_orphan}\n{kept}\n{second_orphan}\n{tail}"),
+        );
+
+        assert_eq!(result, format!("{declared}\n{kept}\n{tail}"));
+    }
+
+    #[test]
+    fn leaves_other_files_untouched() {
+        let content = decoder("ResponseSnapshot", "response_snapshot");
+
+        assert_eq!(transformed("packages/go/service.go", content.clone()), content);
     }
 }

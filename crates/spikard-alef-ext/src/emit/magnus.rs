@@ -1,8 +1,6 @@
-//! Ruby (magnus) emission for HTTP extension: lifecycle hooks, error classes,
-//! WebSocket/SSE methods.
+//! Ruby (magnus) emission for HTTP extension: ergonomic App layer and error classes.
 
 use crate::config::HttpExtensionConfig;
-use crate::ir::{LifecycleHookDef, SseRouteDef, WebSocketRouteDef};
 use alef::core::backend::GeneratedFile;
 use alef::core::ir::ApiSurface;
 use anyhow::Result;
@@ -29,21 +27,6 @@ fn make_env() -> Environment<'static> {
     env.add_template_owned(
         "service_rb_error_subclass.rb.jinja".to_owned(),
         include_str!("../templates/magnus/service_rb_error_subclass.rb.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_rb_lifecycle_hook.rb.jinja".to_owned(),
-        include_str!("../templates/magnus/service_rb_lifecycle_hook.rb.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_rb_websocket_method.rb.jinja".to_owned(),
-        include_str!("../templates/magnus/service_rb_websocket_method.rb.jinja").to_owned(),
-    )
-    .expect("built-in template parse failed");
-    env.add_template_owned(
-        "service_rb_sse_method.rb.jinja".to_owned(),
-        include_str!("../templates/magnus/service_rb_sse_method.rb.jinja").to_owned(),
     )
     .expect("built-in template parse failed");
     env.add_template_owned(
@@ -115,46 +98,6 @@ fn indent_block(s: &str, n: usize) -> String {
     out
 }
 
-fn gen_lifecycle_hooks(env: &Environment<'static>, out: &mut String, hooks: &[LifecycleHookDef]) {
-    for hook in hooks {
-        let doc_comment = format_ruby_comment(&hook.doc, 6);
-        out.push_str(&render(
-            env,
-            "service_rb_lifecycle_hook.rb.jinja",
-            context! {
-                method_name => &hook.name,
-                doc_comment => doc_comment,
-            },
-        ));
-    }
-}
-
-fn gen_websocket_methods(env: &Environment<'static>, out: &mut String, routes: &[WebSocketRouteDef]) {
-    for ws in routes {
-        let doc_comment = format_ruby_comment(&ws.doc, 6);
-        out.push_str(&render(
-            env,
-            "service_rb_websocket_method.rb.jinja",
-            context! {
-                doc_comment => doc_comment,
-            },
-        ));
-    }
-}
-
-fn gen_sse_methods(env: &Environment<'static>, out: &mut String, routes: &[SseRouteDef]) {
-    for sse in routes {
-        let doc_comment = format_ruby_comment(&sse.doc, 6);
-        out.push_str(&render(
-            env,
-            "service_rb_sse_method.rb.jinja",
-            context! {
-                doc_comment => doc_comment,
-            },
-        ));
-    }
-}
-
 fn gen_error_classes(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExtensionConfig) -> String {
     if cfg.error_types.is_empty() {
         return String::new();
@@ -197,14 +140,6 @@ fn gen_error_classes(env: &Environment<'static>, api: &ApiSurface, cfg: &HttpExt
     out
 }
 
-fn gen_service_additions(env: &Environment<'static>, cfg: &HttpExtensionConfig) -> String {
-    let mut out = String::new();
-    gen_lifecycle_hooks(env, &mut out, &cfg.lifecycle_hooks);
-    gen_websocket_methods(env, &mut out, &cfg.websocket_routes);
-    gen_sse_methods(env, &mut out, &cfg.sse_routes);
-    out
-}
-
 fn emit_ergonomic(env: &Environment<'static>) -> Vec<GeneratedFile> {
     let mut files = Vec::new();
 
@@ -243,28 +178,13 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 
     files.extend(emit_ergonomic(&env));
 
-    if !cfg.lifecycle_hooks.is_empty()
-        || !cfg.websocket_routes.is_empty()
-        || !cfg.sse_routes.is_empty()
-        || !cfg.error_types.is_empty()
-    {
-        let errors_content = gen_error_classes(&env, api, cfg);
-        if !errors_content.is_empty() {
-            files.push(GeneratedFile {
-                path: PathBuf::from("packages/ruby/lib/spikard/errors.rb"),
-                content: errors_content,
-                generated_header: true,
-            });
-        }
-
-        let additions = gen_service_additions(&env, cfg);
-        if !additions.is_empty() {
-            files.push(GeneratedFile {
-                path: PathBuf::from("packages/ruby/lib/spikard/service_http_additions.rb"),
-                content: additions,
-                generated_header: true,
-            });
-        }
+    let errors_content = gen_error_classes(&env, api, cfg);
+    if !errors_content.is_empty() {
+        files.push(GeneratedFile {
+            path: PathBuf::from("packages/ruby/lib/spikard/errors.rb"),
+            content: errors_content,
+            generated_header: true,
+        });
     }
 
     Ok(files)
@@ -275,7 +195,7 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
 /// native surface, so every one of them yields false positives; they must be
 /// steered to their RBS coverage via Steep `ignore` directives.
 ///
-/// `service.rb` is emitted by alef core's magnus backend; the remaining five are
+/// `service.rb` is emitted by alef core's magnus backend; the remaining four are
 /// emitted by this extension (see [`emit`]). Hardcoding spikard's paths here is
 /// intentional — this extension is spikard-specific.
 const STEEP_IGNORED_IMPL_FILES: &[&str] = &[
@@ -284,7 +204,6 @@ const STEEP_IGNORED_IMPL_FILES: &[&str] = &[
     "lib/spikard/params.rb",
     "lib/spikard/introspection.rb",
     "lib/spikard/errors.rb",
-    "lib/spikard/service_http_additions.rb",
 ];
 
 /// Anchor line the alef ruby scaffold already emits in the `Steepfile`. The impl
@@ -292,7 +211,7 @@ const STEEP_IGNORED_IMPL_FILES: &[&str] = &[
 /// block alongside the scaffold's own `native.rb` ignore.
 const STEEP_NATIVE_IGNORE: &str = "  ignore \"lib/spikard/native.rb\"\n";
 
-/// Extend the alef-scaffolded `packages/ruby/Steepfile` so Steep ignores the six
+/// Extend the alef-scaffolded `packages/ruby/Steepfile` so Steep ignores the five
 /// generated impl files in addition to the scaffold's `native.rb`.
 ///
 /// Runs from [`crate::HttpExtension::transform_scaffold_files`]. The alef ruby
