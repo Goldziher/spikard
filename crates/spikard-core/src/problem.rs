@@ -82,7 +82,7 @@ pub struct ProblemDetails {
 }
 
 /// One part of a request that failed validation.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProblemFieldError {
     /// Kind of the failure, for example `missing` or `string_too_short`
     #[serde(rename = "type")]
@@ -180,8 +180,11 @@ impl ProblemDetails {
     }
 
     /// Set the validation failures, and the detail to their number when no detail is set
+    ///
+    /// They replace an extension member `errors`.
     #[must_use]
     pub fn with_errors(mut self, errors: Vec<ProblemFieldError>) -> Self {
+        self.extensions.remove("errors");
         self.detail = self.detail.or_else(|| {
             Some(if errors.len() == 1 {
                 "1 validation error in request".to_string()
@@ -200,19 +203,38 @@ impl ProblemDetails {
     }
 
     /// Add an extension field
+    ///
+    /// The key `code` sets [`code`](Self::code); a value that is not a string is stored as its JSON text. The
+    /// key `errors` replaces the list in [`errors`](Self::errors).
     #[must_use]
     pub fn with_extension(mut self, key: impl Into<String>, value: Value) -> Self {
-        self.extensions.insert(key.into(), value);
+        self.set_extension(key.into(), value);
         self
     }
 
-    /// Add all extensions from a JSON object
+    // ~keep serde writes a flattened key next to the field of the same name, and what a client reads from a
+    // document with a duplicate member depends on its parser.
+    fn set_extension(&mut self, key: String, value: Value) {
+        if key == "code" {
+            self.code = match value {
+                Value::String(code) => code,
+                other => other.to_string(),
+            };
+            return;
+        }
+        if key == "errors" {
+            self.errors.clear();
+        }
+        self.extensions.insert(key, value);
+    }
+
+    /// Add all extensions from a JSON object, with the rules of [`with_extension`](Self::with_extension)
     #[must_use]
     #[allow(clippy::needless_pass_by_value)]
     pub fn with_extensions(mut self, extensions: Value) -> Self {
         if let Some(obj) = extensions.as_object() {
             for (key, value) in obj {
-                self.extensions.insert(key.clone(), value.clone());
+                self.set_extension(key.clone(), value.clone());
             }
         }
         self
@@ -443,6 +465,48 @@ mod tests {
         let problem = ProblemDetails::from_validation_error(&validation_error);
         assert_eq!(problem.status, 422);
         assert_eq!(problem.detail, Some("1 validation error in request".to_string()));
+    }
+
+    #[test]
+    fn an_extension_named_code_sets_the_code_once() {
+        let problem = || ProblemDetails::new("https://example.com/credit", "No credit", StatusCode::PAYMENT_REQUIRED);
+
+        let documents = [
+            problem().with_extension("code", json!("out_of_credit")),
+            problem().with_extensions(json!({"code": "out_of_credit"})),
+        ];
+
+        for document in documents {
+            let text = document.to_json().unwrap();
+            assert_eq!(text.matches("\"code\"").count(), 1, "{text}");
+            assert_eq!(document.code, "out_of_credit");
+        }
+        assert_eq!(problem().with_extension("code", json!(1001)).code, "1001");
+    }
+
+    #[test]
+    fn errors_are_written_once_and_the_last_call_wins() {
+        let listed = || ProblemDetails::from_code(ProblemCode::ValidationError);
+        let failure = ProblemFieldError {
+            error_type: "missing".to_string(),
+            ..ProblemFieldError::default()
+        };
+
+        let custom = listed()
+            .with_errors(vec![failure.clone()])
+            .with_extension("errors", json!(["custom"]))
+            .to_json()
+            .unwrap();
+        let standard = listed()
+            .with_extension("errors", json!(["custom"]))
+            .with_errors(vec![failure])
+            .to_json()
+            .unwrap();
+
+        assert_eq!(custom.matches("\"errors\"").count(), 1, "{custom}");
+        assert!(custom.contains(r#""errors":["custom"]"#), "{custom}");
+        assert_eq!(standard.matches("\"errors\"").count(), 1, "{standard}");
+        assert!(standard.contains(r#""errors":[{"type":"missing""#), "{standard}");
     }
 
     #[test]
