@@ -330,14 +330,14 @@ module Spikard
         return result
       end
 
-      # If the result is a Dry::Struct, serialize it to hash
-      content = if result.respond_to?(:to_h)
-                  result.to_h
-                else
-                  result
-                end
+      { status_code: 200, content: to_content(result), headers: {} }
+    end
 
-      { status_code: 200, content: content, headers: {} }
+    # Convert each Dry::Struct, or another object with +to_h+, to a Hash, also inside an Array.
+    def to_content(value)
+      return value.map { |element| to_content(element) } if value.is_a?(Array)
+
+      value.respond_to?(:to_h) ? value.to_h : value
     end
 
     # Convert a raw request value to the target type.
@@ -369,8 +369,10 @@ module Spikard
 
     # Build JSON Schema for query/path/header/cookie parameters.
     #
-    # Returns a hash suitable for validation by Rust core, or nil if no bindings.
+    # Returns a hash suitable for validation by Rust core, or nil if no bindings. The core derives the
+    # schema of a parameter without a target type from the path.
     def build_params_schema(bindings)
+      bindings = bindings.select(&:target_type)
       return nil if bindings.empty?
 
       {
@@ -384,8 +386,11 @@ module Spikard
 
     # Path parameters are always required; the others are required unless they have a default.
     def required_binding?(binding)
+      return true if binding.source == "path"
+      return false if binding.optional?
+
       default = binding.param_default
-      binding.source == "path" || !default.is_a?(ParamBase) || !default.has_default?
+      !default.is_a?(ParamBase) || !default.has_default?
     end
 
     # Map Ruby types to JSON Schema type strings.

@@ -19,7 +19,9 @@ module Spikard
       attr_reader target_type: untyped
       attr_reader param_default: untyped
 
-      def initialize: (String name, String source, untyped target_type, untyped param_default) -> void
+      def initialize: (String name, String source, untyped target_type, untyped param_default, ?optional: bool) -> void
+
+      def optional?: () -> bool
 
       def has_plain_default?: () -> boolish
     end

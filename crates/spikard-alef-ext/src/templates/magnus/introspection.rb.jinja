@@ -14,11 +14,18 @@ module Spikard
     class Binding
       attr_reader :name, :source, :target_type, :param_default
 
-      def initialize(name, source, target_type, param_default)
+      # +target_type+ is nil for a path parameter whose converter, as in +{id:int}+, states the type.
+      def initialize(name, source, target_type, param_default, optional: false)
         @name = name
         @source = source
         @target_type = target_type
         @param_default = param_default
+        @optional = optional
+      end
+
+      # Whether the handler has its own default for this parameter.
+      def optional?
+        @optional
       end
 
       def has_plain_default?
@@ -106,8 +113,11 @@ module Spikard
       # Keyword parameters become bindings, by name: path, otherwise query. *args and **kwargs are
       # not bound.
       keywords = parameters.select { |kind, _| %i[key keyreq].include?(kind) }
-      bindings = keywords.map do |_, name|
-        Binding.new(name.to_s, path_names.include?(name.to_s) ? "path" : "query", String, nil)
+      typed_names = path.scan(/\{(\w+):[^{}]+\}/).flatten
+      bindings = keywords.map do |kind, name|
+        source = path_names.include?(name.to_s) ? "path" : "query"
+        type = String unless typed_names.include?(name.to_s)
+        Binding.new(name.to_s, source, type, nil, optional: kind == :key)
       end
 
       RouteSpec.new(handler, bindings, body_param&.to_s, body_type)
