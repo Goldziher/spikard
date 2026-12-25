@@ -233,6 +233,8 @@ class PinTestAppTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / source
             target.parent.mkdir(parents=True)
+            for entry in pin_test_app.entries(app)[1:]:
+                shutil.copy(ROOT / source.with_name(entry.file), target.with_name(entry.file))
             target.write_text(edit((ROOT / source).read_text(encoding="utf-8")), encoding="utf-8")
             result = run("pin_test_app.py", app, version, directory)
             return result.returncode, result.stderr, target.read_text(encoding="utf-8")
@@ -261,6 +263,28 @@ class PinTestAppTests(unittest.TestCase):
                 )
                 assert code == 1
                 assert "found 0" in errors
+
+    def test_pnpm_installs_a_version_that_was_just_published(self) -> None:
+        """The exemption from the minimum release age covers the pinned version, also with the marker of a tier."""
+        node = yaml.safe_load((ROOT / "test_apps/node/pnpm-workspace.yaml").read_text(encoding="utf-8"))
+        assert node["minimumReleaseAgeExclude"] == ["@spikard/*"]
+        with tempfile.TemporaryDirectory() as directory:
+            manifest, settings = (
+                Path(directory) / "test_apps/wasm" / name for name in ("package.json", "pnpm-workspace.yaml")
+            )
+            manifest.parent.mkdir(parents=True)
+            for path in (manifest, settings):
+                shutil.copy(ROOT / path.relative_to(directory), path)
+            result = run("pin_test_app.py", "wasm", "1.0.0-rc.100", directory)
+            assert (result.returncode, result.stderr) == (0, "")
+            exempt = yaml.safe_load(settings.read_text(encoding="utf-8"))["minimumReleaseAgeExclude"]
+            assert exempt == ["@spikard/node-wasm@1.0.0-rc.100"]
+            before = manifest.read_text(encoding="utf-8")
+            settings.write_text("packages: []\n", encoding="utf-8")
+            result = run("pin_test_app.py", "wasm", "1.2.3", directory)
+            assert result.returncode == 1
+            assert "test_apps/wasm/pnpm-workspace.yaml must name the version 1 times, found 0" in result.stderr
+            assert manifest.read_text(encoding="utf-8") == before
 
     def test_a_rust_pin_is_found_in_both_forms_of_a_dependency(self) -> None:
         """alef writes a table when the crate needs a feature, and a string when it does not."""
