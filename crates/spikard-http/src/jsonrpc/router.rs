@@ -43,6 +43,7 @@ use crate::error::Error;
 use crate::handler_trait::RequestData;
 use crate::lifecycle::run_error_hooks;
 use crate::response::into_axum;
+use crate::server::layers::FailureReport;
 use crate::server::layers::hooks::is_failure;
 use crate::server::pipeline::{RouteRuntime, admit, execute};
 use axum::http::StatusCode;
@@ -149,6 +150,7 @@ impl JsonRpcRouter {
             }
             Err(error) => {
                 tracing::error!(%error, "failed to look up a JSON-RPC method");
+                report_failure(request_data);
                 let id = request.id.unwrap_or(Value::Null);
                 return JsonRpcResponseType::Error(JsonRpcErrorResponse::error(
                     error_codes::INTERNAL_ERROR,
@@ -187,6 +189,9 @@ impl JsonRpcRouter {
             }
             Err(error) => {
                 error.log_failure();
+                if error.status().is_server_error() {
+                    report_failure(request_data);
+                }
                 let details = serde_json::json!(error.to_client_problem(expose_details).detail);
                 (error, details)
             }
@@ -348,6 +353,13 @@ fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> Requ
     let mut data = http_data.clone();
     data.set_json(params);
     data
+}
+
+/// Tells step 2 of the carrying HTTP request that a call failed, which the 200 of the response does not show.
+fn report_failure(request_data: &RequestData) {
+    if let Some(report) = request_data.extensions().get::<FailureReport>() {
+        report.mark_failed();
+    }
 }
 
 /// Runs the pipeline of the route of a method, except for the steps that the carrying HTTP request has passed.

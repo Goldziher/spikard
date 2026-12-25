@@ -3,6 +3,7 @@
 use super::MakeRequestUuid;
 use axum::extract::Request;
 use axum::http::HeaderName;
+use axum::response::Response;
 use tower::util::MapRequestLayer;
 use tower_http::request_id::{PropagateRequestIdLayer, RequestId, SetRequestIdLayer};
 
@@ -25,6 +26,13 @@ pub(super) fn request_id_layer() -> RequestIdLayer {
         SetRequestIdLayer::x_request_id(MakeRequestUuid),
         PropagateRequestIdLayer::x_request_id(),
     )
+}
+
+/// Put an ID on a response. It replaces the one that the response has.
+pub(super) fn set_request_id(response: &mut Response, id: &str) {
+    if let Ok(value) = id.parse() {
+        response.headers_mut().insert(X_REQUEST_ID, value);
+    }
 }
 
 /// Whether `value` matches `^[A-Za-z0-9._-]{1,128}$`.

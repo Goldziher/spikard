@@ -10,6 +10,7 @@
 //! | [`CarrierToken`](rate_limit::CarrierToken) | step 6, on the JSON-RPC endpoint | [`admit`](super::pipeline::admit) |
 //! | `BackgroundHandle` | [`select_policy`] | handlers |
 //! | [`RequestIdCell`] | step 1, empty | step 2 fills it, so that the problem of a panic can carry the ID |
+//! | [`FailureReport`] | step 1, empty | step 2 fills it when request IDs are off, so that a failure still has an ID |
 //! | `RequestSpanCell` | step 1, empty | step 2 fills it, so that a panic is logged in the span of the request |
 //! | `RequestData` without a body | step 7, after the `on_request` hooks | step 8 adds the claims, step 10 takes it |
 //! | `Claims` | step 8 | services that read the axum request themselves |
@@ -39,6 +40,7 @@ use axum::http::Extensions;
 use axum::middleware::Next;
 use axum::response::Response;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// A step of the request pipeline, in the order of ADR 0028.
@@ -106,6 +108,35 @@ pub(crate) struct ClientAddress(pub(crate) Option<IpAddr>);
 /// The place where step 2 leaves the request ID for step 1.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RequestIdCell(pub(crate) Arc<OnceLock<Arc<str>>>);
+
+/// The ID that joins a failure of the server to its log entries when request IDs are off.
+///
+/// The span of the request always has it. The client receives it only with a failure.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FailureReport {
+    id: Arc<OnceLock<Arc<str>>>,
+    failed: Arc<AtomicBool>,
+}
+
+impl FailureReport {
+    /// Set the ID. The first one stays.
+    fn assign(&self, id: Arc<str>) {
+        self.id.get_or_init(|| id);
+    }
+
+    fn id(&self) -> Option<&Arc<str>> {
+        self.id.get()
+    }
+
+    /// Note a failure that the status and the extensions of the response do not show, such as that of a JSON-RPC call.
+    pub(crate) fn mark_failed(&self) {
+        self.failed.store(true, Ordering::Relaxed);
+    }
+
+    fn is_failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
+}
 
 /// Put the policy, the client address and the background handle in the extensions of the request.
 ///

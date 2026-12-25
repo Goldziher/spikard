@@ -1,7 +1,8 @@
 //! Step 1: a panic becomes a 500 problem.
 
-use super::{LayerState, RequestIdCell, Step};
+use super::{FailureReport, LayerState, RequestIdCell, Step};
 use crate::error::{Error, FailureInfo};
+use crate::server::request_id::set_request_id;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::Extensions;
@@ -22,23 +23,25 @@ pub(super) struct RequestSpanCell(pub(super) Arc<OnceLock<Span>>);
 
 /// Answer a panic of any later step with [`Error::Panic`](crate::Error::Panic).
 ///
-/// Records [`Step::PanicShield`](super::Step::PanicShield), inserts an empty [`RequestIdCell`](super::RequestIdCell)
-/// and an empty [`RequestSpanCell`], and runs `next` inside `tower_http::catch_panic::CatchPanic`, whose responder
-/// holds a clone of both. The body of the response has no text of the panic, unless
+/// Records [`Step::PanicShield`](super::Step::PanicShield), inserts an empty [`RequestIdCell`](super::RequestIdCell),
+/// an empty [`FailureReport`](super::FailureReport) and an empty [`RequestSpanCell`], and runs `next` inside
+/// `tower_http::catch_panic::CatchPanic`, whose responder holds a clone of each. The body of the response has no text of the panic, unless
 /// `ServerConfig::expose_error_details` is on. The log has it, in the span of the request.
 pub(crate) async fn catch_panic(State(state): State<LayerState>, mut request: Request, next: Next) -> Response {
     state.probe.record(Step::PanicShield);
 
     let id = RequestIdCell::default();
+    let report = FailureReport::default();
     let span = RequestSpanCell::default();
     let extensions = request.extensions_mut();
     extensions.insert(id.clone());
+    extensions.insert(report.clone());
     extensions.insert(span.clone());
 
     // ~keep The policy of the route is not selected yet. This setting is the same for every route.
     let expose_details = state.policies.default_policy().expose_error_details;
     let respond = move |payload: Box<dyn Any + Send + 'static>| {
-        panic_response(payload.as_ref(), Some(&id), Some(&span), expose_details)
+        panic_response(payload.as_ref(), Some(&id), Some(&report), Some(&span), expose_details)
     };
     match CatchPanic::custom(next, respond).oneshot(request).await {
         Ok(response) => response.map(Body::new),
@@ -56,14 +59,22 @@ pub(super) async fn catch_panic_for_hooks(
 ) -> Response {
     match AssertUnwindSafe(steps).catch_unwind().await {
         Ok(response) => response,
-        Err(payload) => panic_response(payload.as_ref(), extensions.get(), extensions.get(), false),
+        Err(payload) => panic_response(
+            payload.as_ref(),
+            extensions.get(),
+            extensions.get(),
+            extensions.get(),
+            false,
+        ),
     }
 }
 
-/// The problem of a panic. The step that returns it can be outside step 2, so the request ID is added here.
+/// The problem of a panic. The step that returns it can be outside step 2, so the request ID is added here. When request
+/// IDs are off, only the header has the ID of the failure.
 fn panic_response(
     payload: &(dyn Any + Send),
     id: Option<&RequestIdCell>,
+    report: Option<&FailureReport>,
     span: Option<&RequestSpanCell>,
     expose_details: bool,
 ) -> Response {
@@ -78,8 +89,8 @@ fn panic_response(
         problem = problem.with_request_id(id);
     }
     let mut response = crate::response::into_axum(Error::from(problem).to_response());
-    if let Some(value) = id.and_then(|id| id.parse().ok()) {
-        response.headers_mut().insert("x-request-id", value);
+    if let Some(id) = id.or_else(|| report.and_then(FailureReport::id)) {
+        set_request_id(&mut response, id);
     }
     response.extensions_mut().insert(FailureInfo(Arc::new(error)));
     response
@@ -209,13 +220,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_panic_on_a_route_without_request_ids_has_none() {
+    async fn a_panic_on_a_route_without_request_ids_has_a_new_id_in_the_header_only() {
         let (router, _) = router(false);
 
         let response = send(&router, "/panic").await;
 
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(!response.headers().contains_key("x-request-id"));
+        let id = response.headers()["x-request-id"].to_str().expect("ASCII");
+        assert!(uuid::Uuid::parse_str(id).is_ok(), "{id}");
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .expect("body");

@@ -19,6 +19,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use tracing::Level;
+use uuid::Uuid;
 
 const HIDDEN: &str = "The server failed to process the request";
 
@@ -78,6 +79,17 @@ fn logged(marker: &str) -> usize {
         .iter()
         .filter(|event| event.level == Level::ERROR && event.fields.values().any(|value| value.contains(marker)))
         .count()
+}
+
+/// The request ID of the one log entry that has `marker`, from the spans around it.
+fn logged_request_id(marker: &str) -> String {
+    let events: Vec<_> = LOGS
+        .events()
+        .into_iter()
+        .filter(|event| event.level == Level::ERROR && event.fields.values().any(|value| value.contains(marker)))
+        .collect();
+    assert_eq!(events.len(), 1, "{marker}: {events:?}");
+    events[0].span_fields.get("request_id").expect("a request ID").clone()
 }
 
 /// The problem of a failed request with the ID `req-1`.
@@ -162,6 +174,48 @@ async fn a_failed_json_rpc_call_follows_the_switch() {
         assert_eq!(response["error"]["data"], json!({"details": details}));
         assert_eq!(logged(marker), 1, "{marker}");
     }
+}
+
+#[tokio::test]
+async fn the_log_entry_has_the_request_id_of_the_client() {
+    for (handler, marker) in [
+        (Failing::Error("joined-error-marker"), "joined-error-marker"),
+        (Failing::Panic("joined-panic-marker"), "joined-panic-marker"),
+    ] {
+        failure(&server(handler, exposing(false))).await;
+
+        assert_eq!(logged_request_id(marker), "req-1", "{marker}");
+    }
+}
+
+/// Request IDs are off by default. A failure has one nevertheless, so that the client can quote it.
+#[tokio::test]
+async fn the_default_server_returns_the_id_of_the_log_entry_with_a_failure_only() {
+    let config = || ServerConfig {
+        jsonrpc: Some(JsonRpcConfig::default()),
+        ..ServerConfig::default()
+    };
+    for (path, handler, marker) in [
+        ("/fail", Failing::Error("default-error-marker"), "default-error-marker"),
+        ("/fail", Failing::Panic("default-panic-marker"), "default-panic-marker"),
+        ("/rpc", Failing::Error("default-rpc-marker"), "default-rpc-marker"),
+    ] {
+        let response = server(handler, config())
+            .post(path)
+            .add_header("x-request-id", "req-1")
+            .json(&json!({"jsonrpc": "2.0", "method": "fail", "id": 1}))
+            .await;
+
+        let id = response.header("x-request-id");
+        let id = id.to_str().expect("ASCII request ID");
+        assert!(Uuid::parse_str(id).is_ok(), "{marker}: {id}");
+        assert_eq!(logged_request_id(marker), id, "{marker}");
+        assert!(!response.text().contains(marker), "{marker}");
+    }
+
+    let response = server(Failing::Error("not reached"), config()).get("/unknown").await;
+    assert_eq!(response.status_code(), StatusCode::NOT_FOUND);
+    assert!(!response.contains_header("x-request-id"));
 }
 
 #[tokio::test]

@@ -1,8 +1,9 @@
 //! Step 2: the request ID and the request span.
 
 use super::shield::RequestSpanCell;
-use super::{LayerState, RequestIdCell, Step};
-use crate::server::request_id::request_id_layer;
+use super::{FailureReport, LayerState, RequestIdCell, Step};
+use crate::error::FailureInfo;
+use crate::server::request_id::{request_id_layer, set_request_id};
 use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -12,17 +13,18 @@ use tower::{Layer, ServiceExt, service_fn};
 use tower_http::request_id::RequestId;
 use tracing::Instrument;
 use tracing::field::Empty;
+use uuid::Uuid;
 
 /// Accept or create the `x-request-id` of a request, and run the later steps in the span of the request.
 ///
 /// Records [`Step::RequestId`](super::Step::RequestId). Keeps a valid ID of the client and replaces any other, with
 /// the rules of `server/request_id.rs`. Leaves the ID in the request header, in
-/// [`RequestIdCell`](super::RequestIdCell) and on the response. A policy with `request_id` off gets the span only,
-/// and an ID that the client sent is not returned.
+/// [`RequestIdCell`](super::RequestIdCell) and on the response. With `request_id` off in the policy, see
+/// [`run_without_request_id`].
 pub(crate) async fn identify(State(state): State<LayerState>, request: Request, next: Next) -> Response {
     state.probe.record(Step::RequestId);
     if !state.policy_of(request.extensions()).request_id {
-        return run_in_span(request, next, None).await;
+        return run_without_request_id(request, next).await;
     }
 
     let run = service_fn(move |request: Request| {
@@ -33,7 +35,10 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
                 .get::<RequestId>()
                 .and_then(|id| id.header_value().to_str().ok())
                 .map(Arc::<str>::from);
-            Ok::<_, Infallible>(run_in_span(request, next, id).await)
+            if let (Some(cell), Some(id)) = (request.extensions().get::<RequestIdCell>(), &id) {
+                cell.0.get_or_init(|| Arc::clone(id));
+            }
+            Ok::<_, Infallible>(run_in_span(request, next, id.as_deref()).await)
         }
     });
     let identified = Layer::layer(&request_id_layer(), run);
@@ -43,23 +48,40 @@ pub(crate) async fn identify(State(state): State<LayerState>, request: Request, 
     }
 }
 
-/// Run the later steps in a new span, and leave the ID and the span where step 1 finds them.
+/// Run the later steps of a request that has no ID, and return a new ID if the server fails.
+///
+/// The client then has something to quote that finds the cause in the log, where the span has the ID. No other response
+/// has an ID, the handler does not see it, and an ID that the client sent is not returned.
+async fn run_without_request_id(request: Request, next: Next) -> Response {
+    let id: Arc<str> = Uuid::new_v4().to_string().into();
+    let report = request.extensions().get::<FailureReport>().cloned().unwrap_or_default();
+    report.assign(Arc::clone(&id));
+
+    let mut response = run_in_span(request, next, Some(&id)).await;
+    let failed = response
+        .extensions()
+        .get::<FailureInfo>()
+        .is_some_and(|FailureInfo(error)| error.status().is_server_error());
+    if failed || report.is_failed() {
+        set_request_id(&mut response, &id);
+    }
+    response
+}
+
+/// Run the later steps in a new span, and leave the span where step 1 finds it.
 ///
 /// The span has the template of the route and not the path, which can hold data of the client.
-async fn run_in_span(request: Request, next: Next, id: Option<Arc<str>>) -> Response {
+async fn run_in_span(request: Request, next: Next, id: Option<&str>) -> Response {
     let extensions = request.extensions();
     let span = tracing::info_span!(
         "http.request",
         http.request.method = request.method().as_str(),
         http.route = extensions.get::<MatchedPath>().map(MatchedPath::as_str),
         http.response.status_code = Empty,
-        request_id = id.as_deref(),
+        request_id = id,
     );
     if let Some(cell) = extensions.get::<RequestSpanCell>() {
         cell.0.get_or_init(|| span.clone());
-    }
-    if let (Some(cell), Some(id)) = (extensions.get::<RequestIdCell>(), id) {
-        cell.0.get_or_init(|| id);
     }
 
     let response = next.run(request).instrument(span.clone()).await;
@@ -71,7 +93,7 @@ async fn run_in_span(request: Request, next: Next, id: Option<Arc<str>>) -> Resp
 mod tests {
     use super::super::shield::test_support;
     use super::*;
-    use crate::{RequestIdConfig, Route, ServerConfig};
+    use crate::{Error, RequestIdConfig, Route, ServerConfig};
     use axum::Router;
     use axum::body::Body;
     use axum::http::{HeaderMap, Request as HttpRequest};
@@ -130,7 +152,7 @@ mod tests {
         for sent in [None, Some("not valid")] {
             let (returned, seen) = exchange(true, None, sent).await;
             let returned = returned.expect("an ID is created");
-            assert!(uuid::Uuid::parse_str(&returned).is_ok(), "{returned}");
+            assert!(Uuid::parse_str(&returned).is_ok(), "{returned}");
             assert_eq!(seen, format!("{returned} {returned}"));
         }
     }
@@ -143,5 +165,43 @@ mod tests {
 
         let (returned, _) = exchange(false, Some(true), Some("trace-1")).await;
         assert_eq!(returned.as_deref(), Some("trace-1"));
+    }
+
+    #[tokio::test]
+    async fn only_a_failure_of_the_server_has_an_id_when_request_ids_are_off() {
+        let (state, _) = test_support::state(&ServerConfig::default(), &Route::default());
+        let router = Router::new()
+            .route("/failed", get(|| async { Error::internal("no database").into_axum() }))
+            .route("/refused", get(|| async { Error::RouteNotFound.into_axum() }))
+            .route(
+                "/reported",
+                get(|request: Request| async move {
+                    let report = request
+                        .extensions()
+                        .get::<FailureReport>()
+                        .expect("the report of step 1");
+                    report.mark_failed();
+                }),
+            )
+            .layer(from_fn_with_state(state, identify));
+
+        for (path, has_id) in [("/failed", true), ("/refused", false), ("/reported", true)] {
+            let request = HttpRequest::get(path)
+                .extension(FailureReport::default())
+                .header("x-request-id", "trace-1")
+                .body(Body::empty())
+                .expect("request");
+            let response = router.clone().oneshot(request).await.expect("response");
+
+            let returned = response
+                .headers()
+                .get("x-request-id")
+                .map(|id| id.to_str().expect("ASCII"));
+            assert_eq!(returned.is_some(), has_id, "{path}");
+            assert!(
+                returned.is_none_or(|id| Uuid::parse_str(id).is_ok()),
+                "{path}: {returned:?}"
+            );
+        }
     }
 }
