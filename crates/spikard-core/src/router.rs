@@ -102,8 +102,11 @@ pub struct Route {
     pub body_limit: Option<usize>,
     /// Optional per-route multipart limits. A field that is `None` inherits the server-global limit
     pub multipart: Option<MultipartConfig>,
-    /// Optional per-route request timeout in seconds, overriding the server-global default
+    /// Optional per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off
     pub request_timeout_secs: Option<u64>,
+    /// Optional per-route milliseconds that a response stream may stay silent, overriding the server-global default. 0
+    /// turns the limit off
+    pub stream_idle_timeout_ms: Option<u64>,
     /// Optional per-route rate limiting configuration, overriding the server-global default
     pub rate_limit: Option<RateLimitConfig>,
     /// Optional per-route request-id generation override, overriding the server-global default
@@ -139,6 +142,7 @@ impl Default for Route {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -228,6 +232,7 @@ impl Route {
             body_limit: metadata.body_limit,
             multipart: metadata.multipart,
             request_timeout_secs: metadata.request_timeout_secs,
+            stream_idle_timeout_ms: metadata.stream_idle_timeout_ms,
             rate_limit: metadata.rate_limit,
             request_id: metadata.request_id,
             jwt_auth: metadata.jwt_auth,
@@ -336,6 +341,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -381,6 +387,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -424,6 +431,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -451,6 +459,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -540,6 +549,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -624,6 +634,7 @@ mod tests {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,

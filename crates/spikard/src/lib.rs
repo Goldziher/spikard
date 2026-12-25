@@ -465,6 +465,7 @@ pub struct RouteBuilder {
     body_limit: Option<usize>,
     multipart: Option<MultipartConfig>,
     request_timeout_secs: Option<u64>,
+    stream_idle_timeout_ms: Option<u64>,
     rate_limit: Option<RateLimitConfig>,
     request_id: Option<bool>,
     jwt_auth: Option<JwtConfig>,
@@ -496,6 +497,7 @@ impl RouteBuilder {
             body_limit: None,
             multipart: None,
             request_timeout_secs: None,
+            stream_idle_timeout_ms: None,
             rate_limit: None,
             request_id: None,
             jwt_auth: None,
@@ -594,10 +596,18 @@ impl RouteBuilder {
         self
     }
 
-    /// Attach a per-route request timeout in seconds, overriding the server-global default.
+    /// Attach a per-route request timeout in seconds, overriding the server-global default. 0 turns the limit off.
     #[must_use]
     pub const fn request_timeout(mut self, seconds: u64) -> Self {
         self.request_timeout_secs = Some(seconds);
+        self
+    }
+
+    /// Attach the milliseconds that a response stream of this route may stay silent, overriding the server-global
+    /// default. 0 turns the limit off.
+    #[must_use]
+    pub const fn stream_idle_timeout_ms(mut self, millis: u64) -> Self {
+        self.stream_idle_timeout_ms = Some(millis);
         self
     }
 
@@ -697,6 +707,7 @@ impl RouteBuilder {
             body_limit: self.body_limit,
             multipart: self.multipart,
             request_timeout_secs: self.request_timeout_secs,
+            stream_idle_timeout_ms: self.stream_idle_timeout_ms,
             rate_limit: self.rate_limit,
             request_id: self.request_id.map(RequestIdConfig::from),
             jwt_auth: self.jwt_auth,

@@ -30,7 +30,6 @@ pub(crate) struct RoutePolicy {
     /// The time until the response headers
     pub(crate) timeout: Option<Duration>,
     /// The time that a stream may stay silent
-    #[allow(dead_code, reason = "the stream timeouts read it")]
     pub(crate) stream_idle_timeout: Option<Duration>,
     pub(crate) body_limit: Option<usize>,
     /// The limiter of the route, or the one that every route without its own shares
@@ -158,7 +157,10 @@ impl PolicyResolver {
             policy.request_id = request_id.enabled;
         }
         if let Some(seconds) = route.request_timeout_secs {
-            policy.timeout = Some(Duration::from_secs(seconds));
+            policy.timeout = Some(Duration::from_secs(seconds)).filter(|timeout| !timeout.is_zero());
+        }
+        if let Some(millis) = route.stream_idle_timeout_ms {
+            policy.stream_idle_timeout = Some(Duration::from_millis(millis)).filter(|timeout| !timeout.is_zero());
         }
         if route.body_limit.is_some() {
             policy.body_limit = route.body_limit;
@@ -472,6 +474,30 @@ mod tests {
             panic!("both policies have a verifier");
         };
         assert!(!Arc::ptr_eq(own_key, server_key));
+    }
+
+    #[test]
+    fn a_timeout_of_zero_on_a_route_turns_the_one_of_the_server_off() {
+        let mut resolver = resolver(&ServerConfig::default());
+        let mut policy_with = |request_timeout_secs, stream_idle_timeout_ms| {
+            let route = Route {
+                request_timeout_secs,
+                stream_idle_timeout_ms,
+                ..route("/timed")
+            };
+            resolve(&mut resolver, &route)
+        };
+
+        let inherited = policy_with(None, None);
+        let own = policy_with(Some(5), Some(1_500));
+        let off = policy_with(Some(0), Some(0));
+
+        assert_eq!(inherited.timeout, Some(Duration::from_secs(30)));
+        assert_eq!(inherited.stream_idle_timeout, Some(Duration::from_secs(60)));
+        assert_eq!(own.timeout, Some(Duration::from_secs(5)));
+        assert_eq!(own.stream_idle_timeout, Some(Duration::from_millis(1_500)));
+        assert_eq!(off.timeout, None);
+        assert_eq!(off.stream_idle_timeout, None);
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub(crate) mod client_address;
 pub(crate) mod connection_limit;
 mod docs_ui;
 pub mod grpc_routing;
+pub(crate) mod idle;
 #[cfg(test)]
 mod inner_steps_tests;
 pub(crate) mod layers;
@@ -77,6 +78,7 @@ fn route_to_metadata(route: &crate::Route) -> crate::RouteMetadata {
         body_limit: route.body_limit,
         multipart: route.multipart,
         request_timeout_secs: route.request_timeout_secs,
+        stream_idle_timeout_ms: route.stream_idle_timeout_ms,
         rate_limit: route.rate_limit.clone(),
         request_id: route.request_id,
         jwt_auth: route.jwt_auth.clone(),
