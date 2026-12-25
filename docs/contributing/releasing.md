@@ -221,8 +221,13 @@ are built again when they are published, so the attestation of the saved copy do
 
 ## Set up the repository
 
-These steps need a maintainer, and this page does not claim that they are done. A release is
-refused until the tag ruleset exists. Without the environment it uses the stored tokens and nobody is asked for approval.
+These steps need a maintainer, and this page does not claim that they are done.
+
+**Before the first tag**, register the trusted publishers at crates.io, PyPI, RubyGems and pub.dev. The workflow has no
+token for them, so the release fails there while the other registries already serve the version. npm and NuGet still
+accept the stored token, and the registries under [Tokens that stay](#tokens-that-stay) need theirs.
+
+A release is refused until the tag ruleset exists. Until the environment exists, nobody is asked for approval.
 
 ### Protect the tags
 
