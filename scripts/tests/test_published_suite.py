@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -29,9 +32,15 @@ WORKFLOW = ".github/workflows/test-published-packages.yaml"
 VERSION = "0.18.0"
 JUNIT = '<testsuites><testcase name="a"/><testcase name="b"><skipped/></testcase><testcase name="c"/></testsuites>'
 # ~keep How each generated app starts the server of its package.
-HARNESSES = ("app_harness.*", "cmd/harness/main.go", "src/test/**/HarnessMain.java", "Sources/Harness/main.swift")
+HARNESSES = (
+    "app_harness.*",
+    "cmd/harness/main.go",
+    "server/FixtureServer.cs",
+    "src/test/**/HarnessMain.java",
+    "Sources/Harness/main.swift",
+)
 FROM_FILES = {"node", "wasm", "csharp", "rust", "elixir", "dart", "swift_e2e", "zig"}
-TESTS = ("tests", "test", "spec", "src/test", "Tests", "src")
+TESTS = ("tests", "test", "spec", "src/test", "Tests", "src", "server")
 
 # A program that takes the place of uv, bundle, dotnet or cargo. It logs its arguments and acts on the last ones. ~keep
 STUB = """#!{python}
@@ -46,6 +55,12 @@ for argument in arguments:
         pathlib.Path(argument.partition("=")[2]).write_text(os.environ["STUB_REPORT"], encoding="utf-8")
         sys.exit(int(os.environ.get("STUB_STATUS", "0")))
 """
+
+
+def workspace_version() -> str:
+    """The version that alef writes into the manifests of this checkout."""
+    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+    return manifest["workspace"]["package"]["version"]
 
 
 @contextlib.contextmanager
@@ -168,7 +183,10 @@ class InstalledVersionTests(unittest.TestCase):
                 '{<<"name">>,<<"spikard">>}.\n{<<"version">>,<<"1.2.3">>}.\n',
             ),
             "dart": ("pubspec.lock", f'{pub}    source: hosted\n    version: "1.2.3"\n  test:\n    version: "9"\n'),
-            "swift_e2e": ("Package.resolved", '{"state" : {"branch" : "release/swift/1.2.3", "revision" : "abc"}}'),
+            "swift_e2e": (
+                ".build/checkouts/spikard/Package.swift",
+                (ROOT / "Package.swift").read_text(encoding="utf-8").replace(workspace_version(), "1.2.3"),
+            ),
             "zig": ("build.zig.zon", f'.hash = "spikard-1.2.3-{"a" * 44}",'),
         }
         assert set(cases) == FROM_FILES
@@ -205,6 +223,56 @@ class InstalledVersionTests(unittest.TestCase):
         for app, files, printed in cases:
             with self.subTest(app=app), self.assertRaises(published_suite.PublishedError):  # noqa: PT027
                 self.installed(app, files, printed)
+
+
+class ReleaseSourcesTests(unittest.TestCase):
+    """A path that the suite uses from the checkout must have the contents of the release."""
+
+    def test_only_the_contents_of_the_tag_pass(self) -> None:
+        """The checkout may be on another commit when the path did not change."""
+        app = dataclasses.replace(APPS["php"], sources=("src",))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false")
+
+            def git(*arguments: str) -> None:
+                command = ["git", *identity, *arguments]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+
+            def commit(path: str, text: str) -> None:
+                (root / path).write_text(text, encoding="utf-8")
+                git("add", path)
+                git("commit", "--quiet", "--no-verify", "-m", "test")
+
+            def check(version: str) -> None:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    published_suite.require_release_sources(app, version, root, dict(os.environ))
+
+            (root / "src").mkdir()
+            git("init", "--quiet")
+            git("remote", "add", "origin", str(root))
+            commit("src/App.php", "released")
+            git("tag", f"v{VERSION}")
+            commit("other", "later")
+            check(VERSION)
+            commit("src/App.php", "changed")
+            for version, message in ((VERSION, "src differs from v0.18.0"), ("9.9.9", "git fetch")):
+                with (
+                    self.subTest(version=version),
+                    self.assertRaisesRegex(published_suite.PublishedError, message),  # noqa: PT027
+                ):
+                    check(version)
+
+    def test_the_apps_that_reach_into_the_checkout_say_so(self) -> None:
+        """The generated file names the path from which it takes a part of the package."""
+        for app, name, path in (
+            ("php", "composer.json", "../../packages/php/src/"),
+            ("kotlin_android", "build.gradle.kts", "../../crates/spikard-jni/Cargo.toml"),
+        ):
+            with self.subTest(app=app):
+                assert f'"{path}"' in (ROOT / "test_apps" / app / name).read_text(encoding="utf-8")
+                assert any(path.startswith(f"../../{source}") for source in APPS[app].sources)
+        assert [name for name, app in APPS.items() if app.sources] == ["php", "kotlin_android"]
 
 
 class CountTests(unittest.TestCase):

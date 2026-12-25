@@ -106,6 +106,12 @@ def from_nuget_assets(app: Path) -> str:
     return one_match(r"^Spikard/(\S+)$", "\n".join(names), "obj/project.assets.json")
 
 
+def from_swift_checkout(app: Path) -> str:
+    """Read which release the resolved package downloads. Package.resolved only repeats the branch of the manifest."""
+    manifest = (app / ".build/checkouts/spikard/Package.swift").read_text(encoding="utf-8")
+    return one_match(r'/releases/download/v([^/"]+)/[^/"]+\.artifactbundle\.zip"', manifest, "the resolved package")
+
+
 def go_variables(app: Path) -> dict[str, str]:
     """Download the native library as a user does and return the linker flags for it."""
     printed = capture(["go", "run", f"{GO_MODULE}/cmd/setup", "-print-env"], app)
@@ -161,7 +167,9 @@ class App:
 
     `language` is the key of tier_versions.py; None is a package that always has the workspace version. `install` and
     `build` run in order around `variables`. `spelled` turns the version into the form the registry uses. `tagged` is
-    set when the app names the release tag, which has the workspace version, and not the package version.
+    set when the app names the release tag, which has the workspace version, and not the package version. `sources` are
+    the paths of this checkout that the suite uses in place of a part of the package, because the registry does not
+    deliver that part to the app. They must be the ones of the release tag.
     """
 
     language: str | None
@@ -177,6 +185,7 @@ class App:
     spelled: Callable[[str], str] = str
     variables: Callable[[Path], dict[str, str]] = no_variables
     build: tuple[list[str], ...] = ()
+    sources: tuple[str, ...] = ()
 
 
 def vitest(name: str) -> Callable[[Path], list[str]]:
@@ -260,6 +269,8 @@ APPS: dict[str, App] = {
         lambda reports: ["php", "run_tests.php", "--log-junit", f"{reports}/php.xml"],
         package_tests.read_junit,
         mock_server=True,
+        # ~keep PIE installs only the extension. The app loads the PHP classes from here.
+        sources=("packages/php/src",),
     ),
     "rust": App(
         None,
@@ -339,6 +350,8 @@ APPS: dict[str, App] = {
         package_tests.read_junit,
         reports="build/test-results",
         mock_server=True,
+        # ~keep The AAR holds libraries for Android only. The app builds the one for this machine from here.
+        sources=("Cargo.lock", "Cargo.toml", "crates"),
     ),
     "dart": App(
         "dart",
@@ -354,7 +367,7 @@ APPS: dict[str, App] = {
         "Spikard",
         REAL,
         lambda _: [["swift", "package", "resolve"]],
-        from_file(r'"branch"\s*:\s*"release/swift/([^"]+)"', "Package.resolved"),
+        from_swift_checkout,
         lambda _: ["swift", "test"],
         read_xctest,
     ),
@@ -386,6 +399,19 @@ def step(command: list[str], directory: Path, variables: dict[str, str]) -> None
         raise PublishedError(f"{' '.join(command)} failed with exit code {status}")
 
 
+def require_release_sources(app: App, workspace: str, root: Path, variables: dict[str, str]) -> None:
+    """Fail when a path that the suite uses from this checkout differs from the release tag."""
+    if not app.sources:
+        return
+    tag, paths = f"refs/tags/v{workspace}", ", ".join(app.sources)
+    step(["git", "fetch", "--quiet", "--no-tags", "--depth=1", "origin", tag], root, variables)
+    try:
+        step(["git", "diff", "--exit-code", "--stat", "FETCH_HEAD", "--", *app.sources], root, variables)
+    except PublishedError as error:
+        raise PublishedError(f"{paths} differs from v{workspace}; run this workflow from the release tag") from error
+    print(f"{app.package}: the suite uses {paths} of this checkout, which has the contents of v{workspace}")
+
+
 def build_mock_server(root: Path, variables: dict[str, str]) -> None:
     """Build the mock server from this checkout, so that a contract suite needs no other registry than its own."""
     manifest = f"{MOCK_SERVER_CRATE}/Cargo.toml"
@@ -401,6 +427,7 @@ def run(name: str, workspace: str, root: Path = ROOT) -> int:
     directory = root / "test_apps" / name
     variables = dict(os.environ)
     wanted, expected = versions(app, workspace)
+    require_release_sources(app, workspace, root, variables)
     if name in pin_test_app.PINS and pin_test_app.main([name, wanted, str(root)]):
         return 1
     for command in app.install(wanted):
