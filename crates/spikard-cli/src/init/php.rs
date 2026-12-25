@@ -3,7 +3,7 @@
 //! Generates a minimal PHP project structure with Spikard integration.
 //! Follows PSR-4 autoloading conventions and modern PHP 8.3+ standards.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -187,10 +187,12 @@ use App\AppController;
 use Spikard\App;
 use Spikard\Config\ServerConfig;
 
-$config = new ServerConfig(port: 8000);
+// The server accepts connections from this machine only, unless HOST names another address.
+$host = getenv('HOST') ?: '127.0.0.1';
+$config = new ServerConfig(host: $host, port: 8000);
 $app = (new App($config))->registerController(new AppController());
 
-echo "Starting server on http://127.0.0.1:8000\n";
+echo "Starting server on http://{$host}:8000\n";
 echo "Press Ctrl+C to stop\n\n";
 
 $app->run();
@@ -279,7 +281,7 @@ composer install
 php bin/server.php
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Testing
 

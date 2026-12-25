@@ -367,6 +367,23 @@ fn python_openapi_generation_registers_routes_and_starts_the_app() -> Result<()>
 }
 
 #[test]
+fn ruby_openapi_server_listens_on_the_default_address_of_the_package() -> Result<()> {
+    let dir = tempdir()?;
+    let schema_path = write_temp_file(dir.path(), "openapi.yaml", SIMPLE_OPENAPI);
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?.code;
+    assert!(
+        code.contains("APP.run if $PROGRAM_NAME == __FILE__"),
+        "expected the app to start when the file is run: {code}"
+    );
+    assert!(
+        !code.contains("0.0.0.0"),
+        "expected no address of every interface: {code}"
+    );
+    Ok(())
+}
+
+#[test]
 fn python_openapi_all_of_models_merge_object_fields() -> Result<()> {
     let dir = tempdir()?;
     let schema_path = write_temp_file(dir.path(), "allof_openapi.yaml", ALLOF_OPENAPI);

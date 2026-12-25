@@ -300,7 +300,11 @@ fn the_text_of_a_failed_generation_names_the_place() {
     let (_directory, work) = project();
     for (generator, file, place) in [
         ("graphql", "graphql_syntax.graphql", "graphql_syntax.graphql:3:"),
-        ("asyncapi", "asyncapi_protocol.json", "asyncapi_protocol.json#/channels/a"),
+        (
+            "asyncapi",
+            "asyncapi_protocol.json",
+            "asyncapi_protocol.json#/channels/a",
+        ),
     ] {
         let spec = format!("invalid/{file}");
         let output = run_cli(&work, &["generate", generator, &spec, "--lang", "python"]);

@@ -3,7 +3,7 @@
 //! Generates a minimal TypeScript project structure with Spikard integration.
 //! Follows modern TypeScript/Node.js conventions with strict typing and ESM module support.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::Path;
@@ -244,7 +244,7 @@ Start the development server with hot reload:
 pnpm dev
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Building
 
@@ -359,10 +359,13 @@ post('/echo')(handleEcho);
     fn generate_server_ts(&self) -> String {
         r"import { app } from './app';
 
-console.log('Starting Spikard TypeScript server on http://0.0.0.0:8000');
+// The server accepts connections from this machine only, unless HOST names another address.
+const host = process.env.HOST ?? '127.0.0.1';
+
+console.log(`Starting Spikard TypeScript server on http://${host}:8000`);
 console.log('Press Ctrl+C to stop\n');
 
-app.run({ port: 8000, host: '0.0.0.0' });
+app.run({ port: 8000, host });
 "
         .to_string()
     }

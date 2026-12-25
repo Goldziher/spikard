@@ -3,7 +3,7 @@
 //! Generates a minimal Ruby project structure with Spikard integration.
 //! Follows modern Ruby conventions with RBS type annotations and `RSpec` testing.
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use heck::ToPascalCase;
@@ -156,7 +156,7 @@ Start the development server:
 bundle exec ruby bin/server
 ```
 
-The server will start on `http://127.0.0.1:8000`.
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Testing
 
@@ -235,19 +235,19 @@ This project uses RBS (Ruby Signature) files for type safety. Steep provides sta
 
     fn generate_server_script(&self, snake_name: &str, module_name: &str) -> String {
         format!(
-            r"#!/usr/bin/env ruby
+            r#"#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require_relative '../lib/{snake_name}'
 
 app = {module_name}.build_app
 
-puts 'Starting Spikard Ruby server on http://127.0.0.1:8000'
+puts "Starting Spikard Ruby server on http://#{{{module_name}::HOST}}:8000"
 puts 'Press Ctrl+C to stop'
 puts ''
 
 app.run
-"
+"#
         )
     }
 
@@ -260,8 +260,11 @@ require 'spikard'
 require 'time'
 
 module {module_name}
+  # The server accepts connections from this machine only, unless HOST names another address.
+  HOST = ENV.fetch('HOST', '127.0.0.1')
+
   def self.build_app
-    app = Spikard::App.new(config: {{ port: 8000, host: '127.0.0.1' }})
+    app = Spikard::App.new(config: {{ port: 8000, host: HOST }})
 
     app.get '/' do |_request|
       {{
@@ -307,6 +310,8 @@ end
             r"# Type definitions for {snake_name}
 
 module {module_name}
+  HOST: String
+
   def self.build_app: () -> Spikard::App
 end
 

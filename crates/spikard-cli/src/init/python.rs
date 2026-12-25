@@ -8,7 +8,7 @@
 //! - `.gitignore` for Python projects
 //! - README with setup instructions
 
-use super::scaffolder::{ProjectScaffolder, ScaffoldedFile};
+use super::scaffolder::{BIND_ADDRESS_NOTE, ProjectScaffolder, ScaffoldedFile};
 use crate::coordinates::{self, PACKAGE_VERSION};
 use anyhow::Result;
 use std::path::Path;
@@ -53,6 +53,8 @@ dev = [
     /// Generate the main application module
     fn generate_app_module(_package_name: &str) -> String {
         r#""""Main application module."""
+import os
+
 from spikard import ServerConfig, Spikard
 
 app = Spikard()
@@ -64,7 +66,8 @@ async def health() -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    app.run(config=ServerConfig(host="127.0.0.1", port=8000))
+    # The server accepts connections from this machine only, unless HOST names another address.
+    app.run(config=ServerConfig(host=os.environ.get("HOST", "127.0.0.1"), port=8000))
 "#
         .to_string()
     }
@@ -158,6 +161,8 @@ Start the development server:
 ```bash
 uv run python -m {package_name}.app
 ```
+
+The server will start on `http://127.0.0.1:8000`. {BIND_ADDRESS_NOTE}
 
 ## Test
 
