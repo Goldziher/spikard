@@ -713,38 +713,37 @@ Configure CORS middleware:
 
 ```python
 # Python
-from spikard import App
+from spikard import App, CorsConfig
 
 app = App()
-app.config.cors.enabled = True
-app.config.cors.allowed_origins = ["http://localhost:3000"]
-app.config.cors.allowed_methods = ["GET", "POST", "PUT", "DELETE"]
-app.config.cors.allowed_headers = ["Content-Type", "Authorization"]
-```
 
-```typescript
-// TypeScript
-import { App } from "@spikard/node";
+cors = CorsConfig(
+    allowed_origins=["http://localhost:3000"],
+    allowed_methods=["GET", "POST"],
+    allowed_headers=["content-type", "authorization"],
+)
 
-const app = new App();
-app.config({
-  cors: {
-    enabled: true,
-    allowedOrigins: ["http://localhost:3000"],
-    allowedMethods: ["GET", "POST", "PUT", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  },
-});
+
+@app.get("/users", middleware={"cors": cors})
+async def list_users() -> dict:
+    return {"users": []}
 ```
 
 ```ruby
 # Ruby
-require 'spikard'
+require "spikard"
 
 app = Spikard::App.new
-app.config.cors.enabled = true
-app.config.cors.allowed_origins = ['http://localhost:3000']
-app.config.cors.allowed_methods = ['GET', 'POST', 'PUT', 'DELETE']
+
+cors = Spikard::CorsConfig.new(
+  allowed_origins: ["http://localhost:3000"],
+  allowed_methods: ["GET", "POST"],
+  allowed_headers: ["content-type", "authorization"]
+)
+
+app.get("/users", middleware: { cors: cors }) do
+  { users: [] }
+end
 ```
 
 **Prevention Tips:**
@@ -837,29 +836,18 @@ The request payload exceeds the configured body size limit.
 
 **Solution:**
 
-1. Increase body size limit if appropriate:
+Raise the limit on the route that needs it:
 
 ```python
 # Python
-app.config.max_body_size = 10 * 1024 * 1024  # 10MB
-```
+from spikard import App, Body
 
-```typescript
-// TypeScript
-const app = new App({
-  maxBodySize: 10 * 1024 * 1024, // 10MB
-});
-```
+app = App()
 
-2. Or use streaming for large uploads:
 
-```python
-# Python
-from spikard import UploadFile
-
-async def upload_file(file: UploadFile):
-    # Stream directly to storage
-    await storage.save(file.filename, file.stream)
+@app.post("/imports", middleware={"body_limit": 20 * 1024 * 1024})  # 20 MB
+async def import_data(rows: Body[list]) -> dict:
+    return {"rows": len(rows)}
 ```
 
 **Prevention Tips:**
@@ -916,7 +904,14 @@ async def get_user_data(user_id: str):
 2. Or increase timeout for specific endpoints:
 
 ```python
-app.config.request_timeout = 60  # 60 seconds
+from spikard import App
+
+app = App()
+
+
+@app.get("/reports", middleware={"request_timeout": 60})  # 60 seconds
+async def reports() -> dict:
+    return {"status": "ok"}
 ```
 
 3. Use background task configuration:
@@ -942,53 +937,17 @@ RuntimeError: No provider registered for type 'Database' in dependency injection
 ```
 
 **Root Cause:**
-The DI container doesn't have a provider for a required dependency.
+A Rust route names a dependency that the server configuration does not provide.
 
 **Solution:**
 
-Manage dependencies via route-level handlers:
-
-```python
-# Python
-from spikard import App
-
-class Database:
-    def __init__(self, url: str):
-        self.url = url
-
-app = App()
-db = Database(url="postgresql://localhost/mydb")
-
-async def get_user(request):
-    user_id = request.path_params.get("id")
-    return await db.query(f"SELECT * FROM users WHERE id = {user_id}")
-
-app.get("/users/{id}", get_user)
-```
-
-```typescript
-// TypeScript
-import { App } from "@spikard/node";
-
-class Database {
-  constructor(private url: string) {}
-}
-
-const app = new App();
-const db = new Database("postgresql://localhost/mydb");
-
-app.get("/users/:id", async (req) => {
-  const userId = req.params.id;
-  return await db.query(`SELECT * FROM users WHERE id = ${userId}`);
-});
-```
+Register the key with `provide_value` or `provide_factory`, and name the same key in `handler_dependencies`. See
+[Dependency Injection](guides/dependency-injection.md). The language bindings have no dependency injection API:
+create shared objects at module level there.
 
 **Prevention Tips:**
 
-- Register all providers at application startup
-- Use dependency interfaces for testability
-- Validate DI configuration before deployment
-- Document required dependencies
+- Register every dependency before the application starts
 
 ---
 
@@ -1052,6 +1011,9 @@ WebSocket support is managed through AsyncAPI specifications. Define your WebSoc
 ---
 
 ## gRPC-Specific Issues
+
+These apply to gRPC clients and servers built with other libraries. Spikard cannot serve gRPC methods yet; see
+[Getting Started with gRPC](guides/grpc-getting-started.md).
 
 ### Problem 21: Protobuf Serialization Error
 
@@ -1221,19 +1183,6 @@ metadata = [
 response = stub.GetUser(request, metadata=metadata)
 ```
 
-```ruby
-# Ruby
-require 'spikard/grpc'
-
-request = Example::GetUserRequest.new(id: 'user_123')
-metadata = {
-  'authorization' => 'Bearer token123',
-  'x-request-id' => 'req_456'
-}
-
-response = stub.get_user(request, metadata: metadata)
-```
-
 2. Access metadata on server:
 
 ```python
@@ -1249,25 +1198,6 @@ class UserService:
                          'Missing authorization header')
 
         return user_pb2.User(id=request.id, name="John")
-```
-
-```ruby
-# Ruby
-class UserServiceHandler < Spikard::Grpc::Handler
-  def handle_request(request)
-    auth_token = request.metadata['authorization']
-
-    unless auth_token
-      return Spikard::Grpc::Response.error(
-        'Missing authorization header'
-      )
-    end
-
-    # Process request
-    user = Example::User.new(id: request.payload.id, name: 'John')
-    Spikard::Grpc::Response.new(payload: Example::User.encode(user))
-  end
-end
 ```
 
 **Prevention Tips:**
@@ -1404,32 +1334,8 @@ message FileChunk {
 
 ### Enable Debug Logging
 
-```python
-# Python
-import logging
-logging.basicConfig(level=logging.DEBUG)
-
-app = App()
-app.config.debug = True
-```
-
-```typescript
-// TypeScript
-const app = new App({
-  debug: true,
-  logger: {
-    level: "debug",
-  },
-});
-```
-
-```ruby
-# Ruby
-require 'logger'
-
-app = Spikard::App.new
-app.config.logger = Logger.new(STDOUT, level: :debug)
-```
+In Rust, turn on request traces with `ServerConfig::builder().enable_http_trace(true)`, install a `tracing`
+subscriber, and set `RUST_LOG=debug`.
 
 ### Validate Schemas
 

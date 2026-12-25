@@ -3,29 +3,11 @@
 
 declare(strict_types=1);
 
-use Spikard\App;
-use Spikard\Attributes\Get;
-use Spikard\Config\ServerConfig;
-use Spikard\Http\Response;
+require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
-final class HelloController
-{
-    #[Get('/')]
-    public function index(): Response
-    {
-        return Response::text('Hello, World!');
-    }
+$app = new App();
 
-    #[Get('/hello/{name}')]
-    public function greet(\Spikard\Http\Request $request): Response
-    {
-        $name = $request->pathParams['name'];
-        return Response::json(['message' => "Hello, {$name}!"]);
-    }
-}
+$app->get('/hello', fn (): array => ['message' => 'Hello, World!']);
 
-$app = (new App(new ServerConfig(port: 8000)))
-    ->registerController(new HelloController());
-
-$app->run();
+$app->run(); // listens on 127.0.0.1:8000
 ```

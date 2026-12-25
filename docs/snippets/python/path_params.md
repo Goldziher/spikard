@@ -1,16 +1,11 @@
 ```python
-from spikard import Spikard
-from msgspec import Struct
+from spikard import App
 
-app = Spikard()
-
-
-class OrderResponse(Struct):
-    id: int
-    details: bool
+app = App()
 
 
 @app.get("/orders/{order_id:int}")
-async def get_order(order_id: int, include_details: bool = False) -> OrderResponse:
-    return OrderResponse(id=order_id, details=include_details)
+async def get_order(order_id: int, details: bool = False) -> dict:
+    # `order_id` comes from the path; every other plain parameter is a query parameter.
+    return {"id": order_id, "details": details}
 ```

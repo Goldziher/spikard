@@ -4,25 +4,7 @@ Handle multipart uploads with consistent patterns per binding.
 
 ## Upload handler
 
-=== "Python"
-
-    --8<-- "snippets/python/upload.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/upload.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/upload.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/upload.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/upload.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Validation
 
@@ -66,115 +48,10 @@ Store small files (< 1MB) directly in databases:
 
 ## Testing file uploads
 
-Test your upload handlers with different scenarios:
+Cover these cases: a valid file, a file above the size limit, a content type you do not accept, and a
+filename that contains `../`.
 
-=== "Python"
-
-    ```python
-    import pytest
-    from spikard.testing import TestClient
-
-    def test_upload_success(client: TestClient):
-        response = client.post(
-            "/upload/complete",
-            files={"file": ("test.jpg", b"fake image data", "image/jpeg")}
-        )
-        assert response.status_code == 200
-        assert response.json()["filename"] == "test.jpg"
-
-    def test_upload_exceeds_size_limit(client: TestClient):
-        large_file = b"x" * (11 * 1024 * 1024)  # 11MB
-        response = client.post(
-            "/upload/complete",
-            files={"file": ("large.jpg", large_file, "image/jpeg")}
-        )
-        assert response.status_code == 400
-
-    def test_upload_invalid_type(client: TestClient):
-        response = client.post(
-            "/upload/complete",
-            files={"file": ("malware.exe", b"fake data", "application/x-msdownload")}
-        )
-        assert response.status_code == 400
-
-    def test_upload_path_traversal(client: TestClient):
-        response = client.post(
-            "/upload/complete",
-            files={"file": ("../../etc/passwd", b"fake data", "image/jpeg")}
-        )
-        # Should sanitize to just "passwd"
-        assert "../../" not in response.json()["stored_as"]
-    ```
-
-=== "TypeScript"
-
-    ```typescript
-    import { TestClient } from "@spikard/node";
-
-    test("upload success", async () => {
-      const client = new TestClient(app);
-      const response = await client.post("/upload/complete", {
-        file: {
-          filename: "test.jpg",
-          content: Buffer.from("fake image data"),
-          content_type: "image/jpeg",
-        },
-      });
-      expect(response.status).toBe(200);
-      expect(response.json().filename).toBe("test.jpg");
-    });
-
-    test("upload exceeds size limit", async () => {
-      const client = new TestClient(app);
-      const largeFile = Buffer.alloc(11 * 1024 * 1024); // 11MB
-      const response = await client.post("/upload/complete", {
-        file: {
-          filename: "large.jpg",
-          content: largeFile,
-          content_type: "image/jpeg",
-        },
-      });
-      expect(response.status).toBe(400);
-    });
-    ```
-
-=== "Ruby"
-
-    ```ruby
-    require "rack/test"
-
-    RSpec.describe "File uploads" do
-      include Rack::Test::Methods
-
-      def app
-        @app
-      end
-
-      it "uploads file successfully" do
-        post "/upload/complete", {
-          file: Rack::Test::UploadedFile.new(
-            StringIO.new("fake image data"),
-            "image/jpeg",
-            original_filename: "test.jpg"
-          )
-        }
-        expect(last_response.status).to eq(200)
-        expect(JSON.parse(last_response.body)["filename"]).to eq("test.jpg")
-      end
-
-      it "rejects files exceeding size limit" do
-        large_file = StringIO.new("x" * (11 * 1024 * 1024))
-        post "/upload/complete", {
-          file: Rack::Test::UploadedFile.new(
-            large_file,
-            "image/jpeg",
-            original_filename: "large.jpg"
-          )
-        }
-        expect(last_response.status).to eq(400)
-      end
-    end
-    ```
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Security considerations
 

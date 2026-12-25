@@ -3,6 +3,11 @@ require "spikard"
 
 app = Spikard::App.new
 
-app.get("/health") { |_params, _query, _body| { status: "ok" } }
-app.post("/users") { |_params, _query, body| body }
+app.get("/health") do
+  { status: "ok" }
+end
+
+app.delete("/users/{id:int}") do |id:|
+  { deleted: Integer(id) }
+end
 ```

@@ -1,21 +1,11 @@
 ```typescript
-import { Spikard, type Request } from "spikard";
-import { z } from "zod";
+import { App } from "@spikard/node";
 
-const UserSchema = z.object({ id: z.number(), name: z.string() });
-type User = z.infer<typeof UserSchema>;
+const app = new App();
 
-const app = new Spikard();
+app.get("/users/{id:int}", {}, async (req) => {
+  return { content: { id: Number(req.params.id), name: "Alice" } };
+});
 
-app.addRoute(
-  { method: "GET", path: "/users/:id", handler_name: "getUser", is_async: true },
-  async (req: Request): Promise<User> => {
-    const id = Number(req.params["id"] ?? 0);
-    return { id, name: "Alice" };
-  },
-);
-
-if (require.main === module) {
-  app.run({ port: 8000 });
-}
+app.run(); // listens on 127.0.0.1:8000
 ```

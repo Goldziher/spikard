@@ -2,19 +2,28 @@
 
 Standardize errors so clients can rely on status codes and payload shape.
 
-## Basic patterns
+## Return an error status
+
+A handler sets the status itself. This example answers `400` with an RFC 9457 style body.
 
 === "Python"
 
     ```python
+    import json
+
     from spikard import App, Response
 
     app = App()
 
-    async def fail(ctx):
-        return {"error": "bad"}
 
-    app.get("/fail", fail)
+    @app.get("/fail")
+    async def fail() -> Response:
+        problem = {"title": "Bad request", "status": 400}
+        return Response(
+            content=json.dumps(problem),
+            status_code=400,
+            headers={"content-type": "application/problem+json"},
+        )
     ```
 
 === "TypeScript"
@@ -24,8 +33,8 @@ Standardize errors so clients can rely on status codes and payload shape.
 
     const app = new App();
 
-    app.get("/fail", async () => {
-      return { error: "bad" };
+    app.get("/fail", {}, async () => {
+      return { statusCode: 400, content: { title: "Bad request", status: 400 } };
     });
     ```
 
@@ -36,8 +45,8 @@ Standardize errors so clients can rely on status codes and payload shape.
 
     app = Spikard::App.new
 
-    app.get("/fail") do |_request|
-      { error: "bad" }
+    app.get("/fail") do
+      { status_code: 400, content: { title: "Bad request", status: 400 }, headers: {} }
     end
     ```
 
@@ -45,50 +54,40 @@ Standardize errors so clients can rely on status codes and payload shape.
 
     ```php
     <?php
+
     declare(strict_types=1);
 
-    namespace App;
-
-    use Spikard\Php\App;
-    use Spikard\Php\Response;
+    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
     $app = new App();
 
-    $app->route(
-        "GET",
-        "/fail",
-        function () {
-            return new Response(
-                status: 400,
-                headers: ["content-type" => "application/json"],
-                body: json_encode(["error" => "bad"])
-            );
-        }
-    );
+    $app->get('/fail', fn (): array => [
+        'status_code' => 400,
+        'content' => ['title' => 'Bad request', 'status' => 400],
+        'headers' => ['content-type' => 'application/problem+json'],
+    ]);
     ```
 
 === "Rust"
 
     ```rust
-    use spikard::{App, get, RequestContext, Response};
     use axum::http::StatusCode;
+    use axum::response::{IntoResponse, Json};
     use serde_json::json;
+    use spikard::{App, RequestContext, get};
 
-    let mut app = App::new();
+    #[tokio::main]
+    async fn main() -> Result<(), Box<dyn std::error::Error>> {
+        let mut app = App::new();
 
-    app.route(
-        get("/fail"),
-        |_ctx: RequestContext| async {
-            let response = Response {
-                status_code: 400,
-                content: Some(json!({"error": "bad"})),
-                headers: Default::default(),
-            };
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::BAD_REQUEST)
-                .body(axum::body::Body::from(response.content.unwrap().to_string()))?)
-        },
-    )?;
+        app.route(get("/fail"), |_ctx: RequestContext| async {
+            let problem = json!({ "title": "Bad request", "status": 400 });
+            Ok((StatusCode::BAD_REQUEST, Json(problem)).into_response())
+        })?;
+
+        app.run().await?;
+        Ok(())
+    }
     ```
 
 ## Tips

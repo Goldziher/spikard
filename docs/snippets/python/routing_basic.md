@@ -1,19 +1,15 @@
 ```python
-from spikard import Spikard
-from msgspec import Struct
+from spikard import App
 
+app = App()
 
-class User(Struct):
-    id: int
-    name: str
-
-app = Spikard()
 
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
 
-@app.post("/users")
-async def create_user(user: User) -> User:
-    return user
+
+@app.delete("/users/{id:int}")
+async def delete_user(id: int) -> dict:
+    return {"deleted": id}
 ```

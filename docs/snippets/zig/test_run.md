@@ -1,3 +1,0 @@
-```bash
-zig build test
-```

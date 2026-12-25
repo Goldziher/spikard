@@ -1,6 +1,6 @@
 # Streaming & Async IO
 
-Spikard treats streaming and real-time protocols as first-class citizens so the same APIs work for HTTP, WebSocket, and SSE flows.
+The Rust core serves HTTP, WebSocket and SSE from one server.
 
 ## Capabilities
 
@@ -21,68 +21,11 @@ Spikard treats streaming and real-time protocols as first-class citizens so the 
 
 ## Streaming Response
 
-=== "Python"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
-    --8<-- "snippets/python/streaming.md"
+## Server-Sent Events and WebSocket
 
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/streaming.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/streaming.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/streaming.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/streaming.md"
-
-## Server-Sent Events
-
-=== "Python"
-
-    --8<-- "snippets/python/sse.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/sse.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/sse.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/sse.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/sse.md"
-
-## WebSocket
-
-=== "Python"
-
-    --8<-- "snippets/python/websocket.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/websocket.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/websocket.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/websocket.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/websocket.md"
+The Rust `App` registers both. See [Streaming & Real-Time](../playbooks/streaming.md) for examples. The
+Python, TypeScript, Ruby and PHP `App` classes have no method for either.
 
 More details and decisions live in [ADR 0006](../adr/0006-streaming-and-async-protocols.md).

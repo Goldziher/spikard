@@ -1,151 +1,82 @@
 # Python Binding Architecture
 
-This document describes the architecture of Spikard's Python bindings, focusing on how Python handlers integrate with the Rust-powered HTTP server.
+This page describes how a request reaches a Python handler. **Rust drives, Python handles**: Rust runs the HTTP server,
+routing, middleware and validation, and Python runs your handlers.
 
-## Overview
-
-Spikard's Python bindings use PyO3 to provide a Pythonic API for building web services while leveraging Rust's performance for HTTP handling. The core design principle is **Rust drives, Python handles**: the Rust layer manages the HTTP server, routing, and middleware, while Python code implements business logic.
-
-## Architecture Diagram
+## Layers
 
 ```text
-+-------------------------------------------------------------+
-|                    Spikard Application                       |
-|                  (packages/python/spikard/)                  |
-|                                                               |
-|  @app.get("/users")                                          |
-|  async def get_users() -> list[User]:                        |
-|      return await db.fetch_all_users()                       |
-+---------------------------+----------------------------------+
-                            |
-                            | PyO3 FFI Boundary
-                            v
-+-------------------------------------------------------------+
-|                   Rust HTTP Server Layer                     |
-|                  (crates/spikard-py/src/)                    |
-|                                                               |
-|  +-------------------------------------------------------+  |
-|  |  Axum Server (Tokio Runtime)                           |  |
-|  |  * HTTP request parsing                                |  |
-|  |  * Routing & middleware                                |  |
-|  |  * Connection management                               |  |
-|  +---------------------------+---------------------------+  |
-|                              |                               |
-|                              v                               |
-|  +-------------------------------------------------------+  |
-|  |  pyo3_async_runtimes Bridge                            |  |
-|  |  * Converts Python coroutines to Tokio futures         |  |
-|  |  * TaskLocals stored in OnceCell (init once)           |  |
-|  |  * GIL released during Rust future execution           |  |
-|  +-------------------------------------------------------+  |
-+-------------------------------------------------------------+
+Your handlers
+    |
+packages/python/spikard/app.py            App: reads type hints, builds schemas, adapts handlers
+    |
+packages/python/spikard/service.py        low-level App: collects routes, starts the server
+    |
+crates/spikard-py/src/service.rs          PyO3 bridge: calls Python from Rust
+    |
+crates/spikard, crates/spikard-http       Axum server on the Tokio runtime
 ```
 
-## Async Model: pyo3_async_runtimes
+## Registration
 
-The current architecture uses `pyo3_async_runtimes::tokio::into_future()` to convert Python coroutines directly into Rust futures on the Tokio runtime. This eliminates the previous design's dedicated event loop thread and `run_coroutine_threadsafe` overhead.
+`@app.get(...)` and the other decorators call `App.add_route`, which does three things:
 
-### Key Design
+1. Reads the type hints of the handler, and decides which argument comes from the path, query, headers, cookies or body
+2. Builds JSON Schemas for the parameters and the body, which the Rust core uses to validate requests
+3. Wraps the handler in an adapter, a plain function that takes one request dictionary and returns a response dictionary
 
-- **TaskLocals** are initialized once in a `OnceCell` at server startup
-- Python coroutines are converted to Tokio futures via `into_future()`
-- The GIL is acquired only to call into Python, then released during async I/O
-- No dedicated Python event loop thread needed
-
-## Request Flow
-
-### Asynchronous Handler Flow
+## Request flow
 
 ```text
-HTTP Request
+HTTP request
     |
-Axum Router (Tokio)
+Axum router, middleware, validation       (Tokio)
     |
-Acquire GIL briefly
+tokio::task::spawn_blocking               (blocking worker thread, holds the GIL)
     |
-Call Python handler -> returns coroutine
+json.loads(request) -> adapter            (converts values to the types of the handler)
     |
-pyo3_async_runtimes::into_future(coroutine)
+    +-- def handler:        called on the worker thread
+    +-- async def handler:  run on the shared event loop; the worker thread waits
     |
-Tokio executes the future (GIL released)
+json.dumps(response)
     |
-Result returned to Rust
-    |
-HTTP Response
+HTTP response
 ```
 
-### Synchronous Handler Flow
+## Async handlers
 
-```text
-HTTP Request
-    |
-Axum Router (Tokio)
-    |
-tokio::task::spawn_blocking
-    |
-Acquire GIL -> Call handler -> Release GIL
-    |
-HTTP Response
-```
+One background thread named `spikard-handler-loop` runs one asyncio event loop for the whole process. `App` starts it at
+the first call to an `async def` handler. `_run_coroutine` submits the coroutine to that loop with
+`asyncio.run_coroutine_threadsafe` and waits for the result, which releases the GIL.
 
-## Key Components
+This has two effects on your code:
 
-### 1. Zero-Copy JSON Conversion
+- All `async def` handlers share one event loop, so blocking code in one of them stops the others. Use a `def` handler
+  for blocking code.
+- Each request holds a Tokio blocking thread until its handler returns, also when the handler is async.
 
-For performance, JSON values are converted directly from `serde_json::Value` to Python objects without intermediate string serialization:
+The Rust bridge can also await a coroutine through `pyo3_async_runtimes`. The public `App` does not use that path,
+because it always registers a plain function.
 
-```rust
-// crates/spikard-py/src/handler.rs:json_to_python()
-match value {
-    Value::Object(map) => {
-        let dict = PyDict::new(py);
-        for (k, v) in map {
-            dict.set_item(k, json_to_python(py, v)?)?;
-        }
-        Ok(dict.into())
-    }
-    // ... other types ...
-}
-```
+## Request and response data
 
-### 2. Dependency Injection
+The bridge passes data as JSON text: `serde_json` writes the request, `json.loads` reads it, and the reverse happens for
+the response. The adapter then converts the body to the annotated type, for example a `msgspec.Struct`.
 
-Type-based DI is the recommended pattern. Dependencies keyed by type are stored as `__type__module.qualname` strings. The routing layer normalizes handler parameter type annotations to match these keys, enabling automatic injection.
+## Code references
 
-## Performance Characteristics
+- **Application class**: `packages/python/spikard/app.py`
+- **Low-level application**: `packages/python/spikard/service.py`
+- **Parameter markers** (`Body`, `Query`, `Path`, `Header`, `Cookie`): `packages/python/spikard/params.py`
+- **Configuration classes**: `packages/python/spikard/options.py`
+- **Rust bridge**: `crates/spikard-py/src/service.rs`
 
-### Advantages
+The binding has no dependency injection API. See [Dependency Injection](../guides/dependency-injection.md) for the Rust
+API.
 
-- **Direct coroutine conversion**: `into_future()` eliminates cross-thread communication overhead
-- **Single Tokio runtime**: No separate Python event loop thread needed
-- **Zero-Copy JSON**: Direct Python object construction from `serde_json::Value`
-- **Rust HTTP Layer**: All HTTP parsing, routing, and middleware in Rust
-- **Proper GIL Management**: GIL released during async I/O operations
+## Related documentation
 
-### Trade-offs
-
-- **GIL acquisition**: Still needed when calling into Python code
-- **spawn_blocking for sync handlers**: Sync handlers use blocking thread pool
-
-## Code References
-
-### Rust Implementation
-
-- **Async handler execution**: `crates/spikard-py/src/handler.rs`
-- **JSON conversion**: `crates/spikard-py/src/handler.rs:json_to_python()`
-- **Python handler trait**: `crates/spikard-py/src/handler.rs:PythonHandler`
-- **Server entry point**: `crates/spikard-py/src/lib.rs:run_server()`
-
-### Python API
-
-- **Application class**: `packages/python/spikard/app.py:Spikard`
-- **Router**: `packages/python/spikard/routing.py:Router`
-- **DI**: `packages/python/spikard/di.py:Provide`
-- **Testing**: `packages/python/spikard/testing.py:TestClient`
-- **Configuration**: `packages/python/spikard/config.py:ServerConfig`
-
-## Related Documentation
-
-- **ADR: Validation & Fixtures**: `docs/adr/0003-validation-and-fixtures.md`
-- **ADR: Runtime & Middleware**: `docs/adr/0002-runtime-and-middleware.md`
-- **ADR: Lifecycle Hooks**: `docs/adr/0005-lifecycle-hooks.md`
+- [ADR 0002: Runtime and Middleware](../adr/0002-runtime-and-middleware.md)
+- [ADR 0003: Validation and Fixtures](../adr/0003-validation-and-fixtures.md)
+- [ADR 0005: Lifecycle Hooks](../adr/0005-lifecycle-hooks.md)

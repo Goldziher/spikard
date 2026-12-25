@@ -1,4 +1,4 @@
-# SQL → HTTP Handler Codegen
+# SQL-to-HTTP Codegen
 
 Spikard can turn an annotated SQL schema into a full HTTP layer: typed route metadata, an OpenAPI 3.1 spec, and a per-language sidecar that drives handler-stub generation across every binding.
 

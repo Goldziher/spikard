@@ -30,6 +30,11 @@ spikard init my_api --lang python --dir .
 
 Supported languages: `python`, `typescript`, `rust`, `ruby`, `php`, `elixir`
 
+!!! warning "Most starter projects do not run"
+    The Python, TypeScript, PHP and Elixir starters use names that the published packages do not export, such as
+    `Spikard` in Python. Start from the [quick start](../getting-started/quickstart.md) instead. Some
+    [generated handlers](../guides/code-generation.md#generated-code-that-does-not-run) have the same problem.
+
 ## Generate
 
 Generate code from a contract or schema:

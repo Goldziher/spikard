@@ -10,7 +10,7 @@ The runtime is designed to keep language bindings thin while centralizing concur
 
 ## Lifecycle
 
-1. **Bootstrap**: CLI or host app creates an `App` and registers routes/middleware.
+1. **Bootstrap**: Your program creates an `App` and registers routes and their options.
 2. **Serve**: Runtime binds to a socket, initializes tracing/logging, and configures graceful shutdown.
 3. **Handle**: Each request passes through middleware, validation, and the binding bridge before reaching user code.
 4. **Shutdown**: Drains in-flight requests, flushes telemetry, and tears down binding-specific resources.

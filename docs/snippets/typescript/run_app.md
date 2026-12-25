@@ -1,3 +1,3 @@
 ```bash
-pnpm ts-node app.ts
+pnpm tsx app.ts
 ```

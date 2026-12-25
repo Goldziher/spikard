@@ -13,7 +13,7 @@ decision-makers: ["Project maintainers"]
 ## Decision Drivers
 
 - A breaking change must be caught by CI, not by a user.
-- Upgrading axum, tonic or async-graphql must not be a spikard major release.
+- Upgrading axum, tonic or async-graphql must not be a Spikard major release.
 - Agents and scripts depend on CLI output and MCP schemas as much as on function signatures.
 
 ## Considered Options

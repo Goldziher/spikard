@@ -1,64 +1,38 @@
 # Logging & Tracing
 
-Spikard can optionally enable request ID generation and HTTP trace logging via `ServerConfig`.
+Request IDs and HTTP trace logs are both off by default.
 
-## Inject request IDs
+## Add request IDs
 
-Request ID handling is configured at the server level:
+Set the option on a route in Python, Ruby and PHP. In Rust, `ServerConfig` turns request IDs and
+trace logs on for the whole server.
 
 === "Python"
 
     ```python
-    from spikard import App, ServerConfig
+    from spikard import App
 
-    config = ServerConfig(
-        enable_request_id=True,  # Auto-generate or forward x-request-id
-        enable_http_trace=True,  # Log all requests/responses
-    )
+    app = App()
 
-    app = App().config(config)
 
-    async def my_handler(ctx):
-        # Request ID is available via headers
-        request_id = ctx.header("x-request-id")
-        return {"request_id": request_id}
-
-    app.get("/", my_handler)
+    @app.get("/", middleware={"request_id": True})
+    async def index() -> dict:
+        return {"status": "ok"}
     ```
 
 === "TypeScript"
 
-    ```typescript
-    import { App, ServerConfig } from "@spikard/node";
-
-    const config = new ServerConfig({
-      enableRequestId: true,  // Auto-generate or forward x-request-id
-      enableHttpTrace: true,  // Log all requests/responses
-    });
-
-    const app = new App().config(config);
-
-    app.get("/", async (ctx) => {
-      const requestId = ctx.header("x-request-id");
-      return { request_id: requestId };
-    });
-    ```
+    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
 
 === "Ruby"
 
     ```ruby
     require "spikard"
 
-    config = Spikard::ServerConfig.new(
-      enable_request_id: true,  # Auto-generate or forward x-request-id
-      enable_http_trace: true,  # Log all requests/responses
-    )
+    app = Spikard::App.new
 
-    app = Spikard::App.new.config(config)
-
-    app.get("/") do |ctx|
-      request_id = ctx.header("x-request-id")
-      { request_id: request_id }
+    app.get("/", middleware: { request_id: true }) do
+      { status: "ok" }
     end
     ```
 
@@ -66,51 +40,35 @@ Request ID handling is configured at the server level:
 
     ```php
     <?php
+
     declare(strict_types=1);
 
-    namespace App;
+    require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
-    use Spikard\Php\App;
-    use Spikard\Php\ServerConfig;
+    $app = new App();
 
-    $config = new ServerConfig();
-    $config->enableRequestId(true);  // Auto-generate or forward x-request-id
-    $config->enableHttpTrace(true);  // Log all requests/responses
-
-    $app = (new App())->config($config);
-
-    $app->get("/", function ($ctx) {
-        $requestId = $ctx->header("x-request-id");
-        return ["request_id" => $requestId];
-    });
+    $app->get('/', fn (): array => ['status' => 'ok'], ['requestId' => true]);
     ```
 
 === "Rust"
 
     ```rust
-    use spikard::{App, ServerConfig, get, RequestContext};
-    use axum::http::StatusCode;
+    use axum::response::{IntoResponse, Json};
     use serde_json::json;
+    use spikard::{App, RequestContext, ServerConfig, get};
 
     #[tokio::main]
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let config = ServerConfig::default()
-            .with_enable_request_id(true)    // Auto-generate or forward x-request-id
-            .with_enable_http_trace(true);   // Log all requests/responses
+        let config = ServerConfig::builder()
+            .enable_request_id(true)
+            .enable_http_trace(true)
+            .build();
 
         let mut app = App::new().config(config);
 
-        app.route(
-            get("/"),
-            |ctx: RequestContext| async move {
-                let request_id = ctx.header("x-request-id").unwrap_or("unknown");
-                let response_body = json!({"request_id": request_id});
-
-                Ok(axum::http::Response::builder()
-                    .status(StatusCode::OK)
-                    .body(axum::body::Body::from(response_body.to_string()))?)
-            },
-        )?;
+        app.route(get("/"), |ctx: RequestContext| async move {
+            Ok(Json(json!({ "request_id": ctx.header("x-request-id") })).into_response())
+        })?;
 
         app.run().await?;
         Ok(())
@@ -119,7 +77,5 @@ Request ID handling is configured at the server level:
 
 ## Tips
 
-- Request ID generation is opt-in: enable `enable_request_id` in `ServerConfig`
-- HTTP trace logging is opt-in: enable `enable_http_trace` in `ServerConfig`
-- Request IDs are forwarded via `x-request-id` headers in responses
-- Include request IDs in error responses and log output for tracing
+- Responses carry the request ID in the `x-request-id` header.
+- Put the request ID in error bodies and log lines, so that one ID finds both.

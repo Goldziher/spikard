@@ -45,7 +45,7 @@ Records 0025 to 0039 are the v1.0.0 design; start with [0025](adr/0025-define-th
 | [0028](adr/0028-define-the-request-pipeline-order.md) | Define the request pipeline order | proposed | 2026-12-24 |
 | [0029](adr/0029-adopt-one-handler-contract-and-one-rfc-9457-error-model.md) | Adopt one handler contract and one RFC 9457 error model | proposed | 2026-12-24 |
 | [0030](adr/0030-ship-secure-defaults-and-reject-unsafe-configuration.md) | Ship secure defaults and reject unsafe configuration | proposed | 2026-12-24 |
-| [0031](adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md) | Expose every spikard app to agents through MCP and tool schemas | proposed | 2026-12-24 |
+| [0031](adr/0031-expose-every-spikard-app-to-agents-through-mcp-and-tool-schemas.md) | Expose every Spikard app to agents through MCP and tool schemas | proposed | 2026-12-24 |
 | [0032](adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md) | Rebuild code generation on a shared IR with a regeneration contract | proposed | 2026-12-24 |
 | [0033](adr/0033-version-the-cli-and-mcp-server-as-a-machine-interface.md) | Version the CLI and MCP server as a machine interface | proposed | 2026-12-24 |
 | [0034](adr/0034-count-only-suites-that-exercise-the-binding-as-e2e.md) | Count only suites that exercise the binding as e2e | proposed | 2026-12-24 |

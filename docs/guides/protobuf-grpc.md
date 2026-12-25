@@ -1,14 +1,11 @@
 # Protobuf/gRPC Guide
 
-Build high-performance, type-safe gRPC services with Spikard. This guide covers proto3 syntax, code generation, and service implementation across all supported languages.
+!!! warning "Preview"
+    No package can serve a gRPC method yet. `spikard-http` exports the `GrpcHandler` trait, but no public
+    function registers a handler with a server, and the language bindings export only `GrpcConfig`.
+    [#199](https://github.com/Goldziher/spikard/issues/199) tracks how the packages label the preview.
 
-## What You'll Learn
-
-- Write `.proto` files with proto3 syntax
-- Generate type-safe code with `spikard generate protobuf`
-- Implement gRPC service handlers
-- Handle errors with gRPC status codes
-- Use streaming patterns
+This guide covers proto3 syntax, type mapping and code generation.
 
 ## Why gRPC and Protobuf?
 
@@ -78,89 +75,15 @@ cargo install spikard-cli
 
 ### Generate Code
 
---8<-- "snippets/grpc/common/codegen_commands.md"
+```bash
+spikard generate protobuf user_service.proto --lang typescript --output ./generated/user_service.ts
+```
 
-## Part 4: Implementing Handlers
-
-=== "Python"
---8<-- "snippets/grpc/python/handler_basic.md"
-
-=== "TypeScript"
---8<-- "snippets/grpc/typescript/handler_basic.md"
-
-=== "Ruby"
---8<-- "snippets/grpc/ruby/handler_basic.md"
-
-=== "PHP"
---8<-- "snippets/grpc/php/handler_basic.md"
-
-=== "Rust"
---8<-- "snippets/grpc/rust/handler_basic.md"
-
-## Part 5: Error Handling
-
-### gRPC Status Codes
+## Part 4: Status Codes
 
 --8<-- "snippets/grpc/common/status_codes_table.md"
 
-### Error Handling Patterns
-
-=== "Python"
---8<-- "snippets/grpc/python/error_handling.md"
-
-=== "TypeScript"
---8<-- "snippets/grpc/typescript/error_handling.md"
-
-=== "Ruby"
---8<-- "snippets/grpc/ruby/error_handling.md"
-
-=== "PHP"
---8<-- "snippets/grpc/php/error_handling.md"
-
-=== "Rust"
---8<-- "snippets/grpc/rust/error_handling.md"
-
-## Part 6: Testing
-
-=== "Python"
---8<-- "snippets/grpc/python/test_handler.md"
-
-=== "TypeScript"
---8<-- "snippets/grpc/typescript/test_handler.md"
-
-=== "Ruby"
---8<-- "snippets/grpc/ruby/test_handler.md"
-
-=== "PHP"
---8<-- "snippets/grpc/php/test_handler.md"
-
-=== "Rust"
---8<-- "snippets/grpc/rust/test_handler.md"
-
-## Part 7: Streaming
-
---8<-- "snippets/grpc/common/streaming_modes.md"
-
-### Streaming Handler Implementations
-
-Complete examples of client streaming and bidirectional streaming handlers:
-
-=== "Python"
---8<-- "snippets/grpc/python/handler_streaming.md"
-
-=== "TypeScript"
---8<-- "snippets/grpc/typescript/handler_streaming.md"
-
-=== "Ruby"
---8<-- "snippets/grpc/ruby/handler_streaming.md"
-
-=== "PHP"
---8<-- "snippets/grpc/php/handler_streaming.md"
-
-=== "Rust"
---8<-- "snippets/grpc/rust/handler_streaming.md"
-
-## Part 8: Best Practices
+## Part 5: Best Practices
 
 ### Project Structure
 
@@ -187,11 +110,7 @@ project/
 
 ## Next Steps
 
-- [Getting Started with gRPC](./grpc-getting-started.md) - Step-by-step tutorial
+- [Getting Started with gRPC](./grpc-getting-started.md)
 - [ADR 0010](../adr/0010-protobuf-grpc-code-generation.md) - Implementation details
 - [Proto3 Language Guide](https://protobuf.dev/programming-guides/proto3/)
 - [gRPC Core Concepts](https://grpc.io/docs/what-is-grpc/core-concepts/)
-
-## Summary
-
-You've learned proto3 syntax, type mapping across languages, code generation, handler implementation, error handling, and testing patterns. gRPC with Spikard gives you type-safe, high-performance APIs with cross-language support.

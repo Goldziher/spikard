@@ -1,18 +1,18 @@
 ```python
-from spikard import Spikard
 from msgspec import Struct
 
-app = Spikard()
+from spikard import App, Body
+
+app = App()
 
 
 class Order(Struct):
-    id: int
     item: str
     quantity: int
-    verbose: bool | None = None
 
 
 @app.post("/orders/{order_id:int}")
-async def update_order(order_id: int, order: Order, verbose: bool | None = False) -> Order:
-    return Order(id=order_id, item=order.item, quantity=order.quantity, verbose=verbose or False)
+async def create_order(order_id: int, order: Body[Order], verbose: bool = False) -> dict:
+    # Path, body and query values arrive as typed arguments.
+    return {"id": order_id, "item": order.item, "quantity": order.quantity, "verbose": verbose}
 ```

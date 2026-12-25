@@ -3,43 +3,21 @@
 
 declare(strict_types=1);
 
-use Spikard\App;
-use Spikard\Attributes\Get;
-use Spikard\Attributes\Post;
-use Spikard\Config\ServerConfig;
-use Spikard\Http\Request;
-use Spikard\Http\Response;
+require __DIR__ . '/App.php'; // packages/php/spikard/App.php
 
-final class UsersController
+final readonly class User
 {
-    #[Get('/users')]
-    public function list(): Response
-    {
-        return Response::json([
-            'users' => [
-                ['id' => 1, 'name' => 'Alice'],
-                ['id' => 2, 'name' => 'Bob'],
-            ]
-        ]);
-    }
-
-    #[Get('/users/{id}')]
-    public function show(Request $request): Response
-    {
-        $userId = (int) $request->pathParams['id'];
-        return Response::json(['id' => $userId, 'name' => 'Alice']);
-    }
-
-    #[Post('/users')]
-    public function create(Request $request): Response
-    {
-        $user = $request->body;
-        return Response::json($user, 201);
-    }
+    public function __construct(
+        public int $id,
+        public string $name,
+    ) {}
 }
 
-$app = (new App(new ServerConfig(port: 8000)))
-    ->registerController(new UsersController());
+$app = new App();
 
-$app->run();
+$app->get('/users/1', fn (): User => new User(1, 'Alice'));
+
+$app->post('/users', User::class, fn (User $user): User => $user);
+
+$app->run(); // listens on 127.0.0.1:8000
 ```

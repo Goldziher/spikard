@@ -4,11 +4,11 @@ date: 2026-12-24
 decision-makers: ["Project maintainers"]
 ---
 
-# Expose every spikard app to agents through MCP and tool schemas
+# Expose every Spikard app to agents through MCP and tool schemas
 
 ## Context and Problem Statement
 
-Spikard wants to be a toolkit people reach for when building services that agents call. Today its only agent-facing piece is a development tool: the CLI's MCP server, which generates code. Nothing in `spikard`, `spikard-http` or `spikard-core` lets an application serve agents. Yet the runtime already holds what an agent protocol needs: typed routes with JSON Schemas for parameters, bodies and responses, a JSON-RPC dispatcher, SSE streaming, auth, and one problem format. What does the runtime provide so that a spikard service is callable by agents without a second framework?
+Spikard wants to be a toolkit people reach for when building services that agents call. Today its only agent-facing piece is a development tool: the CLI's MCP server, which generates code. Nothing in `spikard`, `spikard-http` or `spikard-core` lets an application serve agents. Yet the runtime already holds what an agent protocol needs: typed routes with JSON Schemas for parameters, bodies and responses, a JSON-RPC dispatcher, SSE streaming, auth, and one problem format. What does the runtime provide so that a Spikard service is callable by agents without a second framework?
 
 ## Decision Drivers
 
@@ -22,7 +22,7 @@ Spikard wants to be a toolkit people reach for when building services that agent
 - A core agent surface: opted-in routes served as MCP tools over streamable HTTP
 - The same surface as a preview crate outside the stability policy
 - Generate a separate MCP server project from the OpenAPI document
-- Document how to pair spikard with an external MCP library per language
+- Document how to pair Spikard with an external MCP library per language
 
 ## Decision Outcome
 
@@ -47,7 +47,7 @@ A new protocol revision is adopted in a minor release; the pinned revision is st
 - Good, because a typed HTTP service becomes an agent tool server by setting one option, in every Tier 1 language.
 - Good, because tool schemas, validation and OpenAPI share one source.
 - Good, because the nested input shape is unambiguous for any route.
-- Bad, because it ties a stable feature to a protocol that changed substantially between its last two revisions; the pinned revision and conformance tests bound that risk, and a breaking protocol change may force a spikard major release for this surface.
+- Bad, because it ties a stable feature to a protocol that changed substantially between its last two revisions; the pinned revision and conformance tests bound that risk, and a breaking protocol change may force a Spikard major release for this surface.
 - Bad, because it depends on ADR 0028, ADR 0037 and the JWKS support of ADR 0030 landing first.
 - Bad, because the nested input shape is more verbose for models than a flat one.
 
@@ -65,17 +65,17 @@ An `mcp` fixture category drives discovery, tool listing and tool calls (success
 ### The same surface as a preview crate outside the stability policy
 
 - Good, because protocol churn cannot force a major release.
-- Bad, because the feature that most distinguishes spikard for agent-facing services would not carry the 1.0 guarantee; it remains the fallback if the protocol changes again before the release candidate.
+- Bad, because the feature that most distinguishes Spikard for agent-facing services would not carry the 1.0 guarantee; it remains the fallback if the protocol changes again before the release candidate.
 
 ### Generate a separate MCP server project from the OpenAPI document
 
 - Good, because the runtime stays unchanged.
 - Bad, because the generated project duplicates auth and validation and goes stale when routes change.
 
-### Document how to pair spikard with an external MCP library per language
+### Document how to pair Spikard with an external MCP library per language
 
 - Good, because it costs only documentation.
-- Bad, because it gives no reason to choose spikard for agent-facing services.
+- Bad, because it gives no reason to choose Spikard for agent-facing services.
 
 ## More Information
 

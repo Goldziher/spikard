@@ -30,145 +30,33 @@ Define schemas to validate incoming data with strongly-typed structures. Let the
 
 Define schemas to automatically validate incoming JSON payloads. Invalid requests are rejected before reaching your handler.
 
-=== "Python"
-
-    --8<-- "snippets/python/validation_request_body.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/validation_request_body.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_request_body.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_request_body.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_request_body.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Query parameter validation
 
 Validate URL query strings with type constraints and custom rules.
 
-=== "Python"
-
-    --8<-- "snippets/python/validation_query.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/validation_query.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_query.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_query.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_query.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Path parameter validation
 
 Validate URL path segments with type checking and format constraints.
 
-=== "Python"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
-    --8<-- "snippets/python/validation_path.md"
+## Response schemas
 
-=== "TypeScript"
+Spikard records the response schema of an HTTP route but does not check responses against it.
 
-    --8<-- "snippets/typescript/validation_path.md"
+## Error format
 
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_path.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_path.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_path.md"
-
-## Response validation
-
-Validate outgoing responses to ensure API contracts are maintained. This catches serialization errors and schema violations before sending data to clients.
-
-=== "Python"
-
-    --8<-- "snippets/python/validation_response.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/validation_response.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_response.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_response.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_response.md"
-
-## Custom error formatting
-
-Customize validation error responses to match your API style and provide clear feedback to clients.
-
-=== "Python"
-
-    --8<-- "snippets/python/validation_error_format.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/validation_error_format.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_error_format.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_error_format.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_error_format.md"
+A request that fails validation gets a `422` response with an RFC 9457 problem document.
 
 ## Testing validation
 
 Verify that schemas correctly validate inputs and reject invalid data.
 
-=== "Python"
-
-    --8<-- "snippets/python/validation_testing.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/validation_testing.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/validation_testing.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/validation_testing.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/validation_testing.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Best practices
 

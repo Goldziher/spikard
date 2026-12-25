@@ -1,24 +1,26 @@
 # Testing
 
-Test your Spikard applications with built-in test clients for all languages. Test clients provide in-process testing without binding a TCP socket, enabling reliable HTTP, WebSocket, and SSE testing.
+The Rust crate ships an in-process test client for HTTP, WebSocket and SSE routes. The `TestClient` that
+Python and TypeScript export covers GraphQL requests only, and PHP and Ruby `App` classes have no in-process
+HTTP client. In those languages, start the application and send it requests with any HTTP client.
 
 ## Quick Start
 
 === "Python"
 
-    --8<-- "snippets/python/test_quickstart.md"
+    Example pending: see [#386](https://github.com/Goldziher/spikard/issues/386).
 
 === "TypeScript"
 
-    --8<-- "snippets/typescript/test_quickstart.md"
+    Example pending: see [#387](https://github.com/Goldziher/spikard/issues/387).
 
 === "Ruby"
 
-    --8<-- "snippets/ruby/test_quickstart.md"
+    Example pending: see [#388](https://github.com/Goldziher/spikard/issues/388).
 
 === "PHP"
 
-    --8<-- "snippets/php/test_quickstart.md"
+    Example pending: see [#389](https://github.com/Goldziher/spikard/issues/389).
 
 === "Rust"
 
@@ -28,155 +30,45 @@ Test your Spikard applications with built-in test clients for all languages. Tes
 
 Test individual handlers with different inputs:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_unit.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_unit.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_unit.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_unit.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_unit.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Testing Validation
 
 Test request and response validation with invalid inputs:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_validation.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_validation.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_validation.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_validation.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_validation.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Testing Middleware
 
 Test middleware behavior and execution order:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_middleware.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_middleware.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_middleware.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_middleware.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_middleware.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Testing WebSocket
 
 Test WebSocket connections and message exchange:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_websocket.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_websocket.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_websocket.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_websocket.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_websocket.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Testing Server-Sent Events (SSE)
 
 Test SSE streams:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_sse.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_sse.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_sse.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_sse.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_sse.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Integration Testing
 
 Test multiple endpoints together:
 
-=== "Python"
-
-    --8<-- "snippets/python/test_integration.md"
-
-=== "TypeScript"
-
-    --8<-- "snippets/typescript/test_integration.md"
-
-=== "Ruby"
-
-    --8<-- "snippets/ruby/test_integration.md"
-
-=== "PHP"
-
-    --8<-- "snippets/php/test_integration.md"
-
-=== "Rust"
-
-    --8<-- "snippets/rust/test_integration.md"
+Example pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)), TypeScript ([#387](https://github.com/Goldziher/spikard/issues/387)), Ruby ([#388](https://github.com/Goldziher/spikard/issues/388)), PHP ([#389](https://github.com/Goldziher/spikard/issues/389)), Rust ([#391](https://github.com/Goldziher/spikard/issues/391)).
 
 ## Best Practices
 
-1. **Use context managers** (Python) or cleanup (TypeScript/Ruby) to ensure servers stop
-2. **Test error cases** - don't just test happy paths
-3. **Test validation** - ensure invalid inputs are rejected
-4. **Test middleware** - verify auth, logging, etc. work correctly
-5. **Use fixtures** - reuse common test setups
-6. **Keep tests fast** - TestClient starts real servers, but they're fast
-7. **Test streaming** - verify WebSocket and SSE endpoints work correctly
+1. **Test error cases** - don't just test happy paths
+2. **Test validation** - ensure invalid inputs are rejected
+3. **Test middleware** - verify auth, logging, etc. work correctly
+4. **Use fixtures** - reuse common test setups
+5. **Test streaming** - verify WebSocket and SSE endpoints work correctly
 
 ## Verify It Works
 

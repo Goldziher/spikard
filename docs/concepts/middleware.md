@@ -1,24 +1,25 @@
 # Middleware & Extensions
 
-Middleware runs in Rust so every binding benefits from the same cross-cutting behavior while still exposing idiomatic hooks per language.
+Middleware runs in Rust. The bindings turn on a fixed set of middleware for each route, and the Rust crate also accepts custom code.
 
-## Responsibilities
+## Per-route options
 
-- Logging and tracing (OpenTelemetry-first)
-- Authentication and authorization guards
-- Request context enrichment (request IDs, correlation IDs, tenant info)
-- Response shaping (compression, CORS, caching headers)
+A route can set these options. The Python, Ruby and PHP `App` classes accept them, and the Rust `RouteBuilder` has a method for each. The TypeScript `App` does not accept them.
 
-## Writing Middleware
+- CORS and compression
+- Request body limit and request timeout
+- Rate limit
+- Request ID
+- JWT authentication, API key authentication, and authorization
+- Lifecycle hooks and an OpenRPC document
 
-- **Rust**: implement a Tower layer and add it to the `App` pipeline.
-- **Python/TypeScript/Ruby**: register middleware via the binding API; handlers receive a shared context object that carries values injected by upstream layers.
-- **Async support**: middleware can short-circuit, mutate the context, or emit streaming responses.
+The option names follow each language: `rate_limit` in Python, Ruby and Rust, `rateLimit` in PHP. See [Middleware](../guides/middleware.md) for examples.
 
-## Extensibility Points
+Middleware does not pass values to a handler in the bindings. A handler receives the request data that its language defines, as [Requests & Responses](../guides/requests.md) shows.
 
-- Custom extractors/injectors for typed parameters
-- Pre/post hooks around handler execution (see [Lifecycle Hooks ADR](../adr/0005-lifecycle-hooks.md))
-- Per-route middleware stacks for sensitive endpoints
+## Custom middleware in Rust
 
-The runtime/middleware split is described in [ADR 0002](../adr/0002-runtime-and-middleware.md).
+- Register lifecycle hooks on `App` with `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`. A request hook can answer the request itself.
+- Call `App::into_router()` and add Tower layers to the Axum router that it returns.
+
+The runtime/middleware split is described in [ADR 0002](../adr/0002-runtime-and-middleware.md), and the hooks in [ADR 0005](../adr/0005-lifecycle-hooks.md).
