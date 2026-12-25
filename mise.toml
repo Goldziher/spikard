@@ -39,7 +39,7 @@ alef = "cargo run -p spikard-alef --release --"
 alef_excludes = """\
   --exclude spikard-py --exclude spikard-node --exclude spikard-rb --exclude spikard-php \
   --exclude spikard-elixir --exclude spikard_nif --exclude spikard-ffi --exclude spikard-swift \
-  --exclude spikard-wasm --exclude benchmark-harness"""
+  --exclude spikard-wasm"""
 
 # ---- Entry points ------------------------------------------------------------------------------
 
@@ -458,6 +458,10 @@ run = "python3 scripts/bench/run_micro.py"
 [tasks."bench:build"]
 description = "Compile the criterion micro benchmarks without running them (cargo bench --no-run)"
 run = "python3 scripts/bench/run_micro.py --no-run"
+
+[tasks."bench:test"]
+description = "Test the benchmark harness, the workload file and the result schema (rust:test includes them)"
+run = "cargo test --locked --release --package benchmark-harness"
 
 # ---- Per-binding checks ------------------------------------------------------------------------
 

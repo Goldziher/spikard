@@ -1,0 +1,249 @@
+//! The result file, its schema and what counts as a valid run.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use benchmark_harness::Error;
+use benchmark_harness::host::HostInfo;
+use benchmark_harness::results::{App, Load, Measurement, ResultFile, Run, SCHEMA_VERSION, Sample, WorkloadResult};
+use benchmark_harness::statistics::{NoiseFloor, Percentiles, Spread};
+use benchmark_harness::workload::Category;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const SCHEMA: &str = include_str!("../../schema/result.schema.json");
+
+/// The digest of the schema in each version, ignoring its formatting. When the schema changes, raise
+/// `SCHEMA_VERSION` and the `const` in the schema and add a line; never change a line of a version that
+/// has been used.
+const SCHEMA_DIGESTS: [(u32, &str); 1] = [(1, "2cff5cf0b7a1a957fd0028de1c432539d96ccfec57a9ba1172063b06077682e7")];
+
+fn sample(requests_per_second: u64, unexpected: &[(&str, u64)]) -> Sample {
+    Sample::new(Measurement {
+        duration: Duration::from_secs(2),
+        request_count: requests_per_second * 2,
+        unexpected: unexpected
+            .iter()
+            .map(|(name, count)| ((*name).to_string(), *count))
+            .collect(),
+        latency_us: Percentiles {
+            p50: 100.0,
+            p90: 200.0,
+            p99: 400.0,
+            p99_9: 800.5,
+        },
+        cpu_time: Duration::from_secs(1),
+        peak_memory_bytes: 33_554_432,
+    })
+}
+
+fn host() -> HostInfo {
+    HostInfo {
+        cpu_model: "Test CPU".to_string(),
+        logical_cores: 8,
+        memory_bytes: 17_179_869_184,
+        kernel: "6.18.0".to_string(),
+    }
+}
+
+fn result(category: Category, load: Load, samples: Vec<Sample>) -> WorkloadResult {
+    let app = App {
+        framework: "spikard".to_string(),
+        language: "python".to_string(),
+        workers: 1,
+        tool_versions: BTreeMap::from([("python".to_string(), "3.15.3".to_string())]),
+        image_digests: BTreeMap::from([("app".to_string(), format!("sha256:{}", "0".repeat(64)))]),
+        startup_ms: 120.5,
+        cold_import_ms: Some(80.25),
+        package_bytes: 1_000_000,
+        container_bytes: Some(50_000_000),
+    };
+    WorkloadResult::new("plain-text".to_string(), category, app, load, samples)
+}
+
+fn file(results: Vec<WorkloadResult>) -> ResultFile {
+    let run = Run {
+        id: "local-1".to_string(),
+        started_at: 1_798_156_800,
+        spikard_sha: "0123456789abcdef0123456789abcdef01234567".to_string(),
+        suite_sha: None,
+        url: None,
+    };
+    let noise_floor = NoiseFloor {
+        run_id: "a-a-1".to_string(),
+        host: host(),
+        pairs: 4,
+        requests_per_second: 0.02,
+        latency_us: Percentiles {
+            p50: 0.02,
+            p90: 0.03,
+            p99: 0.05,
+            p99_9: 0.25,
+        },
+    };
+    ResultFile::new(run, host(), Some(noise_floor), results)
+}
+
+/// Both kinds of load, a run without a summary, and optional fields that are absent.
+fn complete_file() -> ResultFile {
+    let valid = vec![sample(1_000, &[]); 5];
+    let mut native = result(
+        Category::Validated,
+        Load::FixedRate {
+            concurrency: 64,
+            rate: 500.0,
+        },
+        vec![sample(1_000, &[("status 500", 1)])],
+    );
+    native.app.image_digests.clear();
+    native.app.cold_import_ms = None;
+    native.app.container_bytes = None;
+    file(vec![
+        result(Category::Raw, Load::ClosedLoop { concurrency: 64 }, valid),
+        native,
+    ])
+}
+
+#[test]
+fn should_write_files_that_satisfy_the_schema() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("result.json");
+    let written = complete_file();
+    written.write(&path).expect("a valid file");
+
+    let text = std::fs::read_to_string(&path).expect("the written file");
+    let schema: Value = serde_json::from_str(SCHEMA).expect("JSON");
+    let document: Value = serde_json::from_str(&text).expect("JSON");
+    // With the crate itself, so that the test does not depend on the check in `write`.
+    let validator = jsonschema::validator_for(&schema).expect("a valid schema");
+    let errors: Vec<String> = validator
+        .iter_errors(&document)
+        .map(|error| error.to_string())
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+
+    assert_eq!(ResultFile::parse(&text).expect("a valid file"), written);
+}
+
+#[test]
+fn should_not_write_an_invalid_file() {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let path = directory.path().join("result.json");
+
+    let mut unknown_commit = complete_file();
+    unknown_commit.run.spikard_sha = "main".to_string();
+    assert!(matches!(
+        unknown_commit.write(&path),
+        Err(Error::InvalidDocument { .. })
+    ));
+
+    let mut other_host = complete_file();
+    other_host.host.kernel = "7.0.0".to_string();
+    assert!(matches!(other_host.write(&path), Err(Error::InvalidDocument { .. })));
+
+    assert!(!path.exists());
+}
+
+#[test]
+fn should_invalidate_a_run_with_one_unexpected_response_and_leave_it_out() {
+    let invalid = sample(9_000, &[("status 500", 1)]);
+    assert!(!invalid.valid);
+    assert_eq!(invalid.error_count, 1);
+
+    let mut samples: Vec<Sample> = [100, 200, 300, 400, 500].map(|rate| sample(rate, &[])).to_vec();
+    samples.push(invalid);
+    let result = result(Category::Raw, Load::ClosedLoop { concurrency: 1 }, samples);
+
+    assert_eq!(result.samples.len(), 6);
+    let summary = result.summary.expect("five valid runs");
+    assert_eq!(summary.runs, 5);
+    assert_eq!(
+        summary.requests_per_second,
+        Spread {
+            median: 300.0,
+            min: 100.0,
+            max: 500.0
+        }
+    );
+}
+
+#[test]
+fn should_not_summarize_fewer_than_five_valid_runs() {
+    let mut samples = vec![sample(100, &[]); 4];
+    samples.push(sample(100, &[("timeout", 1)]));
+    let result = result(Category::Raw, Load::ClosedLoop { concurrency: 1 }, samples);
+    assert_eq!(result.summary, None);
+}
+
+#[test]
+fn should_invalidate_a_run_without_requests() {
+    assert!(!sample(0, &[]).valid);
+}
+
+#[test]
+fn should_reject_a_file_that_calls_a_run_with_an_error_valid() {
+    let mut document = serde_json::to_value(complete_file()).expect("JSON");
+    document["results"][1]["samples"][0]["valid"] = json!(true);
+    let error = ResultFile::parse(&document.to_string()).expect_err("an invalid file");
+    assert!(error.to_string().contains("/results/1/samples/0"), "{error}");
+}
+
+#[test]
+fn should_reject_unknown_schema_versions() {
+    let mut document = serde_json::to_value(complete_file()).expect("JSON");
+    for version in [json!(SCHEMA_VERSION + 1), json!(0), json!("1"), Value::Null] {
+        document["schema_version"] = version.clone();
+        match ResultFile::parse(&document.to_string()) {
+            Err(Error::UnknownSchemaVersion { found }) => assert_eq!(found, version.to_string()),
+            other => panic!("version {version} was not refused: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn should_not_mix_categories_in_a_table() {
+    let file = complete_file();
+    let tables = file.tables();
+    assert_eq!(
+        tables.keys().copied().collect::<Vec<_>>(),
+        [Category::Raw, Category::Validated]
+    );
+    for (category, results) in tables {
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].category, category);
+    }
+}
+
+#[test]
+fn should_raise_the_version_with_every_schema_change() {
+    let schema: Value = serde_json::from_str(SCHEMA).expect("JSON");
+    assert_eq!(schema["properties"]["schema_version"]["const"], json!(SCHEMA_VERSION));
+
+    let digest = Sha256::digest(canonical(&schema).as_bytes())
+        .iter()
+        .fold(String::new(), |mut text, byte| {
+            write!(text, "{byte:02x}").expect("writing to a string");
+            text
+        });
+    assert_eq!(SCHEMA_DIGESTS.last(), Some(&(SCHEMA_VERSION, digest.as_str())));
+}
+
+/// JSON without whitespace and with sorted names, whether or not `serde_json` keeps their order.
+fn canonical(value: &Value) -> String {
+    match value {
+        Value::Object(fields) => {
+            let sorted: BTreeMap<_, _> = fields.iter().collect();
+            let fields: Vec<String> = sorted
+                .into_iter()
+                .map(|(name, value)| format!("{}:{}", json!(name), canonical(value)))
+                .collect();
+            format!("{{{}}}", fields.join(","))
+        }
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(canonical).collect();
+            format!("[{}]", items.join(","))
+        }
+        other => other.to_string(),
+    }
+}
