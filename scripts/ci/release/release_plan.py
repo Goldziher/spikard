@@ -30,7 +30,7 @@ import platforms
 import tier_versions
 import verify_registries
 
-REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (rust)", "ci-ok (validate)")
+REQUIRED_CHECKS = ("ci-ok (bindings)", "ci-ok (codegen)", "ci-ok (rust)", "ci-ok (validate)")
 # These move to REQUIRED_CHECKS when the ruleset on main requires them (ADR 0040). ~keep
 TRIAL_CHECKS = ("ci-ok (bench)",)
 MAIN_BRANCH = "origin/main"
