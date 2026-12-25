@@ -16,7 +16,7 @@ class User < Dry::Struct
   attribute? :nickname, Types::Strict::String
 end
 
-app = Spikard::App.new({port: Integer(ARGV.fetch(0))})
+app = Spikard::App.new(config: {port: Integer(ARGV.fetch(0))})
 
 app.post("/users", body: User) do |user|
   {class: user.class.name, user: user.to_h}
@@ -34,11 +34,14 @@ app.get("/accepted") { {status_code: 202, content: {users: [User.new(name: "Ada"
 
 app.get("/raise") { raise ArgumentError, "refused" }
 
-request_headers = lambda do |request|
-  content = {source: request["headers"]["x-request-source"], session: request["cookies"]["session"]}
-  {status_code: 200, content: content, headers: {}}
+app.get("/session") do |request|
+  {source: request["headers"]["x-request-source"], session: request["cookies"]["session"]}
 end
 
-app.register_route(Spikard::RouteBuilder.new(:Get, "/session"), request_headers)
+app.delete("/users/{id:int}", body: User) do |user, request, id:|
+  {name: user.name, method: request["method"], id: id}
+end
+
+app.route("DELETE", "/unread/{id:int}", body: User) { |id:| {id: id} }
 
 app.run

@@ -55,9 +55,12 @@ module AppHarness
     end
   end
 
+  # A private constant. The harness needs it to pass the JSON Schema documents of a fixture.
+  ROUTE_BUILDER = Object.const_get("{{ route_builder_class }}")
+
   def self.build(route)
     # RouteBuilder takes the HTTP method as a PascalCase string.
-    builder = ::{{ route_builder_class }}.new(route["method"].capitalize, "/fixtures/#{route['id']}#{route['route']}")
+    builder = ROUTE_BUILDER.new(route["method"].capitalize, "/fixtures/#{route['id']}#{route['route']}")
     SCHEMA_SETTERS.each do |key, setter|
       builder = builder.public_send(setter, route[key]) if route.key?(key)
     end
@@ -74,20 +77,20 @@ module AppHarness
   APP = {{ app_class }}.new
 
   # `add_route` takes a Dry::Struct for the body and a type for each parameter. A fixture that states a
-  # JSON Schema document, or reads the request, needs a route builder.
+  # JSON Schema document needs a route builder.
   def self.needs_builder?(route)
-    SCHEMA_SETTERS.keys.any? { |key| route.key?(key) } || route["behaviour"]["kind"] == "echo"
+    SCHEMA_SETTERS.keys.any? { |key| route.key?(key) }
   end
 
   def self.register(route)
-    behaviour = route["behaviour"]
+    handler = ->(request) { run_behaviour(route["behaviour"], request) }
     if needs_builder?(route)
-      APP.register_route(build(route), ->(request = {}, *_rest) { run_behaviour(behaviour, request) })
+      APP.send(:register_route, build(route), handler)
     else
       APP.add_route(
         route["method"],
         "/fixtures/#{route['id']}#{route['route']}",
-        -> { run_behaviour(behaviour, {}) },
+        handler,
         middleware: route["middleware"]
       )
     end

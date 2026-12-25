@@ -34,7 +34,7 @@ RSpec.describe Spikard do
   end
 
   def request(verb, path, body: nil, headers: {})
-    type = {get: Net::HTTP::Get, post: Net::HTTP::Post, put: Net::HTTP::Put}.fetch(verb)
+    type = {get: Net::HTTP::Get, post: Net::HTTP::Post, put: Net::HTTP::Put, delete: Net::HTTP::Delete}.fetch(verb)
     message = type.new(path, headers)
     if body
       message.body = JSON.generate(body)
@@ -103,7 +103,19 @@ RSpec.describe Spikard do
     expect(error_locations(response)).to(eq([%w[query tag]]))
   end
 
-  it "gives a raw handler the headers and cookies" do
+  it "gives a DELETE handler the body, then the request" do
+    response = request(:delete, "/users/7", body: {name: "Ada", age: 36})
+
+    expect(response.code).to(eq("200"))
+    expect(json(response)).to(eq({"name" => "Ada", "method" => "DELETE", "id" => 7}))
+  end
+
+  it "validates a declared body that the handler does not take" do
+    expect(request(:delete, "/unread/7", body: {name: "Ada", age: 36}).code).to(eq("200"))
+    expect(error_locations(request(:delete, "/unread/7", body: {name: "Ada"}))).to(eq([%w[body age]]))
+  end
+
+  it "gives a handler the headers and cookies in the request" do
     response = request(:get, "/session", headers: {"X-Request-Source" => "cli", "Cookie" => "session=abc"})
 
     expect(response.code).to(eq("200"))

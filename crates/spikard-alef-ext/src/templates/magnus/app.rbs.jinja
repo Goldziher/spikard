@@ -1,7 +1,10 @@
 module Spikard
-  def self.app_run: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+  # A private constant. RBS cannot state that.
+  module Native
+    def self.app_run: (Array[App::registration] registrations, ?App::server_config config) -> untyped
 
-  def self.app_into_router: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+    def self.app_into_router: (Array[App::registration] registrations, ?App::server_config config) -> untyped
+  end
 
   class App
     # A Proc or a Method. Its parameters decide what a request binds to.
@@ -28,23 +31,23 @@ module Spikard
     @registrations: Array[registration]
     @config: server_config
 
-    def initialize: (?server_config config) -> void
+    def initialize: (?config: server_config) -> void
 
     def config: (server_config config) -> self
 
     def add_route: (String method, String path, handler handler, ?body_type: untyped, ?middleware: middleware?) -> handler
 
-    def register_route: (RouteBuilder builder, untyped handler) -> self
-
 {% for verb in verbs %}
     def {{ verb.name }}: (String path{% if verb.body %}, ?body: untyped{% endif %}, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
 
 {% endfor %}
-    def route: (String path, ?method: String, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
+    def route: (String method, String path, ?body: untyped, ?middleware: middleware?) { (*untyped, **untyped) -> untyped } -> handler
 
     def run: () -> void
 
     private
+
+    def register_route: (RouteBuilder builder, untyped handler) -> self
 
     def create_route_builder_with_schemas: (enum_Method native_method, String path, Introspection::RouteSpec spec) -> RouteBuilder
 
@@ -60,7 +63,7 @@ module Spikard
 
     def build_call_args: (request request_dict, Introspection::RouteSpec spec) -> [ Array[untyped], Hash[Symbol, untyped] ]
 
-    def body_args: (request request_dict, Introspection::RouteSpec spec) -> Array[untyped]
+    def positional_args: (request request_dict, Introspection::RouteSpec spec) -> Array[untyped]
 
     def keyword_args: (request request_dict, Introspection::RouteSpec spec) -> Hash[Symbol, untyped]
 

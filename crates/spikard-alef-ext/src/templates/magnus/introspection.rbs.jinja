@@ -29,10 +29,10 @@ module Spikard
     class RouteSpec
       attr_reader handler: App::handler
       attr_reader bindings: Array[Binding]
-      attr_reader body_param_name: String?
+      attr_reader arguments: Array[Symbol]
       attr_reader body_type: untyped
 
-      def initialize: (App::handler handler, Array[Binding] bindings, String? body_param_name, untyped body_type) -> void
+      def initialize: (App::handler handler, Array[Binding] bindings, Array[Symbol] arguments, untyped body_type) -> void
     end
   end
 end
