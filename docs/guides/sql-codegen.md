@@ -1,12 +1,12 @@
 # SQL-to-HTTP Codegen
 
-Spikard can turn an annotated SQL schema into a full HTTP layer: typed route metadata, an OpenAPI 3.1 spec, and a per-language sidecar that drives handler-stub generation across every binding.
+Spikard can turn annotated SQL queries into typed route metadata, an OpenAPI 3.1 spec and a per-language sidecar. It writes no handler code, and no Spikard command reads the sidecar yet.
 
 The feature builds on [scythe](https://github.com/Goldziher/scythe) — the SQL-to-typed-code compiler used elsewhere in the xberg ecosystem. Scythe parses your SQL into an analyzed-query IR; Spikard reads scythe's IR and overlays its own HTTP vocabulary on top. The split is deliberate: scythe stays library-agnostic (no HTTP concepts), and Spikard owns the entire HTTP grammar.
 
 ## When to use this
 
-You already write SQL queries against a database and want HTTP endpoints that expose them. Annotating each query with one extra line of metadata (`@http GET /users/{id}`) is faster and less drift-prone than maintaining a separate OpenAPI document. The resulting OpenAPI spec is a free byproduct of the generation and feeds straight into Spikard's existing per-language handler-stub generators.
+You already write SQL queries against a database and want HTTP endpoints that expose them. Annotating each query with one extra line of metadata (`@http GET /users/{id}`) is faster and less drift-prone than maintaining a separate OpenAPI document. The OpenAPI spec is a byproduct of the generation.
 
 ## Quick start
 
@@ -166,7 +166,7 @@ The output of this exact fixture lives at `testing_data/sql_handlers/` for inspe
 
 ## What the sidecar carries
 
-`spikard-sql.json` is keyed by language, then by `operation_id`. Each entry tells Spikard's per-language handler-stub generator how to call into the scythe-generated query function:
+`spikard-sql.json` is keyed by language, then by `operation_id`. Each entry describes how to call the scythe-generated query function:
 
 ```json
 {
@@ -204,7 +204,7 @@ By default, Spikard falls back to `{}` (any JSON) when scythe emits a neutral ty
 
 ## Generated route metadata
 
-Each entry in `handlers.json` is a Spikard `RouteMetadata` (the same type spikard-core consumes for OpenAPI-driven handlers). Fields:
+Each entry in `handlers.json` is a Spikard `RouteMetadata` as JSON. Fields:
 
 - `method` — uppercase HTTP method.
 - `path` — canonical `{name}` form.
@@ -216,11 +216,9 @@ Each entry in `handlers.json` is a Spikard `RouteMetadata` (the same type spikar
 - `is_async` — always `true`.
 - `expects_json_body` — `true` for POST/PUT/PATCH when body params exist.
 
-These slot straight into Spikard's runtime alongside any OpenAPI-derived routes.
-
 ## How it relates to other codegen targets
 
-`spikard generate sql` is a peer of `spikard generate openapi`, `spikard generate graphql`, etc. — it produces the same `RouteMetadata` shape and feeds the same per-language handler-stub generators. If you already have an OpenAPI document for parts of your API, the two outputs can coexist: emit the SQL portion via `generate sql`, the rest via `generate openapi`, and merge.
+`spikard generate sql` is a peer of `spikard generate openapi`, `spikard generate graphql`, etc. — but it writes metadata and no handler stubs. If you already have an OpenAPI document for parts of your API, the two outputs can coexist: emit the SQL portion via `generate sql`, the rest via `generate openapi`, and merge.
 
 ## Further reading
 

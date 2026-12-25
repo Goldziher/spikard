@@ -84,7 +84,7 @@ stderr.
 
 ```bash
 spikard testing asyncapi fixtures chat.asyncapi.yaml --output ./testing_data
-spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir
+spikard testing asyncapi test-app chat.asyncapi.yaml --lang elixir --output ./e2e/elixir/app.exs
 spikard testing asyncapi all chat.asyncapi.yaml --output ./generated
 ```
 
@@ -153,8 +153,8 @@ The CLI does not currently provide a generic `run` or `serve` command for
 applications. Start apps using the generated or binding-native entrypoints:
 
 - Python: `uv run python -m my_api.app`
-- TypeScript: `node src/server.ts` or the package's dev script
+- TypeScript: `pnpm dev`
 - Rust: `cargo run`
 - Ruby: `bundle exec ruby bin/server`
 - PHP: `php bin/server.php`
-- Elixir: `mix run run.exs`
+- Elixir: `mix run --no-halt run.exs`
