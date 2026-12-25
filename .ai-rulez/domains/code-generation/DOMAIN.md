@@ -14,12 +14,14 @@ Spikard reads an API description and writes models and handler stubs. The comman
 
 | Input | Parser and generators |
 | --- | --- |
-| OpenAPI | `crates/spikard-cli/src/codegen/openapi.rs` and one file per language beside it |
+| OpenAPI | `crates/spikard-cli/src/codegen/openapi.rs`, with `php.rs` and `elixir.rs` for the preview languages |
 | AsyncAPI | `crates/spikard-cli/src/codegen/asyncapi/` |
-| OpenRPC | `crates/spikard-cli/src/codegen/openrpc/` |
+| OpenRPC | `crates/spikard-cli/src/codegen/openrpc.rs` |
 | GraphQL | `crates/spikard-cli/src/codegen/graphql/` |
 | Protobuf | `crates/spikard-cli/src/codegen/protobuf/` |
 | SQL | `crates/spikard-codegen/src/sql/`, called from `crates/spikard-cli/src/codegen/sql.rs` |
+
+For Python, TypeScript, Ruby and Rust, the code of the first three comes from `crates/spikard-codegen`: `src/frontend/` reads the document, `src/ir/` holds the result and `src/backend/` renders it with one set of templates per language.
 
 `crates/spikard-cli/src/codegen/engine.rs` dispatches a request. Generation runs no toolchain; `crates/spikard-cli/src/doctor.rs` runs the checks of a project.
 
