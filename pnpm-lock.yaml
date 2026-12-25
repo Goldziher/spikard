@@ -229,6 +229,25 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12))
 
+  examples/typescript:
+    dependencies:
+      '@spikard/node':
+        specifier: workspace:*
+        version: link:../../crates/spikard-node
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12))
+
 packages:
 
   '@biomejs/biome@2.6.12':

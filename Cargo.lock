@@ -4474,6 +4474,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "spikard-examples"
+version = "0.18.0"
+dependencies = [
+ "axum",
+ "jsonwebtoken",
+ "schemars",
+ "serde",
+ "serde_json",
+ "spikard",
+ "tokio",
+ "tungstenite 0.30.0",
+ "ureq",
+]
+
+[[package]]
 name = "spikard-ffi"
 version = "0.18.0"
 dependencies = [
