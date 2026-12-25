@@ -280,19 +280,25 @@ end
 """
 STEEPFILE = """\
 target :app do
-  check "src"
-  ignore "src/**/*_spec.rb"
-  signature "sig"
+  check "src/{spec}"
+  ignore "src/{spec}/**/*_spec.rb"
+  signature "sig/dry.rbs", "sig/{spec}"
   library "spikard"
 end
 """
 RUBY_COMPILE = "ARGV.each { |file| RubyVM::InstructionSequence.compile_file(file) }"
 
 
-def declare_generated_ruby(leg: Leg, files: list[str]) -> None:
+def ruby_files(leg: Leg, spec: str) -> list[str]:
+    """The Ruby files of a spec, relative to the project."""
+    return [path.relative_to(leg.project).as_posix() for path in sorted((leg.project / "src" / spec).rglob("*.rb"))]
+
+
+def declare_generated_ruby(leg: Leg, spec: str) -> None:
     """Write untyped signatures of the generated code, so that Steep reports only wrong uses of the package."""
-    leg.run("type-check", "rbs", "prototype", "rb", "--out-dir=sig/generated", *files)
-    signatures = sorted((leg.project / "sig/generated").rglob("*.rbs"))
+    files = [name for name in ruby_files(leg, spec) if not name.endswith("_spec.rb")]
+    leg.run("type-check", "rbs", "prototype", "rb", f"--out-dir=sig/{spec}", *files)
+    signatures = sorted((leg.project / "sig" / spec).rglob("*.rbs"))
     texts = {path: path.read_text(encoding="utf-8") for path in signatures}
     classes = {name for text in texts.values() for name in re.findall(r"^(?:class|module) (\w+)", text, re.MULTILINE)}
     for path, text in texts.items():
@@ -301,24 +307,45 @@ def declare_generated_ruby(leg: Leg, files: list[str]) -> None:
         path.write_text("\n".join([*kept, ""]), encoding="utf-8")
 
 
+def check_ruby(leg: Leg, spec: str) -> None:
+    """Run Steep on the code of a spec, and its control."""
+    declare_generated_ruby(leg, spec)
+    steepfile = f"Steepfile.{spec}"
+    leg.write(steepfile, STEEPFILE.format(spec=spec))
+    steep = ("steep", "check", "--severity-level=error", f"--steepfile={steepfile}")
+    leg.run("type-check", *steep)
+    leg.control(f"src/{spec}/control.rb", f'require "spikard"\n\nSpikard::App.new.{MISSING_METHOD}\n', *steep)
+
+
+def run_examples(leg: Leg, spec: str) -> package_tests.Counts:
+    """Run the examples of a spec."""
+    pattern, reports = f"src/{spec}/**/*_spec.rb", f"reports/{spec}"
+    report = ("--format", "progress", "--format", "json", "--out", f"{reports}/rspec.json")
+    leg.run("test", "rspec", "--default-path", f"src/{spec}", "--pattern", pattern, *report)
+    counts = package_tests.read_rspec(leg.project / reports, "")
+    if counts.ran < 1:
+        raise LegError(f"test: no test ran for {spec}")
+    return counts
+
+
 def run_ruby(leg: Leg) -> package_tests.Counts:
-    """Install the gem into its own directory, and use Steep and RSpec."""
+    """Install the gem into its own directory, and use Steep and RSpec.
+
+    The code of every spec defines the same constants, such as `Routes` and `APP`. Each spec therefore has its own Steep
+    and RSpec process. Two targets in one Steepfile are not enough: Steep still reports duplicate declarations.
+    """
     gems = leg.project / ".gems"
     leg.environment.update(GEM_HOME=str(gems), PATH=f"{gems / 'bin'}{os.pathsep}{leg.environment['PATH']}")
     leg.run("install", "gem", "install", "--no-document", str(only(leg.packages, "spikard-*.gem")))
     tools = gem_pins(leg.root, "rspec", "steep")
     leg.run("install", "gem", "install", "--no-document", *tools, "dry-struct", "dry-types")
-    files = [path.relative_to(leg.project).as_posix() for path in sorted((leg.project / "src").rglob("*.rb"))]
-    leg.run("build", "ruby", "-e", RUBY_COMPILE, *files)
-    declare_generated_ruby(leg, [name for name in files if not name.endswith("_spec.rb")])
+    specs = sorted(path.name for path in (leg.project / "src").iterdir())
+    leg.run("build", "ruby", "-e", RUBY_COMPILE, *(name for spec in specs for name in ruby_files(leg, spec)))
     leg.write("sig/dry.rbs", DRY_SIGNATURES)
-    leg.write("Steepfile", STEEPFILE)
-    steep = ("steep", "check", "--severity-level=error")
-    leg.run("type-check", *steep)
-    leg.control("src/control.rb", f'require "spikard"\n\nSpikard::App.new.{MISSING_METHOD}\n', *steep)
-    report = ("--format", "progress", "--format", "json", "--out", "reports/rspec.json")
-    leg.run("test", "rspec", "--default-path", "src", "--pattern", "src/**/*_spec.rb", *report)
-    return package_tests.read_rspec(leg.project / "reports", "")
+    for spec in specs:
+        check_ruby(leg, spec)
+    counts = [run_examples(leg, spec) for spec in specs]
+    return package_tests.Counts(sum(count.collected for count in counts), sum(count.skipped for count in counts))
 
 
 RUST_DEPENDENCIES = """\
