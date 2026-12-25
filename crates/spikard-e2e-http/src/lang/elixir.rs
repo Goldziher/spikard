@@ -112,9 +112,6 @@ pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], confi
     let register_route_method: Option<&str> = harness_override
         .and_then(|o| o.register_method.as_deref())
         .or(e2e_config.harness.register_method.as_deref());
-    let body_schema_setter: Option<&str> = harness_override
-        .and_then(|o| o.body_schema_setter.as_deref())
-        .or(e2e_config.harness.body_schema_setter.as_deref());
     let run_method: Option<&str> = harness_override
         .and_then(|o| o.run_method.as_deref())
         .or(e2e_config.harness.run_method.as_deref());
@@ -134,8 +131,6 @@ pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], confi
     } else {
         format!("{}.", elixir_module_name(&imports[0]))
     };
-    let route_builder_class = format!("{module_prefix}RouteBuilder");
-    let method_enum_class = format!("{module_prefix}Method");
     let server_config_class = format!("{module_prefix}ServerConfig");
     let unqualified_app_class = app_class.unwrap_or("App");
     let app_class_name = format!("{module_prefix}{unqualified_app_class}");
@@ -150,9 +145,6 @@ pub fn render_app_harness(e2e_config: &E2eConfig, routes: &[HarnessRoute], confi
         context! {
             header => header,
             app_class => app_class_name,
-            route_builder_class => &route_builder_class,
-            route_builder_schema_setter => body_schema_setter.unwrap_or("request_schema_json"),
-            method_enum_class => &method_enum_class,
             register_route_method => register_route_method.unwrap_or("route"),
             run_method => run_method.unwrap_or("run"),
             server_config_class => &server_config_class,
