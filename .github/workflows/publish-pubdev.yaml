@@ -37,8 +37,21 @@ jobs:
     environment: release
     permissions:
       actions: read
+      contents: read
       id-token: write
     steps:
+      # ~keep In a directory of its own: pub applies the .gitignore of a repository around the package.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+      # ~keep Anyone who can start this workflow chooses run_id, and a rehearsal has a release-dart artifact too.
+      - name: Check that the run is this release and passed the gate
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
+        run: python3 source/scripts/ci/release/github.py gated-run "$RUN_ID"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-dart

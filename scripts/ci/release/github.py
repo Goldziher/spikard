@@ -3,14 +3,17 @@
 usage: github.py ref refs/tags/packages/go/v1.2.3 COMMIT
        github.py release DIRECTORY
        github.py swift-bundle swift-bundle-1.2.3-SHA256 DIRECTORY
+       github.py gated-run RUN_ID
 
 `ref` creates a git ref. A ref that exists must point at the same commit; it is never moved.
 `release` creates the release of TAG with every file of the directory. Its text is the section of the version in
 CHANGELOG.md. It stays a draft until every file is attached and GitHub returns that text.
 `swift-bundle` downloads the workflow artifact of publish-prepare.yaml and verifies the attestation of its files.
+`gated-run` fails unless the run is the release of VERSION: publish.yaml, started by the push of the tag and commit this
+workflow runs on, and its gate job succeeded.
 
 Every command can be run again after a failure. Environment: GH_TOKEN and GH_REPO; `release` also reads TAG,
-PRERELEASE (true or false).
+PRERELEASE (true or false), and `gated-run` reads VERSION, GITHUB_REF and GITHUB_SHA.
 """
 
 from __future__ import annotations
@@ -27,6 +30,9 @@ import changelog
 import platforms
 import release_manifest
 import swift_bundle
+
+PUBLISH_WORKFLOW = ".github/workflows/publish.yaml"
+GATE_NAME = "Check that every artifact exists"
 
 
 class GitHubError(Exception):
@@ -113,6 +119,35 @@ def fetch_swift_bundle(name: str, directory: Path) -> str:
     return f"downloaded and verified {' and '.join(files)}"
 
 
+def check_gated_run(run_id: str) -> str:
+    """Confirm that the artifacts of a run are the ones this release may publish."""
+    if not run_id.isdecimal():
+        raise GitHubError(f"not a run ID: {run_id!r}")
+    tag, ref = f"v{environment('VERSION')}", environment("GITHUB_REF")
+    if ref != f"refs/tags/{tag}":
+        raise GitHubError(f"this workflow must run on the tag {tag}, not on {ref}")
+    path = f"repos/{environment('GH_REPO')}/actions/runs/{run_id}"
+    run = json.loads(gh("api", path))
+    # GitHub's documentation shows the path with the ref appended. ~keep
+    run["path"] = run["path"].partition("@")[0]
+    expected = {
+        "path": PUBLISH_WORKFLOW,
+        "event": "push",
+        "head_branch": tag,
+        "head_sha": environment("GITHUB_SHA"),
+    }
+    wrong = [f"{key} is {run[key]}, not {value}" for key, value in expected.items() if run[key] != value]
+    if wrong:
+        raise GitHubError(f"run {run_id} is not the release of {tag}: {'; '.join(wrong)}")
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"{path}/jobs?filter=all&per_page=100"))
+    gates = [job for page in pages for job in page["jobs"] if job["name"] == GATE_NAME]
+    # A re-run adds an attempt, and the artifacts are those of the newest one. ~keep
+    conclusion = max(gates, key=lambda job: job["run_attempt"])["conclusion"] if gates else "missing"
+    if conclusion != "success":
+        raise GitHubError(f"the job {GATE_NAME!r} of run {run_id} is {conclusion}, not success")
+    return f"run {run_id} is the release of {tag} and passed the gate"
+
+
 def main(argv: list[str]) -> int:
     """Run one command."""
     try:
@@ -123,6 +158,8 @@ def main(argv: list[str]) -> int:
                 message = create_release(Path(directory))
             case ["swift-bundle", name, directory]:
                 message = fetch_swift_bundle(name, Path(directory))
+            case ["gated-run", run_id]:
+                message = check_gated_run(run_id)
             case _:
                 raise GitHubError(f"unknown command: {' '.join(argv)}")
     except (GitHubError, changelog.ChangelogError) as error:

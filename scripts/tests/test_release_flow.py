@@ -757,6 +757,47 @@ class GitHubTests(unittest.TestCase):
         assert code == 1
         assert "or it expired" in errors
 
+    def gated_run(self, jobs: list[tuple[int, str]], ref: str = "refs/tags/v1.2.3", **changed: str) -> tuple[int, str]:
+        """Check a release run in which some fields are changed. Returns the exit code and the errors."""
+        run = {"path": github.PUBLISH_WORKFLOW, "event": "push", "head_branch": "v1.2.3", "head_sha": "abc", **changed}
+        gates = [{"name": github.GATE_NAME, "run_attempt": number, "conclusion": value} for number, value in jobs]
+        other = {"name": "Build", "run_attempt": 1, "conclusion": "success"}
+        answers = {"runs/7/jobs?": [{"jobs": [other]}, {"jobs": gates}], "runs/7": run}
+        with mock.patch.dict(os.environ, {"VERSION": "1.2.3", "GITHUB_REF": ref, "GITHUB_SHA": "abc"}):
+            code, calls, errors = self.run_with(answers, "gated-run", "7")
+        assert calls == []
+        return code, errors
+
+    def test_only_the_gated_release_run_is_published(self) -> None:
+        """A rehearsal, another commit, another workflow and a failed or missing gate are refused."""
+        passed = [(1, "success")]
+        assert self.gated_run(passed) == (0, "")
+        assert self.gated_run([(1, "failure"), (2, "success")]) == (0, "")
+        assert self.gated_run(passed, path=f"{github.PUBLISH_WORKFLOW}@v1.2.3") == (0, "")
+        for name, value in {
+            "event": "workflow_dispatch",
+            "head_branch": "main",
+            "head_sha": "def",
+            "path": ".github/workflows/ci.yaml",
+        }.items():
+            with self.subTest(field=name):
+                code, errors = self.gated_run(passed, **{name: value})
+                assert code == 1
+                assert f"{name} is {value}" in errors
+        assert "must run on the tag v1.2.3" in self.gated_run(passed, ref="refs/heads/main")[1]
+        assert "is failure, not success" in self.gated_run([(1, "success"), (2, "failure")])[1]
+        assert "is missing, not success" in self.gated_run([])[1]
+        assert self.run_with({}, "gated-run", "7/../8")[0] == 1
+
+    def test_the_pubdev_workflow_checks_the_run_before_it_reads_it(self) -> None:
+        """The check names the real gate job and comes before the download."""
+        jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+        assert jobs[check_release_flow.GATE]["name"] == github.GATE_NAME
+        workflow = yaml.safe_load((WORKFLOWS / "publish-pubdev.yaml").read_text(encoding="utf-8"))
+        steps = [f"{step.get('uses', '')} {step.get('run', '')}" for step in workflow["jobs"]["publish-pub"]["steps"]]
+        check = next(number for number, step in enumerate(steps) if "github.py gated-run" in step)
+        assert check < next(number for number, step in enumerate(steps) if "download-artifact" in step)
+
     def test_a_failed_request_stops_the_command(self) -> None:
         """A failure is not read as an empty answer."""
         failed = subprocess.CompletedProcess([], 1, b"")
