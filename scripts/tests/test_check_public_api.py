@@ -34,20 +34,28 @@ elif arguments[0] == "rustdoc":
     directory.mkdir(parents=True, exist_ok=True)
     features = "all" if "--all-features" in arguments else "default"
     document = {{"root": 0, "paths": {{}}, "index": {{"0": {{"crate_id": 0, "name": crate, "inner": {{}}}}}}}}
+    exports = json.loads((here / "exports").read_text())
+    document["index"].update(exports["index"])
+    document["index"]["0"]["inner"] = {{"module": {{"items": [int(key) for key in exports["index"]]}}}}
+    document["paths"] = exports["paths"]
     document["listing"] = (here / features).read_text().replace("krate", crate)
     (directory / (crate + ".json")).write_text(json.dumps(document))
 elif arguments[0] == "public-api":
+    assert "--omit=blanket-impls,auto-trait-impls" in arguments
     print(json.loads(pathlib.Path(arguments[-1]).read_text())["listing"])
 elif arguments[0] == "semver-checks":
+    assert "--release-type=minor" in arguments
+    packages = [argument for argument in arguments if argument.startswith("--package=")]
+    assert packages == ["--package=spikard", "--package=spikard-core", "--package=spikard-http"]
     print((here / "semver").read_text())
     raise SystemExit(int((here / "status").read_text()))
 """
 
 
-def semver_output(checks: int) -> str:
+def semver_output(checks: int, baseline: str = "0.17.2", current: str = "0.18.0") -> str:
     """The lines cargo-semver-checks prints for the three crates."""
     return "".join(
-        f"    Checking {crate} v0.17.2 -> v0.18.0 (assume minor change)\n"
+        f"    Checking {crate} v{baseline} -> v{current} (assume minor change)\n"
         f"     Checked [   0.052s] {checks} checks: {checks} pass, 90 skip\n"
         for crate in gate.CRATES
     )
@@ -64,6 +72,7 @@ class Repository:
         cargo.write_text(FAKE_CARGO.format(python=sys.executable), encoding="utf-8")
         cargo.chmod(0o755)
         self.answer(version=gate.PUBLIC_API_VERSION, default=GOOD_LINE, all=GOOD_LINE, semver="", status="0")
+        self.answer(exports=json.dumps({"index": {}, "paths": {}}))
         self.write("Cargo.toml", '[workspace.package]\nversion = "0.18.0"\n')
         for crate in gate.CRATES:
             self.write(f"crates/{crate}/Cargo.toml", f'[package]\nname = "{crate}"\n')
@@ -188,11 +197,13 @@ class CheckTests(RepositoryTestCase):
     def test_reports_the_other_rules_without_failing(self) -> None:
         """The rules that are not enforced print their findings."""
         string_error = f"pub fn krate::App::run() -> {RESULT}<(), {STRING}>"
-        self.repository.commit_api("spikard", f"{GOOD_LINE}\n{string_error}", GOOD_LINE)
+        untracked = "pub use krate::SchemaConfig = spikard_graphql::schema::SchemaConfig"
+        everything = f"{GOOD_LINE}\n{untracked}"
+        self.repository.commit_api("spikard", f"{GOOD_LINE}\n{string_error}", everything)
         self.repository.write("crates/spikard/src/lib.rs", "#[doc(hidden)]\npub struct App;\n")
         result = self.repository.run("check", "--no-build")
         assert (result.returncode, result.stderr) == (0, "")
-        for rule in ("string-error", "doc-hidden", "feature-superset"):
+        for rule in ("string-error", "doc-hidden", "feature-superset", "untracked-crate"):
             assert f"  {rule} (report only): 1 found" in result.stdout
         assert "    crates/spikard/src/lib.rs:1\n" in result.stdout
 
@@ -224,6 +235,21 @@ class SnapshotTests(RepositoryTestCase):
         assert self.repository.run("snapshot").returncode == 0
         assert self.repository.baseline("spikard-http") == [AXUM_ENTRY.replace("krate", "spikard_http")]
         assert self.repository.run("check").returncode == 0
+
+    def test_records_the_source_of_a_re_export(self) -> None:
+        """A re-export of a foreign type gets its source from the rustdoc JSON, and an entry in the baseline."""
+        use = {"source": "axum::body::Body", "name": "Body", "id": 9, "is_glob": False}
+        exports = {
+            "index": {"1": {"crate_id": 0, "name": None, "inner": {"use": use}}},
+            "paths": {"9": {"crate_id": 5, "path": ["axum_core", "body", "Body"]}},
+        }
+        self.repository.answer(default="pub use krate::Body", exports=json.dumps(exports))
+        directory = self.repository.root / "crates/spikard/tests/public-api"
+        assert self.repository.run("snapshot").returncode == 1
+        (directory / gate.BASELINE_NAME).unlink()
+        self.repository.run("snapshot")
+        assert gate.read_lines(directory / "default.txt") == ["pub use spikard::Body = axum_core::body::Body"]
+        assert self.repository.baseline("spikard") == ["use spikard::Body => axum_core::body::Body"]
 
     def test_removes_fixed_entries_and_adds_none(self) -> None:
         """An update shrinks the baseline, and fails on a new foreign type."""
@@ -264,13 +290,29 @@ class SemverTests(RepositoryTestCase):
         assert "checked 3 crates with 480 semver checks, 0 errors" in result.stdout
 
     def test_breaking_changes_need_the_label_before_1_0(self) -> None:
-        """The label lets a breaking change through until the version is 1.0."""
+        """The label lets a breaking change through while the version stays below 1.0."""
         self.repository.answer(semver=semver_output(160), status=str(gate.SEMVER_VIOLATION))
         assert "add the breaking-change label" in self.repository.run("semver").stderr
         assert self.repository.run("semver").returncode == 1
         assert self.repository.run("semver", "--allow-breaking").returncode == 0
-        self.repository.write("Cargo.toml", '[workspace.package]\nversion = "1.0.0"\n')
-        assert self.repository.run("semver", "--allow-breaking").returncode == 1
+
+    def test_breaking_changes_need_a_new_major_version_from_1_0(self) -> None:
+        """A new major version needs no label, and the label does not replace one."""
+        cases = {("0.18.0", "1.0.0"): 0, ("1.4.0", "2.0.0"): 0, ("1.0.0", "1.1.0"): 1, ("1.0.0", "1.0.0"): 1}
+        for (baseline, current), expected in cases.items():
+            self.repository.answer(semver=semver_output(160, baseline, current), status=str(gate.SEMVER_VIOLATION))
+            for label in ((), ("--allow-breaking",)):
+                with self.subTest(baseline=baseline, current=current, label=label):
+                    result = self.repository.run("semver", *label)
+                    assert result.returncode == expected
+                    assert ("they need a new major version" in result.stderr) == bool(expected)
+
+    def test_a_new_major_version_still_needs_the_checks(self) -> None:
+        """A run without checks fails, also when the version allows breaking changes."""
+        self.repository.answer(semver=semver_output(0, "0.18.0", "1.0.0"), status=str(gate.SEMVER_VIOLATION))
+        result = self.repository.run("semver")
+        assert result.returncode == 1
+        assert "ran no check on spikard, spikard-core, spikard-http" in result.stderr
 
     def test_rejects_a_run_that_checked_nothing(self) -> None:
         """No crates, crates without a check, and a tool failure all fail, whatever the label says."""
@@ -292,6 +334,9 @@ class LineTests(unittest.TestCase):
             "pub a::E::Variant(axum::X)": "item a::E::Variant",
             "pub type a::B::Error = axum::X": "type a::B::Error",
             "pub use a::Body = axum_core::body::Body": "use a::Body",
+            "pub unsafe c fn a::c_abi(x: axum::X)": "fn a::c_abi",
+            'pub "efiapi" fn a::efi_abi(x: axum::X)': "fn a::efi_abi",
+            'pub unsafe extern "C" fn a::extern_abi(x: axum::X)': "fn a::extern_abi",
             "impl<T> axum::X for a::B<T> where T: Send": "impl<T> axum::X for a::B<T>",
         }
         assert {line: gate.item_name(line) for line in names} == names
@@ -307,6 +352,12 @@ class LineTests(unittest.TestCase):
             "pub spikard::B::c: alloc::sync::Arc<(dyn tonic::C + 'static)>": {"tonic::C"},
         }
         assert {line: gate.foreign_paths(line) for line in lines} == lines
+
+    def test_finds_items_of_spikard_crates_without_a_snapshot(self) -> None:
+        """A change to such an item would not show in any snapshot."""
+        untracked = ["pub fn spikard::a(&spikard_graphql::B)", "pub use spikard::<<spikard_graphql::*>>"]
+        tracked = ["pub fn spikard::a(spikard_http::B) -> spikard_core::C", "pub use spikard::Body = axum::Body"]
+        assert gate.untracked_items({"default": untracked + tracked, "all": tracked}) == untracked
 
     def test_finds_string_errors(self) -> None:
         """Only the error side of a Result counts."""
@@ -355,6 +406,23 @@ pub fn c() {}
         assert gate.with_sources(["pub mod spikard", "pub use spikard::Body"], exports) == ["pub mod spikard", line]
         assert gate.with_sources(["pub mod spikard"], exports) == ["pub mod spikard", line]
         assert gate.foreign_entries({"default": [line]}) == {"use spikard::Body => axum_core::body::Body"}
+
+    def test_names_re_exports_in_modules_and_of_whole_crates(self) -> None:
+        """A nested item has its full path; a glob shows its source already, and a primitive has none."""
+        inner = {
+            "0": {"module": {"items": [1, 2, 3]}},
+            "1": {"module": {"items": [4, 5]}},
+            "2": {"use": {"source": "axum::routing", "name": "routing", "id": 9, "is_glob": True}},
+            "3": {"use": {"source": "core::primitive::u8", "name": "u8", "id": None, "is_glob": False}},
+            "4": {"extern_crate": {"name": "axum", "rename": "web"}},
+            "5": {"use": {"source": "tonic::Status", "name": "GrpcStatus", "id": 8, "is_glob": False}},
+        }
+        names = {"0": "spikard", "1": "nested"}
+        index = {key: {"crate_id": 0, "name": names.get(key), "inner": value} for key, value in inner.items()}
+        assert gate.re_exports({"root": 0, "index": index, "paths": {}}) == {
+            "pub extern crate spikard::nested::web": "axum::*",
+            "pub use spikard::nested::GrpcStatus": "tonic::Status",
+        }
 
 
 if __name__ == "__main__":
