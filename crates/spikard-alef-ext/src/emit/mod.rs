@@ -2,6 +2,7 @@
 
 pub mod csharp;
 pub mod dart;
+pub mod ffi_string;
 pub mod go;
 pub mod java;
 pub mod jni;

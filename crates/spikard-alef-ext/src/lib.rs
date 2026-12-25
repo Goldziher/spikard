@@ -185,6 +185,8 @@ impl Extension for HttpExtension {
     /// For Elixir, also pass the server configuration to the native app; see
     /// [`emit::rustler::transform`].
     ///
+    /// For the C ABI, add the function that creates a string; see [`emit::ffi_string`].
+    ///
     /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
     /// # Errors
@@ -199,6 +201,7 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         match language {
+            Language::Ffi => emit::ffi_string::export_alloc_string(files)?,
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
