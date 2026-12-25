@@ -1,4 +1,7 @@
-//! Java build settings that alef does not configure.
+//! Java output that alef does not configure.
+//!
+//! `App.java` and the classes behind it are hand-written, because alef renders its own service class in
+//! a stage that calls no extension hook. A test here compares them with the service in `alef.toml`.
 
 use super::rewrite::replace_exactly;
 use alef::core::backend::GeneratedFile;
@@ -63,6 +66,48 @@ pub fn drop_preview_features(files: &mut [GeneratedFile]) -> Result<()> {
     ensure_no_preview(files, &pom)
 }
 
+const SERVER_CONFIG: &str = "packages/java/src/main/java/dev/spikard/ServerConfig.java";
+
+const SHORT_PORT_SETTER: &str = "        public Builder withPort(final @Nullable Short value) {
+            this.port = value;
+            return this;
+        }
+
+";
+
+const INT_PORT_SETTER: &str = "        /**
+         * Sets the port field.
+         *
+         * @param value the port, from 0 to 65535
+         */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        public Builder withPort(final int value) {
+            if (value < 0 || value > 65535) {
+                throw new IllegalArgumentException(\"port must be between 0 and 65535, but is \" + value);
+            }
+            return withPort(Short.valueOf((short) value));
+        }
+
+";
+
+/// Let the builder of `ServerConfig` take the port as an `int`.
+///
+/// alef maps the unsigned port to a `Short`, for which a caller has to write `(short) 8000` and which
+/// cannot express a port above 32767 as itself.
+///
+/// # Errors
+///
+/// Returns an error if alef did not generate the setter in the known form.
+pub fn accept_int_port(files: &mut [GeneratedFile]) -> Result<()> {
+    replace_exactly(
+        files,
+        Path::new(SERVER_CONFIG),
+        SHORT_PORT_SETTER,
+        &format!("{SHORT_PORT_SETTER}{INT_PORT_SETTER}"),
+        1,
+    )
+}
+
 fn ensure_no_preview(files: &[GeneratedFile], pom: &Path) -> Result<()> {
     ensure!(
         files
@@ -77,7 +122,9 @@ fn ensure_no_preview(files: &[GeneratedFile], pom: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{JDK_BASELINE, drop_preview_features};
+    use super::{
+        INT_PORT_SETTER, JDK_BASELINE, SERVER_CONFIG, SHORT_PORT_SETTER, accept_int_port, drop_preview_features,
+    };
     use alef::core::backend::GeneratedFile;
     use std::path::PathBuf;
 
@@ -178,6 +225,135 @@ mod tests {
             for statement in statements {
                 assert!(text.contains(&statement), "{name} must say {statement:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_builder_takes_an_int_port() {
+        let mut files = [GeneratedFile {
+            path: PathBuf::from(SERVER_CONFIG),
+            content: format!("class A {{\n{SHORT_PORT_SETTER}}}\n"),
+            generated_header: true,
+        }];
+        accept_int_port(&mut files).unwrap();
+        assert!(
+            files[0]
+                .content
+                .contains("\n        public Builder withPort(final int value) {\n")
+        );
+        assert_eq!(
+            files[0].content,
+            format!("class A {{\n{SHORT_PORT_SETTER}{INT_PORT_SETTER}}}\n")
+        );
+        files[0].content = "class A {}\n".to_owned();
+        assert!(accept_int_port(&mut files).is_err());
+    }
+
+    #[test]
+    fn the_committed_builder_has_the_setter_this_rewrite_extends() {
+        const COMMITTED: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/ServerConfig.java");
+        assert_eq!(COMMITTED.matches(SHORT_PORT_SETTER).count(), 1);
+    }
+
+    const APP: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/App.java");
+    const APP_LIB: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/AppLib.java");
+    const SERVER: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/Server.java");
+    const SERVER_LIB: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/ServerLib.java");
+    const HANDLERS: &str = include_str!("../../../../packages/java/src/main/java/dev/spikard/Handlers.java");
+
+    fn names<'a>(items: &'a toml::Value, key: &str) -> Vec<&'a str> {
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item[key].as_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn the_hand_written_app_covers_the_configured_service() {
+        let config: toml::Value = toml::from_str(include_str!("../../../../alef.toml")).unwrap();
+        assert!(
+            config["workspace"]["ownership"]["user_owned"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|path| path.as_str() == Some("packages/java/src/main/java/dev/spikard/App.java"))
+        );
+
+        let services = config["crates"][0]["services"].as_array().unwrap();
+        assert_eq!(services.len(), 1);
+        let service = &services[0];
+        assert_eq!(service["owner_type"].as_str(), Some("App"));
+        assert_eq!(service["configurators"].as_array().unwrap().len(), 1);
+        assert_eq!(service["configurators"][0].as_str(), Some("config"));
+        assert!(APP.contains("public synchronized App config(final ServerConfig config)"));
+        assert_eq!(names(&service["registrations"], "method"), ["route"]);
+        assert!(APP.contains("public synchronized int registerAppRoute("));
+
+        let variants = names(&service["registrations"][0]["variants"], "name");
+        assert!(!variants.is_empty());
+        for name in variants {
+            assert!(
+                APP.contains(&format!("public int {name}(final String path, final Callable handler)")),
+                "App.java has no method {name}"
+            );
+            assert!(
+                APP_LIB.contains(&format!("link(\"spikard_app_{name}\", REGISTRATION)")),
+                "AppLib.java does not link spikard_app_{name}"
+            );
+        }
+    }
+
+    /// The JVM cannot check a signature, and a call with a missing argument is undefined behaviour. ~keep
+    #[test]
+    fn the_c_library_takes_the_parameters_the_app_passes() {
+        const SERVICE: &str = include_str!("../../../spikard-ffi/src/service.rs");
+        for (function, layouts) in [
+            ("register_route", "ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG)"),
+            ("get", "ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)"),
+        ] {
+            let (_, declaration) = SERVICE.split_once(&format!("fn spikard_app_{function}(")).unwrap();
+            let (parameters, _) = declaration.split_once(") -> i32 {").unwrap();
+            let names: Vec<&str> = parameters
+                .lines()
+                .filter_map(|line| line.strip_prefix("    ")?.split_once(':'))
+                .map(|(name, _)| name)
+                .collect();
+            let last = if function == "get" { "path" } else { "builder" };
+            assert_eq!(
+                names,
+                ["owner", "callback", "response_free", "context", "context_free", last],
+                "spikard_app_{function}"
+            );
+            assert!(APP_LIB.contains(&format!("FunctionDescriptor.of(JAVA_INT, JAVA_LONG, {layouts}")));
+        }
+    }
+
+    #[test]
+    fn native_functions_are_linked_only_into_static_fields() {
+        for (name, source) in [
+            ("App", APP),
+            ("AppLib", APP_LIB),
+            ("Server", SERVER),
+            ("ServerLib", SERVER_LIB),
+            ("Handlers", HANDLERS),
+        ] {
+            assert!(!source.contains("\"malloc\""), "{name}");
+            assert!(!source.contains("\"free\""), "{name}");
+            let linker_calls = source.matches("downcallHandle(").count();
+            // `AppLib.link`, and the field that also needs the address of the function. ~keep
+            assert_eq!(linker_calls, if name == "AppLib" { 2 } else { 0 }, "{name}");
+        }
+        for source in [APP_LIB, SERVER_LIB] {
+            let links = source.matches(" link(\"").count()
+                + source.matches(" link(\n").count()
+                + source.matches("AppLib.link(\"").count();
+            let fields = source.matches("static final MethodHandle ").count();
+            assert_eq!(
+                links + source.matches("            LINKER.downcallHandle(").count(),
+                fields
+            );
         }
     }
 }

@@ -187,6 +187,9 @@ impl Extension for HttpExtension {
     ///
     /// For the C ABI, add the function that creates a string; see [`emit::ffi_string`].
     ///
+    /// For Java, let the configuration builder take the port as an `int`; see
+    /// [`emit::java::accept_int_port`].
+    ///
     /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
     /// # Errors
@@ -202,6 +205,7 @@ impl Extension for HttpExtension {
     ) -> Result<()> {
         match language {
             Language::Ffi => emit::ffi_string::export_alloc_string(files)?,
+            Language::Java => emit::java::accept_int_port(files)?,
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
