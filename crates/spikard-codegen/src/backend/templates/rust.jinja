@@ -101,6 +101,49 @@ pub enum {{ type_.name }} {
 #[serde(transparent)]
 #[schemars(extend("enum" = [{% for value in type_.values %}{{ json(value.value) }}{% if not loop.last %}, {% endif %}{% endfor %}]))]
 pub struct {{ type_.name }}(pub {% if type_.base == "integer" %}i64{% elif type_.base == "number" %}f64{% elif type_.base == "boolean" %}bool{% else %}serde_json::Value{% endif %});
+{% elif type_.tag %}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum {{ type_.name }} {
+{% for variant in type_.variants %}
+    {{ variant.name }}({{ type(variant.ty) }}),
+{% endfor %}
+}
+
+// Not `#[serde(tag = ...)]`, which removes the tag from the variants that declare it.
+impl<'de> Deserialize<'de> for {{ type_.name }} {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        match value.get({{ type_.tag.wire | string_literal }}).and_then(serde_json::Value::as_str) {
+{% for variant in type_.variants %}
+            Some({% for tag in variant.tags %}{{ tag | string_literal }}{% if not loop.last %} | {% endif %}{% endfor %}) => serde_json::from_value(value).map(Self::{{ variant.name }}),
+{% endfor %}
+            _ => Err(serde::de::Error::custom({{ ("the property `" ~ type_.tag.wire ~ "` selects no variant") | string_literal }})),
+        }
+        .map_err(serde::de::Error::custom)
+    }
+}
+
+impl JsonSchema for {{ type_.name }} {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "{{ type_.name }}".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "oneOf": [
+{% for variant in type_.variants %}
+                {
+                    "allOf": [generator.subschema_for::<{{ type(variant.ty) }}>()],
+                    "properties": { {{ type_.tag.wire | string_literal }}: { "enum": [{% for tag in variant.tags %}{{ tag | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}] } },
+                    "required": [{{ type_.tag.wire | string_literal }}]
+                }{% if not loop.last %},{% endif %}
+
+{% endfor %}
+            ]
+        })
+    }
+}
 {% elif type_.kind == "union" %}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]

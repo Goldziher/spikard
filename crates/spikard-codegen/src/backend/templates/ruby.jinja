@@ -12,6 +12,10 @@
 {% macro base(kind) %}
 {% if kind == "string" %}Types::String{% elif kind == "integer" %}Types::Integer{% elif kind == "number" %}Types::Coercible::Float{% elif kind == "boolean" %}Types::Bool{% else %}Types::Any{% endif %}
 {%- endmacro %}
+{# The key of an attribute. #}
+{% macro key(wire, word) %}
+:{% if word is none %}{{ wire | string_literal }}{% else %}{{ word }}{% endif %}
+{%- endmacro %}
 {# In a class, `Error` alone is the one of `Dry::Struct`, not the one of the document. #}
 {% macro type(ty, in_class=false) %}
 {% if ty.kind == "null" %}Types::Nil{% elif ty.kind in ["string", "uuid", "bytes"] %}Types::String{% elif ty.kind == "date" %}Types::JSON::Date{% elif ty.kind == "date_time" %}Types::JSON::DateTime{% elif ty.kind == "literal" %}{% if ty.value is string %}Types::String{% else %}Types::Any{% endif %}.enum({{ literal(ty.value) }}){% elif ty.kind == "array" %}Types::Array.of({{ type(ty.item, in_class) }}){% elif ty.kind == "map" %}Types::Hash.map(Types::Coercible::String, {{ type(ty.item, in_class) }}){% elif ty.kind == "named" %}{% if in_class %}::{% endif %}{{ ty.name }}{% else %}{{ base(ty.kind) }}{% endif %}{{ limits(ty) }}{% if ty.nullable %}.optional{% endif %}
@@ -57,7 +61,8 @@ end
 
 # Classes that refer to each other.
 {% endif %}
-{{ type_.name }} = Class.new(Dry::Struct)
+{{ type_.name }} = Class.new(Dry::Struct){% if type_.others == "forbid" %} { schema schema.strict }{% endif %}
+
 {% endfor %}
 {% for type_ in types %}
 
@@ -67,21 +72,24 @@ end
 {% if type_.kind == "struct" %}
 class {{ type_.name }}{% if not type_.recursive %} < Dry::Struct{% endif %}
 
-{% if type_.others == "forbid" %}
+{% if type_.others == "forbid" and not type_.recursive %}
   schema schema.strict
 {% endif %}
 {% for field in type_.fields %}
 {% if field.docs is not none %}
   {{ field.docs | docstring(2) }}
 {% endif %}
-  attribute{% if not field.required %}?{% endif %} :{% if field.word is none %}{{ field.wire | string_literal }}{% else %}{{ field.word }}{% endif %}, {{ type(field.ty, true) }}
+  attribute{% if not field.required %}?{% endif %} {{ key(field.wire, field.word) }}, {{ type(field.ty, true) }}
 {% endfor %}
 end
 {% elif type_.kind == "enum" %}
 {{ type_.name }} = {{ base(type_.base) }}{% for value in type_.values %}{% if loop.first %}.enum({% endif %}{{ literal(value.value) }}{% if loop.last %}){% else %}, {% endif %}{% endfor %}
 
 {% elif type_.kind == "union" %}
-{{ type_.name }} = {% for variant in type_.variants %}{{ type(variant.ty) }}{% if not loop.last %} | {% endif %}{% endfor %}
+{% if type_.variants | selectattr("open") %}
+# The tag selects the variant.
+{% endif %}
+{{ type_.name }} = {% for variant in type_.variants %}{% if variant.open %}Class.new({{ type(variant.ty) }}) { attribute {{ key(type_.tag.wire, type_.tag.word) }}, Types::String.enum({% for tag in variant.tags %}{{ tag | string_literal }}{% if not loop.last %}, {% endif %}{% endfor %}) }{% else %}{{ type(variant.ty) }}{% endif %}{% if not loop.last %} | {% endif %}{% endfor %}
 
 {% else %}
 {{ type_.name }} = {{ type(type_.target) }}

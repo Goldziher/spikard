@@ -10,9 +10,11 @@ from typing import (
 from uuid import UUID
 
 import msgspec
-from spikard import App, Cookie, Header
+from spikard import App, Cookie, Header, register_decoder
 
 from . import models
+
+register_decoder(models.decode_union)
 
 
 class Handlers(Protocol):

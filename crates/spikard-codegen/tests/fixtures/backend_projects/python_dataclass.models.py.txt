@@ -3,14 +3,51 @@
 from __future__ import annotations
 
 import datetime as dt
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import (
-    Any,
+    TYPE_CHECKING,
     Literal,
     TypeAlias,
 )
 from uuid import UUID
 
+import msgspec
+
+
+class _Union(type):
+    """A union whose variants `msgspec` cannot tell apart. `decode_union` chooses one."""
+
+    tag: str | None
+    json_schema: str
+    variants: tuple[tuple[object, tuple[str, ...]], ...]
+
+    def __instancecheck__(cls, instance: object) -> bool:
+        # `msgspec` asks for the result of `decode_union`, which has the type of a variant.
+        return True
+
+    def model_json_schema(cls) -> dict[str, object]:
+        """The JSON Schema, under the name that Spikard looks for."""
+        return msgspec.json.decode(cls.json_schema, type=dict[str, object])
+
+
+def _union(name: str, tag: str | None, json_schema: str, *variants: tuple[object, tuple[str, ...]]) -> _Union:
+    return _Union(name, (), {"tag": tag, "json_schema": json_schema, "variants": variants})
+
+
+def decode_union(type_: type, value: object) -> object:
+    """The first variant that accepts `value`, among those its tag selects.
+
+    A decoder for `spikard.register_decoder` and a `dec_hook` for `msgspec`.
+    """
+    if not isinstance(type_, _Union):
+        raise NotImplementedError
+    tag = value.get(type_.tag) if isinstance(value, dict) else None
+    for variant, tags in type_.variants:
+        if type_.tag is None or tag in tags:
+            with suppress(msgspec.ValidationError):
+                return msgspec.convert(value, type=variant, dec_hook=decode_union)
+    raise ValueError(f"no variant of {type_.__name__} accepts the value")
 
 
 @dataclass(kw_only=True, slots=True)
@@ -100,7 +137,15 @@ class UploadLabelRequest:
 # Default: `"created"`.
 ShipmentState: TypeAlias = Literal["created", "in_transit", "delivered"]
 NewShipmentPriority: TypeAlias = str | int
-Event: TypeAlias = Any
+if TYPE_CHECKING:
+    Event: TypeAlias = ScanEvent | DelayEvent
+else:
+    Event = _union(
+        "Event", "kind",
+        "{\"anyOf\":[{\"properties\":{\"kind\":{\"enum\":[\"scan\"]},\"location\":{\"type\":\"string\"}},\"required\":[\"kind\",\"location\"],\"type\":\"object\"},{\"properties\":{\"kind\":{\"enum\":[\"DelayEvent\"]},\"previous\":{},\"reason\":{\"anyOf\":[{\"enum\":[\"weather\",\"customs\"],\"type\":\"string\"},{\"properties\":{\"code\":{\"format\":\"int32\",\"type\":\"integer\"}},\"required\":[],\"type\":\"object\"}]}},\"required\":[\"kind\"],\"type\":\"object\"}]}",
+        (ScanEvent, ("scan",)),
+        (DelayEvent, ("DelayEvent",)),
+    )
 DelayEventReasonVariant1: TypeAlias = Literal["weather", "customs"]
 DelayEventReason: TypeAlias = DelayEventReasonVariant1 | None | DelayEventReasonVariant2
 Labels: TypeAlias = dict[str, str]

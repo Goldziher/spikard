@@ -43,7 +43,8 @@ class ScanEvent < Dry::Struct
   attribute :location, Types::String
 end
 
-Event = ScanEvent | DelayEvent
+# The tag selects the variant.
+Event = ScanEvent | Class.new(DelayEvent) { attribute :kind, Types::String.enum("DelayEvent") }
 
 # A stored shipment
 class Shipment < Dry::Struct

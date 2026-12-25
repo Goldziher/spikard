@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use openapiv3::{OpenAPI, ReferenceOr};
 use spikard_codegen::backend::{Backend, Generated, Project, PythonModels};
 use spikard_codegen::frontend::{Diagnostic, DiagnosticKind, Parsed, Support, openapi};
-use spikard_codegen::ir::{HttpMethod, MediaKind};
+use spikard_codegen::ir::{Api, HttpMethod, MediaKind, Shape};
 use std::path::Path;
 
 /// What the PHP and Elixir generators read.
@@ -70,7 +70,8 @@ impl Generator {
         let parsed = openapi::parse(&text).with_context(|| parse_failure(schema_path))?;
         let preview = |parsed: Parsed| {
             let spec = parse_document(&text).with_context(|| parse_failure(schema_path))?;
-            let mut diagnostics = parsed.supported_by(&PREVIEW_SUPPORT).diagnostics;
+            let Parsed { api, mut diagnostics } = parsed.supported_by(&PREVIEW_SUPPORT);
+            diagnostics.extend(untyped_unions(&api));
             for diagnostic in skipped_path_items(&spec) {
                 // The front end has already reported a reference that leaves the document.
                 if !diagnostics.iter().any(|known| known.pointer == diagnostic.pointer) {
@@ -122,6 +123,18 @@ fn parse_failure(path: &Path) -> String {
 
 fn parse_document(text: &str) -> Result<OpenAPI> {
     serde_json::from_str(text).or_else(|_| serde_saphyr::from_str(text).context("Failed to parse as JSON or YAML"))
+}
+
+/// The preview generators have no type for a union.
+fn untyped_unions(api: &Api) -> impl Iterator<Item = Diagnostic> {
+    api.types
+        .values()
+        .filter(|definition| matches!(definition.shape, Shape::Union { .. }))
+        .map(|definition| Diagnostic {
+            kind: DiagnosticKind::Unsupported,
+            pointer: definition.pointer.clone(),
+            message: format!("the union `{}` accepts any value", definition.name),
+        })
 }
 
 /// The preview generators do not follow a `$ref` in the place of a path item.

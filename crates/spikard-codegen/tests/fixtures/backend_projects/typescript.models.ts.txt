@@ -39,7 +39,7 @@ export const ScanEventSchema = z.object({
 export type ScanEvent = z.infer<typeof ScanEventSchema>;
 
 export type Event = ScanEvent | DelayEvent;
-export const EventSchema: z.ZodType<Event> = z.union([ScanEventSchema, z.lazy(() => DelayEventSchema)]);
+export const EventSchema: z.ZodType<Event> = z.union([ScanEventSchema, z.intersection(z.object({ kind: z.literal("DelayEvent") }).passthrough(), z.lazy(() => DelayEventSchema))]);
 
 /** A stored shipment */
 export const ShipmentSchema = z.object({

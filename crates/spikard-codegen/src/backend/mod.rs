@@ -12,6 +12,7 @@ mod ruby;
 mod rust;
 mod schema;
 mod typescript;
+mod union;
 mod view;
 
 use minijinja::Value;
@@ -254,7 +255,8 @@ struct Profile {
     extra_properties: bool,
     /// Whether a type that is not a struct can refer to a type that is declared later.
     lazy_references: bool,
-    /// Whether a union can have several variants of the same JSON type, such as two objects.
+    /// Whether the validation library chooses between variants of the same JSON type, such as two
+    /// objects. Otherwise the models do.
     any_union: bool,
     /// Whether the language can state that a value equals this one.
     literal: fn(&serde_json::Value) -> bool,
