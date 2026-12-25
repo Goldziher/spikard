@@ -71,6 +71,8 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - "scripts/ci/python/rust_coverage.py"
               - ".codecov.yml"
+              - "testing_data/bench/**"
+              - "docs/benchmarks*.md"
               - ".github/workflows/ci-rust.yaml"
             examples:
               - "crates/spikard/**"
@@ -167,7 +169,7 @@ jobs:
   # ~keep Both legs run every Rust test but one. The Linux leg runs those of the core crates once, under coverage in the dev
   # ~keep profile, and then the rest. The macOS leg runs them all in the release profile, after clippy: a macOS runner is
   # ~keep the scarcest one, so its checks share it. Neither leg runs the allocation budget, which needs a release build
-  # ~keep on x86_64 Linux: see `mise run bench:allocations`.
+  # ~keep on x86_64 Linux and runs in ci-bench.yaml.
   test:
     name: Rust test (${{ matrix.os }})
     needs: changes

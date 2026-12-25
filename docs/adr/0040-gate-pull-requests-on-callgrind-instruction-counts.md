@@ -33,7 +33,7 @@ Chosen option: "Callgrind run directly on the criterion benches, with the base c
 - **Comparison:** the median of three counts for each bench, against the first parent of the merge commit.
 - **Threshold:** 5% more instructions fail the check. A pull request that accepts a regression raises the threshold of that bench in `gate.json`, where the reviewer sees it.
 - **Route matching:** `route_matching/*` counts only the lookup in `matchit`, the crate axum finds routes with, on the routes of the `router` benches. Its threshold is also 5%, so a lookup that is 10% slower fails. `router/*` counts whole requests and covers the work Spikard adds around the lookup.
-- **Allocations:** the budget in `crates/spikard-http/tests/allocation_budget.json` is a separate hard gate without a tolerance. `mise run bench:allocations` checks it, and so does `mise run rust:test` on x86_64 Linux.
+- **Allocations:** the budget in `crates/spikard-http/tests/allocation_budget.json` is a separate hard gate without a tolerance. `mise run bench:allocations` checks it with the release profile of `Cargo.toml`, because the optimizer can remove an allocation. `mise run rust:test` includes it on x86_64 Linux.
 - **No comparison, no pass:** a listed bench that does not run, a count of zero, and an empty comparison each fail. The report states how many benches were compared.
 
 ### Gated benches
@@ -45,6 +45,7 @@ Chosen option: "Callgrind run directly on the criterion benches, with the base c
 | `extract` | `headers/20`, `cookies/5`, `query/15` |
 | `parse` | `urlencoded_10_fields/form_route`, `multipart_1kb/form_route` |
 | `serialize` | `request_data/1kb`, `response/1kb`, `problem_details/1_error` |
+| `stack` | `no_middleware`, `request_id`, `compression`, `timeout`, `jwt_auth`, `rate_limit`, `hooks_not_registered`, `hooks_registered` |
 | `validate` | `valid/1kb`, `invalid/1kb`, `parameters/valid`, `compile/body_schema` |
 
 `gate.json` is the list in effect. Adding a bench needs no new decision; removing one or raising the common threshold does.
@@ -55,7 +56,7 @@ Chosen option: "Callgrind run directly on the criterion benches, with the base c
 - Good, because the job needs no secret.
 - Bad, because the job builds the benches twice.
 - Bad, because instruction counts miss cache misses, lock contention and system calls. `bench:micro` and `bench:overhead` measure time.
-- Bad, because the `router`, `extract` and `parse` benches count whole requests, so a slowdown of a small part of one can stay below the threshold. Only route matching has a bench of its own.
+- Bad, because most benches count a whole request, so a slowdown of a small part of it can stay below the threshold. `route_matching` counts the lookup alone for that reason.
 - Bad, because `route_matching` calls `matchit` directly. If axum changes its lookup, the bench has to follow. A script test fails when the build has two versions of `matchit`, or axum no longer uses it.
 
 ### Confirmation
