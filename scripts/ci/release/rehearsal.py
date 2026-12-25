@@ -66,6 +66,7 @@ class Rehearsal(NamedTuple):
 REHEARSALS = {
     "pypi": Rehearsal(LOCAL, "install-python", "a directory index that is the only source of the package"),
     "npm": Rehearsal(LOCAL, "install-npm", "Verdaccio, which does not forward @spikard packages to npm"),
+    "npm-cli": Rehearsal(LOCAL, "install-npm", "Verdaccio, which does not forward @spikard packages to npm"),
     "npm-wasm": Rehearsal(LOCAL, "install-npm", "Verdaccio, which does not forward @spikard packages to npm"),
     "rubygems": Rehearsal(LOCAL, "install-ruby", "the gem file, installed before Bundler runs"),
     "packagist": Rehearsal(LOCAL, "install-php", "the PIE archive; Composer has no staging registry"),

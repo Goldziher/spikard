@@ -65,6 +65,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/release/release_plan.py
+      - name: Check that the plugin and its skill have the version
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: python3 scripts/sync_plugin_version.py --expect "$VERSION"
       # ~keep The same check is part of `mise run docs:check`. validate-versions below does not read prose.
       - name: Check the version in README.md and the build files alef skips
         run: python3 scripts/ci/release/version_pins.py
@@ -689,6 +693,51 @@ jobs:
         with:
           name: release-cli-${{ matrix.target }}
           path: dist/cli/*
+          if-no-files-found: error
+          retention-days: 30
+
+  package-npm-cli:
+    name: Package the npm packages of the CLI
+    needs: [prepare, build-cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-cli-*
+          path: dist/cli
+          merge-multiple: true
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: node python=3.14
+      - name: Build and pack every package
+        # ~keep Two directories: npm must serve the platform packages before the main package that depends on them.
+        run: |
+          python3 crates/spikard-cli/scripts/build_npm_packages.py --version "$VERSION" --archives dist/cli --out dist/packages
+          mkdir -p dist/npm-cli/platform dist/npm-cli/main
+          for package in dist/packages/platform/*; do
+            npm pack "./$package" --pack-destination dist/npm-cli/platform
+          done
+          npm pack ./dist/packages/main --pack-destination dist/npm-cli/main
+      # ~keep Before anything is published: the binary, the plugin and the skill have the version of the release.
+      - name: Install the packages on a clean image and list the MCP tools
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --env VERSION node:22-trixie-slim sh -euc '
+            npm install --global \
+              "/src/dist/npm-cli/platform/spikard-cli-linux-x64-gnu-$VERSION.tgz" \
+              "/src/dist/npm-cli/main/spikard-cli-$VERSION.tgz"
+            sh /src/crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
+            node /src/scripts/plugin_launchers.mjs "$VERSION"
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-npm-cli
+          path: dist/npm-cli
           if-no-files-found: error
           retention-days: 30
 
@@ -1497,6 +1546,7 @@ jobs:
       - build-ruby-source
       - build-php
       - build-cli
+      - package-npm-cli
       - build-elixir
       - package-hex
       - package-crates
@@ -1640,6 +1690,55 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         with:
           packages-dir: dist/npm/main
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+
+  publish-npm-cli:
+    name: Publish the npm packages of the CLI
+    needs: [prepare, gate]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          install: "false"
+      - uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          ignore-scripts: "true"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-npm-cli
+          path: dist/npm-cli
+      - name: Publish the platform packages
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm-cli/platform
+          npm-tag: ${{ needs.prepare.outputs.npm_tag }}
+          expected-version: ${{ needs.prepare.outputs.version }}
+      # ~keep `npm install` fails while npm does not serve the platform packages that the main package lists.
+      - name: Read the manifest of the main package
+        run: tar -xOzf dist/npm-cli/main/*.tgz package/package.json > dist/npm-cli/package.json
+      - name: Wait until npm serves every platform package
+        uses: xberg-io/actions/verify-platform-packages@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          manifest-path: dist/npm-cli/package.json
+          mode: registry
+          max-attempts: "60"
+      - name: Publish the main package
+        uses: xberg-io/actions/publish-npm@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        with:
+          packages-dir: dist/npm-cli/main
           npm-tag: ${{ needs.prepare.outputs.npm_tag }}
           expected-version: ${{ needs.prepare.outputs.version }}
 
@@ -1867,6 +1966,7 @@ jobs:
       - publish-crates
       - publish-pypi
       - publish-node
+      - publish-npm-cli
       - publish-wasm
       - publish-rubygems
       - publish-maven
@@ -2039,21 +2139,6 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/github.py ref "refs/heads/release/swift/$VERSION" "$GITHUB_SHA"
 
-  verify-binstall:
-    name: Verify cargo-binstall install
-    needs: [prepare, github-release]
-    if: ${{ github.event_name == 'push' }}
-    permissions:
-      contents: read
-    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-    with:
-      package-name: spikard-cli
-      binary-name: spikard
-      manifest-path: crates/spikard-cli
-      checkout-ref: ${{ github.sha }}
-      smoke-command: |
-        spikard --version
-
   publish-homebrew-formula:
     name: Update Homebrew formula
     needs: [prepare, github-release]
@@ -2192,6 +2277,16 @@ jobs:
           git add Formula/spikard.rb
           git commit -m "spikard $VERSION: add bottle DSL"
           git push origin HEAD
+
+  verify-cli:
+    name: Verify every install channel of the CLI
+    needs: [prepare, github-release, publish-homebrew-bottles]
+    if: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cli-distribution.yaml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
 
   verify-published:
     name: Verify the released packages

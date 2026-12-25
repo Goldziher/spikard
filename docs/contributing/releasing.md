@@ -144,6 +144,7 @@ version back. The pipeline does not use this for a final version:
   ```bash
   npm dist-tag add @spikard/node@VERSION latest
   npm dist-tag add @spikard/node-wasm@VERSION latest
+  npm dist-tag add @spikard/cli@VERSION latest
   ```
 
 - **Maven Central.** The Central Portal can hold a validated deployment until a maintainer publishes or drops it. This
@@ -190,7 +191,7 @@ contents for a version, except Hex within its short time limit.
 | Zig, C FFI and CLI archives | `gh release edit vVERSION --prerelease --notes-file FILE`, with a warning above the old text | Do not delete files: Zig, Elixir, PHP and Homebrew users download them by checksum |
 | Homebrew | Releasing the next version replaces the formula in `Goldziher/homebrew-tap` | Not needed |
 
-`PACKAGE` at npm is `@spikard/node`, each of its platform packages, and `@spikard/node-wasm`. At NuGet it is `Spikard` and
+`PACKAGE` at npm is `@spikard/node`, each of its platform packages, `@spikard/node-wasm`, and `@spikard/cli` with its platform packages. At NuGet it is `Spikard` and
 each `Spikard.runtime.*` package. The three Maven packages are `dev.spikard:spikard`, `dev.spikard:spikard-kotlin` and
 `dev.spikard:spikard-android`.
 
@@ -271,13 +272,13 @@ Each registry gets the owner `Goldziher`, the repository `spikard` and the envir
 | --- | --- | --- |
 | crates.io | Crate, Settings, Trusted Publishing | `spikard`, `spikard-cli`, `spikard-codegen`, `spikard-core`, `spikard-ffi`, `spikard-graphql`, `spikard-http` |
 | PyPI | Project, Publishing | `spikard` |
-| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm` and each package in `optionalDependencies` of `crates/spikard-node/package.json` |
+| npm | Package, Settings, Trusted publisher | `@spikard/node`, `@spikard/node-wasm`, `@spikard/cli` and each package in `optionalDependencies` of `crates/spikard-node/package.json` and `crates/spikard-cli/npm/package.json` |
 | RubyGems | Gem, Trusted publishers | `spikard` |
 | NuGet | Account `nhirschfeld`, Trusted Publishing | One policy for the package owner; it covers `Spikard` and `Spikard.runtime.*` |
 | pub.dev | Package, Admin, Automated publishing | `spikard`, with the workflow `publish-pubdev.yaml` and publishing from `workflow_dispatch` enabled |
 
 crates.io and npm accept a trusted publisher only for a package that exists. Publish the first version of a new one, such
-as the npm packages for musl, with a token.
+as the npm packages for musl or of the CLI, with a token.
 
 npm and NuGet use the stored token while it exists. After one release with trusted publishing, delete
 `NPM_TOKEN`, `NUGET_API_KEY` and any unused `CARGO_REGISTRY_TOKEN`, and revoke them at the registry.

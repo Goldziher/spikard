@@ -187,6 +187,10 @@ jobs:
           pnpm install --no-frozen-lockfile
           cargo build --release --manifest-path ../rust/Cargo.toml --bin mock-server
           pnpm test
+      - name: Install the CLI and list its MCP tools
+        run: |
+          npm install --global "@spikard/cli@$VERSION"
+          sh crates/spikard-cli/scripts/check_installation.sh "$VERSION" spikard
 
   install-ruby:
     name: Install and test the Ruby gem

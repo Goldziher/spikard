@@ -92,6 +92,7 @@ jobs:
     outputs:
       pypi: ${{ steps.check.outputs.pypi }}
       npm: ${{ steps.check.outputs.npm }}
+      npm-cli: ${{ steps.check.outputs.npm-cli }}
       npm-wasm: ${{ steps.check.outputs.npm-wasm }}
       rubygems: ${{ steps.check.outputs.rubygems }}
       packagist: ${{ steps.check.outputs.packagist }}
