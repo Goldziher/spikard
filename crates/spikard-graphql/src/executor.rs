@@ -4,6 +4,7 @@
 //! produces JSON payloads suitable for Spikard's HTTP handlers.
 
 use async_graphql::{ObjectType, Request, Schema, SchemaBuilder, SubscriptionType, Variables};
+use async_graphql_parser::types::{ExecutableDocument, Selection, SelectionSet};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -99,11 +100,12 @@ where
             ));
         }
 
-        if !self.introspection_enabled && is_introspection_query(query) {
+        let mut request = Request::new(query);
+        // ~keep A document that does not parse selects nothing; executing it reports the syntax error.
+        if !self.introspection_enabled && request.parsed_query().is_ok_and(selects_introspection) {
             return Err(GraphQLError::IntrospectionDisabled);
         }
 
-        let mut request = Request::new(query);
         if let Some(vars) = variables {
             request = request.variables(Variables::from_json(vars.clone()));
         }
@@ -134,35 +136,28 @@ where
     }
 }
 
-/// Heuristically detect whether a GraphQL query document selects an introspection
-/// field (`__schema` or `__type`) at any point in the document.
-///
-/// This is a lightweight lexical scan rather than a full GraphQL parse: it looks
-/// for the `__schema`/`__type` tokens bounded by non-identifier characters, which
-/// is sufficient to distinguish introspection field selections from unrelated
-/// identifiers containing the same substrings (e.g. a field named `mySchemaType`).
-fn is_introspection_query(query: &str) -> bool {
-    for needle in ["__schema", "__type"] {
-        let mut search_from = 0;
-        while let Some(relative_index) = query[search_from..].find(needle) {
-            let start = search_from + relative_index;
-            let end = start + needle.len();
-            let preceded_by_identifier_char = start > 0 && is_identifier_byte(query.as_bytes()[start - 1]);
-            let followed_by_identifier_char = query.as_bytes().get(end).is_some_and(|&b| is_identifier_byte(b));
-            if !preceded_by_identifier_char && !followed_by_identifier_char {
-                return true;
-            }
-            search_from = end;
-        }
-    }
-    false
+/// Whether any operation or fragment of a document selects `__schema` or `__type`.
+fn selects_introspection(document: &ExecutableDocument) -> bool {
+    let operations = document
+        .operations
+        .iter()
+        .map(|(_, operation)| &operation.node.selection_set);
+    let fragments = document.fragments.values().map(|fragment| &fragment.node.selection_set);
+    operations
+        .chain(fragments)
+        .any(|selection_set| has_introspection_field(&selection_set.node))
 }
 
-/// Whether a byte can continue a GraphQL identifier (alphanumeric or underscore).
-///
-/// Small helper to bound token matches without pulling in a regex crate.
-const fn is_identifier_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
+/// Spreads are not followed: the caller checks every fragment definition itself.
+fn has_introspection_field(selection_set: &SelectionSet) -> bool {
+    selection_set.items.iter().any(|selection| match &selection.node {
+        Selection::Field(field) => {
+            matches!(field.node.name.node.as_str(), "__schema" | "__type")
+                || has_introspection_field(&field.node.selection_set.node)
+        }
+        Selection::InlineFragment(fragment) => has_introspection_field(&fragment.node.selection_set.node),
+        Selection::FragmentSpread(_) => false,
+    })
 }
 
 #[cfg(test)]

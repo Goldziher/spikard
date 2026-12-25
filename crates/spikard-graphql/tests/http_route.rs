@@ -60,6 +60,10 @@ impl Query {
         "1"
     }
 
+    async fn echo(&self, text: String) -> String {
+        text
+    }
+
     /// The message mentions "depth" and "complex" but is not a limit rejection.
     async fn survey(&self) -> async_graphql::Result<String> {
         Err(async_graphql::Error::new("complex terrain: water depth unknown"))
@@ -352,6 +356,10 @@ async fn introspection_is_rejected_by_default_and_works_when_enabled() {
     for query in [
         "{ __schema { queryType { name } } }",
         r#"{ __type(name: "Book") { name } }"#,
+        "{ alias: __schema { queryType { name } } }",
+        "{ ... on Query { __schema { queryType { name } } } }",
+        "{ ...Meta } fragment Meta on Query { __schema { queryType { name } } }",
+        "query A { version } query B { __schema { queryType { name } } }",
     ] {
         let body = Server::with_defaults().execute(query).await;
         assert_eq!(error_code(&body), "GRAPHQL_INTROSPECTION_DISABLED", "{body}");
@@ -361,6 +369,22 @@ async fn introspection_is_rejected_by_default_and_works_when_enabled() {
         .execute("{ __schema { queryType { name } } }")
         .await;
     assert_eq!(body, json!({"data": {"__schema": {"queryType": {"name": "Query"}}}}));
+}
+
+#[tokio::test]
+async fn introspection_names_outside_a_selection_are_not_introspection() {
+    let server = Server::with_defaults();
+    for query in [
+        r#"{ echo(text: "__type") }"#,
+        "# __schema\n{ echo(text: \"__type\") }",
+        r#"{ __schema: echo(text: "__type") }"#,
+        r#"query __type { echo(text: "__type") }"#,
+    ] {
+        let body = server.execute(query).await;
+        assert!(body.get("errors").is_none(), "{query}: {body}");
+        let data = body["data"].as_object().expect("data is an object");
+        assert!(data.values().eq([&json!("__type")]), "{query}: {body}");
+    }
 }
 
 #[tokio::test]
