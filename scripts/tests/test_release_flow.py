@@ -417,7 +417,10 @@ class ReleaseManifestTests(unittest.TestCase):
         for number, entry in enumerate(self.expected):
             name = entry.pattern.replace("*", "x")
             top = "" if name.startswith(release_manifest.DART_ARTIFACT) else f"release-{number}/"
-            self.write(f"{top}{name}", str(number))
+            text = str(number)
+            if name.endswith(release_manifest.SIDECAR):
+                text = f"{hashlib.sha256(self.built(name.removesuffix('.sha256')).read_bytes()).hexdigest()}  archive\n"
+            self.write(f"{top}{name}", text)
 
     def write(self, name: str, text: str) -> Path:
         """Write one file below the artifact directory."""
@@ -493,6 +496,15 @@ class ReleaseManifestTests(unittest.TestCase):
         assert f"spikard-core-{VERSION}.crate: is empty" in errors
         assert f"spikard-{VERSION}.tar: built 2 times" in errors
         assert "release-python-old/spikard-1.2.2.tar.gz: is not expected" in errors
+
+    def test_a_checksum_file_of_another_archive_fails(self) -> None:
+        """cmd/setup of Go and PIE refuse an archive that does not match its checksum file."""
+        name = f"spikard-go-ffi-{VERSION}-macos-arm64.tar.gz"
+        self.built(name).write_text("built again", encoding="utf-8")
+        result = self.check()
+        assert result.returncode == 1
+        assert result.stderr == f"::error::{name}.sha256: does not hold the checksum of {name}\n"
+        assert not (self.root / "assets").exists()
 
     def test_an_empty_list_fails(self) -> None:
         """Neither no artifacts nor no expectation is a pass."""

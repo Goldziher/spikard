@@ -106,7 +106,8 @@ nuget = "win-arm64"
 # ---- Bindings ----------------------------------------------------------------------------------
 # tier: ADR 0026.
 # build_job: the job in publish.yaml whose matrix has one leg per target. test_job: the job that loads the
-#   artifact on each required target before anything is published; every Tier 1 binding needs one.
+#   artifact on each required target before anything is published; every Tier 1 binding needs one. The job of
+#   another binding covers all its targets.
 # matrix_names: matrix keys whose value is one of the target's names.
 # runtimes: the language versions supported. artifact_runtimes: the versions that get their own artifact, listed
 #   on the matrix axis `runtime_key`.
@@ -180,10 +181,13 @@ assets = ["{prefix}spikard_nif-v{version}-nif-{runtime}-{triple}.{library}.tar.g
 label = "Go"
 tier = 2
 build_job = "build-go-ffi"
+test_job = "test-go-setup"
 matrix_names = { platform = "native" }
 runtimes = ["1.27"]
 published_test = { job = "test-go", tool = "go" }
 glibc = "2.28"
+# ~keep The archive comes first. `[go_native]` in spikard-http.toml, from which alef-ext generates cmd/setup, repeats its
+# ~keep name and the targets; scripts/ci/go/check_native_assets.py compares them.
 # ~keep cmd/setup refuses an archive without its .sha256 file.
 assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-{native}.tar.gz.sha256"]
 

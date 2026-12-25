@@ -23,6 +23,7 @@ import changelog  # noqa: E402
 import check_platforms  # noqa: E402
 import pin_test_app  # noqa: E402
 import platforms  # noqa: E402
+import release_report  # noqa: E402
 import verify_registries  # noqa: E402
 import version_pins  # noqa: E402
 
@@ -121,6 +122,11 @@ class CheckPlatformsTests(unittest.TestCase):
             with self.subTest(job=name):
                 edit = in_job(name, without_target("aarch64-unknown-linux-musl"))
                 self.assert_rejects(check_platforms.PUBLISH, edit, "missing aarch64-unknown-linux-musl")
+
+    def test_the_go_installer_is_tested_on_every_go_target(self) -> None:
+        """Go is Tier 2 and names a test job, which covers each target of the binding."""
+        edit = in_job("test-go-setup", without_target("x86_64-pc-windows-msvc"))
+        self.assert_rejects(check_platforms.PUBLISH, edit, "test job of go: missing x86_64-pc-windows-msvc")
 
     def test_a_wrong_name_or_runtime_in_a_matrix_fails(self) -> None:
         """The RID and the PHP versions come from the file too."""
@@ -430,6 +436,15 @@ class ReleaseReportTests(unittest.TestCase):
         assert self.report({"verify": "success", "test-node": "skipped"}, ["pypi"]).returncode == 0
         assert self.report({"verify": "success", "test-node": "failure"}, ["pypi"]).returncode == 1
         assert self.report({"verify": "skipped", "test-node": "skipped"}, ["pypi"]).returncode == 1
+
+    def test_the_go_link_job_follows_the_go_registry(self) -> None:
+        """It has the gate of test-go, and is excused only with it."""
+        jobs = check_platforms.read_workflow(ROOT, check_platforms.VERIFY)["jobs"]
+        for name, registry in release_report.EXTRA_JOBS.items():
+            with self.subTest(job=name):
+                assert jobs[name]["if"] == jobs[MATRIX.registries[registry].test_job]["if"]
+                assert self.report({"verify": "success", name: "skipped"}, ["npm"]).returncode == 0
+                assert self.report({"verify": "success", name: "skipped"}, [registry]).returncode == 1
 
     def test_nothing_checked_is_not_a_pass(self) -> None:
         """No job and no registry both fail."""

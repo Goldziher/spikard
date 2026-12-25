@@ -318,6 +318,37 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: python3 scripts/ci/release/published_suite.py go "$VERSION"
 
+  # ~keep The suite of test-go needs a POSIX signal to stop its server, so it cannot run on Windows. This job installs
+  # ~keep and links the module on every platform with an archive.
+  link-go:
+    name: Install and link the Go module with cmd/setup (${{ matrix.platform }})
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.verify.outputs.go == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows-x86_64, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: go
+
+      - name: Install the released library and link a program
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/ci/go/native_setup.py released "$VERSION"
+
   test-wasm:
     name: Contract test of the WASM package (${{ matrix.os }}, Node ${{ matrix.node-version }})
     needs: [prepare, verify]
@@ -555,6 +586,7 @@ jobs:
         test-rust,
         test-elixir,
         test-go,
+        link-go,
         test-wasm,
         test-zig,
         test-java,

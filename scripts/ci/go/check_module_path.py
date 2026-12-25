@@ -37,7 +37,7 @@ GO_COORDINATE = re.compile(
     r"github\.com/!?goldziher/spikard(?P<module>/packages/go(?![\w-]))?(?![\w-])",
     re.IGNORECASE,
 )
-WRONG_TAG = re.compile(r"(?<![\w/.-])go/v[X\d${<]")
+WRONG_TAG = re.compile(r"(?:(?<![\w/.-])|(?<=tags/))go/v[X\d${<]")
 
 
 def scanned_files(root: Path) -> list[Path]:

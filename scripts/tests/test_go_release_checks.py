@@ -1,72 +1,48 @@
 """Exercise the Go module path and native archive checks against small repository trees."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
+import os
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/ci/release"))
+
+import tier_versions  # noqa: E402
+
 ROOT_MODULE = "github.com/Goldziher/spikard"
 MODULE = f"{ROOT_MODULE}/packages/go"
 
 CONFIG = """\
 [go_native]
 asset_name = "spikard-go-ffi-{version}-{platform}.tar.gz"
-targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 """
 INSTALLER = """\
 const assetNameTemplate = "spikard-go-ffi-{version}-{platform}.tar.gz"
 
 var publishedPlatforms = []string{
 \t"linux-x86_64",
+\t"linux-aarch64",
 \t"macos-arm64",
+\t"windows-x86_64",
 }
 """
 BINDING = """\
 #cgo CFLAGS: -I${SRCDIR}/include
 #cgo darwin,arm64 LDFLAGS: -L${SRCDIR}/.lib/macos-arm64 -lspikard_ffi
 #cgo linux,amd64 LDFLAGS: -L${SRCDIR}/.lib/linux-x86_64 -lspikard_ffi
-"""
-WORKFLOW = """\
-jobs:
-  build-go-ffi:
-    strategy:
-      matrix:
-        include:
-          - { os: ubuntu-latest, platform: linux-x86_64, target: x86_64-unknown-linux-gnu }
-          - { os: macos-26, platform: macos-arm64, target: aarch64-apple-darwin }
-
-    steps:
-      - with:
-          archive-name: spikard-go-ffi-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.tar.gz
-      - name: Write checksums
-        run: |
-          cd dist/go
-          for archive in *.tar.gz; do
-            sha256sum "$archive" > "$archive.sha256"
-          done
-      - uses: actions/upload-artifact@v7
-        with:
-          name: go-ffi-${{ matrix.platform }}
-          path: |
-            dist/go/*.tar.gz
-            dist/go/*.tar.gz.sha256
-
-  build-c-ffi:
-    steps: []
-"""
-PLATFORMS = """\
-[targets.x86_64-unknown-linux-gnu.names]
-native = "linux-x86_64"
-
-[targets.aarch64-apple-darwin.names]
-native = "macos-arm64"
-
-[bindings.go]
-assets = ["spikard-go-ffi-{version}-{native}.tar.gz", "spikard-go-ffi-{version}-{native}.tar.gz.sha256"]
+#cgo linux,arm64 LDFLAGS: -L${SRCDIR}/.lib/linux-aarch64 -lspikard_ffi
+#cgo windows,amd64 LDFLAGS: -L${SRCDIR}/.lib/windows-x86_64 -lspikard_ffi
 """
 
 
@@ -174,6 +150,7 @@ class ModulePathTests(CheckCase):
             "git tag go/v${VERSION}",
             "git tag go/v{{ version }}",
             "git tag go/v<version>",
+            "refs/tags/go/v$VERSION",
         ):
             with self.subTest(line=line):
                 self.write("docs/index.md", f"intro\n{line}\n")
@@ -201,123 +178,195 @@ class ModulePathTests(CheckCase):
 
 
 class NativeAssetsTests(CheckCase):
-    """Cover each place that can disagree with [go_native]."""
+    """Cover each place that can disagree with platforms.toml, against the committed workflows."""
 
     def setUp(self) -> None:
         """Create a tree in which everything agrees."""
         super().setUp()
-        module = load("check_native_assets")
-        self.check = module.check
-        self.platform_label = module.platform_label
-        self.files = {
-            module.CONFIG: CONFIG,
-            module.INSTALLER: INSTALLER,
-            module.BINDING: BINDING,
-            module.WORKFLOW: WORKFLOW,
-            module.PLATFORMS: PLATFORMS,
-        }
+        self.module = load("check_native_assets")
+        self.files = {self.module.CONFIG: CONFIG, self.module.INSTALLER: INSTALLER, self.module.BINDING: BINDING}
+        for path in (self.module.MATRIX, self.module.WORKFLOW, self.module.RELEASED_WORKFLOW):
+            self.files[path] = (ROOT / path).read_text(encoding="utf-8")
         for path, content in self.files.items():
             self.write(path, content)
 
     def errors(self) -> list[str]:
         """Run the check without its progress output."""
         with contextlib.redirect_stdout(io.StringIO()):
-            return self.check(self.root)
+            return self.module.check(self.root)
+
+    def errors_after(self, path: str, old: str, new: str, job: str = "") -> list[str]:
+        """Run the check with the first match after the start of a job replaced."""
+        text = self.files[path]
+        start = text.index(f"\n  {job}:\n") if job else 0
+        assert old in text[start:]
+        self.write(path, text[:start] + text[start:].replace(old, new, 1))
+        errors = self.errors()
+        self.write(path, text)
+        return errors
 
     def test_accepts_matching_files(self) -> None:
-        """A tree in which every place agrees has no errors."""
+        """The committed workflows agree with platforms.toml."""
         assert self.errors() == []
 
     def test_reports_each_disagreement(self) -> None:
         """Changing one place fails the check and names that place."""
-        for path, old, new, expected in (
-            ("spikard-http.toml", ', "aarch64-apple-darwin"', "", "matrix"),
-            ("packages/go/cmd/setup/native_assets.go", "-go-ffi-", "-go-", "name"),
-            ("packages/go/cmd/setup/native_assets.go", '\t"macos-arm64",\n', "", "platforms"),
-            ("packages/go/binding.go", "macos-arm64", "macos-x86_64", "link flags"),
-            (".github/workflows/publish.yaml", "platform: macos-arm64", "platform: macos", "matrix"),
-            (".github/workflows/publish.yaml", "spikard-go-ffi-", "spikard-go-v", "archive name"),
-            (".github/workflows/publish.yaml", "            dist/go/*.tar.gz.sha256\n", "", "uploads dist/go/"),
-            (".github/workflows/publish.yaml", ' > "$archive.sha256"', "", "writes a .sha256 file"),
-            ("platforms.toml", ', "spikard-go-ffi-{version}-{native}.tar.gz.sha256"', "", "assets"),
-            ("platforms.toml", "macos-arm64", "macos-aarch64", "native names"),
-            (".github/workflows/publish.yaml", "build-go-ffi:", "build-go:", "matrix"),
+        publish, released = self.module.WORKFLOW, self.module.RELEASED_WORKFLOW
+        for path, job, old, new, expected in (
+            (self.module.CONFIG, "", ', "x86_64-pc-windows-msvc"', "", "[go_native] targets"),
+            (self.module.CONFIG, "", "-go-ffi-", "-go-", "[go_native] name"),
+            (self.module.INSTALLER, "", "-go-ffi-", "-go-", "name"),
+            (self.module.INSTALLER, "", '\t"macos-arm64",\n', "", "platforms"),
+            (self.module.BINDING, "", "macos-arm64", "macos-x86_64", "link flags"),
+            (self.module.MATRIX, "", ', "spikard-go-ffi-{version}-{native}.tar.gz.sha256"', "", "assets"),
+            (publish, "build-go-ffi", "platform: macos-arm64", "platform: macos", "build-go-ffi matrix"),
+            (publish, "build-go-ffi", "archive-name: spikard-go-ffi-", "archive-name: spikard-go-v", "archive name"),
+            (publish, "build-go-ffi", "            dist/go/*.tar.gz.sha256\n", "", "macos-arm64.tar.gz.sha256"),
+            (publish, "build-go-ffi", "        run: python3", "        run: |\n          # python3", "checksum"),
+            (publish, "test-go-setup", "target: aarch64-apple-darwin", "target: other", "test-go-setup matrix"),
+            (publish, "test-go-setup", "native_setup.py staged", "native_setup.py checksum", "runs cmd/setup"),
+            (publish, "", "\n  test-go-setup:\n", "\n  other:\n", "test-go-setup"),
+            (released, "link-go", "platform: windows-x86_64", "platform: windows", "link-go matrix"),
+            (released, "link-go", "native_setup.py released", "native_setup.py staged", "runs cmd/setup"),
         ):
             with self.subTest(path=path, new=new, expected=expected):
-                assert old in self.files[path]
-                self.write(path, self.files[path].replace(old, new))
-                errors = self.errors()
-                self.write(path, self.files[path])
-                assert any(path in error or path == "spikard-http.toml" for error in errors), errors
+                errors = self.errors_after(path, old, new, job)
+                assert errors
+                assert all(path in error for error in errors) or path == self.module.MATRIX, errors
                 assert any(expected in error for error in errors), errors
-
-    def test_rejects_a_checksum_that_is_written_but_not_uploaded(self) -> None:
-        """The artifact path must cover the checksum file of every archive."""
-        old = "path: |\n            dist/go/*.tar.gz\n            dist/go/*.tar.gz.sha256\n"
-        assert old in WORKFLOW
-        self.write(".github/workflows/publish.yaml", WORKFLOW.replace(old, "path: dist/go/*.tar.gz\n"))
-
-        errors = self.errors()
-
-        assert len(errors) == 2, errors
-        assert all("build-go-ffi uploads dist/go/" in error and ".sha256: found False" in error for error in errors)
-
-    def test_rejects_a_checksum_that_only_a_comment_names(self) -> None:
-        """Comments neither write nor upload a file."""
-        workflow = WORKFLOW
-        for old, new in (
-            ('sha256sum "$archive" > "$archive.sha256"', '# TODO sha256sum "$archive" > "$archive.sha256"'),
-            ("            dist/go/*.tar.gz.sha256\n", "            # dist/go/*.tar.gz.sha256\n"),
-        ):
-            assert old in workflow
-            workflow = workflow.replace(old, new)
-        self.write(".github/workflows/publish.yaml", workflow)
-
-        errors = self.errors()
-
-        assert len(errors) == 3, errors
-        assert "writes a .sha256 file" in errors[0], errors
 
     def test_rejects_a_checksum_written_after_the_upload(self) -> None:
         """A checksum file created after the upload step is not in the artifact."""
-        start = WORKFLOW.index("      - name: Write checksums\n")
-        upload = WORKFLOW.index("      - uses: actions/upload-artifact@v7\n")
-        end = WORKFLOW.index("\n  build-c-ffi:")
-        reordered = WORKFLOW[:start] + WORKFLOW[upload:end] + WORKFLOW[start:upload] + WORKFLOW[end:]
-        self.write(".github/workflows/publish.yaml", reordered)
+        path = self.module.WORKFLOW
+        text = self.files[path]
+        start = text.index("      - name: Write the checksum file that cmd/setup requires\n")
+        upload = text.index("      - uses: actions/upload-artifact@", start)
+        end = text.index("\n  test-go-setup:", upload)
+        self.write(path, text[:start] + text[upload:end] + text[start:upload] + text[end:])
 
         errors = self.errors()
 
         assert len(errors) == 1, errors
-        assert "before upload" in errors[0], errors
+        assert "writes the checksum before the upload" in errors[0], errors
 
     def test_checks_the_other_files_when_one_is_missing(self) -> None:
         """A missing installer must not hide a workflow mismatch."""
-        (self.root / "packages/go/cmd/setup/native_assets.go").unlink()
-        self.write(".github/workflows/publish.yaml", WORKFLOW.replace("spikard-go-ffi-", "spikard-go-v"))
+        (self.root / self.module.INSTALLER).unlink()
 
-        errors = self.errors()
+        errors = self.errors_after(self.module.WORKFLOW, "archive-name: spikard-go-ffi-", "archive-name: spikard-go-v")
 
         assert len(errors) == 2, errors
         assert errors[0] == "packages/go/cmd/setup/native_assets.go does not exist"
         assert "archive name" in errors[1], errors
 
-    def test_rejects_an_empty_config(self) -> None:
-        """No configured targets is an error, not a pass."""
-        self.write("spikard-http.toml", "")
 
-        assert len(self.errors()) == 1
+class ModuleTagTests(unittest.TestCase):
+    """The release workflow creates one kind of module tag."""
 
-    def test_labels_match_alef(self) -> None:
-        """The labels equal alef's RustTarget::platform_for(Language::Go)."""
-        for triple, label in (
-            ("aarch64-unknown-linux-gnu", "linux-aarch64"),
-            ("x86_64-unknown-linux-musl", "linux-x86_64-musl"),
-            ("aarch64-apple-darwin", "macos-arm64"),
-            ("x86_64-pc-windows-msvc", "windows-x86_64"),
+    def test_the_only_tag_the_release_creates_is_the_module_tag(self) -> None:
+        """Go reads packages/go/vX.Y.Z only."""
+        text = "\n".join(
+            file.read_text(encoding="utf-8") for file in sorted((ROOT / ".github/workflows").glob("*.y*ml"))
+        )
+        assert re.findall(r"\S*refs/tags/\S*", text) == ['"refs/tags/packages/go/v$VERSION"']
+
+
+FAKE_GO = """\
+import hashlib, os, pathlib, sys, urllib.request
+command = " ".join(sys.argv[1:])
+base = os.environ.get("SPIKARD_GO_NATIVE_BASE_URL")
+with open(os.environ["GO_LOG"], "a") as log:
+    log.write(f"{command} base={'set' if base else 'unset'}\\n")
+mode = os.environ.get("GO_MODE", "")
+if sys.argv[1] == "run" and base and mode != "offline":
+    body, sidecar = (urllib.request.urlopen(f"{base}/lib.tar.gz{end}").read() for end in ("", ".sha256"))
+    if mode != "trusting" and hashlib.sha256(body).hexdigest() != sidecar.decode().split()[0]:
+        if mode == "untidy":
+            pathlib.Path("shim.go").write_text("")
+        sys.exit("Error: checksum mismatch")
+if sys.argv[1] == "build":
+    program = pathlib.Path(sys.argv[3])
+    program.write_text("#!/bin/sh\\necho " + os.environ.get("GO_PRINTS", "created and closed an App"))
+    program.chmod(0o755)
+"""
+
+
+@unittest.skipIf(os.name == "nt", "the stub of the go command is a POSIX script")
+class NativeSetupTests(CheckCase):
+    """Run native_setup.py with a stub in place of the go command."""
+
+    def setUp(self) -> None:
+        """Stage one archive with the checksum file that the script writes."""
+        super().setUp()
+        self.write("go.py", FAKE_GO)
+        self.write("bin/go", f'#!/bin/sh\nexec "{sys.executable}" "{self.root}/go.py" "$@"\n')
+        (self.root / "bin/go").chmod(0o755)
+        self.write("staged/lib.tar.gz", "an archive")
+        assert self.run_script("checksum", str(self.root / "staged/lib.tar.gz")).returncode == 0
+
+    def run_script(self, *arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:
+        """Run one command of the script."""
+        variables = {
+            **os.environ,
+            "PATH": f"{self.root}/bin{os.pathsep}{os.environ['PATH']}",
+            "GO_LOG": str(self.root / "log"),
+            **environment,
+        }
+        command = [sys.executable, str(ROOT / "scripts/ci/go/native_setup.py"), *arguments]
+        return subprocess.run(command, capture_output=True, text=True, check=False, env=variables)
+
+    def test_the_checksum_file_has_the_format_of_sha256sum(self) -> None:
+        """The digest comes first, as cmd/setup reads it."""
+        digest = hashlib.sha256(b"an archive").hexdigest()
+        text = (self.root / "staged/lib.tar.gz.sha256").read_text(encoding="utf-8")
+        assert text == f"{digest}  lib.tar.gz\n"
+
+    def test_installs_the_staged_archive_and_refuses_a_corrupted_one(self) -> None:
+        """Both downloads come from the staged directory."""
+        result = self.run_script("staged", str(self.root / "staged"))
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.count("cmd/setup requested lib.tar.gz, lib.tar.gz.sha256") == 2, result.stdout
+        assert "refused a corrupted one" in result.stdout
+
+    def test_each_way_to_fail(self) -> None:
+        """A pass needs the download, the refusal and the output of the linked program."""
+        for environment, message in (
+            ({"GO_MODE": "offline"}, "did not download an archive"),
+            ({"GO_MODE": "trusting"}, "accepted a corrupted archive"),
+            ({"GO_MODE": "untidy"}, "wrote a file although"),
+            ({"GO_PRINTS": "nothing"}, "the program did not print"),
         ):
-            with self.subTest(triple=triple):
-                assert self.platform_label(triple) == label
+            with self.subTest(environment=environment):
+                result = self.run_script("staged", str(self.root / "staged"), **environment)
+                assert result.returncode == 1
+                assert message in result.stderr, result.stderr
+
+    def test_an_empty_directory_fails(self) -> None:
+        """No archive is not a pass."""
+        (self.root / "empty").mkdir()
+        assert self.run_script("staged", str(self.root / "empty")).returncode == 1
+
+    def test_a_release_is_read_from_the_proxy_and_github(self) -> None:
+        """The module has the version of its tier, and an override of the download address is ignored."""
+        module = load("native_setup")
+        variables = {
+            "PATH": f"{self.root}/bin{os.pathsep}{os.environ['PATH']}",
+            "GO_LOG": str(self.root / "log"),
+            module.BASE_URL: "http://127.0.0.1:9",
+        }
+        tiers = dict.fromkeys(tier_versions.LANGUAGES, 2)
+        with (
+            mock.patch.dict(os.environ, variables),
+            mock.patch.object(tier_versions, "tiers", return_value=tiers),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            assert module.main(["released", "1.2.3"]) == 0, errors.getvalue()
+            assert module.main(["released", "latest"]) == 1
+        log = (self.root / "log").read_text(encoding="utf-8").splitlines()
+        assert log[0] == f"get {MODULE}@v1.2.3-rc.100 base=unset"
+        assert log[1] == f"run {MODULE}/cmd/setup -force base=unset"
+        assert len(log) == 3, log
 
 
 if __name__ == "__main__":
