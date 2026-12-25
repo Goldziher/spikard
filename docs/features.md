@@ -15,6 +15,7 @@ These features are in the Rust crates. A binding has them only where
 - Routing for every HTTP method, with path parameters: [method router test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/server_method_router_additional_behavior.rs)
 - Extraction of path, query, header, cookie and body values: [request extraction test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/request_extraction_full.rs)
 - Validation of parameters and JSON bodies: [parameter test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/parameters_full.rs), [validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/validation_coverage.rs)
+- Validation of JSON responses against the response schema of the route, off by default: [response validation test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/response_validation.rs), [modes](concepts/validation.md#response-validation)
 - RFC 9457 problem responses: [error reference](reference/errors.md), [error mapper test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-core/tests/error_mapper.rs)
 - Dependency injection with values and factories: [injection test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/di_integration.rs), [guide](guides/dependency-injection.md)
 - Lifecycle hooks that run on every route: [hook test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/route_lifecycle_hooks.rs)
