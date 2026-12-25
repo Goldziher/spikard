@@ -131,7 +131,7 @@ jobs:
         if: matrix.suite == 'test'
         uses: xberg-io/actions/setup-mise@v1
         with:
-          tools: github:Goldziher/poly
+          tools: github:polylint/polylint
 
       - name: Run clippy and format check
         if: matrix.suite == 'lint'

@@ -216,7 +216,7 @@ jobs:
         if: matrix.language == 'php'
         uses: xberg-io/actions/setup-mise@v1
         with:
-          tools: github:Goldziher/poly
+          tools: github:polylint/polylint
 
       - name: Run binding check
         if: matrix.language != 'swift'

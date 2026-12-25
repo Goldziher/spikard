@@ -157,7 +157,7 @@ jobs:
       - name: Install poly
         uses: xberg-io/actions/setup-mise@v1
         with:
-          tools: github:Goldziher/poly
+          tools: github:polylint/polylint
 
       # ~keep alef:verify re-runs the generated-file formatters to reproduce the committed
       # bytes, so it must run with poly AND the language toolchains (JDK, clang-format, shfmt,
