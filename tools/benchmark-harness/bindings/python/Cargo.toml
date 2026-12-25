@@ -50,3 +50,6 @@ ignored = ["axum", "serde", "serde_json", "spikard-core", "spikard-graphql", "sp
 dbg_macro = "deny"
 print_stderr = "deny"
 print_stdout = "deny"
+
+[lints.cargo]
+unused_dependencies = "allow"
