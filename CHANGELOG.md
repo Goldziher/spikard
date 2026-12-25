@@ -62,6 +62,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - JSON-RPC: `params` are validated against the request schema of the route. A failure answers `-32602` with the problem document as an object in `error.data.details`. The declared dependencies of the route are injected, and a 4xx or 5xx response from a handler is an error instead of a result.
 - JSON-RPC: the content type of a request is compared by media type, and the request data of a method call always has the content type `application/json`.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
+- `spikard generate` writes the same output on every run. The order of AsyncAPI, GraphQL, Protobuf and OpenRPC types, PHP controllers and Zod schemas changed from run to run.
+- `spikard generate openapi` for TypeScript declares Zod schemas that refer to each other in a cycle; it left them out. A component that is not an object keeps its type instead of `z.unknown()`.
+- `spikard generate openapi` names a handler without an `operationId` in snake case, so a path such as `/user-profiles` gives a valid name in Python, TypeScript and Elixir.
+- `spikard generate protobuf` stops when an `--include` directory does not exist. Before, it left out the imported types without an error.
 - WebSocket message content and close reasons no longer reach the logs.
 - PHP: `App::run()` starts the server; the native function it calls was missing. The raw request body is no longer passed to PHP, where a body of a few MiB exceeded `memory_limit`.
 - `UploadFile` keeps its `content` when it is deserialized; it was always empty. Content marked `content_encoding: "base64"` is decoded. `content` is still left out of serialized output.
