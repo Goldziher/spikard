@@ -307,6 +307,8 @@ fn run_check(project_dir: &Path, check: &CheckSpec, tools: &[ToolStatus]) -> Che
     match Command::new(tool_path)
         .args(check.args)
         .current_dir(project_dir)
+        // The checks run code of the project, and their output goes back to the MCP client.
+        .env_remove(crate::MCP_TOKEN_VARIABLE)
         .output()
     {
         Ok(output) if output.status.success() => CheckOutcome::Passed,

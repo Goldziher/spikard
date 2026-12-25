@@ -4,8 +4,10 @@
 //! the JSON document that the matching MCP tool returns.
 
 use crate::doctor::{CheckOutcome, DoctorReport};
+#[cfg(feature = "mcp-http")]
+use crate::mcp::{BearerToken, TokenError};
 #[cfg(feature = "mcp")]
-use crate::mcp::McpServerError;
+use crate::mcp::{ListenAddress, McpServerError, NonLoopbackHost};
 #[cfg(feature = "mcp")]
 use crate::operations::Transport;
 use crate::operations::{
@@ -22,6 +24,8 @@ use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt::{self, Write};
 use std::io;
+#[cfg(feature = "mcp")]
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use thiserror::Error;
@@ -99,13 +103,28 @@ struct McpArgs {
     #[arg(long, value_enum, default_value_t)]
     transport: Transport,
 
-    /// Host to bind when using HTTP transport
-    #[arg(long, default_value = "127.0.0.1")]
-    host: String,
+    /// IP address to listen on with the HTTP transport, or `localhost`
+    ///
+    /// The endpoint is `/mcp`. Every request needs the bearer token in `SPIKARD_MCP_TOKEN`. Without this
+    /// variable the server generates a token for the run and prints it to stderr.
+    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST), value_parser = parse_host)]
+    host: IpAddr,
 
-    /// Port to bind when using HTTP transport
+    /// Allow a `--host` that other machines can reach. The traffic, including the token, is not encrypted
+    #[arg(long)]
+    allow_non_loopback: bool,
+
+    /// Port to listen on with the HTTP transport
     #[arg(long, default_value_t = 3001)]
     port: u16,
+}
+
+#[cfg(feature = "mcp")]
+fn parse_host(host: &str) -> Result<IpAddr, &'static str> {
+    if host.eq_ignore_ascii_case("localhost") {
+        return Ok(Ipv4Addr::LOCALHOST.into());
+    }
+    host.parse().map_err(|_| "expected an IP address or `localhost`")
 }
 
 #[derive(Subcommand, Debug)]
@@ -175,8 +194,18 @@ pub enum CliError {
     #[error("HTTP transport requires the 'mcp-http' feature; cannot listen on {address}")]
     NoHttpTransport {
         /// Requested address
-        address: String,
+        address: ListenAddress,
     },
+
+    /// Other machines could reach the MCP server
+    #[cfg(feature = "mcp")]
+    #[error(transparent)]
+    NonLoopbackHost(#[from] NonLoopbackHost),
+
+    /// There is no usable token for the HTTP transport
+    #[cfg(feature = "mcp-http")]
+    #[error(transparent)]
+    Token(#[from] TokenError),
 
     /// The process cannot start its async runtime
     #[cfg(feature = "mcp")]
@@ -220,6 +249,7 @@ impl CliError {
 
     /// Describe the failure for a program.
     #[must_use]
+    #[allow(clippy::match_same_arms, reason = "a feature gate applies to a whole arm")]
     pub fn report(&self) -> ErrorReport {
         let code = match self {
             Self::Operation(error) => return error.report(),
@@ -229,13 +259,23 @@ impl CliError {
                 ..
             } => ErrorCode::NoProjectRoot,
             Self::Arguments(_) => ErrorCode::UsageError,
+            #[cfg(feature = "mcp")]
+            Self::NonLoopbackHost(_) => ErrorCode::UsageError,
+            #[cfg(feature = "mcp-http")]
+            Self::Token(TokenError::Unusable) => ErrorCode::UsageError,
             #[cfg(all(feature = "mcp", not(feature = "mcp-http")))]
             Self::NoHttpTransport { .. } => ErrorCode::UsageError,
             _ => ErrorCode::InternalError,
         };
-        let hint = match code {
-            ErrorCode::NoProjectRoot => {
-                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.".to_string())
+        let hint = match self {
+            #[cfg(feature = "mcp")]
+            Self::NonLoopbackHost(_) => Some("Pass --allow-non-loopback if other machines should reach the server."),
+            #[cfg(feature = "mcp-http")]
+            Self::Token(TokenError::Unusable) => {
+                Some("Set a longer token, or unset the variable to have one generated for the run.")
+            }
+            _ if code == ErrorCode::NoProjectRoot => {
+                Some("Pass --root <directory>, or create an empty spikard.toml in the root of the project.")
             }
             _ => None,
         };
@@ -248,7 +288,7 @@ impl CliError {
                 _ => operations::sources(self),
             },
             location: None,
-            hint,
+            hint: hint.map(ToString::to_string),
         }
     }
 }
@@ -460,8 +500,7 @@ fn serve_mcp(root: Option<&Path>, args: &McpArgs) -> Result<(), CliError> {
         Some(root) => Workspace::at(root),
         None => Workspace::discover(&current_directory()?),
     };
-    let runtime = tokio::runtime::Runtime::new().map_err(CliError::Runtime)?;
-    let result = match args.transport {
+    match args.transport {
         Transport::Stdio => {
             let workspace = match workspace {
                 Ok(workspace) => Some(workspace),
@@ -469,30 +508,52 @@ fn serve_mcp(root: Option<&Path>, args: &McpArgs) -> Result<(), CliError> {
                 Err(WorkspaceError::NoProjectRoot { .. }) => None,
                 Err(error) => return Err(error.into()),
             };
-            runtime
-                .block_on(crate::mcp::start_mcp_server(workspace))
-                .map_err(|source| CliError::Serve {
-                    transport: "stdio".to_string(),
-                    source,
-                })
+            serve("stdio".to_string(), crate::mcp::start_mcp_server(workspace))
         }
         Transport::Http => {
-            let address = format!("{}:{}", args.host, args.port);
-            #[cfg(not(feature = "mcp-http"))]
-            {
-                Err(CliError::NoHttpTransport { address })
-            }
-            #[cfg(feature = "mcp-http")]
-            {
-                runtime
-                    .block_on(crate::mcp::start_mcp_server_http(workspace?, &args.host, args.port))
-                    .map_err(|source| CliError::Serve {
-                        transport: format!("http://{address}"),
-                        source,
-                    })
-            }
+            let address = if args.allow_non_loopback {
+                ListenAddress::reachable(args.host, args.port)
+            } else {
+                ListenAddress::loopback(args.host, args.port)?
+            };
+            serve_mcp_http(workspace, address)
         }
+    }
+}
+
+#[cfg(all(feature = "mcp", not(feature = "mcp-http")))]
+#[allow(clippy::needless_pass_by_value, reason = "the same signature as with the feature")]
+fn serve_mcp_http(_workspace: Result<Workspace, WorkspaceError>, address: ListenAddress) -> Result<(), CliError> {
+    Err(CliError::NoHttpTransport { address })
+}
+
+#[cfg(feature = "mcp-http")]
+fn serve_mcp_http(workspace: Result<Workspace, WorkspaceError>, address: ListenAddress) -> Result<(), CliError> {
+    let workspace = workspace?;
+    let token = if let Some(token) = BearerToken::from_environment()? {
+        token
+    } else {
+        let token = BearerToken::generate()?;
+        emit_error(&format!(
+            "Bearer token of this run (set {} to choose one): {}",
+            crate::MCP_TOKEN_VARIABLE,
+            token.reveal()
+        ));
+        token
     };
+    serve(
+        format!("http://{address}"),
+        crate::mcp::start_mcp_server_http(workspace, address, token),
+    )
+}
+
+/// Run a server until it stops.
+#[cfg(feature = "mcp")]
+fn serve(transport: String, server: impl Future<Output = Result<(), McpServerError>>) -> Result<(), CliError> {
+    let runtime = tokio::runtime::Runtime::new().map_err(CliError::Runtime)?;
+    let result = runtime
+        .block_on(server)
+        .map_err(|source| CliError::Serve { transport, source });
     // Dropping the runtime would wait for the thread that reads stdin until the client closes it.
     runtime.shutdown_background();
     result

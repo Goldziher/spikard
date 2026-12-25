@@ -42,9 +42,9 @@ name = "spikard"
 path = "src/main.rs"
 
 [features]
-default = ["mcp"]
+default = ["mcp-http"]
 mcp = ["dep:rmcp"]
-mcp-http = ["mcp", "rmcp/transport-streamable-http-server"]
+mcp-http = ["mcp", "dep:getrandom", "dep:subtle", "rmcp/transport-streamable-http-server"]
 all = ["mcp", "mcp-http"]
 
 [dependencies]
@@ -54,6 +54,7 @@ axum.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
 clap_mangen.workspace = true
+getrandom = { version = "0.4", features = ["std"], optional = true }
 graphql-parser = "0.4"         # GraphQL SDL parsing
 heck = "0.5"                   # For case conversion (snake_case, PascalCase)
 openapiv3 = "2.2"
@@ -70,6 +71,7 @@ serde_json.workspace = true
 spikard.workspace = true
 spikard-codegen = { workspace = true }
 spikard-http = { workspace = true }
+subtle = { version = "2.6", optional = true }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

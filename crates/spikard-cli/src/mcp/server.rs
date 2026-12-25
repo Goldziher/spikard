@@ -18,9 +18,6 @@ use rmcp::{
     transport::stdio,
 };
 
-#[cfg(feature = "mcp-http")]
-use rmcp::transport::streamable_http_server::{StreamableHttpService, session::local::LocalSessionManager};
-
 use crate::workspace::{Workspace, WorkspaceError};
 use std::sync::Arc;
 use tokio::sync::{Notify, watch};
@@ -45,7 +42,7 @@ pub enum McpServerError {
 }
 
 impl McpServerError {
-    fn transport(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
+    pub(super) fn transport(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
         Self::Transport(error.into())
     }
 }
@@ -428,36 +425,6 @@ pub async fn start_mcp_server(workspace: Option<Workspace>) -> Result<(), McpSer
     }
     service.waiting().await.map_err(McpServerError::transport)?;
     Ok(())
-}
-
-/// Start the MCP server over HTTP stream transport.
-///
-/// # Errors
-///
-/// Returns an error if the transport cannot start or fails while serving.
-#[cfg(feature = "mcp-http")]
-pub async fn start_mcp_server_http(
-    workspace: Workspace,
-    host: impl AsRef<str>,
-    port: u16,
-) -> Result<(), McpServerError> {
-    use axum::Router;
-    use std::net::SocketAddr;
-
-    let http_service = StreamableHttpService::new(
-        move || Ok(SpikardMcp::new(workspace.clone())),
-        LocalSessionManager::default().into(),
-        Default::default(),
-    );
-    let router = Router::new().nest_service("/mcp", http_service);
-
-    let addr: SocketAddr = format!("{}:{}", host.as_ref(), port)
-        .parse()
-        .map_err(|error| McpServerError::transport(format!("Invalid address: {error}")))?;
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .map_err(McpServerError::transport)?;
-    axum::serve(listener, router).await.map_err(McpServerError::transport)
 }
 
 #[cfg(test)]
