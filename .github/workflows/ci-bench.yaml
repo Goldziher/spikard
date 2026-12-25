@@ -262,9 +262,11 @@ jobs:
         with:
           tools: python uv node pnpm ruby oha github:polylint/polylint
 
+      # ~keep The commands of bench:apps:generate without alef:replace, which needs Elixir and never changes e2e/bench.
       - name: Require the committed apps to be up to date
         run: |
-          mise run bench:apps:generate
+          cargo run -p spikard-alef --release -- cache clear
+          cargo run -p spikard-alef --release -- e2e generate
           git add --intent-to-add e2e/bench
           git diff --exit-code -- e2e/bench
 
