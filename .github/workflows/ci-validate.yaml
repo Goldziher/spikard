@@ -219,12 +219,27 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run docs:tasks:check
 
+  # ~keep docs.yaml runs the same check before it deploys, but only after the merge. It is here and not in ci-docs.yaml,
+  # ~keep which has no ci-ok job, so that a finding blocks the merge.
+  prose:
+    name: Lint prose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup textlint
+        uses: xberg-io/actions/setup-textlint@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+
+      - name: Run textlint
+        run: scripts/ci/docs/textlint.sh
+
   # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
   # ~keep fails when one is missing.
   ci-ok:
     name: ci-ok (validate)
     if: always()
-    needs: [changes, validate, policy]
+    needs: [changes, validate, policy, prose]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

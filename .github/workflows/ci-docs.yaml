@@ -33,20 +33,6 @@ jobs:
       - name: Check cited paths, feature links and comparison sources
         run: mise run docs:claims:check
 
-  # ~keep docs.yaml runs the same check before it deploys, but only after the merge.
-  prose:
-    name: Lint prose
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup textlint
-        uses: xberg-io/actions/setup-textlint@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
-
-      - name: Run textlint
-        run: scripts/ci/docs/textlint.sh
-
   build:
     name: Build documentation
     runs-on: ubuntu-latest
