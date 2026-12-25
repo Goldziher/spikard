@@ -260,7 +260,7 @@ fn template(language: Language) -> String {
 }
 
 fn render_view(environment: &Environment<'_>, template: &str, view: &View) -> Result<String, minijinja::Error> {
-    environment.render_str(template, Value::from_serialize(view))
+    environment.render_str(template, Value::from(minijinja::value::Serde(view)))
 }
 
 /// The sources of all documents, rendered in `language` and parsed again.
