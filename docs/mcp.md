@@ -154,7 +154,9 @@ A tool that writes files plans every file first and returns the plan with one ac
 | `conflict` | Spikard did not generate the file. The run stops before the first write. |
 | `overwrite-forced` | `force` replaces a file that would be skipped or be a conflict. |
 
-`dry_run` returns the plan and writes nothing. `force` replaces files that are not Spikard's. A generator
+`dry_run` returns the plan and writes nothing. The `generate_*` tools also take `check`, which
+fails with the code `stale_output` if a run would change a file, and `diff`, which returns the changes as a patch.
+Neither writes a file. `output` of `generate_openapi` is a directory. `force` replaces files that are not Spikard's. A generator
 without an output path returns the code in `inline_code`, and `warnings` lists what needs a look although
 the run succeeded.
 
