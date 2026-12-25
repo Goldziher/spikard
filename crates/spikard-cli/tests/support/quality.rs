@@ -560,7 +560,8 @@ impl QualityValidator {
                 self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
             }
             TargetLanguage::TypeScript => {
-                let project = self.write_temp_typescript_project("import \"./api/handlers.js\";\n")?;
+                let project =
+                    self.write_temp_typescript_project("import \"./api/handlers.js\";\nimport \"./api/client.js\";\n")?;
                 copy_files(directory, &project.workdir.path().join("api"))?;
                 let config = project.config_path.to_string_lossy();
                 self.run_tool_in_dir(
@@ -577,7 +578,15 @@ impl QualityValidator {
                 let _guard = cargo_lock_guard();
                 self.run_tool_in_dir(
                     "cargo",
-                    &["clippy", "--manifest-path", &manifest, "--", "-D", "warnings"],
+                    &[
+                        "clippy",
+                        "--all-targets",
+                        "--manifest-path",
+                        &manifest,
+                        "--",
+                        "-D",
+                        "warnings",
+                    ],
                     project.workdir.path(),
                     "",
                 )

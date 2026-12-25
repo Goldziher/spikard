@@ -985,7 +985,8 @@ service UserService {
                 let names: Vec<_> = assets.iter().map(|asset| asset.path.clone()).collect();
                 assert_eq!(
                     names,
-                    ["mod.rs", "models.rs", "routes.rs", "handlers.rs"].map(|name| output_path.join(name))
+                    ["mod", "models", "routes", "handlers", "client", "tests"]
+                        .map(|name| output_path.join(format!("{name}.rs")))
                 );
                 let code: String = names.iter().map(|path| fs::read_to_string(path).unwrap()).collect();
                 QualityValidator::new(TargetLanguage::Rust)
