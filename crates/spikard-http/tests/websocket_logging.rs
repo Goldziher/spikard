@@ -79,7 +79,8 @@ async fn frame_event_has_size_and_no_payload() {
     let invalid_json = format!("{{ not json {SENTINEL}");
     socket.send_text(&invalid_json).await;
     let reply: Value = socket.receive_json().await;
-    assert_eq!(reply, json!({ "type": "error", "message": "Invalid JSON" }));
+    assert_eq!(reply["code"], "bad_request");
+    assert!(!reply.to_string().contains(SENTINEL), "{reply}");
 
     socket
         .send_message(WsMessage::Close(Some(CloseFrame {
