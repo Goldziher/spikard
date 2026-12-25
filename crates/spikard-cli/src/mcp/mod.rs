@@ -1,7 +1,6 @@
 //! Model Context Protocol server for Spikard's codegen-first workflows.
 
 mod errors;
-mod params;
 mod server;
 
 pub use server::{SpikardMcp, start_mcp_server};

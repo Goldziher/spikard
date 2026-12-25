@@ -29,6 +29,18 @@ pub enum SupportTier {
     Experimental,
 }
 
+impl SupportTier {
+    /// Name of the tier in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Preview => "preview",
+            Self::Experimental => "experimental",
+        }
+    }
+}
+
 /// Where the package of one language is published.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackageCoordinate {

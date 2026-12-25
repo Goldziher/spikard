@@ -5,22 +5,13 @@
 //! project's own directories first and from `PATH` second, never from a path fixed when the
 //! `spikard` binary was built.
 
-use crate::codegen::TargetLanguage;
-use serde::Serialize;
+use crate::operations::Language;
+use clap::Args;
+use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use thiserror::Error;
-
-/// Languages the doctor knows, in report order.
-const LANGUAGES: [TargetLanguage; 6] = [
-    TargetLanguage::Python,
-    TargetLanguage::TypeScript,
-    TargetLanguage::Rust,
-    TargetLanguage::Ruby,
-    TargetLanguage::Php,
-    TargetLanguage::Elixir,
-];
 
 /// Directories of a project that hold project-local executables.
 const PROJECT_BIN_DIRS: [&str; 4] = [".venv/bin", ".venv/Scripts", "node_modules/.bin", "vendor/bin"];
@@ -59,17 +50,37 @@ pub enum DoctorError {
     NoLanguageDetected { path: PathBuf },
 }
 
-/// What the doctor should inspect.
-#[derive(Debug, Clone)]
+/// Find the language tools of a project and run its checks.
+#[derive(Debug, Clone, Args, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct DoctorRequest {
     /// Root of the project to check
-    pub project_dir: PathBuf,
-    /// Languages to check; empty means every language with a manifest in the project
-    pub languages: Vec<TargetLanguage>,
+    #[arg(long = "dir", short = 'd', default_value_os_t = default_directory())]
+    #[serde(default = "default_directory")]
+    pub directory: PathBuf,
+
+    /// Language to check (default: every language with a manifest in the project). Repeat for multiple.
+    #[arg(long = "lang", short = 'l', value_enum)]
+    #[serde(default)]
+    pub languages: Vec<Language>,
+}
+
+fn default_directory() -> PathBuf {
+    PathBuf::from(".")
 }
 
 /// A tool the doctor looked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct ToolStatus {
     /// Executable name
     pub name: String,
@@ -80,6 +91,11 @@ pub struct ToolStatus {
 /// Result of one check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case", tag = "status")]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub enum CheckOutcome {
     /// The tool ran and succeeded
     Passed,
@@ -97,6 +113,11 @@ pub enum CheckOutcome {
 
 /// One toolchain check and its result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct CheckReport {
     /// Command line of the check, relative to the project root
     pub command: String,
@@ -107,9 +128,14 @@ pub struct CheckReport {
 
 /// Tools and checks of one language.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct LanguageReport {
-    /// Language name as accepted by `--lang`
-    pub language: String,
+    /// Language that was checked
+    pub language: Language,
     /// Tools the doctor looked for
     pub tools: Vec<ToolStatus>,
     /// Checks of this language
@@ -118,6 +144,11 @@ pub struct LanguageReport {
 
 /// Report over all inspected languages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "mcp",
+    derive(rmcp::schemars::JsonSchema),
+    schemars(crate = "rmcp::schemars")
+)]
 pub struct DoctorReport {
     /// Project root that was checked
     pub project_dir: PathBuf,
@@ -201,13 +232,13 @@ pub fn run(request: &DoctorRequest) -> Result<DoctorReport, DoctorError> {
 
 fn run_with_path(request: &DoctorRequest, search_path: Option<&OsStr>) -> Result<DoctorReport, DoctorError> {
     // An absolute root keeps project-local tools valid after the working directory changes.
-    let project_dir = std::path::absolute(&request.project_dir).unwrap_or_else(|_| request.project_dir.clone());
+    let project_dir = std::path::absolute(&request.directory).unwrap_or_else(|_| request.directory.clone());
     if !project_dir.is_dir() {
         return Err(DoctorError::NotADirectory { path: project_dir });
     }
 
     let languages = if request.languages.is_empty() {
-        LANGUAGES
+        Language::ALL
             .into_iter()
             .filter(|language| project_dir.join(manifest_file(*language)).is_file())
             .collect()
@@ -225,7 +256,7 @@ fn run_with_path(request: &DoctorRequest, search_path: Option<&OsStr>) -> Result
     Ok(DoctorReport { project_dir, languages })
 }
 
-fn inspect_language(project_dir: &Path, language: TargetLanguage, search_path: Option<&OsStr>) -> LanguageReport {
+fn inspect_language(project_dir: &Path, language: Language, search_path: Option<&OsStr>) -> LanguageReport {
     let tools: Vec<ToolStatus> = language_tools(language)
         .iter()
         .map(|name| ToolStatus {
@@ -243,7 +274,7 @@ fn inspect_language(project_dir: &Path, language: TargetLanguage, search_path: O
         .collect();
 
     LanguageReport {
-        language: language_id(language).to_string(),
+        language,
         tools,
         checks,
     }
@@ -334,63 +365,52 @@ fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
-const fn language_id(language: TargetLanguage) -> &'static str {
+const fn manifest_file(language: Language) -> &'static str {
     match language {
-        TargetLanguage::Python => "python",
-        TargetLanguage::TypeScript => "typescript",
-        TargetLanguage::Rust => "rust",
-        TargetLanguage::Ruby => "ruby",
-        TargetLanguage::Php => "php",
-        TargetLanguage::Elixir => "elixir",
+        Language::Python => "pyproject.toml",
+        Language::TypeScript => "package.json",
+        Language::Rust => "Cargo.toml",
+        Language::Ruby => "Gemfile",
+        Language::Php => "composer.json",
+        Language::Elixir => "mix.exs",
     }
 }
 
-const fn manifest_file(language: TargetLanguage) -> &'static str {
+const fn language_tools(language: Language) -> &'static [&'static str] {
     match language {
-        TargetLanguage::Python => "pyproject.toml",
-        TargetLanguage::TypeScript => "package.json",
-        TargetLanguage::Rust => "Cargo.toml",
-        TargetLanguage::Ruby => "Gemfile",
-        TargetLanguage::Php => "composer.json",
-        TargetLanguage::Elixir => "mix.exs",
+        Language::Python => &["python3", "pyrefly", "ruff"],
+        Language::TypeScript => &["node", "tsc"],
+        Language::Rust => &["cargo"],
+        Language::Ruby => &["ruby", "bundle"],
+        Language::Php => &["php", "composer", "phpstan"],
+        Language::Elixir => &["elixir", "mix"],
     }
 }
 
-const fn language_tools(language: TargetLanguage) -> &'static [&'static str] {
+fn language_checks(language: Language) -> Vec<CheckSpec> {
     match language {
-        TargetLanguage::Python => &["python3", "pyrefly", "ruff"],
-        TargetLanguage::TypeScript => &["node", "tsc"],
-        TargetLanguage::Rust => &["cargo"],
-        TargetLanguage::Ruby => &["ruby", "bundle"],
-        TargetLanguage::Php => &["php", "composer", "phpstan"],
-        TargetLanguage::Elixir => &["elixir", "mix"],
-    }
-}
-
-fn language_checks(language: TargetLanguage) -> Vec<CheckSpec> {
-    match language {
-        TargetLanguage::Python => vec![
+        Language::Python => vec![
             CheckSpec::new("python3", &["-c", PYTHON_SYNTAX_SCRIPT]).displayed_as("(parse every .py file)"),
             CheckSpec::new("pyrefly", &["check"]),
             CheckSpec::new("ruff", &["check", "."]),
         ],
-        TargetLanguage::TypeScript => {
+        Language::TypeScript => {
             vec![CheckSpec::new("tsc", &["--noEmit"]).configured_by(&["tsconfig.json"])]
         }
-        TargetLanguage::Rust => vec![
+        Language::Rust => vec![
             CheckSpec::new("cargo", &["check", "--all-targets"]),
             CheckSpec::new("cargo", &["clippy", "--all-targets", "--", "-D", "warnings"]),
         ],
-        TargetLanguage::Ruby => vec![
+        Language::Ruby => vec![
             CheckSpec::new("bundle", &["exec", "steep", "check"]).configured_by(&["Steepfile"]),
             CheckSpec::new("bundle", &["exec", "rubocop"]).configured_by(&[".rubocop.yml"]),
         ],
-        TargetLanguage::Php => vec![
+        Language::Php => vec![
             CheckSpec::new("composer", &["validate", "--no-interaction"]),
             CheckSpec::new("phpstan", &["analyse", "--no-progress"])
                 .configured_by(&["phpstan.neon", "phpstan.neon.dist"]),
         ],
-        TargetLanguage::Elixir => vec![
+        Language::Elixir => vec![
             CheckSpec::new("mix", &["compile", "--warnings-as-errors"]),
             CheckSpec::new("mix", &["format", "--check-formatted"]),
         ],
@@ -405,7 +425,7 @@ mod tests {
 
     fn request(project_dir: &Path) -> DoctorRequest {
         DoctorRequest {
-            project_dir: project_dir.to_path_buf(),
+            directory: project_dir.to_path_buf(),
             languages: Vec::new(),
         }
     }
@@ -421,7 +441,7 @@ mod tests {
 
     #[test]
     fn every_check_uses_a_tool_that_is_reported() {
-        for language in LANGUAGES {
+        for language in Language::ALL {
             for check in language_checks(language) {
                 assert!(
                     language_tools(language).contains(&check.tool),
@@ -440,7 +460,7 @@ mod tests {
         let report = run_with_path(&request(project.path()), None).expect("doctor should report");
 
         assert_eq!(report.languages.len(), 1);
-        assert_eq!(report.languages[0].language, "elixir");
+        assert_eq!(report.languages[0].language, Language::Elixir);
         assert!(report.languages[0].tools.iter().all(|tool| tool.path.is_none()));
         assert_eq!(report.checks_run(), 0);
         assert!(!report.is_healthy());
