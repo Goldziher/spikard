@@ -902,7 +902,7 @@ mod tests {
         for rpc_mode in [RpcMode::Unary, RpcMode::ServerStreaming] {
             for (body, cause) in [
                 (declared_length.clone(), "exceeds maximum allowed size"),
-                (Bytes::from(inflated.clone()), "Decompressed message size 1000"),
+                (Bytes::from(inflated.clone()), "Decompressed message exceeds maximum allowed size"),
             ] {
                 let mut registry = GrpcRegistry::new();
                 registry.register_service("test.EchoService", Arc::new(EchoHandler), rpc_mode);
