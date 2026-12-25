@@ -9,10 +9,10 @@ use axum::routing::{get, post};
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig,
-    JwtConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route, RouteMetadata,
-    RouterBuilder, ServerConfig, SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler,
-    WebSocketHandler, WebSocketState,
+    ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CorsConfig, Error, Handler, HandlerResult, HttpResponse,
+    JsonRpcConfig, JwtConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, RequestIdConfig, Route,
+    RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig,
+    StaticResponseHandler, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -34,7 +34,7 @@ impl Handler for OkHandler {
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         Some(SseEvent::new(json!({"message": "hello"})))
     }
 }
@@ -42,8 +42,8 @@ impl SseEventProducer for OneEvent {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
@@ -106,8 +106,8 @@ fn router(config: ServerConfig, static_dir: &std::path::Path) -> axum::Router {
         builder.route(route, metadata, handler).expect("route path");
     }
     builder
-        .sse("/events", SseState::new(OneEvent))
-        .websocket("/ws", WebSocketState::new(Echo))
+        .sse(SseRoute::new("/events", |_: SseContext| async { Ok(OneEvent) }))
+        .websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }))
         .attach(attached);
     builder.build().expect("router").into_router()
 }

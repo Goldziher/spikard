@@ -10,9 +10,9 @@ use bytes::Bytes;
 use futures::StreamExt;
 use serde_json::{Value, json};
 use spikard_http::{
-    ByteStream, EventStream, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, RouteMetadata,
-    RouterBuilder, Server, ServerConfig, ServerHandle, SseEvent, SseEventProducer, SseState, StreamError,
-    WebSocketHandler, WebSocketState,
+    ByteStream, Error, EventStream, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route,
+    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute,
+    StreamError, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::{Future, pending};
 use std::pin::Pin;
@@ -87,10 +87,11 @@ impl Handler for Flood {
 }
 
 /// Sends `count` events, one every 50 ms, and then ends or falls silent.
+#[derive(Clone)]
 struct Ticker {
     count: usize,
     ends: bool,
-    sent: AtomicUsize,
+    sent: usize,
     disconnects: Arc<AtomicUsize>,
 }
 
@@ -99,15 +100,16 @@ impl Ticker {
         Self {
             count,
             ends,
-            sent: AtomicUsize::new(0),
+            sent: 0,
             disconnects: Arc::default(),
         }
     }
 }
 
 impl SseEventProducer for Ticker {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let index = self.sent.fetch_add(1, Ordering::SeqCst);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let index = self.sent;
+        self.sent += 1;
         if index < self.count {
             sleep(Duration::from_millis(50)).await;
             return Some(SseEvent::new(json!({"tick": index})));
@@ -118,7 +120,7 @@ impl SseEventProducer for Ticker {
         None
     }
 
-    async fn on_disconnect(&self) {
+    async fn on_disconnect(&mut self) {
         self.disconnects.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -126,8 +128,8 @@ impl SseEventProducer for Ticker {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
@@ -159,7 +161,10 @@ fn items(config: ServerConfig, answer: impl Handler + 'static, route_idle_ms: Op
 
 fn events(config: ServerConfig, producer: Ticker) -> RouterBuilder {
     let mut builder = RouterBuilder::new(config);
-    builder.sse("/items", SseState::new(producer));
+    builder.sse(SseRoute::new("/items", move |_: SseContext| {
+        let producer = producer.clone();
+        async move { Ok(producer) }
+    }));
     builder
 }
 
@@ -204,7 +209,7 @@ async fn connect_websocket(idle_ms: u64) -> (TestServer, TestWebSocket) {
         stream_idle_timeout_ms: Some(idle_ms),
         ..config()
     });
-    builder.websocket("/ws", WebSocketState::new(Echo));
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }));
     let server = TestServer::new_with_config(
         router(builder),
         TestServerConfig {
@@ -306,6 +311,12 @@ async fn a_silent_event_stream_is_closed_and_its_producer_learns_it() {
     let received = read_to_close(send(&server, GET_AND_CLOSE).await).await;
 
     assert!(received.contains("data: {\"tick\":0}"), "{received}");
+    let told = async {
+        while disconnects.load(Ordering::SeqCst) == 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(WAIT_LIMIT, told).await.expect("the producer learns it");
     assert_eq!(disconnects.load(Ordering::SeqCst), 1);
 }
 

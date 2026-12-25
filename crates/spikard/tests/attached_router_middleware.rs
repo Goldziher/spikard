@@ -2,8 +2,11 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use serde_json::{Value, json};
-use spikard::{ApiKeyConfig, App, ServerConfig, SseEvent, SseEventProducer, WebSocketHandler};
+use serde_json::json;
+use spikard::{
+    ApiKeyConfig, App, HandlerError, ServerConfig, SseContext, SseEvent, SseEventProducer, WebSocketContext,
+    WebSocketHandler, WebSocketPayload, WebSocketSender,
+};
 use tower::ServiceExt;
 
 const KEY: &str = "attached-key";
@@ -11,7 +14,7 @@ const KEY: &str = "attached-key";
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         Some(SseEvent::new(json!({"message": "hello"})))
     }
 }
@@ -19,8 +22,8 @@ impl SseEventProducer for OneEvent {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
+        socket.send(message).await.map_err(HandlerError::internal)
     }
 }
 
@@ -29,8 +32,9 @@ fn app() -> App {
         api_key_auth: Some(ApiKeyConfig::from_keys([KEY])),
         ..ServerConfig::default()
     });
-    app.sse("/events", OneEvent);
-    app.websocket("/ws", Echo);
+    app.sse("/events", |_: SseContext| async { Ok(OneEvent) })
+        .and_then(|app| app.websocket("/ws", |_: WebSocketContext| async { Ok(Echo) }))
+        .expect("valid routes");
     app.merge_axum_router(axum::Router::new().route("/attached", axum::routing::get(|| async { "attached" })))
 }
 

@@ -8,9 +8,10 @@ mod raw_http;
 
 use raw_http::Connection;
 use spikard_http::{
-    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, HttpResponse, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerError, ServerHandle, ServerState, SseEvent,
-    SseEventProducer, SseState, WebSocketHandler, WebSocketState,
+    BackgroundHandle, BackgroundTaskConfig, CloseReason, Error, Handler, HandlerResult, HttpResponse, Method,
+    RequestData, Route, RouteMetadata, RouterBuilder, Server, ServerConfig, ServerError, ServerHandle, ServerState,
+    SseContext, SseEvent, SseEventProducer, SseRoute, WebSocketContext, WebSocketHandler, WebSocketPayload,
+    WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;
 use std::io::ErrorKind;
@@ -92,7 +93,7 @@ impl Handler for Enqueue {
 struct Ticker;
 
 impl SseEventProducer for Ticker {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         tokio::time::sleep(Duration::from_millis(10)).await;
         Some(SseEvent::new(serde_json::json!({"tick": true})))
     }
@@ -101,18 +102,19 @@ impl SseEventProducer for Ticker {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
-    Connect,
+    Open,
     Message,
 }
 
 /// A handler that never returns from one of its calls.
+#[derive(Clone)]
 struct Stuck {
     phase: Phase,
     started: Arc<Notify>,
@@ -131,17 +133,20 @@ impl Stuck {
 }
 
 impl WebSocketHandler for Stuck {
-    async fn handle_message(&self, message: serde_json::Value) -> Option<serde_json::Value> {
+    async fn on_open(&mut self, _socket: &WebSocketSender) -> Result<(), Error> {
+        self.wait_in(Phase::Open).await;
+        Ok(())
+    }
+
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
         self.wait_in(Phase::Message).await;
-        Some(message)
+        Ok(())
     }
 
-    async fn on_connect(&self) {
-        self.wait_in(Phase::Connect).await;
-    }
-
-    async fn on_disconnect(&self) {
-        self.disconnected.cancel();
+    async fn on_close(&mut self, reason: CloseReason) {
+        if reason == CloseReason::Shutdown {
+            self.disconnected.cancel();
+        }
     }
 }
 
@@ -278,7 +283,7 @@ async fn a_request_that_does_not_end_is_aborted() {
 #[tokio::test]
 async fn an_event_stream_ends_with_the_shutdown_timeout() {
     let mut builder = RouterBuilder::new(with_short_timeout());
-    builder.sse("/events", SseState::new(Ticker));
+    builder.sse(SseRoute::new("/events", |_: SseContext| async { Ok(Ticker) }));
     let server = start(builder).await;
     let request = "GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n";
     let mut events = Connection::open(server.local_addr(), request).await;
@@ -291,7 +296,7 @@ async fn an_event_stream_ends_with_the_shutdown_timeout() {
 #[tokio::test]
 async fn a_websocket_ends_with_the_shutdown_timeout() {
     let mut builder = RouterBuilder::new(with_short_timeout());
-    builder.websocket("/ws", WebSocketState::new(Echo));
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Echo) }));
     let server = start(builder).await;
     let socket = Connection::open(server.local_addr(), HANDSHAKE).await;
     assert_eq!(socket.status(), "101");
@@ -301,7 +306,7 @@ async fn a_websocket_ends_with_the_shutdown_timeout() {
 
 #[tokio::test]
 async fn a_websocket_handler_that_does_not_return_is_dropped_with_the_connection() {
-    for phase in [Phase::Connect, Phase::Message] {
+    for phase in [Phase::Open, Phase::Message] {
         let handler = Stuck {
             phase,
             started: Arc::default(),
@@ -312,7 +317,10 @@ async fn a_websocket_handler_that_does_not_return_is_dropped_with_the_connection
         let dropped = handler.dropped.clone();
         let disconnected = handler.disconnected.clone();
         let mut builder = RouterBuilder::new(with_short_timeout());
-        builder.websocket("/ws", WebSocketState::new(handler));
+        builder.websocket(WebSocketRoute::new("/ws", move |_: WebSocketContext| {
+            let handler = handler.clone();
+            async move { Ok(handler) }
+        }));
         let server = start(builder).await;
         let mut client = TcpStream::connect(server.local_addr()).await.expect("connect");
         client.write_all(HANDSHAKE.as_bytes()).await.expect("write handshake");
@@ -326,11 +334,9 @@ async fn a_websocket_handler_that_does_not_return_is_dropped_with_the_connection
         tokio::time::timeout(WAIT_LIMIT, dropped.cancelled())
             .await
             .unwrap_or_else(|_| panic!("{phase:?}: the call still runs"));
-        if phase == Phase::Message {
-            tokio::time::timeout(WAIT_LIMIT, disconnected.cancelled())
-                .await
-                .expect("the handler learns that the client is gone");
-        }
+        tokio::time::timeout(WAIT_LIMIT, disconnected.cancelled())
+            .await
+            .unwrap_or_else(|_| panic!("{phase:?}: the handler does not learn that the connection is over"));
     }
 }
 

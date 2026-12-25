@@ -5,9 +5,10 @@ use crate::grpc::framing::encode_grpc_message;
 use crate::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRegistry, GrpcRequestData, GrpcResponseData, RpcMode};
 use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
-    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
+    ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
     OpenApiConfig, RateLimitConfig, RateLimitKey, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
-    SseEvent, SseEventProducer, SseState, StaticFilesConfig, StaticResponseHandler, WebSocketHandler, WebSocketState,
+    SseContext, SseEvent, SseEventProducer, SseRoute, StaticFilesConfig, StaticResponseHandler, WebSocketContext,
+    WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use axum::Router as AxumRouter;
 use axum::body::Body;
@@ -22,7 +23,6 @@ use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -39,11 +39,13 @@ impl Handler for UserHandler {
 }
 
 /// Sends one event.
-struct OneEvent(AtomicBool);
+struct OneEvent {
+    sent: bool,
+}
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
-        let is_first = !self.0.swap(true, Ordering::Relaxed);
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        let is_first = !std::mem::replace(&mut self.sent, true);
         is_first.then(|| SseEvent::new(json!("from the event stream")))
     }
 }
@@ -51,8 +53,8 @@ impl SseEventProducer for OneEvent {
 struct SilentSocket;
 
 impl WebSocketHandler for SilentSocket {
-    async fn handle_message(&self, _message: Value) -> Option<Value> {
-        None
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -114,8 +116,12 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
         .route(user, RouteMetadata::default(), Arc::new(UserHandler))
         .and_then(|builder| builder.route(precomputed, RouteMetadata::default(), Arc::new(response)))
         .expect("valid paths")
-        .sse("/events", SseState::new(OneEvent(AtomicBool::new(false))))
-        .websocket("/socket", WebSocketState::new(SilentSocket))
+        .sse(SseRoute::new("/events", |_: SseContext| async {
+            Ok(OneEvent { sent: false })
+        }))
+        .websocket(WebSocketRoute::new("/socket", |_: WebSocketContext| async {
+            Ok(SilentSocket)
+        }))
         .attach(AxumRouter::new().route("/attached", get(|| async { "from the attached router" })))
         .grpc(Arc::new(services));
     builder.build().expect("the application builds").into_router()

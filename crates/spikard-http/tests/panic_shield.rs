@@ -18,9 +18,9 @@ use serde_json::{Value, json};
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
 use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::{
-    Handler, HandlerResult, HookOutcome, HttpResponse, JsonRpcConfig, LifecycleHooks, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, ServerConfig, SseEvent, SseEventProducer, SseState, WebSocketHandler, WebSocketState,
-    request_hook,
+    CloseReason, Error, Handler, HandlerResult, HookOutcome, HttpResponse, JsonRpcConfig, LifecycleHooks, Method,
+    RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig, SseContext, SseEvent, SseEventProducer, SseRoute,
+    WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender, request_hook,
 };
 use std::any::Any;
 use std::future::Future;
@@ -221,13 +221,15 @@ struct FragileSocket {
 }
 
 impl WebSocketHandler for FragileSocket {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        assert_ne!(message, "panic", "{IN_WEBSOCKET}");
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        assert_ne!(message.json::<Value>()?, "panic", "{IN_WEBSOCKET}");
+        socket.send(message).await.map_err(Error::internal)
     }
 
-    async fn on_disconnect(&self) {
-        self.disconnected.fetch_add(1, Ordering::SeqCst);
+    async fn on_close(&mut self, reason: CloseReason) {
+        if reason == CloseReason::HandlerFailed {
+            self.disconnected.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -235,11 +237,13 @@ impl WebSocketHandler for FragileSocket {
 async fn a_panic_in_a_websocket_handler_closes_that_connection_only() {
     LazyLock::force(&LOG);
     let disconnected = Arc::new(AtomicUsize::new(0));
-    let state = WebSocketState::new(FragileSocket {
-        disconnected: Arc::clone(&disconnected),
-    });
+    let counter = Arc::clone(&disconnected);
+    let factory = move |_: WebSocketContext| {
+        let disconnected = Arc::clone(&counter);
+        async move { Ok(FragileSocket { disconnected }) }
+    };
     let mut builder = RouterBuilder::new(ServerConfig::default());
-    builder.websocket("/ws", state);
+    builder.websocket(WebSocketRoute::new("/ws", factory));
     let server = TestServer::new_with_config(
         builder.build().expect("valid routes").into_router(),
         TestServerConfig {
@@ -255,7 +259,7 @@ async fn a_panic_in_a_websocket_handler_closes_that_connection_only() {
     match failing.receive_message().await {
         WsMessage::Close(Some(frame)) => {
             assert_eq!(frame.code, CloseCode::Error);
-            assert_eq!(frame.reason.as_str(), "internal error");
+            assert_eq!(frame.reason.as_str(), "");
         }
         other => panic!("expected a close frame, got {other:?}"),
     }
@@ -280,7 +284,7 @@ struct FragileProducer {
 }
 
 impl SseEventProducer for FragileProducer {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         tokio::time::sleep(Duration::from_millis(10)).await;
         assert!(!self.panics.swap(false, Ordering::SeqCst), "{IN_PRODUCER}");
         Some(SseEvent::new(json!({"tick": true})))
@@ -296,12 +300,11 @@ async fn a_panic_in_an_sse_producer_ends_that_stream_only() {
     LazyLock::force(&LOG);
     let panics = Arc::new(AtomicBool::new(false));
     let mut builder = RouterBuilder::new(ServerConfig::default());
-    builder.sse(
-        "/events",
-        SseState::new(FragileProducer {
-            panics: Arc::clone(&panics),
-        }),
-    );
+    let flag = Arc::clone(&panics);
+    builder.sse(SseRoute::new("/events", move |_: SseContext| {
+        let panics = Arc::clone(&flag);
+        async move { Ok(FragileProducer { panics }) }
+    }));
     let address = serve(builder.build().expect("valid routes").into_router()).await;
     let mut first = Connection::open(address, REQUEST).await;
     let mut second = Connection::open(address, REQUEST).await;

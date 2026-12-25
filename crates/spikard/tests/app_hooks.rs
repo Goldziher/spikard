@@ -2,11 +2,11 @@
 
 use axum::body::Body;
 use axum::http::{HeaderValue, Request, StatusCode};
-use serde_json::{Value, json};
+use serde_json::json;
 use spikard::{
-    App, HookError, HookOutcome, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig, RequestContext,
-    RequestHook, ResponseHook, ServerConfig, SseEvent, SseEventProducer, WebSocketHandler, error_hook, get, post,
-    request_hook, response_hook,
+    App, HandlerError, HookError, HookOutcome, HttpResponse, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
+    RequestContext, RequestHook, ResponseHook, ServerConfig, SseContext, SseEvent, SseEventProducer, WebSocketContext,
+    WebSocketHandler, WebSocketPayload, WebSocketSender, error_hook, get, post, request_hook, response_hook,
 };
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -45,7 +45,7 @@ impl Journal {
 struct OneEvent;
 
 impl SseEventProducer for OneEvent {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         Some(SseEvent::new(json!({"message": "hello"})))
     }
 }
@@ -53,8 +53,8 @@ impl SseEventProducer for OneEvent {
 struct Echo;
 
 impl WebSocketHandler for Echo {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), HandlerError> {
+        socket.send(message).await.map_err(HandlerError::internal)
     }
 }
 
@@ -244,7 +244,9 @@ async fn an_app_hook_runs_on_connections_and_attached_routers() {
             .append("x-region", HeaderValue::from_static("eu-north"));
         Ok(response)
     }));
-    app.sse("events", OneEvent).websocket("socket", Echo);
+    app.sse("events", |_: SseContext| async { Ok(OneEvent) })
+        .and_then(|app| app.websocket("socket", |_: WebSocketContext| async { Ok(Echo) }))
+        .expect("valid routes");
     app.attach_axum_router(axum::Router::new().route("/attached", axum::routing::get(|| async { "attached" })));
     let router = app.into_router().expect("router");
 

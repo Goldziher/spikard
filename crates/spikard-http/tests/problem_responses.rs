@@ -13,9 +13,9 @@ use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
     HandlerResult, HookError, HttpResponse, JsonRpcConfig, JwtConfig, LifecycleHooks, LifecycleHooksBuilder, Method,
-    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route,
-    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
-    websocket_handler,
+    ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RateLimitKey, RequestData, Route, RouterBuilder,
+    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketContext, WebSocketHandler, WebSocketPayload,
+    WebSocketRoute, WebSocketSender, request_hook, response_hook,
 };
 use std::any::Any;
 use std::future::Future;
@@ -88,8 +88,8 @@ impl Handler for Hang {
 struct Silent;
 
 impl WebSocketHandler for Silent {
-    async fn handle_message(&self, _message: Value) -> Option<Value> {
-        None
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -454,9 +454,9 @@ fn denied_requests() -> Vec<Case> {
 }
 
 fn websocket_without_handshake() -> Case {
-    let router = Router::new()
-        .route("/ws", axum::routing::get(websocket_handler::<Silent>))
-        .with_state(WebSocketState::new(Silent));
+    let mut builder = RouterBuilder::new(ServerConfig::default());
+    builder.websocket(WebSocketRoute::new("/ws", |_: WebSocketContext| async { Ok(Silent) }));
+    let router = builder.build().expect("a valid application").into_router();
     Case::new(
         "request for a WebSocket that is not a handshake",
         router,

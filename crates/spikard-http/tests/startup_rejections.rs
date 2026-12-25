@@ -8,10 +8,13 @@ mod log_capture;
 
 use log_capture::CapturedLogs;
 use spikard_http::{
-    AuthorizationConfig, BackgroundTaskConfig, BuildError, ConfigError, CorsConfig, Handler, HandlerResult,
-    HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, RouteMetadata, RouterBuilder, ServerConfig,
+    AuthorizationConfig, BackgroundTaskConfig, BuildError, ConfigError, CorsConfig, Error, EventStream, Handler,
+    HandlerResult, HttpResponse, JwtAlgorithm, JwtConfig, RequestData, Route, RouteMetadata, RouterBuilder,
+    ServerConfig, SseConfig, SseContext, SseRoute, WebSocketConfig, WebSocketContext, WebSocketHandler,
+    WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::Arc;
 use tracing::Level;
@@ -21,6 +24,14 @@ struct OkHandler;
 impl Handler for OkHandler {
     fn call(&self, _request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async { Ok(HttpResponse::text("ok")) })
+    }
+}
+
+struct Silent;
+
+impl WebSocketHandler for Silent {
+    async fn on_message(&mut self, _socket: &WebSocketSender, _message: WebSocketPayload) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -182,4 +193,37 @@ async fn the_development_settings_are_logged_when_the_application_is_built() {
 
     let warning = logs.wait_for(|event| event.has_message(WARNING)).await;
     assert_eq!(warning.level, Level::WARN);
+}
+
+#[test]
+fn settings_of_a_connection_route_that_cannot_work() {
+    let mut events = RouterBuilder::new(ServerConfig::default());
+    events.sse(
+        SseRoute::new("/events", |_: SseContext| async {
+            Ok(EventStream::channel(NonZeroUsize::MIN).1)
+        })
+        .config(SseConfig {
+            keep_alive_text: Some("two\nlines".to_string()),
+            ..SseConfig::default()
+        }),
+    );
+    let mut socket = RouterBuilder::new(ServerConfig::default());
+    socket.websocket(
+        WebSocketRoute::new("/rooms/{id:uuid}", |_: WebSocketContext| async { Ok(Silent) }).config(WebSocketConfig {
+            send_buffer: Some(0),
+            ..WebSocketConfig::default()
+        }),
+    );
+
+    for (builder, expected) in [
+        (events, "routes[/events].sse.keep_alive_text"),
+        (socket, "routes[/rooms/{id}].websocket.send_buffer"),
+    ] {
+        let error = builder.build().map(drop).expect_err(expected);
+
+        assert!(
+            matches!(&error, BuildError::Config(ConfigError::InvalidValue { field, .. }) if field == expected),
+            "{error}"
+        );
+    }
 }

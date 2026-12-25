@@ -11,7 +11,9 @@ mod raw_http;
 
 use log_capture::CapturedLogs;
 use raw_http::Connection;
-use spikard_http::{RouterBuilder, Server, ServerConfig, ServerError, SseEvent, SseEventProducer, SseState};
+use spikard_http::{
+    RouterBuilder, Server, ServerConfig, ServerError, SseContext, SseEvent, SseEventProducer, SseRoute,
+};
 use std::net::SocketAddr;
 use std::process::Command;
 use std::time::Duration;
@@ -21,7 +23,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(10);
 struct Ticker;
 
 impl SseEventProducer for Ticker {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         tokio::time::sleep(Duration::from_millis(10)).await;
         Some(SseEvent::new(serde_json::json!({"tick": true})))
     }
@@ -43,7 +45,7 @@ async fn the_first_signal_stops_the_server_and_the_second_aborts_it() {
         shutdown_timeout_ms: Some(0),
         ..ServerConfig::default()
     });
-    builder.sse("/events", SseState::new(Ticker));
+    builder.sse(SseRoute::new("/events", |_: SseContext| async { Ok(Ticker) }));
     let server = tokio::spawn(Server::run(builder.build().expect("a valid application")));
     let started = logs.wait_for(|event| event.has_message("server started")).await;
     let port: u16 = started

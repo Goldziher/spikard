@@ -11,8 +11,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use spikard_http::{
     ApiKeyConfig, ByteStream, Error, Handler, HandlerResult, HttpResponse, JwtConfig, Method, RequestData, Route,
-    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerHandle, SseEvent, SseEventProducer, SseState,
-    StaticFilesConfig, WebSocketHandler, WebSocketState,
+    RouteMetadata, RouterBuilder, Server, ServerConfig, ServerHandle, SseContext, SseEvent, SseEventProducer, SseRoute,
+    StaticFilesConfig, WebSocketContext, WebSocketHandler, WebSocketPayload, WebSocketRoute, WebSocketSender,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -271,7 +271,7 @@ impl Handler for App {
 struct SilentEvents;
 
 impl SseEventProducer for SilentEvents {
-    async fn next_event(&self) -> Option<SseEvent> {
+    async fn next_event(&mut self) -> Option<SseEvent> {
         std::future::pending().await
     }
 }
@@ -279,8 +279,8 @@ impl SseEventProducer for SilentEvents {
 struct EchoMessages;
 
 impl WebSocketHandler for EchoMessages {
-    async fn handle_message(&self, message: Value) -> Option<Value> {
-        Some(message)
+    async fn on_message(&mut self, socket: &WebSocketSender, message: WebSocketPayload) -> Result<(), Error> {
+        socket.send(message).await.map_err(Error::internal)
     }
 }
 
@@ -296,8 +296,10 @@ async fn serve(config: ServerConfig, route: Route, app: App) -> ServerHandle {
     builder
         .route(route, metadata, Arc::new(app))
         .expect("a valid route")
-        .sse(SSE, SseState::new(SilentEvents))
-        .websocket(WEBSOCKET, WebSocketState::new(EchoMessages));
+        .sse(SseRoute::new(SSE, |_: SseContext| async { Ok(SilentEvents) }))
+        .websocket(WebSocketRoute::new(WEBSOCKET, |_: WebSocketContext| async {
+            Ok(EchoMessages)
+        }));
     Server::start(builder.build().expect("a valid application"))
         .await
         .expect("the server starts")
