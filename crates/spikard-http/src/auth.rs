@@ -12,49 +12,19 @@ use axum::{
     response::Response,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
-use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use spikard_core::ProblemCode;
 
 use crate::{ApiKeyConfig, Error, JwtConfig};
 
+pub use spikard_core::Claims;
+
 /// The `WWW-Authenticate` challenge of a route that needs a JWT
 const BEARER_CHALLENGE: &str = "Bearer";
 
 /// The `WWW-Authenticate` challenge of a route that needs an API key
 const API_KEY_CHALLENGE: &str = "ApiKey";
-
-/// Internal header key used to expose validated JWT claims to handlers.
-pub const INTERNAL_JWT_CLAIMS_HEADER: &str = "x-spikard-jwt-claims";
-
-/// JWT claims structure - can be extended based on needs
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Claims {
-    pub sub: String,
-    pub exp: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub iat: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub nbf: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub aud: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub iss: Option<String>,
-    /// Roles granted to this caller, checked against `AuthorizationConfig::required_roles`.
-    /// Additive field: absent/empty on tokens that don't carry roles, so existing JWT payloads
-    /// keep deserializing unchanged. ~keep
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub roles: Vec<String>,
-    /// OAuth-style scopes granted to this caller, checked against
-    /// `AuthorizationConfig::required_scopes`. ~keep
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub scopes: Vec<String>,
-    /// Fine-grained permissions granted to this caller, checked against
-    /// `AuthorizationConfig::required_permissions`. ~keep
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub permissions: Vec<String>,
-}
 
 /// The 401 response. The reason stays on the server.
 fn unauthorized(challenge: &'static str, reason: impl Into<String>) -> Response {
@@ -310,17 +280,10 @@ mod tests {
 
     #[test]
     fn test_claims_serialization() {
-        let claims = Claims {
-            sub: "user123".to_string(),
-            exp: 1234567890,
-            iat: Some(1234567800),
-            nbf: None,
-            aud: Some(vec!["https://api.example.com".to_string()]),
-            iss: Some("https://auth.example.com".to_string()),
-            roles: vec![],
-            scopes: vec![],
-            permissions: vec![],
-        };
+        let mut claims = Claims::new("user123", 1_234_567_890);
+        claims.iat = Some(1_234_567_800);
+        claims.aud = vec!["https://api.example.com".to_string()];
+        claims.iss = Some("https://auth.example.com".to_string());
 
         let json = serde_json::to_string(&claims).unwrap();
         assert!(json.contains("user123"));

@@ -1,42 +1,27 @@
 //! Request parsing and data extraction utilities
-//!
-//! Performance optimizations in this module:
-//! - Static singletons for empty collections avoid repeated allocations
-//! - HashMap::with_capacity pre-allocates based on expected sizes
-//! - Arc wrapping enables cheap cloning of RequestData
 
 use crate::error::Error;
 use crate::handler_trait::RequestData;
+use crate::middleware::{PreParsedJson, PreReadBody};
 use crate::query_parser::{parse_query_pairs_to_json, parse_query_string};
 use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{Extensions, HeaderMap, Method, Uri};
+use bytes::Bytes;
 use http_body_util::BodyExt;
 use serde_json::Value;
+use spikard_core::RequestDataBuilder;
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::OnceLock;
+use std::net::SocketAddr;
+use tower_http::request_id::RequestId;
 
-/// Static empty JSON object value, shared across all requests without query params.
-fn empty_json_object() -> Arc<Value> {
-    static EMPTY: OnceLock<Arc<Value>> = OnceLock::new();
-    Arc::clone(EMPTY.get_or_init(|| Arc::new(Value::Object(serde_json::Map::new()))))
-}
-
-/// Static null JSON value for requests without bodies.
-fn null_json_value() -> Arc<Value> {
-    static NULL: OnceLock<Arc<Value>> = OnceLock::new();
-    Arc::clone(NULL.get_or_init(|| Arc::new(Value::Null)))
-}
-
-/// Static empty path params map.
-fn empty_path_params() -> Arc<HashMap<String, String>> {
-    static EMPTY: OnceLock<Arc<HashMap<String, String>>> = OnceLock::new();
-    Arc::clone(EMPTY.get_or_init(|| Arc::new(HashMap::new())))
-}
-
+/// The parts of a request that something on the route reads.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct WithoutBodyExtractionOptions {
+pub(crate) struct ExtractionOptions {
     pub include_raw_query_params: bool,
     pub include_query_params_json: bool,
+    /// Without it the request keeps only `Content-Type`.
     pub include_headers: bool,
     pub include_cookies: bool,
 }
@@ -88,19 +73,6 @@ pub fn extract_headers(headers: &axum::http::HeaderMap) -> HashMap<String, Strin
     map
 }
 
-fn extract_content_type_header(headers: &axum::http::HeaderMap) -> Arc<HashMap<String, String>> {
-    let Some(value) = headers
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|h| h.to_str().ok())
-    else {
-        return empty_string_map();
-    };
-
-    let mut map = HashMap::with_capacity(1);
-    map.insert("content-type".to_string(), value.to_string());
-    Arc::new(map)
-}
-
 /// Extract cookies from request headers
 ///
 /// Performance: Pre-allocates HashMap capacity based on estimated cookie count
@@ -120,179 +92,141 @@ pub fn extract_cookies(headers: &axum::http::HeaderMap) -> HashMap<String, Strin
     cookies
 }
 
-fn empty_string_map() -> Arc<HashMap<String, String>> {
-    static EMPTY: OnceLock<Arc<HashMap<String, String>>> = OnceLock::new();
-    Arc::clone(EMPTY.get_or_init(|| Arc::new(HashMap::new())))
-}
-
-fn empty_raw_query_map() -> Arc<HashMap<String, Vec<String>>> {
-    static EMPTY: OnceLock<Arc<HashMap<String, Vec<String>>>> = OnceLock::new();
-    Arc::clone(EMPTY.get_or_init(|| Arc::new(HashMap::new())))
-}
-
-/// Create RequestData from request parts (for requests without body)
-///
-/// Wraps HashMaps in Arc to enable cheap cloning without duplicating data.
-///
-/// Performance optimizations:
-/// - Uses static singletons for empty path params, body, headers, cookies
-/// - Only allocates when data is present
-pub fn create_request_data_without_body(
-    uri: &axum::http::Uri,
-    method: &axum::http::Method,
-    headers: &axum::http::HeaderMap,
+/// The parts of the request data that do not depend on the body.
+fn request_builder(
+    method: &Method,
+    uri: &Uri,
+    headers: &HeaderMap,
+    extensions: &Extensions,
     path_params: HashMap<String, String>,
-    options: WithoutBodyExtractionOptions,
-) -> RequestData {
-    let (query_params, raw_query_params) =
+    options: ExtractionOptions,
+) -> RequestDataBuilder {
+    let (query, raw_query) =
         extract_query_params_and_raw(uri, options.include_raw_query_params, options.include_query_params_json);
 
-    let path_params_arc = if path_params.is_empty() {
-        empty_path_params()
-    } else {
-        Arc::new(path_params)
-    };
-
-    let query_params_arc = if matches!(query_params, Value::Object(ref m) if m.is_empty()) {
-        empty_json_object()
-    } else if matches!(query_params, Value::Null) {
-        null_json_value()
-    } else {
-        Arc::new(query_params)
-    };
-
-    RequestData {
-        path_params: path_params_arc,
-        query_params: query_params_arc,
-        raw_query_params: if raw_query_params.is_empty() {
-            empty_raw_query_map()
-        } else {
-            Arc::new(raw_query_params)
-        },
-        validated_params: None,
-        headers: if options.include_headers {
-            Arc::new(extract_headers(headers))
-        } else {
-            empty_string_map()
-        },
-        cookies: if options.include_cookies {
-            Arc::new(extract_cookies(headers))
-        } else {
-            empty_string_map()
-        },
-        body: null_json_value(),
-        raw_body: None,
-        method: method.as_str().to_string(),
-        path: uri.path().to_string(),
-        dependencies: None,
+    let mut builder = RequestData::builder(method.clone(), uri.clone())
+        .path_params(path_params)
+        .query(query, raw_query)
+        .extensions(extensions.clone());
+    if options.include_headers {
+        builder = builder.headers(headers.clone());
+    } else if let Some(content_type) = headers.get(CONTENT_TYPE) {
+        builder = builder.header(CONTENT_TYPE, content_type.clone());
     }
+    if options.include_cookies {
+        builder = builder.cookies(extract_cookies(headers));
+    }
+    if let Some(ConnectInfo(addr)) = extensions.get::<ConnectInfo<SocketAddr>>() {
+        builder = builder.remote_addr(*addr);
+    }
+    if let Some(id) = extensions
+        .get::<RequestId>()
+        .and_then(|id| id.header_value().to_str().ok())
+    {
+        builder = builder.request_id(id);
+    }
+    builder
 }
 
-/// Create RequestData from request parts (for requests with body)
+/// Create the request data of a request whose body the server does not read.
+pub fn create_request_data_without_body(
+    request: &axum::extract::Request,
+    path_params: HashMap<String, String>,
+    options: ExtractionOptions,
+) -> RequestData {
+    request_builder(
+        request.method(),
+        request.uri(),
+        request.headers(),
+        request.extensions(),
+        path_params,
+        options,
+    )
+    // ~keep `RequestData::json` answers null for an empty body, and an error for one that is not read.
+    .body(Bytes::new())
+    .build()
+}
+
+/// Create the request data of a request with a body.
 ///
-/// Wraps HashMaps in Arc to enable cheap cloning without duplicating data.
-///
-/// Performance optimizations:
-/// - Stores raw body bytes without parsing JSON (deferred parsing)
-/// - Uses static singletons for empty collections
-/// - Pre-read body bytes are reused if available in extensions
+/// It takes a body that a middleware already read or parsed out of the extensions of `parts`.
 pub async fn create_request_data_with_body(
-    parts: &axum::http::request::Parts,
+    parts: &mut axum::http::request::Parts,
     path_params: HashMap<String, String>,
     body: Body,
-    include_raw_query_params: bool,
-    include_query_params_json: bool,
-    include_headers: bool,
-    include_cookies: bool,
+    options: ExtractionOptions,
 ) -> Result<RequestData, Error> {
-    let body_bytes = if let Some(pre_read) = parts.extensions.get::<crate::middleware::PreReadBody>() {
-        pre_read.0.clone()
-    } else {
-        body.collect()
+    // ~keep Before the extensions are cloned, because a clone would copy the parsed body.
+    let pre_read = parts.extensions.remove::<PreReadBody>();
+    let pre_parsed = parts.extensions.remove::<PreParsedJson>();
+
+    let body_bytes = match pre_read {
+        Some(PreReadBody(bytes)) => bytes,
+        None => body
+            .collect()
             .await
             .map_err(|e| Error::BadRequest {
                 detail: format!("Failed to read body: {e}"),
             })?
-            .to_bytes()
+            .to_bytes(),
     };
 
-    let (query_params, raw_query_params) =
-        extract_query_params_and_raw(&parts.uri, include_raw_query_params, include_query_params_json);
-
-    let path_params_arc = if path_params.is_empty() {
-        empty_path_params()
-    } else {
-        Arc::new(path_params)
-    };
-
-    let query_params_arc = if matches!(query_params, Value::Object(ref m) if m.is_empty()) {
-        empty_json_object()
-    } else if matches!(query_params, Value::Null) {
-        null_json_value()
-    } else {
-        Arc::new(query_params)
-    };
-
-    let body_arc = if let Some(parsed) = parts.extensions.get::<crate::middleware::PreParsedJson>() {
-        Arc::new(parsed.0.clone())
-    } else {
-        null_json_value()
-    };
-
-    Ok(RequestData {
-        path_params: path_params_arc,
-        query_params: query_params_arc,
-        raw_query_params: if raw_query_params.is_empty() {
-            empty_raw_query_map()
-        } else {
-            Arc::new(raw_query_params)
-        },
-        validated_params: None,
-        headers: if include_headers {
-            Arc::new(extract_headers(&parts.headers))
-        } else {
-            extract_content_type_header(&parts.headers)
-        },
-        cookies: if include_cookies {
-            Arc::new(extract_cookies(&parts.headers))
-        } else {
-            empty_string_map()
-        },
-        body: body_arc,
-        raw_body: if body_bytes.is_empty() { None } else { Some(body_bytes) },
-        method: parts.method.as_str().to_string(),
-        path: parts.uri.path().to_string(),
-        dependencies: None,
-    })
+    let mut builder = request_builder(
+        &parts.method,
+        &parts.uri,
+        &parts.headers,
+        &parts.extensions,
+        path_params,
+        options,
+    )
+    .body(body_bytes);
+    if let Some(PreParsedJson(value)) = pre_parsed {
+        builder = builder.json(value);
+    }
+    Ok(builder.build())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{HeaderMap, HeaderValue, Method, Uri};
+    use axum::http::HeaderValue;
     use futures_util::stream;
     use serde_json::json;
 
-    const OPTIONS_ALL: WithoutBodyExtractionOptions = WithoutBodyExtractionOptions {
+    const OPTIONS_ALL: ExtractionOptions = ExtractionOptions {
         include_raw_query_params: true,
         include_query_params_json: true,
         include_headers: true,
         include_cookies: true,
     };
 
-    const OPTIONS_SKIP_HEADERS: WithoutBodyExtractionOptions = WithoutBodyExtractionOptions {
+    const OPTIONS_SKIP_HEADERS: ExtractionOptions = ExtractionOptions {
         include_raw_query_params: true,
         include_query_params_json: true,
         include_headers: false,
         include_cookies: true,
     };
 
-    const OPTIONS_SKIP_COOKIES: WithoutBodyExtractionOptions = WithoutBodyExtractionOptions {
+    const OPTIONS_SKIP_COOKIES: ExtractionOptions = ExtractionOptions {
         include_raw_query_params: true,
         include_query_params_json: true,
         include_headers: true,
         include_cookies: false,
     };
+
+    fn without_body_at(
+        uri: &Uri,
+        method: &Method,
+        headers: &HeaderMap,
+        path_params: HashMap<String, String>,
+        options: ExtractionOptions,
+    ) -> RequestData {
+        let mut request = axum::extract::Request::new(Body::empty());
+        *request.uri_mut() = uri.clone();
+        *request.method_mut() = method.clone();
+        *request.headers_mut() = headers.clone();
+        create_request_data_without_body(&request, path_params, options)
+    }
 
     #[test]
     fn test_extract_headers_empty() {
@@ -404,17 +338,17 @@ mod tests {
         let headers = HeaderMap::new();
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_ALL);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_ALL);
 
-        assert_eq!(result.method, "GET");
-        assert_eq!(result.path, "/test");
-        assert!(result.path_params.is_empty());
-        assert_eq!(*result.query_params, json!({}));
-        assert!(result.raw_query_params.is_empty());
-        assert!(result.headers.is_empty());
-        assert!(result.cookies.is_empty());
-        assert_eq!(*result.body, Value::Null);
-        assert!(result.raw_body.is_none());
+        assert_eq!(result.method(), "GET");
+        assert_eq!(result.path(), "/test");
+        assert!(result.path_params().is_empty());
+        assert_eq!(*result.query(), json!({}));
+        assert!(result.raw_query().is_empty());
+        assert!(result.headers().is_empty());
+        assert!(result.cookies().is_empty());
+        assert_eq!(result.json(), Ok(&Value::Null));
+        assert!(result.body().is_empty());
     }
 
     #[test]
@@ -425,9 +359,9 @@ mod tests {
         let mut path_params = HashMap::new();
         path_params.insert("user_id".to_string(), "42".to_string());
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_ALL);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_ALL);
 
-        assert_eq!(result.path_params.get("user_id"), Some(&"42".to_string()));
+        assert_eq!(result.path_params().get("user_id"), Some(&"42".to_string()));
     }
 
     #[test]
@@ -437,11 +371,11 @@ mod tests {
         let headers = HeaderMap::new();
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_ALL);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_ALL);
 
-        assert_eq!(*result.query_params, json!({"q": "rust", "limit": 10}));
-        assert_eq!(result.raw_query_params.get("q"), Some(&vec!["rust".to_string()]));
-        assert_eq!(result.raw_query_params.get("limit"), Some(&vec!["10".to_string()]));
+        assert_eq!(*result.query(), json!({"q": "rust", "limit": 10}));
+        assert_eq!(result.raw_query().get("q"), Some(&vec!["rust".to_string()]));
+        assert_eq!(result.raw_query().get("limit"), Some(&vec!["10".to_string()]));
     }
 
     #[test]
@@ -453,13 +387,16 @@ mod tests {
         headers.insert("authorization", HeaderValue::from_static("Bearer token"));
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_ALL);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_ALL);
 
         assert_eq!(
-            result.headers.get("content-type"),
-            Some(&"application/json".to_string())
+            result.header("content-type"),
+            Some(&HeaderValue::from_static("application/json"))
         );
-        assert_eq!(result.headers.get("authorization"), Some(&"Bearer token".to_string()));
+        assert_eq!(
+            result.header("authorization"),
+            Some(&HeaderValue::from_static("Bearer token"))
+        );
     }
 
     #[test]
@@ -473,10 +410,10 @@ mod tests {
         );
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_ALL);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_ALL);
 
-        assert_eq!(result.cookies.get("session"), Some(&"xyz".to_string()));
-        assert_eq!(result.cookies.get("theme"), Some(&"dark".to_string()));
+        assert_eq!(result.cookie("session"), Some("xyz"));
+        assert_eq!(result.cookie("theme"), Some("dark"));
     }
 
     #[test]
@@ -487,9 +424,9 @@ mod tests {
         headers.insert("authorization", HeaderValue::from_static("Bearer token"));
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_SKIP_HEADERS);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_SKIP_HEADERS);
 
-        assert!(result.headers.is_empty());
+        assert!(result.headers().is_empty());
     }
 
     #[test]
@@ -500,9 +437,9 @@ mod tests {
         headers.insert(axum::http::header::COOKIE, HeaderValue::from_static("session=xyz"));
         let path_params = HashMap::new();
 
-        let result = create_request_data_without_body(&uri, &method, &headers, path_params, OPTIONS_SKIP_COOKIES);
+        let result = without_body_at(&uri, &method, &headers, path_params, OPTIONS_SKIP_COOKIES);
 
-        assert!(result.cookies.is_empty());
+        assert!(result.cookies().is_empty());
     }
 
     #[test]
@@ -512,14 +449,14 @@ mod tests {
         let path_params = HashMap::new();
 
         for method in &[Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::PATCH] {
-            let result = create_request_data_without_body(&uri, method, &headers, path_params.clone(), OPTIONS_ALL);
-            assert_eq!(result.method, method.as_str());
+            let result = without_body_at(&uri, method, &headers, path_params.clone(), OPTIONS_ALL);
+            assert_eq!(result.method(), method.as_str());
         }
     }
 
     #[tokio::test]
     async fn test_create_request_data_with_body_empty() {
-        let parts = axum::http::request::Request::builder()
+        let mut parts = axum::http::request::Request::builder()
             .method(Method::POST)
             .uri("/test")
             .body(Body::empty())
@@ -529,14 +466,14 @@ mod tests {
         let body = Body::empty();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts.0, path_params, body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts.0, path_params, body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert_eq!(result.method, "POST");
-        assert_eq!(result.path, "/test");
-        assert_eq!(*result.body, Value::Null);
-        assert!(result.raw_body.is_none());
+        assert_eq!(result.method(), "POST");
+        assert_eq!(result.path(), "/test");
+        assert_eq!(result.json(), Ok(&Value::Null));
+        assert!(result.body().is_empty());
     }
 
     #[tokio::test]
@@ -548,17 +485,16 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert_eq!(result.method, "POST");
-        assert_eq!(*result.body, Value::Null);
-        assert!(result.raw_body.is_some());
-        assert_eq!(result.raw_body.as_ref().unwrap().as_ref(), br#"{"key":"value"}"#);
+        assert_eq!(result.method(), "POST");
+        assert_eq!(result.json(), Ok(&json!({"key": "value"})));
+        assert_eq!(result.body().as_ref(), br#"{"key":"value"}"#);
     }
 
     #[tokio::test]
@@ -570,14 +506,14 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert_eq!(*result.query_params, json!({"foo": "bar", "baz": "qux"}));
+        assert_eq!(*result.query(), json!({"foo": "bar", "baz": "qux"}));
     }
 
     #[tokio::test]
@@ -591,18 +527,18 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
         assert_eq!(
-            result.headers.get("content-type"),
-            Some(&"application/json".to_string())
+            result.header("content-type"),
+            Some(&HeaderValue::from_static("application/json"))
         );
-        assert_eq!(result.headers.get("x-request-id"), Some(&"req123".to_string()));
+        assert_eq!(result.header("x-request-id"), Some(&HeaderValue::from_static("req123")));
     }
 
     #[tokio::test]
@@ -615,15 +551,15 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert_eq!(result.cookies.get("session"), Some(&"xyz".to_string()));
-        assert_eq!(result.cookies.get("user"), Some(&"123".to_string()));
+        assert_eq!(result.cookie("session"), Some("xyz"));
+        assert_eq!(result.cookie("user"), Some("123"));
     }
 
     #[tokio::test]
@@ -640,15 +576,15 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let path_params = HashMap::new();
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert!(result.raw_body.is_some());
-        assert_eq!(result.raw_body.as_ref().unwrap().as_ref(), json_str.as_bytes());
+        assert!(!result.body().is_empty());
+        assert_eq!(result.body().as_ref(), json_str.as_bytes());
     }
 
     #[tokio::test]
@@ -662,21 +598,21 @@ mod tests {
             .body(Body::empty())
             .unwrap();
 
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
         let mut path_params = HashMap::new();
         path_params.insert("user_id".to_string(), "42".to_string());
 
-        let result = create_request_data_with_body(&parts, path_params, request_body, true, true, true, true)
+        let result = create_request_data_with_body(&mut parts, path_params, request_body, OPTIONS_ALL)
             .await
             .unwrap();
 
-        assert_eq!(result.method, "PUT");
-        assert_eq!(result.path, "/users/42");
-        assert_eq!(result.path_params.get("user_id"), Some(&"42".to_string()));
-        assert_eq!(*result.query_params, json!({"action": "update"}));
-        assert!(result.headers.contains_key("authorization"));
-        assert!(result.cookies.contains_key("session"));
-        assert!(result.raw_body.is_some());
+        assert_eq!(result.method(), "PUT");
+        assert_eq!(result.path(), "/users/42");
+        assert_eq!(result.path_params().get("user_id"), Some(&"42".to_string()));
+        assert_eq!(*result.query(), json!({"action": "update"}));
+        assert!(result.headers().contains_key("authorization"));
+        assert!(result.cookies().contains_key("session"));
+        assert!(!result.body().is_empty());
     }
 
     #[test]
@@ -688,14 +624,45 @@ mod tests {
         let mut path_params = HashMap::new();
         path_params.insert("id".to_string(), "1".to_string());
 
-        let request_data = create_request_data_without_body(&uri, &method, &headers, path_params.clone(), OPTIONS_ALL);
+        let request_data = without_body_at(&uri, &method, &headers, path_params.clone(), OPTIONS_ALL);
 
         let cloned = request_data.clone();
 
-        assert!(Arc::ptr_eq(&request_data.path_params, &cloned.path_params));
-        assert!(Arc::ptr_eq(&request_data.headers, &cloned.headers));
-        assert!(Arc::ptr_eq(&request_data.cookies, &cloned.cookies));
-        assert!(Arc::ptr_eq(&request_data.raw_query_params, &cloned.raw_query_params));
+        assert!(std::ptr::eq(request_data.path_params(), cloned.path_params()));
+        assert!(std::ptr::eq(request_data.headers(), cloned.headers()));
+        assert!(std::ptr::eq(request_data.cookies(), cloned.cookies()));
+        assert!(std::ptr::eq(request_data.raw_query(), cloned.raw_query()));
+    }
+
+    #[tokio::test]
+    async fn a_body_that_the_middleware_read_is_taken_out_of_the_extensions() {
+        let (mut parts, _) = axum::http::Request::new(Body::empty()).into_parts();
+        parts.extensions.insert(PreReadBody(Bytes::from_static(b"{\"id\": 1}")));
+        parts.extensions.insert(PreParsedJson(json!({"id": 1})));
+
+        let result = create_request_data_with_body(&mut parts, HashMap::new(), Body::empty(), OPTIONS_ALL)
+            .await
+            .unwrap();
+
+        assert_eq!(result.body().as_ref(), b"{\"id\": 1}");
+        assert_eq!(result.json(), Ok(&json!({"id": 1})));
+        assert!(parts.extensions.get::<PreParsedJson>().is_none());
+        assert!(result.extensions().get::<PreReadBody>().is_none());
+    }
+
+    #[test]
+    fn the_peer_address_and_the_request_id_come_from_the_extensions() {
+        let mut request = axum::extract::Request::new(Body::empty());
+        let addr = SocketAddr::from(([127, 0, 0, 1], 4000));
+        request.extensions_mut().insert(ConnectInfo(addr));
+        request
+            .extensions_mut()
+            .insert(RequestId::new(HeaderValue::from_static("req-1")));
+
+        let result = create_request_data_without_body(&request, HashMap::new(), OPTIONS_ALL);
+
+        assert_eq!(result.remote_addr(), Some(addr));
+        assert_eq!(result.request_id(), Some("req-1"));
     }
 
     #[tokio::test]
@@ -705,14 +672,14 @@ mod tests {
             .uri("/path")
             .body(Body::empty())
             .unwrap();
-        let (parts, _) = request.into_parts();
+        let (mut parts, _) = request.into_parts();
 
         let stream = stream::once(async move {
             Err::<bytes::Bytes, std::io::Error>(std::io::Error::new(std::io::ErrorKind::Other, "boom"))
         });
         let body = Body::from_stream(stream);
 
-        let err = create_request_data_with_body(&parts, HashMap::new(), body, true, true, true, true)
+        let err = create_request_data_with_body(&mut parts, HashMap::new(), body, OPTIONS_ALL)
             .await
             .unwrap_err();
         assert_eq!(err.code().as_str(), "bad_request");

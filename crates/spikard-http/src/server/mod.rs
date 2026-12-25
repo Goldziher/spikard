@@ -10,7 +10,8 @@ pub(crate) mod lifecycle_execution;
 pub(crate) mod request_extraction;
 
 use crate::error::Error;
-use crate::handler_trait::{Handler, HandlerResult, RequestData};
+use crate::handler_trait::{Handler, RequestData};
+use crate::response::into_axum;
 use crate::{CorsConfig, ServerConfig};
 use axum::Router as AxumRouter;
 use axum::body::Body;
@@ -186,11 +187,8 @@ async fn render_static_file_error(
     problem
 }
 
-fn handler_result_to_response(result: HandlerResult) -> axum::response::Response {
-    match result {
-        Ok(response) => response,
-        Err(error) => error.into_axum(),
-    }
+fn handler_result_to_response(result: Result<axum::response::Response, Error>) -> axum::response::Response {
+    result.unwrap_or_else(Error::into_axum)
 }
 
 async fn grpc_routing_middleware(
@@ -211,48 +209,44 @@ async fn grpc_routing_middleware(
 #[inline]
 async fn call_with_optional_hooks(
     req: axum::http::Request<Body>,
-    request_data: RequestData,
+    mut request_data: RequestData,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
-) -> HandlerResult {
-    let request_data = if let Some(claims) = req.extensions().get::<crate::auth::Claims>() {
-        let mut request_data = request_data;
-        if let Ok(serialized_claims) = serde_json::to_string(claims) {
-            let mut headers = (*request_data.headers).clone();
-            headers.insert(crate::auth::INTERNAL_JWT_CLAIMS_HEADER.to_string(), serialized_claims);
-            request_data.headers = Arc::new(headers);
-        }
-        request_data
-    } else {
-        request_data
-    };
+    reads_claims: bool,
+) -> Result<axum::response::Response, Error> {
+    if reads_claims && let Some(claims) = req.extensions().get::<crate::Claims>() {
+        request_data.set_claims(Arc::new(claims.clone()));
+    }
 
     if hooks.as_ref().is_some_and(|h| !h.is_empty()) {
         lifecycle_execution::execute_with_lifecycle_hooks(req, request_data, handler, hooks).await
     } else {
-        handler.call(req, request_data).await
+        handler.call(request_data).await.map(into_axum)
     }
 }
 
 /// Creates a method router for the given HTTP method.
 /// Handles both path parameters and non-path variants.
+///
+/// `reads_full_request` says that something in front of the handler, such as a dependency factory, reads the parts of
+/// the request that the handler itself does not.
 fn create_method_router(
     method: crate::Method,
     has_path_params: bool,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<crate::LifecycleHooks>>,
     include_raw_query_params: bool,
-    include_query_params_json: bool,
+    reads_full_request: bool,
 ) -> axum::routing::MethodRouter {
     let expects_body = method_expects_body(&method);
-    let include_headers = handler.wants_headers();
-    let include_cookies = handler.wants_cookies();
-    let without_body_options = request_extraction::WithoutBodyExtractionOptions {
+    let capabilities = handler.capabilities();
+    let options = request_extraction::ExtractionOptions {
         include_raw_query_params,
-        include_query_params_json,
-        include_headers,
-        include_cookies,
+        include_query_params_json: capabilities.parameters_validated,
+        include_headers: capabilities.headers || reads_full_request,
+        include_cookies: capabilities.cookies || reads_full_request,
     };
+    let reads_claims = capabilities.claims || reads_full_request;
 
     if expects_body {
         if has_path_params {
@@ -261,15 +255,12 @@ fn create_method_router(
             match method {
                 crate::Method::Post => {
                     axum::routing::post(move |path_params: PathParams, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
@@ -278,21 +269,18 @@ fn create_method_router(
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
                     })
                 }
                 crate::Method::Put => {
                     axum::routing::put(move |path_params: PathParams, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
@@ -301,21 +289,18 @@ fn create_method_router(
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
                     })
                 }
                 crate::Method::Patch => {
                     axum::routing::patch(move |path_params: PathParams, req: axum::extract::Request| async move {
-                        let (parts, body) = req.into_parts();
+                        let (mut parts, body) = req.into_parts();
                         let request_data = match request_extraction::create_request_data_with_body(
-                            &parts,
+                            &mut parts,
                             path_params.0,
                             body,
-                            include_raw_query_params,
-                            include_query_params_json,
-                            include_headers,
-                            include_cookies,
+                            options,
                         )
                         .await
                         {
@@ -324,7 +309,7 @@ fn create_method_router(
                         };
                         let req = axum::extract::Request::from_parts(parts, Body::empty());
                         handler_result_to_response(
-                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                            call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                         )
                     })
                 }
@@ -340,15 +325,12 @@ fn create_method_router(
             let hooks_clone = hooks.clone();
             match method {
                 crate::Method::Post => axum::routing::post(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
@@ -357,19 +339,16 @@ fn create_method_router(
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Put => axum::routing::put(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
@@ -378,19 +357,16 @@ fn create_method_router(
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Patch => axum::routing::patch(move |req: axum::extract::Request| async move {
-                    let (parts, body) = req.into_parts();
+                    let (mut parts, body) = req.into_parts();
                     let request_data = match request_extraction::create_request_data_with_body(
-                        &parts,
+                        &mut parts,
                         HashMap::new(),
                         body,
-                        include_raw_query_params,
-                        include_query_params_json,
-                        include_headers,
-                        include_cookies,
+                        options,
                     )
                     .await
                     {
@@ -399,7 +375,7 @@ fn create_method_router(
                     };
                     let req = axum::extract::Request::from_parts(parts, Body::empty());
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 }),
                 crate::Method::Get
@@ -416,71 +392,46 @@ fn create_method_router(
         match method {
             crate::Method::Get => {
                 axum::routing::get(move |path_params: PathParams, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 })
             }
             crate::Method::Delete => {
                 axum::routing::delete(move |path_params: PathParams, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 })
             }
             crate::Method::Head => {
                 axum::routing::head(move |path_params: PathParams, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 })
             }
             crate::Method::Trace => {
                 axum::routing::trace(move |path_params: PathParams, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 })
             }
             crate::Method::Options => {
                 axum::routing::options(move |path_params: PathParams, req: axum::extract::Request| async move {
-                    let request_data = request_extraction::create_request_data_without_body(
-                        req.uri(),
-                        req.method(),
-                        req.headers(),
-                        path_params.0,
-                        without_body_options,
-                    );
+                    let request_data =
+                        request_extraction::create_request_data_without_body(&req, path_params.0, options);
                     handler_result_to_response(
-                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                        call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                     )
                 })
             }
@@ -493,63 +444,33 @@ fn create_method_router(
         let hooks_clone = hooks.clone();
         match method {
             crate::Method::Get => axum::routing::get(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Delete => axum::routing::delete(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Head => axum::routing::head(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Trace => axum::routing::trace(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Options => axum::routing::options(move |req: axum::extract::Request| async move {
-                let request_data = request_extraction::create_request_data_without_body(
-                    req.uri(),
-                    req.method(),
-                    req.headers(),
-                    HashMap::new(),
-                    without_body_options,
-                );
+                let request_data = request_extraction::create_request_data_without_body(&req, HashMap::new(), options);
                 handler_result_to_response(
-                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone).await,
+                    call_with_optional_hooks(req, request_data, handler_clone, hooks_clone, reads_claims).await,
                 )
             }),
             crate::Method::Post | crate::Method::Put | crate::Method::Patch | crate::Method::Connect => {
@@ -807,7 +728,7 @@ fn build_router_with_handlers_inner(
                 handler
             };
 
-            let static_resp = handler.static_response();
+            let static_resp = handler.capabilities().static_response;
             let validating_handler = Arc::new(handler::ValidatingHandler::new(handler, &route));
             handlers_by_method.insert(route.method.clone(), (route, validating_handler, static_resp));
         }
@@ -917,27 +838,29 @@ fn build_router_with_handlers_inner(
                         })
                     } else {
                         let include_raw_query_params = route.parameter_validator.is_some();
-                        let include_query_params_json = !handler.prefers_parameter_extraction();
+                        let reads_full_request =
+                            route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
                         create_method_router(
                             method,
                             has_path_params,
                             handler,
                             route_hooks.clone(),
                             include_raw_query_params,
-                            include_query_params_json,
+                            reads_full_request,
                         )
                     }
                 }
                 method => {
                     let include_raw_query_params = route.parameter_validator.is_some();
-                    let include_query_params_json = !handler.prefers_parameter_extraction();
+                    let reads_full_request =
+                        route.parameter_validator.is_some() || !route.handler_dependencies.is_empty();
                     create_method_router(
                         method,
                         has_path_params,
                         handler,
                         route_hooks.clone(),
                         include_raw_query_params,
-                        include_query_params_json,
+                        reads_full_request,
                     )
                 }
             };
@@ -1656,10 +1579,9 @@ mod tests {
     impl Handler for TestHandler {
         fn call(
             &self,
-            _request: axum::http::Request<Body>,
-            _request_data: crate::handler_trait::RequestData,
+            _request: RequestData,
         ) -> Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>> {
-            Box::pin(async { Ok(axum::http::Response::builder().status(200).body(Body::empty()).unwrap()) })
+            Box::pin(async { Ok(spikard_core::HttpResponse::new(StatusCode::OK)) })
         }
     }
 
@@ -2275,9 +2197,8 @@ mod tests {
     impl Handler for PendingHandler {
         fn call(
             &self,
-            _request: axum::http::Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
+            _request: RequestData,
+        ) -> Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>> {
             Box::pin(std::future::pending())
         }
     }

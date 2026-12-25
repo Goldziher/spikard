@@ -1,9 +1,13 @@
 #[path = "common/problems.rs"]
 mod problems;
 
-use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
+use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, RequestData, Route, ServerConfig};
+use spikard_http::{
+    CONTENT_TYPE_PROBLEM_JSON, Handler, HandlerResult, HttpResponse, RequestData, ResponseBody, Route, ServerConfig,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -13,17 +17,11 @@ use std::time::Duration;
 struct AcceptHandler;
 
 impl Handler for AcceptHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from("{\"accepted\":true}"))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from("{\"accepted\":true}"))))
         })
     }
 }
@@ -35,19 +33,13 @@ struct SleepingHandler {
 }
 
 impl Handler for SleepingHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let sleep = self.sleep;
         Box::pin(async move {
             tokio::time::sleep(sleep).await;
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(r#"{"status":"ok","duration":"fast"}"#))
-                .unwrap())
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                .with_body(ResponseBody::Bytes(Bytes::from(r#"{"status":"ok","duration":"fast"}"#))))
         })
     }
 }

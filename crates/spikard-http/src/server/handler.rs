@@ -1,11 +1,12 @@
 //! ValidatingHandler wrapper that executes request/parameter validation before handler
 
 use crate::error::Error;
-use crate::handler_trait::{Handler, HandlerResult, RequestData};
-use axum::body::Body;
+use crate::handler_trait::{Handler, HandlerCapabilities, HandlerResult, RequestData};
+use crate::middleware::validation::{is_form_urlencoded_str, is_grpc_str, is_json_like_str, is_multipart_str};
+use crate::server::request_extraction::extract_headers;
 use futures::FutureExt;
 use serde_json::{Map, Value};
-use spikard_core::{ParameterValidator, SchemaValidator};
+use spikard_core::{BodyError, ParameterValidator, SchemaValidator};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -158,9 +159,57 @@ fn invalid_multipart_body(error: &multer::Error) -> Error {
     }
 }
 
+/// Parse a multipart or url-encoded body.
+///
+/// Returns `None` for any other body.
+async fn parse_form(request: &RequestData) -> Result<Option<Value>, Error> {
+    let raw_bytes = request.body();
+    let content_type = request.content_type();
+
+    if let Some(content_type) = content_type
+        && is_multipart_str(content_type)
+        && extract_boundary(content_type).is_some()
+    {
+        return parse_multipart_body(raw_bytes, content_type).await.map(Some);
+    }
+    if looks_like_multipart(raw_bytes)
+        && let Some(boundary) = extract_boundary_from_body(raw_bytes)
+    {
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        return parse_multipart_body(raw_bytes, &content_type).await.map(Some);
+    }
+    if content_type.is_some_and(is_form_urlencoded_str) {
+        return serde_qs::from_bytes::<Value>(raw_bytes)
+            .map(Some)
+            .map_err(|e| Error::MalformedBody {
+                detail: format!("Invalid form body: {e}"),
+            });
+    }
+    Ok(None)
+}
+
+/// Parse a JSON body, so that [`RequestData::json`] returns it.
+fn parse_json(request: &mut RequestData) -> Result<(), Error> {
+    let invalid = || Error::MalformedBody {
+        detail: "Invalid JSON in request body".to_string(),
+    };
+    match request.json() {
+        Ok(_) => return Ok(()),
+        // ~keep A request schema applies to the body whatever content type the client declares.
+        Err(BodyError::NotJson { .. }) => {}
+        Err(_) => return Err(invalid()),
+    }
+    let value = serde_json::from_slice(request.body()).map_err(|_| invalid())?;
+    request.set_parsed_body(value);
+    Ok(())
+}
+
 /// Wrapper that runs request/parameter validation before calling the user handler.
 pub(crate) struct ValidatingHandler {
     inner: Arc<dyn Handler>,
+    capabilities: HandlerCapabilities,
+    route: Arc<str>,
+    injects_dependencies: bool,
     request_validator: Option<Arc<SchemaValidator>>,
     parameter_validator: Option<ParameterValidator>,
 }
@@ -169,6 +218,9 @@ impl ValidatingHandler {
     /// Create a new validating handler wrapping the inner handler with schema validators
     pub fn new(inner: Arc<dyn Handler>, route: &crate::Route) -> Self {
         Self {
+            capabilities: inner.capabilities(),
+            route: route.path.as_str().into(),
+            injects_dependencies: !route.handler_dependencies.is_empty(),
             inner,
             request_validator: route.request_validator.clone(),
             parameter_validator: route.parameter_validator.clone(),
@@ -177,109 +229,52 @@ impl ValidatingHandler {
 }
 
 impl Handler for ValidatingHandler {
-    fn prefers_raw_json_body(&self) -> bool {
-        self.inner.prefers_raw_json_body()
+    fn capabilities(&self) -> HandlerCapabilities {
+        self.capabilities.clone()
     }
 
-    fn prefers_parameter_extraction(&self) -> bool {
-        self.inner.prefers_parameter_extraction()
-    }
-
-    fn call(
-        &self,
-        req: axum::http::Request<Body>,
-        mut request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let inner = &self.inner;
-        let request_validator = &self.request_validator;
-        let parameter_validator = &self.parameter_validator;
-
+    fn call(&self, mut request: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let content_type = request_data.headers.get("content-type").map(String::as_str);
-            let is_grpc = content_type.is_some_and(crate::middleware::validation::is_grpc_str);
+            request.set_route(Arc::clone(&self.route));
+            let is_grpc = request.content_type().is_some_and(is_grpc_str);
 
-            if !is_grpc
-                && request_data.body.is_null()
-                && let Some(raw_bytes) = request_data.raw_body.as_ref()
-            {
-                let header_is_multipart = content_type.is_some_and(crate::middleware::validation::is_multipart_str);
-                let header_boundary_present =
-                    header_is_multipart && extract_boundary(content_type.unwrap_or("")).is_some();
-                let sniffed_boundary = if !header_boundary_present {
-                    looks_like_multipart(raw_bytes)
-                        .then(|| extract_boundary_from_body(raw_bytes))
-                        .flatten()
-                } else {
-                    None
-                };
-                let synth_ct = sniffed_boundary.map(|b| format!("multipart/form-data; boundary={}", b));
-
-                let is_form_urlencoded =
-                    content_type.is_some_and(crate::middleware::validation::is_form_urlencoded_str);
-                let is_json_like = content_type.is_some_and(crate::middleware::validation::is_json_like_str);
-                let has_multipart_boundary = header_boundary_present || synth_ct.is_some();
-
-                let parsed = if has_multipart_boundary {
-                    let ct = if header_boundary_present {
-                        content_type.unwrap_or("").to_owned()
-                    } else {
-                        synth_ct.unwrap()
-                    };
-                    Some(parse_multipart_body(raw_bytes, &ct).await?)
-                } else if is_form_urlencoded {
-                    Some(
-                        serde_qs::from_bytes::<Value>(raw_bytes).map_err(|e| Error::MalformedBody {
-                            detail: format!("Invalid form body: {e}"),
-                        })?,
-                    )
-                } else if is_json_like && (request_validator.is_some() || !inner.prefers_raw_json_body()) {
-                    Some(
-                        serde_json::from_slice::<Value>(raw_bytes).map_err(|_| Error::MalformedBody {
-                            detail: "Invalid JSON in request body".to_string(),
-                        })?,
-                    )
-                } else if request_validator.is_some() {
-                    Some(
-                        serde_json::from_slice::<Value>(raw_bytes).map_err(|_| Error::MalformedBody {
-                            detail: "Invalid JSON in request body".to_string(),
-                        })?,
-                    )
-                } else {
-                    None
-                };
-
-                if let Some(parsed) = parsed {
-                    request_data.body = Arc::new(parsed);
+            if !is_grpc && !request.body().is_empty() {
+                let form = parse_form(&request).await?;
+                if let Some(form) = form {
+                    request.set_parsed_body(form);
+                } else if self.request_validator.is_some()
+                    || (self.capabilities.parsed_body && request.content_type().is_some_and(is_json_like_str))
+                {
+                    parse_json(&mut request)?;
                 }
             }
 
-            if let Some(validator) = request_validator
+            if let Some(validator) = &self.request_validator
                 && !is_grpc
-                && let Err(errors) = validator.validate(&request_data.body)
             {
-                return Err(Error::from(errors));
+                validator.validate(request.json()?)?;
             }
 
-            if let Some(validator) = parameter_validator
-                && !inner.prefers_parameter_extraction()
+            if let Some(validator) = &self.parameter_validator
+                && self.capabilities.parameters_validated
             {
-                match validator.validate_and_extract(
-                    &request_data.query_params,
-                    &request_data.raw_query_params,
-                    &request_data.path_params,
-                    &request_data.headers,
-                    &request_data.cookies,
-                ) {
-                    Ok(validated) => {
-                        request_data.validated_params = Some(Arc::new(validated));
-                    }
-                    Err(errors) => {
-                        return Err(Error::from(errors));
-                    }
-                }
+                let headers = extract_headers(request.headers());
+                let validated = validator.validate_and_extract(
+                    request.query(),
+                    request.raw_query(),
+                    request.path_params(),
+                    &headers,
+                    request.cookies(),
+                )?;
+                request.set_validated_params(validated);
             }
 
-            match AssertUnwindSafe(async { inner.call(req, request_data).await })
+            // ~keep A dependency factory reads the full request, so `DependencyInjectingHandler` does this after it.
+            if !self.injects_dependencies {
+                self.capabilities.restrict(&mut request);
+            }
+
+            match AssertUnwindSafe(async { self.inner.call(request).await })
                 .catch_unwind()
                 .await
             {
@@ -293,8 +288,11 @@ impl Handler for ValidatingHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{Request, Response, StatusCode};
+    use axum::http::header::CONTENT_TYPE;
+    use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+    use bytes::Bytes;
     use serde_json::json;
+    use spikard_core::{HttpResponse, ResponseBody};
     use std::collections::HashMap;
     use std::sync::Arc;
 
@@ -304,55 +302,38 @@ mod tests {
         (error.status(), body)
     }
 
+    fn json_body(response: &HttpResponse) -> Value {
+        match response.body() {
+            ResponseBody::Json(value) => value.clone(),
+            other => panic!("expected a JSON body, got {other:?}"),
+        }
+    }
+
+    fn multipart_content_type(boundary: &str) -> HeaderValue {
+        HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}")).expect("a header value")
+    }
+
     /// Create a minimal RequestData for testing
     fn create_request_data(body: Value) -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(body),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        }
+        RequestData::builder(Method::POST, Uri::from_static("/test"))
+            .json(body)
+            .build()
     }
 
     /// Create RequestData with raw body bytes
     fn create_request_data_with_raw_body(raw_body: Vec<u8>) -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(raw_body)),
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        }
+        RequestData::builder(Method::POST, Uri::from_static("/test"))
+            .body(Bytes::from(raw_body))
+            .build()
     }
 
     /// Success handler that echoes request body
     struct SuccessEchoHandler;
 
     impl Handler for SuccessEchoHandler {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async move {
-                let response = Response::builder()
-                    .status(StatusCode::OK)
-                    .header("content-type", "application/json")
-                    .body(Body::from(request_data.body.to_string()))
-                    .unwrap();
+                let response = HttpResponse::json(request_data.json().cloned().unwrap_or_default());
                 Ok(response)
             })
         }
@@ -362,11 +343,7 @@ mod tests {
     struct PanicHandlerImpl;
 
     impl Handler for PanicHandlerImpl {
-        fn call(
-            &self,
-            _request: Request<Body>,
-            _request_data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async move {
                 panic!("Intentional panic for testing");
             })
@@ -386,15 +363,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"name": "Alice"}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Handler should succeed without validators");
         let response = result.unwrap();
@@ -414,37 +385,18 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .header("content-type", "application/json")
-            .body(Body::empty())
-            .unwrap();
-
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(br#"{"name":"Alice"}"#.to_vec())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        };
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/test"))
+            .headers(headers)
+            .body(Bytes::from(br#"{"name":"Alice"}"#.to_vec()))
+            .build();
 
         let response = validator_handler
-            .call(request, request_data)
+            .call(request_data)
             .await
             .expect("handler should succeed");
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("read body");
-        let echoed: Value = serde_json::from_slice(&body).expect("json");
+        let echoed = json_body(&response);
         assert_eq!(echoed["name"], "Alice");
     }
 
@@ -474,15 +426,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"name": "Alice", "age": 30}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Valid request should pass validation");
         let response = result.unwrap();
@@ -514,15 +460,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"age": 30}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Invalid request should fail validation");
         let (status, body) = rendered(result.unwrap_err());
@@ -570,15 +510,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data_with_raw_body(b"{invalid json}".to_vec());
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Invalid JSON should fail");
         let (status, body) = rendered(result.unwrap_err());
@@ -602,15 +536,9 @@ mod tests {
         let inner = Arc::new(PanicHandlerImpl);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Panicking handler should return error");
         let (status, body) = rendered(result.unwrap_err());
@@ -646,16 +574,10 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let raw_body_json = br#"{"name":"Bob"}"#;
         let request_data = create_request_data_with_raw_body(raw_body_json.to_vec());
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Raw body should be parsed successfully");
         let response = result.unwrap();
@@ -689,15 +611,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"age": -5}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, body) = rendered(result.unwrap_err());
@@ -737,15 +653,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"age": "thirty"}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, body) = rendered(result.unwrap_err());
@@ -781,15 +691,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Empty body should be valid when no fields are required");
     }
@@ -809,15 +713,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("GET")
-            .uri("/search")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok());
     }
@@ -846,27 +744,11 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/test"))
+            .body(Bytes::new())
+            .build();
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        };
-
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Null body with no raw_body should fail");
     }
@@ -884,15 +766,9 @@ mod tests {
         let inner = Arc::new(PanicHandlerImpl);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, body) = rendered(result.unwrap_err());
@@ -917,16 +793,10 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let original_body = json!({"test": "data"});
         let request_data = create_request_data(original_body.clone());
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok());
         let response = result.unwrap();
@@ -958,27 +828,11 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/test"))
+            .body(Bytes::from(br#"{"id":42}"#.to_vec()))
+            .build();
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(br#"{"id":42}"#.to_vec())),
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/test".to_string(),
-            dependencies: None,
-        };
-
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Should parse raw_body and validate successfully");
         let response = result.unwrap();
@@ -1010,15 +864,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"count": 0}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, _body) = rendered(result.unwrap_err());
@@ -1043,15 +891,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data_with_raw_body(b"[invalid]".to_vec());
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, _body) = rendered(result.unwrap_err());
@@ -1073,15 +915,9 @@ mod tests {
 
         let validator_handler = ValidatingHandler::new(inner.clone(), &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"data": "test"}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok());
         assert_eq!(Arc::as_ptr(&inner), original_arc_ptr);
@@ -1100,15 +936,9 @@ mod tests {
         let inner = Arc::new(PanicHandlerImpl);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let error = result.unwrap_err();
@@ -1146,15 +976,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (_status, body) = rendered(result.unwrap_err());
@@ -1176,15 +1000,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"any": "data", "is": "ok"}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Without validators, any data should pass through");
         let response = result.unwrap();
@@ -1203,30 +1021,14 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("GET")
-            .uri("/api/123?search=test")
-            .body(Body::empty())
-            .unwrap();
-
         let mut request_data = create_request_data(json!({}));
-        request_data.path_params = Arc::new({
-            let mut m = HashMap::new();
-            m.insert("id".to_string(), "123".to_string());
-            m
-        });
-        request_data.headers = Arc::new({
-            let mut m = HashMap::new();
-            m.insert("x-custom".to_string(), "header-value".to_string());
-            m
-        });
-        request_data.cookies = Arc::new({
-            let mut m = HashMap::new();
-            m.insert("session".to_string(), "abc123".to_string());
-            m
-        });
+        request_data.set_path_params(HashMap::from([("id".to_string(), "123".to_string())]));
+        request_data
+            .headers_mut()
+            .insert("x-custom", HeaderValue::from_static("header-value"));
+        request_data.set_cookies(HashMap::from([("session".to_string(), "abc123".to_string())]));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok());
     }
@@ -1244,15 +1046,9 @@ mod tests {
         let inner = Arc::new(PanicHandlerImpl);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, _body) = rendered(result.unwrap_err());
@@ -1284,15 +1080,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"price": 2000.0}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Should fail schema validation");
         let (status, _body) = rendered(result.unwrap_err());
@@ -1320,15 +1110,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data_with_raw_body(vec![]);
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Empty raw body should fail JSON parsing");
         let (status, _body) = rendered(result.unwrap_err());
@@ -1353,15 +1137,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data_with_raw_body(b"not valid json}}".to_vec());
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (_status, body) = rendered(result.unwrap_err());
@@ -1403,15 +1181,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"user": {"age": 30}}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, body) = rendered(result.unwrap_err());
@@ -1449,15 +1221,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"items": ["a", "b", "c"]}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_ok(), "Valid array should pass validation");
     }
@@ -1490,15 +1256,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({"tags": ["tag1", 42, "tag3"]}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err(), "Array with wrong item type should fail");
         let (status, _body) = rendered(result.unwrap_err());
@@ -1523,15 +1283,9 @@ mod tests {
         for i in 0..5 {
             let shared_handler = validator_handler.clone();
             let handle = tokio::spawn(async move {
-                let request = Request::builder()
-                    .method("POST")
-                    .uri("/test")
-                    .body(Body::empty())
-                    .unwrap();
-
                 let request_data = create_request_data(json!({"id": i}));
 
-                let result = shared_handler.call(request, request_data).await;
+                let result = shared_handler.call(request_data).await;
                 assert!(result.is_err(), "Each concurrent panic should be caught");
 
                 let (status, _body) = rendered(result.unwrap_err());
@@ -1582,36 +1336,18 @@ mod tests {
              --{boundary}--\r\n"
         );
 
-        let mut headers = HashMap::new();
-        headers.insert(
-            "content-type".to_string(),
-            format!("multipart/form-data; boundary={boundary}"),
-        );
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, multipart_content_type(boundary));
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(body.into_bytes())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/upload".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
+            .headers(headers)
+            .body(Bytes::from(body.into_bytes()))
+            .build();
 
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = axum::http::Request::builder()
-            .method("POST")
-            .uri("/upload")
-            .body(Body::empty())
-            .unwrap();
-
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
         assert!(
             result.is_ok(),
             "multipart upload should pass validation: {:?}",
@@ -1620,8 +1356,7 @@ mod tests {
 
         let response = result.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let parsed: Value = serde_json::from_slice(&body_bytes).unwrap();
+        let parsed = json_body(&response);
 
         assert_eq!(parsed["title"], "hello", "text field should be bare string");
         assert_eq!(parsed["doc"]["filename"], "doc.txt");
@@ -1649,41 +1384,22 @@ mod tests {
              --{boundary}--\r\n"
         );
 
-        let mut headers = HashMap::new();
-        headers.insert(
-            "content-type".to_string(),
-            format!("multipart/form-data; boundary={boundary}"),
-        );
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, multipart_content_type(boundary));
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(body.into_bytes())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/upload".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
+            .headers(headers)
+            .body(Bytes::from(body.into_bytes()))
+            .build();
 
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = axum::http::Request::builder()
-            .method("POST")
-            .uri("/upload")
-            .body(Body::empty())
-            .unwrap();
-
         let response = validator_handler
-            .call(request, request_data)
+            .call(request_data)
             .await
             .expect("multipart without validator must reach handler");
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let parsed: Value = serde_json::from_slice(&body_bytes).unwrap();
+        let parsed = json_body(&response);
         assert_eq!(parsed["file"]["filename"], "optional.txt");
         assert_eq!(parsed["file"]["content"], "optional file content here");
         assert_eq!(parsed["file"]["content_type"], "text/plain");
@@ -1704,38 +1420,22 @@ mod tests {
 
         let body = "--alef-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"optional.txt\"\r\nContent-Type: text/plain\r\n\r\noptional file content here\r\n--alef-boundary--\r\n";
 
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(body.as_bytes().to_vec())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/upload".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
+            .headers(headers)
+            .body(Bytes::from(body.as_bytes().to_vec()))
+            .build();
 
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = axum::http::Request::builder()
-            .method("POST")
-            .uri("/upload")
-            .body(Body::empty())
-            .unwrap();
-
         let response = validator_handler
-            .call(request, request_data)
+            .call(request_data)
             .await
             .expect("sniffed multipart should reach handler");
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let parsed: Value = serde_json::from_slice(&body_bytes).unwrap();
+        let parsed = json_body(&response);
         assert_eq!(parsed["file"]["filename"], "optional.txt");
         assert_eq!(parsed["file"]["content"], "optional file content here");
     }
@@ -1754,41 +1454,25 @@ mod tests {
             ..Default::default()
         };
 
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "multipart/form-data".to_string());
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("multipart/form-data"));
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
+            .headers(headers)
+            .body(Bytes::from(
                 br#"{"file":{"content":"raw","filename":"f.txt"}}"#.to_vec(),
-            )),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/upload".to_string(),
-            dependencies: None,
-        };
+            ))
+            .build();
 
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = axum::http::Request::builder()
-            .method("POST")
-            .uri("/upload")
-            .body(Body::empty())
-            .unwrap();
-
         let response = validator_handler
-            .call(request, request_data)
+            .call(request_data)
             .await
             .expect("handler must run even when body cannot be parsed without a boundary");
         assert_eq!(response.status(), StatusCode::OK);
-        let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let parsed: Value = serde_json::from_slice(&body_bytes).unwrap();
+        let parsed = json_body(&response);
         assert!(
             parsed.is_null(),
             "no-validator no-boundary multipart must reach handler with null body, got: {parsed:?}"
@@ -1809,36 +1493,21 @@ mod tests {
             ..Default::default()
         };
 
-        let mut headers = HashMap::new();
+        let mut headers = HeaderMap::new();
         headers.insert(
-            "content-type".to_string(),
-            "multipart/form-data; boundary=boundary123".to_string(),
+            CONTENT_TYPE,
+            HeaderValue::from_static("multipart/form-data; boundary=boundary123"),
         );
 
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(serde_json::json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(b"this is not valid multipart data".to_vec())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/upload".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/upload"))
+            .headers(headers)
+            .body(Bytes::from(b"this is not valid multipart data".to_vec()))
+            .build();
 
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = axum::http::Request::builder()
-            .method("POST")
-            .uri("/upload")
-            .body(Body::empty())
-            .unwrap();
-
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
         assert!(result.is_err(), "malformed multipart should fail");
         let (status, _body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1859,18 +1528,12 @@ mod tests {
             "--TestBoundary1234\r\nContent-Disposition: form-da",
         ] {
             let mut request_data = create_request_data_with_raw_body(body.as_bytes().to_vec());
-            request_data.headers = Arc::new(HashMap::from([(
-                "content-type".to_string(),
-                "multipart/form-data; boundary=TestBoundary1234".to_string(),
-            )]));
-            let request = Request::builder()
-                .method("POST")
-                .uri("/upload")
-                .body(Body::empty())
-                .unwrap();
-
+            request_data.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("multipart/form-data; boundary=TestBoundary1234"),
+            );
             let error = validator_handler
-                .call(request, request_data)
+                .call(request_data)
                 .await
                 .expect_err("a truncated body is an error");
 
@@ -1904,30 +1567,15 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("GET")
-            .uri("/type-syntax/items/not-a-uuid")
-            .body(Body::empty())
-            .unwrap();
-
         let mut path_params = HashMap::new();
         path_params.insert("id".to_string(), "not-a-uuid".to_string());
 
-        let request_data = RequestData {
-            path_params: Arc::new(path_params),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/type-syntax/items/not-a-uuid".to_string(),
-            dependencies: None,
-        };
+        let request_data = RequestData::builder(Method::GET, Uri::from_static("/type-syntax/items/not-a-uuid"))
+            .path_params(path_params)
+            .body(Bytes::new())
+            .build();
 
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err(), "invalid UUID path param should be rejected");
         let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -1968,30 +1616,14 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/parse")
-            .header("content-type", "application/json")
-            .body(Body::empty())
-            .unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/parse"))
+            .headers(headers)
+            .body(Bytes::from(b"invalid json".to_vec()))
+            .build();
 
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(b"invalid json".to_vec())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/parse".to_string(),
-            dependencies: None,
-        };
-
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err(), "invalid JSON body should fail");
         let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -2021,30 +1653,14 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/parse")
-            .header("content-type", "application/json")
-            .body(Body::empty())
-            .unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let request_data = RequestData::builder(Method::POST, Uri::from_static("/parse"))
+            .headers(headers)
+            .body(Bytes::from(b"not json at all".to_vec()))
+            .build();
 
-        let mut headers = HashMap::new();
-        headers.insert("content-type".to_string(), "application/json".to_string());
-        let request_data = RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: Some(bytes::Bytes::from(b"not json at all".to_vec())),
-            headers: Arc::new(headers),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/parse".to_string(),
-            dependencies: None,
-        };
-
-        let result = handler.call(request, request_data).await;
+        let result = handler.call(request_data).await;
         assert!(result.is_err(), "invalid JSON body without validator should fail");
         let (status, body) = rendered(result.unwrap_err());
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -2084,15 +1700,9 @@ mod tests {
         let inner = Arc::new(SuccessEchoHandler);
         let validator_handler = ValidatingHandler::new(inner, &route);
 
-        let request = Request::builder()
-            .method("POST")
-            .uri("/test")
-            .body(Body::empty())
-            .unwrap();
-
         let request_data = create_request_data(json!({}));
 
-        let result = validator_handler.call(request, request_data).await;
+        let result = validator_handler.call(request_data).await;
 
         assert!(result.is_err());
         let (status, body) = rendered(result.unwrap_err());

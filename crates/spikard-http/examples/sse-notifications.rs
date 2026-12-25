@@ -110,8 +110,10 @@ impl SseEventProducer for NotificationProducer {
 
         Some(
             SseEvent::with_type(event_type, data)
+                .expect("the names have no line break")
                 .with_id(format!("event_{}", count))
-                .with_retry(3000),
+                .expect("the names have no line break")
+                .with_retry(Duration::from_millis(3000)),
         )
     }
 

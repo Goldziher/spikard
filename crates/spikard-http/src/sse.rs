@@ -13,6 +13,10 @@ use futures_util::stream;
 use std::{convert::Infallible, sync::Arc, time::Duration};
 use tracing::{debug, error};
 
+use crate::response::sse_event_into_axum;
+
+pub use spikard_core::SseEvent;
+
 /// SSE event producer trait
 ///
 /// Implement this trait to create custom Server-Sent Event (SSE) producers for your application.
@@ -88,164 +92,6 @@ pub trait SseEventProducer: Send + Sync {
     /// client or the stream ending). Default implementation does nothing.
     fn on_disconnect(&self) -> impl std::future::Future<Output = ()> + Send {
         async {}
-    }
-}
-
-/// An individual SSE event
-///
-/// Represents a single Server-Sent Event to be sent to a connected client.
-/// Events can have an optional type, ID, and retry timeout for advanced scenarios.
-///
-/// # Fields
-///
-/// * `event_type` - Optional event type string (used for client-side event filtering)
-/// * `data` - JSON data payload to send to the client
-/// * `id` - Optional event ID (clients can use this to resume after disconnect)
-/// * `retry` - Optional retry timeout in milliseconds (tells client when to reconnect)
-///
-/// # SSE Format
-///
-/// Events are serialized to the following text format:
-/// ```text
-/// event: event_type
-/// data: {"json":"value"}
-/// id: event-123
-/// retry: 3000
-/// ```
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SseEvent {
-    /// Event type (optional)
-    pub event_type: Option<String>,
-    /// Event data (JSON value)
-    pub data: serde_json::Value,
-    /// Event ID (optional, for client-side reconnection)
-    pub id: Option<String>,
-    /// Retry timeout in milliseconds (optional)
-    pub retry: Option<u64>,
-}
-
-impl SseEvent {
-    /// Create a new SSE event with data only
-    ///
-    /// Creates a minimal event with just the data payload. Use builder methods
-    /// to add optional fields.
-    ///
-    /// # Arguments
-    /// * `data` - JSON value to send to the client
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::sse::SseEvent;
-    ///
-    /// let event = SseEvent::new(json!({"status": "connected"}));
-    /// ```
-    pub fn new(data: serde_json::Value) -> Self {
-        Self {
-            event_type: None,
-            data,
-            id: None,
-            retry: None,
-        }
-    }
-
-    /// Create a new SSE event with an event type and data
-    ///
-    /// Creates an event with a type field. Clients can filter events by type
-    /// in their event listener.
-    ///
-    /// # Arguments
-    /// * `event_type` - String identifying the event type (e.g., "update", "error")
-    /// * `data` - JSON value to send to the client
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::sse::SseEvent;
-    ///
-    /// let event = SseEvent::with_type("update", json!({"count": 42}));
-    /// // Client can listen with: eventSource.addEventListener("update", ...)
-    /// ```
-    pub fn with_type(event_type: impl Into<String>, data: serde_json::Value) -> Self {
-        Self {
-            event_type: Some(event_type.into()),
-            data,
-            id: None,
-            retry: None,
-        }
-    }
-
-    /// Set the event ID for client-side reconnection support
-    ///
-    /// Sets an ID that clients can use to resume from this point if they disconnect.
-    /// The client sends this ID back in the `Last-Event-ID` header when reconnecting.
-    ///
-    /// # Arguments
-    /// * `id` - Unique identifier for this event
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::sse::SseEvent;
-    ///
-    /// let event = SseEvent::new(json!({"count": 1}))
-    ///     .with_id("event-1");
-    /// ```
-    pub fn with_id(mut self, id: impl Into<String>) -> Self {
-        self.id = Some(id.into());
-        self
-    }
-
-    /// Set the retry timeout for client reconnection
-    ///
-    /// Sets the time in milliseconds clients should wait before attempting to reconnect
-    /// if the connection is lost. The client browser will automatically handle reconnection.
-    ///
-    /// # Arguments
-    /// * `retry_ms` - Retry timeout in milliseconds
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use serde_json::json;
-    /// use spikard_http::sse::SseEvent;
-    ///
-    /// let event = SseEvent::new(json!({"data": "value"}))
-    ///     .with_retry(5000); // Reconnect after 5 seconds
-    /// ```
-    pub fn with_retry(mut self, retry_ms: u64) -> Self {
-        self.retry = Some(retry_ms);
-        self
-    }
-
-    /// Convert to Axum's SSE Event
-    fn into_axum_event(self) -> Event {
-        let json_data = match serde_json::to_string(&self.data) {
-            Ok(json) => json,
-            Err(e) => {
-                error!("Failed to serialize SSE event data: {}", e);
-                "null".to_string()
-            }
-        };
-
-        let mut event = Event::default().data(json_data);
-
-        if let Some(event_type) = self.event_type {
-            event = event.event(event_type);
-        }
-
-        if let Some(id) = self.id {
-            event = event.id(id);
-        }
-
-        if let Some(retry) = self.retry {
-            event = event.retry(Duration::from_millis(retry));
-        }
-
-        event
     }
 }
 
@@ -371,10 +217,10 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
     let stream = stream::unfold((producer, event_schema), |(producer, event_schema)| async move {
         match producer.next_event().await {
             Some(sse_event) => {
-                debug!(event_type = ?sse_event.event_type, "Sending SSE event");
+                debug!(event_type = ?sse_event.event_type(), "Sending SSE event");
 
                 if let Some(validator) = &event_schema
-                    && !validator.is_valid(&sse_event.data)
+                    && !validator.is_valid(sse_event.data())
                 {
                     error!("SSE event validation failed");
                     return Some((
@@ -383,7 +229,7 @@ pub async fn sse_handler<P: SseEventProducer + 'static>(State(state): State<SseS
                     ));
                 }
 
-                let event = sse_event.into_axum_event();
+                let event = sse_event_into_axum(&sse_event);
                 Some((Ok::<_, Infallible>(event), (producer, event_schema)))
             }
             None => {
@@ -560,8 +406,10 @@ mod tests {
                             "status": "active"
                         }),
                     )
+                    .unwrap()
                     .with_id("event-123")
-                    .with_retry(5000),
+                    .unwrap()
+                    .with_retry(Duration::from_millis(5000)),
                 )
             } else {
                 None
@@ -581,31 +429,35 @@ mod tests {
     #[test]
     fn test_sse_event_creation_minimal() {
         let event: SseEvent = SseEvent::new(serde_json::json!({"test": "data"}));
-        assert!(event.event_type.is_none());
-        assert!(event.id.is_none());
-        assert!(event.retry.is_none());
+        assert!(event.event_type().is_none());
+        assert!(event.id().is_none());
+        assert!(event.retry().is_none());
     }
 
     #[test]
     fn test_sse_event_with_all_fields() {
         let event: SseEvent = SseEvent::with_type("update", serde_json::json!({"count": 42}))
+            .unwrap()
             .with_id("event-001")
-            .with_retry(3000);
+            .unwrap()
+            .with_retry(Duration::from_millis(3000));
 
-        assert_eq!(event.event_type, Some("update".to_string()));
-        assert_eq!(event.id, Some("event-001".to_string()));
-        assert_eq!(event.retry, Some(3000));
+        assert_eq!(event.event_type(), Some("update"));
+        assert_eq!(event.id(), Some("event-001"));
+        assert_eq!(event.retry(), Some(Duration::from_millis(3000)));
     }
 
     #[test]
     fn test_sse_event_builder_pattern() {
         let event: SseEvent = SseEvent::with_type("notification", serde_json::json!({"text": "hello"}))
+            .unwrap()
             .with_id("notif-456")
-            .with_retry(5000);
+            .unwrap()
+            .with_retry(Duration::from_millis(5000));
 
-        assert_eq!(event.event_type, Some("notification".to_string()));
-        assert_eq!(event.id, Some("notif-456".to_string()));
-        assert_eq!(event.retry, Some(5000));
+        assert_eq!(event.event_type(), Some("notification"));
+        assert_eq!(event.id(), Some("notif-456"));
+        assert_eq!(event.retry(), Some(Duration::from_millis(5000)));
     }
 
     #[test]
@@ -614,8 +466,8 @@ mod tests {
             "text": "line1\nline2\nline3"
         }));
 
-        assert!(event.data.is_object());
-        let text: Option<&str> = event.data.get("text").and_then(|v| v.as_str());
+        assert!(event.data().is_object());
+        let text: Option<&str> = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(text, Some("line1\nline2\nline3"));
     }
 
@@ -625,7 +477,7 @@ mod tests {
             "data": "special: \"quotes\", \\ backslash"
         }));
 
-        assert!(event.data.is_object());
+        assert!(event.data().is_object());
     }
 
     #[test]
@@ -635,23 +487,25 @@ mod tests {
             "payload": large_string.clone()
         }));
 
-        let payload_field: Option<&str> = event.data.get("payload").and_then(|v| v.as_str());
+        let payload_field: Option<&str> = event.data().get("payload").and_then(|v| v.as_str());
         assert_eq!(payload_field.map(|s| s.len()), Some(100_000));
     }
 
     #[test]
-    fn test_sse_event_into_axum_event_conversion() {
+    fn test_sse_event_into_axum_conversion() {
         let event: SseEvent = SseEvent::new(serde_json::json!({"msg": "test"}));
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_into_axum_with_all_fields() {
         let event: SseEvent = SseEvent::with_type("event", serde_json::json!({"id": 1}))
+            .unwrap()
             .with_id("123")
-            .with_retry(5000);
+            .unwrap()
+            .with_retry(Duration::from_millis(5000));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -733,7 +587,7 @@ mod tests {
         let mut last_idx: i32 = -1;
         for _ in 0..10 {
             if let Some(event) = producer.next_event().await {
-                if let Some(id) = event.data.get("id").and_then(|v| v.as_i64()) {
+                if let Some(id) = event.data().get("id").and_then(|v| v.as_i64()) {
                     assert!(id as i32 > last_idx, "Event ordering violated");
                     last_idx = id as i32;
                 }
@@ -759,7 +613,7 @@ mod tests {
     #[test]
     fn test_sse_event_with_empty_data_object() {
         let event: SseEvent = SseEvent::new(serde_json::json!({}));
-        assert!(event.data.is_object());
+        assert!(event.data().is_object());
     }
 
     #[test]
@@ -796,15 +650,17 @@ mod tests {
     #[test]
     fn test_sse_event_clone() {
         let original: SseEvent = SseEvent::with_type("test", serde_json::json!({"data": "test"}))
+            .unwrap()
             .with_id("id-1")
-            .with_retry(2000);
+            .unwrap()
+            .with_retry(Duration::from_millis(2000));
 
         let cloned: SseEvent = original.clone();
 
-        assert_eq!(cloned.event_type, original.event_type);
-        assert_eq!(cloned.id, original.id);
-        assert_eq!(cloned.retry, original.retry);
-        assert_eq!(cloned.data, original.data);
+        assert_eq!(cloned.event_type(), original.event_type());
+        assert_eq!(cloned.id(), original.id());
+        assert_eq!(cloned.retry(), original.retry());
+        assert_eq!(cloned.data(), original.data());
     }
 
     #[test]
@@ -868,7 +724,7 @@ mod tests {
         assert!(event.is_some());
 
         if let Some(evt) = event {
-            let payload: Option<&str> = evt.data.get("payload").and_then(|v| v.as_str());
+            let payload: Option<&str> = evt.data().get("payload").and_then(|v| v.as_str());
             assert_eq!(payload.map(|s| s.len()), Some(100_000));
         }
     }
@@ -883,7 +739,7 @@ mod tests {
         assert!(event.is_some());
 
         if let Some(evt) = event {
-            let text: Option<&str> = evt.data.get("text").and_then(|v| v.as_str());
+            let text: Option<&str> = evt.data().get("text").and_then(|v| v.as_str());
             assert_eq!(text, Some("line1\nline2\nline3"));
         }
     }
@@ -898,7 +754,7 @@ mod tests {
         assert!(event.is_some());
 
         if let Some(evt) = event {
-            let data: Option<&str> = evt.data.get("data").and_then(|v| v.as_str());
+            let data: Option<&str> = evt.data().get("data").and_then(|v| v.as_str());
             assert!(data.is_some());
             assert!(data.unwrap().contains("quotes"));
         }
@@ -914,49 +770,51 @@ mod tests {
         assert!(event.is_some());
 
         if let Some(evt) = event {
-            assert_eq!(evt.event_type, Some("counter_update".to_string()));
-            assert_eq!(evt.id, Some("event-123".to_string()));
-            assert_eq!(evt.retry, Some(5000));
-            assert_eq!(evt.data.get("count").and_then(|v| v.as_i64()), Some(42));
+            assert_eq!(evt.event_type(), Some("counter_update"));
+            assert_eq!(evt.id(), Some("event-123"));
+            assert_eq!(evt.retry(), Some(Duration::from_millis(5000)));
+            assert_eq!(evt.data().get("count").and_then(|v| v.as_i64()), Some(42));
         }
     }
 
     #[test]
     fn test_sse_event_to_axum_preserves_data() {
         let event = SseEvent::new(serde_json::json!({"key": "value"}));
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_data_only_no_metadata() {
         let event = SseEvent::new(serde_json::json!({"message": "hello"}));
-        assert!(event.event_type.is_none(), "event_type should be None");
-        assert!(event.id.is_none(), "id should be None");
-        assert!(event.retry.is_none(), "retry should be None");
+        assert!(event.event_type().is_none(), "event_type should be None");
+        assert!(event.id().is_none(), "id should be None");
+        assert!(event.retry().is_none(), "retry should be None");
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_with_all_fields_filled() {
         let event = SseEvent::with_type("update", serde_json::json!({"status": "ok"}))
+            .unwrap()
             .with_id("evt-999")
-            .with_retry(10000);
+            .unwrap()
+            .with_retry(Duration::from_millis(10000));
 
-        assert_eq!(event.event_type.as_ref(), Some(&"update".to_string()));
-        assert_eq!(event.id.as_ref(), Some(&"evt-999".to_string()));
-        assert_eq!(event.retry, Some(10000));
+        assert_eq!(event.event_type(), Some("update"));
+        assert_eq!(event.id(), Some("evt-999"));
+        assert_eq!(event.retry(), Some(Duration::from_millis(10000)));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_empty_data_field() {
         let event = SseEvent::new(serde_json::json!({}));
-        assert!(event.data.is_object());
-        assert_eq!(event.data.as_object().unwrap().len(), 0);
+        assert!(event.data().is_object());
+        assert_eq!(event.data().as_object().unwrap().len(), 0);
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -964,10 +822,10 @@ mod tests {
         let multiline_data = "first line\nsecond line\nthird line";
         let event = SseEvent::new(serde_json::json!({"text": multiline_data}));
 
-        let stored_text = event.data.get("text").and_then(|v| v.as_str());
+        let stored_text = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(stored_text, Some(multiline_data));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -975,24 +833,24 @@ mod tests {
         let data_with_colons = "key1: value1, key2: value2";
         let event = SseEvent::new(serde_json::json!({"data": data_with_colons}));
 
-        let stored_data = event.data.get("data").and_then(|v| v.as_str());
+        let stored_data = event.data().get("data").and_then(|v| v.as_str());
         assert_eq!(stored_data, Some(data_with_colons));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_comment_only_structure() {
         let event = SseEvent::new(serde_json::json!({"comment": "this is a comment"}));
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_type_with_spaces() {
-        let event = SseEvent::with_type("event type with spaces", serde_json::json!({"data": "test"}));
-        assert_eq!(event.event_type, Some("event type with spaces".to_string()));
+        let event = SseEvent::with_type("event type with spaces", serde_json::json!({"data": "test"})).unwrap();
+        assert_eq!(event.event_type(), Some("event type with spaces"));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1000,10 +858,10 @@ mod tests {
         let event_types = vec!["update-v2", "event_123", "message.sent", "type-with-dash"];
 
         for event_type in event_types {
-            let event = SseEvent::with_type(event_type, serde_json::json!({"data": "test"}));
-            assert_eq!(event.event_type.as_ref(), Some(&event_type.to_string()));
+            let event = SseEvent::with_type(event_type, serde_json::json!({"data": "test"})).unwrap();
+            assert_eq!(event.event_type(), Some(event_type));
 
-            let _axum_event: axum::response::sse::Event = event.into_axum_event();
+            let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
         }
     }
 
@@ -1012,36 +870,36 @@ mod tests {
         let ids = vec!["123", "abc-def", "event_001", "id-with-dashes-123"];
 
         for id in ids {
-            let event = SseEvent::new(serde_json::json!({"data": "test"})).with_id(id);
-            assert_eq!(event.id.as_ref(), Some(&id.to_string()));
+            let event = SseEvent::new(serde_json::json!({"data": "test"})).with_id(id).unwrap();
+            assert_eq!(event.id(), Some(id));
 
-            let _axum_event: axum::response::sse::Event = event.into_axum_event();
+            let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
         }
     }
 
     #[test]
     fn test_sse_event_retry_zero() {
-        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(0);
-        assert_eq!(event.retry, Some(0));
+        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(Duration::from_millis(0));
+        assert_eq!(event.retry(), Some(Duration::from_millis(0)));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_retry_small_value() {
-        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(100);
-        assert_eq!(event.retry, Some(100));
+        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(Duration::from_millis(100));
+        assert_eq!(event.retry(), Some(Duration::from_millis(100)));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_retry_large_value() {
         let large_retry = u64::MAX / 2;
-        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(large_retry);
-        assert_eq!(event.retry, Some(large_retry));
+        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(Duration::from_millis(large_retry));
+        assert_eq!(event.retry(), Some(Duration::from_millis(large_retry)));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1049,10 +907,10 @@ mod tests {
         let typical_retries = vec![1000, 3000, 5000, 10000, 30000];
 
         for retry_ms in typical_retries {
-            let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(retry_ms);
-            assert_eq!(event.retry, Some(retry_ms));
+            let event = SseEvent::new(serde_json::json!({"data": "test"})).with_retry(Duration::from_millis(retry_ms));
+            assert_eq!(event.retry(), Some(Duration::from_millis(retry_ms)));
 
-            let _axum_event: axum::response::sse::Event = event.into_axum_event();
+            let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
         }
     }
 
@@ -1061,10 +919,10 @@ mod tests {
         let emoji_data = "Hello 👋 World 🌍";
         let event = SseEvent::new(serde_json::json!({"text": emoji_data}));
 
-        let stored = event.data.get("text").and_then(|v| v.as_str());
+        let stored = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(stored, Some(emoji_data));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1072,10 +930,10 @@ mod tests {
         let chinese_text = "你好世界";
         let event = SseEvent::new(serde_json::json!({"text": chinese_text}));
 
-        let stored = event.data.get("text").and_then(|v| v.as_str());
+        let stored = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(stored, Some(chinese_text));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1083,10 +941,10 @@ mod tests {
         let arabic_text = "مرحبا بالعالم";
         let event = SseEvent::new(serde_json::json!({"text": arabic_text}));
 
-        let stored = event.data.get("text").and_then(|v| v.as_str());
+        let stored = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(stored, Some(arabic_text));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1094,16 +952,16 @@ mod tests {
         let mixed = "Hello 你好 مرحبا 👋";
         let event = SseEvent::new(serde_json::json!({"text": mixed}));
 
-        let stored = event.data.get("text").and_then(|v| v.as_str());
+        let stored = event.data().get("text").and_then(|v| v.as_str());
         assert_eq!(stored, Some(mixed));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_json_serialization_produces_valid_utf8() {
         let event = SseEvent::new(serde_json::json!({"text": "test"}));
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1111,10 +969,10 @@ mod tests {
         let large_data = "x".repeat(65536);
         let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
 
-        let stored = event.data.get("payload").and_then(|v| v.as_str());
+        let stored = event.data().get("payload").and_then(|v| v.as_str());
         assert_eq!(stored.map(|s| s.len()), Some(65536));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1122,10 +980,10 @@ mod tests {
         let large_data = "y".repeat(1_000_000);
         let event = SseEvent::new(serde_json::json!({"payload": large_data.clone()}));
 
-        let stored = event.data.get("payload").and_then(|v| v.as_str());
+        let stored = event.data().get("payload").and_then(|v| v.as_str());
         assert_eq!(stored.map(|s| s.len()), Some(1_000_000));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1149,7 +1007,7 @@ mod tests {
         });
 
         let event = SseEvent::new(deeply_nested);
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1158,11 +1016,11 @@ mod tests {
             "items": [1, 2, 3, 4, 5]
         }));
 
-        let items = event.data.get("items").and_then(|v| v.as_array());
+        let items = event.data().get("items").and_then(|v| v.as_array());
         assert!(items.is_some());
         assert_eq!(items.unwrap().len(), 5);
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1171,9 +1029,9 @@ mod tests {
             "nullable": null
         }));
 
-        assert!(event.data.get("nullable").unwrap().is_null());
+        assert!(event.data().get("nullable").unwrap().is_null());
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1183,10 +1041,10 @@ mod tests {
             "deleted": false
         }));
 
-        assert_eq!(event.data.get("active").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(event.data.get("deleted").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(event.data().get("active").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(event.data().get("deleted").and_then(|v| v.as_bool()), Some(false));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[tokio::test]
@@ -1213,7 +1071,7 @@ mod tests {
         assert!(event.is_some());
 
         if let Some(evt) = event {
-            assert_eq!(evt.retry, Some(5000), "Retry should be 5000ms");
+            assert_eq!(evt.retry(), Some(Duration::from_millis(5000)), "Retry should be 5000ms");
         }
     }
 
@@ -1221,44 +1079,48 @@ mod tests {
     fn test_sse_event_builder_method_chaining() {
         let event = SseEvent::new(serde_json::json!({"data": "test"}))
             .with_id("id-1")
-            .with_retry(3000);
+            .unwrap()
+            .with_retry(Duration::from_millis(3000));
 
-        assert_eq!(event.id, Some("id-1".to_string()));
-        assert_eq!(event.retry, Some(3000));
+        assert_eq!(event.id(), Some("id-1"));
+        assert_eq!(event.retry(), Some(Duration::from_millis(3000)));
 
         let event2 = SseEvent::with_type("msg", serde_json::json!({"x": 1}))
+            .unwrap()
             .with_id("id-2")
-            .with_retry(5000);
+            .unwrap()
+            .with_retry(Duration::from_millis(5000));
 
-        assert_eq!(event2.event_type, Some("msg".to_string()));
-        assert_eq!(event2.id, Some("id-2".to_string()));
-        assert_eq!(event2.retry, Some(5000));
+        assert_eq!(event2.event_type(), Some("msg"));
+        assert_eq!(event2.id(), Some("id-2"));
+        assert_eq!(event2.retry(), Some(Duration::from_millis(5000)));
     }
 
     #[test]
     fn test_sse_event_overwriting_fields() {
         let event = SseEvent::new(serde_json::json!({"v": 1}))
             .with_id("id-original")
-            .with_retry(1000);
+            .unwrap()
+            .with_retry(Duration::from_millis(1000));
 
-        assert_eq!(event.id, Some("id-original".to_string()));
-        assert_eq!(event.retry, Some(1000));
+        assert_eq!(event.id(), Some("id-original"));
+        assert_eq!(event.retry(), Some(Duration::from_millis(1000)));
     }
 
     #[test]
     fn test_sse_event_type_empty_string() {
-        let event = SseEvent::with_type("", serde_json::json!({"data": "test"}));
-        assert_eq!(event.event_type, Some("".to_string()));
+        let event = SseEvent::with_type("", serde_json::json!({"data": "test"})).unwrap();
+        assert_eq!(event.event_type(), Some(""));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
     fn test_sse_event_id_empty_string() {
-        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_id("");
-        assert_eq!(event.id, Some("".to_string()));
+        let event = SseEvent::new(serde_json::json!({"data": "test"})).with_id("").unwrap();
+        assert_eq!(event.id(), Some(""));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[tokio::test]
@@ -1268,7 +1130,7 @@ mod tests {
         let mut event_ids = Vec::new();
         for _ in 0..10 {
             if let Some(evt) = producer.next_event().await {
-                if let Some(id) = evt.data.get("id").and_then(|v| v.as_i64()) {
+                if let Some(id) = evt.data().get("id").and_then(|v| v.as_i64()) {
                     event_ids.push(id);
                 }
             }
@@ -1363,7 +1225,7 @@ mod tests {
             "negative": -273
         }));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1373,9 +1235,9 @@ mod tests {
             "large_int": 9007199254740991i64
         }));
 
-        assert_eq!(event.data.get("float").and_then(|v| v.as_f64()), Some(3.14159265359));
+        assert_eq!(event.data().get("float").and_then(|v| v.as_f64()), Some(3.14159265359));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1386,7 +1248,7 @@ mod tests {
             "backslash": "path\\to\\file"
         }));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 
     #[test]
@@ -1403,6 +1265,6 @@ mod tests {
             }
         }));
 
-        let _axum_event: axum::response::sse::Event = event.into_axum_event();
+        let _axum_event: axum::response::sse::Event = sse_event_into_axum(&event);
     }
 }

@@ -1,11 +1,10 @@
 #[path = "common/problems.rs"]
 mod problems;
 
-use axum::body::Body;
-use axum::http::{Method as AxumMethod, Request, StatusCode};
+use axum::http::{Method as AxumMethod, StatusCode};
 use serde_json::Value;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, Method, RequestData, Route, ServerConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, Method, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -13,24 +12,16 @@ use std::sync::Arc;
 struct EchoMethodHandler;
 
 impl Handler for EchoMethodHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let body_len = request_data.raw_body.as_ref().map_or(0, bytes::Bytes::len);
+            let body_len = request_data.body().len();
             let response_json = serde_json::json!({
-                "method": request_data.method,
-                "path": request_data.path,
-                "path_params": &*request_data.path_params,
+                "method": request_data.method().as_str(),
+                "path": request_data.path(),
+                "path_params": request_data.path_params(),
                 "raw_body_len": body_len,
             });
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(response_json.to_string()))
-                .expect("response builder"))
+            Ok(HttpResponse::json(response_json))
         })
     }
 }

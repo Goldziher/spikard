@@ -2,9 +2,11 @@
 
 use crate::LifecycleHooks;
 use crate::error::Error;
-use crate::handler_trait::{Handler, HandlerResult};
+use crate::handler_trait::Handler;
 use crate::lifecycle::HookResult;
+use crate::response::into_axum;
 use axum::body::Body;
+use axum::response::Response;
 use std::sync::Arc;
 
 /// The hooks report a failure as text without the name of the hook, so the error names the phase.
@@ -16,7 +18,7 @@ fn hook_error(phase: &str, message: String) -> Error {
 }
 
 /// Render `error` and pass the response through the `on_error` hooks.
-async fn answer_with_error(hooks: &LifecycleHooks, error: Error) -> HandlerResult {
+async fn answer_with_error(hooks: &LifecycleHooks, error: Error) -> Result<Response, Error> {
     hooks
         .execute_on_error(error.into_axum())
         .await
@@ -32,21 +34,24 @@ async fn answer_with_error(hooks: &LifecycleHooks, error: Error) -> HandlerResul
 /// 4. onResponse hooks (after successful handler execution)
 /// 5. onError hooks (if handler or any hook fails)
 ///
+/// The handler sees the headers and the extensions as the hooks leave them. A method, URI or body that a hook
+/// replaces does not reach it.
+///
 /// # Errors
 ///
 /// Returns [`Error::Hook`] when an `onResponse` or an `onError` hook fails.
 pub async fn execute_with_lifecycle_hooks(
     req: axum::http::Request<Body>,
-    request_data: crate::handler_trait::RequestData,
+    mut request_data: crate::handler_trait::RequestData,
     handler: Arc<dyn Handler>,
     hooks: Option<Arc<LifecycleHooks>>,
-) -> HandlerResult {
+) -> Result<Response, Error> {
     let Some(hooks) = hooks else {
-        return handler.call(req, request_data).await;
+        return handler.call(request_data).await.map(into_axum);
     };
 
     if hooks.is_empty() {
-        return handler.call(req, request_data).await;
+        return handler.call(request_data).await.map(into_axum);
     }
 
     let req = match hooks.execute_on_request(req).await {
@@ -67,8 +72,14 @@ pub async fn execute_with_lifecycle_hooks(
         Err(message) => return answer_with_error(&hooks, hook_error("pre_handler", message)).await,
     };
 
-    let response = match handler.call(req, request_data).await {
-        Ok(response) => response,
+    let (parts, _body) = req.into_parts();
+    if handler.capabilities().headers {
+        *request_data.headers_mut() = parts.headers;
+    }
+    *request_data.extensions_mut() = parts.extensions;
+
+    let response = match handler.call(request_data).await {
+        Ok(response) => into_axum(response),
         Err(error) => return answer_with_error(&hooks, error).await,
     };
 
@@ -81,27 +92,22 @@ pub async fn execute_with_lifecycle_hooks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handler_trait::HandlerCapabilities;
     use crate::lifecycle::{request_hook, response_hook};
-    use axum::http::{Request, Response, StatusCode};
+    use axum::body::Bytes;
+    use axum::http::{Method, Request, StatusCode, Uri};
     use http_body_util::BodyExt;
-    use serde_json::json;
-    use std::collections::HashMap;
+    use spikard_core::{HttpResponse, RequestData};
 
     struct OkHandler;
 
     impl Handler for OkHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: crate::handler_trait::RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>>
         {
-            Box::pin(async move {
-                Ok(Response::builder()
-                    .status(StatusCode::OK)
-                    .body(Body::from("ok"))
-                    .unwrap())
-            })
+            Box::pin(async move { Ok(HttpResponse::text("ok")) })
         }
     }
 
@@ -110,7 +116,6 @@ mod tests {
     impl Handler for ErrHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: crate::handler_trait::RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>>
         {
@@ -140,18 +145,54 @@ mod tests {
     }
 
     fn empty_request_data() -> crate::handler_trait::RequestData {
-        crate::handler_trait::RequestData {
-            path_params: std::sync::Arc::new(HashMap::new()),
-            query_params: std::sync::Arc::new(json!({})),
-            validated_params: None,
-            raw_query_params: std::sync::Arc::new(HashMap::new()),
-            body: std::sync::Arc::new(json!(null)),
-            raw_body: None,
-            headers: std::sync::Arc::new(HashMap::new()),
-            cookies: std::sync::Arc::new(HashMap::new()),
-            method: "GET".to_string(),
-            path: "/".to_string(),
-            dependencies: None,
+        RequestData::builder(Method::GET, Uri::from_static("/"))
+            .body(Bytes::new())
+            .build()
+    }
+
+    /// Echoes a header that a hook may set.
+    struct HeaderEchoHandler {
+        capabilities: HandlerCapabilities,
+    }
+
+    impl Handler for HeaderEchoHandler {
+        fn call(
+            &self,
+            request: RequestData,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::handler_trait::HandlerResult> + Send + '_>>
+        {
+            Box::pin(async move {
+                let value = request.header("x-hook").and_then(|value| value.to_str().ok());
+                Ok(HttpResponse::text(value.unwrap_or("absent")))
+            })
+        }
+
+        fn capabilities(&self) -> HandlerCapabilities {
+            self.capabilities.clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_header_that_a_hook_sets_reaches_a_handler_that_reads_headers() {
+        for (reads_headers, expected) in [(true, "from-hook"), (false, "absent")] {
+            let mut hooks = crate::LifecycleHooks::new();
+            hooks.add_on_request(request_hook("set-header", |mut req| async move {
+                req.headers_mut()
+                    .insert("x-hook", axum::http::HeaderValue::from_static("from-hook"));
+                Ok(HookResult::Continue(req))
+            }));
+            let handler = HeaderEchoHandler {
+                capabilities: HandlerCapabilities::builder().headers(reads_headers).build(),
+            };
+
+            let req = Request::builder().uri("/").body(Body::empty()).unwrap();
+            let resp =
+                execute_with_lifecycle_hooks(req, empty_request_data(), Arc::new(handler), Some(Arc::new(hooks)))
+                    .await
+                    .unwrap();
+
+            let body = resp.into_body().collect().await.unwrap().to_bytes();
+            assert_eq!(body, expected);
         }
     }
 

@@ -10,7 +10,7 @@ use axum::http::{HeaderValue, Method, Response, StatusCode};
 use spikard_core::di::DependencyError;
 use spikard_core::problem::CONTENT_TYPE_PROBLEM_JSON;
 use spikard_core::{
-    HostException, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError, ValidationError,
+    BodyError, HostException, LifecycleHookPhase, ProblemCode, ProblemDetails, ProblemFieldError, ValidationError,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -347,6 +347,19 @@ impl From<ValidationError> for Error {
     }
 }
 
+impl From<BodyError> for Error {
+    fn from(error: BodyError) -> Self {
+        match error {
+            // ~keep The server reads the body before the call, so this is not the fault of the client.
+            BodyError::NotRead => Self::internal(error),
+            BodyError::NotJson { content_type } => Self::UnsupportedMediaType { content_type },
+            error => Self::MalformedBody {
+                detail: error.to_string(),
+            },
+        }
+    }
+}
+
 /// The error behind a problem response, in the extensions of the response.
 ///
 /// Outer layers read it to record the failure without looking at the body.
@@ -602,6 +615,24 @@ mod tests {
             msg: MARKER.to_string(),
             input: None,
             ctx: None,
+        }
+    }
+
+    #[test]
+    fn body_errors_keep_their_status() {
+        let not_json = BodyError::NotJson {
+            content_type: Some("text/plain".to_string()),
+        };
+        let mismatch = BodyError::Deserialize {
+            message: "missing field `id`".to_string(),
+        };
+        for (error, status) in [
+            (BodyError::NotRead, 500),
+            (not_json, 415),
+            (BodyError::InvalidJson { line: 1, column: 2 }, 400),
+            (mismatch, 400),
+        ] {
+            assert_eq!(Error::from(error.clone()).status().as_u16(), status, "{error}");
         }
     }
 

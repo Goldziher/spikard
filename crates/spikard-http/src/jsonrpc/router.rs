@@ -40,9 +40,7 @@
 use super::method_registry::JsonRpcMethodRegistry;
 use super::protocol::*;
 use crate::handler_trait::RequestData;
-use axum::body::Body;
-use axum::http::Request;
-use bytes::Bytes;
+use crate::response::into_axum;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -107,7 +105,6 @@ impl JsonRpcRouter {
     /// # Arguments
     ///
     /// * `request` - The JSON-RPC request to route
-    /// * `http_request` - The HTTP request context (headers, method, etc.)
     /// * `request_data` - Request data of the HTTP request; its body is replaced with the call's `params`
     ///
     /// # Returns
@@ -115,12 +112,7 @@ impl JsonRpcRouter {
     /// A `JsonRpcResponseType` containing either a success response with the
     /// handler's result or an error response if the method is not found or
     /// the handler fails
-    pub async fn route_single(
-        &self,
-        request: JsonRpcRequest,
-        http_request: Request<Body>,
-        request_data: &RequestData,
-    ) -> JsonRpcResponseType {
+    pub async fn route_single(&self, request: JsonRpcRequest, request_data: &RequestData) -> JsonRpcResponseType {
         if let Err(validation_error) = super::protocol::validate_method_name(&request.method) {
             let id = request.id.unwrap_or(Value::Null);
             return JsonRpcResponseType::Error(JsonRpcErrorResponse::error(
@@ -154,11 +146,11 @@ impl JsonRpcRouter {
         let _is_notification = request.is_notification();
 
         let call_data = request_data_for_call(request_data, request.params);
-        let handler_result = handler.call(http_request, call_data).await;
+        let handler_result = handler.call(call_data).await;
 
         match handler_result {
             Ok(response) => {
-                let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                let body_bytes = axum::body::to_bytes(into_axum(response).into_body(), usize::MAX)
                     .await
                     .unwrap_or_default();
 
@@ -208,7 +200,6 @@ impl JsonRpcRouter {
     /// # Arguments
     ///
     /// * `batch` - A vector of JSON-RPC requests
-    /// * `http_request` - The HTTP request context (shared for all batch requests)
     /// * `request_data` - Request data of the HTTP request; each call gets a copy whose body is its own `params`
     ///
     /// # Returns
@@ -225,7 +216,6 @@ impl JsonRpcRouter {
     pub async fn route_batch(
         &self,
         batch: Vec<JsonRpcRequest>,
-        http_request: Request<Body>,
         request_data: &RequestData,
     ) -> Result<Vec<JsonRpcResponseType>, JsonRpcErrorResponse> {
         if !self.enable_batch {
@@ -252,15 +242,11 @@ impl JsonRpcRouter {
             ));
         }
 
-        let (base_parts, _body) = http_request.into_parts();
-
         let mut responses = Vec::with_capacity(batch.len());
         for request in batch {
             let is_notification = request.is_notification();
 
-            let req_for_handler = Request::from_parts(base_parts.clone(), Body::empty());
-
-            let response = self.route_single(request, req_for_handler, request_data).await;
+            let response = self.route_single(request, request_data).await;
 
             if !is_notification {
                 responses.push(response);
@@ -335,15 +321,13 @@ impl JsonRpcRouter {
 /// Builds the request data for one JSON-RPC call.
 ///
 /// The body is the call's `params` value as sent (its shape is not checked here), and `null` when
-/// the call has none. `raw_body` holds the same value serialized as JSON. Everything else comes
+/// the call has none. Everything else comes
 /// from the HTTP request that carried the call.
 fn request_data_for_call(http_data: &RequestData, params: Option<Value>) -> RequestData {
     let params = params.unwrap_or(Value::Null);
-    RequestData {
-        raw_body: Some(Bytes::from(params.to_string())),
-        body: Arc::new(params),
-        ..http_data.clone()
-    }
+    let mut data = http_data.clone();
+    data.set_json(params);
+    data
 }
 
 /// Represents either a single JSON-RPC request or a batch of requests
@@ -374,36 +358,18 @@ mod tests {
     use super::*;
     use crate::handler_trait::{Handler, HandlerResult, RequestData};
     use crate::jsonrpc::MethodMetadata;
-    use axum::body::Body;
-    use axum::http::Request;
+    use axum::http::header::CONTENT_TYPE;
+    use axum::http::{HeaderValue, Method, StatusCode, Uri};
+    use bytes::Bytes;
     use serde_json::json;
-    use std::collections::HashMap;
+    use spikard_core::{HttpResponse, ResponseBody};
     use std::sync::Arc;
 
     /// Helper function to create minimal RequestData for tests
     fn create_test_request_data() -> RequestData {
-        RequestData {
-            path_params: Arc::new(HashMap::new()),
-            query_params: Arc::new(Value::Object(serde_json::Map::new())),
-            validated_params: None,
-            raw_query_params: Arc::new(HashMap::new()),
-            body: Arc::new(Value::Null),
-            raw_body: None,
-            headers: Arc::new(HashMap::new()),
-            cookies: Arc::new(HashMap::new()),
-            method: "POST".to_string(),
-            path: "/rpc".to_string(),
-            dependencies: None,
-        }
-    }
-
-    /// Helper function to create a test HTTP request
-    fn create_test_http_request() -> Request<Body> {
-        Request::builder()
-            .method("POST")
-            .uri("/rpc")
-            .body(Body::empty())
-            .unwrap()
+        RequestData::builder(Method::POST, Uri::from_static("/rpc"))
+            .body(Bytes::new())
+            .build()
     }
 
     /// Mock handler that returns success with JSON
@@ -412,17 +378,12 @@ mod tests {
     impl Handler for MockSuccessHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async {
-                use axum::response::Response;
-                let response = Response::builder()
-                    .status(200)
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"result":"success"}"#))
-                    .unwrap();
-                Ok(response)
+                Ok(HttpResponse::new(StatusCode::OK)
+                    .with_header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                    .with_body(ResponseBody::Bytes(Bytes::from(r#"{"result":"success"}"#))))
             })
         }
     }
@@ -433,7 +394,6 @@ mod tests {
     impl Handler for MockErrorHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async { Err(crate::Error::internal("Handler error")) })
@@ -446,17 +406,10 @@ mod tests {
     impl Handler for MockTextHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async {
-                use axum::response::Response;
-                let response = Response::builder()
-                    .status(200)
-                    .header("content-type", "text/plain")
-                    .body(Body::from("hello"))
-                    .unwrap();
-                Ok(response)
+                Ok(HttpResponse::text("hello").with_header(CONTENT_TYPE, HeaderValue::from_static("text/plain")))
             })
         }
     }
@@ -467,17 +420,12 @@ mod tests {
     impl Handler for MockBinaryHandler {
         fn call(
             &self,
-            _request: Request<Body>,
             _request_data: RequestData,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = HandlerResult> + Send + '_>> {
             Box::pin(async {
-                use axum::response::Response;
-                let response = Response::builder()
-                    .status(200)
-                    .header("content-type", "application/octet-stream")
-                    .body(Body::from(vec![0xff, 0xfe, 0xfd]))
-                    .unwrap();
-                Ok(response)
+                Ok(HttpResponse::new(StatusCode::OK)
+                    .with_header(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"))
+                    .with_body(ResponseBody::Bytes(Bytes::from(vec![0xff, 0xfe, 0xfd]))))
             })
         }
     }
@@ -488,10 +436,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -509,10 +456,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("method name", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -533,10 +479,9 @@ mod tests {
 
         let router = JsonRpcRouter::new(registry, true, 100);
         let request = JsonRpcRequest::new("echo", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
         match response {
             JsonRpcResponseType::Success(ok) => {
                 assert_eq!(ok.result, Value::String("hello".to_string()));
@@ -554,10 +499,9 @@ mod tests {
 
         let router = JsonRpcRouter::new(registry, true, 100);
         let request = JsonRpcRequest::new("bin", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
         match response {
             JsonRpcResponseType::Success(ok) => {
                 assert_eq!(ok.result, Value::String("[binary data]".to_string()));
@@ -572,10 +516,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("method\nname", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -593,10 +536,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("method@name", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -615,10 +557,9 @@ mod tests {
 
         let long_method = "a".repeat(256);
         let request = JsonRpcRequest::new(long_method, None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -636,10 +577,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("unknown_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -657,9 +597,7 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("method", None, Some(json!(7)));
-        let response = router
-            .route_single(request, create_test_http_request(), &create_test_request_data())
-            .await;
+        let response = router.route_single(request, &create_test_request_data()).await;
 
         let JsonRpcResponseType::Error(error) = response else {
             panic!("Expected error response");
@@ -687,10 +625,9 @@ mod tests {
         let request = JsonRpcRequest::new("notify_method", None, None);
         assert!(request.is_notification());
 
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Success(resp) => {
@@ -711,10 +648,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
         let request = JsonRpcRequest::new("test_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Success(resp) => {
@@ -736,10 +672,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
         let request = JsonRpcRequest::new("error_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -757,10 +692,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, false, 100);
 
         let batch = vec![JsonRpcRequest::new("method", None, Some(json!(1)))];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -773,10 +707,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let batch = vec![];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -791,10 +724,9 @@ mod tests {
         let batch = (1..=10)
             .map(|i| JsonRpcRequest::new("method", None, Some(json!(i))))
             .collect();
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -817,10 +749,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(2))),
         ];
 
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
         assert!(result.is_ok());
 
         let responses = result.unwrap();
@@ -1071,10 +1002,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("nonexistent_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1092,10 +1022,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1118,10 +1047,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
         let request = JsonRpcRequest::new("error_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1148,10 +1076,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("nonexistent", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1168,10 +1095,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("nonexistent", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1188,10 +1114,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("nonexistent", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1208,10 +1133,9 @@ mod tests {
 
         let test_id = json!(42);
         let request = JsonRpcRequest::new("nonexistent", None, Some(test_id.clone()));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1227,10 +1151,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let request = JsonRpcRequest::new("nonexistent", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(_) => {}
@@ -1249,10 +1172,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
         let request = JsonRpcRequest::new("error_method", None, Some(json!(1)));
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let response = router.route_single(request, http_request, &request_data).await;
+        let response = router.route_single(request, &request_data).await;
 
         match response {
             JsonRpcResponseType::Error(err) => {
@@ -1278,10 +1200,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry.clone(), true, 100);
 
         let batch = vec![JsonRpcRequest::new("test", None, Some(json!(1)))];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1303,10 +1224,9 @@ mod tests {
             JsonRpcRequest::new("test", None, Some(json!(2))),
             JsonRpcRequest::new("test", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1334,10 +1254,9 @@ mod tests {
             JsonRpcRequest::new("invalid", None, Some(json!(2))),
             JsonRpcRequest::new("valid", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1368,10 +1287,9 @@ mod tests {
             JsonRpcRequest::new("nonexistent2", None, Some(json!(2))),
             JsonRpcRequest::new("nonexistent3", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1392,10 +1310,9 @@ mod tests {
         let batch = (1..=10)
             .map(|i| JsonRpcRequest::new("method", None, Some(json!(i))))
             .collect();
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -1408,10 +1325,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, true, 100);
 
         let batch = vec![];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -1424,10 +1340,9 @@ mod tests {
         let router = JsonRpcRouter::new(registry, false, 100);
 
         let batch = vec![JsonRpcRequest::new("method", None, Some(json!(1)))];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -1448,10 +1363,9 @@ mod tests {
             JsonRpcRequest::new("notify", None, Some(json!(1))),
             JsonRpcRequest::new("notify", None, None),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1474,10 +1388,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(2))),
             JsonRpcRequest::new("method", None, None),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1498,10 +1411,9 @@ mod tests {
             JsonRpcRequest::new("method", None, None),
             JsonRpcRequest::new("method", None, None),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1518,10 +1430,9 @@ mod tests {
             JsonRpcRequest::new("nonexistent", None, Some(json!(1))),
             JsonRpcRequest::new("nonexistent", None, None),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1547,10 +1458,9 @@ mod tests {
             JsonRpcRequest::new("test", None, Some(json!(2))),
             JsonRpcRequest::new("test", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1580,10 +1490,9 @@ mod tests {
             JsonRpcRequest::new("invalid", None, Some(json!("second"))),
             JsonRpcRequest::new("valid", None, Some(json!("third"))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1633,10 +1542,9 @@ mod tests {
             JsonRpcRequest::new("method2", None, Some(json!(2))),
             JsonRpcRequest::new("method3", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1716,10 +1624,9 @@ mod tests {
             .map(|i| JsonRpcRequest::new("method", None, Some(json!(i))))
             .collect();
 
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1736,10 +1643,9 @@ mod tests {
             .map(|i| JsonRpcRequest::new("method", None, Some(json!(i))))
             .collect();
 
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -1761,10 +1667,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(0))),
             JsonRpcRequest::new("method", None, Some(json!(1))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1790,10 +1695,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(42))),
             JsonRpcRequest::new("method", None, Some(json!("another_string"))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1833,10 +1737,9 @@ mod tests {
             JsonRpcRequest::new("method4", None, None),
             JsonRpcRequest::new("method5", None, None),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1859,10 +1762,9 @@ mod tests {
             JsonRpcRequest::new("method", None, None),
             JsonRpcRequest::new("method", None, Some(json!(2))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1895,10 +1797,9 @@ mod tests {
             JsonRpcRequest::new("failing_method", None, Some(json!(4))),
             JsonRpcRequest::new("success", None, Some(json!(5))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -1955,10 +1856,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!("beta"))),
             JsonRpcRequest::new("method", None, Some(json!(0))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2007,10 +1907,9 @@ mod tests {
             JsonRpcRequest::new("failing", None, Some(json!(4))),
             JsonRpcRequest::new("success", None, Some(json!(5))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2044,10 +1943,9 @@ mod tests {
             .map(|i| JsonRpcRequest::new("method", None, Some(json!(i))))
             .collect();
 
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2076,10 +1974,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(2))),
             JsonRpcRequest::new("method", None, Some(json!(1))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2109,10 +2006,9 @@ mod tests {
             JsonRpcRequest::new("comment.delete", None, Some(json!(3))),
             JsonRpcRequest::new("admin.stats", None, Some(json!(4))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2143,10 +2039,9 @@ mod tests {
             JsonRpcRequest::new("not_exists", None, Some(json!(5))),
             JsonRpcRequest::new("exists", None, Some(json!(6))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2189,10 +2084,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(2))),
             JsonRpcRequest::new("method", None, Some(json!(3))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2223,10 +2117,9 @@ mod tests {
             JsonRpcRequest::new("method", None, Some(json!(1))),
             JsonRpcRequest::new("method", None, Some(json!(2))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2253,10 +2146,9 @@ mod tests {
             JsonRpcRequest::new("not_found", None, Some(json!(1))),
             JsonRpcRequest::new("also_not_found", None, Some(json!(2))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();
@@ -2285,10 +2177,9 @@ mod tests {
             JsonRpcRequest::new("not_found", None, None),
             JsonRpcRequest::new("not_found", None, Some(json!(2))),
         ];
-        let http_request = create_test_http_request();
         let request_data = create_test_request_data();
 
-        let result = router.route_batch(batch, http_request, &request_data).await;
+        let result = router.route_batch(batch, &request_data).await;
 
         assert!(result.is_ok());
         let responses = result.unwrap();

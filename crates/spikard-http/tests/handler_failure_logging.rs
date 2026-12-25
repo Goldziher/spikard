@@ -7,8 +7,7 @@ mod log_capture;
 #[path = "common/problems.rs"]
 mod problems;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use log_capture::{CapturedEvent, CapturedLogs};
 use serde_json::{Value, json};
 use spikard_core::ProblemFieldError;
@@ -26,11 +25,7 @@ static LOGS: LazyLock<CapturedLogs> = LazyLock::new(CapturedLogs::install_global
 struct FailingHandler(fn() -> Error);
 
 impl Handler for FailingHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move { Err((self.0)()) })
     }
 }

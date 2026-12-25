@@ -8,7 +8,7 @@ mod problems;
 
 use axum::http::StatusCode;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, RequestData, RequestIdConfig, Route, ServerConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, RequestData, RequestIdConfig, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -16,17 +16,8 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from("ok"))
-                .unwrap())
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::text("ok")) })
     }
 }
 

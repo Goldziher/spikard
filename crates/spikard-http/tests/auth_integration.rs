@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 use spikard_http::auth::{Claims, api_key_auth_middleware, jwt_auth_middleware};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    ApiKeyConfig, Handler, HandlerResult, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData, Route,
-    ServerConfig,
+    ApiKeyConfig, Handler, HandlerResult, HttpResponse, JwtConfig, Method, ProblemCode, ProblemDetails, RequestData,
+    Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -51,17 +51,16 @@ async fn test_jwt_valid_token_allows_access() {
         .json_body(json!({"message": "Access granted", "user_id": "user123"}))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(axum::http::Method::GET)
         .path(req_path)
         .header("Authorization", auth_header)
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
     assert_status(&response, StatusCode::OK);
 
-    let mut response_mut = response;
-    let body = parse_json_body(&mut response_mut).await.unwrap();
+    let body = parse_json_body(&response).unwrap();
     assert_eq!(body["message"], "Access granted");
     assert_eq!(body["user_id"], "user123");
 }
@@ -218,17 +217,10 @@ async fn a_valid_token_without_the_bearer_prefix_is_rejected() {
 #[tokio::test]
 async fn test_jwt_auth_middleware_rejects_wrong_issuer() {
     let issued_at = SystemTime::now().duration_since(UNIX_EPOCH).expect("time").as_secs() as usize;
-    let claims = Claims {
-        sub: "user-1".to_string(),
-        exp: issued_at + 3600,
-        iat: Some(issued_at),
-        nbf: None,
-        aud: Some(vec!["spikard-clients".to_string()]),
-        iss: Some("https://auth.example.com".to_string()),
-        roles: vec![],
-        scopes: vec![],
-        permissions: vec![],
-    };
+    let mut claims = Claims::new("user-1", issued_at + 3600);
+    claims.iat = Some(issued_at);
+    claims.aud = vec!["spikard-clients".to_string()];
+    claims.iss = Some("https://auth.example.com".to_string());
 
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
@@ -335,17 +327,16 @@ async fn test_api_key_valid_allows_access() {
         .json_body(json!({"message": "Access granted", "data": "sensitive information"}))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(axum::http::Method::GET)
         .path(req_path)
         .header("X-API-Key", api_key)
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
     assert_status(&response, StatusCode::OK);
 
-    let mut response_mut = response;
-    let body = parse_json_body(&mut response_mut).await.unwrap();
+    let body = parse_json_body(&response).unwrap();
     assert_eq!(body["message"], "Access granted");
 }
 
@@ -365,18 +356,17 @@ async fn test_api_key_query_parameter_allows_access() {
         .json_body(json!({"message": "Access granted", "data": "sensitive information"}))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(axum::http::Method::GET)
         .path(req_path)
         .query_param("api_key", "sk_test_123456")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
     assert_eq!(response.status().as_u16() as u64, expected_status);
 
     if expected_status == 200 {
-        let mut response_mut = response;
-        let body = parse_json_body(&mut response_mut).await.unwrap();
+        let body = parse_json_body(&response).unwrap();
         assert_eq!(body["message"], "Access granted");
     }
 }
@@ -387,18 +377,10 @@ struct MockHandler {
 }
 
 impl Handler for MockHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let status = self.status;
         Box::pin(async move {
-            let response = axum::http::Response::builder()
-                .status(status)
-                .header("content-type", "application/json")
-                .body(Body::from(json!({"authenticated": true}).to_string()))
-                .unwrap();
+            let response = HttpResponse::json(json!({"authenticated": true})).with_status(status);
             Ok(response)
         })
     }

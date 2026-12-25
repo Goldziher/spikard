@@ -1,11 +1,10 @@
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, StatusCode, Uri};
+use bytes::Bytes;
 use spikard_core::di::{Dependency, DependencyContainer, DependencyError, ResolvedDependencies};
-use spikard_http::Error;
 use spikard_http::di_handler::DependencyInjectingHandler;
 use spikard_http::handler_trait::{Handler, HandlerResult, RequestData};
+use spikard_http::{Error, HttpResponse};
 use std::any::Any;
-use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -13,38 +12,23 @@ use std::sync::Arc;
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Ok(axum::http::Response::new(Body::empty())) })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::new(StatusCode::OK)) })
     }
 }
 
 fn minimal_request_data() -> RequestData {
-    RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::json!({})),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(HashMap::new()),
-        cookies: Arc::new(HashMap::new()),
-        method: "GET".to_string(),
-        path: "/".to_string(),
-        dependencies: None,
-    }
+    RequestData::builder(Method::GET, Uri::from_static("/"))
+        .body(Bytes::new())
+        .build()
 }
 
 /// The error of a handler that needs `keys` from the container.
 async fn resolution_error(container: DependencyContainer, keys: &[&str]) -> Error {
     let keys = keys.iter().map(|key| (*key).to_string()).collect();
     let handler = DependencyInjectingHandler::new(Arc::new(OkHandler), Arc::new(container), keys);
-    let request = Request::builder().uri("/").body(Body::empty()).unwrap();
     handler
-        .call(request, minimal_request_data())
+        .call(minimal_request_data())
         .await
         .expect_err("the dependency cannot be resolved")
 }
@@ -85,8 +69,7 @@ async fn a_dependency_cycle_is_a_dependency_error() {
     impl Dependency for DependsOn {
         fn resolve(
             &self,
-            _request: &axum::http::Request<()>,
-            _request_data: &spikard_core::RequestData,
+            _request: &RequestData,
             _resolved: &ResolvedDependencies,
         ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
             Box::pin(async move { Ok(Arc::new(()) as Arc<dyn Any + Send + Sync>) })
@@ -137,8 +120,7 @@ async fn a_failed_dependency_is_a_dependency_error() {
     impl Dependency for FailingDependency {
         fn resolve(
             &self,
-            _request: &axum::http::Request<()>,
-            _request_data: &spikard_core::RequestData,
+            _request: &RequestData,
             _resolved: &ResolvedDependencies,
         ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
             Box::pin(async move {

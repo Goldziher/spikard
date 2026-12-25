@@ -1,12 +1,14 @@
 #[path = "common/problems.rs"]
 mod problems;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderValue, StatusCode};
 use brotli::Decompressor;
+use bytes::Bytes;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    CompressionConfig, Handler, HandlerResult, Method, RateLimitConfig, RequestData, Route, ServerConfig,
+    CompressionConfig, Handler, HandlerResult, HttpResponse, Method, RateLimitConfig, RequestData, ResponseBody, Route,
+    ServerConfig,
 };
 use std::future::Future;
 use std::io::Read;
@@ -19,18 +21,12 @@ struct PlainTextHandler {
 }
 
 impl Handler for PlainTextHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let body = self.body.clone();
         Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "text/plain")
-                .body(Body::from(body))
-                .expect("response builder"))
+            Ok(HttpResponse::new(StatusCode::OK)
+                .with_header(CONTENT_TYPE, HeaderValue::from_static("text/plain"))
+                .with_body(ResponseBody::Bytes(Bytes::from(body))))
         })
     }
 }

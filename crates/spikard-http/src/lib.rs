@@ -20,7 +20,6 @@ pub mod di_handler;
 pub mod error;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod grpc;
-pub mod handler_response;
 pub mod handler_trait;
 pub mod jsonrpc;
 pub mod lifecycle;
@@ -58,8 +57,10 @@ pub use error::ServerError;
 pub use error::{BuildError, ConfigError, Error};
 #[cfg(not(target_arch = "wasm32"))]
 pub use grpc::GrpcConfig;
-pub use handler_response::HandlerResponse;
-pub use handler_trait::{Handler, HandlerResult, RequestData, StaticResponse, StaticResponseHandler, ValidatedParams};
+pub use handler_trait::{
+    Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
+    StaticResponseHandler, ValidatedParams,
+};
 pub use jsonrpc::JsonRpcConfig;
 pub use lifecycle::{
     HookResult, LifecycleHook, LifecycleHookPhase, LifecycleHooks, LifecycleHooksBuilder, request_hook, response_hook,
@@ -74,6 +75,10 @@ pub use spikard_core::http::{
 };
 pub use spikard_core::parameters::ParameterSource;
 pub use spikard_core::router::JsonRpcMethodInfo;
+pub use spikard_core::{
+    BodyError, ByteSender, ByteStream, ConnectionClosed, EventSender, EventStream, HttpResponse, InvalidCookie,
+    InvalidSseField, RequestDataBuilder, ResponseBody, SameSite, SetCookie, StreamError, TrySendError,
+};
 pub use spikard_core::{
     CompressionConfig, CorsConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, ProblemFieldError,
     RateLimitConfig, Route, RouteMetadata, SchemaRegistry, SchemaValidator, ValidationError, ValidationErrorDetail,
@@ -492,9 +497,7 @@ impl ServerConfigBuilder {
 
         let dependency = FactoryDependency::builder(key.clone())
             .factory(
-                move |_req: &axum::http::Request<()>,
-                      _data: &spikard_core::RequestData,
-                      resolved: &spikard_core::di::ResolvedDependencies| {
+                move |_request: &spikard_core::RequestData, resolved: &spikard_core::di::ResolvedDependencies| {
                     let factory_result = factory(resolved);
                     Box::pin(async move {
                         let result = factory_result

@@ -36,13 +36,13 @@ async fn test_compression_applies_gzip_for_large_response() {
 
     let handler = HandlerBuilder::new().status(200).json_body(large_body).build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/large-data")
         .header("Accept-Encoding", "gzip")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -60,13 +60,13 @@ async fn test_compression_skipped_for_small_response() {
 
     let handler = HandlerBuilder::new().status(200).json_body(small_body.clone()).build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/small-data")
         .header("Accept-Encoding", "gzip")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -82,9 +82,9 @@ async fn test_compression_respects_accept_encoding() {
 
     let handler = HandlerBuilder::new().status(200).json_body(large_body).build();
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/data").build();
+    let request_data = RequestBuilder::new().method(Method::GET).path("/data").build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -101,13 +101,13 @@ async fn test_compression_preserves_content_type() {
 
     let handler = HandlerBuilder::new().status(200).json_body(body).build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/data")
         .header("Accept-Encoding", "gzip")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -125,12 +125,12 @@ async fn test_rate_limit_allows_requests_below_threshold() {
     for i in 0..10 {
         let handler_clone = handler.clone();
         let handle = tokio::spawn(async move {
-            let (request, request_data) = RequestBuilder::new()
+            let request_data = RequestBuilder::new()
                 .method(Method::GET)
                 .path(&format!("/request-{}", i))
                 .build();
 
-            let response = handler_clone.call(request, request_data).await.unwrap();
+            let response = handler_clone.call(request_data).await.unwrap();
             response.status()
         });
         handles.push(handle);
@@ -153,9 +153,9 @@ async fn test_rate_limit_allows_requests_below_threshold() {
 async fn test_rate_limit_blocks_requests_above_threshold() {
     let handler = HandlerBuilder::new().status(200).json_body(json!({"ok": true})).build();
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/api/endpoint").build();
+    let request_data = RequestBuilder::new().method(Method::GET).path("/api/endpoint").build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
     assert_status(&response, StatusCode::OK);
 }
 
@@ -170,22 +170,22 @@ async fn test_rate_limit_per_ip() {
         .json_body(json!({"ip": "test"}))
         .build();
 
-    let (request1, request_data1) = RequestBuilder::new()
+    let request_data1 = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/endpoint")
         .header("X-Forwarded-For", "192.168.1.1")
         .build();
 
-    let (request2, request_data2) = RequestBuilder::new()
+    let request_data2 = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/endpoint")
         .header("X-Forwarded-For", "192.168.1.2")
         .build();
 
-    let response1 = handler.call(request1, request_data1).await.unwrap();
+    let response1 = handler.call(request_data1).await.unwrap();
     assert_status(&response1, StatusCode::OK);
 
-    let response2 = handler.call(request2, request_data2).await.unwrap();
+    let response2 = handler.call(request_data2).await.unwrap();
     assert_status(&response2, StatusCode::OK);
 }
 
@@ -201,10 +201,10 @@ async fn test_timeout_allows_fast_handler() {
         .delay(Duration::from_millis(50))
         .build();
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/fast-endpoint").build();
+    let request_data = RequestBuilder::new().method(Method::GET).path("/fast-endpoint").build();
 
     let start = std::time::Instant::now();
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
     let elapsed = start.elapsed();
 
     assert_status(&response, StatusCode::OK);
@@ -223,11 +223,11 @@ async fn test_timeout_cancels_slow_handler() {
         .delay(Duration::from_secs(2))
         .build();
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/slow-endpoint").build();
+    let request_data = RequestBuilder::new().method(Method::GET).path("/slow-endpoint").build();
 
     let start = std::time::Instant::now();
 
-    let result = tokio::time::timeout(Duration::from_secs(1), handler.call(request, request_data)).await;
+    let result = tokio::time::timeout(Duration::from_secs(1), handler.call(request_data)).await;
 
     let elapsed = start.elapsed();
 
@@ -278,9 +278,9 @@ async fn test_request_id_generates_when_missing() {
         .json_body(json!({"message": "ok"}))
         .build();
 
-    let (request, request_data) = RequestBuilder::new().method(Method::GET).path("/api/resource").build();
+    let request_data = RequestBuilder::new().method(Method::GET).path("/api/resource").build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -298,13 +298,13 @@ async fn test_request_id_preserves_when_present() {
         .json_body(json!({"message": "ok"}))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/resource")
         .header("X-Request-ID", request_id)
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 }
@@ -323,18 +323,17 @@ async fn test_request_id_propagation_to_handler() {
         }))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/trace")
         .header("X-Request-ID", "request-id-123")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 
-    let mut response_mut = response;
-    let body = parse_json_body(&mut response_mut).await.unwrap();
+    let body = parse_json_body(&response).unwrap();
 
     assert_eq!(body["message"], "handler executed with request id");
     assert_eq!(body["trace"], "request-id-123");
@@ -355,19 +354,18 @@ async fn test_middleware_composition_all_pass() {
         .delay(Duration::from_millis(10))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/combined")
         .header("X-Request-ID", "req-001")
         .header("Accept-Encoding", "gzip")
         .build();
 
-    let response = handler.call(request, request_data).await.unwrap();
+    let response = handler.call(request_data).await.unwrap();
 
     assert_status(&response, StatusCode::OK);
 
-    let mut response_mut = response;
-    let body = parse_json_body(&mut response_mut).await.unwrap();
+    let body = parse_json_body(&response).unwrap();
 
     assert_eq!(body["status"], "success");
 }
@@ -384,13 +382,13 @@ async fn test_timeout_precedence_over_rate_limit() {
         .delay(Duration::from_secs(2))
         .build();
 
-    let (request, request_data) = RequestBuilder::new()
+    let request_data = RequestBuilder::new()
         .method(Method::GET)
         .path("/api/slow")
         .header("X-Request-ID", "req-slow")
         .build();
 
-    let result = tokio::time::timeout(Duration::from_secs(1), handler.call(request, request_data)).await;
+    let result = tokio::time::timeout(Duration::from_secs(1), handler.call(request_data)).await;
 
     assert!(result.is_err(), "Expected timeout");
 }

@@ -150,7 +150,7 @@ pub fn benches(criterion: &mut Criterion) {
 
         let (parts, reply) = send(&runtime, &router, (case.request)(0));
         assert_eq!(parts.status, StatusCode::OK, "the server answered {reply:?}");
-        (case.check)(&handler.first_request().body);
+        (case.check)(handler.first_request().json().expect("the body is parsed"));
 
         bench_requests(&mut group, &runtime, case.id(), &router, case.request);
     }

@@ -2,43 +2,30 @@
 
 mod common;
 
-use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::StatusCode;
 use common::test_builders::load_fixture;
 use serde_json::{Value, json};
 use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
-use spikard_http::{Handler, HandlerResult, JsonRpcConfig, Method, RequestData, Route, ServerConfig};
+use spikard_http::{Handler, HandlerResult, HttpResponse, JsonRpcConfig, Method, RequestData, Route, ServerConfig};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-
-fn json_response(value: &Value) -> Response<Body> {
-    Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "application/json")
-        .body(Body::from(value.to_string()))
-        .expect("response builder")
-}
 
 /// Subtracts the second operand from the first, taking both from the body it receives.
 struct SubtractHandler;
 
 impl Handler for SubtractHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let params = &request_data.body;
+            let params = request_data.json()?;
             let (minuend, subtrahend) = if params.is_array() {
                 (params[0].as_i64(), params[1].as_i64())
             } else {
                 (params["minuend"].as_i64(), params["subtrahend"].as_i64())
             };
             match (minuend, subtrahend) {
-                (Some(minuend), Some(subtrahend)) => Ok(json_response(&json!(minuend - subtrahend))),
+                (Some(minuend), Some(subtrahend)) => Ok(HttpResponse::json(json!(minuend - subtrahend))),
                 _ => Err(spikard_http::Error::BadRequest {
                     detail: format!("no operands in {params}"),
                 }),
@@ -51,12 +38,8 @@ impl Handler for SubtractHandler {
 struct EchoHandler;
 
 impl Handler for EchoHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move { Ok(json_response(&request_data.body)) })
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::json(request_data.json()?.clone())) })
     }
 }
 
@@ -64,18 +47,11 @@ impl Handler for EchoHandler {
 struct InspectHandler;
 
 impl Handler for InspectHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
-            let raw_body = request_data
-                .raw_body
-                .as_ref()
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
-            Ok(json_response(
-                &json!({"body": &*request_data.body, "raw_body": raw_body}),
+            let raw_body = String::from_utf8_lossy(request_data.body());
+            Ok(HttpResponse::json(
+                json!({"body": request_data.json()?, "raw_body": raw_body}),
             ))
         })
     }

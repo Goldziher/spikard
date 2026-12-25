@@ -12,9 +12,10 @@ use spikard_core::di::{Dependency, DependencyContainer, DependencyError, Resolve
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
     ApiKeyAuthConfig, AsyncApiConfig, AuthorizationConfig, CONTENT_TYPE_PROBLEM_JSON, CorsConfig, Error, Handler,
-    HandlerResult, JsonRpcConfig, JwtAuthConfig, JwtConfig, LifecycleHookRef, LifecycleHooks, LifecycleHooksConfig,
-    Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route, SchemaValidator,
-    ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook, websocket_handler,
+    HandlerResult, HttpResponse, JsonRpcConfig, JwtAuthConfig, JwtConfig, LifecycleHookRef, LifecycleHooks,
+    LifecycleHooksConfig, Method, ParameterValidator, ProblemCode, ProblemDetails, RateLimitConfig, RequestData, Route,
+    SchemaValidator, ServerConfig, StaticFilesConfig, WebSocketHandler, WebSocketState, request_hook, response_hook,
+    websocket_handler,
 };
 use std::any::Any;
 use std::future::Future;
@@ -68,11 +69,7 @@ async fn call(router: &Router, request: Request<Body>) -> Response<Body> {
 struct Respond(fn() -> HandlerResult);
 
 impl Handler for Respond {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move { (self.0)() })
     }
 }
@@ -81,11 +78,7 @@ impl Handler for Respond {
 struct Hang;
 
 impl Handler for Hang {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(std::future::pending())
     }
 }
@@ -105,8 +98,7 @@ struct Unavailable;
 impl Dependency for Unavailable {
     fn resolve(
         &self,
-        _request: &Request<()>,
-        _request_data: &spikard_core::RequestData,
+        _request: &RequestData,
         _resolved: &ResolvedDependencies,
     ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn Any + Send + Sync>, DependencyError>> + Send + '_>> {
         Box::pin(async {
@@ -132,7 +124,7 @@ fn app(route: Route, handler: impl Handler + 'static, config: ServerConfig) -> R
 
 /// An application whose handler accepts every request that reaches it.
 fn accepting(route: Route, config: ServerConfig) -> Router {
-    app(route, Respond(|| Ok(Response::new(Body::from("ok")))), config)
+    app(route, Respond(|| Ok(HttpResponse::text("ok"))), config)
 }
 
 fn get_route() -> Route {
@@ -860,11 +852,7 @@ fn a_response_that_breaks_the_contract_is_refused() {
 async fn a_checked_router_panics_when_an_error_is_not_a_problem() {
     let router = app(
         get_route(),
-        Respond(|| {
-            let mut response = Response::new(Body::from("no such item"));
-            *response.status_mut() = StatusCode::NOT_FOUND;
-            Ok(response)
-        }),
+        Respond(|| Ok(HttpResponse::text("no such item").with_status(StatusCode::NOT_FOUND))),
         ServerConfig::default(),
     );
 

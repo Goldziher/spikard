@@ -1,14 +1,13 @@
 #[path = "common/problems.rs"]
 mod problems;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use serde_json::Value;
 use spikard_core::router::JsonRpcMethodInfo;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    Handler, HandlerResult, JsonRpcConfig, Method, OpenApiConfig, RateLimitConfig, RequestData, Route, RouteMetadata,
-    ServerConfig, StaticFilesConfig,
+    Handler, HandlerCapabilities, HandlerResult, HttpResponse, JsonRpcConfig, Method, OpenApiConfig, RateLimitConfig,
+    RequestData, Route, RouteMetadata, ServerConfig, StaticFilesConfig,
 };
 use std::future::Future;
 use std::path::Path;
@@ -18,28 +17,17 @@ use std::sync::Arc;
 struct EchoHandler;
 
 impl Handler for EchoHandler {
-    fn call(
-        &self,
-        _request: Request<Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         Box::pin(async move {
             let response_json = serde_json::json!({
-                "method": request_data.method,
-                "path": request_data.path,
-                "path_params": &*request_data.path_params,
-                "body": request_data.body,
-                "raw_body_json": request_data
-                    .raw_body
-                    .as_ref()
-                    .and_then(|bytes| serde_json::from_slice::<Value>(bytes.as_ref()).ok()),
+                "method": request_data.method().as_str(),
+                "path": request_data.path(),
+                "path_params": request_data.path_params(),
+                "body": request_data.json().ok(),
+                "raw_body_json": serde_json::from_slice::<Value>(request_data.body()).ok(),
             });
 
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .body(Body::from(response_json.to_string()))
-                .expect("response builder"))
+            Ok(HttpResponse::json(response_json))
         })
     }
 }
@@ -264,7 +252,7 @@ fn router_returns_error_for_invalid_cache_control_header_value() {
 /// pre-built response and that the handler's `call()` is never invoked.
 #[tokio::test]
 async fn static_response_route_serves_pre_built_response() {
-    use spikard_http::{StaticResponse, StaticResponseHandler};
+    use spikard_http::StaticResponseHandler;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static HANDLER_CALLED: AtomicBool = AtomicBool::new(false);
@@ -272,16 +260,12 @@ async fn static_response_route_serves_pre_built_response() {
         inner: StaticResponseHandler,
     }
     impl Handler for SpyHandler {
-        fn call(
-            &self,
-            req: axum::http::Request<Body>,
-            data: RequestData,
-        ) -> Pin<Box<dyn Future<Output = spikard_http::HandlerResult> + Send + '_>> {
+        fn call(&self, data: RequestData) -> Pin<Box<dyn Future<Output = spikard_http::HandlerResult> + Send + '_>> {
             HANDLER_CALLED.store(true, Ordering::SeqCst);
-            self.inner.call(req, data)
+            self.inner.call(data)
         }
-        fn static_response(&self) -> Option<StaticResponse> {
-            self.inner.static_response()
+        fn capabilities(&self) -> HandlerCapabilities {
+            self.inner.capabilities()
         }
     }
 

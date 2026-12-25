@@ -11,8 +11,8 @@ use axum::http::StatusCode;
 use serde_json::json;
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, Method, ProblemCode, RequestData, Route,
-    ServerConfig,
+    BackgroundHandle, BackgroundTaskConfig, Error, Handler, HandlerResult, HttpResponse, Method, ProblemCode,
+    RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -37,13 +37,9 @@ fn unavailable(detail: &str) -> Error {
 }
 
 impl Handler for EnqueueEventHandler {
-    fn call(
-        &self,
-        request: axum::http::Request<axum::body::Body>,
-        request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
         let events = Arc::clone(&self.events);
-        let background = request.extensions().get::<BackgroundHandle>().cloned();
+        let background = request_data.extensions().get::<BackgroundHandle>().cloned();
 
         Box::pin(async move {
             let Some(background) = background else {
@@ -51,7 +47,7 @@ impl Handler for EnqueueEventHandler {
             };
 
             let event = request_data
-                .body
+                .json()?
                 .get("event")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default()
@@ -64,11 +60,7 @@ impl Handler for EnqueueEventHandler {
                 })
                 .map_err(|error| unavailable(&error.to_string()))?;
 
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::ACCEPTED)
-                .header("content-type", "application/json")
-                .body(axum::body::Body::from(json!({"status": "queued"}).to_string()))
-                .unwrap())
+            Ok(HttpResponse::json(json!({"status": "queued"})).with_status(StatusCode::ACCEPTED))
         })
     }
 }
@@ -80,12 +72,8 @@ struct QueueFloodingHandler;
 const SLOW_JOB_COUNT: usize = 64;
 
 impl Handler for QueueFloodingHandler {
-    fn call(
-        &self,
-        request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        let background = request.extensions().get::<BackgroundHandle>().cloned();
+    fn call(&self, request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        let background = request_data.extensions().get::<BackgroundHandle>().cloned();
         Box::pin(async move {
             let background = background.expect("background handle");
             let mut rejected = 0_usize;
@@ -100,10 +88,7 @@ impl Handler for QueueFloodingHandler {
                     rejected += 1;
                 }
             }
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from(rejected.to_string()))
-                .unwrap())
+            Ok(HttpResponse::text(rejected.to_string()))
         })
     }
 }

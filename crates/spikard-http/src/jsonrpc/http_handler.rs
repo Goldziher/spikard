@@ -44,32 +44,14 @@
 use super::router::{JsonRpcRequestOrBatch, JsonRpcRouter};
 use crate::error::Error;
 use crate::handler_trait::RequestData;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::server::request_extraction::extract_headers;
 use axum::{
-    body::Body,
     extract::{State, rejection::StringRejection},
-    http::{HeaderMap, Request, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response as AxumResponse},
 };
+use bytes::Bytes;
 use spikard_core::ProblemCode;
-use std::collections::HashMap;
 use std::sync::Arc;
-
-/// Extract HTTP headers into a plain HashMap (wasm-only local copy).
-///
-/// On native targets this delegates to `crate::server::request_extraction::extract_headers`.
-/// On wasm32, `mod server` is gated out, so we provide a local implementation.
-#[cfg(target_arch = "wasm32")]
-fn extract_headers(headers: &axum::http::HeaderMap) -> HashMap<String, String> {
-    let mut map = HashMap::with_capacity(headers.len());
-    for (name, value) in headers.iter() {
-        if let Ok(val_str) = value.to_str() {
-            map.insert(name.as_str().to_string(), val_str.to_string());
-        }
-    }
-    map
-}
 
 /// State passed to the JSON-RPC HTTP handler
 ///
@@ -147,32 +129,17 @@ pub async fn handle_jsonrpc(
 
     let request_data = create_jsonrpc_request_data(&headers, &uri);
 
-    let http_request = Request::builder()
-        .method("POST")
-        .uri(uri.clone())
-        .body(Body::empty())
-        .unwrap_or_else(|_| Request::builder().method("POST").uri("/").body(Body::empty()).unwrap());
-
     let response = match request {
         JsonRpcRequestOrBatch::Single(req) => {
-            let response = state.router.route_single(req, http_request, &request_data).await;
+            let response = state.router.route_single(req, &request_data).await;
             serde_json::to_string(&response).expect("Response serialization should never fail")
         }
-        JsonRpcRequestOrBatch::Batch(batch) => {
-            let http_request = Request::builder()
-                .method("POST")
-                .uri(uri.clone())
-                .body(Body::empty())
-                .unwrap_or_else(|_| Request::builder().method("POST").uri("/").body(Body::empty()).unwrap());
-            match state.router.route_batch(batch, http_request, &request_data).await {
-                Ok(responses) => {
-                    serde_json::to_string(&responses).expect("Batch response serialization should never fail")
-                }
-                Err(error_response) => {
-                    serde_json::to_string(&error_response).expect("Error serialization should never fail")
-                }
+        JsonRpcRequestOrBatch::Batch(batch) => match state.router.route_batch(batch, &request_data).await {
+            Ok(responses) => serde_json::to_string(&responses).expect("Batch response serialization should never fail"),
+            Err(error_response) => {
+                serde_json::to_string(&error_response).expect("Error serialization should never fail")
             }
-        }
+        },
     };
 
     create_jsonrpc_response(response)
@@ -183,19 +150,10 @@ pub async fn handle_jsonrpc(
 /// Creates a minimal RequestData with the headers and path of the HTTP request. The body is null
 /// here: the router sets it to the `params` of each call.
 fn create_jsonrpc_request_data(headers: &HeaderMap, uri: &axum::http::Uri) -> RequestData {
-    RequestData {
-        path_params: Arc::new(HashMap::new()),
-        query_params: Arc::new(serde_json::json!({})),
-        validated_params: None,
-        raw_query_params: Arc::new(HashMap::new()),
-        body: Arc::new(serde_json::Value::Null),
-        raw_body: None,
-        headers: Arc::new(extract_headers(headers)),
-        cookies: Arc::new(HashMap::new()),
-        method: "POST".to_string(),
-        path: uri.path().to_string(),
-        dependencies: None,
-    }
+    RequestData::builder(Method::POST, uri.clone())
+        .headers(headers.clone())
+        .body(Bytes::new())
+        .build()
 }
 
 /// Validates that the Content-Type header is application/json
@@ -259,6 +217,8 @@ fn body_error(rejection: &StringRejection) -> Error {
 mod tests {
     use super::*;
     use crate::jsonrpc::{method_registry::JsonRpcMethodRegistry, router::JsonRpcRouter};
+    use axum::body::Body;
+    use axum::http::Request;
     use serde_json::json;
 
     /// Helper to create a test state

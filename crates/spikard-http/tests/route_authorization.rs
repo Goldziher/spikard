@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use spikard_http::server::build_router_with_handlers_and_config;
 use spikard_http::{
-    AuthorizationConfig, Claims, Handler, HandlerResult, JwtAuthConfig, RequestData, Route, ServerConfig,
+    AuthorizationConfig, Claims, Handler, HandlerResult, HttpResponse, JwtAuthConfig, RequestData, Route, ServerConfig,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -19,17 +19,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 struct OkHandler;
 
 impl Handler for OkHandler {
-    fn call(
-        &self,
-        _request: axum::http::Request<axum::body::Body>,
-        _request_data: RequestData,
-    ) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
-        Box::pin(async move {
-            Ok(axum::http::Response::builder()
-                .status(StatusCode::OK)
-                .body(axum::body::Body::from("ok"))
-                .unwrap())
-        })
+    fn call(&self, _request_data: RequestData) -> Pin<Box<dyn Future<Output = HandlerResult> + Send + '_>> {
+        Box::pin(async move { Ok(HttpResponse::text("ok")) })
     }
 }
 
@@ -105,17 +96,8 @@ fn build_router() -> axum::Router {
 }
 
 fn token_with_roles(roles: Vec<String>) -> String {
-    let claims = Claims {
-        sub: "user-1".to_string(),
-        exp: now_plus(3600),
-        iat: None,
-        nbf: None,
-        aud: None,
-        iss: None,
-        roles,
-        scopes: vec![],
-        permissions: vec![],
-    };
+    let mut claims = Claims::new("user-1", now_plus(3600));
+    claims.roles = roles;
     encode(
         &Header::default(),
         &claims,
