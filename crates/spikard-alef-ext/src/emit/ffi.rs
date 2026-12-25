@@ -414,7 +414,7 @@ fn is_used(declaration: &str, pointees: &BTreeSet<String>) -> Result<bool> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
     use super::{
         BUILD, CBINDGEN, ERROR_CODES, LIB, LOCAL_LINTS, MANIFEST, NEUTRAL_RUNTIME_COMMENT, RUNTIME_COMMENT,
         RUNTIME_CONSTANT, UNCHECKED_UNSAFE, assign_error_codes, check_unsafe_code, drop_unused_declarations,
@@ -575,7 +575,7 @@ pub(super) mod tests {
     }
 
     /// [`surface`] with the configurator that the template exports.
-    pub(in crate::emit) fn service_surface() -> ApiSurface {
+    fn service_surface() -> ApiSurface {
         let mut api = surface();
         api.services[0].configurators.push(MethodDef {
             name: "config".to_owned(),
@@ -846,5 +846,23 @@ pub(super) mod tests {
                 "{config:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_file_that_replaces_alefs_service_glue_is_hand_owned_and_empty() {
+        let config: toml::Value = toml::from_str(ALEF_TOML).unwrap();
+        let owned = config["workspace"]["ownership"]["user_owned"].as_array().unwrap();
+        assert!(
+            owned
+                .iter()
+                .any(|entry| entry.as_str() == Some("crates/spikard-ffi/src/service.rs"))
+        );
+        let placeholder = include_str!("../../../spikard-ffi/src/service.rs");
+        assert!(
+            placeholder
+                .lines()
+                .all(|line| line.is_empty() || line.starts_with("//")),
+            "{placeholder}"
+        );
     }
 }

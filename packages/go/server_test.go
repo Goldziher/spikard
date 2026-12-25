@@ -1,7 +1,10 @@
+//go:build spikard_server_abi
+
 package spikard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -306,6 +309,28 @@ func TestFailedRegistrationReturnsAnError(t *testing.T) {
 	if err := app.RegisterRoute(builder, respondWith("")); err == nil {
 		t.Error("RegisterRoute accepts a freed builder")
 	}
+}
+
+func TestRejectedRegistrationReportsTheLastErrorAndReleasesTheHandler(t *testing.T) {
+	var live atomic.Int64
+	app := newTestApp(t, 0)
+	builder, err := RouteBuilderNew(MethodPost, "/items")
+	if err != nil {
+		t.Fatalf("RouteBuilderNew: %v", err)
+	}
+	defer builder.Free()
+
+	err = app.RegisterRoute(builder.RequestSchemaJSON(json.RawMessage(`{"type":12}`)), trackedHandler(&live))
+	if err == nil {
+		t.Fatal("RegisterRoute accepts an invalid schema")
+	}
+	if !errors.Is(err, ErrRoute) {
+		t.Errorf("%v is not ErrRoute", err)
+	}
+	if !strings.Contains(err.Error(), "chema") {
+		t.Errorf("%q does not hold the last error of the library", err)
+	}
+	waitForRelease(t, &live)
 }
 
 // trackedHandler returns a handler that counts down live when the garbage collector finds it

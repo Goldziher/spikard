@@ -185,8 +185,7 @@ impl Extension for HttpExtension {
     /// that creates a string; see [`emit::ffi::transform`] and [`emit::ffi_string`].
     ///
     /// For the C ABI and the bindings that load it, add the ABI version and the check of it; see
-    /// [`emit::abi`]. For Go and C#, pass the destructor of a handler context to it; see
-    /// [`emit::service_callers`].
+    /// [`emit::abi`].
     ///
     /// For Java, let the configuration builder take the port as an `int`; see
     /// [`emit::java::accept_int_port`].
@@ -208,7 +207,6 @@ impl Extension for HttpExtension {
         _env: &TemplateEnv,
     ) -> Result<()> {
         emit::abi::transform(language, files)?;
-        emit::service_callers::transform(api, language, files)?;
         match language {
             Language::Ffi => {
                 emit::ffi::transform(api, files)?;

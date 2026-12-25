@@ -1,3 +1,5 @@
+//go:build spikard_server_abi
+
 package spikard
 
 import (

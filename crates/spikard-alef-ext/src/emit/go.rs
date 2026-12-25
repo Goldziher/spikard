@@ -18,6 +18,12 @@ use std::path::PathBuf;
 /// (`reflect.Ptr`).
 const HEADERLESS_GO_FILES: &[&str] = &["app.go", "native_assets.go", "native_assets_test.go"];
 
+/// Keeps the server API out of the build of the module: it calls C functions that `spikard-ffi` does not
+/// export yet, so without the tag not even the generated types would compile. Remove the constant, its
+/// use in [`emit`] and the same line in `server_test.go` and `request_test.go` once the C ABI has the
+/// functions that [`go_server`] describes (#250, #253). ~keep
+const SERVER_BUILD_CONSTRAINT: &str = "//go:build spikard_server_abi\n\n";
+
 pub(super) fn make_env() -> Environment<'static> {
     let mut env = Environment::new();
     env.set_syntax(
@@ -66,8 +72,11 @@ pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generated
         content: render(&env, "app.go.jinja", context! {}),
         generated_header: true,
     }];
-    files.extend(go_native::emit(&env, cfg)?);
     files.extend(go_server::emit(api)?);
+    for file in &mut files {
+        file.content.insert_str(0, SERVER_BUILD_CONSTRAINT);
+    }
+    files.extend(go_native::emit(&env, cfg)?);
     Ok(files)
 }
 
@@ -134,8 +143,41 @@ fn orphaned_handle_decoder(source: &str) -> Option<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{GeneratedFile, drop_orphaned_handle_decoders};
+    use super::{GeneratedFile, SERVER_BUILD_CONSTRAINT, drop_orphaned_handle_decoders, emit};
+    use crate::config::{GoNativeConfig, HttpExtensionConfig};
+    use crate::emit::app_routes::test_support::surface;
     use std::path::PathBuf;
+
+    #[test]
+    fn only_the_files_that_need_the_new_c_functions_have_the_build_tag() {
+        let cfg = HttpExtensionConfig {
+            go_native: Some(GoNativeConfig {
+                asset_name: "spikard-go-ffi-{version}-{platform}.tar.gz".to_owned(),
+                targets: vec!["x86_64-unknown-linux-gnu".to_owned()],
+            }),
+            ..HttpExtensionConfig::default()
+        };
+        let mut tagged: Vec<_> = emit(&surface(&["get"]), &cfg)
+            .unwrap()
+            .into_iter()
+            .filter(|file| file.content.starts_with(SERVER_BUILD_CONSTRAINT))
+            .map(|file| file.path)
+            .collect();
+        tagged.sort();
+        assert_eq!(
+            tagged,
+            ["app.go", "request.go", "server.go"].map(|name| PathBuf::from("packages/go").join(name))
+        );
+        for test in [
+            include_str!("../../../../packages/go/request_test.go"),
+            include_str!("../../../../packages/go/server_test.go"),
+        ] {
+            assert!(
+                test.starts_with(SERVER_BUILD_CONSTRAINT),
+                "a test calls the server API without the tag"
+            );
+        }
+    }
 
     fn decoder(type_name: &str, snake: &str) -> String {
         format!(
