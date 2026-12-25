@@ -4,7 +4,6 @@
 mod cases;
 
 use cases::{read_tree, reset, run_cli};
-use spikard_cli::repository_tools;
 use std::path::Path;
 use tempfile::tempdir;
 
@@ -71,17 +70,6 @@ fn no_generator_writes_a_panic_into_rust() {
         );
         assert_no_panics(&workdir, &command.join(" "));
     }
-}
-
-#[test]
-fn the_rust_test_application_has_no_panic() {
-    let dir = tempdir().expect("temp dir");
-    let workdir = dir.path().join("work");
-    reset(&workdir);
-    let command = "repository-tools asyncapi-test-app asyncapi.yaml --lang rust --out out --root";
-    let root = workdir.to_str().expect("UTF-8");
-    repository_tools::run_from(command.split(' ').chain([root])).expect("generate the test application");
-    assert_no_panics(&workdir, command);
 }
 
 fn assert_no_panics(workdir: &Path, command: &str) {

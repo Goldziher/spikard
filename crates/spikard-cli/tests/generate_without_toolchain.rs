@@ -94,6 +94,9 @@ fn generate_starts_no_process() {
 
     for (command, schema) in &inputs {
         for language in LANGUAGES {
+            if *command == "asyncapi" && matches!(language, "php" | "elixir") {
+                continue;
+            }
             let result = Command::new(env!("CARGO_BIN_EXE_spikard"))
                 .current_dir(workdir.path())
                 .env("PATH", bin.path())

@@ -127,7 +127,7 @@ impl<'a> Frontend<'a> {
     }
 }
 
-fn http_scheme(at: &At<'_>) -> Result<SecuritySchemeKind> {
+pub(in crate::frontend) fn http_scheme(at: &At<'_>) -> Result<SecuritySchemeKind> {
     // The names of HTTP authentication schemes are case-insensitive.
     let scheme = at.required_string("scheme")?.to_ascii_lowercase();
     Ok(match scheme.as_str() {
@@ -139,7 +139,7 @@ fn http_scheme(at: &At<'_>) -> Result<SecuritySchemeKind> {
     })
 }
 
-fn api_key_location(at: &At<'_>) -> Result<ApiKeyLocation> {
+pub(in crate::frontend) fn api_key_location(at: &At<'_>) -> Result<ApiKeyLocation> {
     match at.string()? {
         "header" => Ok(ApiKeyLocation::Header),
         "query" => Ok(ApiKeyLocation::Query),

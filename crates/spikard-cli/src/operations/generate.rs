@@ -143,7 +143,10 @@ pub struct GenerateOpenapiRequest {
     pub options: GenerateOptions,
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema, for Rust, Python, TypeScript or Ruby.
+///
+/// The output is a directory with the models, the routes, a file for your handlers and a test of every
+/// channel. Later runs keep the handlers.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -161,17 +164,15 @@ pub struct GenerateAsyncapiHandlersRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dto: Option<DtoStyle>,
 
-    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
-    #[arg(long, conflicts_with_all = ["out", "output"])]
-    #[serde(default)]
-    pub stdout: bool,
-
     #[command(flatten)]
     #[serde(flatten)]
     pub options: GenerateOptions,
 }
 
 /// Generate JSON-RPC 2.0 handlers from an `OpenRPC` schema.
+///
+/// The output is a directory with the models, the dispatcher and a file for your handlers. Later runs keep
+/// the handlers.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -183,11 +184,6 @@ pub struct GenerateJsonrpcRequest {
     /// Path to the `OpenRPC` schema file (JSON or YAML)
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openrpc.json"))]
     pub schema: ProjectPath,
-
-    /// Return the code instead of writing it to a file; the CLI prints it. Not together with a directory
-    #[arg(long, conflicts_with_all = ["out", "output"])]
-    #[serde(default)]
-    pub stdout: bool,
 
     #[command(flatten)]
     #[serde(flatten)]
@@ -258,7 +254,7 @@ pub struct GenerateProtobufRequest {
     pub options: GenerateOptions,
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Preview: write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries, as JSON.
 #[derive(Debug, Clone, Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(
@@ -406,17 +402,8 @@ pub(super) fn render_spec(
             stdout,
             options,
         }),
-        SpecInput::Asyncapi => Target::Asyncapi(GenerateAsyncapiHandlersRequest {
-            schema,
-            dto,
-            stdout,
-            options,
-        }),
-        SpecInput::Openrpc => Target::Jsonrpc(GenerateJsonrpcRequest {
-            schema,
-            stdout,
-            options,
-        }),
+        SpecInput::Asyncapi => Target::Asyncapi(GenerateAsyncapiHandlersRequest { schema, dto, options }),
+        SpecInput::Openrpc => Target::Jsonrpc(GenerateJsonrpcRequest { schema, options }),
         SpecInput::Graphql => Target::Graphql(GenerateGraphqlRequest {
             schema,
             target: GraphqlTarget::default(),
@@ -491,18 +478,18 @@ fn render_openapi(workspace: &Workspace, request: &GenerateOpenapiRequest) -> Re
     Ok(rendered)
 }
 
-/// Generate handler scaffolding from an `AsyncAPI` schema.
+/// Generate WebSocket and SSE handlers from an `AsyncAPI` schema.
 ///
 /// # Errors
 ///
-/// Returns an error if no language is given, the DTO style does not belong to it, the schema cannot be
-/// parsed or the output cannot be written.
+/// Returns an error if no language is given, it has no `AsyncAPI` generator, the DTO style does not belong
+/// to it, the schema cannot be parsed or the output cannot be written.
 pub fn generate_asyncapi_handlers(
     workspace: &Workspace,
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<GenerationResult, OperationError> {
     let rendered = render_asyncapi_handlers(workspace, request)?;
-    finish(workspace, rendered, request.stdout, &request.options)
+    finish(workspace, rendered, false, &request.options)
 }
 
 fn render_asyncapi_handlers(
@@ -510,6 +497,9 @@ fn render_asyncapi_handlers(
     request: &GenerateAsyncapiHandlersRequest,
 ) -> Result<Rendered, OperationError> {
     let language = language(workspace, &request.options)?;
+    if !SpecInput::Asyncapi.languages().contains(&language) {
+        return Err(OperationError::UnsupportedAsyncapiLanguage { language });
+    }
     let dto = dto_config(language, request.dto)?;
     render(
         workspace,
@@ -518,7 +508,7 @@ fn render_asyncapi_handlers(
             schema_kind: SchemaKind::AsyncApi,
             target: CodegenTargetKind::AsyncHandlers {
                 language: language.into(),
-                output: output_file(workspace, &request.options, "asyncapi_handlers", language)?,
+                output: destination(workspace, &request.options)?.directory(),
             },
             dto: Some(dto),
         },
@@ -536,7 +526,7 @@ pub fn generate_jsonrpc(
     request: &GenerateJsonrpcRequest,
 ) -> Result<GenerationResult, OperationError> {
     let rendered = render_jsonrpc(workspace, request)?;
-    finish(workspace, rendered, request.stdout, &request.options)
+    finish(workspace, rendered, false, &request.options)
 }
 
 fn render_jsonrpc(workspace: &Workspace, request: &GenerateJsonrpcRequest) -> Result<Rendered, OperationError> {
@@ -548,7 +538,7 @@ fn render_jsonrpc(workspace: &Workspace, request: &GenerateJsonrpcRequest) -> Re
             schema_kind: SchemaKind::OpenRpc,
             target: CodegenTargetKind::JsonRpcHandlers {
                 language: language.into(),
-                output: output_file(workspace, &request.options, "jsonrpc_handlers", language)?,
+                output: destination(workspace, &request.options)?.directory(),
             },
             dto: None,
         },
@@ -627,7 +617,7 @@ fn render_protobuf(workspace: &Workspace, request: &GenerateProtobufRequest) -> 
     )
 }
 
-/// Generate routes, an `OpenAPI` spec and a language sidecar from annotated SQL queries.
+/// Write routes, an `OpenAPI` spec and a language sidecar for annotated SQL queries.
 ///
 /// # Errors
 ///
@@ -707,7 +697,7 @@ fn destination(workspace: &Workspace, options: &GenerateOptions) -> Result<Desti
     Ok(Destination::Directory(workspace.resolve(&out)?))
 }
 
-pub(super) fn output_file(
+fn output_file(
     workspace: &Workspace,
     options: &GenerateOptions,
     stem: &str,
@@ -722,7 +712,7 @@ fn warn_about_output() {
     );
 }
 
-pub(super) fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language, OperationError> {
+fn language(workspace: &Workspace, options: &GenerateOptions) -> Result<Language, OperationError> {
     let language = match options.language {
         Some(language) => Some(language),
         None => ProjectFile::load(workspace)?.and_then(|project| project.language()),
@@ -756,7 +746,7 @@ pub(super) fn into_files(rendered: Rendered) -> Result<(Vec<RenderedFile>, Vec<D
 }
 
 /// Write what a command rendered or, for `stdout`, return the code.
-pub(super) fn finish(
+fn finish(
     workspace: &Workspace,
     rendered: Rendered,
     stdout: bool,
@@ -984,6 +974,19 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_language_has_no_asyncapi_handlers() {
+        for (language, name) in [("php", "PHP"), ("elixir", "Elixir")] {
+            let request = serde_json::from_value(json!({
+                "schema": "chat-service.asyncapi.yaml", "language": language, "out": "events", "dry_run": true
+            }))
+            .expect("request");
+            let error = generate_asyncapi_handlers(&schemas(), &request).expect_err("no generator");
+            assert_eq!(error.code(), ErrorCode::UsageError);
+            assert!(error.to_string().ends_with(name), "{error}");
+        }
+    }
+
+    #[test]
     fn a_schema_error_names_the_failure_once() {
         let directory = tempdir().expect("temp dir");
         std::fs::write(directory.path().join("schema.graphql"), "type Query {").expect("write schema");
@@ -1113,7 +1116,7 @@ mod tests {
         assert!(!root.join("code").exists());
     }
 
-    /// An import that is not found is skipped, so a misspelled directory would leave types out.
+    /// The compiler would report the import that it does not find, and not the misspelled directory.
     #[test]
     fn a_missing_include_directory_is_an_error() {
         let directory = tempdir().expect("temp dir");

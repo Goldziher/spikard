@@ -7,7 +7,7 @@
 
 use super::ProtobufGenerator;
 use crate::codegen::common::ensure_trailing_newline;
-use crate::codegen::protobuf::spec_parser::{
+use crate::codegen::protobuf::schema::{
     EnumDef, FieldDef, FieldLabel, MessageDef, MethodDef, ProtoType, ProtobufSchema, ServiceDef,
 };
 use anyhow::Result;
@@ -155,7 +155,6 @@ fn render_message(schema: &ProtobufSchema, message: &MessageDef) -> String {
 fn render_service(schema: &ProtobufSchema, service: &ServiceDef) -> String {
     let behaviour_module = qualified_module_name(schema, &service.name);
     let server_module = format!("{behaviour_module}.Server");
-    let service_name = fully_qualified_service_name(schema, &service.name);
     let mut code = String::new();
 
     code.push_str(&format!(
@@ -164,7 +163,7 @@ fn render_service(schema: &ProtobufSchema, service: &ServiceDef) -> String {
     code.push_str("  @spec service_name() :: String.t()\n");
     code.push_str(&format!(
         "  def service_name, do: {}\n\n",
-        elixir::string_literal(&service_name)
+        elixir::string_literal(&service.full_name)
     ));
     code.push_str("  @spec rpc_methods() :: %{required(String.t()) => atom()}\n");
     code.push_str("  def rpc_methods do\n    %{\n");
@@ -234,7 +233,7 @@ fn required_fields(message: &MessageDef) -> Vec<&FieldDef> {
         .iter()
         .filter(|field| {
             !matches!(field.label, FieldLabel::Optional | FieldLabel::Repeated)
-                && !matches!(field.field_type, ProtoType::Message(_))
+                && !matches!(field.field_type, ProtoType::Message(_) | ProtoType::Map(..))
         })
         .collect()
 }
@@ -267,6 +266,7 @@ fn default_value(schema: &ProtobufSchema, field: &FieldDef) -> String {
                     |value| format!(":{}", elixir::identifier(&value.name, IdentifierKind::Variant)),
                 ),
             ProtoType::Message(_) => "nil".to_string(),
+            ProtoType::Map(..) => "%{}".to_string(),
         },
     }
 }
@@ -343,6 +343,11 @@ fn base_type_spec(schema: &ProtobufSchema, proto_type: &ProtoType) -> String {
         ProtoType::String => "String.t()".to_string(),
         ProtoType::Bytes => "binary()".to_string(),
         ProtoType::Message(name) | ProtoType::Enum(name) => proto_name_type(schema, name, true),
+        ProtoType::Map(key, value) => format!(
+            "%{{optional({}) => {}}}",
+            base_type_spec(schema, key),
+            base_type_spec(schema, value)
+        ),
     }
 }
 
@@ -362,14 +367,6 @@ fn qualified_module_name(schema: &ProtobufSchema, name: &str) -> String {
     }
     parts.extend(name.split('.').map(type_identifier));
     parts.join(".")
-}
-
-fn fully_qualified_service_name(schema: &ProtobufSchema, name: &str) -> String {
-    if let Some(package) = &schema.package {
-        format!("{package}.{name}")
-    } else {
-        name.to_string()
-    }
 }
 
 fn type_identifier(segment: &str) -> String {

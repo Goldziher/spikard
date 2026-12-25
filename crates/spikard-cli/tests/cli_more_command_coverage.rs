@@ -174,10 +174,46 @@ fn cli_validate_asyncapi_command_runs() -> Result<()> {
 }
 
 #[test]
-fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
+fn cli_testing_asyncapi_fixtures_generates_output() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
-    let output = tmp.path().join("handlers.py");
+    spikard_cli::cli::run_from([
+        "spikard",
+        "testing",
+        "asyncapi",
+        "fixtures",
+        schema.to_string_lossy().as_ref(),
+        "-o",
+        tmp.path().to_string_lossy().as_ref(),
+        "--root",
+        tmp.path().to_string_lossy().as_ref(),
+    ])?;
+
+    fn count_json_files(root: &std::path::Path) -> std::io::Result<usize> {
+        let mut count = 0usize;
+        for entry in std::fs::read_dir(root)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_dir() {
+                count += count_json_files(&path)?;
+            } else if path.extension().and_then(|s| s.to_str()) == Some("json") {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    let json_files = count_json_files(tmp.path())?;
+
+    assert!(json_files > 0, "expected fixture JSON files to be generated");
+    Ok(())
+}
+
+#[test]
+fn cli_generate_asyncapi_writes_a_project() -> Result<()> {
+    let tmp = TempDir::new()?;
+    let schema = copy_schema(tmp.path(), "chat-service.asyncapi.yaml");
+    let output = tmp.path().join("events");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -192,8 +228,15 @@ fn cli_generate_asyncapi_handlers_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in [
+        "__init__.py",
+        "models.py",
+        "routes.py",
+        "handlers.py",
+        "test_channels.py",
+    ] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 
@@ -261,10 +304,10 @@ fn cli_generate_openapi_multi_language_outputs_non_empty_files() -> Result<()> {
 }
 
 #[test]
-fn cli_generate_jsonrpc_writes_file() -> Result<()> {
+fn cli_generate_jsonrpc_writes_files() -> Result<()> {
     let tmp = TempDir::new()?;
     let schema = copy_schema(tmp.path(), "user-api.openrpc.json");
-    let output = tmp.path().join("handlers.py");
+    let output = tmp.path().join("rpc");
 
     spikard_cli::cli::run_from([
         "spikard",
@@ -279,8 +322,9 @@ fn cli_generate_jsonrpc_writes_file() -> Result<()> {
         tmp.path().to_string_lossy().as_ref(),
     ])?;
 
-    assert!(output.exists());
-    assert!(output.metadata()?.len() > 0);
+    for file in ["__init__.py", "models.py", "routes.py", "handlers.py"] {
+        assert!(output.join(file).metadata()?.len() > 0, "{file}");
+    }
     Ok(())
 }
 
@@ -313,7 +357,7 @@ import "common/types.proto";
 package example;
 
 message UsesShared {
-  SharedType shared = 1;
+  common.SharedType shared = 1;
 }
 "#,
     )?;

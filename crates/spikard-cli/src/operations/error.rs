@@ -16,6 +16,10 @@ pub enum OperationError {
     #[error("DTO '{dto}' is not supported for {language}")]
     UnsupportedDto { dto: DtoStyle, language: Language },
 
+    /// Handlers for channels were requested for a language that has no generator for them
+    #[error("AsyncAPI handlers exist for Rust, Python, TypeScript and Ruby, not for {language}")]
+    UnsupportedAsyncapiLanguage { language: Language },
+
     /// RBS signatures were requested for a language other than Ruby
     #[error("GraphQL target 'rbs' exists for Ruby only, not for {language}")]
     RbsWithoutRuby { language: Language },
@@ -359,6 +363,7 @@ impl OperationError {
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::UnsupportedDto { .. }
+            | Self::UnsupportedAsyncapiLanguage { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
             | Self::OptionOfAnotherKind { .. }
@@ -537,7 +542,7 @@ pub fn sources(error: &dyn StdError) -> Vec<String> {
         .collect()
 }
 
-fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
+pub(super) fn find<T: StdError + 'static>(error: &anyhow::Error) -> Option<&T> {
     error.chain().find_map(|cause| cause.downcast_ref::<T>())
 }
 

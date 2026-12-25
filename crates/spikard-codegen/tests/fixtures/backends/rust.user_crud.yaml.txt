@@ -359,7 +359,7 @@ pub struct LoginRequest {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn list_users(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("listUsers").into()
 }
 
 /// Create a new user
@@ -370,7 +370,7 @@ pub async fn list_users(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
 pub async fn create_user(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("createUser").into()
 }
 
 /// Get user by ID
@@ -385,7 +385,7 @@ pub async fn create_user(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn get_user_by_id(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("getUserById").into()
 }
 
 /// Update user details
@@ -400,7 +400,7 @@ pub async fn get_user_by_id(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn update_user(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("updateUser").into()
 }
 
 /// Delete user
@@ -415,7 +415,7 @@ pub async fn update_user(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 204.
 pub async fn delete_user(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("deleteUser").into()
 }
 
 /// Get user profile
@@ -430,7 +430,7 @@ pub async fn delete_user(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn get_user_profile(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("getUserProfile").into()
 }
 
 /// Update user profile
@@ -445,7 +445,7 @@ pub async fn get_user_profile(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn update_user_profile(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("updateUserProfile").into()
 }
 
 /// User login
@@ -454,7 +454,7 @@ pub async fn update_user_profile(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn login(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("login").into()
 }
 
 /// User logout
@@ -463,49 +463,37 @@ pub async fn login(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 204.
 pub async fn logout(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("logout").into()
 }
 
-/// What the runtime needs to check credentials.
-pub struct Security {
-    /// How to verify the tokens of `BearerAuth`.
-    pub bearer_auth: spikard::JwtAuthConfig,
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
 }
 
-/// What the runtime needs to check credentials, from the environment.
-///
-/// # Errors
-///
-/// Fails when a variable is not set.
-pub fn security() -> Result<Security, AppError> {
-    Ok(Security {
-        bearer_auth: spikard::JwtAuthConfig {
-            enabled: true,
-            secret: Some(required("BEARER_AUTH_JWT_SECRET")?),
-            public_key: None,
-            algorithm: "HS256".to_owned(),
-            audience: None,
-            issuer: None,
-            leeway: 0,
-        },
-    })
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
 }
 
-fn required(variable: &str) -> Result<String, AppError> {
-    std::env::var(variable)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::Server(format!("set the environment variable {variable}")))
-}
-
-fn not_implemented() -> HandlerResult {
-    Response::builder()
-        .status(StatusCode::NOT_IMPLEMENTED)
-        .header("content-type", "application/problem+json")
-        .body(Body::from(
-            r#"{"type":"about:blank","title":"Not Implemented","status":501}"#,
-        ))
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+impl From<NotImplemented> for HandlerResult {
+    fn from(error: NotImplemented) -> Self {
+        let problem = serde_json::json!({
+            "type": "about:blank",
+            "title": "Not Implemented",
+            "status": 501,
+            "detail": format!("{} is not implemented", error.operation),
+        });
+        Response::builder()
+            .status(StatusCode::NOT_IMPLEMENTED)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem.to_string()))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+    }
 }
 
 fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {

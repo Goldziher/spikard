@@ -3,7 +3,7 @@
 //! This module provides common functionality used across language-specific Protobuf
 //! generators, including type mapping, identifier sanitization, and formatting utilities.
 
-use crate::codegen::protobuf::spec_parser::ProtoType;
+use crate::codegen::protobuf::schema::ProtoType;
 use spikard_codegen::escape::{IdentifierKind, Language};
 
 /// Map a protobuf type to a language-specific type string
@@ -29,6 +29,9 @@ pub fn map_proto_type_to_language(
     is_optional: bool,
     is_repeated: bool,
 ) -> String {
+    if let ProtoType::Map(key, value) = proto_type {
+        return map_type(key, value, language);
+    }
     let declared = declared_type_name(proto_type, language);
     let base_type = match (proto_type, language) {
         (ProtoType::Message(_) | ProtoType::Enum(_), _) => declared.as_str(),
@@ -136,6 +139,19 @@ pub fn map_proto_type_to_language(
         }
     } else {
         base_type.to_string()
+    }
+}
+
+/// The dictionary type of `language`. A map is never optional or repeated.
+fn map_type(key: &ProtoType, value: &ProtoType, language: &str) -> String {
+    let key = map_proto_type_to_language(key, language, false, false);
+    let value = map_proto_type_to_language(value, language, false, false);
+    match language {
+        "typescript" => format!("Map<{key}, {value}>"),
+        "rust" => format!("std::collections::HashMap<{key}, {value}>"),
+        "ruby" => format!("Hash{{{key} => {value}}}"),
+        "php" => "array".to_string(),
+        _ => format!("dict[{key}, {value}]"),
     }
 }
 
@@ -268,6 +284,23 @@ mod tests {
             map_proto_type_to_language(&ProtoType::Int32, "python", false, true),
             "list[int]"
         );
+    }
+
+    #[test]
+    fn a_map_has_the_dictionary_type_of_the_language() {
+        let map = ProtoType::Map(
+            Box::new(ProtoType::String),
+            Box::new(ProtoType::Message("Outer_Inner".to_string())),
+        );
+        for (language, expected) in [
+            ("python", "dict[str, OuterInner]"),
+            ("typescript", "Map<string, OuterInner>"),
+            ("rust", "std::collections::HashMap<String, OuterInner>"),
+            ("ruby", "Hash{String => OuterInner}"),
+            ("php", "array"),
+        ] {
+            assert_eq!(map_proto_type_to_language(&map, language, false, false), expected);
+        }
     }
 
     #[test]

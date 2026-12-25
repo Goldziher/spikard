@@ -1,6 +1,11 @@
-//! Pieces of Python and TypeScript source that the generators outside `spikard-codegen` share.
+//! Pieces of GraphQL, Python and TypeScript source that the generators outside `spikard-codegen` share.
 
 use spikard_codegen::escape::{Language, typescript};
+
+/// `text` as a GraphQL string literal, which has the escapes of a JSON string.
+pub(crate) fn graphql_string(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
 
 pub(crate) const fn python_bool(value: bool) -> &'static str {
     if value { "True" } else { "False" }
@@ -12,11 +17,6 @@ pub(crate) fn typescript_object_key(name: &str) -> String {
         Some(word) if name != "__proto__" => word.to_string(),
         _ => format!("[{}]", typescript::string_literal(name)),
     }
-}
-
-/// `text` as a GraphQL string value in double quotes, whose escapes are those of JSON.
-pub(crate) fn graphql_string(text: &str) -> String {
-    serde_json::Value::from(text).to_string()
 }
 
 #[cfg(test)]

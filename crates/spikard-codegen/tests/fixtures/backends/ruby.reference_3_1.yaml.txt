@@ -112,28 +112,28 @@ module Handlers
   #
   # The documented status is 200.
   def list_shipments
-    raise NotImplementedError
+    raise NotImplementedError, "listShipments"
   end
 
   # Shipment collection
   #
   # The documented status is 201.
   def create_shipment(_body)
-    raise NotImplementedError
+    raise NotImplementedError, "createShipment"
   end
 
   # Whether a label exists
   #
   # The documented status is 204.
   def head_shipments_shipment_id_label(shipment_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "HeadShipmentsShipmentIdLabel"
   end
 
   # Deprecated.
   #
   # The documented status is 204.
   def upload_label(shipment_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "uploadLabel"
   end
 
   # Whether the credentials of `ApiKeyAuth` (an API key in the query) allow a request: 200, 401 or 403.

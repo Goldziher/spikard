@@ -291,9 +291,11 @@ pub enum ResponseCondition {
     StatusClass { class: u16 },
     /// Any status no other response covers.
     Default,
-    /// The result of a JSON-RPC call; `name` is the name of its content descriptor.
+    /// The result of a JSON-RPC call; `name` is the name of its content descriptor. A method without
+    /// it can only be called as a notification, which gets no answer.
     RpcResult { name: String },
-    /// A JSON-RPC error; its `data` is the response content.
+    /// A JSON-RPC error. The response content is its `data`, with the value the document gives as an
+    /// example.
     RpcError { code: i64, message: String },
 }
 

@@ -4,7 +4,7 @@
 
 use super::ProtobufGenerator;
 use super::base::map_proto_type_to_language;
-use crate::codegen::protobuf::spec_parser::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
+use crate::codegen::protobuf::schema::{EnumDef, FieldLabel, MessageDef, ProtobufSchema, ServiceDef};
 use anyhow::Result;
 use spikard_codegen::escape::{IdentifierKind, rust};
 
@@ -179,7 +179,7 @@ impl RustProtobufGenerator {
         code.push_str(&format!("pub struct {} {{\n", type_identifier(&message.name)));
 
         for field in &message.fields {
-            if let Some(description) = &field.description {
+            if let Some(description) = &field.documentation() {
                 code.push_str(&format!("    {}\n", rust::docstring(description, 4)));
             }
 
@@ -265,8 +265,7 @@ fn type_identifier(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codegen::protobuf::spec_parser::{FieldDef, MethodDef, ProtoType};
-    use std::collections::BTreeMap;
+    use crate::codegen::protobuf::schema::{FieldDef, MethodDef, ProtoType};
 
     #[test]
     fn test_generate_rust_message_struct() {
@@ -278,7 +277,7 @@ mod tests {
                     number: 1,
                     field_type: ProtoType::String,
                     label: FieldLabel::None,
-                    default_value: None,
+                    oneof: None,
                     description: Some("User identifier".to_string()),
                 },
                 FieldDef {
@@ -286,12 +285,10 @@ mod tests {
                     number: 2,
                     field_type: ProtoType::String,
                     label: FieldLabel::Repeated,
-                    default_value: None,
+                    oneof: None,
                     description: None,
                 },
             ],
-            nested_messages: BTreeMap::new(),
-            nested_enums: BTreeMap::new(),
             description: Some("Represents a user".to_string()),
         };
 
@@ -306,6 +303,7 @@ mod tests {
     fn test_generate_rust_service_trait() {
         let service = ServiceDef {
             name: "UserService".to_string(),
+            full_name: "example.UserService".to_string(),
             methods: vec![
                 MethodDef {
                     name: "GetUser".to_string(),

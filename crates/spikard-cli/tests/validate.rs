@@ -60,14 +60,18 @@ const INVALID: [Invalid; 14] = [
         file: "version.json",
         content: "{\n  \"asyncapi\": \"2.6.0\",\n  \"info\": { \"title\": \"A\", \"version\": \"1\" },\n  \"channels\": {}\n}",
         version: Some("2.6.0"),
-        at: At::Line(2),
+        at: At::Pointer("/asyncapi"),
     },
     Invalid {
         kind: SpecInput::Asyncapi,
-        file: "no_channels.json",
-        content: r#"{ "asyncapi": "3.0.0", "info": { "title": "A", "version": "1" }, "channels": {} }"#,
+        file: "no_protocol.json",
+        content: r#"{
+  "asyncapi": "3.0.0",
+  "info": { "title": "A", "version": "1" },
+  "channels": { "a": { "address": "a", "messages": { "m": { "payload": { "type": "string" } } } } }
+}"#,
         version: Some("3.0.0"),
-        at: At::Pointer("/channels"),
+        at: At::Pointer("/channels/a"),
     },
     Invalid {
         kind: SpecInput::Asyncapi,
@@ -79,7 +83,7 @@ const INVALID: [Invalid; 14] = [
   "channels": { "a": { "address": "a", "messages": { "m": { "payload": { "type": "string" } } } } }
 }"#,
         version: Some("3.0.0"),
-        at: At::Pointer("/servers"),
+        at: At::Pointer("/channels/a"),
     },
     Invalid {
         kind: SpecInput::Asyncapi,
@@ -100,7 +104,7 @@ const INVALID: [Invalid; 14] = [
         file: "methods.json",
         content: "{\n  \"openrpc\": \"1.3.2\",\n  \"info\": { \"title\": \"A\", \"version\": \"1\" },\n  \"methods\": 1\n}",
         version: Some("1.3.2"),
-        at: At::Line(4),
+        at: At::Pointer("/methods"),
     },
     Invalid {
         kind: SpecInput::Graphql,
@@ -215,7 +219,10 @@ fn a_valid_schema_of_every_kind_is_accepted() {
         assert_eq!(result["kind"], kind.id());
         assert_eq!(result["spec_version"].as_str(), version, "{spec}");
         assert_eq!(result["diagnostics"], json!([]), "{spec}");
-        assert_eq!(result["languages"].as_array().map(Vec::len), Some(Language::ALL.len()));
+        assert_eq!(
+            result["languages"].as_array().map(Vec::len),
+            Some(kind.languages().len())
+        );
     }
 }
 
@@ -234,7 +241,7 @@ fn an_invalid_schema_of_every_kind_is_refused_with_its_location() {
         assert_eq!(error["severity"], "error", "{spec}: {result}");
         assert_eq!(
             error["languages"].as_array().map(Vec::len),
-            Some(Language::ALL.len()),
+            Some(case.kind.languages().len()),
             "{spec}: the same finding is reported more than once: {result}"
         );
         let location = &error["location"];
@@ -343,7 +350,7 @@ fn verdicts(root: &Path, kind: SpecInput, spec: &str, options: &[&str], language
 fn a_schema_is_valid_if_and_only_if_code_can_be_generated_from_it() {
     let (mut accepted, mut refused) = (0, 0);
     let mut check = |root: &Path, kind: SpecInput, spec: &str, options: &[&str]| {
-        for language in Language::ALL {
+        for language in kind.languages().iter().copied() {
             let (generated, valid) = verdicts(root, kind, spec, options, language);
             assert_eq!(generated, valid, "{language}: {spec}");
             if valid {
@@ -372,10 +379,8 @@ fn a_schema_is_valid_if_and_only_if_code_can_be_generated_from_it() {
     }
 
     assert!(accepted >= 15 * Language::ALL.len(), "only {accepted} runs succeeded");
-    assert!(
-        refused >= INVALID.len() * Language::ALL.len(),
-        "only {refused} runs failed"
-    );
+    let invalid: usize = INVALID.iter().map(|case| case.kind.languages().len()).sum();
+    assert!(refused >= invalid, "only {refused} runs failed");
 }
 
 #[test]
@@ -427,6 +432,16 @@ fn an_option_of_another_kind_is_a_usage_error() {
     assert_eq!(failure["error"]["code"], "usage_error");
     let failure = validate(&work, SpecInput::Openapi, "missing.yaml", &[], 3);
     assert_eq!(failure["error"]["code"], "input_not_found");
+}
+
+#[test]
+fn a_language_without_a_generator_for_the_kind_is_a_usage_error() {
+    let (_directory, work) = project();
+    for language in ["php", "elixir"] {
+        let options = ["--lang", language];
+        let failure = validate(&work, SpecInput::Asyncapi, "asyncapi.yaml", &options, 2);
+        assert_eq!(failure["error"]["code"], "usage_error", "{language}: {failure}");
+    }
 }
 
 #[test]

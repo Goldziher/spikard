@@ -3,25 +3,19 @@
 //! Some parsers report a position, and some errors only quote the construct. The location of a diagnostic is
 //! the closest place that can be told from either, at worst the start of the document.
 
-use super::error::{line_and_column, position};
+use super::error::{find, line_and_column, position};
 use super::generate::SpecSource;
 use super::options::SpecInput;
 use super::spec;
+use crate::codegen::ProtobufError;
 use crate::workspace::Workspace;
-use asyncapiv3::spec::channel::Channels;
-use asyncapiv3::spec::component::Components;
-use asyncapiv3::spec::info::Info;
-use asyncapiv3::spec::operation::Operations;
-use asyncapiv3::spec::server::Servers;
 use scythe_core::analyzer::analyze;
 use scythe_core::catalog::Catalog;
 use scythe_core::dialect::SqlDialect;
 use scythe_core::parser::parse_query_with_dialect;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
 use spikard_codegen::CodegenError;
-use spikard_codegen::frontend::openapi;
+use spikard_codegen::frontend::{asyncapi, openapi, openrpc};
 use spikard_codegen::sql::{AnnotationParseError, BuildOptions, RouteBuildError, route_from_query};
 use std::path::{Path, PathBuf};
 
@@ -78,7 +72,7 @@ pub(super) fn locate(
         return in_sql(workspace, source, path);
     }
     if kind == SpecInput::Protobuf {
-        return in_proto(path, text, error);
+        return in_proto(workspace, source, path, error);
     }
     if let Some(position) = position(error) {
         return SpecLocation::at_line(path, position);
@@ -89,19 +83,23 @@ pub(super) fn locate(
     let Some(document) = spec::document(text) else {
         return SpecLocation::at_line(path, START);
     };
-    let pointer = match kind {
-        SpecInput::Asyncapi => in_asyncapi(&document, error),
-        SpecInput::Openapi => match openapi::parse(text) {
-            Err(CodegenError::InvalidSpec { pointer, .. }) => pointer,
-            Err(CodegenError::UnsupportedSpecVersion(_)) => "/openapi".to_string(),
-            _ => String::new(),
-        },
-        SpecInput::Openrpc if mentions(error, "Unsupported OpenRPC version") => "/openrpc".to_string(),
-        SpecInput::Graphql => ["/__schema", "/data/__schema"]
-            .into_iter()
-            .find(|pointer| document.pointer(pointer).is_some())
-            .unwrap_or_default()
-            .to_string(),
+    // The front end reads the document again, because the errors of the preview generators have no pointer.
+    let parsed = match kind {
+        SpecInput::Openapi => openapi::parse(text),
+        SpecInput::Asyncapi => asyncapi::parse(text),
+        SpecInput::Openrpc => openrpc::parse(text),
+        SpecInput::Graphql => {
+            let pointer = ["/__schema", "/data/__schema"]
+                .into_iter()
+                .find(|pointer| document.pointer(pointer).is_some());
+            return SpecLocation::at_pointer(path, pointer.unwrap_or_default().to_string());
+        }
+        SpecInput::Protobuf | SpecInput::Sql => return SpecLocation::at_line(path, START),
+    };
+    let pointer = match parsed {
+        Err(CodegenError::InvalidSpec { pointer, .. }) => pointer,
+        Err(CodegenError::UnsupportedSpecVersion(_)) => format!("/{}", kind.id()),
+        Err(CodegenError::UnsupportedProtocol { channel, .. }) => format!("/channels/{}", escaped(&channel)),
         _ => String::new(),
     };
     // A field that is missing altogether is a finding about the document.
@@ -111,58 +109,6 @@ pub(super) fn locate(
         String::new()
     };
     SpecLocation::at_pointer(path, pointer)
-}
-
-fn mentions(error: &anyhow::Error, text: &str) -> bool {
-    error.chain().any(|cause| cause.to_string().contains(text))
-}
-
-/// The type of an `AsyncAPI` document has a variant per version, and errors in such a type have no position.
-fn in_asyncapi(document: &Value, error: &anyhow::Error) -> String {
-    if document["asyncapi"] != "3.0.0" {
-        return "/asyncapi".to_string();
-    }
-    if mentions(error, "does not define any channels") {
-        return "/channels".to_string();
-    }
-    if mentions(error, "is not supported for") || mentions(error, "Unsupported protocol") {
-        return "/servers".to_string();
-    }
-    if serde_json::from_value::<Info>(document["info"].clone()).is_err() {
-        return "/info".to_string();
-    }
-    wrong_entry::<Servers>("/servers", &document["servers"], |entry| entry)
-        .or_else(|| wrong_entry::<Channels>("/channels", &document["channels"], |entry| entry))
-        .or_else(|| wrong_entry::<Operations>("/operations", &document["operations"], |entry| entry))
-        .or_else(|| {
-            document["components"]
-                .as_object()?
-                .iter()
-                .find_map(|(section, entries)| {
-                    let pointer = format!("/components/{}", escaped(section));
-                    wrong_entry::<Components>(&pointer, entries, |entry| {
-                        Value::Object(Map::from_iter([(section.clone(), entry)]))
-                    })
-                })
-        })
-        .unwrap_or_default()
-}
-
-/// Pointer to the first entry of the map `entries` that does not parse as `T` once it is alone in the map.
-fn wrong_entry<T: DeserializeOwned>(pointer: &str, entries: &Value, wrap: impl Fn(Value) -> Value) -> Option<String> {
-    if entries.is_null() {
-        return None;
-    }
-    let Some(entries) = entries.as_object() else {
-        return Some(pointer.to_string());
-    };
-    entries
-        .iter()
-        .find(|(name, entry)| {
-            let alone = Value::Object(Map::from_iter([((*name).clone(), (*entry).clone())]));
-            serde_json::from_value::<T>(wrap(alone)).is_err()
-        })
-        .map(|(name, _)| format!("{pointer}/{}", escaped(name)))
 }
 
 fn escaped(token: &str) -> String {
@@ -188,35 +134,54 @@ fn duplicate_definition(sdl: &str, error: &anyhow::Error) -> Option<(u64, u64)> 
     Some((number(index + 1), indentation(line) + 1))
 }
 
-/// The proto parser quotes the line that it does not understand, and names the file in the causes.
-fn in_proto(path: &Path, text: &str, error: &anyhow::Error) -> SpecLocation {
-    let messages: Vec<String> = error.chain().map(ToString::to_string).collect();
-    let file = messages
-        .iter()
-        .rev()
-        .find_map(|message| message.strip_prefix("Failed to parse proto schema from "))
-        .map_or_else(|| path.to_path_buf(), PathBuf::from);
-    let text = if file == path {
-        text.to_string()
-    } else {
-        std::fs::read_to_string(&file).unwrap_or_default()
-    };
-    let quoted = messages.iter().find_map(|message| {
-        if message.starts_with("Only proto3 syntax is supported") {
-            return Some("syntax");
+/// The compiler starts its message with the name that imports give the file, the line and the column.
+fn in_proto(workspace: &Workspace, source: &SpecSource, path: &Path, error: &anyhow::Error) -> SpecLocation {
+    let place = match find::<ProtobufError>(error) {
+        Some(ProtobufError::UnsupportedSyntax { file }) => {
+            let file = proto_file(workspace, source, path, file);
+            let position = syntax_declaration(&std::fs::read_to_string(&file).unwrap_or_default());
+            return SpecLocation::at_line(&file, position.unwrap_or(START));
         }
-        ["in line: ", "declaration: ", "resolving imports: "]
-            .iter()
-            .find_map(|marker| message.split_once(marker))
-            .map(|(_, quoted)| quoted.trim())
-    });
-    let position = quoted.and_then(|quoted| {
-        text.lines()
-            .enumerate()
-            .find(|(_, line)| line.contains(quoted))
-            .map(|(index, line)| (number(index + 1), indentation(line) + 1))
-    });
-    SpecLocation::at_line(&file, position.unwrap_or(START))
+        Some(ProtobufError::Invalid { detail }) => proto_position(detail),
+        Some(ProtobufError::Import { source }) => proto_position(&source.to_string()),
+        _ => None,
+    };
+    place.map_or_else(
+        || SpecLocation::at_line(path, START),
+        |(name, position)| SpecLocation::at_line(&proto_file(workspace, source, path, &name), position),
+    )
+}
+
+fn syntax_declaration(proto: &str) -> Option<(u64, u64)> {
+    let (index, line) = proto
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.trim_start().starts_with("syntax"))?;
+    Some((number(index + 1), indentation(line) + 1))
+}
+
+/// The file and the position in a message such as `api.proto:4:14: expected an integer`.
+fn proto_position(message: &str) -> Option<(String, (u64, u64))> {
+    let (place, _) = message.split_once(": ")?;
+    let mut parts = place.rsplitn(3, ':');
+    let (column, line, name) = (parts.next()?, parts.next()?, parts.next()?);
+    Some((name.to_string(), line_and_column(line, column)?))
+}
+
+/// The file that an import calls `name`, which the compiler searched next to the schema and in the include
+/// directories.
+fn proto_file(workspace: &Workspace, source: &SpecSource, path: &Path, name: &str) -> PathBuf {
+    let includes = source
+        .include
+        .iter()
+        .filter_map(|include| workspace.resolve(include).ok());
+    path.parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(includes)
+        .map(|directory| directory.join(name))
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// The errors about SQL name neither the query nor the line, so run each step again on one file and one query
@@ -378,21 +343,12 @@ mod tests {
     }
 
     #[test]
-    fn the_wrong_entry_of_an_asyncapi_document_is_found() {
-        let error = anyhow!("some type error");
-        for (document, pointer) in [
-            (serde_json::json!({ "asyncapi": "2.6.0" }), "/asyncapi"),
-            (serde_json::json!({ "asyncapi": "3.0.0", "info": 1 }), "/info"),
-            (
-                serde_json::json!({
-                    "asyncapi": "3.0.0",
-                    "info": { "title": "A", "version": "1" },
-                    "servers": { "a/b": { "host": 1 } }
-                }),
-                "/servers/a~1b",
-            ),
-        ] {
-            assert_eq!(in_asyncapi(&document, &error), pointer);
-        }
+    fn a_position_is_read_from_the_message_of_the_proto_compiler() {
+        let message = "common/note.proto:4:14: expected an integer, but found 'first'";
+        assert_eq!(
+            proto_position(message),
+            Some(("common/note.proto".to_string(), (4, 14)))
+        );
+        assert_eq!(proto_position("import 'missing.proto' not found"), None);
     }
 }

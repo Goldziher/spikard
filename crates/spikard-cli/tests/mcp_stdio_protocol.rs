@@ -52,15 +52,15 @@ fn tool_calls(workdir: &Path) -> BTreeMap<&'static str, Value> {
         ("generate_project", json!({})),
         (
             "generate_openapi",
-            json!({ "schema": openapi, "language": "python", "out": output("code") }),
+            json!({ "schema": openapi, "language": "python", "out": output("openapi") }),
         ),
         (
             "generate_asyncapi_handlers",
-            json!({ "schema": asyncapi, "language": "python", "out": output("code") }),
+            json!({ "schema": asyncapi, "language": "python", "out": output("asyncapi") }),
         ),
         (
             "generate_jsonrpc",
-            json!({ "schema": schema("user-api.openrpc.json"), "language": "python", "out": output("code") }),
+            json!({ "schema": schema("user-api.openrpc.json"), "language": "python", "out": output("jsonrpc") }),
         ),
         (
             "generate_graphql",

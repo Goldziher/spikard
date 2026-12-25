@@ -415,15 +415,21 @@ fn generated_outputs(language: Language) -> Vec<InputSupport> {
     if language == Language::Ruby {
         graphql.push(TypeSignatures);
     }
+    let (asyncapi, openrpc) = if matches!(language, Language::Php | Language::Elixir) {
+        (Vec::new(), vec![Handlers])
+    } else {
+        (vec![Types, Handlers], vec![Types, Handlers])
+    };
     [
         (SpecInput::Openapi, vec![Types, Handlers]),
-        (SpecInput::Asyncapi, vec![Handlers]),
-        (SpecInput::Openrpc, vec![Handlers]),
+        (SpecInput::Asyncapi, asyncapi),
+        (SpecInput::Openrpc, openrpc),
         (SpecInput::Graphql, graphql),
         (SpecInput::Protobuf, vec![Messages, Services]),
         (SpecInput::Sql, vec![Routes, OpenapiSpec, Sidecar]),
     ]
     .into_iter()
+    .filter(|(_, outputs)| !outputs.is_empty())
     .map(|(input, outputs)| InputSupport { input, outputs })
     .collect()
 }
@@ -464,6 +470,22 @@ mod tests {
                 .iter()
                 .any(|support| support.outputs.contains(&GeneratedOutput::TypeSignatures));
             assert_eq!(has_signatures, language == Language::Ruby, "{language}");
+        }
+    }
+
+    #[test]
+    fn the_previews_generate_no_handlers_for_channels() {
+        for language in Language::ALL {
+            let has_handlers = generated_outputs(language).iter().any(|support| {
+                support.input == SpecInput::Asyncapi && support.outputs.contains(&GeneratedOutput::Handlers)
+            });
+            let is_preview = matches!(language, Language::Php | Language::Elixir);
+            assert_eq!(has_handlers, !is_preview, "{language}");
+            assert_eq!(
+                SpecInput::Asyncapi.languages().contains(&language),
+                has_handlers,
+                "{language}"
+            );
         }
     }
 

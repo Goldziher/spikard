@@ -123,8 +123,8 @@ Install the curated Spikard plugin for Claude, Codex, Cursor, Gemini, Kimi, Open
 
 ## SQL to HTTP
 
-Annotate a SQL query and spikard emits the route, an OpenAPI 3.1 fragment, and a typed handler stub
-that calls into the generated query function:
+Annotate a SQL query and `spikard generate sql` (preview) writes its route metadata and an OpenAPI 3.1
+document. `spikard generate openapi` turns that document into handler skeletons; you write the database access:
 
 {{ 'get-user/query.md' | include_snippet('sql') }}
 

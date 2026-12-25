@@ -284,7 +284,11 @@ jobs:
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
         working-directory: packages/ruby
-        run: bundle install
+        # ~keep The models that `spikard generate` writes need dry-struct. alef writes the Gemfile, so the gem is
+        # ~keep installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       - name: Build Ruby native extension
         # ~keep rspec loads spikard_rb.so through an ABI-versioned search path

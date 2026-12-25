@@ -225,7 +225,7 @@ async def list_shipments(
 ) -> list[Shipment]:
     """Shipment collection"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listShipments")
 
 
 @app.post("/shipments", middleware={"jwt_auth": security.bearer_auth})
@@ -239,8 +239,8 @@ async def create_shipment(
     """Shipment collection"""
     if (refusal := _refusal(await authorize_api_key_auth(api_key, []))) is not None:  # type: ignore[arg-type]
         return refusal  # type: ignore[return-value]
-    # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    # The documented status is 201.
+    raise NotImplementedError("createShipment")
 
 
 @app.head("/shipments/{shipment_id}/label")
@@ -249,8 +249,8 @@ async def head_shipments_shipment_id_label(
     shipment_id: UUID,
 ) -> None:
     """Whether a label exists"""
-    # The documented status is 204: `return _answer(204, value)`.
-    raise NotImplementedError
+    # The documented status is 204.
+    raise NotImplementedError("HeadShipmentsShipmentIdLabel")
 
 
 @app.put("/shipments/{shipment_id}/label")
@@ -261,8 +261,8 @@ async def upload_label(
     session: str | None = Cookie(default=None),  # type: ignore[assignment]
 ) -> None:
     """Deprecated."""
-    # The documented status is 204: `return _answer(204, value)`.
-    raise NotImplementedError
+    # The documented status is 204.
+    raise NotImplementedError("uploadLabel")
 
 
 if __name__ == "__main__":

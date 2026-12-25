@@ -1179,492 +1179,6 @@ fn asyncapi_fixture_generation_creates_files() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn asyncapi_test_app_generation_writes_python_handler() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("app.py");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncTestApp {
-            language: TargetLanguage::Python,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    let files = match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(files) => files,
-        CodegenOutcome::InMemory(_) => panic!("test app generation should emit files"),
-    };
-
-    assert_eq!(files.len(), 1, "expected single asset");
-    assert!(output.exists(), "test app file missing");
-    let contents = fs::read_to_string(output)?;
-    assert!(
-        contents.contains("async def handle_websocket"),
-        "expected websocket handler in generated app"
-    );
-    compile_python_file(&contents)?;
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_test_app_generation_writes_node_handler() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("app.ts");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncTestApp {
-            language: TargetLanguage::TypeScript,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    let files = match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(files) => files,
-        CodegenOutcome::InMemory(_) => panic!("test app generation should emit files"),
-    };
-
-    assert_eq!(files.len(), 1, "expected single asset");
-    assert!(output.exists(), "Node test app file missing");
-    let contents = fs::read_to_string(output)?;
-    assert!(
-        contents.contains("async function handleWebSocket"),
-        "expected websocket handler in Node app"
-    );
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_test_app_generation_writes_ruby_handler() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("app.rb");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncTestApp {
-            language: TargetLanguage::Ruby,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    let files = match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(files) => files,
-        CodegenOutcome::InMemory(_) => panic!("test app generation should emit files"),
-    };
-
-    assert_eq!(files.len(), 1, "expected single asset");
-    assert!(output.exists(), "Ruby test app file missing");
-    let contents = fs::read_to_string(output)?;
-    assert!(
-        contents.contains("def handle_websocket"),
-        "expected websocket handler in Ruby app"
-    );
-    assert!(
-        contents.contains("require 'faye/websocket'"),
-        "expected faye-websocket dependency in Ruby app"
-    );
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_rust_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.rs");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Rust,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains("use serde::{Deserialize, Serialize};"),
-                "expected serde imports for typed websocket payloads"
-            );
-            assert!(
-                contents.contains("use spikard::{App, WebSocketHandler};"),
-                "expected WebSocket handler import in Rust scaffold"
-            );
-            assert!(
-                contents.contains("pub struct ") && contents.contains("Payload"),
-                "expected generated websocket payload struct"
-            );
-            assert!(
-                contents.contains("let parsed: ")
-                    && contents.contains("Payload = serde_json::from_value(message).ok()?;"),
-                "expected typed websocket payload parsing"
-            );
-            assert!(
-                contents.contains("app.websocket(\"/chat\", ChatWebSocketHandler);"),
-                "expected websocket registration"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("Rust handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_php_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.php");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Php,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(contents.contains("<?php"), "expected PHP file header");
-            assert!(
-                contents.contains("implements WebSocketHandlerInterface"),
-                "expected websocket handler interface"
-            );
-            assert!(
-                contents.contains("fromArray($payload)"),
-                "expected generated typed payload parsing"
-            );
-            assert!(
-                contents.contains("expectStringEnum($payload, \"type\""),
-                "expected const discriminator validation"
-            );
-            let report = QualityValidator::new(TargetLanguage::Php)
-                .validate_all(&contents)
-                .expect("php asyncapi validation should run");
-            assert!(
-                report.is_valid(),
-                "generated PHP AsyncAPI code should validate cleanly: {report}"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("PHP handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_ruby_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.rb");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Ruby,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains("class ChatHandler < Spikard::WebSocketHandler"),
-                "expected ruby websocket base class"
-            );
-            assert!(
-                contents.contains("AsyncApiTypes::") && contents.contains(".from_h(payload)"),
-                "expected generated typed payload parsing"
-            );
-            assert!(
-                contents.contains("Assertions.expect_string_enum(payload, :type"),
-                "expected const discriminator validation"
-            );
-            QualityValidator::new(TargetLanguage::Ruby)
-                .validate_syntax(&contents)
-                .expect("ruby asyncapi syntax validation should pass");
-            QualityValidator::new(TargetLanguage::Ruby)
-                .validate_lint(&contents)
-                .expect("ruby asyncapi lint validation should pass");
-        }
-        CodegenOutcome::InMemory(_) => panic!("Ruby handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_python_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.py");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Python,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(contents.contains("import msgspec"), "expected msgspec import");
-            assert!(
-                contents.contains("Payload(msgspec.Struct"),
-                "expected generated payload model"
-            );
-            assert!(
-                contents.contains("parsed: ") && contents.contains("msgspec.convert(message, type="),
-                "expected typed websocket parsing"
-            );
-            compile_python_file(&contents)?;
-        }
-        CodegenOutcome::InMemory(_) => panic!("Python handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_typescript_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.ts");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::TypeScript,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(contents.contains("Schema = z.object"), "expected generated zod schema");
-            assert!(
-                contents.contains("async function handleChat("),
-                "expected PascalCase-based handler naming"
-            );
-            assert!(
-                contents.contains(".parse(message);"),
-                "expected typed websocket parsing"
-            );
-            let report = QualityValidator::new(TargetLanguage::TypeScript)
-                .validate_all(&contents)
-                .expect("typescript asyncapi validation should run");
-            assert!(
-                report.is_valid(),
-                "generated TypeScript AsyncAPI code should validate cleanly: {report}"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("TypeScript handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_handler_generation_writes_elixir_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path = write_temp_file(dir.path(), "asyncapi.yaml", SIMPLE_ASYNCAPI);
-    let output = dir.path().join("handlers.ex");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Elixir,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains("use Spikard.WebSocket"),
-                "expected websocket behaviour usage"
-            );
-            assert!(
-                contents.contains("defmodule AsyncApiTypes.") && contents.contains("Payload do"),
-                "expected generated Elixir payload module"
-            );
-            assert!(
-                contents.contains("def websocket_routes do"),
-                "expected generated route metadata helper"
-            );
-            let report = QualityValidator::new(TargetLanguage::Elixir)
-                .validate_all(&contents)
-                .expect("elixir asyncapi validation should run");
-            assert!(
-                report.is_valid(),
-                "generated Elixir AsyncAPI code should validate cleanly: {report}"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("Elixir handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_chat_service_example_generates_php_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/chat-service.asyncapi.yaml");
-    let output = dir.path().join("chat_handlers.php");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Php,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains("interface ChatMessage"),
-                "expected typed channel union interface for multi-message channel"
-            );
-            assert!(
-                contents.contains("::matches($payload)"),
-                "expected discriminator-based payload selection"
-            );
-            let report = QualityValidator::new(TargetLanguage::Php)
-                .validate_all(&contents)
-                .expect("php asyncapi example validation should run");
-            assert!(
-                report.is_valid(),
-                "generated PHP AsyncAPI example should validate cleanly: {report}"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("PHP handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_chat_service_example_generates_elixir_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/chat-service.asyncapi.yaml");
-    let output = dir.path().join("chat_handlers.ex");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Elixir,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains("Enum.find_value(@payload_modules"),
-                "expected discriminator-based payload selection"
-            );
-            assert!(
-                contents.contains("defmodule ChatWebSocketHandler do"),
-                "expected runtime-aligned websocket handler scaffold"
-            );
-            let report = QualityValidator::new(TargetLanguage::Elixir)
-                .validate_all(&contents)
-                .expect("elixir asyncapi example validation should run");
-            assert!(
-                report.is_valid(),
-                "generated Elixir AsyncAPI example should validate cleanly: {report}"
-            );
-        }
-        CodegenOutcome::InMemory(_) => panic!("Elixir handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
-#[test]
-fn asyncapi_chat_service_example_generates_ruby_typed_scaffold() -> Result<()> {
-    let dir = tempdir()?;
-    let schema_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing_data/schemas/chat-service.asyncapi.yaml");
-    let output = dir.path().join("chat_handlers.rb");
-
-    let request = CodegenRequest {
-        schema_path,
-        schema_kind: SchemaKind::AsyncApi,
-        target: CodegenTargetKind::AsyncHandlers {
-            language: TargetLanguage::Ruby,
-            output: output.clone(),
-        },
-        dto: None,
-    };
-
-    match CodegenEngine::execute(request)? {
-        CodegenOutcome::Files(_) => {
-            let contents = fs::read_to_string(&output)?;
-            assert!(
-                contents.contains(".matches?(payload)"),
-                "expected discriminator-based payload selection"
-            );
-            assert!(
-                contents.contains("class ChatHandler < Spikard::WebSocketHandler"),
-                "expected runtime-aligned websocket handler scaffold"
-            );
-            QualityValidator::new(TargetLanguage::Ruby)
-                .validate_syntax(&contents)
-                .expect("ruby asyncapi example syntax validation should pass");
-            QualityValidator::new(TargetLanguage::Ruby)
-                .validate_lint(&contents)
-                .expect("ruby asyncapi example lint validation should pass");
-        }
-        CodegenOutcome::InMemory(_) => panic!("Ruby handler generation should emit files"),
-    }
-
-    Ok(())
-}
-
 fn assert_python_class_executes(class_name: &str, code: &str) -> Result<()> {
     let dir = tempdir()?;
     let stub_dir = create_python_stub_dir(dir.path())?;
@@ -1696,24 +1210,6 @@ assert instance.message == "hello"
         .expect("failed to run python");
 
     assert!(status.success(), "python execution failed");
-    Ok(())
-}
-
-fn compile_python_file(code: &str) -> Result<()> {
-    let dir = tempdir()?;
-    let stub_dir = create_python_stub_dir(dir.path())?;
-    let module_path = dir.path().join("async_app.py");
-    fs::write(&module_path, code)?;
-    let pythonpath = pythonpath_value(&stub_dir);
-    let status = Command::new("uv")
-        .args(["run", "python"])
-        .env("PYTHONPATH", pythonpath)
-        .arg("-m")
-        .arg("py_compile")
-        .arg(&module_path)
-        .status()
-        .expect("failed to run python");
-    assert!(status.success(), "python compilation failed");
     Ok(())
 }
 
@@ -1825,7 +1321,7 @@ def to_builtins(value):
 }
 
 #[test]
-fn an_openapi_header_stays_inside_its_comment() -> Result<()> {
+fn the_version_and_the_title_stay_inside_the_header_comment() -> Result<()> {
     let dir = tempdir()?;
     let schema = serde_json::json!({
         "openapi": "3.0.0\nBREAK */ out",
@@ -1834,20 +1330,83 @@ fn an_openapi_header_stays_inside_its_comment() -> Result<()> {
     });
     let schema_path = write_temp_file(dir.path(), "version.json", &schema.to_string());
 
-    for (language, marker) in [
-        (TargetLanguage::Python, "#"),
-        (TargetLanguage::TypeScript, "//"),
-        (TargetLanguage::Rust, "//"),
-        (TargetLanguage::Ruby, "#"),
-        (TargetLanguage::Php, "* BREAK *\\/ out"),
+    for language in [
+        TargetLanguage::Python,
+        TargetLanguage::TypeScript,
+        TargetLanguage::Rust,
+        TargetLanguage::Ruby,
+        TargetLanguage::Php,
     ] {
         let code = generate_from_openapi(&schema_path, language, &DtoConfig::default())?.code;
+        let marker = match language {
+            TargetLanguage::Python | TargetLanguage::Ruby => "# ",
+            TargetLanguage::Php => "* ",
+            _ => "// ",
+        };
         let lines: Vec<_> = code.lines().filter(|line| line.contains("BREAK")).collect();
         assert!(!lines.is_empty(), "{language:?}:\n{code}");
         for line in lines {
-            assert!(line.trim_start().starts_with(marker), "{language:?}:\n{code}");
+            assert!(line.trim_start().starts_with(marker), "{language:?}: {line}");
+            assert!(marker != "* " || !line.contains("*/"), "{language:?}: {line}");
         }
     }
+
+    Ok(())
+}
+
+#[test]
+fn openapi_parameter_names_are_escaped_or_reported() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/items": { "get": {
+            "parameters": [
+                { "name": "it's", "in": "query", "required": true, "schema": { "type": "integer" } },
+                { "name": "a\\", "in": "query", "schema": { "type": "string" } }
+            ],
+            "responses": {}
+        } } }
+    });
+    let schema_path = write_temp_file(dir.path(), "quotes.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::TypeScript, &DtoConfig::default())?.code;
+    assert!(code.contains(r#""it's": z.coerce.number().int(),"#), "{code}");
+    assert!(code.contains(r#""a\\": z.string().optional(),"#), "{code}");
+
+    // Ruby passes a parameter as the keyword argument of the same name, which these cannot be.
+    let ruby = generate_from_openapi(&schema_path, TargetLanguage::Ruby, &DtoConfig::default())?;
+    assert!(!ruby.code.contains("it's"), "{}", ruby.code);
+    for name in ["`it's`", r"`a\`"] {
+        assert!(
+            ruby.diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains(name)),
+            "{name}: {:?}",
+            ruby.diagnostics
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn python_openapi_handler_names_are_valid() -> Result<()> {
+    let dir = tempdir()?;
+    let schema = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": { "title": "Test API", "version": "1.0.0" },
+        "paths": { "/user-profiles": {
+            "get": { "responses": {} },
+            "post": { "operationId": "import", "responses": {} }
+        } }
+    });
+    let schema_path = write_temp_file(dir.path(), "names.json", &schema.to_string());
+
+    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &DtoConfig::default())?.code;
+
+    assert!(code.contains("async def get_user_profiles("), "{code}");
+    assert!(code.contains("async def import_("), "{code}");
 
     Ok(())
 }
@@ -1880,27 +1439,6 @@ fn ruby_openapi_paths_and_parameter_names_are_escaped() -> Result<()> {
         "{:?}",
         generated.diagnostics
     );
-
-    Ok(())
-}
-
-#[test]
-fn python_openapi_handler_names_are_valid() -> Result<()> {
-    let dir = tempdir()?;
-    let schema = serde_json::json!({
-        "openapi": "3.0.0",
-        "info": { "title": "Test API", "version": "1.0.0" },
-        "paths": { "/user-profiles": {
-            "get": { "responses": { "200": { "description": "ok" } } },
-            "post": { "operationId": "import", "responses": { "200": { "description": "ok" } } }
-        } }
-    });
-    let schema_path = write_temp_file(dir.path(), "names.json", &schema.to_string());
-
-    let code = generate_from_openapi(&schema_path, TargetLanguage::Python, &DtoConfig::default())?.code;
-
-    assert!(code.contains("async def get_user_profiles("), "{code}");
-    assert!(code.contains("async def import_("), "{code}");
 
     Ok(())
 }

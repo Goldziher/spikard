@@ -101,6 +101,7 @@ async fn spikard_mcp_stdio_supports_initialize_list_and_call() -> anyhow::Result
             "{internal}: {tool_names:?}"
         );
     }
+    assert!(tool_names.contains(&"generate_asyncapi_handlers"));
     // `generate_sql` reaches full parity with the `spikard generate sql` CLI command.
     assert!(tool_names.contains(&"generate_sql"));
 

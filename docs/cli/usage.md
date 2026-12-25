@@ -70,21 +70,30 @@ Generate code from one contract or schema:
 spikard generate openapi openapi.yaml --lang python --out ./src/api
 
 # AsyncAPI
-spikard generate asyncapi asyncapi.yaml --lang typescript --out ./src
+spikard generate asyncapi asyncapi.yaml --lang rust --out ./src/events
 
 # JSON-RPC from OpenRPC
-spikard generate jsonrpc rpc-spec.json --lang ruby --out ./lib
+spikard generate jsonrpc rpc-spec.json --lang ruby --out ./lib/rpc
 
 # GraphQL
 spikard generate graphql schema.graphql --lang typescript --target all --out ./src
 
 # Protobuf / gRPC
 spikard generate protobuf user.proto --lang rust --out ./src
+
+# Routes and an OpenAPI document from annotated SQL (preview)
+spikard generate sql queries.sql --schema schema.sql --lang python
 ```
 
-`generate openapi` writes the models and routes, which later runs replace, and a file for your handlers, which they
-keep. See [the layout of each language](../guides/code-generation.md#output-organization). The other targets write one
-file, and `sql` writes several.
+`generate openapi`, `generate asyncapi` and `generate jsonrpc` write a directory: the models, the routes and, except for
+JSON-RPC, the tests, which later runs replace, and a file for your handlers, which they keep. See
+[the layout of each language](../guides/code-generation.md#output-organization). `generate asyncapi` has no PHP and Elixir
+output.
+
+`generate graphql` and `generate protobuf` write one file.
+
+`generate sql` is a preview. It writes `handlers.json`, `openapi.json` and `spikard-sql.json`, and no handlers. Pass
+`openapi.json` to `spikard generate openapi` for handler skeletons. See [SQL-to-HTTP Codegen](../guides/sql-codegen.md).
 
 Every target takes the same options:
 
@@ -94,9 +103,9 @@ Every target takes the same options:
 | `--out <directory>` | Directory to write to, created if missing. Default: `generate.out` in `spikard.toml`, else `generated`. |
 | `--dry-run`, `--check`, `--diff`, `--force` | See [existing files](#existing-files). |
 
-`--stdout` prints the code of `openapi`, `asyncapi`, `jsonrpc`, `graphql` and `protobuf` as one text instead of writing
-it. The GraphQL generator writes a second file with signatures for Ruby, so there it needs `--target resolvers`,
-`--target rbs` or a directory. `--output` and `-o` are deprecated, see the
+`--stdout` prints the code of `openapi`, `graphql` and `protobuf` as one text instead of writing it. The GraphQL
+generator writes a second file with signatures for Ruby, so there it needs `--target resolvers`, `--target rbs` or a
+directory. `--output` and `-o` are deprecated, see the
 [migration note](../migration/v0.18-to-v0.19.md).
 
 `generate openapi` prints a warning to stderr for each construct that the code does not carry. With `--strict`, it fails
@@ -127,7 +136,8 @@ out = "web/generated"
 - Every key has the name of the command line option: `schema`, `lang`, `out`, `dto`, `target`, `include`, for `openapi`
   `strict`, and for `sql` `queries`, `schema` (a list), `dialect`, `decimal-mode`, `strict`, `no-openapi`, `api-title`
   and `api-version`.
-- Two targets of one kind and language need different `out` directories.
+- Two targets need different `out` directories if they write files of the same name, as `openapi`, `asyncapi` and
+  `jsonrpc` do.
 - An unknown key or invalid value stops the run with exit code 3. The error names the key and the line.
 
 The [JSON schema of the file](schemas/spikard-toml.schema.json) gives editors completion and checks.
@@ -160,10 +170,10 @@ spikard validate protobuf proto/users.proto --include proto
 spikard validate sql sql/queries --schema sql/schema.sql --dialect postgresql
 ```
 
-- Without `--lang`, it checks the generators of all languages.
+- Without `--lang`, it checks the generators of all languages. AsyncAPI has none for PHP and Elixir.
 - An error means that no code can be generated; the exit code is 3. An invalid schema prints its diagnostics, also with
   `--format json`.
-- A warning names an OpenAPI construct that the generated code leaves out; the exit code stays 0.
+- A warning names a construct that the generated code leaves out; the exit code stays 0.
 - Every diagnostic has a line and a column, or a JSON Pointer such as `/paths/~1users/get`.
 
 `validate-asyncapi` is a deprecated spelling of `validate asyncapi` that the next minor release removes.
@@ -218,7 +228,8 @@ Diagnostics go to stderr. `RUST_LOG` sets their level.
 ## Changes from 0.17
 
 - Exit codes tell failures apart, as listed above.
-- `--out` names a directory and replaces `--output`. `generate openapi` writes several files into it.
+- `--out` names a directory and replaces `--output`. `generate openapi`, `generate asyncapi` and `generate jsonrpc` write
+  several files into it.
 - Existing files that Spikard did not generate need `--force`.
 - Paths outside the project root are refused. Pass a wider `--root` to reach them.
 - `generate` no longer runs language toolchains. Run `spikard doctor` for the checks.

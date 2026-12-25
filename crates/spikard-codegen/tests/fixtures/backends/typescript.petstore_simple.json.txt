@@ -116,6 +116,18 @@ export const ListUsersResponse200Schema = z.object({
 });
 export type ListUsersResponse200 = z.infer<typeof ListUsersResponse200Schema>;
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 /** The query parameters of listPets, for `request.query`. */
 export const ListPetsQuerySchema = z.object({
   /**
@@ -137,7 +149,7 @@ export const ListPetsQuerySchema = z.object({
 export async function listPets(
   _request: TypedRequest<unknown, z.infer<typeof ListPetsQuerySchema>>,
 ): Promise<TypedResponse<ListPetsResponse200>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listPets");
 }
 
 // The documented status is 201.
@@ -149,7 +161,7 @@ export async function listPets(
 export async function createPet(
   _request: TypedRequest<CreatePetRequest>,
 ): Promise<TypedResponse<Pet>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createPet");
 }
 
 /** The path parameters of getPetById, for `request.params`. */
@@ -167,7 +179,7 @@ export const GetPetByIdParamsSchema = z.object({
 export async function getPetById(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetPetByIdParamsSchema>>,
 ): Promise<TypedResponse<Pet>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("getPetById");
 }
 
 /** The path parameters of updatePet, for `request.params`. */
@@ -184,7 +196,7 @@ export const UpdatePetParamsSchema = z.object({
 export async function updatePet(
   _request: TypedRequest<UpdatePetRequest, TypedRequest["query"], z.infer<typeof UpdatePetParamsSchema>>,
 ): Promise<TypedResponse<Pet>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("updatePet");
 }
 
 /** The path parameters of deletePet, for `request.params`. */
@@ -201,7 +213,7 @@ export const DeletePetParamsSchema = z.object({
 export async function deletePet(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof DeletePetParamsSchema>>,
 ): Promise<TypedResponse> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("deletePet");
 }
 
 // The documented status is 200.
@@ -209,7 +221,7 @@ export async function deletePet(
 export async function listUsers(
   _request: TypedRequest,
 ): Promise<TypedResponse<ListUsersResponse200>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listUsers");
 }
 
 // The documented status is 201.
@@ -217,7 +229,7 @@ export async function listUsers(
 export async function createUser(
   _request: TypedRequest<CreateUserRequest>,
 ): Promise<TypedResponse<User>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createUser");
 }
 
 /** The path parameters of getUserById, for `request.params`. */
@@ -230,7 +242,7 @@ export const GetUserByIdParamsSchema = z.object({
 export async function getUserById(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetUserByIdParamsSchema>>,
 ): Promise<TypedResponse<User>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("getUserById");
 }
 
 /** The application with a route for every operation. */

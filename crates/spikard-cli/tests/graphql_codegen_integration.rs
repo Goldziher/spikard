@@ -2586,18 +2586,25 @@ fn assert_special_text_survives(sdl: &str) -> Result<()> {
     Ok(())
 }
 
-/// `literal` without the backslash before each escaped character.
+/// The value of a literal whose only escapes are `\x53` and a backslash before the character itself.
 fn unescape(literal: &str) -> String {
-    let mut text = String::new();
+    let mut value = String::new();
     let mut characters = literal.chars();
     while let Some(character) = characters.next() {
-        text.push(if character == '\\' {
-            characters.next().expect("an escaped character")
-        } else {
-            character
-        });
+        if character != '\\' {
+            value.push(character);
+            continue;
+        }
+        match characters.next().expect("an escaped character") {
+            'x' => {
+                let code: String = characters.by_ref().take(2).collect();
+                assert_eq!(code, "53");
+                value.push('S');
+            }
+            escaped => value.push(escaped),
+        }
     }
-    text
+    value
 }
 
 #[test]
@@ -2607,17 +2614,25 @@ fn test_python_schema_embeds_descriptions_in_a_string() -> Result<()> {
     let (_, rest) = result.split_once("type_defs = \"\"\"\n").expect("start of the SDL");
     let (literal, _) = rest.split_once("\"\"\"").expect("end of the SDL");
     assert!(literal.contains("type Query"), "the literal ends early:\n{result}");
+
     assert_special_text_survives(&unescape(literal))
 }
 
 #[test]
-fn test_ruby_schema_embeds_descriptions_in_a_heredoc() -> Result<()> {
+fn test_ruby_schema_embeds_the_sdl_without_ending_the_heredoc() -> Result<()> {
     let result = generate_ruby_graphql(SCHEMA_WITH_SPECIAL_TEXT, "schema")?;
 
     let (_, rest) = result.split_once("SCHEMA_SDL = <<~SDL\n").expect("start of the SDL");
-    let (literal, _) = rest.split_once("\nSDL\n").expect("end of the SDL");
-    assert!(!literal.contains(" #{x}"), "the heredoc interpolates:\n{result}");
-    assert_special_text_survives(&unescape(&literal.replace("\\x53", "S")))
+    let (sdl, _) = rest.split_once("\nSDL\n").expect("end of the SDL");
+    assert!(
+        !sdl.lines().any(|line| line.trim() == "SDL"),
+        "a description ends the heredoc:\n{result}"
+    );
+    assert!(
+        !sdl.replace("\\#", "").contains("#{"),
+        "the heredoc interpolates:\n{result}"
+    );
+    assert_special_text_survives(&unescape(sdl))
 }
 
 #[test]

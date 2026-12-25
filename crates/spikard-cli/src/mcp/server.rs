@@ -164,9 +164,9 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate `AsyncAPI` handler scaffolding.
+    /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema.
     #[tool(
-        description = "Generate AsyncAPI handler scaffolding for a target language.",
+        description = "Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
             title = "Generate AsyncAPI Handlers",
@@ -244,12 +244,12 @@ impl SpikardMcp {
             .await
     }
 
-    /// Generate routes, an `OpenAPI` spec, and a language sidecar from annotated SQL.
+    /// Write routes, an `OpenAPI` spec, and a language sidecar for annotated SQL.
     #[tool(
-        description = "Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe).",
+        description = "Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL queries, as JSON files. It writes no handlers; pass the OpenAPI document to generate_openapi for handler skeletons.",
         output_schema = output_schema::<GenerationResult>(),
         annotations(
-            title = "Generate SQL Handlers",
+            title = "Describe SQL Routes",
             read_only_hint = false,
             destructive_hint = true,
             idempotent_hint = true,

@@ -17,19 +17,19 @@ Edit only the handler file (`handlers.*`, in PHP `Handlers.php`): later runs rep
 
 ## AsyncAPI
 
-SSE or WebSocket handlers.
+SSE or WebSocket handlers with a test of every channel, for Rust, Python, TypeScript and Ruby. Only the Rust output runs today: the packages of the other three languages have no WebSocket or SSE routes yet. Edit only the handler file, as for OpenAPI.
 
 ```bash
 spikard validate asyncapi testing_data/schemas/chat-service.asyncapi.yaml
-spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang ruby --out generated
+spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang rust --out src/chat
 ```
 
 ## OpenRPC / JSON-RPC
 
-JSON-RPC 2.0 handlers from an OpenRPC 1.3 document.
+Models, a dispatcher and handlers for JSON-RPC 2.0 from an OpenRPC 1.3 document. Edit only the handler file, as for OpenAPI. PHP and Elixir are previews without typed params.
 
 ```bash
-spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --out generated
+spikard generate jsonrpc testing_data/openrpc_schemas/calculator.json --lang python --out src/rpc
 ```
 
 ## GraphQL
@@ -59,7 +59,7 @@ spikard generate protobuf testing_data/schemas/user-service.proto --lang php --o
 spikard generate protobuf testing_data/schemas/user-service.proto --lang python --include testing_data/schemas --out generated
 ```
 
-## SQL-to-HTTP
+## SQL-to-HTTP (preview)
 
 Name each query and give it a route with `-- @http`, then supply the schema DDL.
 
@@ -77,4 +77,4 @@ EOF
 spikard generate sql queries --schema schema.sql --lang python --out generated
 ```
 
-The output is route metadata and an OpenAPI 3.1 document. It contains no handler code: you write the handler and the database access. Pass `--dialect` when the SQL is not PostgreSQL, and `--strict` to reject types that would otherwise become any-JSON.
+This writes `handlers.json`, `openapi.json` and `spikard-sql.json`, and no handler. For handler skeletons, pass `openapi.json` to `spikard generate openapi`. You write the database access. Pass `--dialect` when the SQL is not PostgreSQL, and `--strict` to reject types that would otherwise become any-JSON.

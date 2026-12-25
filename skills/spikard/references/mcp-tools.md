@@ -1,7 +1,7 @@
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:07b7b148062895340e523b81a9a8106ef4b7efd78315ea7cf962f5acce90afe8
-Source-Hash: blake3:0127dc00e3a78548916eb660101c37a3c7577b17227783fa947ec8a055142858
+Content-Hash: blake3:e183643efd7156f05abd5510cbdcb184f6d4fe95daf5943d686175c402bc360f
+Source-Hash: blake3:7a5f7851a1e1e076d97eddac7a5e20ec5527e9ca1eb23d4e1bf04dc0acedb51b
 Schema-Version: v1
 -->
 
@@ -26,7 +26,7 @@ Params:
 
 - `schema`
 - `language`: optional
-- `output`: optional; without it the result contains the code
+- `output`: optional directory; without it the result contains the code
 - `dto`: optional
 
 Supported DTO values:
@@ -44,8 +44,8 @@ Elixir has no DTO option.
 Params:
 
 - `schema`
-- `language`
-- `output`
+- `language`: `python`, `typescript`, `rust` or `ruby`
+- `output`: a directory
 - `dto`: optional, same language-specific rules as OpenAPI
 
 ## `generate_jsonrpc`
@@ -54,7 +54,7 @@ Params:
 
 - `schema`
 - `language`: optional
-- `output`: optional, default `handlers.<ext>` in the server's working directory
+- `output`: optional, a directory, default `rpc` in the project root
 
 ## `generate_graphql`
 
@@ -88,21 +88,6 @@ Params:
 - `schema`
 - `output`: optional, default `testing_data`
 
-## `generate_asyncapi_test_app`
-
-Params:
-
-- `schema`
-- `language`
-- `output`
-
-## `generate_asyncapi_bundle`
-
-Params:
-
-- `schema`
-- `output`: optional, default `.`
-
 ## `validate_asyncapi`
 
 Params:
@@ -113,11 +98,20 @@ Returns a structured summary with title, version, primary protocol, and channel 
 
 ## `generate_sql`
 
-Generate route metadata and an OpenAPI 3.1 document from annotated SQL. It writes no handler code.
+Preview. Write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL, as JSON. It writes no handler code: pass the OpenAPI document to `generate_openapi` for handler skeletons.
 
 Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `lang` (nonempty array of target languages).
 Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `output` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.
 Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `string-pattern` decimals.
+
+## `doctor`
+
+Runs the type checks, linters and builds of a project and reports the tools that are missing.
+
+Params:
+
+- `directory`: optional, default `.`
+- `languages`: optional list; default every language with a manifest in the project
 
 ## `get_features`
 

@@ -1,0 +1,35 @@
+// Reference API 1.2.0
+
+use spikard::{App, AppError, HandlerResult, RequestContext};
+
+use super::routes::{Handlers, NotImplemented, build_app};
+
+/// Implement the operations here.
+pub struct ApiHandlers;
+
+impl Handlers for ApiHandlers {
+    async fn list_shipments(&self, _context: RequestContext) -> HandlerResult {
+        NotImplemented::new("listShipments").into()
+    }
+
+    async fn create_shipment(&self, _context: RequestContext) -> HandlerResult {
+        NotImplemented::new("createShipment").into()
+    }
+
+    async fn head_shipments_shipment_id_label(&self, _context: RequestContext) -> HandlerResult {
+        NotImplemented::new("HeadShipmentsShipmentIdLabel").into()
+    }
+
+    async fn upload_label(&self, _context: RequestContext) -> HandlerResult {
+        NotImplemented::new("uploadLabel").into()
+    }
+}
+
+/// The application that these handlers serve.
+///
+/// # Errors
+///
+/// Fails when a route cannot be registered.
+pub fn app() -> Result<App, AppError> {
+    build_app(ApiHandlers)
+}

@@ -85,10 +85,7 @@ impl Generator {
         };
         let backend = match language {
             TargetLanguage::Rust => Backend::Rust,
-            TargetLanguage::Python => Backend::Python(match dto.python {
-                PythonDtoStyle::Dataclass => PythonModels::Dataclass,
-                PythonDtoStyle::Msgspec => PythonModels::Msgspec,
-            }),
+            TargetLanguage::Python => Backend::Python(python_models(dto)),
             TargetLanguage::TypeScript => Backend::TypeScript,
             TargetLanguage::Ruby => Backend::Ruby,
             TargetLanguage::Php => {
@@ -104,6 +101,13 @@ impl Generator {
             }
         };
         Ok(Self::Backend(backend, Box::new(parsed)))
+    }
+}
+
+pub(super) const fn python_models(dto: &DtoConfig) -> PythonModels {
+    match dto.python {
+        PythonDtoStyle::Dataclass => PythonModels::Dataclass,
+        PythonDtoStyle::Msgspec => PythonModels::Msgspec,
     }
 }
 

@@ -115,9 +115,16 @@ fn runs() -> Vec<Vec<String>> {
         } else {
             "generate openapi reference_3_1.yaml"
         };
+        if !matches!(language, "php" | "elixir") {
+            for specification in ["chat-service", "events-stream"] {
+                runs.push(words(&format!(
+                    "generate asyncapi {specification}.asyncapi.yaml --lang {language} \
+                     --out asyncapi/{specification}/{language}"
+                )));
+            }
+        }
         for (command, out) in [
             (openapi, "openapi"),
-            ("generate asyncapi chat-service.asyncapi.yaml", "asyncapi"),
             ("generate jsonrpc user-api.openrpc.json", "openrpc"),
             ("generate graphql schema.graphql", "graphql"),
             ("generate protobuf user-service.proto", "protobuf"),
@@ -141,7 +148,7 @@ fn repository_runs() -> Vec<Vec<String>> {
     let mut runs = vec![words("repository-tools php-dto --out php-dto")];
     for specification in ["chat-service", "events-stream"] {
         runs.push(words(&format!(
-            "repository-tools asyncapi-bundle {specification}.asyncapi.yaml --out bundle/{specification}"
+            "repository-tools asyncapi-fixtures {specification}.asyncapi.yaml --out fixtures/{specification}"
         )));
     }
     runs

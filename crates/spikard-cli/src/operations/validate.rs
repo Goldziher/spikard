@@ -32,7 +32,8 @@ pub struct ValidateRequest {
     #[cfg_attr(feature = "mcp", schemars(example = &"api/openapi.yaml"))]
     pub spec: ProjectPath,
 
-    /// Check the generator of this language only (default: those of every language)
+    /// Check the generator of this language only (default: those of every language that has one
+    /// for the kind)
     #[arg(long = "lang", short = 'l', value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Language>,
@@ -158,7 +159,7 @@ pub fn validate(workspace: &Workspace, request: &ValidateRequest) -> Result<Vali
     };
     let languages = request
         .language
-        .map_or_else(|| Language::ALL.to_vec(), |language| vec![language]);
+        .map_or_else(|| kind.languages().to_vec(), |language| vec![language]);
 
     let mut diagnostics: Vec<SpecDiagnostic> = Vec::new();
     let mut warnings: Vec<SpecDiagnostic> = Vec::new();

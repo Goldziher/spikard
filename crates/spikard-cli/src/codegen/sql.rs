@@ -4,6 +4,8 @@
 //! and analyzer, builds the handler set via `spikard_codegen::sql`, and renders
 //! `handlers.json` (route list), `openapi.json` (the spec), and
 //! `spikard-sql.json` (sidecar) for the output directory.
+//!
+//! No handler code is written. `spikard generate openapi` turns `openapi.json` into handler skeletons.
 
 use std::fs;
 use std::io;
@@ -84,7 +86,7 @@ pub fn render_sql(config: &SqlCodegenConfig, workspace: Option<&Workspace>) -> R
         ),
         RenderedFile::json_object_covering(
             sidecar_path.clone(),
-            "Per-language sidecar from SQL queries to handlers".to_string(),
+            "Per-language sidecar from routes to query functions".to_string(),
             &sidecar,
             covered,
         ),

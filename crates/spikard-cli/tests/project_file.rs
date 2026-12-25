@@ -125,7 +125,7 @@ fn one_run_generates_every_target() {
     assert_eq!(read_tree(&work), before);
 
     assert_success(&run_cli(&below, &["generate"]));
-    for file in ["code/routes.py", "code/graphql_schema.py", "lib/jsonrpc_handlers.rb"] {
+    for file in ["code/routes.py", "code/graphql_schema.py", "lib/handlers.rb"] {
         assert!(work.join(file).is_file(), "{file}");
     }
 }
@@ -135,11 +135,11 @@ fn an_argument_overrides_the_file() {
     let (_directory, work) = project("[generate]\nlang = \"python\"\nout = \"code\"\n");
 
     assert_success(&run_cli(&work, &["generate", "jsonrpc", "openrpc.json"]));
-    assert!(work.join("code/jsonrpc_handlers.py").is_file());
+    assert!(work.join("code/handlers.py").is_file());
 
     let args = ["generate", "jsonrpc", "openrpc.json", "--lang", "ruby", "--out", "lib"];
     assert_success(&run_cli(&work, &args));
-    assert!(work.join("lib/jsonrpc_handlers.rb").is_file());
+    assert!(work.join("lib/handlers.rb").is_file());
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn a_conflict_in_one_target_stops_all_of_them() {
     let jsonrpc = "[[generate.jsonrpc]]\nschema = \"openrpc.json\"\nlang = \"ruby\"\nout = \"lib\"\n";
     write_project_file(&work, &format!("{openapi}{jsonrpc}"));
     std::fs::create_dir(work.join("lib")).expect("create directory");
-    std::fs::write(work.join("lib/jsonrpc_handlers.rb"), "# mine\n").expect("write user file");
+    std::fs::write(work.join("lib/routes.rb"), "# mine\n").expect("write user file");
     assert_eq!(failure(&work, 5)["code"], "write_conflict");
 }
 

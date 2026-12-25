@@ -1,4 +1,4 @@
-//! The repository generators for AsyncAPI fixtures and test applications.
+//! The repository generators for AsyncAPI fixtures and the PHP DTO classes.
 
 #[path = "support/schemas.rs"]
 mod schemas;
@@ -45,26 +45,6 @@ fn fixtures_are_generated_from_the_examples() {
         count_json_files(&output_dir) > 0,
         "expected generated fixture json files"
     );
-}
-
-#[test]
-fn a_test_app_and_the_bundle_are_generated() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let schema = copy_schema(dir.path(), "chat-service.asyncapi.yaml");
-    let run = |command: &str, options: &[&str]| {
-        let mut args = vec!["repository-tools", command, schema.to_str().unwrap()];
-        args.extend(options);
-        args.extend(["--root", dir.path().to_str().unwrap()]);
-        repository_tools::run_from(args).unwrap_or_else(|error| panic!("{command}: {error}"));
-    };
-
-    run("asyncapi-test-app", &["--lang", "python", "--out", "app"]);
-    assert!(dir.path().join("app/asyncapi_test_app.py").is_file());
-
-    run("asyncapi-bundle", &["--out", "bundle"]);
-    assert!(count_json_files(&dir.path().join("bundle/testing_data")) > 0);
-    let apps = std::fs::read_dir(dir.path().join("bundle/apps")).expect("the test applications");
-    assert!(apps.count() > 0);
 }
 
 #[test]

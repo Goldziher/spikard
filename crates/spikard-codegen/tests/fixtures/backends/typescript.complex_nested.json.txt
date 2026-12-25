@@ -242,12 +242,24 @@ export type ListTasksStatus = z.infer<typeof ListTasksStatusSchema>;
 export const ListTasksPrioritySchema = z.enum(["low", "medium", "high", "critical"]);
 export type ListTasksPriority = z.infer<typeof ListTasksPrioritySchema>;
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 // The documented status is 200.
 /** List organizations */
 export async function listOrganizations(
   _request: TypedRequest,
 ): Promise<TypedResponse<Array<Organization>>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listOrganizations");
 }
 
 // The documented status is 201.
@@ -255,7 +267,7 @@ export async function listOrganizations(
 export async function createOrganization(
   _request: TypedRequest<CreateOrganizationInput>,
 ): Promise<TypedResponse<Organization>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createOrganization");
 }
 
 /** The path parameters of getOrganization, for `request.params`. */
@@ -268,7 +280,7 @@ export const GetOrganizationParamsSchema = z.object({
 export async function getOrganization(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetOrganizationParamsSchema>>,
 ): Promise<TypedResponse<Organization>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("getOrganization");
 }
 
 /** The path parameters of listProjects, for `request.params`. */
@@ -281,7 +293,7 @@ export const ListProjectsParamsSchema = z.object({
 export async function listProjects(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof ListProjectsParamsSchema>>,
 ): Promise<TypedResponse<Array<Project>>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listProjects");
 }
 
 /** The path parameters of listTasks, for `request.params`. */
@@ -300,7 +312,7 @@ export const ListTasksQuerySchema = z.object({
 export async function listTasks(
   _request: TypedRequest<unknown, z.infer<typeof ListTasksQuerySchema>, z.infer<typeof ListTasksParamsSchema>>,
 ): Promise<TypedResponse<Array<Task>>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listTasks");
 }
 
 /** The path parameters of createTask, for `request.params`. */
@@ -313,7 +325,7 @@ export const CreateTaskParamsSchema = z.object({
 export async function createTask(
   _request: TypedRequest<CreateTaskInput, TypedRequest["query"], z.infer<typeof CreateTaskParamsSchema>>,
 ): Promise<TypedResponse<Task>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createTask");
 }
 
 /** The application with a route for every operation. */

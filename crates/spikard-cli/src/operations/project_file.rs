@@ -307,7 +307,6 @@ impl ProjectFile {
             targets.push(Target::Asyncapi(GenerateAsyncapiHandlersRequest {
                 schema: target.schema.get_ref().clone(),
                 dto: self.dto("asyncapi", options.language, target.dto.as_ref())?,
-                stdout: false,
                 options,
             }));
         }
@@ -315,7 +314,6 @@ impl ProjectFile {
             self.check_input(workspace, "jsonrpc.schema", &target.schema)?;
             targets.push(Target::Jsonrpc(GenerateJsonrpcRequest {
                 schema: target.schema.get_ref().clone(),
-                stdout: false,
                 options: self.options("jsonrpc", target.lang, target.out.as_ref(), &target.schema.span())?,
             }));
         }

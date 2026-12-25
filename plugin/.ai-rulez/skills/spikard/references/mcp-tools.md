@@ -1,6 +1,6 @@
 # Spikard MCP Tools
 
-Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and is required unless `spikard.toml` names one; `init_project` defaults to `python`. `out` is a directory. `stdout: true` returns the code in `inline_code` instead of writing it. Every generator also takes `dry_run`, `check` (fails with `stale_output` if a run would change a file), `diff` (returns the changes as a patch) and `force`. The tool list that the installed server returns is authoritative.
+Tools exposed by `spikard mcp`. `language` is `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`, and is required unless `spikard.toml` names one; `init_project` defaults to `python`. `out` is a directory. `stdout: true`, of the tools that list it, returns the code in `inline_code` instead of writing it. Every generator also takes `dry_run`, `check` (fails with `stale_output` if a run would change a file), `diff` (returns the changes as a patch) and `force`. The tool list that the installed server returns is authoritative.
 
 ## `init_project`
 
@@ -46,9 +46,8 @@ Elixir has no DTO option.
 Params:
 
 - `schema`
-- `language`: optional
+- `language`: optional; `python`, `typescript`, `rust` or `ruby`
 - `out`: optional, default `generated`
-- `stdout`: optional
 - `dto`: optional, same language-specific rules as OpenAPI
 
 ## `generate_jsonrpc`
@@ -58,7 +57,6 @@ Params:
 - `schema`
 - `language`: optional
 - `out`: optional, default `generated`
-- `stdout`: optional
 
 ## `generate_graphql`
 
@@ -98,7 +96,7 @@ Returns `valid`, `spec_version` and `diagnostics`. A diagnostic has `severity`, 
 
 ## `generate_sql`
 
-Generate route metadata and an OpenAPI 3.1 document from annotated SQL. It writes no handler code.
+Preview. Write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL, as JSON. It writes no handler code: pass the OpenAPI document to `generate_openapi` for handler skeletons.
 
 Required parameters: `queries` (annotated SQL file or directory), `schema` (nonempty array of DDL paths), `language` (one language).
 Optional: `dialect` (`postgresql`, `mysql`, `sqlite`, `mssql`, `oracle`, `snowflake`; default `postgresql`), `out` (default `generated`), `decimal_mode` (`string-pattern` or `number`), `strict`, `no_openapi`, `api_title`, `api_version`.
@@ -107,6 +105,11 @@ Query routing annotations use `-- @http <METHOD> <PATH>`. Prefer lossless `strin
 ## `doctor`
 
 Finds the language tools of a project, runs its type checks, linters and builds, and reports what is missing or failed. It is the only tool that runs programs.
+
+Params:
+
+- `directory`: optional, default `.`
+- `languages`: optional list; default every language with a manifest in the project
 
 ## `explain_error`
 

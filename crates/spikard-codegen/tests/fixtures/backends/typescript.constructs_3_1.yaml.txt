@@ -40,11 +40,23 @@ export const ProblemSchema = z.object({
 });
 export type Problem = z.infer<typeof ProblemSchema>;
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 // The documented status is 201.
 export async function createPayment(
   _request: TypedRequest<Payment>,
 ): Promise<TypedResponse> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createPayment");
 }
 
 /** The path parameters of getPayment, for `request.params`. */
@@ -56,7 +68,7 @@ export const GetPaymentParamsSchema = z.object({
 export async function getPayment(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof GetPaymentParamsSchema>>,
 ): Promise<TypedResponse<Payment>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("getPayment");
 }
 
 /** The application with a route for every operation. */

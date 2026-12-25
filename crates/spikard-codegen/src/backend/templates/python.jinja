@@ -1,20 +1,3 @@
-{% macro literal(value) %}
-{% if value is string %}{{ value | string_literal }}{% else %}{{ value }}{% endif %}
-{%- endmacro %}
-{# The arguments of `msgspec.Meta` for the JSON Schema keywords of each kind of type. #}
-{% set numbers = {"minimum": "ge", "maximum": "le", "exclusiveMinimum": "gt", "exclusiveMaximum": "lt", "multipleOf": "multiple_of"} %}
-{% set texts = {"minLength": "min_length", "maxLength": "max_length", "pattern": "pattern"} %}
-{% set lists = {"minItems": "min_length", "maxItems": "max_length"} %}
-{% set arguments = {"integer": numbers, "number": numbers, "string": texts, "array": lists} %}
-{% macro limits(ty) %}
-{% for keyword, value in ty.limits | items if keyword in arguments[ty.kind] %}{{ arguments[ty.kind][keyword] | identifier("variable") }}={{ literal(value) }}{% if not loop.last %}, {% endif %}{% endfor %}
-{%- endmacro %}
-{% macro bare(ty) %}
-{% if ty.kind == "null" %}None{% elif ty.kind == "boolean" %}bool{% elif ty.kind == "integer" %}int{% elif ty.kind == "number" %}float{% elif ty.kind == "string" %}str{% elif ty.kind == "bytes" %}bytes{% elif ty.kind == "uuid" %}UUID{% elif ty.kind == "date" %}dt.date{% elif ty.kind == "date_time" %}dt.datetime{% elif ty.kind == "literal" %}Literal[{{ literal(ty.value) }}]{% elif ty.kind == "array" %}list[{{ type(ty.item) }}]{% elif ty.kind == "map" %}dict[str, {{ type(ty.item) }}]{% elif ty.kind == "named" %}{% if part in ["routes", "handlers"] %}models.{% endif %}{{ ty.name }}{% else %}Any{% endif %}
-{%- endmacro %}
-{% macro type(ty) %}
-{% if ty.limits %}Annotated[{{ bare(ty) }}, msgspec.Meta({{ limits(ty) }})]{% else %}{{ bare(ty) }}{% endif %}{% if ty.nullable %} | None{% endif %}
-{%- endmacro %}
 {% macro alias(type_) %}
 {% if type_.kind == "enum" %}{% if type_.values %}Literal[{% for value in type_.values %}{{ literal(value.value) }}{% if not loop.last %}, {% endif %}{% endfor %}]{% elif type_.base == "boolean" %}bool{% elif type_.base == "number" %}float{% else %}Any{% endif %}{% elif type_.kind == "union" %}{% for variant in type_.variants %}{{ type(variant.ty) }}{% if not loop.last %} | {% endif %}{% endfor %}{% else %}{{ type(type_.target) }}{% endif %}
 {%- endmacro %}
@@ -35,10 +18,6 @@
 {% macro hook_method(hook) %}
     async def {{ hook.name }}(self, credential: str | None, scopes: list[str]) -> int:
         {{ ("Whether the credential of `" ~ hook.scheme ~ "` (" ~ hook.mechanism ~ ") allows a request: 200, 401 or 403.") | docstring(8) }}
-{%- endmacro %}
-{# The type a handler receives for a parameter. #}
-{% macro value(parameter) %}
-{{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}
 {%- endmacro %}
 {% macro result(operation) %}
 {% if operation.response is none %}None{% else %}{{ type(operation.response) }}{% endif %}
@@ -77,7 +56,7 @@ security = Security(
 
         self,
 {% if operation.body is not none %}
-        body: {{ type(operation.body.ty) }}{% if not operation.body.required and not operation.body.ty.nullable %} | None{% endif %},
+        body: {{ value(operation.body) }},
 {% endif %}
 {% for parameter in operation.parameters %}
 {% if loop.first %}
@@ -224,7 +203,7 @@ class {{ type_.name }}(msgspec.Struct, kw_only=True, omit_defaults=True{% if typ
 {% if field.docs is not none %}
     {{ field.docs | comment(4) }}
 {% endif %}
-    {{ field.name }}: {{ type(field.ty) }}{% if not field.required and not field.ty.nullable %} | None{% endif %}{% if style == "msgspec" and field.renamed %} = msgspec.field({% if not field.required %}default=None, {% endif %}name={{ field.wire | string_literal }}){% elif not field.required %} = None{% endif %}
+    {{ field.name }}: {{ value(field) }}{% if style == "msgspec" and field.renamed %} = msgspec.field({% if not field.required %}default=None, {% endif %}name={{ field.wire | string_literal }}){% elif not field.required %} = None{% endif %}
 
 {% endfor %}
 {% endfor %}
@@ -336,7 +315,7 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
 {% elif operation.body.required %}
     body: Body[{{ type(body) }}],
 {% else %}
-    body: Body[{{ type(body) }}{% if not body.nullable %} | None{% endif %}] = Body(default=None),
+    body: Body[{{ value(operation.body) }}] = Body(default=None),
 {% endif %}
 {% endif %}
 {% for parameter in operation.parameters %}
@@ -346,10 +325,10 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
 {% if parameter.location == "path" %}
     {{ parameter.name }}: {{ type(parameter.ty) }},
 {% elif parameter.location == "query" %}
-    {{ parameter.name }}: Query[{{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %}]{% if not parameter.required %} = Query(default=None){% endif %},
+    {{ parameter.name }}: Query[{{ value(parameter) }}]{% if not parameter.required %} = Query(default=None){% endif %},
 {% else %}
     # The marker is replaced by the value of the {{ parameter.location | identifier("variable") }}.
-    {{ parameter.name }}: {{ type(parameter.ty) }}{% if not parameter.required and not parameter.ty.nullable %} | None{% endif %} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
+    {{ parameter.name }}: {{ value(parameter) }} = {% if parameter.location == "header" %}Header{% else %}Cookie{% endif %}({% if not parameter.required %}default=None{% endif %}),  # type: ignore[assignment]
 {% endif %}
 {% endfor %}
 {% for argument in operation.security.arguments %}
@@ -368,7 +347,7 @@ async def {{ operation.name }}({% if operation.body is not none or operation.par
         return refusal  # type: ignore[return-value]
 {% endfor %}
     {{ documented(operation) }}
-    raise NotImplementedError
+    raise NotImplementedError({{ operation.id | string_literal }})
 {% endfor %}
 
 
@@ -408,7 +387,7 @@ def create_app(api_handlers: Handlers{% if credentials %}, security: Security{% 
 {% elif operation.body.required %}
         body: Body[{{ type(body) }}],
 {% else %}
-        body: Body[{{ type(body) }}{% if not body.nullable %} | None{% endif %}] = Body(default=None),
+        body: Body[{{ value(operation.body) }}] = Body(default=None),
 {% endif %}
 {% endif %}
 {% for parameter in operation.parameters %}
@@ -461,7 +440,7 @@ class ApiHandlers(Handlers):
 {% for operation in operations %}
 
 {{ method(operation) }}
-        raise NotImplementedError
+        raise NotImplementedError({{ operation.id | string_literal }})
 {% endfor %}
 {% for hook in hooks %}
 

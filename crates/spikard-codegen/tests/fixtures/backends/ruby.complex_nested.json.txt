@@ -221,42 +221,42 @@ module Handlers
   #
   # The documented status is 200.
   def list_organizations
-    raise NotImplementedError
+    raise NotImplementedError, "listOrganizations"
   end
 
   # Create organization
   #
   # The documented status is 201.
   def create_organization(_body)
-    raise NotImplementedError
+    raise NotImplementedError, "createOrganization"
   end
 
   # Get organization
   #
   # The documented status is 200.
   def get_organization(org_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "getOrganization"
   end
 
   # List projects
   #
   # The documented status is 200.
   def list_projects(org_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "listProjects"
   end
 
   # List tasks
   #
   # The documented status is 200.
   def list_tasks(project_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "listTasks"
   end
 
   # Create task
   #
   # The documented status is 201.
   def create_task(_body, project_id:)
-    raise NotImplementedError
+    raise NotImplementedError, "createTask"
   end
 end
 

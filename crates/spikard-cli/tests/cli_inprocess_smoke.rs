@@ -8,7 +8,7 @@ use spikard_cli::cli::run_from;
 fn cli_can_generate_jsonrpc_in_process() {
     let dir = tempfile::tempdir().expect("tempdir");
     let schema = copy_schema(dir.path(), "user-api.openrpc.json");
-    let output_path = dir.path().join("jsonrpc.py");
+    let output_path = dir.path().join("rpc");
 
     run_from([
         "spikard".to_string(),
@@ -24,5 +24,5 @@ fn cli_can_generate_jsonrpc_in_process() {
     ])
     .expect("cli run");
 
-    assert!(output_path.exists());
+    assert!(output_path.join("handlers.py").exists());
 }

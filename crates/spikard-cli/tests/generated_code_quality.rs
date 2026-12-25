@@ -175,15 +175,6 @@ fn openapi_elixir_project_fits_together() {
     assert_project_passes(TargetLanguage::Elixir);
 }
 
-fn assert_asyncapi_test_app_passes(language: TargetLanguage) {
-    assert_generated_code_passes(
-        language,
-        SchemaKind::AsyncApi,
-        repository_schema("chat-service.asyncapi.yaml"),
-        |output| CodegenTargetKind::AsyncTestApp { language, output },
-    );
-}
-
 #[test]
 fn openapi_python_passes_quality_gates() {
     assert_openapi_passes(TargetLanguage::Python);
@@ -204,36 +195,35 @@ fn openapi_php_passes_quality_gates() {
     assert_openapi_passes(TargetLanguage::Php);
 }
 
-#[test]
-fn asyncapi_handlers_python_pass_quality_gates() {
-    let language = TargetLanguage::Python;
-    assert_generated_code_passes(
-        language,
-        SchemaKind::AsyncApi,
-        repository_schema("chat-service.asyncapi.yaml"),
-        |output| CodegenTargetKind::AsyncHandlers { language, output },
-    );
+/// The files of an application with WebSocket channels, and of one with server-sent events.
+fn assert_asyncapi_projects_pass(language: TargetLanguage) {
+    for name in ["chat-service.asyncapi.yaml", "events-stream.asyncapi.yaml"] {
+        let dir = tempdir().expect("temp dir");
+        let output = dir.path().join("events");
+        CodegenEngine::execute(CodegenRequest {
+            schema_path: repository_schema(name),
+            schema_kind: SchemaKind::AsyncApi,
+            target: CodegenTargetKind::AsyncHandlers {
+                language,
+                output: output.clone(),
+            },
+            dto: None,
+        })
+        .expect("generation should succeed");
+        QualityValidator::new(language)
+            .check_project(&output)
+            .unwrap_or_else(|error| panic!("the {language:?} project of {name} should fit together: {error}"));
+    }
 }
 
 #[test]
-fn asyncapi_test_app_rust_passes_quality_gates() {
-    assert_asyncapi_test_app_passes(TargetLanguage::Rust);
+fn asyncapi_rust_projects_fit_together() {
+    assert_asyncapi_projects_pass(TargetLanguage::Rust);
 }
 
 #[test]
-fn asyncapi_test_app_elixir_passes_quality_gates() {
-    assert_asyncapi_test_app_passes(TargetLanguage::Elixir);
-}
-
-#[test]
-fn openrpc_python_passes_quality_gates() {
-    let language = TargetLanguage::Python;
-    assert_generated_code_passes(
-        language,
-        SchemaKind::OpenRpc,
-        repository_schema("user-api.openrpc.json"),
-        |output| CodegenTargetKind::JsonRpcHandlers { language, output },
-    );
+fn asyncapi_ruby_projects_fit_together() {
+    assert_asyncapi_projects_pass(TargetLanguage::Ruby);
 }
 
 #[test]
@@ -250,6 +240,24 @@ fn protobuf_typescript_passes_quality_gates() {
             include_paths: Vec::new(),
         },
     );
+}
+
+#[test]
+fn protobuf_constructs_pass_the_typescript_quality_gates() {
+    let language = TargetLanguage::TypeScript;
+    for schema in ["map", "nested_messages", "oneof", "streaming", "well_known_types"] {
+        assert_generated_code_passes(
+            language,
+            SchemaKind::Protobuf,
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testing_data/protobuf/schemas/{schema}.proto")),
+            |output| CodegenTargetKind::Protobuf {
+                language,
+                output,
+                target: "all".to_string(),
+                include_paths: Vec::new(),
+            },
+        );
+    }
 }
 
 #[test]

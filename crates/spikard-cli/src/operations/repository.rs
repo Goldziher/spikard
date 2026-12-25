@@ -2,7 +2,7 @@
 //! [`crate::repository_tools`] does.
 
 use super::error::OperationError;
-use super::generate::{GenerateOptions, finish, into_files, language, output_file, render};
+use super::generate::{into_files, render};
 use super::options::Language;
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use crate::codegen::{CodegenRequest, CodegenTargetKind, PhpDtoGenerator, RenderedFile, SchemaKind};
@@ -13,30 +13,6 @@ use clap::Args;
 /// Generate test fixtures from the messages of an `AsyncAPI` schema.
 #[derive(Debug, Clone, Args)]
 pub struct AsyncapiFixturesRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    pub schema: ProjectPath,
-
-    #[command(flatten)]
-    pub output: OutputOptions,
-}
-
-/// Generate a test application from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args)]
-pub struct AsyncapiTestAppRequest {
-    /// Path to the `AsyncAPI` schema file (JSON or YAML)
-    pub schema: ProjectPath,
-
-    /// Print the code instead of writing it to a file. Not together with a directory
-    #[arg(long, conflicts_with_all = ["out", "output"])]
-    pub stdout: bool,
-
-    #[command(flatten)]
-    pub options: GenerateOptions,
-}
-
-/// Generate the fixtures and the test applications of every language from an `AsyncAPI` schema.
-#[derive(Debug, Clone, Args)]
-pub struct AsyncapiBundleRequest {
     /// Path to the `AsyncAPI` schema file (JSON or YAML)
     pub schema: ProjectPath,
 
@@ -97,47 +73,6 @@ pub fn asyncapi_fixtures(
             dto: None,
         },
         "Failed to generate fixtures from AsyncAPI schema",
-    )?;
-    let (files, _) = into_files(rendered)?;
-    plan::generate(workspace, files, request.output.write()?)
-}
-
-pub fn asyncapi_test_app(
-    workspace: &Workspace,
-    request: &AsyncapiTestAppRequest,
-) -> Result<GenerationResult, OperationError> {
-    let language = language(workspace, &request.options)?;
-    let rendered = render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::AsyncApi,
-            target: CodegenTargetKind::AsyncTestApp {
-                language: language.into(),
-                output: output_file(workspace, &request.options, "asyncapi_test_app", language)?,
-            },
-            dto: None,
-        },
-        "Failed to generate a test application from AsyncAPI schema",
-    )?;
-    finish(workspace, rendered, request.stdout, &request.options)
-}
-
-pub fn asyncapi_bundle(
-    workspace: &Workspace,
-    request: &AsyncapiBundleRequest,
-) -> Result<GenerationResult, OperationError> {
-    let rendered = render(
-        workspace,
-        &CodegenRequest {
-            schema_path: input(workspace, &request.schema)?,
-            schema_kind: SchemaKind::AsyncApi,
-            target: CodegenTargetKind::AsyncAll {
-                output: workspace.resolve(&request.output.out)?,
-            },
-            dto: None,
-        },
-        "Failed to generate assets from AsyncAPI schema",
     )?;
     let (files, _) = into_files(rendered)?;
     plan::generate(workspace, files, request.output.write()?)

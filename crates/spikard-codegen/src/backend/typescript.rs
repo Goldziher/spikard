@@ -1,18 +1,31 @@
 //! The TypeScript back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, pattern};
+use super::{FieldNames, File, Inputs, Limits, Methods, Part, Profile, Streams, pattern};
 use crate::escape::Language;
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind};
 
 pub(super) const PROFILE: Profile = Profile {
     language: Language::TypeScript,
-    template: include_str!("templates/typescript.jinja"),
+    template: concat!(
+        include_str!("templates/typescript_macros.jinja"),
+        include_str!("templates/typescript.jinja")
+    ),
     extension: "ts",
     files: &[
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/typescript_macros.jinja"),
+            include_str!("templates/typescript_client.jinja")
+        )),
+        File::new("operations", Part::Tests)
+            .with_template(concat!(
+                include_str!("templates/typescript_macros.jinja"),
+                include_str!("templates/typescript_tests.jinja")
+            ))
+            .with_extension("test.ts"),
     ],
     style: "zod",
     support: Support {
@@ -33,6 +46,7 @@ pub(super) const PROFILE: Profile = Profile {
         "App",
         "Credentials",
         "JwtAuthConfig",
+        "NotImplementedError",
         "Security",
         "TypedRequest",
         "TypedResponse",
@@ -49,4 +63,30 @@ pub(super) const PROFILE: Profile = Profile {
     pattern: pattern::portable,
     // The template writes a schema with these types for the route.
     inputs: Inputs::Request { validated: false },
+    streams: Streams {
+        template: include_str!("templates/typescript_streams.jinja"),
+        files: &[
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+            File::new("channels", Part::Tests).with_extension("test.ts"),
+        ],
+        reserved_types: &[],
+        reserved_functions: &[],
+        is_available: false,
+        has_request: true,
+        has_push: true,
+    },
+    json_rpc: Methods {
+        template: concat!(
+            include_str!("templates/typescript_macros.jinja"),
+            include_str!("templates/json_rpc/typescript.jinja")
+        ),
+        files: &[
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+        ],
+        reserved_functions: &["constructor"],
+    },
 };

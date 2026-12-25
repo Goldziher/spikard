@@ -37,18 +37,25 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Removed `spikard_http::Server::init_logging` and the `SPIKARD_WS_TRACE` environment variable. The library no longer installs a `tracing` subscriber; the application does. WebSocket frames are `trace` events with a kind and a size. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#logging-setup))
 - Removed `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#unused-types))
 - Removed the modules `app` and `codegen::quality`, `CodegenEngine::execute_validated` and `cli::run_from_env` of `spikard-cli`, and the module `openapi` of `spikard-codegen` with its document types. `cli::run_from` returns a `CliError`, and the MCP server functions take a `Workspace`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
-- Removed `PythonGenerator`, `TypeScriptGenerator`, `RustGenerator`, `RubyGenerator`, `asyncapi::generators::base` and `codegen::common::{case_conversion, escaping, identifier_sanitization}` of `spikard-cli`, and the escaping and case helpers of its GraphQL and Protobuf generators. Use `spikard_codegen::backend` and `spikard_codegen::escape`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
 - Every `spikard generate` command takes the same flags. ([migration](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/#flags-of-spikard-generate))
-  - `--out` names a directory, created if missing; the default is `generated` for every command. The CLI chooses the file names, for example `jsonrpc_handlers.py`.
-  - `--output` and `-o` work for one minor release, with their old meaning except for `generate openapi`, where they name a directory. They are hidden and print a deprecation warning to stderr.
-  - `--stdout` prints the code instead of writing it. `generate openapi` no longer prints without it.
+  - `--out` names a directory, created if missing; the default is `generated` for every command. The CLI chooses the file names, for example `graphql_schema.py`.
+  - `--output` and `-o` work for one minor release, with their old meaning except for `generate openapi`, `generate asyncapi` and `generate jsonrpc`, where they name a directory. They are hidden and print a deprecation warning to stderr.
+  - `--stdout` of `generate openapi`, `generate graphql` and `generate protobuf` prints the code instead of writing it. `generate openapi` no longer prints without it.
   - `--lang` no longer defaults to `python`: pass it or set `generate.lang` in `spikard.toml`. `generate sql` takes one language per run.
-  - The MCP tools take `out` instead of `output`, need a `language` unless `spikard.toml` names one, and have `stdout`. `generate_sql` takes `language` instead of the list `lang`.
+  - The MCP tools take `out` instead of `output`, need a `language` unless `spikard.toml` names one, and have `stdout` where the command has it. `generate_sql` takes `language` instead of the list `lang`.
 - Removed `spikard testing asyncapi`, `spikard generate php-dto` and the MCP tools `generate_asyncapi_fixtures`, `generate_asyncapi_test_app`, `generate_asyncapi_bundle` and `generate_php_dto`. They served this repository only, which runs them as the example `repository-tools` of `spikard-cli`. ([migration](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/#commands-that-are-gone))
 - The CLI runs in one project root and refuses paths outside it. `init` and `generate` stop instead of replacing a file without the header of Spikard, unless `--force` is given. Several v0.18 generators wrote no such header, among them the JSON-RPC and SQL generators: run them once with `--force`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#project-root-and-existing-files))
 - `generate asyncapi` and `generate jsonrpc` create their handlers once. A later run keeps the file and reports a warning; `--force` replaces it. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#project-root-and-existing-files))
 - `spikard generate` no longer runs language toolchains on its output; `spikard doctor` does. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#checks-after-generation))
 - The CLI exits with a different code for each kind of failure, and writes diagnostics to stderr. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#exit-codes))
+- `spikard generate openapi` renders Rust, Python, TypeScript and Ruby from templates over one representation, which reads OpenAPI 3.0 and 3.1. The output uses the API of the published packages, for example `App` in Python and `RouteBuilder` in Rust. Names of models and handlers can differ from earlier output. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-names-and-text))
+- Every generator escapes names and text the same way. A reserved word gets a trailing underscore, or a raw identifier in Rust. PHP and Ruby literals use double quotes, PHP GraphQL resolver methods are camelCase, PHP Protobuf namespace segments are PascalCase, and a PHP enum case that starts with a digit is `N123` instead of `Value123`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#generated-names-and-text))
+- `spikard generate openapi` writes a directory instead of one file. Spikard replaces the models, the routes, the client and the tests in it on every run, and creates the handler file once and then leaves it to you. The routes declare what the handlers have to provide, so a new operation without a handler fails the type check (Ruby: when the application starts; Elixir: a compiler warning). ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate asyncapi` writes a directory with models, routes, handlers and a test for every channel, for Rust, Python, TypeScript and Ruby. Later runs replace everything except the handlers. Only the Rust output runs today: the Python, TypeScript and Ruby packages have no WebSocket or SSE routes yet. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate jsonrpc` writes a directory with models, a dispatcher and a handler file that later runs leave alone. A method without an implementation answers with the JSON-RPC error `-32601`, and params that do not fit answer with `-32602` and an RFC 9457 problem document as data. PHP and Elixir are previews without typed params (#335). ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#output-directories))
+- `spikard generate protobuf` compiles schemas with `protox`. An import or type name that does not resolve is an error with its position; before, a missing import was skipped. A file without a `syntax` line is proto2 and is rejected. Imports are searched next to the schema and in the `--include` directories, no longer next to each imported file, and cannot contain `..`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#protobuf-schemas))
+- Removed the PHP and Elixir output of `spikard generate asyncapi`, and the AsyncAPI test applications. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#asyncapi-commands))
+- Removed the OpenAPI generators `PythonGenerator`, `TypeScriptGenerator`, `RustGenerator` and `RubyGenerator`, the `asyncapi::generators` module and `codegen::common::{case_conversion, escaping, identifier_sanitization}` of `spikard-cli`, and the escaping and case helpers of its GraphQL and Protobuf generators. Use `spikard_codegen::backend` and `spikard_codegen::escape`. In `spikard_cli::codegen`, `MessageDef` has no `nested_messages` and `nested_enums`, and `FieldDef` has `oneof` instead of `default_value`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#command-library))
 - Each option value has one spelling: the SQL dialect aliases and the DTO and decimal mode names with an underscore are gone. The MCP tools compare values case-sensitively. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#option-spellings))
 - The MCP server needs a project root, from `--root`, a `spikard.toml` or the roots of the client. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-project-root))
 - The HTTP transport of the MCP server requires a bearer token, refuses requests of foreign websites, and listens on loopback addresses unless `--allow-non-loopback` is given. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#mcp-over-http))
@@ -59,12 +66,12 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard.h` names its generated types `SpikardHandle` and `SpikardErrorCode` instead of `SPIKARDAlefHandle` and `SPIKARDAlefFfiErrorCode`. An invalid argument sets the last-error code 6 instead of 1, and invalid JSON sets 7 instead of 2. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#c-type-names-and-error-codes))
 - `spikard.h` no longer defines `SPIKARD_FEATURE_DEFAULT` and `SPIKARD_FEATURE_DI`. Remove guards on them. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#feature-macros))
 - C ABI: removed `spikard_app_ep_into_router`, which dropped the router it built, and the `_free` functions of types that no function creates. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#removed-functions))
-- `spikard generate openapi` renders Rust, Python, TypeScript and Ruby from templates over one representation, which reads OpenAPI 3.0 and 3.1. The output uses the API of the published packages, for example `App` in Python and `RouteBuilder` in Rust. Names of models and handlers can differ from earlier output. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#openapi-output))
-- `spikard generate openapi` writes models, routes and handlers into separate files instead of one file. Spikard replaces the models and routes on every run, and creates the handler file once and then leaves it to you. The routes declare what the handlers have to provide, so a new operation without a handler fails the type check (Ruby: when the application starts; Elixir: a compiler warning). ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#openapi-files))
-- Every generator escapes names and text the same way. A reserved word gets a trailing underscore, or a raw identifier in Rust. PHP and Ruby literals use double quotes, PHP GraphQL resolver methods are camelCase, PHP Protobuf namespace segments are PascalCase, and a PHP enum case that starts with a digit is `N123` instead of `Value123`. ([migration](https://goldziher.github.io/spikard/migration/v0.x-to-v1.0/#names-and-text))
 
 ### Added
 
+- `spikard generate openapi` writes a typed client and a test for every operation, for Rust, Python, TypeScript and Ruby. The tests call the application through the client and fail until you write the handlers (#333).
+- `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
+- `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. `create_app`, `createApp` and `build_app` take a second argument, `security`, when the document has a scheme that the runtime checks. PHP and Elixir report each secured operation (#331).
 - `spikard doctor` finds the language tools of a project and runs its type checks, linters and builds. It is an MCP tool too.
 - `--format json` prints the document that the matching MCP tool returns, and `--dry-run` prints the planned writes.
 - The default features of `spikard-cli` include the HTTP transport of the MCP server.
@@ -80,8 +87,6 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The npm package `@spikard/cli` installs a prebuilt CLI for Linux (glibc 2.28 and newer), macOS on Apple silicon and Windows on x86-64, without a Rust toolchain.
 - The agent plugin runs `@spikard/cli` through `npx` when `spikard` is not on `PATH`. Its error names install commands that need no cargo.
 - `--check` and `--diff` on every `generate` command and its MCP tool. `--check` exits with 4 and lists the stale files if a run would change a file. `--diff` prints the changes as a patch for `patch -p1`. Neither writes a file.
-- `spikard generate openapi` writes typed unions for `oneOf` and `anyOf` in Rust, Python, TypeScript and Ruby. A discriminator selects the variant. PHP and Elixir report each union they widen (#332).
-- `spikard generate openapi` wires `security` into the generated routes for Rust, Python, TypeScript and Ruby: JWT bearer tokens, API keys in a header, and roles. Secrets come from environment variables. Any other scheme gets an `authorize_<scheme>` function in the handlers file, which refuses requests until you write it, and a warning. PHP and Elixir report each secured operation (#331).
 - The C ABI has a version: `spikard_abi_version()` and `SPIKARD_ABI_VERSION`. The Go, Java and C# bindings check it when they load the library. In Zig, `App.init` checks it; call `checkAbiVersion()` first if you use other functions without an `App`.
 - Ruby: the gem ships RBS signatures for `Spikard::App`, its parameter types and its errors.
 - `spikard generate openapi` prints a warning for each construct that the generated code does not carry. The new `--strict` option, `strict` in `spikard.toml` and MCP, makes it fail instead.
@@ -95,6 +100,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `spikard validate-asyncapi` is deprecated and hidden: use `spikard validate asyncapi`. It reports the version that the document names, not always `3.0.0`.
 - `spikard init` writes all files or none, and lists every existing file in its way. An existing `README.md` or `.gitignore` stays.
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields.
+- The generated Python and Ruby routes answer with the documented status, unless the handler returns a response with its own.
+- The PHP and Elixir OpenAPI generators are labelled as previews. The help of `spikard generate sql` and the MCP tool `generate_sql` say that the command is a preview and writes JSON files without handlers.
+- The header of a generated file names the specification it comes from. Names from a specification are turned into safe file names.
+- GraphQL introspection documents with a name that GraphQL does not allow are rejected.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 - The docs site has a generated support matrix in place of the hand-written feature parity page. For each binding it shows the tier, oldest runtime, platforms, install channel, exported features and test results. The old address redirects.
@@ -106,10 +115,6 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - The new Go and C# server APIs need functions that the C ABI does not have yet ([#250](https://github.com/Goldziher/spikard/issues/250), [#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`, and the C# `App` cannot register a handler or start.
 - Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
 - Swift: the package supports macOS 13 (Apple Silicon) and iOS 16. It was limited to macOS 26 before.
-- The generated Python and Ruby routes answer with the documented status, unless the handler returns a response with its own.
-- The PHP and Elixir OpenAPI generators are labelled as previews.
-- The header of a generated file names the specification it comes from. Names from a specification are turned into safe file names.
-- GraphQL introspection documents with a name that GraphQL does not allow are rejected.
 - The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
 
 ### Fixed
@@ -121,9 +126,16 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - JSON-RPC: a validation failure answers `-32602` with the problem document as an object in `error.data.details`, and a 4xx or 5xx response from a handler is an error instead of a result.
 - JSON-RPC: the request data of a method call always has the content type `application/json`.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
-- `spikard generate` writes the same output on every run. The order of AsyncAPI, GraphQL, Protobuf and OpenRPC types, PHP controllers and Zod schemas changed from run to run.
+- The same version of `spikard generate` writes the same bytes for the same input on every run and platform. The order of AsyncAPI, GraphQL, Protobuf and OpenRPC types, PHP controllers and Zod schemas changed from run to run.
 - `spikard generate openapi` for TypeScript declares Zod schemas that refer to each other in a cycle; it left them out. A component that is not an object keeps its type instead of `z.unknown()`.
-- `spikard generate openapi` names a handler without an `operationId` in snake case, so a path such as `/user-profiles` gives a valid name in Python, TypeScript and Elixir.
+- `spikard generate openapi` gives a handler without an `operationId` a valid name for a path such as `/user-profiles` in Python, TypeScript and Elixir.
+- `spikard generate openapi` for PHP and Elixir accepts a document with a mutual TLS scheme.
+- Elixir OpenAPI routes and handlers use the same path parameter name.
+- `spikard generate asyncapi` fails with an error that names the channel and the protocol when a protocol is not supported. An unknown protocol was treated as WebSocket.
+- Generated Rust GraphQL resolvers that are not written yet return an error instead of panicking (#337).
+- GraphQL TypeScript input types keep the spelling of their fields; `firstName` was written as `firstname`.
+- GraphQL Python output no longer moves description lines that start with the word `from` or `import` into the import block.
+- `spikard generate protobuf` generates `map` fields, `oneof` members, nested types and the `google/protobuf` types that a schema uses. Before, it dropped them or referred to types that it did not declare. PHP properties of a message or enum type have a default of their type. Python parameters of an optional message or enum type no longer repeat `| None`.
 - `spikard generate protobuf` stops when an `--include` directory does not exist. Before, it left out the imported types without an error.
 - WebSocket message content and close reasons no longer reach the logs.
 - PHP: `App::run()` starts the server; the native function it calls was missing. The raw request body is no longer passed to PHP, where a body of a few MiB exceeded `memory_limit`.
@@ -150,11 +162,6 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - Swift: `App.config(host:port:)` takes effect.
 - Swift: the release library targets macOS 13, as `Package.swift` says; it needed macOS 14 before.
 - Dart: `App.run()` starts the server. It panicked on a blocking lock before.
-- Generated Rust GraphQL resolvers that are not written yet return an error instead of panicking (#337).
-- `spikard generate openapi` for PHP and Elixir accepts a document with a mutual TLS scheme.
-- GraphQL TypeScript input types keep the spelling of their fields; `firstName` was written as `firstname`.
-- Elixir OpenAPI routes and handlers use the same path parameter name.
-- GraphQL Python output no longer moves description lines that start with `from` or `import` into the import block.
 
 ### Internal
 

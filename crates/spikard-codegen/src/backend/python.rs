@@ -1,6 +1,6 @@
 //! The Python back end.
 
-use super::{FieldNames, File, Inputs, Limits, Part, Profile, pattern};
+use super::{FieldNames, File, Inputs, Limits, Methods, Part, Profile, Streams, pattern};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::Support;
 use crate::ir::{HttpMethod, MediaKind, Parameter, ParameterLocation};
@@ -14,13 +14,24 @@ pub(super) const DATACLASS: Profile = Profile {
 
 pub(super) const MSGSPEC: Profile = Profile {
     language: Language::Python,
-    template: include_str!("templates/python.jinja"),
+    template: concat!(
+        include_str!("templates/python_macros.jinja"),
+        include_str!("templates/python.jinja")
+    ),
     extension: "py",
     files: &[
         File::new("__init__", Part::Module),
         File::new("models", Part::Models),
         File::new("routes", Part::Routes),
         File::new("handlers", Part::Handlers),
+        File::new("client", Part::Client).with_template(concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/python_client.jinja")
+        )),
+        File::new("test_operations", Part::Tests).with_template(concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/python_tests.jinja")
+        )),
     ],
     style: "msgspec",
     support: Support {
@@ -86,6 +97,34 @@ pub(super) const MSGSPEC: Profile = Profile {
     literal: |value| value.is_string() || value.is_i64(),
     pattern: pattern::portable,
     inputs: Inputs::Arguments(argument),
+    streams: Streams {
+        template: include_str!("templates/python_streams.jinja"),
+        files: &[
+            File::new("__init__", Part::Module),
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+            File::new("test_channels", Part::Tests),
+        ],
+        reserved_types: &[],
+        reserved_functions: &["app", "api_handlers"],
+        is_available: false,
+        has_request: true,
+        has_push: true,
+    },
+    json_rpc: Methods {
+        template: concat!(
+            include_str!("templates/python_macros.jinja"),
+            include_str!("templates/json_rpc/python.jinja")
+        ),
+        files: &[
+            File::new("__init__", Part::Module),
+            File::new("models", Part::Models),
+            File::new("routes", Part::Routes),
+            File::new("handlers", Part::Handlers),
+        ],
+        reserved_functions: &["logger", "logging", "models"],
+    },
 };
 
 /// The runtime passes a parameter to the argument of the same name. Only a path parameter can be

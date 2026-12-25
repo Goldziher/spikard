@@ -247,7 +247,7 @@ app = App()
 async def list_organizations() -> list[Organization]:
     """List organizations"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listOrganizations")
 
 
 @app.post("/organizations")
@@ -255,8 +255,8 @@ async def create_organization(
     body: CreateOrganizationInput,
 ) -> Organization:
     """Create organization"""
-    # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    # The documented status is 201.
+    raise NotImplementedError("createOrganization")
 
 
 @app.get("/organizations/{org_id}")
@@ -266,7 +266,7 @@ async def get_organization(
 ) -> Organization:
     """Get organization"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getOrganization")
 
 
 @app.get("/organizations/{org_id}/projects")
@@ -276,7 +276,7 @@ async def list_projects(
 ) -> list[Project]:
     """List projects"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listProjects")
 
 
 @app.get("/projects/{project_id}/tasks")
@@ -288,7 +288,7 @@ async def list_tasks(
 ) -> list[Task]:
     """List tasks"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listTasks")
 
 
 @app.post("/projects/{project_id}/tasks")
@@ -298,8 +298,8 @@ async def create_task(
     project_id: UUID,
 ) -> Task:
     """Create task"""
-    # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    # The documented status is 201.
+    raise NotImplementedError("createTask")
 
 
 if __name__ == "__main__":

@@ -20,7 +20,6 @@ ignored = [
     "h2",
     "http-body",
     "jiff",
-    "prost",
     "tokio-stream",
 ]
 
@@ -30,7 +29,6 @@ axum = { workspace = true, features = ["multipart", "ws"] }
 axum-test = { version = "21", features = ["ws"] }
 h2 = "0.4"
 jiff = "1.1"
-prost = "0.14"
 tokio = { workspace = true, features = ["full"] }
 tokio-stream = "0.1"
 tokio-util = "0.7"

@@ -217,7 +217,7 @@ async def list_users(
     Retrieve a paginated list of all users with optional filtering
     """
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("listUsers")
 
 
 @app.post("/users", middleware={"jwt_auth": security.bearer_auth})
@@ -228,8 +228,8 @@ async def create_user(
 
     Register a new user account with validation
     """
-    # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    # The documented status is 201.
+    raise NotImplementedError("createUser")
 
 
 @app.get("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
@@ -239,7 +239,7 @@ async def get_user_by_id(
 ) -> User:
     """Get user by ID"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getUserById")
 
 
 @app.put("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
@@ -250,7 +250,7 @@ async def update_user(
 ) -> User:
     """Update user details"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("updateUser")
 
 
 @app.delete("/users/{user_id}", middleware={"jwt_auth": security.bearer_auth})
@@ -259,8 +259,8 @@ async def delete_user(
     user_id: UUID,
 ) -> None:
     """Delete user"""
-    # The documented status is 204: `return _answer(204, value)`.
-    raise NotImplementedError
+    # The documented status is 204.
+    raise NotImplementedError("deleteUser")
 
 
 @app.get("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
@@ -270,7 +270,7 @@ async def get_user_profile(
 ) -> UserProfile:
     """Get user profile"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("getUserProfile")
 
 
 @app.patch("/users/{user_id}/profile", middleware={"jwt_auth": security.bearer_auth})
@@ -281,7 +281,7 @@ async def update_user_profile(
 ) -> UserProfile:
     """Update user profile"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("updateUserProfile")
 
 
 @app.post("/auth/login")
@@ -290,14 +290,14 @@ async def login(
 ) -> AuthToken:
     """User login"""
     # The documented status is 200.
-    raise NotImplementedError
+    raise NotImplementedError("login")
 
 
 @app.post("/auth/logout", middleware={"jwt_auth": security.bearer_auth})
 async def logout() -> None:
     """User logout"""
-    # The documented status is 204: `return _answer(204, value)`.
-    raise NotImplementedError
+    # The documented status is 204.
+    raise NotImplementedError("logout")
 
 
 if __name__ == "__main__":

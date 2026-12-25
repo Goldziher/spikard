@@ -1,9 +1,9 @@
 //! `AsyncAPI` v3 specification parsing and extraction.
 //!
-//! This module handles parsing `AsyncAPI` v3 specs and extracting structured data
-//! for code generation, including channels, messages, operations, and metadata.
+//! The fixtures and the validation use it. Code is generated from the document that the front end of
+//! `spikard-codegen` reads.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use asyncapiv3::spec::{AsyncApiSpec, AsyncApiV3Spec};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,16 +23,6 @@ pub struct MessageDefinition {
 pub struct MessageOperationMetadata {
     pub name: String,
     pub action: String,
-    pub replies: Vec<String>,
-}
-
-/// Channel operation metadata from `AsyncAPI` spec
-#[derive(Debug, Clone)]
-#[allow(dead_code)]
-pub struct ChannelOperation {
-    pub name: String,
-    pub action: String,
-    pub messages: Vec<String>,
     pub replies: Vec<String>,
 }
 
@@ -160,7 +150,7 @@ fn process_channel_messages(
 ///
 /// `asyncapiv3` parses every map of the document into a `HashMap`, whose order differs between
 /// two runs, so every loop that affects generated files goes through this function.
-pub(super) fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
+fn by_name<T>(map: &HashMap<String, T>) -> BTreeMap<&String, &T> {
     map.iter().collect()
 }
 
@@ -373,11 +363,12 @@ impl std::fmt::Display for Protocol {
     }
 }
 
-/// Determine primary protocol from `AsyncAPI` spec
+/// The protocol of the first server, by name, of an `AsyncAPI` document.
 ///
 /// # Errors
 ///
-/// Returns an error if the schema is not valid or no protocol can be determined.
+/// Returns an error if a server has an unknown protocol, or if no server declares one: nothing says
+/// then how the channels are served. The error names a channel and the protocol.
 pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
     use asyncapiv3::spec::common::Either;
     use asyncapiv3::spec::server::Server;
@@ -385,30 +376,50 @@ pub fn detect_primary_protocol(spec: &AsyncApiV3Spec) -> Result<Protocol> {
     let spec_doc =
         serde_json::to_value(spec).context("Failed to serialize AsyncAPI spec for server $ref resolution")?;
 
-    for server_or_ref in by_name(&spec.servers).into_values() {
-        match server_or_ref {
-            Either::Right(server) => {
-                let protocol = Protocol::from_protocol_string(&server.protocol);
-                tracing::debug!("Detected protocol: {:?} from '{}'", protocol, server.protocol);
-                return Ok(protocol);
-            }
+    let mut primary = None;
+    for (name, server_or_ref) in by_name(&spec.servers) {
+        let declared = match server_or_ref {
+            Either::Right(server) => server.protocol.clone(),
             Either::Left(reference) => {
-                if let Some(server) = resolve_ref_as::<Server>(&spec_doc, &reference.reference) {
-                    let protocol = Protocol::from_protocol_string(&server.protocol);
-                    tracing::debug!(
-                        "Detected protocol: {:?} from referenced '{}'",
-                        protocol,
-                        server.protocol
-                    );
-                    return Ok(protocol);
-                }
-                tracing::debug!("Skipping unresolved server reference: {}", reference.reference);
+                resolve_ref_as::<Server>(&spec_doc, &reference.reference)
+                    .with_context(|| format!("server `{name}` has an unresolved reference `{}`", reference.reference))?
+                    .protocol
             }
+        };
+        let protocol = Protocol::from_protocol_string(&declared);
+        if protocol == Protocol::Other {
+            // It does not matter when no channel is on the server.
+            if let Some(channel) = channel_on_server(spec, name) {
+                bail!("channel `{channel}` uses the unknown protocol `{declared}` of server `{name}`");
+            }
+            continue;
         }
+        primary.get_or_insert(protocol);
     }
 
-    tracing::warn!("Could not determine protocol from spec, defaulting to WebSocket");
-    Ok(Protocol::WebSocket)
+    primary.with_context(|| {
+        by_name(&spec.channels).keys().next().map_or_else(
+            || "no server declares a protocol".to_string(),
+            |channel| format!("the protocol of channel `{channel}` is unknown, because no server declares one"),
+        )
+    })
+}
+
+/// The first channel, by name, that is offered on `server`: it names that server or no server at all.
+fn channel_on_server<'a>(spec: &'a AsyncApiV3Spec, server: &str) -> Option<&'a str> {
+    use asyncapiv3::spec::common::Either;
+
+    let reference = format!("#/servers/{}", server.replace('~', "~0").replace('/', "~1"));
+    by_name(&spec.channels)
+        .into_iter()
+        .find(|(_, channel)| match channel {
+            Either::Right(channel) => {
+                channel.servers.is_empty() || channel.servers.iter().any(|named| named.reference == reference)
+            }
+            // The servers of a referenced channel are not read here.
+            Either::Left(_) => true,
+        })
+        .map(|(name, _)| name.as_str())
 }
 
 /// Decode JSON pointer segments
@@ -495,15 +506,6 @@ fn resolve_schema_tree(document: &Value, schema: &Value, remaining_depth: usize)
         ),
         _ => schema.clone(),
     }
-}
-
-/// Resolve channel reference to channel path
-#[must_use]
-pub fn resolve_channel_from_ref(reference: &str) -> Option<String> {
-    let raw = reference.strip_prefix("#/channels/")?;
-    let decoded = raw.split('/').map(decode_pointer_segment).collect::<Vec<_>>().join("/");
-    let normalized = decoded.trim_start_matches('/').to_string();
-    Some(format!("/{normalized}"))
 }
 
 /// Resolve message reference to message name
@@ -622,50 +624,6 @@ pub fn collect_message_operations(
     map
 }
 
-/// Collect channel operations from spec
-#[must_use]
-pub fn collect_channel_operations(spec: &AsyncApiV3Spec) -> BTreeMap<String, Vec<ChannelOperation>> {
-    use asyncapiv3::spec::common::Either;
-
-    let mut map: BTreeMap<String, Vec<ChannelOperation>> = BTreeMap::new();
-
-    for (op_name, operation_ref) in by_name(&spec.operations) {
-        let operation = match operation_ref {
-            Either::Right(op) => op,
-            Either::Left(_) => continue,
-        };
-
-        let Some(channel_path) = resolve_channel_from_ref(&operation.channel.reference) else {
-            continue;
-        };
-
-        let messages = operation.messages.as_ref().map_or_default(|refs| {
-            refs.iter()
-                .filter_map(|reference| resolve_message_from_ref(&reference.reference))
-                .collect::<Vec<_>>()
-        });
-
-        let replies = if let Some(Either::Right(reply)) = &operation.reply {
-            reply
-                .messages
-                .iter()
-                .filter_map(|reference| resolve_message_from_ref(&reference.reference))
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-
-        map.entry(channel_path).or_default().push(ChannelOperation {
-            name: op_name.clone(),
-            action: operation_action_name(&operation.action).to_string(),
-            messages,
-            replies,
-        });
-    }
-
-    map
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -746,5 +704,36 @@ mod tests {
 
         let protocol = detect_primary_protocol(&spec).expect("protocol detection");
         assert_eq!(protocol, Protocol::WebSocket);
+    }
+
+    fn spec_with_servers(servers: Value) -> AsyncApiV3Spec {
+        let AsyncApiSpec::V3_0_0(spec) = serde_json::from_value::<AsyncApiSpec>(serde_json::json!({
+            "asyncapi": "3.0.0",
+            "info": { "title": "Test", "version": "1.0.0" },
+            "servers": servers,
+            "channels": { "loft": { "address": "/loft", "messages": {} } }
+        }))
+        .expect("valid asyncapi spec");
+        spec
+    }
+
+    #[test]
+    fn an_unknown_protocol_names_the_channel_and_the_protocol() {
+        let spec = spec_with_servers(serde_json::json!({
+            "main": { "host": "example.com", "protocol": "carrier-pigeon" }
+        }));
+        let message = detect_primary_protocol(&spec)
+            .expect_err("no such protocol")
+            .to_string();
+        assert!(message.contains("`loft`"), "{message}");
+        assert!(message.contains("`carrier-pigeon`"), "{message}");
+    }
+
+    #[test]
+    fn a_document_without_servers_is_not_assumed_to_use_websockets() {
+        let message = detect_primary_protocol(&spec_with_servers(serde_json::json!({})))
+            .expect_err("no protocol is declared")
+            .to_string();
+        assert!(message.contains("`loft`"), "{message}");
     }
 }

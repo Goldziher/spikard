@@ -560,7 +560,11 @@ impl QualityValidator {
                 self.run_tool_in_dir("uv", &["run", "--project", &root, "pyrefly", "check"], workdir, "")
             }
             TargetLanguage::TypeScript => {
-                let project = self.write_temp_typescript_project("import \"./api/handlers.js\";\n")?;
+                let imports = ["handlers", "client"]
+                    .into_iter()
+                    .filter(|name| directory.join(format!("{name}.ts")).exists());
+                let entry: String = imports.map(|name| format!("import \"./api/{name}.js\";\n")).collect();
+                let project = self.write_temp_typescript_project(&entry)?;
                 copy_files(directory, &project.workdir.path().join("api"))?;
                 let config = project.config_path.to_string_lossy();
                 self.run_tool_in_dir(
@@ -577,7 +581,15 @@ impl QualityValidator {
                 let _guard = cargo_lock_guard();
                 self.run_tool_in_dir(
                     "cargo",
-                    &["clippy", "--manifest-path", &manifest, "--", "-D", "warnings"],
+                    &[
+                        "clippy",
+                        "--all-targets",
+                        "--manifest-path",
+                        &manifest,
+                        "--",
+                        "-D",
+                        "warnings",
+                    ],
                     project.workdir.path(),
                     "",
                 )
@@ -588,9 +600,15 @@ impl QualityValidator {
                 fs::write(workdir.path().join("dry-struct.rb"), "")?;
                 fs::write(workdir.path().join("spikard.rb"), RUBY_SPIKARD_STUB)?;
                 let libraries = workdir.path().to_string_lossy();
+                let mut arguments = vec!["-I", &*libraries, "-r", "./handlers.rb"];
+                // The project of an AsyncAPI document has no client.
+                if directory.join("client.rb").exists() {
+                    arguments.extend(["-r", "./client.rb"]);
+                }
+                arguments.extend(["-e", ""]);
                 self.run_tool_in_dir_with_env(
                     "ruby",
-                    &["-I", &libraries, "-r", "./handlers.rb", "-e", ""],
+                    &arguments,
                     directory,
                     // `todo-api.openapi.yaml` has this scheme.
                     &[("BEARER_AUTH_JWT_SECRET", "not-a-secret".as_ref())],
@@ -627,6 +645,7 @@ impl QualityValidator {
     }
 
     /// Runs the tests in `code`, a library in Rust that has the project in `directory` as `mod api`.
+    /// The tests that were generated with the project do not run: they call the stubs of its handlers.
     pub fn run_rust_project_tests(&self, directory: &Path, code: &str) -> Result<(), QualityError> {
         let project = self.write_temp_rust_project(code)?;
         copy_files(directory, &project.workdir.path().join("src/api"))?;
@@ -634,11 +653,47 @@ impl QualityValidator {
         let _guard = cargo_lock_guard();
         self.run_tool_in_dir(
             "cargo",
-            &["test", "--lib", "--manifest-path", &manifest],
+            &[
+                "test",
+                "--lib",
+                "--manifest-path",
+                &manifest,
+                "--",
+                "--skip",
+                "api::tests::",
+            ],
             project.workdir.path(),
             code,
         )
         .map(|_| ())
+    }
+
+    /// Runs the tests that were generated with the project in Rust in `directory`.
+    ///
+    /// # Returns
+    ///
+    /// How many tests passed and how many failed, or an error if there is no such count, because the
+    /// project does not compile.
+    pub fn run_rust_scaffold(&self, directory: &Path) -> Result<(usize, usize), QualityError> {
+        let project = self.write_temp_rust_project("pub mod api;\n")?;
+        copy_files(directory, &project.workdir.path().join("src/api"))?;
+        let _guard = cargo_lock_guard();
+        let output = Command::new("cargo")
+            .args(["test", "--lib", "--manifest-path"])
+            .arg(&project.manifest_path)
+            .args(["--", "api::tests::"])
+            .current_dir(project.workdir.path())
+            .output()
+            .map_err(|error| QualityError::IoError(error.to_string()))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let count = |name: &str| {
+            let summary = stdout.lines().find(|line| line.starts_with("test result: "))?;
+            let count = summary.split([';', '.']).find_map(|part| part.strip_suffix(name))?;
+            count.trim().parse().ok()
+        };
+        count(" passed").zip(count(" failed")).ok_or_else(|| {
+            QualityError::ValidationFailed(format!("{stdout}\n{}", String::from_utf8_lossy(&output.stderr)))
+        })
     }
 
     /// Runs `script` beside the models of the project in `directory`, with the validation library that
@@ -809,7 +864,11 @@ declare module "spikard" {
             r#"declare module "zod" {
   export namespace z {
     export type infer<T> = any;
-    export type ZodType<T = any> = any;
+    export interface ZodType<T = any> {
+      safeParse(value: unknown):
+        | { success: true; data: T }
+        | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+    }
   }
 
   export const z: any;
@@ -872,6 +931,8 @@ declare module "spikard" {
       deps: []
     ]
   end
+
+  def application, do: [extra_applications: [:logger]]
 end
 "#,
         )
@@ -1333,7 +1394,7 @@ const RUBY_SPIKARD_STUB: &str = r"module Spikard
   end
 
   class App
-    %i[get post put patch delete head options trace].each do |name|
+    %i[get post put patch delete head options trace websocket sse].each do |name|
       define_method(name) { |*, **| nil }
     end
   end
@@ -1400,10 +1461,40 @@ def convert(value: object, *, type: object, dec_hook: Callable[[type, object], o
 
 def to_builtins(value: object) -> object: ...
 
+class MsgspecError(Exception): ...
+
 class _Json:
-    def decode(self, value: str | bytes, *, type: Callable[..., T]) -> T: ...
+    def encode(self, value: object) -> bytes: ...
+
+    def decode(
+        self,
+        value: str | bytes,
+        *,
+        type: object,
+        dec_hook: Callable[[type, object], object] | None = None,
+    ) -> Any: ...
 
 json = _Json()
+"#,
+    )?;
+
+    write_stub_file(
+        &root.join("pytest.py"),
+        r#"from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import NoReturn, TypeVar
+
+F = TypeVar("F", bound=Callable[..., object])
+
+def fixture(*, scope: str = "function") -> Callable[[F], F]: ...
+
+def fail(reason: str) -> NoReturn: ...
+
+class MonkeyPatch:
+    @classmethod
+    def context(cls) -> AbstractContextManager["MonkeyPatch"]: ...
+
+    def setenv(self, name: str, value: str) -> None: ...
 "#,
     )?;
 
@@ -1460,6 +1551,11 @@ class Cookie:
     def __init__(self, default: object = ...) -> None: ...
 
 class Request: ...
+
+class Response:
+    def __init__(
+        self, content: str | None = None, status_code: int = 200, headers: dict[str, str] | None = None
+    ) -> None: ...
 
 class JwtAuthConfig:
     def __init__(self, enabled: bool, algorithm: str, leeway: int, secret: str | None = None) -> None: ...

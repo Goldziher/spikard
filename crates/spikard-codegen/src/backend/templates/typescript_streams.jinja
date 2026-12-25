@@ -1,0 +1,123 @@
+{% macro about(stream) %}
+{% if stream.docs is not none %}
+  {{ stream.docs | docstring(2) }}
+{% endif %}
+{% for message in stream.received %}
+  {{ ("A client sends the message " ~ message.id ~ (", a models." ~ message.model_text if message.model is not none else "") ~ ".") | comment(2) }}
+{% endfor %}
+{% for message in stream.sent %}
+  {{ ("The application sends the message " ~ message.id ~ (", a models." ~ message.model_text if message.model is not none else "") ~ ".") | comment(2) }}
+{% endfor %}
+{%- endmacro %}
+{% set sockets = streams | selectattr("kind", "eq", "websocket") %}
+{% set events = streams | selectattr("kind", "eq", "sse") %}
+{{ (title ~ " " ~ version) | comment }}
+
+{% if part == "routes" %}
+import { App{% if events %}, type SseContext, type SseEventInput{% endif %}{% if sockets %}, type WebSocketConnection{% endif %} } from "@spikard/node";
+
+/** What the application needs: one method for every channel. */
+export interface Handlers {
+{% for stream in streams %}
+{{ about(stream) }}{% if stream.kind == "websocket" %}
+  {{ stream.name }}(socket: WebSocketConnection): Promise<void>;
+{% else %}
+  {{ stream.name }}(stream: SseContext): AsyncIterable<SseEventInput>;
+{% endif %}
+{% endfor %}
+}
+
+/** The application with a route for every channel. */
+export function createApp({% if not streams %}_{% endif %}handlers: Handlers): App {
+  const app = new App();
+{% for stream in streams %}
+{% if stream.kind == "websocket" %}
+  app.websocket({{ stream.address | string_literal }}, (socket) => handlers.{{ stream.name }}(socket));
+{% else %}
+  app.sse({{ stream.address | string_literal }}, (stream) => handlers.{{ stream.name }}(stream));
+{% endif %}
+{% endfor %}
+  return app;
+}
+{% elif part == "handlers" %}
+import { createApp, type Handlers } from "./routes.js";
+
+/** Implement the channels here. */
+export const handlers: Handlers = {
+{% for stream in streams %}
+{{ about(stream) }}{% if stream.kind == "websocket" %}
+  async {{ stream.name }}(_socket) {
+{% else %}
+  {{ stream.name }}(_stream) {
+{% endif %}
+    throw new Error("Not implemented");
+  },
+{% endfor %}
+};
+
+/** The application. Start it with `app.run()`. */
+export const app = createApp(handlers);
+{% else %}
+{% set tested = streams | rejectattr("test", "none") %}
+{% set answering = tested | selectattr("kind", "eq", "websocket") | selectattr("sent") %}
+{% set quiet = tested | rejectattr("sent") %}
+// One test for every channel. It connects to the application and exchanges one message. Where the
+// application sends one, the test fails until the handler of the channel is implemented.
+// Where it only receives, it has to accept the message without an answer.
+{% for stream in streams if stream.test is none %}
+//
+{{ ("No value was found for a message or a parameter of `" ~ stream.address ~ "`, so it has no test.") | comment }}
+{% endfor %}
+
+{% if tested %}
+import { TestClient } from "@spikard/node";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { app } from "./handlers.js";
+
+{% if answering %}
+/** What the runtime answers to a message that does not fit the schema of its channel. */
+const REFUSAL = { error: "Message validation failed" };
+
+{% endif %}
+{% if quiet %}
+/** How long a refusal can take, in milliseconds. The application does not answer a message that it accepts. */
+const QUIET = 500;
+
+{% endif %}
+let client: TestClient;
+
+beforeAll(async () => {
+  client = await TestClient.fromApp(app);
+});
+
+afterAll(() => client.close());
+{% else %}
+import { test } from "vitest";
+
+test.todo("the document has no channel that a test can open");
+{% endif %}
+{% for stream in tested %}
+
+test({{ stream.address | string_literal }}, async () => {
+{% if stream.kind == "websocket" %}
+  const socket = await client.websocket({{ stream.test.path | string_literal }});
+{% if stream.test.message is not none %}
+  await socket.sendText({{ stream.test.message | string_literal }});
+{% endif %}
+{% if stream.sent %}
+  expect(JSON.parse(await socket.receiveText())).not.toEqual(REFUSAL);
+{% else %}
+  const quiet = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), QUIET));
+  expect(await Promise.race([socket.receiveText(), quiet])).toBeUndefined();
+{% endif %}
+  await socket.close();
+{% else %}
+  for await (const event of client.sse({{ stream.test.path | string_literal }})) {
+    expect(JSON.parse(event.data)).toBeDefined();
+    return;
+  }
+  expect.unreachable("the stream ended without an event");
+{% endif %}
+});
+{% endfor %}
+{% endif %}

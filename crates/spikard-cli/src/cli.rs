@@ -138,7 +138,7 @@ fn parse_host(host: &str) -> Result<IpAddr, &'static str> {
 enum GenerateCommand {
     /// Generate REST handlers from `OpenAPI` schemas
     Openapi(GenerateOpenapiRequest),
-    /// Generate `AsyncAPI` handler scaffolding (SSE/WebSocket)
+    /// Generate WebSocket and SSE handlers from an `AsyncAPI` schema (Rust, Python, TypeScript, Ruby)
     Asyncapi(GenerateAsyncapiHandlersRequest),
     /// Generate JSON-RPC 2.0 handlers from `OpenRPC` schemas
     Jsonrpc(GenerateJsonrpcRequest),
@@ -146,7 +146,11 @@ enum GenerateCommand {
     Graphql(GenerateGraphqlRequest),
     /// Generate protobuf messages and gRPC services
     Protobuf(GenerateProtobufRequest),
-    /// Generate routes + `OpenAPI` + sidecar from annotated SQL queries (via scythe)
+    /// Preview: describe the routes of annotated SQL queries in JSON files, without handlers
+    ///
+    /// Writes `handlers.json` (routes), `openapi.json` (`OpenAPI` 3.1) and `spikard-sql.json` (a sidecar that
+    /// maps routes to query functions). The files may change in any release. To get handler skeletons, pass
+    /// `openapi.json` to `spikard generate openapi`. The database access is yours to write.
     Sql(GenerateSqlRequest),
 }
 

@@ -6,7 +6,7 @@
 use indexmap::IndexMap;
 use serde::Serialize;
 
-use super::{Inputs, Profile};
+use super::{Inputs, Profile, credentials};
 use crate::escape::{Escaped, IdentifierKind, Language, Scope};
 use crate::frontend::{DiagnosticKind, Diagnostics};
 use crate::ir::{
@@ -24,6 +24,8 @@ pub(super) struct Credential {
     name: Escaped,
     /// The environment variable that the user's file reads.
     variable: Escaped,
+    /// Its value in the generated tests.
+    sample: &'static str,
 }
 
 /// The function of the user that checks a scheme.
@@ -48,7 +50,36 @@ pub(super) struct Checks {
     arguments: Vec<Argument>,
 }
 
+/// A header of a request.
+#[derive(Serialize)]
+pub(super) struct Header {
+    pub(super) name: String,
+    pub(super) value: String,
+}
+
 impl Checks {
+    /// The headers of a request that the runtime lets in when the application has the samples of
+    /// [`Credential`]. `None` when a function of the user decides, because its answer is not known.
+    pub(super) fn sample_headers(&self) -> Option<Vec<Header>> {
+        if !self.hooks.is_empty() {
+            return None;
+        }
+        let mut headers = Vec::new();
+        if self.jwt.is_some() {
+            headers.push(Header {
+                name: "Authorization".to_owned(),
+                value: credentials::bearer(&self.roles)?,
+            });
+        }
+        if let Some(check) = &self.api_key {
+            headers.push(Header {
+                name: check.header.clone(),
+                value: credentials::KEY.to_owned(),
+            });
+        }
+        Some(headers)
+    }
+
     /// What the generated code uses for these checks, for its imports.
     pub(super) fn uses(&self) -> impl Iterator<Item = &'static str> {
         let checks = [
@@ -228,12 +259,17 @@ impl<'a> Security<'a> {
         credentials
             .entry(scheme)
             .or_insert_with(|| {
-                let suffix = if kind == "jwt" { "jwt secret" } else { "keys" };
+                let (suffix, sample) = if kind == "jwt" {
+                    ("jwt secret", credentials::SECRET)
+                } else {
+                    ("keys", credentials::KEY)
+                };
                 Credential {
                     scheme: scheme.to_owned(),
                     kind,
                     name: names.claim(scheme, IdentifierKind::Variable),
                     variable: variables.claim(&format!("{scheme} {suffix}"), IdentifierKind::Constant),
+                    sample,
                 }
             })
             .name

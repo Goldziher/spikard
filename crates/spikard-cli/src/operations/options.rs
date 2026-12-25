@@ -155,6 +155,15 @@ impl SpecInput {
             _ => self.id(),
         }
     }
+
+    /// Languages whose generator reads the kind. For `AsyncAPI`, the preview languages have none.
+    #[must_use]
+    pub const fn languages(self) -> &'static [Language] {
+        match self {
+            Self::Asyncapi => &[Language::Python, Language::TypeScript, Language::Rust, Language::Ruby],
+            _ => &Language::ALL,
+        }
+    }
 }
 
 impl fmt::Display for SpecInput {

@@ -20,10 +20,32 @@ type Tree = BTreeMap<PathBuf, Vec<u8>>;
 
 /// The generated files of each language, and the file of the user.
 const LAYOUTS: [(&str, &[&str], &str); 6] = [
-    ("python", &["__init__.py", "models.py", "routes.py"], "handlers.py"),
-    ("typescript", &["models.ts", "routes.ts"], "handlers.ts"),
-    ("rust", &["mod.rs", "models.rs", "routes.rs"], "handlers.rs"),
-    ("ruby", &["models.rb", "routes.rb"], "handlers.rb"),
+    (
+        "python",
+        &[
+            "__init__.py",
+            "models.py",
+            "routes.py",
+            "client.py",
+            "test_operations.py",
+        ],
+        "handlers.py",
+    ),
+    (
+        "typescript",
+        &["models.ts", "routes.ts", "client.ts", "operations.test.ts"],
+        "handlers.ts",
+    ),
+    (
+        "rust",
+        &["mod.rs", "models.rs", "routes.rs", "client.rs", "tests.rs"],
+        "handlers.rs",
+    ),
+    (
+        "ruby",
+        &["models.rb", "routes.rb", "client.rb", "operations_spec.rb"],
+        "handlers.rb",
+    ),
     ("php", &["Models.php", "Routes.php"], "Handlers.php"),
     ("elixir", &["router.ex"], "handlers.ex"),
 ];

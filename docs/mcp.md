@@ -127,7 +127,7 @@ The server exposes twelve tools.
 |---|---|---|
 | `generate_project` | no | Generate everything that the `spikard.toml` of the project lists. |
 | `generate_openapi` | no | Generate Spikard server handlers from an OpenAPI schema. |
-| `generate_asyncapi_handlers` | no | Generate AsyncAPI handler scaffolding for a target language. |
+| `generate_asyncapi_handlers` | no | Generate models, routes, handlers and a test of every channel from an AsyncAPI schema, for Rust, Python, TypeScript or Ruby. |
 | `generate_jsonrpc` | no | Generate JSON-RPC handlers from an OpenRPC schema. |
 | `generate_graphql` | no | Generate GraphQL types, resolvers, or schema definitions for a target language. The generator is a preview, outside the stability policy. |
 | `generate_protobuf` | no | Generate Protobuf messages and gRPC services for a target language. |
@@ -137,7 +137,7 @@ The server exposes twelve tools.
 
 | Tool | Read-only | What it does |
 |---|---|---|
-| `generate_sql` | no | Generate routes, an OpenAPI 3.1 spec, and a language sidecar from annotated SQL queries (via scythe). |
+| `generate_sql` | no | Preview: write route metadata, an OpenAPI 3.1 document and a language sidecar for annotated SQL queries, as JSON files. It writes no handlers; pass the OpenAPI document to generate_openapi for handler skeletons. |
 
 `doctor` is the only tool that runs programs. The generators need no language toolchain.
 
@@ -155,8 +155,9 @@ A tool that writes files plans every file first and returns the plan with one ac
 
 `dry_run` returns the plan and writes nothing. The `generate_*` tools also take `check`, which fails with the code
 `stale_output` if a run would change a file, and `diff`, which returns the changes as a patch. Neither writes a file.
-`force` replaces files that are not Spikard's. With `stdout`, a generator writes nothing and returns the code in
-`inline_code`. `warnings` lists what needs a look although the run succeeded.
+`force` replaces files that are not Spikard's. With `stdout`, `generate_openapi`, `generate_graphql` and
+`generate_protobuf` write nothing and return the code in `inline_code`. `warnings` lists what needs a look although the
+run succeeded.
 
 ### Errors
 
@@ -197,13 +198,15 @@ The tools compose into the codegen-first workflow the toolkit is built around. A
 1. **`init_project`** — scaffold a project in the target language and get back the created files.
 2. **`generate_openapi`** — turn an existing OpenAPI document into typed handlers and validators for
    that language.
-3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec, and a
-   typed sidecar. Query parsing and type inference come from
+3. **`generate_sql`** — point at annotated `.sql` files and get routes, an OpenAPI 3.1 spec and a
+   sidecar as JSON, without handlers (preview). Query parsing and type inference come from
    [scythe](https://github.com/Goldziher/scythe); Spikard overlays the HTTP vocabulary. See the
    [SQL codegen guide](guides/sql-codegen.md).
 4. **`validate`** — check a schema of any kind before generating from it, since it is read-only and safe to
    call speculatively. An invalid schema is a result with `valid: false`, not a failed call.
-5. **`explain_error`** — when a call fails, look up its `code` instead of guessing at the cause.
+5. **`generate_asyncapi_handlers`** — turn the event schema into routes, handlers and a test that
+   exchanges one message on every channel.
+6. **`explain_error`** — when a call fails, look up its `code` instead of guessing at the cause.
 
 Because every step writes real files rather than mutating hidden state, the diff is reviewable — the
 agent generates, and a human reads the output before it ships.

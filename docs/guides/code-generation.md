@@ -2,7 +2,7 @@
 
 Spikard's code generator transforms API schemas into typed models and handler skeletons for Python, TypeScript, Rust, Ruby, PHP, and Elixir. Several generators write code that the current packages cannot run: read [Generated code that does not run](#generated-code-that-does-not-run) first.
 
-This guide covers the complete workflow: from schema to generated code to validation.
+Spikard is experimental, and the generated code can change in any release. The PHP and Elixir generators, and everything generated from GraphQL, Protobuf and SQL, are previews: expect gaps and larger changes there.
 
 ## Table of Contents
 
@@ -13,68 +13,70 @@ This guide covers the complete workflow: from schema to generated code to valida
 5. [GraphQL Code Generation](#graphql-code-generation)
 6. [OpenRPC Code Generation](#openrpc-code-generation)
 7. [Protobuf/gRPC Code Generation](#protobufgrpc-code-generation)
-8. [Output Organization](#output-organization)
-9. [Quality Validation](#quality-validation)
+8. [Output organization](#output-organization)
+9. [Checking the generated code](#checking-the-generated-code)
 10. [CLI Options Reference](#cli-options-reference)
 11. [Troubleshooting](#troubleshooting)
 
 ## Overview and Workflow
 
-The `spikard generate` command is the entry point for all code generation. It follows a consistent pattern across all protocols:
+`spikard generate` has one subcommand for each kind of schema:
 
 ```text
-spikard generate <protocol> <schema-path> --lang <language> [options]
+spikard generate <openapi|asyncapi|jsonrpc|graphql|protobuf> <schema> --lang <language> [options]
+spikard generate sql <queries> --schema <ddl> --lang <language> [options]
+spikard generate    # everything that spikard.toml lists
 ```
 
-### Generation Workflow
+A run parses the schema, renders the code in memory, compares the result with the files on disk and then writes. It starts no other program: no formatter, linter or compiler. See [Checking the generated code](#checking-the-generated-code) for that step.
 
-```text
-Schema File
-    ↓
-Parse & Validate Schema
-    ↓
-Generate Types/DTOs
-    ↓
-Generate Handlers/Resolvers
-    ↓
-Output Files
-```
+### Inputs
 
-### Supported Protocols
+| Input                                      | Subcommand | Status                                 |
+| ------------------------------------------ | ---------- | -------------------------------------- |
+| OpenAPI 3.0 and 3.1, JSON or YAML          | `openapi`  | Preview for PHP and Elixir             |
+| AsyncAPI 3.0, JSON or YAML                 | `asyncapi` | Not for PHP and Elixir                 |
+| OpenRPC 1.3, JSON or YAML                  | `jsonrpc`  | Preview for PHP and Elixir             |
+| GraphQL SDL, or introspection JSON         | `graphql`  | Preview for every language             |
+| Protobuf, `proto3` only                    | `protobuf` | Preview for every language             |
+| SQL queries with `@http` annotations       | `sql`      | Preview for every language, see [SQL-to-HTTP Codegen](sql-codegen.md) |
 
-- **OpenAPI 3.0 and 3.1**: REST APIs with request/response validation
-- **AsyncAPI 3.0**: WebSocket and Server-Sent Events
-- **GraphQL** (preview): Schema-first GraphQL APIs with resolvers
-- **OpenRPC**: JSON-RPC 2.0 APIs
-- **Protobuf**: gRPC services with binary serialization
+### Output by input and language
 
-### Supported Languages
+The names in this table are those of `spikard features --format json`. An entry says that a generator exists, not that its output runs: see [Generated code that does not run](#generated-code-that-does-not-run).
 
-All generators support these six target languages:
+| Input    | Python, TypeScript, Rust              | Ruby                                              | PHP, Elixir                         |
+| -------- | ------------------------------------- | ------------------------------------------------- | ----------------------------------- |
+| OpenAPI  | `types`, `handlers`                   | `types`, `handlers`                               | `types`, `handlers`                 |
+| AsyncAPI | `types`, `handlers`                   | `types`, `handlers`                               | none                                |
+| OpenRPC  | `types`, `handlers`                   | `types`, `handlers`                               | `handlers`                          |
+| GraphQL  | `types`, `resolvers`, `schema`        | `types`, `resolvers`, `schema`, `type-signatures` | `types`, `resolvers`, `schema`      |
+| Protobuf | `messages`, `services`                | `messages`, `services`                            | `messages`, `services`              |
+| SQL      | `routes`, `openapi-spec`, `sidecar`   | `routes`, `openapi-spec`, `sidecar`               | `routes`, `openapi-spec`, `sidecar` |
 
-- **Python**: Type hints (3.11+), dataclasses, pyrefly strict compatible
-- **TypeScript**: Strict mode, interfaces, biome/eslint compatible
-- **Rust**: Strongly-typed structs, cargo clippy clean
-- **Ruby**: RBS signatures, steep type checking
-- **PHP** (preview for OpenAPI): 8.2+, strict types, phpstan level max
-- **Elixir** (preview for OpenAPI): formatter-clean modules and router scaffolding
+- `handlers`, `resolvers` and `services` are stubs that you implement. Until you do, they raise or return an error, with two exceptions: the Elixir stubs for OpenAPI and GraphQL can return placeholder values, and the Rust stubs for AsyncAPI send nothing.
+- For Rust, Python, TypeScript and Ruby, `openapi` also writes a typed client and tests, and `asyncapi` writes tests.
+- `type-signatures` are RBS files, which only the GraphQL generator writes.
+- `routes`, `openapi-spec` and `sidecar` are JSON documents. `sql` writes no source code in any language.
 
 ## Generated code that does not run
 
-The generators below import names that the published packages do not export, so their output fails to load or to run. Generation does not catch this, because it runs no language toolchain. `spikard doctor` runs the type checkers of your project.
+The generators below import names that the published packages do not export, so their output fails to load or to run. `spikard generate` does not catch this, because it never loads the packages.
+
+Of the entries in this table, the OpenAPI output for TypeScript is the exception: the missing names are types only, so the code runs but does not type-check.
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Python     | AsyncAPI                  | `Spikard`, `websocket` and `sse` from `spikard`                                                                 |
-| Python     | OpenRPC                   | `Spikard` from `spikard`. Only the example block at the end of the file uses it, so the module itself imports   |
-| TypeScript | AsyncAPI                  | The package `spikard`, with `RouteMetadata`, `SpikardApp` and `StreamingResponse`                               |
-| Ruby       | AsyncAPI                  | `Spikard::WebSocketHandler` and `Spikard::SseEventProducer`                                                     |
-| PHP        | AsyncAPI                  | `Spikard\App` and the interfaces in `Spikard\Handlers`                                                          |
-| Elixir     | OpenAPI, OpenRPC, GraphQL | `Spikard.Router`                                                                                                |
-| Elixir     | AsyncAPI                  | `Spikard.WebSocket` and `Spikard.Sse.Producer`                                                                  |
+| Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
+| TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
+| TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
+| Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
+| Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
 | Elixir     | Protobuf                  | `Spikard.Grpc`                                                                                                  |
 
-Changing the import line is not enough. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
+Changing the import line is not enough for these. Copy the generated models into your own module, and write the handlers against the API that the package exports, as [the integration example](#integration-example) does.
+
+The GraphQL output for Python and TypeScript has another problem: with the target `all` or `schema`, it fails when it is imported if the schema uses the scalar `DateTime`, `Date`, `Time`, `JSON` or `Upload`. See [Scalars in the schema text](#scalars-in-the-schema-text).
 
 ## OpenAPI Code Generation
 
@@ -261,14 +263,14 @@ async def post_todos(
 ) -> Todo:
     """Create todo"""
     # The documented status is 201: `return _answer(201, value)`.
-    raise NotImplementedError
+    raise NotImplementedError("PostTodos")
 ```
 
 In the written files, the Python and Ruby routes set the documented status themselves. A handler that returns a response object, or in Ruby a hash with `status_code`, `content` and `headers`, chooses its own. TypeScript and Rust handlers always return the status.
 
 ### Integration Example
 
-Replace each `raise NotImplementedError` with your code, or keep the models and register your own handlers on `App`:
+In the output directory, implement the functions in the handler file. Later runs keep that file. You can also copy the models that you need and register your own handlers on `App`:
 
 ```python
 # app.py
@@ -300,12 +302,24 @@ if __name__ == "__main__":
 
 ## AsyncAPI Code Generation
 
-Generate handlers for WebSocket and Server-Sent Events (SSE) from AsyncAPI 3.0 specs.
+Generate handlers for WebSocket and Server-Sent Events (SSE) from AsyncAPI 3.0 specs, for Rust, Python, TypeScript and
+Ruby. PHP and Elixir have no AsyncAPI generator.
+
+The command writes the models, the routes, a file for your handlers and a test of every channel. Later
+runs replace everything except the handlers. A test connects to your application and exchanges one message, so where
+the application sends one, it fails until you implement the handler of its channel.
+
+The protocol of a server decides how its channels are served: `ws` and `wss` are WebSocket, `http` and `https` are SSE.
+Any other protocol fails with an error that names the channel.
+
+Only the Rust output runs today. The Python, TypeScript and Ruby packages have no WebSocket or SSE routes, so
+`spikard generate` warns about their output. See
+[Generated code that does not run](#generated-code-that-does-not-run).
 
 ### WebSocket Example
 
 ```bash
-spikard generate asyncapi chat-service.asyncapi.yaml --lang python --out ./generated
+spikard generate asyncapi chat-service.asyncapi.yaml --lang rust --out ./src/chat
 ```
 
 **Schema: `chat-service.asyncapi.yaml`**
@@ -315,6 +329,11 @@ asyncapi: 3.0.0
 info:
   title: Chat Service
   version: 1.0.0
+
+servers:
+  production:
+    host: chat.example.com
+    protocol: wss
 
 channels:
   chat:
@@ -348,35 +367,42 @@ channels:
               format: date-time
 ```
 
-The Python package has no WebSocket handler API, so the generated Python skeleton does not run. Example
-pending: Python ([#386](https://github.com/Goldziher/spikard/issues/386)).
+A channel without operations carries its messages in both directions. The generated `Handlers` trait has one method for
+the channel, which gets a message of a client and returns the answer:
+
+```rust
+fn chat(&self, message: Value) -> impl Future<Output = Option<ChatMessage>> + Send;
+```
+
+The runtime checks messages in both directions against the schemas. A Rust handler sees neither the parameters of the
+address nor the request. No code is generated for a channel that has security requirements, for any other channel with
+the same address, or for a WebSocket channel on which the application only sends; a warning says so.
 
 ### Server-Sent Events Example
 
 ```bash
-spikard generate asyncapi events-stream.asyncapi.yaml --lang typescript --out ./src/handlers
+spikard generate asyncapi events-stream.asyncapi.yaml --lang rust --out ./src/events
 ```
 
-The generated TypeScript skeleton does not run, because `@spikard/node` exports no streaming response. Use the
-[Rust SSE API](../playbooks/streaming.md) to serve events.
+Each method of `Handlers` returns the next event of its channel, or `None` to end the stream. All clients of a channel
+share the source, so a client gets the events that no other client got. See the
+[Rust SSE API](../playbooks/streaming.md).
 
 ## GraphQL Code Generation
 
-Generate resolver stubs and type definitions from GraphQL schemas.
-
-This generator is a preview outside the stability policy: its output and options can change in any release.
+Generate types, resolver stubs and a schema module from a GraphQL schema. This generator is a preview.
 
 ### Basic Usage
 
 ```bash
 # Generate all targets (types + resolvers)
-spikard generate graphql schema.graphql --lang python --target all
+spikard generate graphql schema.graphql --lang python --target all --out ./generated
 
 # Generate only types (DTOs)
-spikard generate graphql schema.graphql --lang typescript --target types
+spikard generate graphql schema.graphql --lang typescript --target types --out ./src/generated
 
 # Generate only resolvers
-spikard generate graphql schema.graphql --lang ruby --target resolvers
+spikard generate graphql schema.graphql --lang ruby --target resolvers --out ./lib/generated
 ```
 
 ### Example Schema
@@ -398,7 +424,7 @@ type User {
   name: String!
   email: String!
   role: Role!
-  createdAt: DateTime!
+  createdAt: String!
 }
 
 enum Role {
@@ -418,13 +444,24 @@ input UpdateUserInput {
   email: String
   role: Role
 }
-
-scalar DateTime
 ```
 
 ### Generated Output
 
-For Python, `types` writes a `msgspec` struct for each object and input type, and an enum for each GraphQL enum. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it.
+For Python, `types` writes a `msgspec` struct for each object and input type, and an enum for each GraphQL enum. `resolvers` writes one `resolve_<field>` function for each query and mutation field, and each raises `NotImplementedError` until you implement it. `schema` writes the schema text and an executable schema for `ariadne`, which you install yourself.
+
+### Scalars in the schema text
+
+The schema text that the generator writes leaves out the declarations of the scalars `DateTime`, `Date`, `Time`, `JSON` and `Upload`, also when your schema declares them. For Python and TypeScript, the generated module builds the executable schema when it is imported. With the targets `all` and `schema`, that step then fails on the undeclared type.
+
+Do not add the declaration to the generated file: the next run replaces it, and `--check` reports the file as stale. Generate the types and the resolvers only, each in its own file:
+
+```bash
+spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
+spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
+```
+
+Then build the executable schema in a module of your own, from your own `schema.graphql`, which has the declaration.
 
 For Rust, each query, mutation and subscription resolver returns an `async_graphql::Error` with the message `not implemented` until you implement it. The client gets a GraphQL error response.
 
@@ -434,7 +471,7 @@ The Python package has no API that serves generated resolvers. See [GraphQL](gra
 
 ## OpenRPC Code Generation
 
-Generate JSON-RPC 2.0 handlers from OpenRPC specifications.
+Generate models, a dispatcher and handlers for JSON-RPC 2.0 from OpenRPC 1.3 specifications.
 
 ### Basic Usage
 
@@ -482,20 +519,41 @@ spikard generate jsonrpc user-api.openrpc.json --lang python --out ./generated
 
 ### Generated Output
 
-For TypeScript, the file holds Zod schemas, one handler stub per method, and a `handleJsonRpcCall` function that sends each request to its handler. The file does not import Spikard and starts no server: call `handleJsonRpcCall` from a route of your own.
+Spikard replaces the models and the dispatcher on every run. It creates the handler file once and then leaves it to you.
+
+| Language   | Spikard replaces                        | You own        |
+| ---------- | --------------------------------------- | -------------- |
+| Python     | `__init__.py`, `models.py`, `routes.py` | `handlers.py`  |
+| TypeScript | `models.ts`, `routes.ts`                | `handlers.ts`  |
+| Rust       | `mod.rs`, `models.rs`, `routes.rs`      | `handlers.rs`  |
+| Ruby       | `models.rb`, `routes.rb`                | `handlers.rb`  |
+| PHP        | `Routes.php`                            | `Handlers.php` |
+| Elixir     | `routes.ex`                             | `handlers.ex`  |
+
+The handler file has one function for every method. Until you implement it, the caller gets the error `-32601` with the message `Method not implemented` and the name of the method. To answer with an error of your own, raise or return a `JsonRpcError` with a code, a message and optional data. In Elixir, return `{:error, code, message, data}`. The caller sees any other exception as `-32603`, without its message.
+
+For Python, TypeScript, Ruby and Rust, the routes file builds an application that answers `POST /rpc`. It handles batches and notifications, takes params by name or by position as the specification allows, and refuses params that do not fit their model with `-32602`. In Rust, serde checks the types and required params, but not limits such as `minLength`; Spikard warns about this when it generates the code.
+
+The data of a `-32602` error is an RFC 9457 problem document with `type`, `title`, `status` and `detail`, in every language. When the params fail the schema, `detail` has the message of the validation library, so the wording depends on the language. PHP and Elixir name the missing param. It has no `errors` array, unlike the problem document for an HTTP request that fails validation. Your own errors carry the data that you give them, and the other errors carry none.
+
+Malformed JSON departs from JSON-RPC 2.0. For a body sent as `application/json`, the Spikard server answers with HTTP 400 and a problem document before the dispatcher runs, not with the error `-32700`. Only the Rust application answers with `-32700`, and only for a body without a JSON content type.
+
+The application does not register the methods with the JSON-RPC router of the Spikard server, so the server neither lists them nor describes them in an OpenRPC document.
+
+PHP and Elixir are previews. They get a dispatcher that takes decoded JSON and returns the answer, and that checks only whether required params are there. Call it from a route of your own.
 
 ## Protobuf/gRPC Code Generation
 
-Generate type-safe gRPC service handlers from `.proto` files. This is the most detailed section as protobuf requires binary serialization and supports four streaming modes.
+Generate message types and service stubs from a `.proto` file. This generator is a preview.
 
-### Architecture
+### What it does not do
 
-The protobuf generator writes message types and service skeletons:
+- **No server**: no Spikard package can serve the generated services yet.
+- **No wire format**: the generated messages have no code that reads or writes the Protobuf binary format. Use `protoc` or `buf` for messages that you send.
+- **Partial streaming**: streaming methods are stubs, and their signatures differ by language, see [Streaming methods](#streaming-methods).
+- **No check of a `oneof`**: each member becomes an optional field, and the code does not check that at most one is set.
 
-- **No server**: No Spikard package can serve the generated services yet
-- **Binary serialization**: Uses language-specific protobuf libraries
-- **Four streaming modes**: Unary, server streaming, client streaming, bidirectional
-- **Type safety**: Strict type mapping with proper nullability
+[Protobuf/gRPC](protobuf-grpc.md#imports) describes imports, maps, `oneof` groups, nested types and the `google/protobuf` types.
 
 ### Basic Usage
 
@@ -506,10 +564,11 @@ spikard generate protobuf user.proto --lang python --out ./generated
 # Generate TypeScript to another directory
 spikard generate protobuf api.proto --lang typescript --out ./src/generated
 
-# Generate all languages
-for lang in python typescript ruby php rust; do
-  spikard generate protobuf schema.proto --lang $lang --out ./generated
-done
+# Generate the messages without the services
+spikard generate protobuf user.proto --lang rust --target messages --out ./src/generated
+
+# Look for imported files in another directory
+spikard generate protobuf api.proto --lang python --include ./protos --out ./generated
 ```
 
 ### Example Proto Schema
@@ -578,35 +637,53 @@ message ChatMessage {
 
 ### Type Mapping
 
-Protobuf types map to language-native types:
+| Proto3 type                                | Python      | TypeScript             | Ruby       | PHP      | Rust        | Elixir       |
+| ------------------------------------------ | ----------- | ---------------------- | ---------- | -------- | ----------- | ------------ |
+| `double`                                   | `float`     | `number`               | `Float`    | `float`  | `f64`       | `float()`    |
+| `float`                                    | `float`     | `number`               | `Float`    | `float`  | `f32`       | `float()`    |
+| `int32`, `sint32`, `sfixed32`              | `int`       | `number`               | `Integer`  | `int`    | `i32`       | `integer()`  |
+| `uint32`, `fixed32`                        | `int`       | `number`               | `Integer`  | `int`    | `u32`       | `integer()`  |
+| `int64`, `sint64`, `sfixed64`              | `int`       | `bigint`               | `Integer`  | `int`    | `i64`       | `integer()`  |
+| `uint64`, `fixed64`                        | `int`       | `bigint`               | `Integer`  | `int`    | `u64`       | `integer()`  |
+| `bool`                                     | `bool`      | `boolean`              | `Boolean`  | `bool`   | `bool`      | `boolean()`  |
+| `string`                                   | `str`       | `string`               | `String`   | `string` | `String`    | `String.t()` |
+| `bytes`                                    | `bytes`     | `Buffer \| Uint8Array` | `String`   | `string` | `Vec<u8>`   | `binary()`   |
+| `repeated T`                               | `list[T]`   | `T[]`                  | `Array<T>` | `array`  | `Vec<T>`    | `[T]`        |
+| `optional T`, a member of a `oneof`        | `T \| None` | `T \| null`            | `T?`       | `?T`     | `Option<T>` | `T \| nil`   |
 
-| Proto3 Type  | Python      | TypeScript     | Ruby         | PHP          | Rust           |
-| ------------ | ----------- | -------------- | ------------ | ------------ | -------------- |
-| `double`     | `float`     | `number`       | `Float`      | `float`      | `f64`          |
-| `float`      | `float`     | `number`       | `Float`      | `float`      | `f32`          |
-| `int32`      | `int`       | `number`       | `Integer`    | `int`        | `i32`          |
-| `int64`      | `int`       | `bigint`       | `Integer`    | `int`        | `i64`          |
-| `bool`       | `bool`      | `boolean`      | `Boolean`    | `bool`       | `bool`         |
-| `string`     | `str`       | `string`       | `String`     | `string`     | `String`       |
-| `bytes`      | `bytes`     | `Uint8Array`   | `String`     | `string`     | `Bytes`        |
-| `repeated T` | `list[T]`   | `T[]`          | `Array<T>`   | `array<T>`   | `Vec<T>`       |
-| `map<K,V>`   | `dict[K,V]` | `Map<K,V>`     | `Hash{K=>V}` | `array<K,V>` | `HashMap<K,V>` |
-| `optional T` | `T\|None`   | `T\|undefined` | `T\|nil`     | `?T`         | `Option<T>`    |
+The Ruby types are comments, not checks.
 
 ### Generated Output
 
 - **Python**: message classes, enums, and a `<Service>Servicer` class whose methods raise `NotImplementedError`
 - **TypeScript**: message interfaces, enums, and a `<Service>Service` class whose methods throw an error
+- **Ruby** and **PHP**: message classes, enums, and a service class whose methods raise or throw an error
 - **Rust**: message structs, enums, and service traits in the style of `tonic`
+- **Elixir**: message modules, a behaviour for each service, and a server module whose unary methods answer `:unimplemented`
+
+### Streaming methods
+
+A stream shows up in the signature as follows. Where a stream is missing, the stub looks like the one of a unary method.
+
+| Language   | Request stream        | Response stream        |
+| ---------- | --------------------- | ---------------------- |
+| Python     | missing               | `AsyncIterator[T]`     |
+| TypeScript | `AsyncIterable<T>`    | `AsyncIterable<T>`     |
+| Rust       | `tonic::Streaming<T>` | an associated `Stream` type |
+| Ruby       | missing               | `Enumerator<T>`, in a comment |
+| PHP        | missing               | missing                |
+| Elixir     | a list, only if the response is a stream too | a list or an `Enumerable` |
 
 ### Integration
 
 No package exports a way to register a gRPC service, so nothing serves the generated service classes yet. See
 [Getting Started with gRPC](grpc-getting-started.md).
 
-## Output Organization
+## Output organization
 
-Each command writes to the directory that `--out` names. These layouts keep the files of each protocol apart:
+`--out` names the directory of the output. Without it, Spikard takes `generate.out` from [`spikard.toml`](../cli/usage.md#project-file), and `generated` if that is not set. Relative paths start at the project root: the closest directory with a `spikard.toml`, else the working directory. `--root` sets another one. Paths outside the root are refused.
+
+`--output` and `-o` are deprecated, see the [migration note](../migration/v0.18-to-v0.19.md).
 
 ### OpenAPI
 
@@ -614,458 +691,222 @@ The files have two owners: Spikard replaces its own files on every run, and it c
 
 | Language   | Spikard replaces                      | You own        | A missing handler                                      |
 | ---------- | ------------------------------------- | -------------- | ------------------------------------------------------ |
-| Python     | `__init__.py`, `models.py`, `routes.py` | `handlers.py`  | is a type error                                        |
-| TypeScript | `models.ts`, `routes.ts`              | `handlers.ts`  | is a type error                                        |
-| Rust       | `mod.rs`, `models.rs`, `routes.rs`    | `handlers.rs`  | does not compile                                       |
-| Ruby       | `models.rb`, `routes.rb`              | `handlers.rb`  | raises an `ArgumentError` when the application starts  |
+| Python     | `__init__.py`, `models.py`, `routes.py`, `client.py`, `test_operations.py` | `handlers.py`  | is a type error                                        |
+| TypeScript | `models.ts`, `routes.ts`, `client.ts`, `operations.test.ts` | `handlers.ts`  | is a type error                                        |
+| Rust       | `mod.rs`, `models.rs`, `routes.rs`, `client.rs`, `tests.rs` | `handlers.rs`  | does not compile                                       |
+| Ruby       | `models.rb`, `routes.rb`, `client.rb`, `operations_spec.rb` | `handlers.rb`  | raises an `ArgumentError` when the application starts  |
 | PHP        | `Models.php`, `Routes.php`            | `Handlers.php` | is a fatal error when the file loads                   |
 | Elixir     | `router.ex`                           | `handlers.ex`  | is a compiler warning; use `--warnings-as-errors`      |
 
 The routes file declares what your handlers have to provide, with one function for every operation. After you add an operation to the specification and generate again, your handler file is unchanged and the checks above point to the function to add. An operation that you remove from the specification leaves its handler behind; delete it yourself.
 
+For Rust, Python, TypeScript and Ruby, the directory also has a typed client and one test for every operation. The tests call your application through the client and fail until you write the handlers. An operation that the client or a test cannot cover gets a warning.
+
 Every generated file starts with a header that names Spikard and the specification and says not to edit the file. JSON has no comments, so a JSON file has the members `x-generated-by` and `x-generated-from` instead. The `handlers.json` and `openapi.json` of `generate sql` have neither; `spikard-sql.json` beside them does.
+
+### AsyncAPI and OpenRPC
+
+The files have the same owners. [AsyncAPI](#asyncapi-code-generation) gets the models, the routes, the tests and your handlers. [OpenRPC](#openrpc-code-generation) gets no client and no tests.
 
 ### Other protocols
 
-AsyncAPI, OpenRPC, GraphQL and Protobuf write one file, for example `asyncapi_handlers.py`; Ruby GraphQL code adds an `.rbs` file. AsyncAPI and OpenRPC handlers are in a file that you own, so a later run does not change it, also not after the specification changes. Generate to another directory and compare, or pass `--force` to replace your file.
+`graphql` writes `graphql_schema.<extension>` and `protobuf` writes `protobuf_services.<extension>`. `graphql` with `--lang ruby` also writes an `.rbs` file beside it for the targets `all`, `types` and `schema`. `sql` writes three JSON files. The extensions are `py`, `ts`, `rs`, `rb`, `php` and `ex`.
 
-### Check for stale output
-
-`--check` compares the files with what a run would write, and writes nothing. It exits with 0 if they are up to date and with 4 if they are not, and lists the stale files. Use it in CI:
+To choose the file names of `graphql` and `protobuf`, or to split their output, print each part:
 
 ```bash
-spikard generate openapi openapi.yaml --lang python --out src/api --check
+spikard generate graphql schema.graphql --lang python --target types --stdout > ./generated/types.py
+spikard generate graphql schema.graphql --lang python --target resolvers --stdout > ./generated/resolvers.py
 ```
 
-`--diff` prints the difference, which `patch` applies in the project root:
+The Python resolvers import their types from `.types`, so the first file needs that name. The other languages write no such import.
+
+### Existing files
+
+A header in each file says who owns it:
+
+| File                                     | Header                    | On the next run                                  |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------ |
+| Output of `openapi`, `asyncapi` and `jsonrpc` except the handler file, `graphql`, `protobuf` | `DO NOT EDIT`, with the name of the schema | replaced |
+| The handler file of `openapi`, `asyncapi` and `jsonrpc` | `Handler skeleton`        | left as it is, with a warning                    |
+| Any other file                           | none                      | the run stops with exit code 5 and writes nothing |
+
+`--force` replaces the file in all three cases. `--dry-run` prints what a run would do to each file.
+
+### Keeping files up to date
+
+`--check` compares the files with the schema and writes nothing. It exits with code 4 if a run would change a file, so it fits a CI job. `--diff` prints the changes as a patch:
 
 ```bash
-spikard generate openapi openapi.yaml --lang python --out src/api --diff > api.patch
-patch -p1 < api.patch
+spikard generate openapi openapi.yaml --lang python --out ./src/api --check
+spikard generate openapi openapi.yaml --lang python --out ./src/api --diff
 ```
 
-Your own handler file is never stale. Neither option reports files that an earlier run wrote and this run no longer does.
+Both skip skeletons that exist, because those belong to you. The two options cannot be combined. Both exit with code 5 if a file at the path has no Spikard header, unless you pass `--force`. Neither option reports files that an earlier run wrote and this run no longer does. `patch -p1` in the project root applies the output of `--diff`.
 
 The same version of Spikard writes the same bytes for the same input and options on Linux, macOS and Windows, with `\n` as the line ending.
 
-## Quality Validation
+## Checking the generated code
 
-Generation does not run quality tools on the generated code. [`spikard doctor`](../cli/usage.md#doctor) runs the tools that a project has. You can also run them yourself:
-
-### Python
+`spikard generate` does not check its output. `spikard doctor` runs the tools of your project, with your configuration and with the installed packages:
 
 ```bash
-# Type checking (strictest mode)
-pyrefly check generated/
-
-# Linting
-ruff check generated/
-
-# Format checking
-ruff format --check generated/
+spikard doctor --dir . --lang python
 ```
 
-**Common Issues:**
+| Language   | Checks                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| Python     | parses every `.py` file, `pyrefly check`, `ruff check .`                                 |
+| TypeScript | `tsc --noEmit`, if there is a `tsconfig.json`                                            |
+| Rust       | `cargo check --all-targets`, `cargo clippy --all-targets -- -D warnings`                 |
+| Ruby       | `bundle exec steep check`, if there is a `Steepfile`; `bundle exec rubocop`, if there is a `.rubocop.yml` |
+| PHP        | `composer validate`; `phpstan analyse`, if there is a `phpstan.neon`                     |
+| Elixir     | `mix compile --warnings-as-errors`, `mix format --check-formatted`                       |
 
-- Missing type hints → Add explicit return types
-- `Optional` not imported → Generator adds automatically
-- Mutable default arguments → Use `field(default_factory=list)`
+A check whose tool or configuration is missing is reported as not run. The command exits with code 6 if a check fails or if none ran.
 
-### TypeScript
-
-```bash
-# Type checking
-tsc --noEmit
-
-# Linting and formatting
-biome check src/generated/
-
-# Alternative: ESLint
-eslint src/generated/
-```
-
-**Common Issues:**
-
-- `any` types → Generator uses strict types
-- Missing null checks → Uses `T | undefined` for optionals
-- Unused imports → Generator only imports what's needed
-
-### Ruby
-
-```bash
-# Syntax check
-ruby -c lib/generated/handlers.rb
-
-# Type checking
-steep check
-
-# Linting
-rubocop lib/generated/
-```
-
-**Common Issues:**
-
-- Type signature mismatches → Check RBS files
-- Missing method definitions → Regenerate code
-- Style violations → Use `rubocop -a` to auto-fix
-
-### PHP
-
-```bash
-# Syntax check
-php -l src/Generated/
-
-# Static analysis (strictest level)
-phpstan analyse --level=max src/Generated/
-
-# Code style
-php-cs-fixer fix --dry-run src/Generated/
-```
-
-**Common Issues:**
-
-- Missing type declarations → Generator uses strict types
-- Nullable type handling → Uses `?Type` syntax
-- PSR-12 violations → Generator follows PSR-12
-
-### Rust
-
-```bash
-# Compile check
-cargo check
-
-# Linting (all warnings as errors)
-cargo clippy -- -D warnings
-
-# Format checking
-cargo fmt -- --check
-```
-
-**Common Issues:**
-
-- Unused variables → Prefix with `_` or remove
-- Missing trait bounds → Generator adds required bounds
-- Lifetime issues → Generator uses appropriate lifetimes
-
-### Manual Quality Check
-
-```bash
-# Generate to a directory
-spikard generate openapi schema.yaml --lang python --out ./src/api
-
-# Then run project tooling explicitly
-python3 -m compileall ./src/api
-```
+The code is not formatted for your project. Run your formatter on it or exclude the file from the format check. If you format a file that `--check` compares, `--check` reports it as stale.
 
 ## CLI Options Reference
 
-### Common Options (All Protocols)
+`spikard generate <subcommand> --help` lists every option.
+
+### Common Options
 
 ```text
-spikard generate <protocol> <schema> [OPTIONS]
-
-Options:
-  --lang <language>          Target language (python|typescript|rust|ruby|php|elixir)
-  --out <directory>          Output directory (default: generated)
-  --stdout                   Print the code instead of writing it
-  --dry-run                  Print the plan and write nothing
-  --force                    Replace files that Spikard did not generate, and your handlers
-  --check                    Exit with 4 if the files are not up to date; write nothing
-  --diff                     Print what a run would change; write nothing
-  --help                     Show help message
+  -l, --lang <LANGUAGE>  python, typescript, rust, ruby, php or elixir (required unless spikard.toml has it)
+      --out <DIRECTORY>  Directory to write to (default: generated)
+      --stdout           Print the code and write nothing; only openapi, graphql and protobuf
+      --dry-run          Report what would be written and write nothing
+      --check            Fail with exit code 4 if a run would change a file, and write nothing
+      --diff             Print what a run would change as a patch, and write nothing
+      --force            Replace files that Spikard did not generate, and skeletons that exist
+      --root <DIRECTORY> Project root
+      --format <FORMAT>  text or json
 ```
 
-### Protocol-Specific Options
-
-#### OpenAPI
+### Options of One Subcommand
 
 ```text
-spikard generate openapi <schema> [OPTIONS]
+openapi
+      --dto <DTO>        How models are declared, see below
+      --strict           Fail if the schema has a construct that the code does not carry
 
-Additional Options:
-  --dto <style>              DTO style for generated request/response models
-  --strict                   Fail if the schema has a construct that the code does not carry
+asyncapi
+      --dto <DTO>        How models are declared, see below
+
+graphql
+      --target <TARGET>  all, types, resolvers, schema or rbs (default: all; rbs exists for Ruby only)
+
+protobuf
+      --target <TARGET>  all, messages or services (default: all)
+      --include <DIR>    Additional directory for imported .proto files, repeat for multiple
 ```
 
-#### GraphQL (preview)
+`--dto` accepts `dataclass` and `msgspec` for Python, `zod` for TypeScript, `serde` for Rust, `dry-schema` for Ruby and `readonly-class` for PHP. Only Python has a choice; its default is `dataclass`.
 
-```text
-spikard generate graphql <schema> [OPTIONS]
-
-Additional Options:
-  --target <types|resolvers|schema|rbs|all>   What to generate (default: all); rbs is for Ruby only
-```
-
-#### Protobuf
-
-```bash
-spikard generate protobuf <proto-file> [OPTIONS]
-
-Additional Options:
-  --target <target>          What to generate (default: all)
-  --include <path>           Add import path for dependencies
-```
-
-#### AsyncAPI
-
-```bash
-spikard generate asyncapi <schema> [OPTIONS]
-```
+The options of `sql` are in [SQL-to-HTTP Codegen](sql-codegen.md).
 
 ### Examples
 
 ```bash
-# Generate Python DTOs from OpenAPI (choose dto style: dataclass, msgspec, zod, etc.)
-spikard generate openapi api.yaml --lang python --dto dataclass --out ./src/api
+# Python models as msgspec structs, which enforce limits such as minLength
+spikard generate openapi api.yaml --lang python --dto msgspec --out ./src/api
 
-# Generate TypeScript types only from GraphQL
-spikard generate graphql schema.graphql --lang typescript --target types --out ./src/graphql
+# RBS signatures of a GraphQL schema
+spikard generate graphql schema.graphql --lang ruby --target rbs --out ./sig
 
-# Generate Ruby AsyncAPI handlers
-spikard generate asyncapi events.yaml --lang ruby --out ./lib
+# Rust module from an AsyncAPI document
+spikard generate asyncapi events.yaml --lang rust --out ./src/events
 
-# Generate Rust protobuf code
-spikard generate protobuf api.proto --lang rust --out ./src/generated
-
-# Generate protobuf code with imported local dependencies
-spikard generate protobuf api.proto --lang python --include ./protos --out ./generated
+# The plan of a run as JSON
+spikard generate protobuf api.proto --lang rust --out ./src/generated --dry-run --format json
 ```
 
 ## Troubleshooting
 
-### Common Issues
+Errors go to stderr, with the causes and a hint. The exit code tells the kinds of failure apart, see [Exit Codes](../cli/usage.md#exit-codes).
 
-#### 1. Schema Parsing Errors
+### The command rejects its arguments
 
-**Problem:**
+`generate` needs a subcommand before the schema, and the language is `typescript`, not `type-script`:
 
-```text
-Error: Failed to parse OpenAPI schema: Invalid reference #/components/schemas/User
+```bash
+spikard generate openapi openapi.yaml --lang typescript --out ./src/api
 ```
 
-**Solution:**
-
-- Validate schema with online tools (swagger.io, asyncapi.com)
-- Check that all `$ref` paths exist
-- Ensure schema version matches (OpenAPI 3.0 or 3.1, AsyncAPI 3.0)
-- Use absolute references within the same file
-
-#### 2. Type Mapping Issues
-
-**Problem:**
+### An existing file would be overwritten
 
 ```text
-Error: Cannot map protobuf type 'google.protobuf.Timestamp' to Python
+error: an existing file was not generated by spikard and would be overwritten: /app/generated/models.py
 ```
 
-**Solution:**
+The file has no Spikard header. Write to another path, or pass `--force` to lose its content.
 
-- Import well-known types in proto file:
+### The AsyncAPI protocol is not supported
 
-  ```protobuf
-  import "google/protobuf/timestamp.proto";
-  ```
+The error names the channel and the protocol. The servers of a channel have to use `ws` or `wss` for WebSocket, or `http` or `https` for SSE. All servers of one channel need the same transport.
 
-- Use built-in proto3 types when possible
-- Check generator supports the proto type
-
-#### 3. Generated Code Validation Failures
-
-**Problem:**
+### A Protobuf schema does not compile
 
 ```text
-generated/handlers.py:15: error: Missing return statement
+Failed to compile the proto schema: job.proto:6:3: name 'google.protobuf.Timestamp' is not defined
 ```
 
-**Solution:**
-
-- Review generated code for TODOs
-- Implement required handler logic
-- Run the relevant language toolchain directly against the generated file
-- Fix type hints if needed
-
-#### 4. Import Errors
-
-**Problem:**
+Import the file that declares the type, here `google/protobuf/timestamp.proto`. The `google/protobuf` files need no `--include`.
 
 ```text
-ImportError: cannot import name 'User' from 'generated.types'
+Failed to compile the proto schema: user_service.proto:3:1: import 'common/types.proto' not found
 ```
 
-**Solution:**
+An import is searched next to the schema and in each `--include` directory. A path in an import cannot contain `..`.
 
-- Check generated files exist at expected paths
-- Verify `__init__.py` files exist (Python)
-- Check module exports (TypeScript/JavaScript)
-- Regenerate code if structure changed
+### The generated module does not import
 
-#### 5. Protobuf Compilation Errors
+See [Generated code that does not run](#generated-code-that-does-not-run). For an unknown type such as `DateTime` in a GraphQL module, see [Scalars in the schema text](#scalars-in-the-schema-text).
 
-**Problem:**
+### More information about a run
 
-```text
-Error: user_service.proto:5:10: "User" is not defined
-```
-
-**Solution:**
-
-- Define messages before using them
-- Check package names match
-- Add import statements for external protos:
-
-  ```protobuf
-  import "common/types.proto";
-  ```
-
-- Use `--include` flag for import paths:
-
-  ```bash
-  spikard generate protobuf api.proto --lang python --include ./protos --out ./generated
-  ```
-
-#### 6. Streaming Type Errors
-
-**Problem:**
-
-```text
-Type 'AsyncGenerator<User>' is not assignable to type 'Promise<User[]>'
-```
-
-**Solution:**
-
-- Server streaming returns `AsyncGenerator` not `Promise`
-- Update handler signature:
-
-  ```typescript
-  async function* listUsers(): AsyncGenerator<User>
-  ```
-
-- For client code, collect stream:
-
-  ```typescript
-  const users: User[] = [];
-  for await (const user of stream) {
-    users.push(user);
-  }
-  ```
-
-#### 7. Output Path Issues
-
-**Problem:**
-
-```text
-Error: Permission denied: ./generated/handlers.py
-```
-
-**Solution:**
-
-- Check write permissions on the parent directory
-- Pass a directory for OpenAPI and a file for the other protocols
-- Avoid writing to system directories
-
-### Debugging Tips
-
-1. **Enable verbose output:**
-
-   ```bash
-   RUST_LOG=debug spikard generate openapi api.yaml --lang python
-   ```
-
-2. **Validate schema separately:**
-
-   ```bash
-   # OpenAPI
-   pnpm dlx @apidevtools/swagger-cli validate openapi.yaml
-
-   # AsyncAPI
-   pnpm dlx @asyncapi/cli validate asyncapi.yaml
-   ```
-
-3. **Print the code for inspection:**
-
-   ```bash
-   spikard generate openapi api.yaml --lang python --stdout
-   ```
-
-4. **Check generator version:**
-
-   ```bash
-   spikard --version
-   ```
-
-5. **Use example schemas:**
-
-   ```bash
-   # Test with known-good schema
-   spikard generate openapi testing_data/schemas/todo-api.openapi.yaml --lang python
-   ```
+- `RUST_LOG=debug` shows more diagnostics on stderr. Without it, the CLI shows messages from the level `info`.
+- `spikard validate asyncapi asyncapi.yaml` checks a schema and generates nothing. It takes every kind of schema, see [Validation](../cli/usage.md#validation).
+- `spikard generate openapi openapi.yaml --lang python --strict` lists every construct that the Python code would not carry.
+- `spikard --version` prints the version of the generator.
 
 ### Getting Help
 
 - **Documentation**: <https://goldziher.github.io/spikard/>
-- **Examples**: See `testing_data/schemas/` directory
+- **Example schemas**: [`testing_data/schemas/`](https://github.com/Goldziher/spikard/tree/main/testing_data/schemas)
 - **Issues**: <https://github.com/Goldziher/spikard/issues>
-- **ADRs**: `docs/adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md`, `docs/adr/0010-protobuf-grpc-code-generation.md`
 
-## Best Practices
-
-### Schema Design
-
-1. **Use descriptive names**: `CreateUserRequest` not `UserInput`
-2. **Add descriptions**: Generates better docstrings
-3. **Version your schemas**: Include version in filename and package
-4. **Keep schemas flat**: Avoid deep nesting (max 3 levels)
-5. **Use standard formats**: `uuid`, `email`, `date-time`, `uri`
-
-### Code Generation
-
-1. **Version control generated code**: Helps track schema changes
-2. **Regenerate on schema changes**: Commit the result with the schema
-3. **Don't edit generated files**: The next run replaces them; edit the handler file
-4. **Run `--check` in CI**: It fails when the generated files do not match the specification
-5. **Test generated code**: Write integration tests
-
-### Project Organization
+## A project with generated code
 
 ```text
 my-api/
-├── schemas/              # API schemas (version controlled)
-│   ├── openapi.yaml
-│   └── user.proto
-├── api/                  # Output of generate openapi (version controlled)
-│   ├── __init__.py
-│   ├── models.py
-│   ├── routes.py
-│   └── handlers.py       # Yours: Spikard creates it once
-├── tests/
-│   ├── test_generated.py
-│   └── test_handlers.py
-└── app.py                # Main application
+├── spikard.toml          # Marks the project root, can be empty
+├── schemas/
+│   └── api.yaml
+└── api/                  # Output of generate openapi
+    ├── __init__.py       # Replaced by every run
+    ├── models.py         # Replaced by every run
+    ├── routes.py         # Replaced by every run
+    ├── client.py         # Replaced by every run
+    ├── test_operations.py # Replaced by every run
+    └── handlers.py       # Yours: Spikard creates it once
 ```
-
-### Workflow
 
 ```bash
-# 1. Edit schema
-vim schemas/api.yaml
-
-# 2. Regenerate code
+# 1. Regenerate after a change to the schema
 spikard generate openapi schemas/api.yaml --lang python --out api
 
-# 3. Run quality checks
-pyrefly check api/
+# 2. Run the checks of your project
+spikard doctor --lang python
 pytest tests/
 
-# 4. Implement custom logic
-vim api/handlers.py
-
-# 5. Test integration
-pytest tests/test_handlers.py
-
-# 6. Commit changes
-git add schemas/ api/ tests/
-git commit -m "feat: add user endpoints"
+# 3. Commit the schema and the output together
+git add schemas/api.yaml api/
 ```
+
+Commit the generated files, so that a review shows what a schema change does to it and CI can run `--check`.
 
 ## Conclusion
 
@@ -1075,5 +916,6 @@ For more details, see:
 
 - [ADR 0032: Code generation design for 1.0.0](../adr/0032-rebuild-code-generation-on-a-shared-ir-with-a-regeneration-contract.md)
 - [ADR 0010: Protobuf/gRPC Code Generation](../adr/0010-protobuf-grpc-code-generation.md)
+- [CLI Usage](../cli/usage.md)
 - [Configuration Guide](configuration.md)
 - [Testing Guide](testing.md)

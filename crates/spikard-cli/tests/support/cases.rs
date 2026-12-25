@@ -193,14 +193,19 @@ pub fn generation_cases() -> Vec<Case> {
             arguments: json!({
                 "schema": "asyncapi.yaml", "language": "typescript", "dto": "zod", "out": "code"
             }),
-            creates: &["code/asyncapi_handlers.ts"],
+            creates: &[
+                "code/channels.test.ts",
+                "code/handlers.ts",
+                "code/models.ts",
+                "code/routes.ts",
+            ],
         },
         Case {
             tool: "generate_jsonrpc",
             command: "generate jsonrpc",
             options: &["openrpc.json", "--lang", "elixir"],
             arguments: json!({ "schema": "openrpc.json", "language": "elixir" }),
-            creates: &["generated/jsonrpc_handlers.ex"],
+            creates: &["generated/handlers.ex", "generated/routes.ex"],
         },
         Case {
             tool: "generate_graphql",

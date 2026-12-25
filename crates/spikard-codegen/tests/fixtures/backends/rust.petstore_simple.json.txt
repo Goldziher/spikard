@@ -227,7 +227,7 @@ pub struct ListUsersResponse200 {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn list_pets(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("listPets").into()
 }
 
 /// Create a pet
@@ -238,7 +238,7 @@ pub async fn list_pets(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
 pub async fn create_pet(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("createPet").into()
 }
 
 /// Get pet by ID
@@ -255,7 +255,7 @@ pub async fn create_pet(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn get_pet_by_id(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("getPetById").into()
 }
 
 /// Update pet
@@ -272,7 +272,7 @@ pub async fn get_pet_by_id(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn update_pet(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("updatePet").into()
 }
 
 /// Delete pet
@@ -289,7 +289,7 @@ pub async fn update_pet(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 204.
 pub async fn delete_pet(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("deletePet").into()
 }
 
 /// List all users
@@ -298,7 +298,7 @@ pub async fn delete_pet(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn list_users(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("listUsers").into()
 }
 
 /// Create a user
@@ -307,7 +307,7 @@ pub async fn list_users(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 201.
 pub async fn create_user(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("createUser").into()
 }
 
 /// Get user by ID
@@ -322,17 +322,37 @@ pub async fn create_user(_context: RequestContext) -> HandlerResult {
 ///
 /// Always answers 501 until it is implemented. The documented status is 200.
 pub async fn get_user_by_id(_context: RequestContext) -> HandlerResult {
-    not_implemented()
+    NotImplemented::new("getUserById").into()
 }
 
-fn not_implemented() -> HandlerResult {
-    Response::builder()
-        .status(StatusCode::NOT_IMPLEMENTED)
-        .header("content-type", "application/problem+json")
-        .body(Body::from(
-            r#"{"type":"about:blank","title":"Not Implemented","status":501}"#,
-        ))
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+/// The error of an operation that has no implementation yet. It answers 501.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotImplemented {
+    /// The operation in the API document.
+    pub operation: &'static str,
+}
+
+impl NotImplemented {
+    #[must_use]
+    pub const fn new(operation: &'static str) -> Self {
+        Self { operation }
+    }
+}
+
+impl From<NotImplemented> for HandlerResult {
+    fn from(error: NotImplemented) -> Self {
+        let problem = serde_json::json!({
+            "type": "about:blank",
+            "title": "Not Implemented",
+            "status": 501,
+            "detail": format!("{} is not implemented", error.operation),
+        });
+        Response::builder()
+            .status(StatusCode::NOT_IMPLEMENTED)
+            .header("content-type", "application/problem+json")
+            .body(Body::from(problem.to_string()))
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+    }
 }
 
 fn parameter_schema(text: &str) -> Result<serde_json::Value, AppError> {

@@ -66,27 +66,27 @@ fn the_deprecated_output_names_the_file_and_warns() {
             &work,
             &[
                 "generate",
-                "jsonrpc",
-                "openrpc.json",
+                "graphql",
+                "schema.graphql",
                 "--lang",
                 "python",
                 flag,
-                "rpc/api.py",
+                "api/schema.py",
             ],
         );
         assert!(output.status.success(), "{}", stderr(&output));
         assert_eq!(stderr(&output).matches(DEPRECATION).count(), 1, "{}", stderr(&output));
         assert!(!String::from_utf8_lossy(&output.stdout).contains(DEPRECATION));
-        assert!(work.join("rpc/api.py").is_file());
+        assert!(work.join("api/schema.py").is_file());
 
         let both = [
             "generate",
-            "jsonrpc",
-            "openrpc.json",
+            "graphql",
+            "schema.graphql",
             "--lang",
             "python",
             flag,
-            "api.py",
+            "schema.py",
             "--out",
             "code",
         ];
@@ -131,14 +131,14 @@ fn out_does_not_warn() {
     let output = run_cli(&work, &args);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(!stderr(&output).contains("deprecated"), "{}", stderr(&output));
-    assert!(work.join("code/jsonrpc_handlers.py").is_file());
+    assert!(work.join("code/handlers.py").is_file());
 }
 
 #[test]
 fn stdout_prints_the_code_and_writes_nothing() {
     let (_directory, work) = project();
     let before = read_tree(&work);
-    let args = ["generate", "jsonrpc", "openrpc.json", "--lang", "python", "--stdout"];
+    let args = ["generate", "graphql", "schema.graphql", "--lang", "python", "--stdout"];
     let text = run_cli(&work, &args);
     assert!(text.status.success(), "{}", stderr(&text));
     assert_eq!(read_tree(&work), before);
@@ -154,6 +154,18 @@ fn stdout_prints_the_code_and_writes_nothing() {
         let mut conflict = args.to_vec();
         conflict.extend([directory, "code"]);
         assert_eq!(run_cli(&work, &conflict).status.code(), Some(2), "{directory}");
+    }
+}
+
+/// They write several files, of which the user edits one.
+#[test]
+fn the_commands_that_write_a_directory_have_no_stdout() {
+    let (_directory, work) = project();
+    for args in [
+        ["generate", "asyncapi", "asyncapi.yaml", "--lang", "python", "--stdout"],
+        ["generate", "jsonrpc", "openrpc.json", "--lang", "python", "--stdout"],
+    ] {
+        assert_eq!(run_cli(&work, &args).status.code(), Some(2), "{args:?}");
     }
 }
 

@@ -5,8 +5,8 @@ The paths below exist in a Spikard repository checkout. Elsewhere, use your own 
 ```bash
 spikard init my_service --lang python --dir .
 spikard generate openapi testing_data/schemas/todo-api.openapi.yaml --lang python
-spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang typescript --out generated
-spikard generate jsonrpc testing_data/schemas/user-api.openrpc.json --lang ruby --out generated
+spikard generate asyncapi testing_data/schemas/chat-service.asyncapi.yaml --lang rust --out src/chat
+spikard generate jsonrpc testing_data/schemas/user-api.openrpc.json --lang ruby --out lib/rpc
 spikard generate protobuf testing_data/schemas/user-service.proto --lang php --out src
 spikard validate asyncapi testing_data/schemas/chat-service.asyncapi.yaml
 spikard features
@@ -17,7 +17,7 @@ spikard explain write_conflict
 
 ## Output
 
-`--out` names a directory. Without it, `generate` commands write to `generate.out` of `spikard.toml`, else to `generated/`. The CLI names the files, for example `jsonrpc_handlers.py`; `generate openapi` writes models, routes and a file for your handlers. `--stdout` prints the code instead. `--output` and `-o` are deprecated.
+`--out` names a directory. Without it, `generate` commands write to `generate.out` of `spikard.toml`, else to `generated/`. The CLI names the files. `generate openapi`, `asyncapi` and `jsonrpc` write models, routes and a file for your handlers; `graphql` and `protobuf` write one file, such as `graphql_schema.py`. `--stdout`, on `openapi`, `graphql` and `protobuf`, prints the code instead. `--output` and `-o` are deprecated.
 
 `spikard generate` without a subcommand generates everything that `spikard.toml` lists:
 
@@ -31,7 +31,7 @@ schema = "api/openapi.yaml"
 
 ## Options
 
-- `--lang`: `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. Required unless `generate.lang` in `spikard.toml` names one.
+- `--lang`: `python`, `typescript`, `rust`, `ruby`, `php` or `elixir`. Required unless `generate.lang` in `spikard.toml` names one. `generate asyncapi` has no PHP or Elixir output.
 - `--check`, on every `generate` command: write nothing and exit with 4 if a run would change a file.
 - `--diff`, on the same commands: write nothing and print the changes for `patch -p1`.
 - `--strict`, on `generate openapi`: fail if the code does not carry a construct of the schema, instead of warning.

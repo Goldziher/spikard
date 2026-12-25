@@ -1,29 +1,29 @@
 //! The source code each back end generates.
 //!
-//! The snapshots are in `tests/fixtures/backends`, `tests/fixtures/backend_projects` and
-//! `tests/fixtures/security_projects`. After an intended change, rewrite them with
+//! The snapshots in `tests/fixtures/backends` hold the output of [`Backend::generate`], and those in
+//! `tests/fixtures/security_projects` the projects that the tests of the packages start.
+//! `matrix_snapshots` compares the other projects. After an intended change, rewrite them with
 //! `SPIKARD_UPDATE_SNAPSHOTS=1 cargo test -p spikard-codegen --test openapi_backends` and review the
 //! diff. The `corpus_*` documents have no snapshot: `escape_corpus` parses the code for them.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::{Path, PathBuf};
+mod golden;
 
+use golden::{Files, assert_tree, document_name, read};
 use serde_json::{Value, json};
 use spikard_codegen::backend::{Backend, Generated, Owner, Project, PythonModels};
 use spikard_codegen::error::CodegenError;
 use spikard_codegen::frontend::openapi;
 
-const UPDATE_VARIABLE: &str = "SPIKARD_UPDATE_SNAPSHOTS";
-const SPECS: [&str; 8] = [
-    "complex_nested.json",
-    "constructs_3_0.yaml",
-    "constructs_3_1.yaml",
-    "petstore_simple.json",
-    "reference_3_1.yaml",
-    "security_3_1.yaml",
-    "unions_3_1.yaml",
-    "user_crud.yaml",
+const SPECS: [&str; 9] = [
+    "../../testing_data/openapi_schemas/complex_nested.json",
+    "../../testing_data/openapi_schemas/constructs_3_0.yaml",
+    "../../testing_data/openapi_schemas/constructs_3_1.yaml",
+    "../../testing_data/openapi_schemas/petstore_simple.json",
+    "../../testing_data/openapi_schemas/reference_3_1.yaml",
+    "../../testing_data/openapi_schemas/security_3_1.yaml",
+    "../../testing_data/openapi_schemas/unions_3_1.yaml",
+    "../../testing_data/openapi_schemas/user_crud.yaml",
+    "tests/documents/branches_3_1.yaml",
 ];
 
 /// The name of the back end in the snapshots.
@@ -35,16 +35,6 @@ const fn label(backend: Backend) -> &'static str {
         Backend::TypeScript => "typescript",
         Backend::Ruby => "ruby",
     }
-}
-
-fn package_file(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-        .replace("\r\n", "\n")
 }
 
 fn generate(backend: Backend, document: &str) -> Generated {
@@ -74,45 +64,17 @@ fn document(paths: &Value, schemas: &Value) -> String {
     .to_string()
 }
 
-/// Compare `actual` with the snapshots in `directory`, which has to hold nothing else.
-fn assert_snapshots(directory: &str, actual: &BTreeMap<String, String>) {
-    let directory = package_file(directory);
-    let mut stale = Vec::new();
-    for (name, actual) in actual {
-        let path = directory.join(name);
-        if std::env::var_os(UPDATE_VARIABLE).is_some() {
-            fs::create_dir_all(&directory).expect("create the directory of the snapshots");
-            fs::write(&path, actual).expect("write snapshot");
-        } else if !path.exists() {
-            stale.push(format!("{name}: no snapshot"));
-        } else if read(&path) != *actual {
-            let expected = read(&path);
-            let line = expected
-                .lines()
-                .zip(actual.lines())
-                .position(|(expected, found)| expected != found);
-            stale.push(format!("{name}: differs from line {:?}", line.map(|line| line + 1)));
-        }
-    }
-    assert!(stale.is_empty(), "stale snapshots:\n{}", stale.join("\n"));
-    let files: BTreeSet<String> = fs::read_dir(directory)
-        .expect("the snapshots")
-        .map(|entry| entry.expect("an entry").file_name().into_string().expect("UTF-8"))
-        .collect();
-    assert_eq!(files, actual.keys().cloned().collect());
-}
-
 #[test]
 fn every_spec_matches_its_snapshot() {
-    let mut actual = BTreeMap::new();
+    let mut actual = Files::new();
     for backend in Backend::ALL {
         for spec in SPECS {
-            let source = read(&package_file(&format!("../../testing_data/openapi_schemas/{spec}")));
-            let name = format!("{}.{spec}.txt", label(backend));
-            actual.insert(name, generate(backend, &source).code);
+            let name = format!("{}.{}.txt", label(backend), document_name(spec));
+            actual.insert(name, generate(backend, &read(spec)).code);
         }
     }
-    assert_snapshots("tests/fixtures/backends", &actual);
+    assert_eq!(actual.len(), Backend::ALL.len() * SPECS.len());
+    assert_tree("tests/fixtures/backends", &actual);
 }
 
 fn project(backend: Backend, document: &str) -> Project {
@@ -122,28 +84,18 @@ fn project(backend: Backend, document: &str) -> Project {
         .unwrap_or_else(|error| panic!("{}: {error}", label(backend)))
 }
 
-/// Compare the project of every back end for `spec` with the snapshots in `directory`.
-fn assert_project_snapshots(spec: &str, directory: &str) {
-    let source = read(&package_file(&format!("../../testing_data/openapi_schemas/{spec}")));
-    let mut actual = BTreeMap::new();
+/// The tests of the Python, Ruby and Node packages start these projects and send requests to them.
+#[test]
+fn every_secured_project_matches_its_snapshot() {
+    let source = read("../../testing_data/openapi_schemas/security_3_1.yaml");
+    let mut actual = Files::new();
     for backend in Backend::ALL {
         for file in project(backend, &source).files {
             let name = format!("{}.{}.{}.txt", label(backend), file.name, file.extension);
             assert_eq!(actual.insert(name.clone(), file.code), None, "{name} is written twice");
         }
     }
-    assert_snapshots(directory, &actual);
-}
-
-#[test]
-fn every_project_matches_its_snapshot() {
-    assert_project_snapshots("reference_3_1.yaml", "tests/fixtures/backend_projects");
-}
-
-/// The tests of the Python, Ruby and Node packages start these projects and send requests to them.
-#[test]
-fn every_secured_project_matches_its_snapshot() {
-    assert_project_snapshots("security_3_1.yaml", "tests/fixtures/security_projects");
+    assert_tree("tests/fixtures/security_projects", &actual);
 }
 
 /// The handlers are the only file of the user. The generated files name an operation that was added,
@@ -220,7 +172,7 @@ fn a_name_in_the_document_does_not_hide_a_name_of_the_generated_code() {
 
 #[test]
 fn output_does_not_depend_on_the_run() {
-    let source = read(&package_file("../../testing_data/openapi_schemas/reference_3_1.yaml"));
+    let source = read("../../testing_data/openapi_schemas/reference_3_1.yaml");
     for backend in Backend::ALL {
         assert_eq!(generate(backend, &source), generate(backend, &source), "{backend:?}");
     }
@@ -306,6 +258,19 @@ fn a_dataclass_reports_the_names_it_cannot_keep() {
     assert!(dataclass.diagnostics[0].message.contains("`page-size` was renamed"));
     let msgspec = generate(Backend::Python(PythonModels::Msgspec), &source);
     assert_eq!(messages(&msgspec), Vec::<&str>::new());
+}
+
+/// Python evaluates the annotations of the models, and `None | None` is a `TypeError`.
+#[test]
+fn an_optional_null_has_one_none() {
+    let source = document(
+        &json!({}),
+        &json!({ "Item": { "type": "object", "properties": { "nothing": { "type": "null" } } } }),
+    );
+    for models in [PythonModels::Dataclass, PythonModels::Msgspec] {
+        let code = generate(Backend::Python(models), &source).code;
+        assert!(code.contains("    nothing: None = None\n"), "{code}");
+    }
 }
 
 #[test]
@@ -414,7 +379,7 @@ fn the_routes_answer_with_the_documented_status() {
         (
             Backend::Ruby,
             "      answer(201, api_handlers.add_note)\n",
-            "      api_handlers.list_notes\n",
+            "      answer(200, api_handlers.list_notes)\n",
         ),
     ] {
         let project = project(backend, &source);

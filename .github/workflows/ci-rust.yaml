@@ -90,14 +90,6 @@ jobs:
               - ".codecov.yml"
               - "docs/benchmarks*.md"
               - ".github/workflows/ci-rust.yaml"
-            determinism:
-              - "crates/**"
-              - "testing_data/**"
-              - "Cargo.toml"
-              - "Cargo.lock"
-              - "rust-toolchain.toml"
-              - "scripts/ci/python/ci_ok.py"
-              - ".github/workflows/ci-rust.yaml"
             ffi:
               - "alef.toml"
               - "crates/**"
@@ -128,6 +120,14 @@ jobs:
               - "rust-toolchain.toml"
               - "mise.toml"
               - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-rust.yaml"
+            determinism:
+              - "crates/**"
+              - "testing_data/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "rust-toolchain.toml"
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-rust.yaml"
             deny:
@@ -271,12 +271,11 @@ jobs:
       - name: Install Ruby binding dependencies
         if: ${{ !cancelled() }}
         working-directory: packages/ruby
-        run: bundle install
-
-      # ~keep The Ruby models that union_round_trip.rs generates and runs import it.
-      - name: Install dry-struct
-        if: ${{ !cancelled() }}
-        run: gem install dry-struct -v "~> 1.8"
+        # ~keep Tests of spikard-codegen and spikard-cli load generated Ruby models, which need dry-struct. alef writes
+        # ~keep the Gemfile, so the gem is installed beside the bundle.
+        run: |
+          bundle install
+          gem install dry-struct --version '~> 1.6' --no-document
 
       - name: Run Rust tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
@@ -286,6 +285,27 @@ jobs:
         id: coverage
         if: runner.os == 'Linux'
         run: mise run rust:coverage
+
+      # ~keep The job still fails. These two steps give the snapshots of this commit to whoever reads the failure, which
+      # ~keep may have another cause: delete the directories below, unpack the artifact into the root of the repository,
+      # ~keep review the diff and commit it.
+      - name: Write the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        run: mise run codegen:snapshots
+
+      - name: Upload the snapshots of the generated code
+        if: ${{ failure() && steps.coverage.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codegen-snapshots
+          path: |
+            crates/spikard-codegen/tests/fixtures/
+            crates/spikard-cli/tests/fixtures/
+            crates/spikard-cli/tests/snapshots/
+            docs/cli/schemas/
+            docs/mcp.md
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Run the doctests and the tests of the other crates
         if: ${{ !cancelled() && runner.os == 'Linux' }}

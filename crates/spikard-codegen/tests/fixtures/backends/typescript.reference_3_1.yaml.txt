@@ -115,6 +115,18 @@ export const UploadLabelRequestSchema = z.object({
 });
 export type UploadLabelRequest = z.infer<typeof UploadLabelRequestSchema>;
 
+/** The error of an operation that has no implementation yet. */
+export class NotImplementedError extends Error {
+  /** The operation in the API document. */
+  readonly operation: string;
+
+  constructor(operation: string) {
+    super(`${operation} is not implemented`);
+    this.name = "NotImplementedError";
+    this.operation = operation;
+  }
+}
+
 /** The query parameters of listShipments, for `request.query`. */
 export const ListShipmentsQuerySchema = z.object({
   /** Default: `10`. */
@@ -127,7 +139,7 @@ export const ListShipmentsQuerySchema = z.object({
 export async function listShipments(
   _request: TypedRequest<unknown, z.infer<typeof ListShipmentsQuerySchema>>,
 ): Promise<TypedResponse<Array<Shipment>>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("listShipments");
 }
 
 // Reads the header X-Trace-Id.
@@ -136,7 +148,7 @@ export async function listShipments(
 export async function createShipment(
   _request: TypedRequest<NewShipment>,
 ): Promise<TypedResponse<Shipment>> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("createShipment");
 }
 
 /** The path parameters of HeadShipmentsShipmentIdLabel, for `request.params`. */
@@ -149,7 +161,7 @@ export const HeadShipmentsShipmentIdLabelParamsSchema = z.object({
 export async function headShipmentsShipmentIdLabel(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof HeadShipmentsShipmentIdLabelParamsSchema>>,
 ): Promise<TypedResponse> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("HeadShipmentsShipmentIdLabel");
 }
 
 /** The path parameters of uploadLabel, for `request.params`. */
@@ -164,7 +176,7 @@ export const UploadLabelParamsSchema = z.object({
 export async function uploadLabel(
   _request: TypedRequest<unknown, TypedRequest["query"], z.infer<typeof UploadLabelParamsSchema>>,
 ): Promise<TypedResponse> {
-  throw new Error("Not implemented");
+  throw new NotImplementedError("uploadLabel");
 }
 
 /** What the runtime needs to check credentials. */

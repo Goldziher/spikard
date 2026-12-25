@@ -1,7 +1,0 @@
-// Reference API 1.2.0
-
-pub mod handlers;
-pub mod models;
-pub mod routes;
-
-pub use routes::{Credentials, Handlers, Security, build_app};

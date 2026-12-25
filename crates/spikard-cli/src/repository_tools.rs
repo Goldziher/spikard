@@ -1,13 +1,11 @@
-//! Command line of the generators that only the repository of Spikard uses: `AsyncAPI` fixtures and test
-//! applications, and the PHP DTO classes.
+//! Command line of the generators that only the repository of Spikard uses: `AsyncAPI` fixtures and the
+//! PHP DTO classes.
 //!
 //! The example `repository-tools` runs it, so that neither `spikard` nor an installed package has these
 //! commands: `cargo run -p spikard-cli --example repository-tools -- --help`.
 
 use crate::cli::{CliError, OutputFormat, print_generation, run_process, workspace};
-use crate::operations::repository::{
-    self, AsyncapiBundleRequest, AsyncapiFixturesRequest, AsyncapiTestAppRequest, PhpDtoRequest,
-};
+use crate::operations::repository::{self, AsyncapiFixturesRequest, PhpDtoRequest};
 use clap::{Parser, Subcommand};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -29,10 +27,6 @@ struct RepositoryTools {
 enum Command {
     /// Generate test fixtures from the messages of an `AsyncAPI` schema
     AsyncapiFixtures(AsyncapiFixturesRequest),
-    /// Generate a test application for one language from an `AsyncAPI` schema
-    AsyncapiTestApp(AsyncapiTestAppRequest),
-    /// Generate the fixtures and the test applications of every language
-    AsyncapiBundle(AsyncapiBundleRequest),
     /// Generate the PHP DTO classes
     PhpDto(PhpDtoRequest),
 }
@@ -57,8 +51,6 @@ where
     let workspace = workspace(root.as_deref())?;
     let result = match command {
         Command::AsyncapiFixtures(request) => repository::asyncapi_fixtures(&workspace, &request),
-        Command::AsyncapiTestApp(request) => repository::asyncapi_test_app(&workspace, &request),
-        Command::AsyncapiBundle(request) => repository::asyncapi_bundle(&workspace, &request),
         Command::PhpDto(request) => repository::php_dto(&workspace, &request),
     }?;
     print_generation(OutputFormat::Text, &result)
