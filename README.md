@@ -188,7 +188,8 @@ if __name__ == "__main__":
 Write the body of `create_order`, then start the service with `python -m api.handlers`. A request that does not match the
 document gets a `422` response before your handler runs. The finished project, with its tests, is in
 [examples/python/openapi](examples/python/openapi); the other examples hold the same service in
-[TypeScript](examples/typescript/openapi), [Ruby](examples/ruby/openapi) and [Rust](examples/rust/openapi).
+[TypeScript](examples/typescript/openapi), [Ruby](examples/ruby/openapi) and [Rust](examples/rust/openapi). In Ruby, a value
+outside a limit such as `minimum` gets a `500` response for now.
 
 ## Why spikard
 
@@ -196,7 +197,7 @@ document gets a `422` response before your handler runs. The finished project, w
 |---|---|
 | **Validated routes** | HTTP routing with validation of path, query, header and body values in the Rust core. |
 | **Polyglot bindings** | A Rust core with 14 bindings: Python, TypeScript/Node, Ruby, PHP, Elixir, Go, Java, C#, Kotlin, Dart, Swift, Zig, WASM, and C FFI. |
-| **Schema codegen** | Types and handler stubs from OpenAPI 3.0, AsyncAPI 3.0, GraphQL SDL, OpenRPC and Protobuf, in six languages. Some [generated code needs manual changes](https://goldziher.github.io/spikard/guides/code-generation/) before it runs. |
+| **Schema codegen** | Types and handler stubs from OpenAPI 3.0 and 3.1, AsyncAPI 3.0, GraphQL SDL, OpenRPC and Protobuf, in six languages. From OpenAPI, Rust, Python, TypeScript and Ruby also get the routes, a client and tests. Some [generated code needs manual changes](https://goldziher.github.io/spikard/guides/code-generation/) before it runs. |
 | **SQL to HTTP codegen** | Annotate SQL queries with `@http GET /path`, `@http_auth bearer:jwt`, and emit route metadata and OpenAPI specs. |
 | **Tower middleware** | Compression, rate limiting, timeouts, request IDs, JWT/API-key auth, and static file serving. |
 | **Lifecycle hooks** | `on_request`, `pre_validation`, `pre_handler`, `on_response` and `on_error`, in the Rust crates only today. |
@@ -340,7 +341,7 @@ Bindings are generated from the Rust API surface via [alef](https://github.com/x
 <details>
 <summary><strong>Specification support</strong></summary>
 
-- **OpenAPI 3.0** — Route definitions to specs, parameter validators, Swagger/ReDoc UI
+- **OpenAPI 3.0 and 3.1** — Types and handler stubs from a document; for Rust, Python, TypeScript and Ruby also routes, a client and tests. The Rust server publishes a 3.1 document with Swagger UI and ReDoc pages
 - **GraphQL SDL** — Types and resolver stubs. Serving a schema is a Rust-only preview in `spikard-graphql`
 - **Protobuf** — Message types and service stubs. No package can serve a gRPC method yet
 - **AsyncAPI 3.0** — Handler stubs, test fixtures and test apps for WebSocket and SSE channels
