@@ -36,11 +36,10 @@ These features are in the Rust crates. A binding has them only where
 
 ### Streaming
 
-- WebSocket handlers that answer JSON messages: [WebSocket test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/websocket_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/websocket-chat.rs)
+- WebSocket handlers that send and receive at any time: [WebSocket test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/websocket_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/websocket-chat.rs)
 - Server-Sent Events from an event producer: [SSE test](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/tests/sse_full_behavior.rs), [example](https://github.com/Goldziher/spikard/blob/main/crates/spikard-http/examples/sse-notifications.rs)
 
-A WebSocket handler cannot send a message on its own, and all clients of an SSE route share one producer.
-[#148](https://github.com/Goldziher/spikard/issues/148) tracks both.
+Each connection has a handler or a producer of its own, which a factory creates from the request.
 
 ### Previews
 

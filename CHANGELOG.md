@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `JwtConfig.key`, a `JwtKeySource`, replaces `secret` and `public_key`. In JSON it is an object with a `type`: `secret`, `public_key_pem` or `jwks`.
   - `JwtConfig.algorithm` is a `JwtAlgorithm`, `audience` is a list, and `leeway_secs` replaces `leeway`.
   - `ApiKeyConfig.header_name` is optional and defaults to `X-API-Key`.
-- **Breaking:** the server is not built with a route whose CORS policy allows the origin `*` together with credentials, nor with a route that has `authorization` when no `jwt_auth` applies to it. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) says what to change.
+- **Breaking:** the server is not built with a route whose CORS policy allows the origin `*` together with credentials, nor with a route that has `authorization` when no `jwt_auth` applies to it. The first rule includes the policy of `WebSocketRoute::cors`, unless `WebSocketConfig::allowed_origins` is set. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) says what to change.
 - **Breaking:** an authentication setting that cannot work stops the server at startup: a key source that cannot verify the configured algorithm, an HMAC secret shorter than 32 bytes, an empty audience or issuer, no API key, an empty API key, an invalid header name or an empty query parameter name.
 - **Breaking:** a token must have an `aud` claim when `JwtConfig.audience` is set, and an `iss` claim when `issuer` is set. With an empty `audience` the claim is not checked, so a token that names an audience is accepted.
 - **Breaking:** API keys are read from the header only. A key in the query string (`api_key`, `apiKey` or `key`) is no longer accepted. To accept one, set `ApiKeyConfig.query_parameter` to the name of the parameter; access logs, proxy logs and traces record the URL and the key in it.
@@ -74,7 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `ServerConfig::max_body_size` and the body limit of a route apply to every route that reads a body, whatever its content type and schema. The limit of a route replaces the one of the server.
 - Every response carries `X-Content-Type-Options: nosniff`; it overwrites another value that a handler sets.
 - With request IDs on, an inbound `x-request-id` is kept only if it is 1 to 128 characters of `A-Z a-z 0-9 . _ -` and is sent once. Any other value is replaced by a generated UUID. `ServerConfig::enable_request_id` now also covers static file, documentation and JSON-RPC routes.
-- **Breaking:** a WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `WebSocketState::with_config` changes the limits and the allowed origins.
+- **Breaking:** a WebSocket route closes the connection with code 1009 for a frame over 64 KiB or a message over 1 MiB, and answers a handshake with 403 `origin_not_allowed` when the `Origin` header is not the origin of the server. A handshake without an `Origin` header is accepted. `ServerConfig::websocket` and `WebSocketRoute::config` change the limits and the allowed origins.
 - WebSocket and SSE routes answer 503 `too_many_connections` with `Retry-After` when 10,000 connections are open. `WebSocketConfig::max_connections` and `SseConfig::max_connections` change the number.
 - **Breaking:** every request passes through the same steps in one order, whatever the source of its route is; [Middleware](https://goldziher.github.io/spikard/concepts/middleware/#request-pipeline) lists them. The effects:
   - A setting on a route replaces the one of the server: timeout, body limit, rate limit, compression, request ID and credentials. `request_id` with `enabled: false`, and `compression` with both encodings off, turn off the setting of the server for the route.
@@ -105,6 +105,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the server binds `ServerConfig::port` and no longer reads the port from the environment variable `SPIKARD_SERVER_PORT`.
 - With request IDs off, the response to a failure of the server has a generated `x-request-id`, and the span of the request in the log has the same ID. A failed JSON-RPC call counts as a failure, although it answers 200. Other responses still have no ID.
 - The error of `App::run` includes the cause, such as an address that is in use.
+- **Breaking (Rust):** a WebSocket or SSE route takes a factory that creates one handler or producer for each connection, so two connections never share state. `App::websocket` and `App::sse` take the factory and return a `Result`; `App::websocket_route` and `App::sse_route` take a route with its own settings. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) shows each change.
+- **Breaking (Rust):** `WebSocketHandler` has `on_open`, `on_message` and `on_close`, and sends through a `WebSocketSender`. `SseEventProducer::next_event` and `on_disconnect` take `&mut self`; `on_connect` is gone, use the factory.
+- **Breaking (Rust):** a WebSocket handler gets every message as it arrived, binary messages and text that is not JSON included. `WebSocketRoute::format(MessageFormat::Json)` or a schema makes a route accept JSON text only; the client then gets a problem document for any other message.
+- **Breaking:** a WebSocket connection that ends because its handler failed has close code 1011 with an empty reason. The reason was `internal error`.
+- A WebSocket connection that is silent for too long closes with code 1001 and the reason `idle timeout`. One that the server aborts at the end of a shutdown gets code 1001 and the reason `server shutdown` if there is time for it.
+- **Breaking:** an SSE event that does not match the schema of its route is not sent. The client got `data: validation_error` in its place. The server logs the location and the kind of each failure, without the data, and the stream goes on.
+- **Breaking (CLI):** the Rust skeleton of `spikard generate asyncapi` registers a factory for each channel, and `register_asyncapi_routes` and `build_app` return a `Result`. A WebSocket message that does not match the generated type gets a problem document; it had no answer before.
 
 ### Added
 
@@ -126,6 +133,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ServerConfig::expose_error_details` sends the cause of a 5xx to the client. It is off by default, and the server logs a warning when it is on.
 - `ServerConfig::development()` returns settings for local development, and `ServerConfig::validate()` checks a configuration without starting a server.
 - Java: `AppConfigurator.configure` sets the server configuration of an `App`.
+- `ServerConfig::websocket` and `ServerConfig::sse` hold the settings of all WebSocket and SSE routes: limits, send buffers, pings, keep-alive comments, allowed origins and subprotocols.
+- The factory of a WebSocket or SSE route gets the request, a connection ID and a `Cancellation` that fires when the connection is over. An error of the factory is an ordinary problem response. `SseContext::last_event_id` lets a producer resume.
+- A WebSocket handler can send at any time, from `on_open` or from a task that holds a clone of the `WebSocketSender`. `send` waits while the buffer of the connection is full, and `try_send` returns the message.
+- A WebSocket handler can close the connection with its own code and reason, and `on_close` tells it once how the connection ended.
+- The server pings WebSocket clients every 30 seconds. `WebSocketConfig::ping_interval_ms` sets the interval; 0 sends none.
+- `SseConfig::keep_alive_ms` and `SseConfig::keep_alive_text` set the interval and the text of the keep-alive comments; an interval of 0 turns them off. `SseConfig::buffer` limits the events that wait for a slow client. The producer waits while the buffer is full.
+- `WebSocketRoute::from_asyncapi`, `SseRoute::from_asyncapi` and `ChannelSchemas::from_asyncapi` check the messages of a route with the schemas of an AsyncAPI 3 channel. `receive` operations describe the messages of the client and `send` operations those of the server; a reply goes in the other direction. The client gets a 422 problem document for a message that does not match, and the connection stays open.
 
 ### Fixed
 
@@ -157,6 +171,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stop finishes the requests in progress and the queued background tasks, and ends within `shutdown_timeout_ms`. An open event stream no longer keeps the server running, and a WebSocket handler that does not return is dropped.
 - A stop with background tasks enabled no longer waits a second when no task is queued, and the results of finished background tasks no longer stay in memory until the server ends.
 - `CompressionConfig.quality` sets the quality of the compressed responses, on the server and per route. Before, each encoding used its default level. A quality over 11, or over 9 when only gzip is on, is an error when the server is built.
+- Each SSE connection gets all events of its own producer. Clients of one route used to split the events between them.
+- `SseEventProducer::on_disconnect` runs once for every connection, also when the client goes away, the producer panics or the server aborts the connection. It ran only after the producer had ended.
+- A stop waits for `on_close` and `on_disconnect` to return. After the server has aborted the connections, they have one second.
+- Binary WebSocket messages reach the handler. The server sent them back to the client before.
+- `validate_message` and `POST /asyncapi/validate` follow a `$ref` inside a message schema, a channel that is a `$ref`, and a reference to a name with an escaped slash, such as `#/channels/orders~1new/messages/NewOrder`.
+- `validate_message` and `POST /asyncapi/validate` return an error for a message whose `$ref` points to nothing. Before, every payload was valid.
 
 ### Removed
 
@@ -171,6 +191,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Rust):** `HandlerResponse` and `RequestContext::request()`. Use `HttpResponse` and `RequestContext::data()`.
 - `SseEvent` from every binding. No binding could register a Server-Sent Events route with it; `TestingSseEvent` stays.
 - **Breaking:** `GraphQLRouteConfig::enable_playground` and `is_playground_enabled`. The setting had no effect.
+- **Breaking (Rust):** `WebSocketState`, `SseState`, `websocket_handler`, `sse_handler`, `App::websocket_with_schemas` and `App::sse_with_schema`. Use `WebSocketRoute` and `SseRoute`.
 
 ## [0.18.0] - 2026-12-24
 
