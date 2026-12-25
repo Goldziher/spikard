@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Node: the typed `App` takes `query` and `params` schemas and the per-route middleware and security options, and has `connect` and `trace`. `@spikard/node/service` can be imported from an ES module.
+
 ### Changed
 
 - **Breaking (fixture authors):** every fixture with an `http` block must have a `behaviour`, which says what the handler does: `echo`, `fixed`, `raise`, `sleep`, `stream`, `record_hook` or `read_dependency`. `fixtures/schema.json` rejects any other value.
@@ -30,8 +34,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking (Kotlin-Android):** `dev.spikard:spikard-android` no longer has `App`, `RouteBuilder` and `GraphQLRouteConfig`, which had no public constructor. It provides codecs, validation and configuration, not a server.
 - **Breaking (C ABI):** the functions that register a handler take a sixth argument, `context_free`. The library calls it once for each registration, after the last call of the handler or when the registration fails. Pass null if the context needs no cleanup.
 - **Breaking (C ABI):** `spikard_last_error_code` answers a separate code for each variant of the core errors, from 100. Before, it answered one code for all of them.
-- The C ABI has a version: `spikard_abi_version()` and `SPIKARD_ABI_VERSION`. The Go, Java and C# bindings check it when they load the library. In Zig, call `checkAbiVersion()`.
+- The C ABI has a version: `spikard_abi_version()` and `SPIKARD_ABI_VERSION`. The Go, Java and C# bindings check it when they load the library. In Zig, `App.init` checks it; call `checkAbiVersion()` first if you use other functions without an `App`.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
+- **Breaking (PHP):** the application class is `Spikard\App`, autoloaded by Composer from `packages/php`. The global `App` class and `packages/php/spikard/` are gone. `App` has `connect`, `trace` and `registerRoute`.
+- **Breaking (Node):** the types of `@spikard/node` describe the `App` that runs, and `@spikard/node/service` has its own types. `RouteBuilder` is declared with its constructor, `new RouteBuilder(method, path)`. An unknown route option throws. The core now checks a body against the input side of its zod schema, so fields with a default are optional and unknown keys are dropped instead of rejected.
+- **Breaking (Elixir):** handlers receive a `Spikard.Request` instead of a `Spikard.Conn`. Its `raw_body` is a binary; it was a list of integers. `Spikard.App.new/1` ignored its options and is now `new/0`. Every public function of `Spikard.App` and `Spikard.Request` has a typespec.
+- **Breaking (Ruby):** `Spikard::App#add_route` and the verb methods raise the original exception class. An unknown middleware key or an unsupported HTTP method is an `ArgumentError`; it was a `RuntimeError`.
+- Ruby: the gem ships RBS signatures for `Spikard::App`, its parameter types and its errors.
+- The Go and C# server APIs below need functions that the C ABI does not have yet ([#250](https://github.com/Goldziher/spikard/issues/250), [#253](https://github.com/Goldziher/spikard/issues/253)). Until then the Go files are behind the build tag `spikard_server_abi`, so the default build has no `App`, and the C# `App` cannot register a handler or start.
+- **Breaking (Go):** a handler is `func(ctx context.Context, req *Request) (*Response, error)`, and registration takes the path first. `ctx` ends when the client disconnects. A typed handler is `func(ctx context.Context, req *Request, dto any) (any, error)`. `HTTPError` answers with its problem; any other error and a panic answer 500.
+- **Breaking (Go):** `App.Start(ctx)` returns a `*Server` with `Addr` and `Shutdown(ctx)`, and `App.Run(ctx)` serves until the context is cancelled. They replace the old `Run`, `StartBackground` and `ServerHandle.Stop`.
+- **Breaking (C#):** `App` has PascalCase methods that throw `SpikardException`, handlers of type `Func<Request, CancellationToken, Task<Response>>` or `Func<Request, Response>`, and `StartAsync`, `RunAsync`, `StopAsync` and `DisposeAsync`. `StopAsync` and `RunAsync` throw if requests are still in flight at `ShutdownTimeout`. A `SpikardHttpException` answers with its problem.
+- Every package README states its support tier from ADR 0026, and the Swift, Dart, Zig, WebAssembly and Kotlin-Android packages call themselves experimental. The READMEs of WebAssembly and Kotlin-Android say that they have no server. No binding README generated from the shared template lists lifecycle hooks, WebSocket or SSE, and only the output languages of `spikard generate` list code generation.
+- **Breaking (Dart):** the package exports a typed `App`. Create it with `await App.create(port: 8000)`, register handlers with `app.get(path, (request) => Response.json(...))`, and catch `SpikardException`. `Response` is the new handler response. The generated DTO of that name, `createResponseFromJson`, `RouteBuilder.sync_()` and `GraphQlRouteConfig.default_()` are gone; use `GraphQlRouteConfig.newInstance()` for the last one.
+- **Breaking (Swift):** a route that the app rejects throws `ServiceError.registrationFailed`, and a handler reply that is not valid answers 500. Before, the route was dropped silently and the reply became an empty 200.
+- Swift: the package supports macOS 13 (Apple Silicon) and iOS 16 or later. It needed macOS 26 before.
 
 ### Fixed
 
@@ -49,6 +66,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `alef sync-versions` updates the version of the Kotlin package, which stayed at 0.17.0-rc.11.
 - The Java binding looks up `spikard_upload_file_content` when it loads; the C library now exports it.
 - The Go `cmd/setup` command requests the archive names a release publishes, and a release publishes the checksum file it needs. It names the supported platforms when yours has no prebuilt library.
+- Node: a value that a zod refinement rejects gets a 422 problem response.
+- Node: `App.config` applies every `ServerConfig` option. Check the options your application already sets.
+- Node: `intoRouter()` no longer throws, `contentType` is set, and a handler error answers a problem document.
+- Node, PHP, Ruby and Elixir: the generated native code returns an error of the host language where it panicked, for example when the Tokio runtime cannot be built. PHP rejects an OpenAPI security scheme with an unknown `type` when it parses the configuration.
+- PHP: a source build through `config.m4` compiles the extension code; it built an empty library before.
+- PHP: a response array whose `content` is `null` keeps its status and headers; `App` sent the array as the body of a 200 before.
+- Python: the schema derived from a dataclass states the types of its `str`, `int`, `float` and `bool` fields, so a body with a value of the wrong type gets a 422.
+- Ruby: `Spikard::App` works without the `dry-struct` gem. Install and require it only to use `Dry::Struct` bodies.
+- Ruby: `Spikard::Header.new` accepts `default:`; every call with a default raised an error.
+- Ruby: `add_route` accepts a `Method` object as the handler.
+- Ruby: an optional keyword of a handler keeps its default when the request leaves it out; it was required before. A converter in the path, as in `{id:int}`, now applies.
+- Ruby: a handler can return an Array. A `Dry::Struct` is converted wherever it appears in the response, also inside an Array, a Hash or the `content` of a response envelope.
+- Go: stopping a server no longer deadlocks, a bind failure is returned, and registering a route no longer leaks its path. `errors.As` tells an app error, a schema error and a GraphQL error apart.
+- Zig: `@import("spikard").App` compiles. It registers routes with Zig handlers, and `route`, the verb methods and `run` return error unions.
+- Zig: the `RouteBuilder` methods that take a JSON schema or an OpenRPC document compile when they are called.
+- Swift: `App.config(host:port:)` takes effect.
+- Swift: the release library targets macOS 13, as `Package.swift` says; it needed macOS 14 before.
+- Dart: `App.run()` starts the server. It panicked on a blocking lock before.
 
 ### Removed
 
@@ -59,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
 - The leftover `packages/go/v5` module, which contained no Go files.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
+- **Breaking (PHP):** the extension class `Spikard\Php\App`, including `registerGraphqlRoute` and `registerGraphqlSdlRoute`. Use `Spikard\App`. The two GraphQL methods have no replacement; the routes they registered were never served.
+- **Breaking (Elixir):** `Spikard.App.get_decorator/2` and the other `*_decorator` functions. Use `Spikard.App.get/3` and the other verb functions.
+- The Ruby gem no longer ships `sig/service.rb`, a Ruby file among the signatures.
+- **Breaking (WASM):** `handle_request`. JavaScript code could not install a router, so every call returned an empty 200. The package provides types, validation and configuration, not a server.
 
 ## [0.18.0] - 2026-12-24
 
