@@ -267,6 +267,7 @@ sources = [
 name = "spikard-http"
 sources = [
   "crates/spikard-http/src/lib.rs",
+  "crates/spikard-http/src/config/mod.rs",
   "crates/spikard-http/src/handler_trait.rs",
   "crates/spikard-http/src/response.rs",
   "crates/spikard-http/src/auth/mod.rs",
