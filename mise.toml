@@ -449,6 +449,16 @@ description = "Run Rust E2E tests"
 env = { RUST_TEST_THREADS = "1", PYTHONPATH = "packages/python" }
 run = "cargo test --manifest-path e2e/rust/Cargo.toml --release || true"
 
+# ---- Benchmarks --------------------------------------------------------------------------------
+
+[tasks."bench:micro"]
+description = "Run the criterion micro benchmarks and check their count (arguments after -- : [filter] [--smoke] [--table FILE])"
+run = "python3 scripts/bench/run_micro.py"
+
+[tasks."bench:build"]
+description = "Compile the criterion micro benchmarks without running them (cargo bench --no-run)"
+run = "python3 scripts/bench/run_micro.py --no-run"
+
 # ---- Per-binding checks ------------------------------------------------------------------------
 
 [tasks."python:audit"]
