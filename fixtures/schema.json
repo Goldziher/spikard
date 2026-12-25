@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Goldziher/spikard/fixtures/schema.json",
   "title": "spikard fixture file",
-  "description": "The one format of the test cases under fixtures/. A file is an array of fixtures. `fixtures/<category>.json` holds the cases that alef generates the e2e suites from and that Rust tests read; `fixtures/pending/_<category>.json` holds the cases that no suite runs, each with the reason in `pending` (alef and the mock server skip files that start with `_`). `behaviour` tells the harness what the handler does; `expected_response` is read by the test assertion only. Mirrors `Behaviour` and `Feature` in crates/spikard-e2e-http/src/behaviour.rs.",
+  "description": "The one format of the test cases under fixtures/. A file is an array of fixtures. `fixtures/<category>.json` holds the cases that alef generates the e2e suites from and that Rust tests read; `fixtures/pending/_<category>.json` holds the cases that no suite runs, each with the reason in `pending` (alef and the mock server skip files that start with `_`). An unknown key is an error, because a misspelled one would silently remove an assertion or a setting. A key that only a pending case may have states something that alef and the harness do not read. `behaviour` tells the harness what the handler does; `expected_response` is read by the test assertion only. Mirrors `Behaviour` and `Feature` in crates/spikard-e2e-http/src/behaviour.rs.",
   "type": "array",
   "items": {
     "$ref": "#/$defs/fixture"
@@ -34,6 +34,30 @@
         },
         "notes": {
           "type": "string"
+        },
+        "docs": {
+          "description": "The documentation snippet that alef renders from the case.",
+          "type": "object"
+        },
+        "skip": {
+          "description": "The languages that alef generates no test for, all of them if the list is missing.",
+          "type": "object",
+          "properties": {
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "background": {
+          "description": "Pending cases only. The state that background tasks or a cleanup leave behind, and the path that returns it.",
+          "type": "object"
         },
         "pending": {
           "description": "Why no suite runs the case. Required under fixtures/pending/, not allowed elsewhere.",
@@ -100,8 +124,35 @@
                 },
                 "middleware": {
                   "$ref": "#/$defs/middleware"
-                }
-              }
+                },
+                "body_schema": {},
+                "parameters": {
+                  "type": ["object", "null"],
+                  "properties": {
+                    "path": {},
+                    "query": {},
+                    "headers": {},
+                    "cookies": {},
+                    "body": {},
+                    "files": {}
+                  },
+                  "additionalProperties": false
+                },
+                "content_type": {},
+                "cors": {},
+                "dependencies": {},
+                "expected_types": {},
+                "handler_dependencies": {},
+                "health_check": {},
+                "injection_strategy": {},
+                "max_body_size": {},
+                "max_header_size": {},
+                "max_nesting_depth": {},
+                "max_uri_length": {},
+                "route_overrides": {},
+                "security": {}
+              },
+              "additionalProperties": false
             },
             "request": {
               "type": "object",
@@ -113,8 +164,29 @@
                 "path": {
                   "type": "string",
                   "pattern": "^/"
-                }
-              }
+                },
+                "headers": {
+                  "$ref": "#/$defs/headers"
+                },
+                "query_params": {
+                  "type": "object"
+                },
+                "cookies": {
+                  "$ref": "#/$defs/headers"
+                },
+                "content_type": {
+                  "type": "string"
+                },
+                "body": {},
+                "form_data": {
+                  "type": "object"
+                },
+                "cookie_attributes": {},
+                "data": {},
+                "files": {},
+                "query_string": {}
+              },
+              "additionalProperties": false
             },
             "expected_response": {
               "type": "object",
@@ -127,11 +199,29 @@
                 },
                 "headers": {
                   "$ref": "#/$defs/headers"
-                }
-              }
+                },
+                "body": {},
+                "body_partial": {},
+                "validation_errors": {
+                  "type": "array"
+                },
+                "cookies": {},
+                "dependency_resolution_order": {}
+              },
+              "additionalProperties": false
             }
-          }
+          },
+          "additionalProperties": false
         }
+      },
+      "additionalProperties": false,
+      "if": {
+        "not": {
+          "required": ["pending"]
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/active"
       },
       "dependentRequired": {
         "http": ["behaviour"],
@@ -164,6 +254,60 @@
           "required": ["channel"]
         }
       ]
+    },
+    "active": {
+      "description": "What a case that alef reads must not have: neither alef nor the harness looks at these keys.",
+      "propertyNames": {
+        "not": {
+          "enum": ["background"]
+        }
+      },
+      "properties": {
+        "http": {
+          "properties": {
+            "handler": {
+              "propertyNames": {
+                "not": {
+                  "enum": [
+                    "content_type",
+                    "cors",
+                    "dependencies",
+                    "expected_types",
+                    "handler_dependencies",
+                    "health_check",
+                    "injection_strategy",
+                    "max_body_size",
+                    "max_header_size",
+                    "max_nesting_depth",
+                    "max_uri_length",
+                    "route_overrides",
+                    "security"
+                  ]
+                }
+              }
+            },
+            "request": {
+              "propertyNames": {
+                "not": {
+                  "enum": [
+                    "cookie_attributes",
+                    "data",
+                    "files",
+                    "query_string"
+                  ]
+                }
+              }
+            },
+            "expected_response": {
+              "propertyNames": {
+                "not": {
+                  "enum": ["cookies", "dependency_resolution_order"]
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "method": {
       "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE"]

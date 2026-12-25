@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate every case under fixtures/ against fixtures/schema.json, and print how many there were.
 
-`uv run --no-project --with jsonschema==4.26.0 python scripts/fixtures/validate_corpus.py`
+`uv run --no-project --with jsonschema==4.26.0 python scripts/corpus/validate.py`
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def main(root: Path = REPO_ROOT) -> int:
     """Validate the tree and print the counts."""
     counts, problems = check_tree(root / "fixtures")
     if (root / "testing_data").exists():
-        problems.append("testing_data/ is a second fixture tree; run scripts/fixtures/merge_corpus.py --apply")
+        problems.append("testing_data/ is a second fixture tree; run scripts/corpus/merge.py --apply")
     for name, count in counts.items():
         print(f"{count:5} {name}")
     print(f"validated {len(counts)} files with {counts.total()} cases, {len(problems)} problems")

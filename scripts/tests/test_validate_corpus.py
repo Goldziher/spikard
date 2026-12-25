@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("validate_corpus", ROOT / "scripts/fixtures/validate_corpus.py")
+SPEC = importlib.util.spec_from_file_location("validate_corpus", ROOT / "scripts/corpus/validate.py")
 assert SPEC is not None and SPEC.loader is not None
 validate_corpus = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = validate_corpus
@@ -101,6 +101,38 @@ class ValidateCorpusTests(unittest.TestCase):
         found = self.problems()
         assert len(found) == 1
         assert found[0].startswith("sample.json[0].http.expected_response.status_code: ")
+
+    def test_should_find_an_unknown_key(self) -> None:
+        """alef ignores a key it does not know, so a wrong name would remove an assertion or a setting."""
+        for path, key in (
+            ((), "tag"),
+            (("http",), "response"),
+            (("http", "handler"), "schema"),
+            (("http", "handler", "parameters"), "queries"),
+            (("http", "request"), "params"),
+            (("http", "expected_response"), "text"),
+        ):
+            with self.subTest(key=key):
+                case = http_case()
+                target = case
+                for name in path:
+                    target = target.setdefault(name, {})
+                target[key] = {}
+                self.write("sample.json", [case])
+                found = self.problems()
+                assert len(found) == 1
+                assert f"'{key}' was unexpected" in found[0]
+
+    def test_should_allow_keys_that_alef_ignores_only_in_a_pending_case(self) -> None:
+        """An active case with such a key would look like it tests more than it does."""
+        case = http_case("b")
+        case["http"]["expected_response"]["cookies"] = {"session": {"max_age": 0}}
+        self.write("pending/_sample.json", [case | {"pending": "No suite reads the cookies."}])
+        assert self.problems() == []
+        self.write("sample.json", [case | {"id": "c"}])
+        found = self.problems()
+        assert len(found) == 1
+        assert found[0].startswith("sample.json[0].http.expected_response: 'cookies' ")
 
     def test_should_require_exactly_one_kind_of_case(self) -> None:
         """A case without a payload tests nothing."""
