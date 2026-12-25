@@ -62,8 +62,8 @@ user_owned = [
   # declaring a path `user_owned` freezes generated output and buys a green verify over a
   # binding that does not build. Deleted rather than re-declared. ~keep
   #
-  # App.java and Callable.java were listed here too and must never be: `user_owned` stops alef
-  # writing a path at all, so declaring a file alef genuinely generates freezes it. Both went
+  # App.java and Callable.java were once listed here while they held alef output. `user_owned` stops
+  # alef writing a path at all, so declaring a file alef genuinely generates freezes it. Both went
   # stale against the java service-registration template -- App.java's FFI descriptor lost the
   # `response_free` upcall the C export grew, so every route registration returned non-zero and
   # the whole java e2e suite answered 404. Silencing an orphan report by claiming ownership of
@@ -79,6 +79,11 @@ user_owned = [
   # asserted the canonical body, the harness served the frozen one, and the java suite failed one
   # test for months on a disagreement between two copies of the same fixture. If a path under
   # this heading is not a build manifest, it does not belong here. ~keep
+  # The Java service class is hand-written, unlike the frozen copy described above: alef has no
+  # template for the configuration, for start and stop or for a failing handler, and renders its class
+  # in a stage that calls no extension hook. A test in crates/spikard-alef-ext compares it with
+  # [[crates.services]]. ~keep
+  "packages/java/src/main/java/dev/spikard/App.java",
   # The Kotlin package is a hand-written extension module of the Java artifact. alef writes its own
   # service wrapper to this path in a stage that calls no extension hook. ~keep
   "packages/kotlin/src/main/kotlin/dev/spikard/App.kt",

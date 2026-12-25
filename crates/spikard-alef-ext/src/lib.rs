@@ -198,6 +198,9 @@ impl Extension for HttpExtension {
     /// [`emit::abi`]. For Go and C#, pass the destructor of a handler context to it; see
     /// [`emit::service_callers`].
     ///
+    /// For Java, let the configuration builder take the port as an `int`; see
+    /// [`emit::java::accept_int_port`].
+    ///
     /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
     ///
     /// # Errors
@@ -219,6 +222,7 @@ impl Extension for HttpExtension {
                 emit::ffi::transform(api, files)?;
                 emit::ffi_string::export_alloc_string(files)?;
             }
+            Language::Java => emit::java::accept_int_port(files)?,
             Language::Kotlin => emit::kotlin::drop_generated_bindings(files),
             Language::KotlinAndroid => emit::kotlin::share_value_method_mapper(files)?,
             Language::Go => {
