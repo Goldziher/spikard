@@ -15,21 +15,16 @@ pub fn extract_headers(headers: &axum::http::HeaderMap) -> HashMap<String, Strin
 
 /// Extract cookies from request headers
 ///
-/// Performance: Pre-allocates HashMap capacity based on estimated cookie count
-/// by counting semicolons in the cookie string (each cookie separated by "; ").
+/// An HTTP/2 client can send each cookie in a header of its own.
 pub fn extract_cookies(headers: &axum::http::HeaderMap) -> HashMap<String, String> {
-    let Some(cookie_str) = headers.get(axum::http::header::COOKIE).and_then(|h| h.to_str().ok()) else {
-        return HashMap::new();
-    };
-
-    let estimated_count = cookie_str.bytes().filter(|&b| b == b';').count() + 1;
-    let mut cookies = HashMap::with_capacity(estimated_count);
-
-    for cookie in cookie::Cookie::split_parse(cookie_str).flatten() {
-        cookies.insert(cookie.name().to_string(), cookie.value().to_string());
-    }
-
-    cookies
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(cookie::Cookie::split_parse)
+        .flatten()
+        .map(|cookie| (cookie.name().to_string(), cookie.value().to_string()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -102,6 +97,20 @@ mod tests {
 
         let result = extract_cookies(&headers);
         assert_eq!(result.get("session"), Some(&"abc123".to_string()));
+    }
+
+    #[test]
+    fn cookies_can_be_in_several_headers() {
+        let mut headers = HeaderMap::new();
+        headers.append("cookie", HeaderValue::from_static("session=abc"));
+        headers.append("cookie", HeaderValue::from_static("user=john; theme=dark"));
+
+        let result = extract_cookies(&headers);
+
+        assert_eq!(result.len(), 3);
+        assert_eq!(result["session"], "abc");
+        assert_eq!(result["user"], "john");
+        assert_eq!(result["theme"], "dark");
     }
 
     #[test]
