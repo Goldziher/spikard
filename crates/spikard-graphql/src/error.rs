@@ -122,7 +122,9 @@ impl GraphQLError {
     /// Convert error to HTTP status code
     ///
     /// Maps GraphQL error types to appropriate HTTP status codes:
-    /// - 400: Bad Request for request-handling errors (malformed HTTP request body)
+    /// - 400: Bad Request for request-handling errors. Only callers of `GraphQLHandler::handle_graphql` and
+    ///   `DynamicGraphQLHandler::handle` see it; the HTTP handlers answer a body that is not a GraphQL request
+    ///   with a problem that has the status 400, 413 or 422
     /// - 401: Unauthorized for authentication errors
     /// - 403: Forbidden for authorization errors
     /// - 429: Too Many Requests for rate limit errors

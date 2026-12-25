@@ -15,7 +15,7 @@ Validation is contract-first: JSON Schema shapes everything from handler signatu
 
 ## Error Model
 
-- Standardized error payloads with RFC 9457 alignment
-- Clear pointer paths to failing fields and a consistent status code strategy (400/422 for validation, 500 for unhandled errors)
+- An error is an RFC 9457 problem document with a stable `code`; see [HTTP Errors](../errors.md)
+- Clear pointer paths to failing fields and one status for each kind of failure: 422 when a request does not match its schema, 400 when its syntax is malformed, 500 for an unhandled failure
 
 For implementation notes and trade-offs, see [ADR 0003](../adr/0003-validation-and-fixtures.md).

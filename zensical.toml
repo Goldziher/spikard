@@ -54,7 +54,10 @@ nav = [
   { "CLI" = "cli/usage.md" },
   { "MCP Server" = "mcp.md" },
 
-  { "Migration" = [{ "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" }] },
+  { "Migration" = [
+    { "v0.15 → v0.16" = "migration/v0.15-to-v0.16.md" },
+    { "v0.18 → v0.19" = "migration/v0.18-to-v0.19.md" },
+  ] },
 
   { "Bindings" = [
     { "Python" = "reference/api-python.md" },
@@ -90,6 +93,7 @@ nav = [
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
     { "Errors" = "reference/errors.md" },
+    { "HTTP Errors" = "errors.md" },
   ] },
 
   { "Testing" = [{ "gRPC Fixtures" = "testing/grpc-fixtures.md" }] },

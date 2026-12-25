@@ -21,9 +21,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `ServerConfigBuilder::build` returns `Result<ServerConfig, ConfigError>`. `provide_value`, `provide_factory` and `provide` no longer panic on a duplicate key; `build` returns the first registration error.
 - The server logs one `info` event at startup, `server started`, with `server.address`, `server.port` and, when run through `App::run`, `route_count`. Route registration and SSE and WebSocket connection events moved from `info` to `debug` and use fields. `Server::run_with_route_count` is the direct equivalent.
 - The Hex package ships its Rust sources under `native/spikard_nif/src` instead of `lib`.
+- **Breaking:** every HTTP error that the server makes is an `application/problem+json` document with a registered `code`. This replaces empty and plain-text bodies, `{"error": ...}` and `{"detail": ...}`. [Migrating from v0.18 to v0.19](https://goldziher.github.io/spikard/migration/v0.18-to-v0.19/) lists the old shapes.
+- **Breaking:** `HandlerResult` fails with `spikard::HandlerError` instead of `(StatusCode, String)`.
+- **Breaking:** a 401 has one fixed detail and a `WWW-Authenticate` header; it no longer says which check failed. An invalid JWT configuration is a 500 `configuration_error`, and only the log says why.
+- **Breaking:** the body of a 500 from a handler or a hook, and `error.data.details` of a failed JSON-RPC call, no longer contain the text of the failure. The server logs it.
+- **Breaking:** a dependency that cannot be resolved is a 500 `dependency_error` without the cause; a failed factory answered 503 before.
+- **Breaking:** a binding handler that returns an invalid HTTP status, header name or header value answers 500 instead of 200 or a response without the header.
+- **Breaking:** the fallback of a router passed to `App::merge_axum_router` or `App::attach_axum_router` is not used. Attach a wildcard route instead.
+- **Breaking:** validation failures are in `ProblemDetails::errors`, not in `extensions["errors"]`; the JSON keeps the key `errors`. `ProblemDetails::with_extension("code", ..)` sets the `code` field.
+
+### Added
+
+- `ProblemCode`: the registry of problem codes with status, title and type URI. `ProblemDetails` carries `code` and `errors`.
+- `spikard_http::Error` (`spikard::HandlerError`), `BuildError` and `ServerError`.
 
 ### Fixed
 
+- A unary or server-streaming gRPC message over `max_message_size` answers 413 instead of 429.
+- Generated Rust JSON-RPC modules log the cause of a failed method instead of returning it to the client. They need the `tracing` crate.
 - JSON-RPC method handlers receive the `params` of their call as the request body (`body` and `raw_body`), for single calls and for each batch item. Before, every handler received an empty object.
 - `ServerConfigBuilder` keeps the dependencies registered before it was cloned; the next `provide*` call dropped them.
 - WebSocket message content and close reasons no longer reach the logs.
@@ -39,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** the Cargo features `di` (`spikard`, `spikard-core`, `spikard-http`), `wasm` (`spikard-http`) and `subscription` (`spikard-graphql`). `wasm` and `subscription` gated no code. GraphQL subscriptions are not supported.
 - **Breaking:** `RawResponse`, `StaticAsset` and the `bindings` modules of `spikard-core` and `spikard-http`. Nothing in Spikard used them. `spikard-core` no longer depends on `brotli` or `flate2`.
 - **Breaking:** `spikard_http::Server::init_logging`. The library no longer installs a `tracing` subscriber; the application does.
+- **Breaking:** the `ProblemDetails::TYPE_*` constants (use `ProblemCode::type_uri`) and `ProblemDetails::internal_server_error_debug`.
 - The `SPIKARD_WS_TRACE` environment variable. WebSocket frames are `trace` events with a kind and a size.
 - The Ruby gem no longer ships `spikard/service_http_additions.rb`, which nothing loaded and which defined methods on `Object`.
 

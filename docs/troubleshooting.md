@@ -761,10 +761,11 @@ end
 
 ```json
 {
-  "type": "https://goldziher.github.io/spikard/errors/authentication-error",
+  "type": "https://goldziher.github.io/spikard/errors/unauthorized",
   "title": "Unauthorized",
   "status": 401,
-  "detail": "Invalid or expired authentication token"
+  "detail": "The credentials are missing or invalid",
+  "code": "unauthorized"
 }
 ```
 
@@ -824,10 +825,11 @@ const response = await fetch("/api/users", {
 
 ```json
 {
-  "type": "https://goldziher.github.io/spikard/errors/bad-request",
-  "title": "Request Entity Too Large",
+  "type": "https://goldziher.github.io/spikard/errors/payload-too-large",
+  "title": "Payload Too Large",
   "status": 413,
-  "detail": "Request body exceeds maximum size of 1MB"
+  "detail": "The request body exceeds the limit of 1048576 bytes",
+  "code": "payload_too_large"
 }
 ```
 
@@ -867,10 +869,11 @@ async def import_data(rows: Body[list]) -> dict:
 
 ```json
 {
-  "type": "https://goldziher.github.io/spikard/errors/internal-server-error",
-  "title": "Gateway Timeout",
-  "status": 504,
-  "detail": "Handler execution exceeded timeout of 30s"
+  "type": "https://goldziher.github.io/spikard/errors/request-timeout",
+  "title": "Request Timeout",
+  "status": 408,
+  "detail": "The request did not complete within the time limit",
+  "code": "request_timeout"
 }
 ```
 
