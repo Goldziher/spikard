@@ -1,0 +1,75 @@
+name: Prepare Swift Bundle
+
+# ~keep Run this on the release branch before the tag exists. SwiftPM reads the checksum of the bundle from the tagged
+# ~keep Package.swift, so the bundle is built first, its checksum is committed, and publish.yaml releases this same file.
+# ~keep docs/contributing/releasing.md has the steps.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-prepare-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+jobs:
+  swift-bundle:
+    name: Build the Swift artifact bundle
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python=3.14
+      - name: Read the version
+        id: version
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          python3 scripts/ci/release/swift_bundle.py status --version "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: xberg-io/actions/setup-rust@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          toolchain: "1.99.1"
+      - uses: xberg-io/actions/build-swift-artifactbundle@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        id: bundle
+        with:
+          crate-name: spikard-swift
+          artifact-name: Spikard-rs
+          output-dir: dist/swift
+          include-macos-x86_64: "false"
+          include-ios-x86_64: "false"
+          receipt-version: ${{ steps.version.outputs.version }}
+      - name: Attest the bundle
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.bundle.outputs.bundle-zip }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # ~keep publish.yaml finds the bundle by this name.
+          name: swift-bundle-${{ steps.version.outputs.version }}-${{ steps.bundle.outputs.checksum }}
+          path: |
+            ${{ steps.bundle.outputs.bundle-zip }}
+            ${{ steps.bundle.outputs.receipt }}
+          if-no-files-found: error
+          retention-days: 90
+      - name: Print the next step
+        env:
+          CHECKSUM: ${{ steps.bundle.outputs.checksum }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "Commit the result of this command to the release branch:"
+            echo
+            echo "    python3 scripts/ci/release/swift_bundle.py pin --version $VERSION --checksum $CHECKSUM"
+          } >> "$GITHUB_STEP_SUMMARY"
