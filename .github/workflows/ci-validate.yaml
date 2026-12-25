@@ -4,42 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - ".github/**"
-      - "poly.toml"
-      - "mise.toml"
-      - "mise.lock"
-      - "mise-tasks/**"
-      - "toolchains.toml"
-      - ".ai-rulez/**"
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "biome.json"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/**"
-      - "poly.toml"
-      - "mise.toml"
-      - "mise.lock"
-      - "mise-tasks/**"
-      - "toolchains.toml"
-      - ".ai-rulez/**"
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "biome.json"
 
 concurrency:
   group: ci-validate-${{ github.event.pull_request.number || github.ref }}
@@ -57,8 +23,61 @@ permissions:
   contents: read
 
 jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      validate: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.validate }}
+      adr: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.adr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            validate:
+              - ".github/**"
+              - "poly.toml"
+              - "mise.toml"
+              - "mise.lock"
+              - "mise-tasks/**"
+              - "toolchains.toml"
+              - ".ai-rulez/**"
+              - "alef.toml"
+              - "spikard-http.toml"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "pyproject.toml"
+              - "uv.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "biome.json"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/**"
+              - "scripts/tests/**"
+            adr:
+              - "docs/adr/**"
+              - ".adrlint.toml"
+              - "adrlint.lock"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-validate.yaml"
+
   validate:
     name: Validate generated files and workflow syntax
+    needs: changes
+    if: needs.changes.outputs.validate == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -169,3 +188,51 @@ jobs:
 
       - name: Lint (poly)
         run: mise run lint
+
+  adr:
+    name: ADR log
+    needs: changes
+    if: needs.changes.outputs.adr == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: github:Goldziher/adrlint
+
+      - name: Lint the ADR log and check its lock
+        run: mise run adr:check
+
+  workflows:
+    name: Workflow policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python uv
+
+      - name: Check action pins, job timeouts and ci-ok aggregates
+        run: mise run ci:workflows:check
+
+  # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
+  # ~keep fails when one is missing.
+  ci-ok:
+    name: ci-ok (validate)
+    if: always()
+    needs: [changes, validate, adr, workflows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py

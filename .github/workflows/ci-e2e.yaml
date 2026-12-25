@@ -4,34 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "fixtures/**"
-      - "crates/**"
-      - "packages/**"
-      - "e2e/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - "mise-tasks/**"
-      - ".github/workflows/ci-e2e.yaml"
   pull_request:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "fixtures/**"
-      - "crates/**"
-      - "packages/**"
-      - "e2e/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - "mise-tasks/**"
-      - ".github/workflows/ci-e2e.yaml"
 
 concurrency:
   group: ci-e2e-${{ github.event.pull_request.number || github.ref }}
@@ -50,10 +24,54 @@ permissions:
   contents: read
 
 jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      e2e: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            e2e:
+              - "alef.toml"
+              - "spikard-http.toml"
+              - "fixtures/**"
+              - "crates/**"
+              - "packages/**"
+              - "e2e/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "mise.toml"
+              - "mise.lock"
+              - "mise-tasks/**"
+              - "pyproject.toml"
+              - "uv.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-e2e.yaml"
+
   e2e:
     name: ${{ matrix.language }}
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.timeout-minutes || 60 }}
+    # ~keep The slowest Linux leg takes 25 minutes without a cache. The limit does not bound the wait for a macOS runner.
+    timeout-minutes: ${{ matrix.timeout-minutes || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +90,7 @@ jobs:
             os: ubuntu-24.04
           - language: elixir
             os: ubuntu-latest
-            timeout-minutes: 90
+            timeout-minutes: 60
           - language: go
             os: ubuntu-latest
             mise-tools: go
@@ -87,6 +105,7 @@ jobs:
             os: ubuntu-latest
           - language: swift
             os: macos-26
+            timeout-minutes: 60
           - language: zig
             os: ubuntu-latest
           - language: wasm
@@ -240,3 +259,19 @@ jobs:
 
       - name: Run generated E2E suites
         run: mise run ${{ matrix.language }}:e2e
+
+  # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
+  # ~keep fails when one is missing.
+  ci-ok:
+    name: ci-ok (e2e)
+    if: always()
+    needs: [changes, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py

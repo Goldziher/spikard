@@ -1,0 +1,76 @@
+name: Advisories
+
+# ~keep An advisory can appear without a commit, so the check that ci-rust.yaml runs on pull requests also runs daily.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: cargo-deny
+
+      - name: Install the pinned Rust toolchain
+        run: mise run rust:install
+
+      - name: Check advisories, bans, licenses and sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mise run rust:deny 2>&1 | tee "$RUNNER_TEMP/deny.log"
+
+      - name: Open an issue for a new advisory
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "fix(core): resolve the advisories cargo deny reports"
+        run: |
+          set -euo pipefail
+          advisories="$(grep -oE 'RUSTSEC-[0-9]{4}-[0-9]{4}' "$RUNNER_TEMP/deny.log" | sort -u || true)"
+          if [ -z "$advisories" ]; then
+            echo "::notice::The run failed without naming an advisory; no issue filed"
+            exit 0
+          fi
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+            --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing is already open"
+            exit 0
+          fi
+          list="$(sed 's#.*#- [&](https://rustsec.org/advisories/&.html)#' <<<"$advisories")"
+          body="## Problem
+
+          The scheduled \`mise run rust:deny\` failed: $RUN_URL
+
+          $list
+
+          ## Proposed change
+
+          Update the affected crate. When no fixed release exists, add an ignore entry to \`deny.toml\` with a reason and a review date.
+
+          ## Acceptance criteria
+
+          - [ ] \`mise run rust:deny\` passes on \`main\`.
+
+          ## References
+
+          - ADR 0030, ADR 0036"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --milestone "v1.0.0" \
+            --label "type: fix" --label "priority: p0" --label "area: security" --label "area: core" --label "rust"

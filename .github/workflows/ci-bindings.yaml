@@ -4,28 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "crates/**"
-      - "packages/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-bindings.yaml"
   pull_request:
     branches: [main]
-    paths:
-      - "alef.toml"
-      - "spikard-http.toml"
-      - "crates/**"
-      - "packages/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "mise.toml"
-      - "mise.lock"
-      - ".github/workflows/ci-bindings.yaml"
 
 concurrency:
   group: ci-bindings-${{ github.event.pull_request.number || github.ref }}
@@ -44,10 +24,62 @@ permissions:
   contents: read
 
 jobs:
+  # ~keep Paths are filtered here and not on the trigger: a workflow that `on.paths` skips reports no check, so
+  # ~keep a required ci-ok would stay pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    # ~keep Name each output after the job it filters: ci_ok.py accepts a skipped job only when its output is "false".
+    outputs:
+      bindings: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bindings }}
+      audit: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.audit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            bindings:
+              - "alef.toml"
+              - "spikard-http.toml"
+              - "crates/**"
+              - "packages/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "mise.toml"
+              - "mise.lock"
+              - "pyproject.toml"
+              - "uv.lock"
+              - "package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bindings.yaml"
+            audit:
+              - "**/pyproject.toml"
+              - "uv.lock"
+              - "**/package.json"
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "mise.toml"
+              - "mise.lock"
+              - "scripts/ci/python/ci_ok.py"
+              - ".github/workflows/ci-bindings.yaml"
+
   bindings:
     name: ${{ matrix.language }}
+    needs: changes
+    if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # ~keep The Linux legs take at most 7 minutes without a cache. The limit does not bound the wait for a macOS runner.
+    timeout-minutes: ${{ matrix.language == 'swift' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -221,3 +253,40 @@ jobs:
       - name: Run binding check
         if: matrix.language != 'swift'
         run: ${{ matrix.command }}
+
+  audit:
+    name: Dependency audit
+    needs: changes
+    if: needs.changes.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup mise
+        uses: xberg-io/actions/setup-mise@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
+        with:
+          tools: python uv node pnpm
+
+      - name: Audit Python dependencies
+        run: mise run python:audit
+
+      - name: Audit Node.js dependencies
+        if: ${{ !cancelled() }}
+        run: mise run node:audit
+
+  # ~keep The required status check of this workflow. Add every new job to `needs`; `mise run ci:workflows:check`
+  # ~keep fails when one is missing.
+  ci-ok:
+    name: ci-ok (bindings)
+    if: always()
+    needs: [changes, bindings, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require every job to succeed or be filtered out
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/python/ci_ok.py
