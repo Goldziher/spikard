@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Spikard\Php\RouteBuilder;
+use Spikard\Php\ServerConfig;
 
 /**
  * Ergonomic typed-handler application layer for Spikard.
@@ -26,7 +27,23 @@ final class App
     /** @var list<array{string, list<RouteBuilder>, callable}> */
     private array $registrations = [];
 
+    private ?ServerConfig $config = null;
+
     public function __construct() {}
+
+    /**
+     * Set the server configuration. The server uses its defaults without it.
+     *
+     * PHP serves requests on one thread, so `workers` must be 1.
+     *
+     * Usage:
+     *   $app->config(ServerConfig::from_json('{"port": 9000}'));
+     */
+    public function config(ServerConfig $config): self
+    {
+        $this->config = $config;
+        return $this;
+    }
 
     // =========================================================================
     // HTTP verb methods
@@ -119,10 +136,15 @@ final class App
 
     /**
      * Run the HTTP server (binds 127.0.0.1:8000 by default).
+     *
+     * @throws \Exception  When the configuration is invalid or the server cannot start.
      */
     public function run(): void
     {
-        app_run($this->registrations);
+        app_run(
+            $this->registrations,
+            $this->config === null ? null : app_config_json($this->config),
+        );
     }
 
     // =========================================================================
@@ -144,7 +166,7 @@ final class App
         array $options = [],
     ): self
     {
-        $builder = RouteBuilder::new($method, $path);
+        $builder = new RouteBuilder($method, $path);
 
         if ($dtoClass !== null) {
             $schema = self::deriveJsonSchema($dtoClass);
