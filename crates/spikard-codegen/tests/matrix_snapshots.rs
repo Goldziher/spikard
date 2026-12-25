@@ -7,7 +7,8 @@
 //!
 //! To add an input, move it from [`INPUTS_WITHOUT_BACK_END`] to [`INPUTS`] with its front end, its back
 //! ends and documents that reach every line of its templates. `tests/documents` has documents for the
-//! lines that those in `testing_data` do not reach.
+//! lines that those in `testing_data` do not reach. `openapi_backends` compares the projects with
+//! credentials, because the tests of the packages read them.
 
 mod golden;
 
@@ -34,7 +35,7 @@ struct Input {
     documents: &'static [&'static str],
 }
 
-const INPUTS: [Input; 2] = [
+const INPUTS: &[Input] = &[
     Input {
         name: "openapi_3_0",
         format: SpecFormat::OpenApi,
@@ -57,6 +58,7 @@ const INPUTS: [Input; 2] = [
         documents: &[
             "../../testing_data/openapi_schemas/constructs_3_1.yaml",
             "../../testing_data/openapi_schemas/reference_3_1.yaml",
+            "../../testing_data/openapi_schemas/unions_3_1.yaml",
             "tests/documents/branches_3_1.yaml",
             "tests/documents/no_operations_3_1.yaml",
         ],
@@ -64,7 +66,7 @@ const INPUTS: [Input; 2] = [
 ];
 
 /// Guaranteed inputs that this crate does not generate projects for yet.
-const INPUTS_WITHOUT_BACK_END: [&str; 2] = ["asyncapi_3_0", "openrpc"];
+const INPUTS_WITHOUT_BACK_END: &[&str] = &["asyncapi_3_0", "openrpc"];
 
 /// A guaranteed language, and its back ends by the directory of their snapshots.
 struct Language {
@@ -122,7 +124,7 @@ impl Input {
 
 /// Compare the cells of `language` with their snapshots.
 fn assert_cells(language: &Language) {
-    for input in &INPUTS {
+    for input in INPUTS {
         let mut cell = Files::new();
         for (directory, backend) in language.backends {
             // Below the directory of the language, there is one for each of several back ends.
@@ -166,7 +168,7 @@ fn every_guaranteed_cell_has_snapshots_or_no_back_end() {
     let inputs: BTreeSet<&str> = INPUTS
         .iter()
         .map(|input| input.name)
-        .chain(INPUTS_WITHOUT_BACK_END)
+        .chain(INPUTS_WITHOUT_BACK_END.iter().copied())
         .collect();
     assert_eq!(inputs.len() * LANGUAGES.len(), GUARANTEED_CELLS);
 
@@ -194,12 +196,17 @@ fn every_guaranteed_cell_has_snapshots_or_no_back_end() {
 /// The comparison itself: one other character, a missing file and a file too many are differences.
 #[test]
 fn a_change_of_one_character_is_reported_for_every_back_end() {
-    let [_, input] = &INPUTS;
-    for (name, backend) in LANGUAGES.iter().flat_map(|language| language.backends) {
+    let backends = || LANGUAGES.iter().flat_map(|language| language.backends);
+    for (input, (name, backend)) in INPUTS
+        .iter()
+        .flat_map(|input| backends().map(move |backend| (input, backend)))
+    {
         let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join("matrix_snapshots")
+            .join(input.name)
             .join(name);
-        let files = input.files(*backend, "tests/documents/branches_3_1.yaml");
+        let document = input.documents.first().expect("a document");
+        let files = input.files(*backend, document);
         update(&directory, &files);
         assert_eq!(differences(&directory, &files), Vec::<String>::new());
 
