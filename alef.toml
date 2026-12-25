@@ -113,9 +113,7 @@ csharp = "record"
 extra_paths = []
 
 [workspace.opaque_types]
-# not attempt to model the parameterised type as a `#[wasm_bindgen]` class.
-Request = "axum::http::Request<axum::body::Body>"
-RequestData = "spikard_http::handler_trait::RequestData"
+RequestData = "spikard_core::request_data::RequestData"
 HandlerResult = "spikard_http::handler_trait::HandlerResult"
 
 [workspace.poly]
@@ -318,7 +316,7 @@ axum = { version = "0.8", default-features = false }
 
 [crates.ruby]
 gem_name = "spikard"
-exclude_types = ["HandlerResult", "Request", "RequestData"]
+exclude_types = ["HandlerResult", "RequestData"]
 
 [crates.ruby.extra_dependencies]
 spikard-core = { path = "../../../../../crates/spikard-core" }
@@ -350,7 +348,7 @@ nif_targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",
 ]
-exclude_types = ["UploadFile", "TestClient", "HandlerResult", "Request", "RequestData"]
+exclude_types = ["UploadFile", "TestClient", "HandlerResult", "RequestData"]
 
 [crates.elixir.extra_dependencies]
 spikard-core = { path = "../../../../crates/spikard-core" }
@@ -375,7 +373,6 @@ exclude_types = [
   "ResponseSnapshot",
   "RouteBuilder",
   "SnapshotError",
-  "SseEvent",
   "SseEventProducer",
   "StaticFilesConfig",
   "WebSocketHandler",
@@ -551,7 +548,7 @@ dispatch_method = "call"
 is_async = true
 wire_request_type = "RequestData"
 wire_response_type = "Response"
-dispatch_extra_params = ["_request: spikard::Request<spikard::Body>"]
+dispatch_extra_params = []
 wire_param_name = "request_data"
 dispatch_return_type = "spikard::HandlerResult"
 response_adapter = "spikard::handler_result_from_response"
@@ -597,7 +594,6 @@ methods = [
   "Route.from_metadata",
   "Route.with_jsonrpc_method",
   "Response.with_status",
-  "SseEvent.with_type",
   "TestClient.from_router",
   "TestClient.http_server",
   "WebSocketConnection.new",
@@ -645,7 +641,6 @@ types = [
   "ErrorMapper",
   "FactoryDependency",
   "FactoryDependencyBuilder",
-  "HandlerResponse",
   "HandlerResult",
   "LifecycleHooks",
   "LifecycleHooksBuilder",
@@ -678,6 +673,24 @@ types = [
   "TargetLifecycleHooks",
   "NativeLifecycleHook",
   "LocalLifecycleHook",
+  "BodyError",
+  "ByteSender",
+  "ByteStream",
+  "ConnectionClosed",
+  "EventSender",
+  "EventStream",
+  "HandlerCapabilities",
+  "HandlerCapabilitiesBuilder",
+  "HttpResponse",
+  "InvalidCookie",
+  "InvalidSseField",
+  "RequestDataBuilder",
+  "ResponseBody",
+  "SameSite",
+  "SetCookie",
+  "SseEvent",
+  "StreamError",
+  "TrySendError",
 ]
 functions = [
   "request_hook",
