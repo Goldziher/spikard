@@ -6,7 +6,8 @@ fn entrypoint_arguments(ruby: &Ruby, args: &[Value]) -> Result<(spikard::App, Va
     let (registrations,) = args.required;
     let (config,) = args.optional;
     let app = spikard::App::new();
-    let app = match config {
+    // An argument passed as `nil` arrives as `Some(nil)`; only an omitted one is `None`.
+    let app = match config.filter(|config| !config.is_nil()) {
         Some(config) => app.config(server_config(ruby, config)?),
         None => app,
     };
