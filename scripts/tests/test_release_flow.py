@@ -250,6 +250,8 @@ class ReleaseFlowTests(unittest.TestCase):
             ('"release-gems-*"', '"release-ruby-*"', check_release_flow.REHEARSAL),
             ('"release-php-linux-x86_64-php8.4"', '"release-php8.4-linux"', check_release_flow.REHEARSAL),
             ("name: release-dart", "name: release-pub", "publish-pubdev.yaml"),
+            ("name: plugin-archive\n          path: |", "name: plugins\n          path: |", check_release_flow.PLUGINS),
+            ("name: plugin-archive\n          path: dist", "name: release-npm\n", check_release_flow.PLUGINS),
         ):
             with self.subTest(new=new, file=file):
                 self.assert_rejects(old, new, ", which no job uploads", file)

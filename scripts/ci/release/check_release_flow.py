@@ -22,7 +22,8 @@ For release-rehearsal.yaml:
    the report waits for every other job.
 
 For all of them:
-9. publish.yaml uploads every artifact that a job downloads. download-artifact accepts a pattern that matches nothing.
+9. publish.yaml uploads every artifact that a job downloads; plugin-artifacts.yaml uploads its own. download-artifact
+   accepts a pattern that matches nothing.
 
 Prints what was examined, and exits 1 when a rule is broken or when nothing was examined.
 """
@@ -238,9 +239,12 @@ def check_downloads(root: Path) -> tuple[int, list[str]]:
     if not (directory / PUBLISH).is_file():
         return 0, []
     publish = yaml.safe_load((directory / PUBLISH).read_text(encoding="utf-8"))["jobs"]
-    uploaded = {artifact for _, artifact in artifact_names(publish, ("actions/upload-artifact@",))}
-    for file in sorted({*directory.glob("publish*.yaml"), *directory.glob(REHEARSAL)}):
+    others = (*directory.glob(REHEARSAL), *directory.glob(PLUGINS))
+    for file in sorted({*directory.glob("publish*.yaml"), *others}):
         jobs = yaml.safe_load(file.read_text(encoding="utf-8"))["jobs"]
+        # The other workflows read the artifacts of a run of publish.yaml. ~keep
+        source = jobs if file.name == PLUGINS else publish
+        uploaded = {artifact for _, artifact in artifact_names(source, ("actions/upload-artifact@",))}
         for name, artifact in artifact_names(jobs, DOWNLOADERS):
             downloads += 1
             if not any(overlap(artifact, upload) for upload in uploaded):
