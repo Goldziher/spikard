@@ -1,7 +1,7 @@
 //! Go (cgo) emission for HTTP extension: the ergonomic `app.go` layer.
 
 use crate::config::HttpExtensionConfig;
-use crate::emit::go_native;
+use crate::emit::{go_native, go_server};
 use alef::core::backend::GeneratedFile;
 use alef::core::hash::{CommentStyle, header};
 use alef::core::ir::ApiSurface;
@@ -56,12 +56,13 @@ fn render(env: &Environment<'static>, name: &str, ctx: minijinja::Value) -> Stri
         .unwrap_or_default()
 }
 
-/// Emit the ergonomic Go `app.go` and the native archive list `cmd/setup` reads.
+/// Emit the ergonomic Go `app.go`, the low-level `server.go` and the native archive list `cmd/setup` reads.
 ///
 /// # Errors
 ///
-/// Returns an error if `[go_native]` in `spikard-http.toml` is missing or invalid.
-pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
+/// Returns an error if `[go_native]` in `spikard-http.toml` is missing or invalid, or if the API surface
+/// does not have the service `server.go` wraps.
+pub fn emit(api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<GeneratedFile>> {
     let env = make_env();
 
     let mut files = vec![GeneratedFile {
@@ -70,6 +71,7 @@ pub fn emit(_api: &ApiSurface, cfg: &HttpExtensionConfig) -> Result<Vec<Generate
         generated_header: true,
     }];
     files.extend(go_native::emit(&env, cfg)?);
+    files.extend(go_server::emit(api)?);
     Ok(files)
 }
 

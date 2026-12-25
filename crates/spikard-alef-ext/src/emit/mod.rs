@@ -7,6 +7,7 @@ pub mod ffi;
 pub mod ffi_string;
 pub mod go;
 pub mod go_native;
+pub mod go_server;
 pub mod java;
 pub mod jni;
 pub mod kotlin;
