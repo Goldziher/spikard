@@ -140,11 +140,12 @@ impl JsonRpcRouter {
                     id,
                 ));
             }
-            Err(e) => {
+            Err(error) => {
+                tracing::error!(%error, "failed to look up a JSON-RPC method");
                 let id = request.id.unwrap_or(Value::Null);
                 return JsonRpcResponseType::Error(JsonRpcErrorResponse::error(
                     error_codes::INTERNAL_ERROR,
-                    format!("Internal error: {}", e),
+                    "Internal error",
                     id,
                 ));
             }
