@@ -11,8 +11,11 @@
 //! - `jwks`, off by default: fetches the public keys of a JWT issuer from the URL in
 //!   [`JwtKeySource::Jwks`]. It has no effect when the target is `wasm32`. Without it, a JWKS key
 //!   source is an error when the router is built.
+//! - `unstable-grpc`, off by default: adds the module `grpc` and `RouterBuilder::grpc`, which serve gRPC
+//!   services. This is a preview: it can change in any release. It has no effect when the target is
+//!   `wasm32`.
 //!
-//! The server, gRPC, SSE, WebSocket, background task and testing modules are left out only when the
+//! The server, SSE, WebSocket, background task and testing modules are left out only when the
 //! target is `wasm32`.
 
 pub mod asyncapi;
@@ -25,7 +28,7 @@ mod connection;
 pub mod cors;
 pub mod di_handler;
 pub mod error;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "unstable-grpc", not(target_arch = "wasm32")))]
 pub mod grpc;
 pub mod handler_trait;
 pub mod jsonrpc;
@@ -68,8 +71,6 @@ pub use di_handler::DependencyInjectingHandler;
 #[cfg(not(target_arch = "wasm32"))]
 pub use error::ServerError;
 pub use error::{BuildError, ConfigError, Error};
-#[cfg(not(target_arch = "wasm32"))]
-pub use grpc::GrpcConfig;
 pub use handler_trait::{
     Handler, HandlerCapabilities, HandlerCapabilitiesBuilder, HandlerResult, RequestData, StaticResponse,
     StaticResponseHandler, ValidatedParams,

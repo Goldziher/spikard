@@ -171,9 +171,6 @@ pub struct ServerConfig {
     pub openapi: Option<crate::openapi::OpenApiConfig>,
     /// JSON-RPC configuration
     pub jsonrpc: Option<crate::jsonrpc::JsonRpcConfig>,
-    /// gRPC configuration
-    #[cfg(not(target_arch = "wasm32"))]
-    pub grpc: Option<crate::grpc::GrpcConfig>,
     /// Lifecycle hooks for request/response processing
     #[serde(skip)]
     #[cfg_attr(alef, alef(skip))]
@@ -235,8 +232,6 @@ impl Default for ServerConfig {
             asyncapi: None,
             openapi: None,
             jsonrpc: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            grpc: None,
             lifecycle_hooks: None,
             #[cfg(not(target_arch = "wasm32"))]
             background_tasks: BackgroundTaskConfig::default(),

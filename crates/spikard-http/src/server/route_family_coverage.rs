@@ -1,8 +1,10 @@
 //! Every route family is behind authentication, the rate limit, the timeout and the body limit (ADR 0028).
 
 use super::route_table::RouteFamily;
-use crate::grpc::framing::encode_grpc_message;
-use crate::grpc::{GrpcHandler, GrpcHandlerResult, GrpcRegistry, GrpcRequestData, GrpcResponseData, RpcMode};
+#[cfg(feature = "unstable-grpc")]
+use crate::grpc::{
+    GrpcConfig, GrpcHandler, GrpcHandlerResult, GrpcRequestData, GrpcResponseData, GrpcService, RpcMode,
+};
 use crate::lifecycle::{HookError, HookOutcome, request_hook, response_hook};
 use crate::{
     ApiKeyConfig, Error, Handler, HandlerResult, HttpResponse, JsonRpcConfig, JsonRpcMethodInfo, LifecycleHooks,
@@ -16,7 +18,6 @@ use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderValue, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use bytes::Bytes;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::future::Future;
@@ -58,8 +59,10 @@ impl WebSocketHandler for SilentSocket {
     }
 }
 
+#[cfg(feature = "unstable-grpc")]
 struct GrpcEcho;
 
+#[cfg(feature = "unstable-grpc")]
 impl GrpcHandler for GrpcEcho {
     fn call(&self, request: GrpcRequestData) -> Pin<Box<dyn Future<Output = GrpcHandlerResult> + Send + '_>> {
         Box::pin(async move {
@@ -73,6 +76,21 @@ impl GrpcHandler for GrpcEcho {
     fn service_name(&self) -> &str {
         "test.Echo"
     }
+}
+
+#[cfg(feature = "unstable-grpc")]
+fn echo_service() -> GrpcService {
+    GrpcService::new("test.Echo")
+        .and_then(|service| service.method("Echo", RpcMode::Unary, Arc::new(GrpcEcho)))
+        .expect("valid names")
+}
+
+/// Every family that this build can serve.
+fn families() -> impl Iterator<Item = RouteFamily> {
+    RouteFamily::ALL
+        .iter()
+        .copied()
+        .filter(|family| cfg!(feature = "unstable-grpc") || *family != RouteFamily::Grpc)
 }
 
 /// An application with a route of every family. `config` has the setting to test.
@@ -108,8 +126,6 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
         ..Route::default()
     };
     let response = StaticResponseHandler::from_parts(200, "from the static response", None, Vec::new());
-    let mut services = GrpcRegistry::new();
-    services.register("test.Echo", "Echo", Arc::new(GrpcEcho), RpcMode::Unary);
 
     let mut builder = RouterBuilder::new(config);
     builder
@@ -122,8 +138,9 @@ fn application(config: ServerConfig, files: &Path) -> AxumRouter {
         .websocket(WebSocketRoute::new("/socket", |_: WebSocketContext| async {
             Ok(SilentSocket)
         }))
-        .attach(AxumRouter::new().route("/attached", get(|| async { "from the attached router" })))
-        .grpc(Arc::new(services));
+        .attach(AxumRouter::new().route("/attached", get(|| async { "from the attached router" })));
+    #[cfg(feature = "unstable-grpc")]
+    builder.grpc(echo_service(), GrpcConfig::default());
     builder.build().expect("the application builds").into_router()
 }
 
@@ -147,7 +164,8 @@ fn request(family: RouteFamily) -> Request<Body> {
             .body(Body::empty()),
         RouteFamily::Attached => get("/attached"),
         RouteFamily::Grpc => {
-            let message = encode_grpc_message(Bytes::from_static(b"from the call")).expect("a small message");
+            // An uncompressed message, after its length of 13 bytes. ~keep
+            let message: &[u8] = b"\x00\x00\x00\x00\x0dfrom the call";
             Request::post("/test.Echo/Echo")
                 .header(CONTENT_TYPE, "application/grpc")
                 .body(Body::from(message))
@@ -232,7 +250,7 @@ async fn assert_answer(family: RouteFamily, response: Response) -> &'static str 
 /// Assert that the number of families that a test covered is the number of families there are.
 fn assert_complete(covered: &HashSet<RouteFamily>) {
     assert!(!covered.is_empty());
-    assert_eq!(covered.len(), RouteFamily::ALL.len());
+    assert_eq!(covered.len(), families().count());
 }
 
 /// Without this, a request that reaches no endpoint would pass the tests of the limits.
@@ -241,7 +259,7 @@ async fn an_accepted_request_reaches_the_endpoint_of_its_family() {
     let files = files();
     let mut covered = HashSet::new();
     let mut markers = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let response = send(&application(protected(), files.path()), with_key(request(family))).await;
 
         markers.insert(assert_answer(family, response).await);
@@ -256,7 +274,7 @@ async fn every_family_needs_the_credentials_of_the_server() {
     let files = files();
     let router = application(protected(), files.path());
     let mut covered = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let response = send(&router, request(family)).await;
 
         assert_problem(family, response, StatusCode::UNAUTHORIZED, "unauthorized").await;
@@ -273,7 +291,7 @@ async fn every_family_takes_a_token_of_the_rate_limit() {
         ..ServerConfig::default()
     };
     let mut covered = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let router = application(config.clone(), files.path());
 
         let first = send(&router, request(family)).await;
@@ -327,7 +345,7 @@ async fn every_family_has_the_response_hooks_once() {
     };
     let router = application(config, files.path());
     let mut covered = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let response = send(&router, request(family)).await;
 
         assert_eq!(response.headers().get_all("x-signed").iter().count(), 1, "{family:?}");
@@ -373,7 +391,7 @@ async fn every_family_has_the_timeout() {
     };
     let router = application(config, files.path());
     let mut covered = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let response = send(&router, request(family)).await;
 
         assert_problem(family, response, StatusCode::REQUEST_TIMEOUT, "request_timeout").await;
@@ -391,7 +409,7 @@ async fn every_family_has_the_body_limit() {
     };
     let router = application(config, files.path());
     let mut covered = HashSet::new();
-    for &family in RouteFamily::ALL {
+    for family in families() {
         let response = send(&router, oversized(request(family))).await;
 
         assert_problem(family, response, StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large").await;
@@ -401,6 +419,7 @@ async fn every_family_has_the_body_limit() {
 }
 
 /// The path of a call can match a route of the application that is public.
+#[cfg(feature = "unstable-grpc")]
 #[tokio::test]
 async fn a_grpc_call_does_not_get_the_policy_of_a_route_with_its_path() {
     let config = ServerConfig {
@@ -411,13 +430,11 @@ async fn a_grpc_call_does_not_get_the_policy_of_a_route_with_its_path() {
         path: "/{service}/{method}".to_string(),
         ..Route::default()
     };
-    let mut services = GrpcRegistry::new();
-    services.register("test.Echo", "Echo", Arc::new(GrpcEcho), RpcMode::Unary);
     let mut builder = RouterBuilder::new(config);
     builder
         .route(route, RouteMetadata::default(), Arc::new(UserHandler))
         .expect("a valid path")
-        .grpc(Arc::new(services));
+        .grpc(echo_service(), GrpcConfig::default());
     let router = builder.build().expect("the application builds").into_router();
 
     let public = Request::get("/test.Echo/Echo").body(Body::empty()).expect("a request");

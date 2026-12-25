@@ -4,6 +4,8 @@ use super::idle::{WriteLimit, WriteStall};
 use super::shutdown::{Outcome, ServerDrain, ServerHandle, ServerState, Shutdown, StopSignals};
 use crate::config::ServerLimits;
 use crate::error::ServerError;
+#[cfg(feature = "unstable-grpc")]
+use crate::grpc::Http2Settings;
 use crate::service::{AppResources, AppService};
 use axum::Router as AxumRouter;
 use axum::body::Body;
@@ -100,6 +102,8 @@ struct Listening {
     resources: Arc<AppResources>,
     limits: ServerLimits,
     shutdown: Shutdown,
+    #[cfg(feature = "unstable-grpc")]
+    http2: Option<Http2Settings>,
 }
 
 impl Listening {
@@ -126,6 +130,8 @@ impl Listening {
             limits: settings.limits,
             shutdown: Shutdown::new(Arc::clone(&resources)),
             resources,
+            #[cfg(feature = "unstable-grpc")]
+            http2: settings.http2,
         })
     }
 
@@ -139,6 +145,8 @@ impl Listening {
             resources,
             limits,
             shutdown,
+            #[cfg(feature = "unstable-grpc")]
+            http2,
             ..
         } = self;
         let connections = Connections {
@@ -153,6 +161,8 @@ impl Listening {
             }),
             header_read_timeout: limits.header_read_timeout,
             stream_idle_timeout: limits.stream_idle_timeout,
+            #[cfg(feature = "unstable-grpc")]
+            http2,
         };
         // ~keep An upgraded socket is in a task of its own, which goes on when this future is dropped.
         let _disconnect_on_drop = connections.disconnect.clone().drop_guard();
@@ -224,6 +234,10 @@ struct Connections {
     header_read_timeout: Option<Duration>,
     /// How long a write may wait, until step 4 sets the limit of the route
     stream_idle_timeout: Option<Duration>,
+    /// `None` when the server speaks HTTP/1 only
+    #[cfg(feature = "unstable-grpc")]
+    #[allow(dead_code, reason = "the connections do not speak HTTP/2 yet (#192)")]
+    http2: Option<Http2Settings>,
 }
 
 impl Connections {

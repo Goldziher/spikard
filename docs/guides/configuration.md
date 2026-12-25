@@ -2,9 +2,9 @@
 
 Configure the server in code with `ServerConfig`.
 
-!!! warning "Some options have no effect yet"
-    `workers` and `grpc` are accepted but not used. PHP serves one request at a time and
-    rejects `workers` above 1.
+!!! warning "One option has no effect yet"
+    `workers` is accepted but not used. PHP serves one request at a time and rejects
+    `workers` above 1.
 
 ## Basic ServerConfig
 

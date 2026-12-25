@@ -17,11 +17,13 @@
 
 #![allow(dead_code)]
 
+#[cfg(feature = "unstable-grpc")]
 pub mod grpc_helpers;
 pub mod handlers;
 pub mod problems;
 pub mod test_builders;
 
+#[cfg(feature = "unstable-grpc")]
 #[allow(unused_imports)]
 pub use grpc_helpers::{
     EchoMockHandler, ErrorMockHandler, GrpcTestClient, GrpcTestServer, MockGrpcHandler, ProtobufMessageBuilder,

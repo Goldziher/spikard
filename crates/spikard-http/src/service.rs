@@ -5,6 +5,8 @@ use crate::background::BackgroundShutdownError;
 use crate::background::{BackgroundHandle, BackgroundRuntime, BackgroundTaskConfig};
 use crate::config::ServerLimits;
 use crate::error::ConfigError;
+#[cfg(feature = "unstable-grpc")]
+use crate::grpc::Http2Settings;
 use crate::server::ServerState;
 use axum::Router as AxumRouter;
 use std::sync::Arc;
@@ -31,6 +33,9 @@ pub(crate) struct ServeSettings {
     pub(crate) handle_signals: bool,
     /// `None` when the router was built elsewhere
     pub(crate) route_count: Option<usize>,
+    /// `None` when the application has no gRPC service, so that its connections are HTTP/1 only
+    #[cfg(feature = "unstable-grpc")]
+    pub(crate) http2: Option<Http2Settings>,
 }
 
 impl AppService {
@@ -40,6 +45,7 @@ impl AppService {
         resources: Arc<AppResources>,
         config: &ServerConfig,
         route_count: Option<usize>,
+        #[cfg(feature = "unstable-grpc")] http2: Option<Http2Settings>,
     ) -> Self {
         Self {
             router,
@@ -50,6 +56,8 @@ impl AppService {
                 limits: config.limits(),
                 handle_signals: config.handle_signals,
                 route_count,
+                #[cfg(feature = "unstable-grpc")]
+                http2,
             }),
         }
     }

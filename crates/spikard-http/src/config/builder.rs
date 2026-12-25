@@ -275,13 +275,6 @@ impl ServerConfigBuilder {
         self
     }
 
-    /// Set gRPC configuration
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn grpc(mut self, grpc: Option<crate::grpc::GrpcConfig>) -> Self {
-        self.config.grpc = grpc;
-        self
-    }
-
     /// Set lifecycle hooks for request/response processing
     pub fn lifecycle_hooks(mut self, hooks: Option<std::sync::Arc<LifecycleHooks>>) -> Self {
         self.config.lifecycle_hooks = hooks;

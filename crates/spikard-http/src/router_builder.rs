@@ -2,10 +2,12 @@
 
 use crate::auth::credential_headers;
 use crate::error::BuildError;
-use crate::grpc::GrpcRegistry;
+#[cfg(feature = "unstable-grpc")]
+use crate::grpc::{GrpcConfig, GrpcService};
 use crate::jsonrpc::JsonRpcDispatcher;
 use crate::server::api_documents::{self, DocumentEndpoint};
 use crate::server::client_address::TrustedProxies;
+#[cfg(feature = "unstable-grpc")]
 use crate::server::grpc_routing::GrpcServices;
 use crate::server::layers::{LayerState, StepProbe};
 use crate::server::pipeline::RouteRuntime;
@@ -48,7 +50,8 @@ pub struct RouterBuilder {
     handlers: Vec<HandlerRoute>,
     connections: Vec<ConnectionRoute>,
     attached: Vec<AxumRouter>,
-    grpc: Option<Arc<GrpcRegistry>>,
+    #[cfg(feature = "unstable-grpc")]
+    grpc: Vec<(GrpcService, GrpcConfig)>,
     probe: StepProbe,
 }
 
@@ -61,7 +64,8 @@ impl RouterBuilder {
             handlers: Vec::new(),
             connections: Vec::new(),
             attached: Vec::new(),
-            grpc: None,
+            #[cfg(feature = "unstable-grpc")]
+            grpc: Vec::new(),
             probe: StepProbe::default(),
         }
     }
@@ -112,12 +116,15 @@ impl RouterBuilder {
         self
     }
 
-    /// Serve the gRPC services of a registry, with the settings in `ServerConfig::grpc`.
+    /// Serve a gRPC service. This is a preview, which can change in any release.
     ///
-    /// Only tests can fill a [`GrpcRegistry`], so only they can call this. ~keep
-    #[cfg(test)]
-    pub(crate) fn grpc(&mut self, registry: Arc<GrpcRegistry>) -> &mut Self {
-        self.grpc = Some(registry);
+    /// The server recognizes a call by its content type, so a service never conflicts with a route. The settings of the
+    /// server apply to a call, authentication and rate limits included. A call cannot be public.
+    ///
+    /// [`build`](Self::build) checks `config`. The settings of the connection have to be the same for every service.
+    #[cfg(feature = "unstable-grpc")]
+    pub fn grpc(&mut self, service: GrpcService, config: GrpcConfig) -> &mut Self {
+        self.grpc.push((service, config));
         self
     }
 
@@ -144,6 +151,7 @@ impl RouterBuilder {
             handlers,
             connections,
             attached,
+            #[cfg(feature = "unstable-grpc")]
             grpc,
             probe,
         } = self;
@@ -151,6 +159,12 @@ impl RouterBuilder {
         config.log_warnings();
         // An attached router does not say how many routes it has, so it counts as one. ~keep
         let route_count = handlers.len() + connections.len() + attached.len();
+        #[cfg(feature = "unstable-grpc")]
+        let route_count = route_count + grpc.len();
+        #[cfg(feature = "unstable-grpc")]
+        let grpc = GrpcServices::new(grpc)?;
+        #[cfg(feature = "unstable-grpc")]
+        let http2 = grpc.as_ref().map(GrpcServices::http2);
         let credential_headers = credential_headers(&config, handlers.iter().map(|handler| &handler.route));
         let security_headers = SecurityHeaders::try_from(&config.security_headers)?;
         let trusted_proxies = TrustedProxies::from_config("trusted_proxies", &config.trusted_proxies)?;
@@ -180,7 +194,8 @@ impl RouterBuilder {
             },
             credential_headers,
             security_headers,
-            grpc: grpc.and_then(|registry| GrpcServices::new(registry, config.grpc.clone().unwrap_or_default())),
+            #[cfg(feature = "unstable-grpc")]
+            grpc,
             http_trace: config.enable_http_trace,
         };
         Ok(AppService::new(
@@ -188,6 +203,8 @@ impl RouterBuilder {
             resources,
             &config,
             Some(route_count),
+            #[cfg(feature = "unstable-grpc")]
+            http2,
         ))
     }
 }

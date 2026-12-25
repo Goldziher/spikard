@@ -8,7 +8,8 @@ mod body_step;
 pub(crate) mod client_address;
 pub(crate) mod connection_limit;
 mod docs_ui;
-pub mod grpc_routing;
+#[cfg(feature = "unstable-grpc")]
+pub(crate) mod grpc_routing;
 pub(crate) mod idle;
 #[cfg(test)]
 mod inner_steps_tests;
@@ -237,6 +238,14 @@ impl Server {
         // into the router afterwards. ~keep
         let router = stack::add_security_headers(app, headers);
         let resources = Arc::new(AppResources::none());
-        Self::run(AppService::new(router, resources, &config, None)).await
+        let app = AppService::new(
+            router,
+            resources,
+            &config,
+            None,
+            #[cfg(feature = "unstable-grpc")]
+            None,
+        );
+        Self::run(app).await
     }
 }

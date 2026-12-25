@@ -375,7 +375,6 @@ exclude_types = [
   "BackgroundJobMetadata",
   "BackgroundTaskConfig",
   "FrameOptions",
-  "GrpcConfig",
   "GraphQLSubscriptionSnapshot",
   "HstsConfig",
   "ReferrerPolicy",
@@ -406,7 +405,7 @@ serde_bytes = "0.11"
 tower = "0.5"
 
 [crates.wasm.exclude_fields]
-ServerConfig = ["grpc", "background_tasks", "enable_http_trace", "security_headers", "websocket", "sse"]
+ServerConfig = ["background_tasks", "enable_http_trace", "security_headers", "websocket", "sse"]
 
 [crates.ffi]
 prefix = "spikard"
@@ -681,6 +680,12 @@ types = [
   "GrpcHandlerResult",
   "GrpcHandler",
   "GrpcRegistry",
+  "GrpcConfig",
+  "GrpcService",
+  "GrpcServiceError",
+  "MessageStream",
+  "RpcMode",
+  "StreamingRequest",
   "Server",
   "ServerConfigBuilder",
   "ConfigError",
@@ -744,7 +749,6 @@ functions = [
   "extract_path_param_names",
   "generate_openapi_spec",
   "handle_preflight",
-  "is_grpc_request",
   "json_schema_to_request_body",
   "json_schema_to_response",
   "json_value_to_schema",

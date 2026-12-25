@@ -3,14 +3,15 @@
 //! This module handles routing gRPC requests to the appropriate handlers
 //! and multiplexing between HTTP/1.1 REST and HTTP/2 gRPC traffic.
 
-use crate::error::Error;
+use crate::error::{BuildError, ConfigError, Error};
 use crate::grpc::framing::{GRPC_MESSAGE_HEADER_LEN, encode_grpc_message, parse_unary_grpc_message};
-use crate::grpc::{GrpcConfig, GrpcRegistry, RpcMode, parse_grpc_path};
+use crate::grpc::{GrpcConfig, GrpcRegistry, GrpcService, Http2Settings, RpcMode, parse_grpc_path};
 use axum::body::Body;
 use axum::extract::{MatchedPath, State};
 use axum::http::{Request, Response, StatusCode};
 use axum::middleware::Next;
 use spikard_core::ProblemCode;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,16 +22,66 @@ const RESOURCE_EXHAUSTED_RETRY_AFTER: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 pub(crate) struct GrpcServices {
     registry: Arc<GrpcRegistry>,
-    config: Arc<GrpcConfig>,
+    /// The settings of each service, by its name
+    configs: Arc<HashMap<String, Arc<GrpcConfig>>>,
+    http2: Http2Settings,
 }
 
 impl GrpcServices {
-    /// `None` when gRPC is turned off or no service is registered.
-    pub(crate) fn new(registry: Arc<GrpcRegistry>, config: GrpcConfig) -> Option<Self> {
-        (config.enabled && !registry.is_empty()).then(|| Self {
-            registry,
-            config: Arc::new(config),
-        })
+    /// `None` when no service is registered.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BuildError::Config`] when a setting is not valid or when two services differ in a setting of the
+    /// connection, and [`BuildError::InvalidRoute`] when a service is registered twice.
+    pub(crate) fn new(services: Vec<(GrpcService, GrpcConfig)>) -> Result<Option<Self>, BuildError> {
+        let mut registry = GrpcRegistry::new();
+        let mut configs = HashMap::with_capacity(services.len());
+        let mut http2 = None;
+        for (service, config) in services {
+            let settings = Http2Settings::try_from(&config)?;
+            if *http2.get_or_insert(settings) != settings {
+                return Err(ConfigError::InvalidValue {
+                    field: "grpc".to_string(),
+                    reason: format!(
+                        "the service {} has another stream limit or keep-alive than a service before it, but all \
+                         services share their connections",
+                        service.name()
+                    ),
+                }
+                .into());
+            }
+
+            let name = service.name().to_string();
+            if configs.insert(name.clone(), Arc::new(config)).is_some() {
+                return Err(BuildError::InvalidRoute {
+                    method: "POST".to_string(),
+                    path: format!("/{name}"),
+                    reason: "the gRPC service is registered twice".to_string(),
+                });
+            }
+            for (method, answer) in service.into_methods() {
+                registry.register(name.as_str(), method, answer.handler, answer.mode);
+            }
+        }
+        Ok(http2.map(|http2| Self {
+            registry: Arc::new(registry),
+            configs: Arc::new(configs),
+            http2,
+        }))
+    }
+
+    /// The settings for the connections of the server.
+    pub(crate) const fn http2(&self) -> Http2Settings {
+        self.http2
+    }
+
+    /// The settings of the service that a call names. A call to an unknown service fails with every setting.
+    fn config_for(&self, path: &str) -> Arc<GrpcConfig> {
+        parse_grpc_path(path)
+            .ok()
+            .and_then(|(service, _)| self.configs.get(&service).cloned())
+            .unwrap_or_default()
     }
 }
 
@@ -60,7 +111,8 @@ pub(crate) async fn dispatch(
     if request.extensions().get::<GrpcCall>().is_none() {
         return next.run(request).await;
     }
-    route_grpc_request(services.registry, &services.config, request)
+    let config = services.config_for(request.uri().path());
+    route_grpc_request(services.registry, &config, request)
         .await
         .unwrap_or_else(|failure| Error::from(failure).into_axum())
 }
@@ -542,7 +594,7 @@ async fn handle_bidirectional_streaming_request(
 /// Check if an incoming request is a gRPC request
 ///
 /// Returns true if the request has a content-type starting with "application/grpc"
-pub fn is_grpc_request(request: &Request<Body>) -> bool {
+fn is_grpc_request(request: &Request<Body>) -> bool {
     request
         .headers()
         .get(axum::http::header::CONTENT_TYPE)
@@ -568,6 +620,73 @@ mod tests {
 
     fn framed_message(payload: &[u8]) -> Bytes {
         encode_grpc_message(Bytes::copy_from_slice(payload)).expect("test payload should frame")
+    }
+
+    fn service(name: &str) -> GrpcService {
+        GrpcService::new(name)
+            .and_then(|service| service.method("Echo", RpcMode::Unary, Arc::new(EchoHandler)))
+            .expect("valid names")
+    }
+
+    #[test]
+    fn an_application_without_services_has_no_grpc() {
+        assert!(GrpcServices::new(Vec::new()).expect("nothing to reject").is_none());
+    }
+
+    #[test]
+    fn each_service_has_its_own_message_limit() {
+        let small = GrpcConfig {
+            max_message_size: 10,
+            ..GrpcConfig::default()
+        };
+
+        let services = GrpcServices::new(vec![
+            (service("shop.Small"), small),
+            (service("shop.Large"), GrpcConfig::default()),
+        ])
+        .expect("valid services")
+        .expect("two services");
+
+        assert_eq!(services.config_for("/shop.Small/Echo").max_message_size, 10);
+        assert_eq!(
+            services.config_for("/shop.Large/Echo").max_message_size,
+            4 * 1024 * 1024
+        );
+        assert_eq!(services.http2().max_concurrent_streams, 100);
+    }
+
+    #[test]
+    fn services_cannot_differ_in_a_setting_of_the_connection() {
+        let other = GrpcConfig {
+            max_concurrent_streams: 5,
+            ..GrpcConfig::default()
+        };
+
+        let result = GrpcServices::new(vec![
+            (service("shop.First"), GrpcConfig::default()),
+            (service("shop.Second"), other),
+        ]);
+
+        let error = result.err().expect("the stream limits differ");
+        assert!(
+            matches!(&error, BuildError::Config(ConfigError::InvalidValue { field, reason })
+                if field == "grpc" && reason.contains("shop.Second")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_service_is_registered_once() {
+        let result = GrpcServices::new(vec![
+            (service("shop.Orders"), GrpcConfig::default()),
+            (service("shop.Orders"), GrpcConfig::default()),
+        ]);
+
+        let error = result.err().expect("the service is there already");
+        assert_eq!(
+            error.to_string(),
+            "the route POST /shop.Orders is not valid: the gRPC service is registered twice"
+        );
     }
 
     #[test]

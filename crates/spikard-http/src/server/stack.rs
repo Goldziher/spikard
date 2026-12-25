@@ -2,6 +2,7 @@
 //!
 //! This is the only file that calls `.layer(`. A router that leaves it gets no more routes and no more layers.
 
+#[cfg(feature = "unstable-grpc")]
 use super::grpc_routing::{self, GrpcServices};
 use super::layers::{
     LayerState, StepProbe, auth, body_limit, compression, cors, hooks, rate_limit, request_id, select_policy, shield,
@@ -15,7 +16,9 @@ use super::{method_not_allowed, unknown_route};
 use axum::Router as AxumRouter;
 use axum::extract::Request;
 use axum::http::HeaderName;
-use axum::middleware::{from_fn, from_fn_with_state};
+#[cfg(feature = "unstable-grpc")]
+use axum::middleware::from_fn;
+use axum::middleware::from_fn_with_state;
 use axum::response::Response;
 use axum::routing::{MethodFilter, MethodRouter, any, on};
 use std::collections::BTreeMap;
@@ -30,6 +33,7 @@ pub(crate) struct Stack {
     /// From [`credential_headers`](crate::auth::credential_headers); marked as sensitive before anything logs them
     pub(crate) credential_headers: Vec<HeaderName>,
     pub(crate) security_headers: SecurityHeaders,
+    #[cfg(feature = "unstable-grpc")]
     pub(crate) grpc: Option<GrpcServices>,
     /// `ServerConfig::enable_http_trace`
     pub(crate) http_trace: bool,
@@ -57,11 +61,14 @@ impl Stack {
             state,
             credential_headers,
             security_headers,
+            #[cfg(feature = "unstable-grpc")]
             grpc,
             http_trace,
         } = self;
 
+        #[cfg(feature = "unstable-grpc")]
         let has_grpc = grpc.is_some();
+        #[cfg(feature = "unstable-grpc")]
         if let Some(services) = grpc {
             router = router.layer(from_fn_with_state(services, grpc_routing::dispatch));
         }
@@ -78,6 +85,7 @@ impl Stack {
         router = router
             .layer(from_fn_with_state(state.clone(), request_id::identify))
             .layer(from_fn_with_state(state.clone(), select_policy));
+        #[cfg(feature = "unstable-grpc")]
         if has_grpc {
             router = router.layer(from_fn(grpc_routing::mark_call));
         }

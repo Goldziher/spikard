@@ -17,6 +17,7 @@ use super::streaming::MessageStream;
 /// Indicates which type of RPC this handler supports. This is used at
 /// handler registration to route requests to the appropriate handler method.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RpcMode {
     /// Unary RPC: single request, single response
     Unary,

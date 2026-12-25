@@ -18,11 +18,8 @@ include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE*", "/README*", "!/
 [package.metadata.cargo-machete]
 ignored = [
     "anyhow",
-    "h2",
     "http-body",
     "jiff",
-    "prost",
-    "prost-types",
     "tokio-stream",
     "utoipa-redoc",
     "utoipa-swagger-ui",
@@ -32,6 +29,9 @@ ignored = [
 default = []
 # Fetch the public keys of a JWT issuer from a JWKS URL. It has no effect on wasm32.
 jwks = ["dep:ureq"]
+# Preview of gRPC, outside the stability policy (ADR 0037). It has no effect on wasm32.
+# ~keep hyper-util is named here so that HTTP/2 does not depend on the features that tonic turns on.
+unstable-grpc = ["dep:tonic", "hyper-util/http2", "hyper-util/server-auto"]
 
 # native: full axum + full tokio + all server-side deps
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -39,16 +39,13 @@ axum = { workspace = true, features = ["ws"] }
 axum-test = { version = "21", features = ["ws"] }
 dashmap = "6.2"
 governor = { version = "0.10", default-features = false, features = ["std"] }
-h2 = "0.4"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 jiff = "1.1"
-prost = "0.14"
-prost-types = "0.14"
 tokio = { workspace = true, features = ["full"] }
 tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
-tonic = { version = "0.14", features = ["transport", "codegen", "gzip"] }
+tonic = { version = "0.14", features = ["transport", "codegen", "gzip"], optional = true }
 tower-http = { workspace = true }
 # ~keep Pinned to match axum-test's transitive tokio-tungstenite; testing.rs passes a
 # CloseFrame into axum_test::WsMessage, so the versions must unify. axum-test 21.1 ->

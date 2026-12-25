@@ -12,7 +12,10 @@
 //!   issuer from the URL in [`JwtKeySource::Jwks`]. Without it, a JWKS key source is an error when
 //!   the router is built.
 //!
-//! The feature does not add or remove an item of this crate.
+//! - `unstable-grpc`, off by default: adds the module `grpc` and `App::grpc_service`, which serve gRPC
+//!   services. This is a preview: it can change in any release.
+//!
+//! `jwks` does not add or remove an item of this crate.
 
 pub mod upload;
 pub mod validation;
@@ -34,12 +37,14 @@ pub use spikard_graphql::{
     schema_query_mutation, schema_query_only,
 };
 use spikard_http::SchemaRegistry;
+#[cfg(feature = "unstable-grpc")]
+pub use spikard_http::grpc;
 #[cfg(not(target_arch = "wasm32"))]
 use spikard_http::server::Server;
 pub use spikard_http::{
     ApiKeyConfig, AsyncApiConfig, AuthorizationConfig, BackgroundJobError, BackgroundJobMetadata, BackgroundTaskConfig,
-    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, GrpcConfig, JsonRpcConfig, JwtAlgorithm,
-    JwtConfig, JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
+    CompressionConfig, ConfigError, CorsConfig, Error as HandlerError, JsonRpcConfig, JwtAlgorithm, JwtConfig,
+    JwtKeySource, LifecycleHookRef, LifecycleHooks, LifecycleHooksBuilder, LifecycleHooksConfig, Method,
     MultipartConfig, OpenApiConfig, RateLimitConfig, RateLimitKey, RequestIdConfig, Response, ResponseValidationMode,
     Route, RouteMetadata, SecretString, ServerConfig, SseEvent, StaticFilesConfig,
     cors::{add_cors_headers, handle_preflight, validate_cors_request},
@@ -140,6 +145,8 @@ pub struct App {
     metadata: Vec<RouteMetadata>,
     connections: Vec<ConnectionRoute>,
     attached_routers: Vec<AxumRouter>,
+    #[cfg(feature = "unstable-grpc")]
+    grpc_services: Vec<(grpc::GrpcService, grpc::GrpcConfig)>,
     hooks: LifecycleHooks,
 }
 
@@ -154,6 +161,8 @@ impl App {
             metadata: Vec::new(),
             connections: Vec::new(),
             attached_routers: Vec::new(),
+            #[cfg(feature = "unstable-grpc")]
+            grpc_services: Vec::new(),
             hooks: LifecycleHooks::new(),
         }
     }
@@ -336,6 +345,36 @@ impl App {
         Ok(self)
     }
 
+    /// Register a gRPC service. This is a preview, which can change in any release.
+    ///
+    /// The settings and hooks of the server apply to its calls, authentication and rate limits included. The stream
+    /// limit and the keep-alive settings of `config` belong to the connection, so every service needs the same ones.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a service with this name is registered already. The settings are checked when the application
+    /// is built, for example by [`start`](Self::start).
+    #[cfg(feature = "unstable-grpc")]
+    #[cfg_attr(alef, alef(skip))]
+    pub fn grpc_service(
+        &mut self,
+        service: grpc::GrpcService,
+        config: grpc::GrpcConfig,
+    ) -> std::result::Result<&mut Self, AppError> {
+        if self
+            .grpc_services
+            .iter()
+            .any(|(known, _)| known.name() == service.name())
+        {
+            return Err(AppError::Route(format!(
+                "the gRPC service {} is registered twice",
+                service.name()
+            )));
+        }
+        self.grpc_services.push((service, config));
+        Ok(self)
+    }
+
     /// Attach an existing Axum router to this application, returning ownership.
     ///
     /// The settings and hooks of the server apply to its routes, authentication and rate limits included. The routes
@@ -441,6 +480,8 @@ impl App {
             metadata,
             connections,
             attached_routers,
+            #[cfg(feature = "unstable-grpc")]
+            grpc_services,
             hooks,
             ..
         } = self;
@@ -459,6 +500,10 @@ impl App {
         }
         for router in attached_routers {
             builder.attach(router);
+        }
+        #[cfg(feature = "unstable-grpc")]
+        for (service, config) in grpc_services {
+            builder.grpc(service, config);
         }
         let service = builder.build().map_err(|error| AppError::Server(error.to_string()))?;
         Ok((service, config))
@@ -1052,6 +1097,41 @@ mod tests {
             sanitize_identifier("/api/v2/{resource}-{id}/action"),
             "api_v2_resource_id_action"
         );
+    }
+
+    #[cfg(feature = "unstable-grpc")]
+    #[test]
+    fn a_grpc_service_is_registered_once() {
+        let service = || grpc::GrpcService::new("shop.v1.Orders").expect("a valid name");
+        let mut app = App::new();
+        app.grpc_service(service(), grpc::GrpcConfig::default())
+            .expect("a new service");
+
+        let error = app
+            .grpc_service(service(), grpc::GrpcConfig::default())
+            .err()
+            .expect("the name is taken");
+
+        assert_eq!(
+            error.to_string(),
+            "Failed to register route: the gRPC service shop.v1.Orders is registered twice"
+        );
+    }
+
+    #[cfg(feature = "unstable-grpc")]
+    #[test]
+    fn the_settings_of_a_grpc_service_are_checked_when_the_application_is_built() {
+        let service = grpc::GrpcService::new("shop.v1.Orders").expect("a valid name");
+        let config = grpc::GrpcConfig {
+            max_concurrent_streams: 0,
+            ..grpc::GrpcConfig::default()
+        };
+        let mut app = App::new();
+        app.grpc_service(service, config).expect("a new service");
+
+        let error = app.into_router().err().expect("no call is possible");
+
+        assert!(error.to_string().contains("grpc.max_concurrent_streams"), "{error}");
     }
 
     #[test]
