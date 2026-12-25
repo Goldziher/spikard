@@ -65,7 +65,7 @@ fn spikard_mcp_rejects_unknown_transport() {
         .args(["mcp", "--transport", "udp"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("Unknown MCP transport 'udp'"));
+        .stderr(predicate::str::contains("invalid value 'udp'"));
 }
 
 #[test]
@@ -113,7 +113,8 @@ async fn spikard_mcp_stdio_supports_initialize_list_and_call() -> anyhow::Result
         .structured_content
         .as_ref()
         .expect("expected structured tool output");
-    assert_eq!(structured["rust_core"], serde_json::Value::Bool(true));
+    assert_eq!(structured["core"]["package"], "spikard");
+    assert_eq!(structured["language_bindings"].as_array().map(Vec::len), Some(14));
 
     let text = result
         .content

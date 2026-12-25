@@ -20,7 +20,6 @@
     )
 )]
 
-pub mod app;
 pub mod cli;
 pub mod codegen;
 pub mod coordinates;
@@ -28,6 +27,7 @@ pub mod doctor;
 pub mod init;
 #[cfg(feature = "mcp")]
 pub mod mcp;
+pub mod operations;
 mod output;
 
 // The quality gates need the language toolchains of this repository. They are test support shared
