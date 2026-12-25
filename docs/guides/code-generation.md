@@ -63,12 +63,13 @@ The names in this table are those of `spikard features --format json`. An entry 
 
 The generators below import names that the published packages do not export, so their output fails to load or to run. `spikard generate` does not catch this, because it never loads the packages.
 
-Of the entries in this table, the OpenAPI output for TypeScript is the exception: the missing names are types only, so the code runs but does not type-check.
+Of the entries in this table, the OpenAPI and OpenRPC output for TypeScript is the exception: only the type declarations of `@spikard/node` lack the names, so the code runs but does not type-check.
 
 | Language   | Protocol                  | Missing names in the generated code                                                                             |
 | ---------- | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Python     | AsyncAPI                  | `WebSocket` and `SseContext`, `App.websocket` and `App.sse`, and `from_app`, `websocket` and `sse` of `TestClient` |
-| TypeScript | OpenAPI                   | `TypedRequest` and `TypedResponse`, which the type declarations of `@spikard/node` do not export                |
+| TypeScript | OpenAPI                   | The types `TypedRequest` and `TypedResponse`, and the route methods of `App`, such as `App.get`                 |
+| TypeScript | OpenRPC                   | `App.post`                                                                                                      |
 | TypeScript | AsyncAPI                  | `WebSocketConnection` and `SseContext`, `App.websocket` and `App.sse`, and `fromApp`, `websocket` and `sse` of `TestClient` |
 | Ruby       | AsyncAPI                  | `App#websocket` and `App#sse`, and `from_app`, `websocket` and `sse` of `TestClient`                            |
 | Elixir     | OpenAPI, GraphQL          | `Spikard.Router`                                                                                                |
@@ -938,7 +939,7 @@ spikard generate openapi schemas/api.yaml --lang python --output api
 
 # 2. Run the checks of your project
 spikard doctor --lang python
-pytest tests/
+pytest api/
 
 # 3. Commit the schema and the output together
 git add schemas/api.yaml api/
