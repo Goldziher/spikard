@@ -194,7 +194,8 @@ impl Extension for HttpExtension {
     /// [`emit::java::accept_int_port`]. Hide the FFI class behind `Spikard`; see
     /// [`emit::java_ffi::hide_ffi_class`].
     ///
-    /// For JNI, reject an export that takes a native handle; see [`emit::jni::check_no_handles`].
+    /// For JNI, reject an export that takes a native handle or lets a panic through; see
+    /// [`emit::jni::check_exports`].
     ///
     /// For C#, run the code style analyzers in a build; see [`emit::csharp::enforce_code_style`].
     ///
@@ -252,7 +253,7 @@ impl Extension for HttpExtension {
                 emit::rustler::transform(api, files)?;
                 emit::panics::remove_from_elixir(files)?;
             }
-            Language::Jni => emit::jni::check_no_handles(files)?,
+            Language::Jni => emit::jni::check_exports(files)?,
             Language::Zig => emit::zig::transform(files)?,
             Language::Swift => emit::swift::transform(api, files)?,
             Language::Dart => emit::dart::transform(api, files)?,
