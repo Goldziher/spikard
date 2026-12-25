@@ -11,7 +11,6 @@ pub mod ruby;
 pub mod rust;
 pub mod typescript;
 
-pub use base::sanitize_typescript_identifier;
 pub use rust::RustGenerator;
 
 /// Language-agnostic GraphQL code generator trait

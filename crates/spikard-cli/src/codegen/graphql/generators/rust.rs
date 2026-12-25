@@ -1,14 +1,19 @@
 //! Rust GraphQL code generation using async-graphql macros.
 //!
-//! This generator produces production-ready Rust code with async-graphql for type-safe
-//! GraphQL schema implementations. Generated code follows Rust 2024 edition standards,
-//! includes comprehensive error handling, and respects async/await patterns.
+//! The generator is a preview. Its resolvers answer with a GraphQL error until the user implements
+//! them.
 
 use super::GraphQLGenerator;
-use crate::codegen::common::comment_text;
+use super::base::type_identifier;
 use crate::codegen::graphql::spec_parser::{GraphQLSchema, GraphQLType, TypeKind};
 use anyhow::Result;
-use heck::{ToPascalCase, ToSnakeCase};
+use spikard_codegen::escape::{IdentifierKind, Language, rust};
+
+/// The error of a resolver that the user has not written.
+fn not_implemented(operation: &str, field: &str) -> String {
+    let message = rust::string_literal(&format!("not implemented: {operation} `{field}`"));
+    format!("async_graphql::Error::new({message})")
+}
 
 /// Rust GraphQL code generator
 ///
@@ -56,7 +61,7 @@ impl RustGenerator {
             "Float" => "f64".to_string(),
             "Boolean" => "bool".to_string(),
             "ID" => "String".to_string(),
-            custom => custom.to_pascal_case(),
+            custom => type_identifier(Language::Rust, custom),
         }
     }
 
@@ -92,17 +97,29 @@ impl RustGenerator {
 
     /// Generate documentation from description
     fn gen_doc(&self, description: Option<&str>, indent: usize) -> String {
-        if let Some(desc) = description {
-            let indent_str = " ".repeat(indent);
-            let lines: Vec<&str> = desc.lines().collect();
-            let mut result = String::new();
-            for line in lines {
-                result.push_str(&format!("{indent_str}/// {line}\n"));
-            }
-            result
-        } else {
+        description.map_or_else(String::new, |description| {
+            format!("{}{}\n", " ".repeat(indent), rust::docstring(description, indent))
+        })
+    }
+
+    /// The declaration of a type, with its name in the schema when that is not the Rust name.
+    fn gen_declaration(&self, keyword: &str, name: &str) -> String {
+        let identifier = type_identifier(Language::Rust, name);
+        let rename = if identifier == name {
             String::new()
-        }
+        } else {
+            format!("#[graphql(name = {})]\n", rust::string_literal(name))
+        };
+        format!("{rename}pub {keyword} {identifier} {{\n")
+    }
+
+    /// The variants of a union or an interface, one for each member.
+    fn gen_member_variants(&self, possible_types: &[String]) -> String {
+        possible_types
+            .iter()
+            .map(|name| type_identifier(Language::Rust, name))
+            .map(|member| format!("    {member}({member}),\n"))
+            .collect()
     }
 
     /// Generate Object type definition
@@ -122,13 +139,13 @@ impl RustGenerator {
         derives.push("async_graphql::SimpleObject");
         code.push_str(&derives.join(", "));
         code.push_str(")]\n");
-        code.push_str(&format!("pub struct {} {{\n", type_def.name));
+        code.push_str(&self.gen_declaration("struct", &type_def.name));
 
         for field in &type_def.fields {
             code.push_str(&self.gen_doc(field.description.as_deref(), 4));
             code.push_str(&format!(
                 "    pub {}: {},\n",
-                field.name.to_snake_case(),
+                rust::identifier(&field.name, IdentifierKind::Variable),
                 self.map_type(&field.type_name, field.is_nullable, field.is_list)
             ));
         }
@@ -154,13 +171,13 @@ impl RustGenerator {
         derives.push("async_graphql::InputObject");
         code.push_str(&derives.join(", "));
         code.push_str(")]\n");
-        code.push_str(&format!("pub struct {} {{\n", type_def.name));
+        code.push_str(&self.gen_declaration("struct", &type_def.name));
 
         for field in &type_def.input_fields {
             code.push_str(&self.gen_doc(field.description.as_deref(), 4));
             code.push_str(&format!(
                 "    pub {}: {},\n",
-                field.name.to_snake_case(),
+                rust::identifier(&field.name, IdentifierKind::Variable),
                 self.map_type(&field.type_name, field.is_nullable, field.is_list)
             ));
         }
@@ -186,10 +203,10 @@ impl RustGenerator {
         derives.push("async_graphql::Enum");
         code.push_str(&derives.join(", "));
         code.push_str(")]\n");
-        code.push_str(&format!("pub enum {} {{\n", type_def.name));
+        code.push_str(&self.gen_declaration("enum", &type_def.name));
 
         for value in &type_def.enum_values {
-            let variant_name = rust_enum_variant_name(&value.name);
+            let variant_name = rust::identifier(&value.name, IdentifierKind::Variant);
             code.push_str(&self.gen_doc(value.description.as_deref(), 4));
             code.push_str(&format!("    #[graphql(name = \"{}\")]\n", value.name));
             if self.include_serde {
@@ -204,10 +221,14 @@ impl RustGenerator {
 
     /// Generate Scalar type alias
     fn gen_scalar_type(&self, type_def: &GraphQLType) -> String {
+        let summary = format!(
+            "Custom scalar type: {}",
+            type_def.description.as_deref().unwrap_or(&type_def.name)
+        );
         format!(
-            "/// Custom scalar type: {}\npub type {} = String;\n",
-            comment_text(type_def.description.as_deref().unwrap_or("")),
-            type_def.name
+            "{}\npub type {} = String;\n",
+            rust::docstring(&summary, 0),
+            type_identifier(Language::Rust, &type_def.name)
         )
     }
 
@@ -225,11 +246,9 @@ impl RustGenerator {
         }
         code.push_str(", async_graphql::Union");
         code.push_str(")]\n");
-        code.push_str(&format!("pub enum {} {{\n", type_def.name));
+        code.push_str(&self.gen_declaration("enum", &type_def.name));
 
-        for possible_type in &type_def.possible_types {
-            code.push_str(&format!("    {possible_type}({possible_type}),\n"));
-        }
+        code.push_str(&self.gen_member_variants(&type_def.possible_types));
 
         code.push_str("}\n");
         code
@@ -283,10 +302,8 @@ impl RustGenerator {
             code.push_str("))]\n");
         }
 
-        code.push_str(&format!("pub enum {} {{\n", type_def.name));
-        for possible_type in &type_def.possible_types {
-            code.push_str(&format!("    {possible_type}({possible_type}),\n"));
-        }
+        code.push_str(&self.gen_declaration("enum", &type_def.name));
+        code.push_str(&self.gen_member_variants(&type_def.possible_types));
         code.push_str("}\n");
         code
     }
@@ -336,12 +353,15 @@ impl RustGenerator {
         } else {
             for field in &schema.queries {
                 code.push_str(&self.gen_doc(field.description.as_deref(), 4));
-                code.push_str(&format!("    pub async fn {}(&self", field.name.to_snake_case()));
+                code.push_str(&format!(
+                    "    pub async fn {}(&self",
+                    rust::identifier(&field.name, IdentifierKind::Function)
+                ));
 
                 for arg in &field.arguments {
                     code.push_str(&format!(
                         ", {}: {}",
-                        arg.name.to_snake_case(),
+                        rust::identifier(&arg.name, IdentifierKind::Variable),
                         self.map_type(&arg.type_name, arg.is_nullable, arg.is_list)
                     ));
                 }
@@ -349,10 +369,9 @@ impl RustGenerator {
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
                 code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
                 code.push_str(&format!(
-                    "        Err(async_graphql::Error::new(\"Implement query resolver for {}\"))\n",
-                    field.name
+                    "        Err({})\n    }}\n",
+                    not_implemented("query", &field.name)
                 ));
-                code.push_str("    }\n");
             }
         }
 
@@ -367,12 +386,15 @@ impl RustGenerator {
 
             for field in &schema.mutations {
                 code.push_str(&self.gen_doc(field.description.as_deref(), 4));
-                code.push_str(&format!("    pub async fn {}(&self", field.name.to_snake_case()));
+                code.push_str(&format!(
+                    "    pub async fn {}(&self",
+                    rust::identifier(&field.name, IdentifierKind::Function)
+                ));
 
                 for arg in &field.arguments {
                     code.push_str(&format!(
                         ", {}: {}",
-                        arg.name.to_snake_case(),
+                        rust::identifier(&arg.name, IdentifierKind::Variable),
                         self.map_type(&arg.type_name, arg.is_nullable, arg.is_list)
                     ));
                 }
@@ -380,10 +402,9 @@ impl RustGenerator {
                 let return_type = self.map_type(&field.type_name, field.is_nullable, field.is_list);
                 code.push_str(&format!(") -> async_graphql::Result<{return_type}> {{\n"));
                 code.push_str(&format!(
-                    "        Err(async_graphql::Error::new(\"Implement mutation resolver for {}\"))\n",
-                    field.name
+                    "        Err({})\n    }}\n",
+                    not_implemented("mutation", &field.name)
                 ));
-                code.push_str("    }\n");
             }
 
             code.push_str("}\n\n");
@@ -397,12 +418,15 @@ impl RustGenerator {
             code.push_str("impl Subscription {\n");
             for field in &schema.subscriptions {
                 code.push_str(&self.gen_doc(field.description.as_deref(), 4));
-                code.push_str(&format!("    pub async fn {}(&self", field.name.to_snake_case()));
+                code.push_str(&format!(
+                    "    pub async fn {}(&self",
+                    rust::identifier(&field.name, IdentifierKind::Function)
+                ));
 
                 for arg in &field.arguments {
                     code.push_str(&format!(
                         ", {}: {}",
-                        arg.name.to_snake_case(),
+                        rust::identifier(&arg.name, IdentifierKind::Variable),
                         self.map_type_with_list_item_nullability(
                             &arg.type_name,
                             arg.is_nullable,
@@ -414,10 +438,13 @@ impl RustGenerator {
 
                 let item_type = self.map_type_with_list_item_nullability(&field.type_name, false, false, false);
                 code.push_str(&format!(
-                    ") -> impl futures_util::stream::Stream<Item = {item_type}> {{\n"
+                    ") -> async_graphql::Result<impl futures_util::stream::Stream<Item = {item_type}>> {{\n"
                 ));
-                code.push_str(&format!("        futures_util::stream::empty::<{item_type}>()\n"));
-                code.push_str("    }\n");
+                // `impl Stream` needs a concrete type, which the error alone does not give.
+                code.push_str(&format!(
+                    "        Err::<futures_util::stream::Empty<{item_type}>, _>({})\n    }}\n",
+                    not_implemented("subscription", &field.name)
+                ));
             }
             code.push_str("}\n\n");
         }
@@ -478,16 +505,6 @@ impl RustGenerator {
 impl Default for RustGenerator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-fn rust_enum_variant_name(name: &str) -> String {
-    let candidate = name.to_pascal_case();
-    match candidate.as_str() {
-        "Self" => "SelfValue".to_string(),
-        "Super" => "SuperValue".to_string(),
-        _ if candidate.is_empty() => "UnknownValue".to_string(),
-        _ => candidate,
     }
 }
 

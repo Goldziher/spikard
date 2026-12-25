@@ -1,0 +1,114 @@
+// Reference API 1.2.0
+
+import { z } from "zod";
+
+/** Default: `"created"`. */
+export const ShipmentStateSchema = z.enum(["created", "in_transit", "delivered"]);
+export type ShipmentState = z.infer<typeof ShipmentStateSchema>;
+
+export const AddressSchema = z.object({
+  city: z.string().min(1),
+  country: z.string().regex(new RegExp("^[A-Z]{2}$")),
+}).strict();
+export type Address = z.infer<typeof AddressSchema>;
+
+export const NewShipmentPrioritySchema = z.union([z.string(), z.number().int()]);
+export type NewShipmentPriority = z.infer<typeof NewShipmentPrioritySchema>;
+
+/** What a client sends to create a shipment */
+export const NewShipmentSchema = z.object({
+  weight: z.number().max(1000).gt(0),
+  /** Where to deliver */
+  address: AddressSchema,
+  reference: z.string().max(32).nullable().optional(),
+  priority: NewShipmentPrioritySchema.optional(),
+  callbackAddress: AddressSchema.nullable().optional(),
+});
+export type NewShipment = z.infer<typeof NewShipmentSchema>;
+
+export const ShipmentDimensionsSchema = z.object({
+  length: z.number().optional(),
+  width: z.number().optional(),
+});
+export type ShipmentDimensions = z.infer<typeof ShipmentDimensionsSchema>;
+
+export const ScanEventSchema = z.object({
+  kind: z.literal("scan"),
+  location: z.string(),
+});
+export type ScanEvent = z.infer<typeof ScanEventSchema>;
+
+export type Event = ScanEvent | DelayEvent;
+export const EventSchema: z.ZodType<Event> = z.union([ScanEventSchema, z.intersection(z.object({ kind: z.literal("DelayEvent") }).passthrough(), z.lazy(() => DelayEventSchema))]);
+
+/** A stored shipment */
+export const ShipmentSchema = z.object({
+  id: z.string().uuid(),
+  createdAt: z.string().datetime({ offset: true }).optional(),
+  weight: z.number().max(1000).gt(0),
+  /** Where to deliver */
+  address: AddressSchema,
+  reference: z.string().max(32).nullable(),
+  priority: NewShipmentPrioritySchema.optional(),
+  callbackAddress: AddressSchema.nullable().optional(),
+  state: ShipmentStateSchema,
+  events: z.array(EventSchema).optional(),
+  dimensions: ShipmentDimensionsSchema.optional(),
+});
+export type Shipment = z.infer<typeof ShipmentSchema>;
+
+export const ResourceSchema = z.object({
+  id: z.string().uuid(),
+  createdAt: z.string().datetime({ offset: true }).optional(),
+});
+export type Resource = z.infer<typeof ResourceSchema>;
+
+export const DelayEventReasonVariant1Schema = z.enum(["weather", "customs"]);
+export type DelayEventReasonVariant1 = z.infer<typeof DelayEventReasonVariant1Schema>;
+
+export const DelayEventReasonVariant2Schema = z.object({
+  code: z.number().int().optional(),
+});
+export type DelayEventReasonVariant2 = z.infer<typeof DelayEventReasonVariant2Schema>;
+
+export const DelayEventReasonSchema = z.union([DelayEventReasonVariant1Schema.nullable(), DelayEventReasonVariant2Schema]);
+export type DelayEventReason = z.infer<typeof DelayEventReasonSchema>;
+
+export type DelayEvent = {
+  kind: string;
+  reason?: DelayEventReason | undefined;
+  previous?: Event | undefined;
+};
+export const DelayEventSchema: z.ZodType<DelayEvent> = z.object({
+  kind: z.string(),
+  reason: DelayEventReasonSchema.optional(),
+  previous: EventSchema.optional(),
+});
+
+export const LabelsSchema = z.record(z.string(), z.string());
+export type Labels = z.infer<typeof LabelsSchema>;
+
+export const TagSchema = ShipmentStateSchema;
+export type Tag = z.infer<typeof TagSchema>;
+
+export const ListShipmentsFilterSchema = z.object({
+  weightAbove: z.number().gt(0).optional(),
+});
+export type ListShipmentsFilter = z.infer<typeof ListShipmentsFilterSchema>;
+
+export const PageSizeSchema = z.union([z.literal(10), z.literal(50), z.literal(100)]);
+export type PageSize = z.infer<typeof PageSizeSchema>;
+
+export const ProblemSchema = z.object({
+  /** Default: `"about:blank"`. */
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int().min(100).max(599).optional(),
+}).passthrough();
+export type Problem = z.infer<typeof ProblemSchema>;
+
+export const UploadLabelRequestSchema = z.object({
+  file: z.string(),
+  notes: z.array(z.string()).optional(),
+});
+export type UploadLabelRequest = z.infer<typeof UploadLabelRequestSchema>;

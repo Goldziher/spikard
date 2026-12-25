@@ -15,6 +15,7 @@ use std::process::Command;
 
 use minijinja::{Environment, ErrorKind, Value};
 use serde::Serialize;
+use spikard_codegen::backend::Backend;
 use spikard_codegen::escape::{Escaped, IdentifierKind, Language, Scope};
 use spikard_codegen::frontend::openapi;
 use spikard_codegen::ir::{Api, OperationBinding, Shape, TypeDef};
@@ -373,6 +374,73 @@ fn typescript_compiler() -> PathBuf {
             store.display()
         )
     })
+}
+
+/// The back ends render the same documents through their own templates. This checks only that the
+/// language accepts the result: `openapi_backends` compares what it says.
+#[test]
+fn back_ends_write_valid_source() {
+    for backend in Backend::ALL {
+        let mut sources = Vec::new();
+        for entry in fs::read_dir(spec_dir()).expect("the spec directory") {
+            let path = entry.expect("directory entry").path();
+            let parsed = openapi::parse(&read(&path)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            sources.push(backend.generate(parsed.clone()).expect("generated code").code);
+            let project = backend.project(parsed).expect("a generated project");
+            sources.extend(project.files.into_iter().map(|file| file.code));
+        }
+        assert!(sources.len() >= CORPUS.len());
+        check_syntax(backend, "backends", &sources).unwrap_or_else(|error| panic!("{backend:?}: {error}"));
+        let broken = ["(".to_owned()];
+        assert!(
+            check_syntax(backend, "broken", &broken).is_err(),
+            "{backend:?} accepted a syntax error"
+        );
+    }
+}
+
+fn check_syntax(backend: Backend, directory: &str, sources: &[String]) -> Result<(), String> {
+    const PYTHON: &str = "import ast, sys\nfor path in sys.argv[1:]: ast.parse(open(path, encoding='utf-8').read())";
+    const RUBY: &str = "ARGV.each { |path| RubyVM::InstructionSequence.compile_file(path) }";
+    const TYPESCRIPT: &str = "const ts = require(process.env.SPIKARD_TYPESCRIPT);
+        const { readFileSync } = require('node:fs');
+        for (const path of process.argv.slice(1)) {
+            const result = ts.transpileModule(readFileSync(path, 'utf8'), { reportDiagnostics: true });
+            if (result.diagnostics.length > 0) throw new Error(ts.formatDiagnostics(result.diagnostics, {
+                getCanonicalFileName: (name) => name, getCurrentDirectory: () => '', getNewLine: () => '\\n' }));
+        }";
+    let (program, script) = match backend {
+        Backend::Rust => {
+            return sources
+                .iter()
+                .try_for_each(|source| syn::parse_file(source).map(|_| ()).map_err(|error| error.to_string()));
+        }
+        Backend::Python(_) => ("python3", ["-c", PYTHON]),
+        Backend::TypeScript => ("node", ["-e", TYPESCRIPT]),
+        Backend::Ruby => ("ruby", ["-e", RUBY]),
+    };
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(directory)
+        .join(format!("{backend:?}").replace(['(', ')'], "_"));
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let mut command = Command::new(program);
+    command.args(script);
+    if backend == Backend::TypeScript {
+        command.env("SPIKARD_TYPESCRIPT", typescript_compiler());
+    }
+    for (index, source) in sources.iter().enumerate() {
+        let path = directory.join(format!("source{index}"));
+        fs::write(&path, source).map_err(|error| error.to_string())?;
+        command.arg(path);
+    }
+    let output = command
+        .output()
+        .map_err(|error| format!("{program} is needed to check the generated source: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
+    }
 }
 
 mod rust {

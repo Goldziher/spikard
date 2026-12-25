@@ -5,14 +5,9 @@ AsyncAPI helpers. The schema path exists in a Spikard repository checkout; elsew
 ```bash
 spikard validate-asyncapi testing_data/schemas/chat-service.asyncapi.yaml
 spikard testing asyncapi fixtures testing_data/schemas/chat-service.asyncapi.yaml --output generated_fixtures
-spikard testing asyncapi test-app testing_data/schemas/chat-service.asyncapi.yaml --lang python --output app.py
-spikard testing asyncapi all testing_data/schemas/chat-service.asyncapi.yaml --output generated_bundle
 ```
 
-`all` writes the fixtures to `generated_bundle/testing_data/` and one test app per language to `generated_bundle/apps/`.
-
-The `testing asyncapi` commands do not check the generated code with the target language's tools. Run or compile a generated test app before you rely on it.
+For Rust, Python, TypeScript and Ruby, `generate openapi` and `generate asyncapi` write tests beside the handlers: one for each operation or channel. A test fails until you write the handler that answers it.
 
 - Validate a suspect AsyncAPI document before you generate from it.
-- Regenerate the fixtures and the test apps together when the schema changes.
-- Write to a new directory: existing files are overwritten.
+- Regenerate the fixtures when the schema changes.

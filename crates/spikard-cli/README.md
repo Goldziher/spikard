@@ -1,6 +1,6 @@
 # spikard-cli
 
-Command-line interface for building and validating Spikard applications: project scaffolding, code generation, AsyncAPI fixture/test-app helpers, and schema validation.
+Command-line interface for building and validating Spikard applications: project scaffolding, code generation, AsyncAPI fixture helpers, and schema validation.
 
 ## Install
 

@@ -336,6 +336,36 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert upload["with"]["path"].split() == written
         assert {step["if"] for step in (take, upload)} == {"${{ failure() && steps.api.outcome == 'failure' }}"}
 
+    def test_a_failed_rust_test_offers_the_codegen_snapshots_and_still_fails(self) -> None:
+        """The task writes every snapshot that a test compares, and the artifact holds what it writes."""
+        steps = self.read("ci-rust.yaml")["jobs"]["test"]["steps"]
+        coverage = next(index for index, step in enumerate(steps) if step.get("id") == "coverage")
+        assert not any("continue-on-error" in step for step in steps)
+        write, upload = steps[coverage + 1 : coverage + 3]
+        assert write["run"] == "mise run codegen:snapshots"
+        assert {step["if"] for step in (write, upload)} == {"${{ failure() && steps.coverage.outcome == 'failure' }}"}
+
+        task = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]["codegen:snapshots"]
+        sources = {
+            path: path.read_text(encoding="utf-8")
+            for crate in ("cli", "codegen")
+            for path in ROOT.glob(f"crates/spikard-{crate}/tests/*.rs")
+        }
+        comparing = {path: text for path, text in sources.items() if "SPIKARD_UPDATE_" in text}
+        assert set(re.findall(r"--test (\w+)", task["run"])) == {path.stem for path in comparing}
+        variables = {name for text in comparing.values() for name in re.findall(r"SPIKARD_UPDATE_[A-Z]+", text)}
+        assert set(task["env"]) == variables
+
+        uploaded = tuple(upload["with"]["path"].split())
+        literal = re.compile(r'"((?:\.\./\.\./docs/|tests/(?:fixtures|snapshots)/)[^"]*)"')
+        written = {
+            (path.parents[1] / name).resolve().relative_to(ROOT).as_posix()
+            for path, text in comparing.items()
+            for name in literal.findall(text)
+        }
+        assert len(written) > len(uploaded)
+        assert [name for name in sorted(written) if not f"{name}/".startswith(uploaded)] == []
+
     def test_every_e2e_task_has_one_leg(self) -> None:
         """A language with a generated suite is tested, and only once."""
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]

@@ -144,6 +144,7 @@ nav = [
     { "ADR 0038 - Scope observability for v1.0.0" = "adr/0038-scope-observability-for-v1-0-0.md" },
     { "ADR 0039 - Source documentation from compiled examples" = "adr/0039-source-documentation-from-compiled-examples.md" },
     { "ADR 0040 - Gate pull requests on callgrind instruction counts" = "adr/0040-gate-pull-requests-on-callgrind-instruction-counts.md" },
+    { "ADR 0041 - Keep SQL to HTTP as schema extraction" = "adr/0041-keep-sql-to-http-as-schema-extraction.md" },
   ] },
 
   { "Troubleshooting" = "troubleshooting.md" },

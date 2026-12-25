@@ -48,7 +48,7 @@
 //! reusable components other than schemas that nothing refers to.
 
 mod operations;
-mod security;
+pub(super) mod security;
 
 use indexmap::IndexMap;
 
@@ -373,7 +373,7 @@ impl<'a> Frontend<'a> {
 }
 
 /// The key of the reusable component a pointer names, if it names a whole one.
-fn component_key(pointer: &str) -> Option<String> {
+pub(super) fn component_key(pointer: &str) -> Option<String> {
     let (_section, key) = pointer.strip_prefix("/components/")?.split_once('/')?;
     (!key.contains('/')).then(|| unescape_token(key))
 }

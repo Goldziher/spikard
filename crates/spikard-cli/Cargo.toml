@@ -18,7 +18,6 @@ include = [
   "/Cargo.lock",
   "/LICENSE*",
   "/README*",
-  "!/src/codegen/openrpc/generators/tests.rs",
 ]
 
 # ~keep cargo-binstall support: release assets are named spikard-cli-{version}-{target}
@@ -52,12 +51,15 @@ getrandom = { version = "0.4", features = ["std"], optional = true }
 graphql-parser = "0.4"         # GraphQL SDL parsing
 heck = "0.5"                   # For case conversion (snake_case, PascalCase)
 openapiv3 = "2.2"
+prost-reflect = "0.16"         # Protocol Buffers descriptors
+protox = "0.10"                 # Protocol Buffers compiler
 rmcp = { version = "3.17.0", features = ["client", "transport-io"], optional = true }
 scythe-core = { version = "0.22", features = ["serde"] }
 serde.workspace = true
 serde-saphyr = "3.1.0"
 serde_json.workspace = true
 spikard-codegen = { workspace = true }
+similar = "3.3"
 subtle = { version = "2.6", optional = true }
 thiserror.workspace = true
 tokio.workspace = true

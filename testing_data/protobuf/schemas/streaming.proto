@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package fixtures.streaming;
+
+message Reading {
+  string sensor = 1;
+  float value = 2;
+}
+
+message Summary {
+  uint64 count = 1;
+}
+
+// One method for each mode
+service Telemetry {
+  // One request, one response
+  rpc GetReading(Reading) returns (Reading);
+  // One request, many responses
+  rpc WatchReadings(Reading) returns (stream Reading);
+  // Many requests, one response
+  rpc UploadReadings(stream Reading) returns (Summary);
+  // Many requests, many responses
+  rpc ExchangeReadings(stream Reading) returns (stream Reading);
+}

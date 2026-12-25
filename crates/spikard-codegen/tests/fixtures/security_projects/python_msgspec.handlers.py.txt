@@ -1,0 +1,114 @@
+# Security 1.0.0
+
+from __future__ import annotations
+
+import os
+
+from spikard import JwtAuthConfig
+
+from . import models
+from .routes import Handlers, Security, create_app
+
+
+class ApiHandlers(Handlers):
+    """Implement the operations here."""
+
+    async def health(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def me(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def admin(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def reports(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def replace_report(
+        self,
+        body: models.Reply,
+        *,
+        report_id: str,
+    ) -> models.Reply:
+        """Needs the token and the API key together."""
+        # The documented status is 201.
+        raise NotImplementedError
+
+    async def feed(self) -> models.Reply:
+        """Credentials are optional."""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def either(self) -> models.Reply:
+        """The runtime can check the second alternative only."""
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def with_oauth(
+        self,
+        body: models.Reply,
+        *,
+        id: str,
+        page: int,
+    ) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def with_oidc(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def with_mtls(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def with_basic(self) -> models.Reply:
+        # The documented status is 200.
+        raise NotImplementedError
+
+    async def authorize_oauth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `oauth` (OAuth 2.0) allows a request: 200, 401 or 403."""
+        return 401
+
+    async def authorize_oidc(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `oidc` (OpenID Connect) allows a request: 200, 401 or 403."""
+        return 401
+
+    async def authorize_partner_key(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `partnerKey` (an API key in the query) allows a request: 200, 401 or 403."""
+        return 401
+
+    async def authorize_client_certificate(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `clientCertificate` (mutual TLS) allows a request: 200, 401 or 403."""
+        return 401
+
+    async def authorize_basic_auth(self, credential: str | None, scopes: list[str]) -> int:
+        """Whether the credential of `basicAuth` (HTTP Basic) allows a request: 200, 401 or 403."""
+        return 401
+
+
+def _required(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(f"set the environment variable {variable}")
+    return value
+
+
+security = Security(
+    bearer_auth=JwtAuthConfig(
+        enabled=True, algorithm="HS256", leeway=0, secret=_required("BEARER_AUTH_JWT_SECRET")
+    ),
+    # Separated by commas.
+    api_key=[key for key in _required("API_KEY_KEYS").split(",") if key],
+)
+
+
+app = create_app(ApiHandlers(), security)
+
+if __name__ == "__main__":
+    app.run()

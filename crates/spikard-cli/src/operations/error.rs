@@ -15,6 +15,10 @@ pub enum OperationError {
     #[error("DTO '{dto}' is not supported for {language}")]
     UnsupportedDto { dto: DtoStyle, language: Language },
 
+    /// Handlers for channels were requested for a language that has no generator for them
+    #[error("AsyncAPI handlers exist for Rust, Python, TypeScript and Ruby, not for {language}")]
+    UnsupportedAsyncapiLanguage { language: Language },
+
     /// RBS signatures were requested for a language other than Ruby
     #[error("GraphQL target 'rbs' exists for Ruby only, not for {language}")]
     RbsWithoutRuby { language: Language },
@@ -22,6 +26,10 @@ pub enum OperationError {
     /// A list that needs a value is empty
     #[error("at least one `{option}` is required")]
     MissingValue { option: &'static str },
+
+    /// Two options were given that answer different questions
+    #[error("`{first}` and `{second}` cannot be combined")]
+    ExclusiveOptions { first: &'static str, second: &'static str },
 
     /// The arguments of an MCP tool call do not match the input schema of the tool
     #[error("the arguments do not match the input schema of the tool")]
@@ -60,10 +68,24 @@ pub enum OperationError {
         paths: Vec<PathBuf>,
     },
 
+    /// `check` found files that a run would change
+    #[error("{} not up to date with the schema: {}", differ(.paths), join(.paths))]
+    StaleOutput {
+        /// Paths of the files that are missing or have another content
+        paths: Vec<PathBuf>,
+    },
+
     /// A directory is where a file should be written
     #[error("cannot write the file '{path}': a directory is there")]
     OutputIsDirectory {
         /// Path of the directory
+        path: PathBuf,
+    },
+
+    /// A file is where a directory for the output should be
+    #[error("cannot write into '{path}': it is a file, not a directory")]
+    OutputIsFile {
+        /// Path of the file
         path: PathBuf,
     },
 
@@ -91,6 +113,14 @@ const fn exist(paths: &[PathBuf]) -> &'static str {
     }
 }
 
+const fn differ(paths: &[PathBuf]) -> &'static str {
+    if paths.len() == 1 {
+        "a generated file is"
+    } else {
+        "generated files are"
+    }
+}
+
 fn join(paths: &[PathBuf]) -> String {
     let paths: Vec<String> = paths.iter().map(|path| path.display().to_string()).collect();
     paths.join(", ")
@@ -111,19 +141,21 @@ pub enum ErrorCode {
     NoProjectRoot,
     InputNotFound,
     InvalidInput,
+    StaleOutput,
     WriteConflict,
     InternalError,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the documentation.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::UsageError,
         Self::PathOutsideRoot,
         Self::PathUnresolvable,
         Self::NoProjectRoot,
         Self::InputNotFound,
         Self::InvalidInput,
+        Self::StaleOutput,
         Self::WriteConflict,
         Self::InternalError,
     ];
@@ -138,6 +170,7 @@ impl ErrorCode {
             Self::NoProjectRoot => "no_project_root",
             Self::InputNotFound => "input_not_found",
             Self::InvalidInput => "invalid_input",
+            Self::StaleOutput => "stale_output",
             Self::WriteConflict => "write_conflict",
             Self::InternalError => "internal_error",
         }
@@ -153,6 +186,7 @@ impl ErrorCode {
             Self::NoProjectRoot => "There is no project root, or it is not a readable directory.",
             Self::InputNotFound => "A file or directory to read does not exist.",
             Self::InvalidInput => "A schema cannot be parsed, or code cannot be generated from it.",
+            Self::StaleOutput => "`check` found files that a run would change. Nothing was written.",
             Self::WriteConflict => "Files that Spikard did not generate would be overwritten. They stay as they are.",
             Self::InternalError => "The operation failed for a reason other than the request, such as a failed write.",
         }
@@ -169,7 +203,7 @@ pub enum ExitStatus {
     UsageError = 2,
     /// A schema is missing or not valid
     InvalidInput = 3,
-    /// The generated files do not match the schema. Reserved for `generate --check`.
+    /// `generate --check` found files that do not match the schema
     StaleOutput = 4,
     /// Files that Spikard did not generate would be overwritten
     WriteConflict = 5,
@@ -193,6 +227,7 @@ impl From<ErrorCode> for ExitStatus {
             | ErrorCode::PathUnresolvable
             | ErrorCode::NoProjectRoot => Self::UsageError,
             ErrorCode::InputNotFound | ErrorCode::InvalidInput => Self::InvalidInput,
+            ErrorCode::StaleOutput => Self::StaleOutput,
             ErrorCode::WriteConflict => Self::WriteConflict,
             ErrorCode::InternalError => Self::InternalError,
         }
@@ -276,11 +311,14 @@ impl OperationError {
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::UnsupportedDto { .. }
+            | Self::UnsupportedAsyncapiLanguage { .. }
             | Self::RbsWithoutRuby { .. }
             | Self::MissingValue { .. }
+            | Self::ExclusiveOptions { .. }
             | Self::InvalidArguments(_)
             | Self::InvalidProjectName { .. }
             | Self::OutputIsDirectory { .. }
+            | Self::OutputIsFile { .. }
             | Self::DuplicateOutput { .. }
             | Self::Doctor(_) => ErrorCode::UsageError,
             Self::Workspace(error) => workspace_code(error),
@@ -289,6 +327,7 @@ impl OperationError {
             Self::InvalidInput { error, .. } => {
                 find::<WorkspaceError>(error).map_or(ErrorCode::InvalidInput, workspace_code)
             }
+            Self::StaleOutput { .. } => ErrorCode::StaleOutput,
             Self::WriteConflict { .. } => ErrorCode::WriteConflict,
             Self::Failed(_) => ErrorCode::InternalError,
         }
@@ -329,9 +368,12 @@ impl OperationError {
                     column: position.map(|(_, column)| column),
                 })
             }
-            Self::WriteConflict { paths } => paths.first().map(|path| ErrorLocation::of_path(path)),
+            Self::StaleOutput { paths } | Self::WriteConflict { paths } => {
+                paths.first().map(|path| ErrorLocation::of_path(path))
+            }
             Self::InputNotFound { path, .. }
             | Self::OutputIsDirectory { path }
+            | Self::OutputIsFile { path }
             | Self::DuplicateOutput { path }
             | Self::Workspace(
                 WorkspaceError::UnusableRoot { path, .. }
@@ -359,6 +401,7 @@ impl OperationError {
             }
             Self::RbsWithoutRuby { .. } => "Use the target `all`, `types`, `resolvers` or `schema`.",
             Self::OutputIsDirectory { .. } => "Name a file in the directory, or another path.",
+            Self::OutputIsFile { .. } => "Name a directory. The files of the output are written into it.",
             Self::DuplicateOutput { .. } => {
                 "Name an output file with the extension of the language. Files that belong to it, such as the \
                  RBS signatures of Ruby, have the same name with another extension."
@@ -368,6 +411,9 @@ impl OperationError {
             }
             Self::InvalidInput { .. } => {
                 "Correct the schema at the location of the error. The causes say what is wrong."
+            }
+            Self::StaleOutput { .. } => {
+                "Run the command without --check (`check` in MCP) to update them. --diff (`diff`) shows the changes."
             }
             Self::WriteConflict { .. } => {
                 "Write to another path, move the files, or pass --force (`force` in MCP) to overwrite them. \
@@ -510,6 +556,7 @@ mod tests {
                 ("no_project_root", 2),
                 ("input_not_found", 3),
                 ("invalid_input", 3),
+                ("stale_output", 4),
                 ("write_conflict", 5),
                 ("internal_error", 1),
             ]
@@ -517,7 +564,6 @@ mod tests {
         for code in ErrorCode::ALL {
             assert_eq!(serde_json::to_value(code).expect("serialize"), code.as_str());
         }
-        assert_eq!(ExitStatus::StaleOutput.code(), 4);
         assert_eq!(ExitStatus::ChecksFailed.code(), 6);
     }
 

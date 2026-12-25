@@ -3,7 +3,8 @@
 //! This module provides common functionality used across language-specific Protobuf
 //! generators, including type mapping, identifier sanitization, and formatting utilities.
 
-use crate::codegen::protobuf::spec_parser::ProtoType;
+use crate::codegen::protobuf::schema::ProtoType;
+use spikard_codegen::escape::{IdentifierKind, Language};
 
 /// Map a protobuf type to a language-specific type string
 ///
@@ -28,7 +29,13 @@ pub fn map_proto_type_to_language(
     is_optional: bool,
     is_repeated: bool,
 ) -> String {
+    if let ProtoType::Map(key, value) = proto_type {
+        return map_type(key, value, language);
+    }
+    let declared = declared_type_name(proto_type, language);
     let base_type = match (proto_type, language) {
+        (ProtoType::Message(_) | ProtoType::Enum(_), _) => declared.as_str(),
+
         (ProtoType::Double, "python") => "float",
         (ProtoType::Float, "python") => "float",
         (ProtoType::Int32, "python") => "int",
@@ -44,8 +51,6 @@ pub fn map_proto_type_to_language(
         (ProtoType::Bool, "python") => "bool",
         (ProtoType::String, "python") => "str",
         (ProtoType::Bytes, "python") => "bytes",
-        (ProtoType::Message(name), "python") => name.as_str(),
-        (ProtoType::Enum(name), "python") => name.as_str(),
 
         (ProtoType::Double, "typescript") => "number",
         (ProtoType::Float, "typescript") => "number",
@@ -62,8 +67,6 @@ pub fn map_proto_type_to_language(
         (ProtoType::Bool, "typescript") => "boolean",
         (ProtoType::String, "typescript") => "string",
         (ProtoType::Bytes, "typescript") => "Buffer | Uint8Array",
-        (ProtoType::Message(name), "typescript") => name.as_str(),
-        (ProtoType::Enum(name), "typescript") => name.as_str(),
 
         (ProtoType::Double, "rust") => "f64",
         (ProtoType::Float, "rust") => "f32",
@@ -80,8 +83,6 @@ pub fn map_proto_type_to_language(
         (ProtoType::Bool, "rust") => "bool",
         (ProtoType::String, "rust") => "String",
         (ProtoType::Bytes, "rust") => "Vec<u8>",
-        (ProtoType::Message(name), "rust") => name.as_str(),
-        (ProtoType::Enum(name), "rust") => name.as_str(),
 
         (ProtoType::Double, "ruby") => "Float",
         (ProtoType::Float, "ruby") => "Float",
@@ -98,8 +99,6 @@ pub fn map_proto_type_to_language(
         (ProtoType::Bool, "ruby") => "Boolean",
         (ProtoType::String, "ruby") => "String",
         (ProtoType::Bytes, "ruby") => "String",
-        (ProtoType::Message(name), "ruby") => name.as_str(),
-        (ProtoType::Enum(name), "ruby") => name.as_str(),
 
         (ProtoType::Double, "php") => "float",
         (ProtoType::Float, "php") => "float",
@@ -116,8 +115,6 @@ pub fn map_proto_type_to_language(
         (ProtoType::Bool, "php") => "bool",
         (ProtoType::String, "php") => "string",
         (ProtoType::Bytes, "php") => "string",
-        (ProtoType::Message(name), "php") => name.as_str(),
-        (ProtoType::Enum(name), "php") => name.as_str(),
 
         _ => "mixed",
     };
@@ -145,115 +142,32 @@ pub fn map_proto_type_to_language(
     }
 }
 
-/// Sanitize an identifier for use in generated code
-///
-/// Converts field names from protobuf (`snake_case`) to appropriate language conventions.
-/// For Python, preserves `snake_case`. For other languages, applies appropriate casing.
-#[allow(dead_code)]
-#[must_use]
-pub fn sanitize_identifier(name: &str, language: &str) -> String {
-    let mut ident: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-
-    ident = ident.trim_matches('_').to_string();
-    while ident.contains("__") {
-        ident = ident.replace("__", "_");
-    }
-
-    if ident.is_empty() {
-        ident = "field".to_string();
-    } else if ident.starts_with(|c: char| c.is_ascii_digit()) {
-        ident = format!("_{ident}");
-    }
-
+/// The dictionary type of `language`. A map is never optional or repeated.
+fn map_type(key: &ProtoType, value: &ProtoType, language: &str) -> String {
+    let key = map_proto_type_to_language(key, language, false, false);
+    let value = map_proto_type_to_language(value, language, false, false);
     match language {
-        "python" => ident,
-        "typescript" | "javascript" => to_camel_case(&ident),
-        "rust" => ident,
-        "ruby" => ident,
-        "php" => ident,
-        _ => ident,
+        "typescript" => format!("Map<{key}, {value}>"),
+        "rust" => format!("std::collections::HashMap<{key}, {value}>"),
+        "ruby" => format!("Hash{{{key} => {value}}}"),
+        "php" => "array".to_string(),
+        _ => format!("dict[{key}, {value}]"),
     }
 }
 
-/// Convert string to camelCase
-#[must_use]
-pub fn to_camel_case(s: &str) -> String {
-    let parts: Vec<&str> = s.split('_').collect();
-    if parts.is_empty() {
+/// The declaration a message or enum type refers to. A qualified name refers to its last segment.
+fn declared_type_name(proto_type: &ProtoType, language: &str) -> String {
+    let (ProtoType::Message(name) | ProtoType::Enum(name)) = proto_type else {
         return String::new();
-    }
-
-    let mut result = parts[0].to_string();
-    for part in &parts[1..] {
-        if !part.is_empty() {
-            result.push_str(&part[0..1].to_uppercase());
-            if part.len() > 1 {
-                result.push_str(&part[1..]);
-            }
-        }
-    }
-    result
-}
-
-/// Convert string to `PascalCase`
-#[must_use]
-pub fn to_pascal_case(s: &str) -> String {
-    s.split('_')
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect()
-}
-
-/// Generate a docstring/comment for a field
-///
-/// # Arguments
-/// * `description` - The description text
-/// * `language` - Target language
-#[allow(dead_code)]
-#[must_use]
-pub fn generate_field_docs(description: &str, language: &str) -> String {
-    match language {
-        "python" => format!("    \"\"\"{description}\"\"\""),
-        "typescript" | "javascript" => format!("  /** {description} */"),
-        "rust" => format!("    /// {description}"),
-        "ruby" => format!("  # {description}"),
-        "php" => format!("    /** {description} */"),
-        _ => format!("  // {description}"),
-    }
-}
-
-/// Escape a string for use in generated code
-#[allow(dead_code)]
-#[must_use]
-pub fn escape_string(s: &str, for_language: &str) -> String {
-    match for_language {
-        "php" => s
-            .replace('\\', "\\\\")
-            .replace('\'', "\\'")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-            .replace('\r', "\\r"),
-        _ => s
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-            .replace('\r', "\\r"),
-    }
+    };
+    let name = name.rsplit('.').next().unwrap_or(name);
+    Language::ALL
+        .into_iter()
+        .find(|candidate| candidate.as_str() == language)
+        .map_or_else(
+            || name.to_string(),
+            |language| language.identifier(name, IdentifierKind::Type).to_string(),
+        )
 }
 
 /// Indent code by a specified number of spaces
@@ -373,16 +287,33 @@ mod tests {
     }
 
     #[test]
-    fn test_sanitize_identifier_python() {
-        assert_eq!(sanitize_identifier("user_id", "python"), "user_id");
-        assert_eq!(sanitize_identifier("first_name", "python"), "first_name");
-        assert_eq!(sanitize_identifier("ID", "python"), "id");
+    fn a_map_has_the_dictionary_type_of_the_language() {
+        let map = ProtoType::Map(
+            Box::new(ProtoType::String),
+            Box::new(ProtoType::Message("Outer_Inner".to_string())),
+        );
+        for (language, expected) in [
+            ("python", "dict[str, OuterInner]"),
+            ("typescript", "Map<string, OuterInner>"),
+            ("rust", "std::collections::HashMap<String, OuterInner>"),
+            ("ruby", "Hash{String => OuterInner}"),
+            ("php", "array"),
+        ] {
+            assert_eq!(map_proto_type_to_language(&map, language, false, false), expected);
+        }
     }
 
     #[test]
-    fn test_sanitize_identifier_typescript() {
-        assert_eq!(sanitize_identifier("user_id", "typescript"), "userId");
-        assert_eq!(sanitize_identifier("first_name", "typescript"), "firstName");
+    fn a_message_type_has_the_name_of_its_declaration() {
+        for (name, language, expected) in [
+            ("User", "python", "User"),
+            ("example.v1.User", "typescript", "User"),
+            ("Option", "rust", "Option_"),
+            ("Class", "php", "Class_"),
+        ] {
+            let message = ProtoType::Message(name.to_string());
+            assert_eq!(map_proto_type_to_language(&message, language, false, false), expected);
+        }
     }
 
     #[test]
@@ -395,22 +326,6 @@ mod tests {
     fn test_indent_empty_lines() {
         let code = "line1\n\nline3";
         assert_eq!(indent(code, 2), "  line1\n\n  line3");
-    }
-
-    #[test]
-    fn test_to_camel_case() {
-        assert_eq!(to_camel_case("user_id"), "userId");
-        assert_eq!(to_camel_case("first_name"), "firstName");
-        assert_eq!(to_camel_case("simple"), "simple");
-        assert_eq!(to_camel_case(""), "");
-    }
-
-    #[test]
-    fn test_to_pascal_case() {
-        assert_eq!(to_pascal_case("example"), "Example");
-        assert_eq!(to_pascal_case("user_service"), "UserService");
-        assert_eq!(to_pascal_case("api_v1"), "ApiV1");
-        assert_eq!(to_pascal_case(""), "");
     }
 
     #[test]

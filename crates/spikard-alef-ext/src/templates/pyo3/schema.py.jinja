@@ -219,6 +219,8 @@ def extract_json_schema(schema_source: Any) -> dict[str, Any] | None:  # noqa: C
                 },
                 "required": ["filename", "content"],
             }
+        if isinstance(type_, PydanticV2Model):
+            return type_.model_json_schema()
         raise TypeError(f"No schema available for {type_}")
 
     if schema_source is None or schema_source in (int, str, float, bool):
