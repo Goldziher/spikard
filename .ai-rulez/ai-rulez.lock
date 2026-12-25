@@ -4,7 +4,7 @@
 version = 1
 ai_rulez_version = '5.20.0'
 scope = 'all'
-tree = 'sha256:19356a25c612aa87a0736f64e53ebd6eeb7f02c3f15dc50054405431a59f8d18'
+tree = 'sha256:836e9a8b508bfcbafb7afeace8ea7397e364866ec15d28b168b08527621b7598'
 
 [[include]]
 name = 'xberg-bindings'
@@ -257,7 +257,7 @@ digest = 'sha256:d701f287542d7a3b6a34ae244c7d65620f9ffd3146ec028b07b8814db925607
 name = 'release-workflow'
 source = '.ai-rulez/skills/release-workflow/SKILL.md'
 commit = ''
-digest = 'sha256:8753033c3b88ad9a57249f4c29e058ca3d43dbd512bd77b6867bbc184a8c7ef1'
+digest = 'sha256:21e799f329e834b5512776e66578d339d7f529b7e67af58fb7ed60afbe21ca6f'
 
 [[served]]
 name = 'review'
@@ -455,4 +455,4 @@ digest = 'sha256:91359a78b82d2a9c15c9c4d3b962036dec0314e67e062746abd92620441e8ea
 kind = 'skill'
 id = 'release-workflow'
 path = 'skills/release-workflow'
-digest = 'sha256:c4f1385f211e0d0475e51aee9bfbe3f0d63d6dde67dcdd3d2bd9cc9351e0bbca'
+digest = 'sha256:5489eae142a83864459da8583324f7cf3e22f6efe3167b6fa2991db66e74baa8'
