@@ -5,7 +5,7 @@
 //! | Feature | Default | Effect |
 //! | --- | --- | --- |
 //! | `mcp` | yes | the `mcp` module and command, over stdio |
-//! | `mcp-http` | no | the streamable HTTP transport for the MCP server; enables `mcp` |
+//! | `mcp-http` | yes | the streamable HTTP transport for the MCP server; enables `mcp` |
 //! | `all` | no | `mcp` and `mcp-http` |
 
 #![cfg_attr(
