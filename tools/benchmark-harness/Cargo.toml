@@ -33,9 +33,15 @@ uuid = "1.30"
 
 [dev-dependencies]
 axum.workspace = true
+criterion.workspace = true
 sha2 = "0.11"
+spikard-core.workspace = true
 spikard-http.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+
+[[bench]]
+name = "tool_schemas"
+harness = false
 
 [lints]
 workspace = true

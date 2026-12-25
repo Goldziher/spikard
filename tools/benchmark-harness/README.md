@@ -135,6 +135,10 @@ An app serves these endpoints:
 - `/streams/websocket` returns each JSON message unchanged.
 - `POST /rpc` has the JSON-RPC method `echo`, which returns its parameters.
 
+`benches/tool_schemas.rs` measures without a network how long it takes to compile the input schema of a large
+agent tool, and to check valid and invalid arguments:
+`cargo bench --package benchmark-harness --bench tool_schemas`.
+
 ## Results
 
 `schema/result.schema.json` describes a result file. `ResultFile::write` checks the file against it first,
