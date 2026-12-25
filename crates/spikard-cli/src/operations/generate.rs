@@ -4,13 +4,14 @@ use super::error::OperationError;
 use super::options::{DecimalMode, DtoStyle, GraphqlTarget, Language, ProtobufTarget, SqlDialect};
 use super::plan::{self, GenerationResult, WriteOptions, input};
 use crate::codegen::{
-    CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
+    Artifacts, CodegenEngine, CodegenRequest, CodegenTargetKind, DtoConfig, NodeDtoStyle, PhpDtoGenerator, PhpDtoStyle,
     PythonDtoStyle, Rendered, RenderedFile, RubyDtoStyle, RustDtoStyle, SchemaKind,
 };
 use crate::workspace::{ProjectPath, Workspace};
 use anyhow::Context;
 use clap::Args;
 use serde::{Deserialize, Serialize};
+use spikard_codegen::CodegenError;
 use std::path::PathBuf;
 
 /// Generate REST handlers from an `OpenAPI` schema.
@@ -41,6 +42,11 @@ pub struct GenerateOpenapiRequest {
     #[arg(long, value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dto: Option<DtoStyle>,
+
+    /// Fail if the schema has a construct that the code does not carry, instead of returning a warning
+    #[arg(long)]
+    #[serde(default)]
+    pub strict: bool,
 
     /// Report what would be written and write nothing
     #[arg(long)]
@@ -430,13 +436,16 @@ fn default_output(stem: &str, language: Language) -> ProjectPath {
 /// # Errors
 ///
 /// Returns an error if the DTO style does not belong to the language, the schema cannot be parsed or the
-/// output cannot be written.
+/// output cannot be written. With `strict`, also if the code does not carry a construct of the schema.
 pub fn generate_openapi(
     workspace: &Workspace,
     request: &GenerateOpenapiRequest,
 ) -> Result<GenerationResult, OperationError> {
+    const FAILURE: &str = "Failed to generate code from OpenAPI schema";
+
     let dto = dto_config(request.language, request.dto)?;
     let options = WriteOptions::new(request.dry_run, request.force);
+    let strict = request.strict;
     let request = CodegenRequest {
         schema_path: input(workspace, &request.schema)?,
         schema_kind: SchemaKind::OpenApi,
@@ -450,12 +459,15 @@ pub fn generate_openapi(
         },
         dto: Some(dto),
     };
-    generate(
-        workspace,
-        &request,
-        "Failed to generate code from OpenAPI schema",
-        options,
-    )
+    let mut rendered = render(workspace, &request, FAILURE)?;
+    if strict && !rendered.diagnostics.is_empty() {
+        let unsupported = CodegenError::UnsupportedConstructs(std::mem::take(&mut rendered.diagnostics));
+        return Err(OperationError::InvalidInput {
+            path: request.schema_path,
+            error: anyhow::Error::new(unsupported).context(FAILURE),
+        });
+    }
+    finish(workspace, rendered, options)
 }
 
 /// Generate handler scaffolding from an `AsyncAPI` schema.
@@ -713,22 +725,37 @@ fn generate(
     failure: &'static str,
     options: WriteOptions,
 ) -> Result<GenerationResult, OperationError> {
+    finish(workspace, render(workspace, request, failure)?, options)
+}
+
+fn render(workspace: &Workspace, request: &CodegenRequest, failure: &'static str) -> Result<Rendered, OperationError> {
     // Rendering reads the schema and writes nothing, so every failure is about the input.
-    let rendered = CodegenEngine::render(request, Some(workspace))
+    CodegenEngine::render(request, Some(workspace))
         .context(failure)
         .map_err(|error| OperationError::InvalidInput {
             path: request.schema_path.clone(),
             error,
-        })?;
-    match rendered {
-        Rendered::Inline(code) => Ok(GenerationResult {
+        })
+}
+
+fn finish(
+    workspace: &Workspace,
+    rendered: Rendered,
+    options: WriteOptions,
+) -> Result<GenerationResult, OperationError> {
+    let mut result = match rendered.artifacts {
+        Artifacts::Inline(code) => GenerationResult {
             dry_run: options.dry_run,
             files: Vec::new(),
             inline_code: Some(code),
             warnings: Vec::new(),
-        }),
-        Rendered::Files(files) => write_files(workspace, files, options),
-    }
+        },
+        Artifacts::Files(files) => write_files(workspace, files, options)?,
+    };
+    result
+        .warnings
+        .extend(rendered.diagnostics.iter().map(ToString::to_string));
+    Ok(result)
 }
 
 fn write_files(

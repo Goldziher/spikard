@@ -15,7 +15,7 @@ from uuid import UUID
 from spikard import App, Query
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class User:
     # Unique user identifier
     id: UUID
@@ -42,14 +42,14 @@ class User:
     metadata: dict[str, Any] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UserProfileSocialLinks:
     twitter: str | None = None
     linkedin: str | None = None
     github: str | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UserProfilePreferences:
     # Default: `true`.
     emailNotifications: bool | None = None
@@ -59,7 +59,7 @@ class UserProfilePreferences:
     theme: UserProfilePreferencesTheme | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UserProfile:
     id: UUID | None = None
     userId: UUID | None = None
@@ -72,7 +72,7 @@ class UserProfile:
     preferences: UserProfilePreferences | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class CreateUserInput:
     email: str
     name: str
@@ -82,7 +82,7 @@ class CreateUserInput:
     role: CreateUserInputRole | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UpdateUserInput:
     email: str | None = None
     name: str | None = None
@@ -91,21 +91,21 @@ class UpdateUserInput:
     status: UpdateUserInputStatus | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UpdateProfileInputSocialLinks:
     twitter: str | None = None
     linkedin: str | None = None
     github: str | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UpdateProfileInputPreferences:
     emailNotifications: bool | None = None
     privacyLevel: UpdateProfileInputPreferencesPrivacyLevel | None = None
     theme: UpdateProfileInputPreferencesTheme | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UpdateProfileInput:
     bio: str | None = None
     avatar: str | None = None
@@ -116,7 +116,7 @@ class UpdateProfileInput:
     preferences: UpdateProfileInputPreferences | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class AuthToken:
     # JWT access token
     accessToken: str | None = None
@@ -128,7 +128,7 @@ class AuthToken:
     refreshToken: str | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Pagination:
     page: int | None = None
     pageSize: int | None = None
@@ -136,20 +136,20 @@ class Pagination:
     totalPages: int | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ValidationError:
     error: str | None = None
     code: str | None = None
     fields: dict[str, list[str]] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ListUsersResponse200:
     data: list[User] | None = None
     pagination: Pagination | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class LoginRequest:
     email: str
     password: str

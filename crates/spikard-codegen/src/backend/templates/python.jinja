@@ -59,7 +59,7 @@ from spikard import App{% if "other_body" in uses %}, Body{% endif %}{% if "cook
 
 
 {% if style == "dataclass" %}
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class {{ type_.name }}:
 {% else %}
 class {{ type_.name }}(msgspec.Struct, kw_only=True, omit_defaults=True{% if type_.others == "forbid" %}, forbid_unknown_fields=True{% endif %}):

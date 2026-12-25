@@ -15,13 +15,13 @@ from uuid import UUID
 from spikard import App, Cookie, Header
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Address:
     city: str
     country: str
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class NewShipment:
     """What a client sends to create a shipment"""
 
@@ -33,19 +33,19 @@ class NewShipment:
     callbackAddress: Address | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ShipmentDimensions:
     length: float | None = None
     width: float | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ScanEvent:
     kind: Literal["scan"]
     location: str
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Shipment:
     """A stored shipment"""
 
@@ -62,30 +62,30 @@ class Shipment:
     dimensions: ShipmentDimensions | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Resource:
     id: UUID
     createdAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class DelayEventReasonVariant2:
     code: int | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class DelayEvent:
     kind: str
     reason: DelayEventReason | None = None
     previous: Event | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ListShipmentsFilter:
     weightAbove: float | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Problem:
     # Default: `"about:blank"`.
     type: str
@@ -93,7 +93,7 @@ class Problem:
     status: int | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UploadLabelRequest:
     file: str
     notes: list[str] | None = None

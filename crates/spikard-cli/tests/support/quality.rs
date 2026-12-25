@@ -595,6 +595,8 @@ impl QualityValidator {
         let entry_path = workdir.path().join("generated.ts");
         let config_path = workdir.path().join("tsconfig.json");
         let spikard_stub_path = workdir.path().join("spikard.d.ts");
+        let spikard_node_path = workdir.path().join("spikard-node.d.ts");
+        let zod_to_json_schema_stub_path = workdir.path().join("zod-to-json-schema.d.ts");
         let zod_stub_path = workdir.path().join("zod.d.ts");
         let graphql_stub_path = workdir.path().join("graphql.d.ts");
         let graphql_tools_stub_path = workdir.path().join("graphql-tools-schema.d.ts");
@@ -610,10 +612,12 @@ impl QualityValidator {
     "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@spikard/node": ["./spikard-node.d.ts"] }
   },
   "files": [
     "generated.ts",
+    "zod-to-json-schema.d.ts",
     "spikard.d.ts",
     "zod.d.ts",
     "graphql.d.ts",
@@ -657,11 +661,23 @@ impl QualityValidator {
 "#,
         )
         .map_err(|e| QualityError::IoError(e.to_string()))?;
+        // The declarations the package ships, so that the generated code is checked against its real API.
+        fs::write(&spikard_node_path, include_str!("../../../spikard-node/app.d.ts"))
+            .map_err(|e| QualityError::IoError(e.to_string()))?;
+        fs::write(
+            &zod_to_json_schema_stub_path,
+            r#"declare module "zod-to-json-schema" {
+  export type JsonSchema7Type = Record<string, unknown>;
+}
+"#,
+        )
+        .map_err(|e| QualityError::IoError(e.to_string()))?;
         fs::write(
             &zod_stub_path,
             r#"declare module "zod" {
   export namespace z {
     export type infer<T> = any;
+    export type ZodType<T = any> = any;
   }
 
   export const z: any;
@@ -1164,7 +1180,17 @@ T = TypeVar("T")
 class Struct:
     def __init__(self, **kwargs: object) -> None: ...
 
-    def __init_subclass__(cls, *, frozen: bool = False, kw_only: bool = False) -> None: ...
+    def __init_subclass__(
+        cls,
+        *,
+        frozen: bool = False,
+        kw_only: bool = False,
+        omit_defaults: bool = False,
+        forbid_unknown_fields: bool = False,
+    ) -> None: ...
+
+class Meta:
+    def __init__(self, **kwargs: object) -> None: ...
 
 def field(*, default: object = ..., name: str | None = None) -> Any: ...
 
@@ -1221,7 +1247,24 @@ class Query(Generic[T]):
     def __init__(self, default: T | None = None) -> None:
         self.default = default
 
+class Header:
+    def __init__(self, default: object = ..., *, alias: str | None = None) -> None: ...
+
+class Cookie:
+    def __init__(self, default: object = ...) -> None: ...
+
 class Request: ...
+
+class App:
+    def _route(self, _path: str) -> Callable[[F], F]:
+        def decorator(fn: F) -> F:
+            return fn
+        return decorator
+
+    get = post = put = patch = delete = head = options = trace = _route
+
+    def run(self) -> None:
+        return None
 
 class Spikard:
     def route(self, *_args: object, **_kwargs: object) -> Callable[[F], F]:

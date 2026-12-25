@@ -14,7 +14,7 @@ from uuid import UUID
 from spikard import App, Query
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class User:
     # Unique user identifier
     id: UUID
@@ -35,7 +35,7 @@ class User:
     createdAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class Pet:
     # Unique pet identifier
     id: UUID
@@ -59,7 +59,7 @@ class Pet:
     updatedAt: dt.datetime | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class CreatePetRequest:
     name: str
     species: CreatePetRequestSpecies
@@ -69,7 +69,7 @@ class CreatePetRequest:
     tags: list[str] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class UpdatePetRequest:
     name: str | None = None
     breed: str | None = None
@@ -78,7 +78,7 @@ class UpdatePetRequest:
     tags: list[str] | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class CreateUserRequest:
     name: str
     email: str
@@ -87,13 +87,13 @@ class CreateUserRequest:
     role: CreateUserRequestRole | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ListPetsResponse200:
     data: list[Pet] | None = None
     total: int | None = None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, slots=True)
 class ListUsersResponse200:
     data: list[User] | None = None
 

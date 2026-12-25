@@ -16,7 +16,7 @@
 {%- endmacro %}
 {# The value of a parameter arrives as text. #}
 {% macro parameter_schema(ty) %}
-{% if ty.kind == "integer" %}z.coerce.number().int(){{ limits(ty) }}{% elif ty.kind == "number" %}z.coerce.number(){{ limits(ty) }}{% elif ty.kind == "boolean" %}z.preprocess((value) => (value === "true" ? true : value === "false" ? false : value), z.boolean()){% else %}{{ schema(ty) }}{% endif %}
+{% if ty.kind == "integer" %}z.coerce.number().int(){{ limits(ty) }}{% elif ty.kind == "number" %}z.coerce.number(){{ limits(ty) }}{% elif ty.kind == "boolean" %}z.preprocess((value: unknown) => (value === "true" ? true : value === "false" ? false : value), z.boolean()){% else %}{{ schema(ty) }}{% endif %}
 {%- endmacro %}
 {# The type of a recursive schema, which cannot be inferred. #}
 {% macro type(ty) %}
