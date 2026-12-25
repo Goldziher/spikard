@@ -1,7 +1,8 @@
 //! Dependency Injection Handler Wrapper
 //!
 //! This module provides a handler wrapper that integrates the DI system with the HTTP
-//! handler pipeline. It follows the same composition pattern as `ValidatingHandler`.
+//! handler pipeline. A route that names dependencies needs no wrapper: the request pipeline
+//! resolves them in the same way.
 //!
 //! # Architecture
 //!
@@ -19,7 +20,7 @@
 //! - **Zero overhead when no DI**: If no container is provided, DI is skipped entirely
 //! - **Parallel resolution**: Independent dependencies are resolved concurrently
 //! - **Efficient caching**: Singleton and per-request caching minimize redundant work
-//! - **Composable**: Works seamlessly with `ValidatingHandler` and lifecycle hooks
+//! - **Composable**: Runs after validation and the `pre_handler` hooks
 //!
 //! # Examples
 //!
@@ -49,8 +50,7 @@ use tracing::{Instrument, info_span, instrument};
 
 /// Handler wrapper that resolves dependencies before calling the inner handler
 ///
-/// This wrapper follows the composition pattern used by `ValidatingHandler`:
-/// it wraps an existing handler and enriches the request with resolved dependencies.
+/// It wraps an existing handler and enriches the request with resolved dependencies.
 ///
 /// # Thread Safety
 ///
@@ -1725,36 +1725,40 @@ mod tests {
         }
     }
 
-    /// The handler as the server wraps it for a route that declares `dependencies`.
-    fn wrapped(inner: Arc<dyn Handler>, dependencies: &[&str]) -> crate::server::handler::ValidatingHandler {
+    /// The route that the server builds for a handler with `dependencies`.
+    fn route_of(inner: Arc<dyn Handler>, dependencies: &[&str]) -> crate::server::pipeline::RouteRuntime {
         let mut container = DependencyContainer::new();
         container
             .register("config".to_string(), Arc::new(ValueDependency::new("config", 1_u8)))
             .unwrap();
-        let dependencies: Vec<String> = dependencies.iter().map(|key| (*key).to_string()).collect();
         let route = crate::Route {
-            handler_dependencies: dependencies.clone(),
+            handler_dependencies: dependencies.iter().map(|key| (*key).to_string()).collect(),
             ..Default::default()
         };
-        let handler: Arc<dyn Handler> = if dependencies.is_empty() {
-            inner
-        } else {
-            Arc::new(DependencyInjectingHandler::new(
-                inner,
-                Arc::new(container),
-                dependencies,
-            ))
-        };
-        crate::server::handler::ValidatingHandler::new(handler, &route)
+        crate::server::pipeline::RouteRuntime::new(
+            route,
+            inner,
+            Arc::new(crate::server::pipeline::testing::policy()),
+            Some(Arc::new(container)),
+            &crate::MultipartConfig::default(),
+            crate::server::layers::StepProbe::default(),
+        )
     }
 
     #[test]
     fn capabilities_survive_wrappers() {
-        for dependencies in [&[] as &[&str], &["config"]] {
-            let capabilities = wrapped(Arc::new(NoHeadersHandler), dependencies).capabilities();
+        let wrapper = DependencyInjectingHandler::new(
+            Arc::new(NoHeadersHandler),
+            Arc::new(DependencyContainer::new()),
+            vec!["config".to_string()],
+        );
 
-            assert!(!capabilities.headers, "{dependencies:?}");
-            assert!(capabilities.cookies, "{dependencies:?}");
+        for capabilities in [
+            wrapper.capabilities(),
+            route_of(Arc::new(NoHeadersHandler), &["config"]).capabilities,
+        ] {
+            assert!(!capabilities.headers);
+            assert!(capabilities.cookies);
         }
     }
 
@@ -1769,10 +1773,8 @@ mod tests {
                 .body(Bytes::new())
                 .build();
 
-            let response = wrapped(Arc::new(NoHeadersHandler), dependencies)
-                .call(request)
-                .await
-                .unwrap();
+            let route = route_of(Arc::new(NoHeadersHandler), dependencies);
+            let response = crate::server::pipeline::execute(&route, request).await.unwrap();
 
             assert!(
                 matches!(response.body(), spikard_core::ResponseBody::Json(body) if *body == serde_json::json!([])),

@@ -9,11 +9,6 @@ pub use spikard_core::lifecycle::{
     LifecycleHooksBuilder, RequestHook, ResponseHook, error_hook, request_hook, response_hook,
 };
 
-/// Find a hook of one phase by its name. `name_of` is the `name` method of the trait of the phase.
-pub(crate) fn find_hook<H: ?Sized>(hooks: &[Arc<H>], name_of: fn(&H) -> &str, name: &str) -> Option<Arc<H>> {
-    hooks.iter().find(|hook| name_of(hook) == name).cloned()
-}
-
 /// Run the hooks of `on_request`, `pre_validation` or `pre_handler` in order, until one answers or fails.
 pub(crate) async fn run_request_hooks(
     hooks: &[Arc<dyn RequestHook>],
@@ -147,16 +142,6 @@ mod tests {
             }
             other => panic!("expected a hook error, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn a_hook_is_found_by_its_name() {
-        let hooks = [mark_response("first"), mark_response("second")];
-
-        let found = find_hook(&hooks, |hook| hook.name(), "second").expect("the hook exists");
-
-        assert!(Arc::ptr_eq(&found, &hooks[1]));
-        assert!(find_hook(&hooks, |hook| hook.name(), "third").is_none());
     }
 
     #[tokio::test]

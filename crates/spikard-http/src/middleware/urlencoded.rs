@@ -15,7 +15,7 @@ pub(crate) enum FormValues {
 
 /// Parse URL-encoded form data to JSON
 ///
-/// This handles:
+/// [`FormValues::Text`] turns the type conversion off. This handles:
 /// - Array notation: tags[]=value1&tags[]=value2 → {"tags": ["value1", "value2"]}
 /// - Nested objects: profile[name]=John → {"profile": {"name": "John"}}
 /// - Type conversion: age=30 → {"age": 30}, active=true → {"active": true}
@@ -25,11 +25,6 @@ pub(crate) enum FormValues {
 /// Strategy:
 /// - If brackets present → use serde_qs (handles nested objects, arrays with [])
 /// - Otherwise → use custom parser that preserves empty strings and handles duplicate keys
-pub fn parse_urlencoded_to_json(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    parse_urlencoded(data, FormValues::Typed)
-}
-
-/// Parse URL-encoded form data to JSON. A name that occurs more than once becomes an array.
 pub(crate) fn parse_urlencoded(
     data: &[u8],
     values: FormValues,
@@ -148,6 +143,10 @@ fn convert_types_recursive(value: &mut serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_urlencoded_to_json(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+        parse_urlencoded(data, FormValues::Typed)
+    }
 
     #[test]
     fn text_values_are_not_converted() {

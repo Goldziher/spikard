@@ -1,14 +1,9 @@
 //! Verification of bearer tokens.
 
-use axum::body::Body;
-use axum::extract::{Request, State};
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
-use axum::middleware::Next;
-use axum::response::Response;
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{Validation, decode};
-use std::sync::Arc;
 
 use super::keys::{self, KeyProvider};
 use super::{BEARER_CHALLENGE, Claims, unauthorized};
@@ -150,25 +145,6 @@ impl JwtVerifier {
             );
             unauthorized(BEARER_CHALLENGE, rejection.to_string())
         })
-    }
-}
-
-/// Verify the bearer token of a request and put its [`Claims`] in the extensions of the request.
-///
-/// Every rejection gets the same 401 problem, so the response does not tell which check failed or what the server
-/// expects. The reason is logged with the ID of the request.
-pub(crate) async fn jwt_auth_middleware(
-    State(verifier): State<Arc<JwtVerifier>>,
-    request: Request<Body>,
-    next: Next,
-) -> Response {
-    let (mut parts, body) = request.into_parts();
-    match verifier.authenticate(&parts.headers).await {
-        Ok(claims) => {
-            parts.extensions.insert(claims);
-            next.run(Request::from_parts(parts, body)).await
-        }
-        Err(error) => error.into_axum(),
     }
 }
 

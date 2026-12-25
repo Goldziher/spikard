@@ -202,7 +202,7 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
     }
 }
 
-/// Parse multipart/form-data to JSON, with [`FormValues::Typed`]
+/// Parse multipart/form-data to JSON
 ///
 /// This handles:
 /// - File uploads → {"filename": "...", "size": N, "content": "...", "content_type": "..."}
@@ -211,21 +211,12 @@ pub fn file_part_to_json(filename: &str, content_type: &str, data: &[u8]) -> ser
 /// - Files that are not valid UTF-8 → base64 content plus `"content_encoding": "base64"`
 /// - Multiple values with same field name → aggregated into arrays
 ///
+/// With [`FormValues::Typed`] a text field that holds a JSON object or array becomes that value.
+///
 /// # Errors
 ///
 /// Returns [`Error::MalformedBody`] when the body or its boundary is malformed, and
 /// [`Error::PayloadTooLarge`] or [`Error::Rejected`] when the body exceeds one of the limits.
-pub(crate) async fn parse_multipart_to_json(
-    body: Bytes,
-    content_type: &str,
-    limits: &MultipartLimits,
-) -> Result<serde_json::Value, Error> {
-    parse_multipart(body, content_type, limits, FormValues::Typed).await
-}
-
-/// Parse multipart/form-data to JSON. See [`parse_multipart_to_json`].
-///
-/// With [`FormValues::Typed`] a text field that holds a JSON object or array becomes that value.
 pub(crate) async fn parse_multipart(
     body: Bytes,
     content_type: &str,
@@ -288,7 +279,7 @@ mod tests {
         let (head, body) = request.into_parts();
         let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
         let content_type = head.headers["content-type"].to_str().unwrap();
-        parse_multipart_to_json(body, content_type, &MultipartLimits::default()).await
+        parse_multipart(body, content_type, &MultipartLimits::default(), FormValues::Typed).await
     }
 
     /// Helper function to create a multipart boundary string

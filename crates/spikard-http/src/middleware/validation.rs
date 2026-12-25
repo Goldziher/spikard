@@ -104,33 +104,6 @@ fn ascii_contains_ignore_case(haystack: &[u8], needle: &[u8]) -> bool {
 
 /// Fast classification for already-extracted header strings.
 ///
-/// This is used in hot paths where headers are stored as `String` values in `RequestData`.
-pub fn is_json_like_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_json_like_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// Returns true for `application/x-www-form-urlencoded`. Used by request body
-/// validation to dispatch form-encoded payloads through `serde_qs` (which
-/// supports bracket and dot notation) before JSON-schema validation.
-pub fn is_form_urlencoded_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_form_urlencoded_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
-/// Returns true for `multipart/form-data`. Used by request body validation to
-/// dispatch multipart payloads through `multer` before JSON-schema validation.
-pub fn is_multipart_str(content_type: &str) -> bool {
-    let token = token_before_semicolon(content_type.as_bytes());
-    is_multipart_form_data_token(token)
-}
-
-/// Fast classification for already-extracted header strings.
-///
 /// Returns `true` for any `application/grpc*` content-type. Used at validation
 /// boundaries to pass gRPC requests through without triggering JSON-body checks
 /// or 415 Unsupported Media Type responses.
@@ -235,16 +208,8 @@ fn parse_ascii_usize(bytes: &[u8]) -> Option<usize> {
     Some(value)
 }
 
-/// Validate Content-Type header and related requirements
-pub fn validate_content_type_headers(headers: &HeaderMap, _declared_body_size: usize) -> Result<(), Error> {
-    validate_content_type_headers_and_classify(headers, _declared_body_size).map(|_| ())
-}
-
 /// Validate Content-Type and return its classification (if present).
-pub fn validate_content_type_headers_and_classify(
-    headers: &HeaderMap,
-    _declared_body_size: usize,
-) -> Result<Option<ContentTypeKind>, Error> {
+pub fn validate_content_type_headers_and_classify(headers: &HeaderMap) -> Result<Option<ContentTypeKind>, Error> {
     let Some(content_type) = headers.get(axum::http::header::CONTENT_TYPE) else {
         return Ok(None);
     };
@@ -328,7 +293,7 @@ mod tests {
             let mut headers = HeaderMap::new();
             headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-            let error = validate_content_type_headers(&headers, 0).expect_err("the header is malformed");
+            let error = validate_content_type_headers_and_classify(&headers).expect_err("the header is malformed");
 
             assert_eq!(error.code(), ProblemCode::BadRequest, "{content_type}");
             assert_eq!(
@@ -346,7 +311,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -358,7 +323,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; boundary=----WebKitFormBoundary"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -370,7 +335,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-16"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -382,7 +347,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -394,7 +359,7 @@ mod tests {
             HeaderValue::from_static("application/json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -406,7 +371,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -418,7 +383,7 @@ mod tests {
             HeaderValue::from_static("application/problem+json"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -430,7 +395,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json; charset=utf-16"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err());
     }
 
@@ -442,7 +407,7 @@ mod tests {
             HeaderValue::from_static("application/vnd.api+json; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok());
     }
 
@@ -454,7 +419,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=UTF-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "UTF-8 in uppercase should be accepted");
     }
 
@@ -466,7 +431,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "utf8 without hyphen should be accepted");
     }
 
@@ -478,7 +443,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=iso-8859-1"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "iso-8859-1 should be rejected for JSON");
     }
 
@@ -490,7 +455,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-32"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "UTF-32 should be rejected for JSON");
     }
 
@@ -502,7 +467,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; boundary=abc123; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_ok(),
             "multipart with boundary should accept charset parameter"
@@ -560,7 +525,7 @@ mod tests {
             HeaderValue::from_static("not/a/valid/type"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_err(), "Invalid mime type format should be rejected");
     }
 
@@ -572,7 +537,7 @@ mod tests {
             HeaderValue::from_static("application/xml"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_ok(),
             "XML should pass header validation (routing layer rejects if needed)"
@@ -584,7 +549,7 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Plain text should pass header validation");
     }
 
@@ -596,7 +561,7 @@ mod tests {
             HeaderValue::from_static("multipart/form-data; charset=utf-8"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(
             result.is_err(),
             "multipart/form-data without boundary parameter should be rejected"
@@ -611,7 +576,7 @@ mod tests {
             HeaderValue::from_static("application/x-www-form-urlencoded"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "form-urlencoded should be accepted");
     }
 
@@ -667,35 +632,29 @@ mod tests {
     }
 
     #[test]
-    fn test_is_multipart_str_plain() {
-        assert!(
-            is_multipart_str("multipart/form-data"),
-            "should match bare multipart/form-data"
-        );
-    }
+    fn the_media_type_decides_the_kind() {
+        let cases = [
+            ("application/json", ContentTypeKind::Json),
+            ("application/problem+json; charset=utf-8", ContentTypeKind::Json),
+            (
+                "multipart/form-data; boundary=----WebKitFormBoundary",
+                ContentTypeKind::Multipart,
+            ),
+            ("Multipart/Form-Data; boundary=abc", ContentTypeKind::Multipart),
+            (
+                "Application/X-WWW-Form-Urlencoded; charset=utf-8",
+                ContentTypeKind::FormUrlencoded,
+            ),
+            ("text/plain", ContentTypeKind::Other),
+        ];
+        for (content_type, kind) in cases {
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
 
-    #[test]
-    fn test_is_multipart_str_with_boundary() {
-        assert!(
-            is_multipart_str("multipart/form-data; boundary=----WebKitFormBoundary"),
-            "should match multipart/form-data with boundary"
-        );
-    }
+            let found = validate_content_type_headers_and_classify(&headers).expect("a valid header");
 
-    #[test]
-    fn test_is_multipart_str_case_insensitive() {
-        assert!(
-            is_multipart_str("Multipart/Form-Data; boundary=abc"),
-            "should match case-insensitively"
-        );
-    }
-
-    #[test]
-    fn test_is_multipart_str_rejects_json() {
-        assert!(
-            !is_multipart_str("application/json"),
-            "should not match application/json"
-        );
+            assert_eq!(found, Some(kind), "{content_type}");
+        }
     }
 
     #[test]
@@ -706,7 +665,7 @@ mod tests {
             HeaderValue::from_static("application/json; charset=utf-8; boundary=xyz"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Multiple parameters should be parsed correctly");
     }
 
@@ -718,7 +677,7 @@ mod tests {
             HeaderValue::from_static(r#"multipart/form-data; boundary="----WebKitFormBoundary""#),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Quoted boundary parameter should be handled");
     }
 
@@ -730,7 +689,7 @@ mod tests {
             HeaderValue::from_static("Application/JSON"),
         );
 
-        let result = validate_content_type_headers(&headers, 0);
+        let result = validate_content_type_headers_and_classify(&headers);
         assert!(result.is_ok(), "Content-Type type/subtype should be case-insensitive");
     }
 

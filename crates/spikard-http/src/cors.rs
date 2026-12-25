@@ -5,7 +5,7 @@
 use crate::CorsConfig;
 use crate::error::Error;
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::header::VARY;
 use axum::http::{HeaderMap, HeaderValue, Response, StatusCode};
 use axum::middleware::Next;
@@ -292,33 +292,6 @@ pub fn validate_cors_request(headers: &HeaderMap, cors_config: &CorsConfig) -> R
         return Err(origin_not_allowed(origin));
     }
     Ok(())
-}
-
-/// Per-route middleware state carrying the CORS config for the non-preflight ("simple") request
-/// path.
-#[derive(Clone)]
-pub(crate) struct CorsSimpleRequestState {
-    pub config: CorsConfig,
-}
-
-/// Enforce CORS on the actual request that follows (or substitutes for) a preflight, on a
-/// per-route basis.
-///
-/// `handle_preflight` has always handled the OPTIONS preflight; this middleware is what was
-/// missing for the simple-request path — the GET/POST/etc. request itself, which either follows
-/// a successful preflight or arrives directly for requests simple enough not to trigger one. It
-/// reuses `validate_cors_request` and `add_cors_headers` rather than re-implementing origin
-/// checking, so both paths enforce identical rules. Runs entirely inside a route's own
-/// `MethodRouter` layer stack: there is no server-global `CorsConfig` to interact with (CORS is
-/// per-route by design, see `ServerConfig`), so there is no tighten/loosen precedence question
-/// here the way there is for body_limit/timeout — a route either has CORS enforcement or it
-/// doesn't. ~keep
-pub(crate) async fn cors_simple_request_middleware(
-    State(state): State<CorsSimpleRequestState>,
-    request: Request<Body>,
-    next: Next,
-) -> Response<Body> {
-    run_with_cors(&state.config, request, next).await
 }
 
 /// Refuse a request from an origin that is not allowed, and add the CORS headers to the response of any other.
