@@ -254,6 +254,10 @@ Before 1.0.0 any 0.x release can break. From 1.0.0 the project follows
 - `validate_message` and `POST /asyncapi/validate` return an error for a message whose `$ref` points to nothing. Before, every payload was valid.
 - Homebrew: a release candidate no longer replaces the stable formula, and the macOS bottle is built for macOS 15 and later.
 - The OpenAPI document lists every method of a path. Before, it had only the method of the last route with that path.
+- `StaticFilesConfig.index_file` set to `false` turns the index page of a directory off. Before, the server sent `index.html` anyway.
+- The scheme of a JWT `Authorization` header is read without regard to case, so `bearer` works like `Bearer`.
+- Cookies that a client sends in more than one `Cookie` header, as HTTP/2 allows, all reach validation and the handler.
+- A GraphQL schema built from SDL resolves the fields of a root type that has another name, such as `schema { query: RootQuery }`.
 
 ### Internal
 
