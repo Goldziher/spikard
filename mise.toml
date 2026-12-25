@@ -712,9 +712,11 @@ run = [
 # ---- Workflows ---------------------------------------------------------------------------------
 
 [tasks."ci:workflows:check"]
-description = "Check that workflows pin actions by SHA, set job timeouts and aggregate every job in ci-ok"
+description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/python/check_workflows.py",
 ]
 

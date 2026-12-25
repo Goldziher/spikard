@@ -85,6 +85,7 @@ nav = [
 
   { "API Reference" = [
     { "Feature Parity" = "reference/feature-parity.md" },
+    { "Platform Support" = "reference/platform-support.md" },
     { "Types" = "reference/types.md" },
     { "Configuration" = "reference/configuration.md" },
     { "Errors" = "reference/errors.md" },
@@ -138,6 +139,7 @@ nav = [
   { "Troubleshooting" = "troubleshooting.md" },
 
   { "Contributing" = "contributing.md" },
+  { "Releasing" = "contributing/releasing.md" },
   { "Changelog" = "changelog.md" },
 ]
 
