@@ -22,7 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts/ci/python"
 sys.path.insert(0, str(SCRIPTS))
 
+sys.path.insert(0, str(ROOT / "scripts"))
+
 import cargo_deny  # noqa: E402
+import check_public_api  # noqa: E402
 import check_workflows  # noqa: E402
 import ci_ok  # noqa: E402
 import file_advisory_issues  # noqa: E402
@@ -329,7 +332,8 @@ class RepositoryWorkflowTests(unittest.TestCase):
         assert not any("continue-on-error" in step for step in steps)
         take, upload = steps[check + 1 :]
         assert take["run"] == "mise run rust:api:snapshot"
-        assert upload["with"]["path"] == "crates/*/tests/public-api/"
+        written = [f"{check_public_api.spec_dir(Path(), crate)}/" for crate in check_public_api.CRATES]
+        assert upload["with"]["path"].split() == written
         assert {step["if"] for step in (take, upload)} == {"${{ failure() && steps.api.outcome == 'failure' }}"}
 
     def test_every_e2e_task_has_one_leg(self) -> None:
