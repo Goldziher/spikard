@@ -54,14 +54,14 @@ Output Files
 
 ### Supported Languages
 
-All generators support these six target languages:
+The generators support these six target languages, except that AsyncAPI has no PHP and Elixir output:
 
 - **Python**: Type hints (3.11+), dataclasses, pyrefly strict compatible
 - **TypeScript**: Strict mode, interfaces, biome/eslint compatible
 - **Rust**: Strongly-typed structs, cargo clippy clean
 - **Ruby**: RBS signatures, steep type checking
-- **PHP** (preview for OpenAPI): 8.2+, strict types, phpstan level max
-- **Elixir** (preview for OpenAPI): formatter-clean modules and router scaffolding
+- **PHP** (preview for OpenAPI, none for AsyncAPI): 8.2+, strict types, phpstan level max
+- **Elixir** (preview for OpenAPI, none for AsyncAPI): formatter-clean modules and router scaffolding
 
 ## Generated code that does not run
 

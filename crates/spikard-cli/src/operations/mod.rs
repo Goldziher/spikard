@@ -53,7 +53,7 @@ impl Operation {
 }
 
 /// Every operation. A CLI command exists if and only if the MCP tool does.
-pub const OPERATIONS: [Operation; 14] = [
+pub const OPERATIONS: [Operation; 12] = [
     Operation::new("init", "init_project", "init"),
     Operation::new("generate openapi", "generate_openapi", "generation"),
     Operation::new("generate asyncapi", "generate_asyncapi_handlers", "generation"),

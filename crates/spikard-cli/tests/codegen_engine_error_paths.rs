@@ -61,8 +61,25 @@ fn the_previews_have_no_asyncapi_handlers() {
 fn an_unknown_protocol_names_the_channel_and_writes_nothing() {
     let tmp = tempdir().unwrap();
     let output = tmp.path().join("events");
-    let schema = workspace_root().join("testing_data/asyncapi_schemas/pubsub_kafka.json");
-    let error = asyncapi_handlers(schema, TargetLanguage::Rust, &output).unwrap_err();
-    assert!(format!("{error:#}").contains("kafka"), "{error:#}");
-    assert!(!output.exists());
+    let unknown = tmp.path().join("loft.json");
+    std::fs::write(
+        &unknown,
+        r#"{
+            "asyncapi": "3.0.0",
+            "info": { "title": "Loft", "version": "1" },
+            "servers": { "main": { "host": "localhost", "protocol": "carrier-pigeon" } },
+            "channels": { "letters": { "address": "/letters", "messages": { "note": { "payload": { "type": "string" } } } } }
+        }"#,
+    )
+    .unwrap();
+    let kafka = workspace_root().join("testing_data/asyncapi_schemas/pubsub_kafka.json");
+    for (schema, channel, protocol) in [
+        (kafka, "`user.events`", "`kafka`"),
+        (unknown, "`letters`", "`carrier-pigeon`"),
+    ] {
+        let error = asyncapi_handlers(schema, TargetLanguage::Rust, &output).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(message.contains(channel) && message.contains(protocol), "{message}");
+        assert!(!output.exists(), "{message}");
+    }
 }

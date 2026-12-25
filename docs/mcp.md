@@ -104,7 +104,7 @@ The names of these keys differ between clients.
 
 ### Tools
 
-The server exposes fourteen tools.
+The server exposes twelve tools.
 
 #### Project setup
 
