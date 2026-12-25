@@ -61,6 +61,7 @@ jobs:
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"
               - "scripts/ci/python/ci_ok.py"
+              - "scripts/ci/python/package_tests.py"
               - ".github/workflows/ci-bindings.yaml"
             audit:
               - "**/pyproject.toml"
@@ -73,65 +74,62 @@ jobs:
               - "scripts/ci/python/ci_ok.py"
               - ".github/workflows/ci-bindings.yaml"
 
+  # ~keep A Tier 1 or Tier 2 leg runs the package tests through package_tests.py, which prints how many ran and fails
+  # ~keep when none did. A Tier 3 leg has a `build` command and is named after it; the Dart and Zig commands also run
+  # ~keep the seed test alef scaffolds. `check` is a lint or compile check that no other workflow does.
   bindings:
-    name: ${{ matrix.language }}
+    name: ${{ matrix.build && 'build' || 'test' }} ${{ matrix.language }}
     needs: changes
     if: needs.changes.outputs.bindings == 'true'
     runs-on: ${{ matrix.os }}
-    # ~keep The Linux legs take at most 7 minutes without a cache. The limit does not bound the wait for a macOS runner.
-    timeout-minutes: ${{ matrix.language == 'swift' && 60 || 30 }}
+    # ~keep The limit does not bound the wait for a macOS runner.
+    timeout-minutes: ${{ matrix.timeout-minutes || 30 }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - language: python
             os: ubuntu-latest
-            command: uv run pytest packages/python/tests/
           - language: node
             os: ubuntu-latest
-            command: pnpm --filter @spikard/node test
           - language: ruby
             os: ubuntu-latest
             mise-tools: ruby
-            command: cd packages/ruby && bundle exec rspec
           - language: php
-            os: ubuntu-latest
+            # ~keep ubuntu-26.04 ships LLVM 21, whose SSE headers fail ext-php-rs bindgen (clang-sys 1.9).
+            os: ubuntu-24.04
             mise-tools: java
-            # `composer run lint` -> `poly lint`, which always runs its whole-project phase
-            # (golangci-lint, rubocop, credo, dart-analyze, checkstyle, pyrefly) regardless of
-            # the path scanned, unless told not to — this job only sets up PHP, so those hooks
-            # fail with "not found" (exit 201). `--workspace never` skips that phase; php's own
-            # coverage (mago, typos, uncomment) is entirely per-file, so nothing is lost. ~keep
-            command: cd packages/php && composer install --no-interaction --no-progress && composer run lint -- --workspace never
+            # ~keep `composer run lint` is `poly lint`, whose whole-project phase runs golangci-lint, rubocop, credo and
+            # ~keep other tools that this leg does not install. PHP's own checks are all per file, so `--workspace never`
+            # ~keep loses none of them.
+            check: cd packages/php && composer run lint -- --workspace never
           - language: elixir
             os: ubuntu-latest
-            command: cd packages/elixir && mix deps.get && mix compile --warnings-as-errors
+            timeout-minutes: 60
+            check: cd packages/elixir && mix compile --warnings-as-errors
           - language: go
             os: ubuntu-latest
             mise-tools: go
-            command: cd packages/go && go test ./...
           - language: java
             os: ubuntu-latest
             mise-tools: java
-            command: cd packages/java && mvn -B verify
           - language: csharp
             os: ubuntu-latest
-            command: dotnet build packages/csharp/Spikard --configuration Release
           - language: kotlin
             os: ubuntu-latest
-            command: cd packages/kotlin && gradle test --no-daemon
           - language: dart
             os: ubuntu-latest
-            command: cd packages/dart && dart pub get && dart test
+            build: cd packages/dart && dart pub get && dart test
           - language: swift
             os: macos-26
-            command: ""
+            timeout-minutes: 60
+            build: cd packages/swift && swift build
           - language: zig
             os: ubuntu-latest
-            command: cd packages/zig && zig build test -Dffi_path=../../target/release
+            build: cd packages/zig && zig build test -Dffi_path=../../target/release
           - language: wasm
             os: ubuntu-latest
-            command: wasm-pack build crates/spikard-wasm --release --target bundler
+            build: wasm-pack build crates/spikard-wasm --release --target bundler
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -163,6 +161,12 @@ jobs:
         if: matrix.language == 'node'
         uses: xberg-io/actions/setup-node-workspace@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
 
+      - name: Build Node native module
+        # ~keep index.js, which the package's entry point loads, is written by this command and not committed. The
+        # ~keep package's `build` script passes --no-js and does not write it.
+        if: matrix.language == 'node'
+        run: pnpm --filter @spikard/node exec napi build --platform --release
+
       - name: Install Ruby binding dependencies
         if: matrix.language == 'ruby'
         working-directory: packages/ruby
@@ -186,12 +190,27 @@ jobs:
         with:
           php-version: "8.4"
 
+      - name: Build PHP native extension
+        # ~keep The crate is outside the root workspace, and without `extension-module` it builds an empty library.
+        if: matrix.language == 'php'
+        run: cargo build --release --manifest-path crates/spikard-php/Cargo.toml --features extension-module
+
+      - name: Install PHP package dependencies
+        if: matrix.language == 'php'
+        working-directory: packages/php
+        run: composer install --no-interaction --no-progress
+
       - name: Setup Elixir
         if: matrix.language == 'elixir'
         uses: xberg-io/actions/setup-elixir@81f0a28bc7b8a4376d55dcc9ad8e404396f8b0d3 # v1.57.0
         with:
           elixir-version: "1.18"
           otp-version: "27"
+
+      - name: Install Elixir package dependencies
+        if: matrix.language == 'elixir'
+        working-directory: packages/elixir
+        run: mix deps.get
 
       - name: Setup Maven
         if: matrix.language == 'java'
@@ -239,10 +258,6 @@ jobs:
           package-dir: packages/swift
           crate-name: spikard-swift
 
-      - name: Check Swift package
-        if: matrix.language == 'swift'
-        run: cd packages/swift && swift build
-
       # ~keep mise.toml pins poly, so alef verify and lint format with the same release locally.
       - name: Install poly
         if: matrix.language == 'php'
@@ -250,9 +265,23 @@ jobs:
         with:
           tools: github:polylint/polylint
 
-      - name: Run binding check
-        if: matrix.language != 'swift'
-        run: ${{ matrix.command }}
+      # ~keep SPIKARD_BUILD compiles the Elixir NIF instead of downloading the one of a published release.
+      - name: Check package
+        if: matrix.check
+        env:
+          MIX_ENV: test
+          SPIKARD_BUILD: "1"
+        run: ${{ matrix.check }}
+
+      - name: Build package
+        if: matrix.build
+        run: ${{ matrix.build }}
+
+      - name: Run package tests
+        if: ${{ !matrix.build }}
+        env:
+          SPIKARD_BUILD: "1"
+        run: python3 scripts/ci/python/package_tests.py ${{ matrix.language }}
 
   audit:
     name: Dependency audit

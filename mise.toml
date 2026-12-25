@@ -433,6 +433,12 @@ run = "cargo test --manifest-path e2e/rust/Cargo.toml --release || true"
 
 # ---- Per-binding checks ------------------------------------------------------------------------
 
+[tasks."bindings:test"]
+description = "Run the package tests of one Tier 1 or Tier 2 binding and fail when none ran (usage: mise run bindings:test go)"
+# The package, its dependencies and the native library must be built first; ci-bindings.yaml lists the steps. ~keep
+usage = 'arg "<language>" help="python, node, ruby, php, elixir, go, java, kotlin or csharp"'
+run = 'python3 scripts/ci/python/package_tests.py "{{usage.language}}"'
+
 [tasks."python:audit"]
 description = "Check the Python workspace and e2e lockfiles for known vulnerabilities with pip-audit"
 run = """
@@ -715,6 +721,7 @@ run = [
 description = "Check the workflow policies, and the release workflows and package metadata against platforms.toml"
 run = [
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_ci_scripts.py",
+  "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_package_tests.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_scripts.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/tests/test_release_flow.py",
   "uv run --no-project --with PyYAML==6.0.3 python scripts/ci/release/check_platforms.py",
