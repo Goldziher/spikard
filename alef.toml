@@ -571,8 +571,8 @@ node = "crates/spikard-node/src/"
 ruby = "packages/ruby/ext/spikard_rb/src/"
 php = "crates/spikard-php/src/"
 # ~keep Rust under the NIF crate, so the Hex `lib` file set holds only Elixir. A path containing
-# `/native/` also makes alef write the struct modules to packages/elixir/lib; service.ex follows
-# the Rust sources, but Mix compiles the copy spikard-alef-ext writes to packages/elixir/lib instead.
+# `/native/` also makes alef write the struct modules to packages/elixir/lib. alef's service.ex follows
+# the Rust sources, but Mix does not compile it: spikard-alef-ext writes `Spikard.App` to lib.
 elixir = "packages/elixir/native/spikard_nif/src/"
 ffi = "crates/spikard-ffi/src/"
 wasm = "crates/spikard-wasm/src/"

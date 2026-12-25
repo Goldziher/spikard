@@ -1,0 +1,82 @@
+defmodule Spikard.Request do
+  @moduledoc """
+  The HTTP request that a handler receives.
+
+  This struct is not a `Plug.Conn`: it holds no response state, and Plug functions do not accept it.
+  """
+
+  defstruct path_params: %{},
+            query_params: %{},
+            headers: %{},
+            cookies: %{},
+            body: nil,
+            raw_body: nil,
+            method: "GET",
+            path: "/"
+
+  @typedoc """
+  The HTTP request.
+
+  - `path_params`: the parameters from the path, by name
+  - `query_params`: the parameters from the query string, by name
+  - `headers`: the request headers, by lower-case name
+  - `cookies`: the request cookies, by name
+  - `body`: the parsed body, or `nil`
+  - `raw_body`: the bytes of the body, or `nil` when the core did not keep them
+  - `method`: the HTTP method in upper case
+  - `path`: the request path
+  """
+  @type t :: %__MODULE__{
+          path_params: %{optional(String.t()) => term()},
+          query_params: %{optional(String.t()) => term()},
+          headers: %{optional(String.t()) => String.t()},
+          cookies: %{optional(String.t()) => String.t()},
+          body: term(),
+          raw_body: binary() | nil,
+          method: String.t(),
+          path: String.t()
+        }
+
+  @doc """
+  Return the path parameter `name`, or `nil`.
+  """
+  @spec path_param(t(), String.t()) :: term()
+  def path_param(%__MODULE__{path_params: params}, name) when is_binary(name), do: Map.get(params, name)
+
+  @doc """
+  Return the query parameter `name`, or `nil`.
+  """
+  @spec query_param(t(), String.t()) :: term()
+  def query_param(%__MODULE__{query_params: params}, name) when is_binary(name), do: Map.get(params, name)
+
+  @doc """
+  Return the header `name`, or `nil`. Header names are lower case.
+  """
+  @spec header(t(), String.t()) :: String.t() | nil
+  def header(%__MODULE__{headers: headers}, name) when is_binary(name), do: Map.get(headers, name)
+
+  @doc """
+  Return the cookie `name`, or `nil`.
+  """
+  @spec cookie(t(), String.t()) :: String.t() | nil
+  def cookie(%__MODULE__{cookies: cookies}, name) when is_binary(name), do: Map.get(cookies, name)
+
+  @doc false
+  @spec from_native(map()) :: t()
+  def from_native(args) do
+    %__MODULE__{
+      path_params: args["path_params"] || %{},
+      query_params: args["query_params"] || %{},
+      headers: args["headers"] || %{},
+      cookies: args["cookies"] || %{},
+      body: args["body"],
+      raw_body: raw_body(args["raw_body"]),
+      method: args["method"] || "GET",
+      path: args["path"] || "/"
+    }
+  end
+
+  # The core sends the bytes as a JSON array of integers.
+  defp raw_body(nil), do: nil
+  defp raw_body(bytes) when is_list(bytes), do: :erlang.list_to_binary(bytes)
+end

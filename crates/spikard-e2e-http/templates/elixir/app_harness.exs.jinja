@@ -56,7 +56,7 @@ defmodule AppHarness do
     %{"status_code" => behaviour["status"], "content" => body, "headers" => behaviour["headers"]}
   end
 
-  # The request is a `%Conn{}` struct with atom keys.
+  # The request is a `%Spikard.Request{}` struct with atom keys.
   def run(%{"kind" => "echo", "from" => from} = behaviour, request) do
     respond(behaviour, Map.fetch!(request, String.to_existing_atom(from)))
   end
