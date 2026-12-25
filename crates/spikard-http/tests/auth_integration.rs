@@ -36,7 +36,9 @@ use crate::common::test_builders::{HandlerBuilder, RequestBuilder, assert_status
 async fn test_jwt_valid_token_allows_access() {
     let fixture = load_fixture("fixtures/auth.json#jwt_authentication_valid_token").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
         .expect("Authorization header not in fixture");
@@ -70,7 +72,9 @@ async fn test_jwt_missing_header_returns_401() {
     let fixture = load_fixture("fixtures/auth.json#jwt_authentication_missing_authorization_header")
         .expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let expected_error = fixture["expected_response"]["body"]["title"].as_str().unwrap();
 
     let (_request, _request_data) = RequestBuilder::new()
@@ -89,7 +93,9 @@ async fn test_jwt_missing_header_returns_401() {
 async fn test_jwt_expired_token_returns_401() {
     let fixture = load_fixture("fixtures/auth.json#jwt_authentication_expired_token").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let auth_header = fixture["request"]["headers"]["Authorization"]
         .as_str()
         .expect("Authorization header not in fixture");
@@ -355,7 +361,9 @@ async fn test_bearer_token_without_prefix_returns_401() {
 async fn test_api_key_valid_allows_access() {
     let fixture = load_fixture("fixtures/auth.json#api_key_authentication_valid_key").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let api_key = fixture["request"]["headers"]["X-API-Key"]
         .as_str()
         .expect("X-API-Key header not in fixture");
@@ -388,7 +396,9 @@ async fn test_api_key_invalid_returns_401() {
     let fixture =
         load_fixture("fixtures/auth.json#api_key_authentication_invalid_key").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let api_key = fixture["request"]["headers"]["X-API-Key"]
         .as_str()
         .expect("X-API-Key header not in fixture");
@@ -412,7 +422,9 @@ async fn test_api_key_missing_returns_401() {
     let fixture =
         load_fixture("fixtures/auth.json#api_key_authentication_missing_header").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let expected_detail = fixture["expected_response"]["body"]["detail"].as_str().unwrap();
 
     let (_request, _request_data) = RequestBuilder::new()
@@ -431,7 +443,9 @@ async fn test_api_key_missing_returns_401() {
 async fn test_api_key_query_parameter_allows_access() {
     let fixture = load_fixture("fixtures/auth.json#api_key_in_query_parameter").expect("Failed to load fixture");
 
-    let req_path = fixture["request"]["path"].as_str().unwrap_or("/");
+    let req_path = fixture["request"]["path"]
+        .as_str()
+        .expect("request.path not in fixture");
     let expected_status = fixture["expected_response"]["status_code"].as_u64().unwrap();
 
     let handler = HandlerBuilder::new()
